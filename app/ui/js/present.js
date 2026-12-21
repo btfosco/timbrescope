@@ -546,7 +546,9 @@
     if (!g || !g.inForce || !v || (g.figure !== f.id && (g.figures || []).indexOf(f.id) < 0) || !g.own) return '';
     const w = [g.own === 'fail' ? 'fail' : 'pass', P.gradeWord(null, p)];
     // (the rule it was graded by, said with it: never today's limit row in its place)
-    const rule = g.rule ? 'Limit check: ' + g.rule : '';
+    // (0.52.0) a figure printed onto its limit: the hover gives it with the decimals that show its side
+    const near = Object.keys(g.atLimit || {}).map((c) => c + ' ' + g.atLimit[c]).join('; ');
+    const rule = g.rule ? 'Limit check: ' + g.rule + (near ? '. Graded: ' + near : '') : '';
     return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-describedby="${QA.tipId(rule)}"` : ''}>${esc(w[1])}</span>`;
   };
 

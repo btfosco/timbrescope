@@ -2595,7 +2595,8 @@
         const p0 = (C.L || C.R).products[k];
         title = 'Product ' + p0.name + ', order ' + p0.order;
         sub = QA.hz(p0.hz);
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + QA.fig.level(p.dbv, 1) + ' dBV' : 'below the noise' + (p && ok(p.floorDbc) ? ', <\u2009' + m(QA.roundOut(p.floorDbc, 0, true), 0) + ' dBc' : '') }; });
+        // (0.52.0) under the noise: below the level it would be seen at, as Three-tone's products (app.present_pages.product_bound)
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k], b = QA.productBound(p); return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + QA.fig.level(p.dbv, 1) + ' dBV' : 'below the noise' + (ok(b) ? ', <\u2009' + m(QA.roundOut(b, 0, true), 0) + ' dBc' : '') }; });
         note = p0.order === 2 ? 'Second order: from asymmetry, as single-ended stages make. It rises 1 dB per dB of level.' : 'Order ' + p0.order + ': from symmetric bending, as push-pull stages and transformer cores make. It rises ' + (p0.order - 1) + ' dB per dB of level.';
       } else if (mk.id[0] === 'n') {
         const n0 = (C.L || C.R).notches[k];

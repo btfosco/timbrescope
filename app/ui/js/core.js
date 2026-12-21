@@ -834,6 +834,27 @@ window.QA = (() => {
   QA.loadOhms = () => { const s = QA.settings(); return s && s.session.dut === 'device' ? (+s.session.load || 0) : 0; };
   // a bound rounded away from what it bounds, at dp decimals: up for "<" (less than), down for ">" (more than)
   QA.roundOut = (v, dp, up) => { const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };
+  // (0.52.0) what a product under the noise lies below, dB against the run's reference: its threshold where the run saved
+  // one (Three-tone), else its noise times the gate it had to pass, 0.11 dB higher for the two figures' rounding (a pair's
+  // product), else its noise (app.present_pages.product_bound is the same rule)
+  QA.productBound = (p) => {
+    if (!p) return null;
+    const fin = (x) => typeof x === 'number' && isFinite(x);
+    if (fin(p.boundDbc)) return p.boundDbc;
+    if (!fin(p.floorDbc)) return null;
+    const gate = fin(p.seenDb) ? Math.pow(10, p.seenDb / 10) - 1 : 0;
+    return gate > 0 ? p.floorDbc + 10 * Math.log10(gate) + 0.11 : p.floorDbc;
+  };
+  // (0.52.0) a graded figure with enough decimals to show on which side of its limit it lies, where `dp` decimals hide
+  // it (−79.96 against at most −80 at one decimal: "−79.96"); at `dp` otherwise (app.limits.side_text is the same rule)
+  QA.sideFixed = (v, lims, dp) => {
+    const ls = (lims || []).filter((x) => typeof x === 'number' && isFinite(x));
+    for (let d = dp; d <= 6; d += 1) {
+      const k = Math.pow(10, d), p = Math.round(v * k) / k;
+      if (ls.every((l) => v === l || (p !== l && (p > l) === (v > l)))) return QA.minus(v.toFixed(d));
+    }
+    return QA.minus(v.toFixed(6));
+  };
   QA.wParts = (w) => (!isFinite(w) || w === null ? ['—', 'W'] : w >= 100 ? [w.toFixed(1), 'W'] : w >= 1 ? [w.toFixed(3), 'W'] : w >= 0.001 ? [(w * 1000).toPrecision(4), 'mW'] : [QA.plain(w * 1e6, 3), 'µW']);
   QA.vParts = (v) => (!isFinite(v) || v === null ? ['—', 'V'] : v >= 1 ? [v.toFixed(3), 'V'] : v >= 0.001 ? [(v * 1000).toPrecision(4), 'mV'] : [QA.plain(v * 1e6, 3), 'µV']);
   QA.outText = (x, d) => (d.unit === 'V' ? QA.vParts(x).join(' ') + ' RMS' : QA.wParts(x).join(' ') + ' into ' + d.R + ' Ω');

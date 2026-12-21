@@ -57,7 +57,11 @@ import make_main_presentations as MK  # noqa: E402
 from app import present as PR  # noqa: E402
 
 MAIN = json.loads((HERE / "main_presentations.json").read_text(encoding="utf-8"))
-MEANT: dict = {}                                     # "<fixture>|<page>": what differs from main, and why it is meant
+MEANT: dict = {                                      # "<fixture>|<page>": what differs from main, and why it is meant
+    # (0.52.0, how a reading is graded, G3) a two-tone product under the noise is given in the products table below the
+    # level it would be seen at, as Three-tone's are, with Three-tone's note: no other string, number or id moves
+    **{f"pages_{n}.json.gz|imd": "a product under the noise at its threshold" for n in ("an_imd_ccif", "an_imd_din", "an_imd_smpte", "ax_imd_dim")},
+}
 
 
 def test_the_table_covers_every_fixture_and_page_main_drew():

@@ -65,7 +65,11 @@ row at full precision keeps its key; no flag, no record and no number moved.)
 (Changed on purpose in 0.51.0, balanced inputs characterised for DAC measurements: 4 CSV hashes move by words alone,
 the balanced-input runs present/words_wc_noise, words_wc_thd, words_wd_noise and words_wd_thd, whose not-judged notice
 no longer ends "Balanced inputs: set them unbalanced on Signal path." and whose "What to do" is the check's own
-("Characterise the analyzer for these inputs, then measure again."); no flag, no record and no number moved.)"""
+("Characterise the analyzer for these inputs, then measure again."); no flag, no record and no number moved.)
+(Changed on purpose in 0.52.0, how a reading is graded: 7 CSV hashes move, the analogue two-tone IMD runs
+present/pages_an_imd_ccif, _din, _freq, _smpte, _sweep, pages_ax_imd_dim and words_wa_imd, whose readings give an
+order under the noise "<" its bound rounded up, as Three-tone's totals print theirs ("< -140.9 dB" where "< -141.0 dB"
+was the bound rounded to the nearest); no flag, no record and no number of a block that holds numbers moved.)"""
 from __future__ import annotations
 
 import json

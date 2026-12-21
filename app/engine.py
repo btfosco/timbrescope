@@ -8956,6 +8956,17 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
             return r["worstSeen"], None
         return None, (f"{c}: {line} fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
                       f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not judged.")
+    if lo is None and not r.get("noSignal"):
+        # (0.52.0, G3) nothing seen: under the level a product must pass to be seen (a sweep: the most its steps can be),
+        # which settles the limit where it is under it, as Three-tone's totals grade a bound; else it can't be told
+        b = r.get("bound") if single else (r.get("worstMax") if r.get("worstMax") is not None else r.get("unseenBound"))
+        if b is None:
+            return None, None
+        if b <= lim:
+            return b, None
+        return None, (f"{c}: {'IMD' if single else 'the worst IMD'} is only known to be under "
+                      f"{math.ceil(b * 10 - 1e-9) / 10:.1f} dB (below the noise): whether it is under the {lim:g} dB "
+                      f"limit can't be told, so {c} is not judged.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
     up = math.ceil(hi * 10 - 1e-9) / 10
@@ -9090,6 +9101,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
                 unsure[c] = why
             if v is not None and imd_at_least(results, c, v):
                 least[c] = True                       # the worst is only known to be at least this (worstSeen)
+            elif v is not None and r.get("imd" if results.get("mode") == "Single" else "worst") is None:
+                upper[c] = True                       # (0.52.0) below the noise: the bound passed, the IMD under it
             elif v is not None:
                 shown[c] = imd_shown(results, c)
         elif meas == "xtalk":

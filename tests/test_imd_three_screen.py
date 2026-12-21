@@ -168,7 +168,11 @@ def test_a_rule_grades_a_range_by_its_upper_end_and_a_bound_unrounded():
     _with_total(r, "beat", None, None, -79.96)
     row = next(x for x in readings_rows("imd", r) if x[0] == "Triple beat")
     assert row[1].replace("-", "−") == "< −79.9 dB"
-    assert _rule(r, "Triple beat", -80.0)["more"][0]["state"] == "not read"      # (a bound settles a rule on its passing side alone)
+    # (a bound settles a rule on its passing side alone; since 0.52.0 one it can't settle leaves the verdict not judged)
+    assert _rule(r, "Triple beat", -80.0) is None
+    rules = LM.check_rules([{"meas": "imd", "reading": "Triple beat", "channel": "LR", "max": -80.0}])
+    assert LM.grade_rules("imd", r, rules)[0]["state"] == "not read"
+    assert set(LM.ungraded("imd", r, {"imd": 0.0}, {"rules": rules})) == {"L", "R"}
     assert _rule(r, "Triple beat", -79.0)["pass"] is True
 
 

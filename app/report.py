@@ -1483,9 +1483,16 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
         tol = g["measurement"] in TOLERANCE
         unit = g["unit"]
         # a crosstalk bound (upperBound) as the readings give it, '<' in whole dB rounded up: never a bare figure
-        vals = " / ".join(f"{c} " + (f"< {W.fixed(math.ceil(float(v) - 1e-9), 0)}" if (g.get("upperBound") or {}).get(c) else
-                                     _shown_num(v, unit, tol, (g.get('shown') or {}).get(c), bool((g.get('lowerBound') or {}).get(c))).rsplit(' ', 1)[0])
-                          for c, v in sorted(g["values"].items()))
+        def said(c, v):
+            if (g.get("upperBound") or {}).get(c):
+                return f"< {W.fixed(math.ceil(float(v) - 1e-9), 0)}"
+            text = _shown_num(v, unit, tol, (g.get('shown') or {}).get(c), bool((g.get('lowerBound') or {}).get(c))).rsplit(' ', 1)[0]
+            if len((g.get("shown") or {}).get(c) or [v]) == 1 and not (g.get("lowerBound") or {}).get(c) and unit in ("dB", "dBV", "dBu", "dBr"):
+                # (0.52.0) a figure its one decimal would print onto its limit: with the decimals that show its side
+                near = LM.side_text(float(v), float(g["limit"]), 3 if tol else 1)
+                text = near or text
+            return text
+        vals = " / ".join(f"{c} " + said(c, v) for c, v in sorted(g["values"].items()))
         lim = _limit_num(g["limit"], unit)
         own = f"{g['metric']} {vals} {unit}, limit " + ("±" if tol else "") + lim + (", at least" if g.get("atLeast") else "")
         if g.get("used") is not None and g["grade"] != "fail":

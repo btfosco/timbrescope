@@ -607,6 +607,15 @@ def _wav_header(fs: int, frames: int) -> bytes:
             + b"data" + struct.pack("<I", data))
 
 
+def _not_judged(m: str, results: Optional[dict], snap: dict, verdict: Optional[dict]) -> dict:
+    """(0.52.0) {"notJudged": {channel: words}} for a run of a job graded with no verdict because a channel could not be
+    judged against a limit in force (limits.ungraded); else {}. A sequence's step says it in place of "no limit"."""
+    if verdict is not None or not isinstance(results, dict) or not (snap.get("limits") or {}).get("on"):
+        return {}
+    why = LM.ungraded(m, results, snap.get("limits") or {}, snap.get("moreLimits"))
+    return {"notJudged": why} if why else {}
+
+
 def _cut_short(results: Optional[dict]) -> bool:
     """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n", or "during"),
     or one the check of an input that doesn't play ended before its plan (0.42.0, app.idle.held_short): it has no
@@ -7115,7 +7124,8 @@ class Controller:
                                     "verdict": verdict, "checks": results.get("checks", []), "step": i, "name": rstep["name"],
                                     "load": E.load_ohms(snap) or None, "answers": dict(job.answers) if pi == job.pass_index else {},
                                     "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref),
-                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {})})
+                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {}),
+                                    **_not_judged(m, results, snap, verdict)})
                 self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                           verdict=None if verdict is None else verdict["pass"])
                 self._log("job", f"Round {pi + 1} of {len(job.passes)}, at {level}: {where}: "
@@ -7863,6 +7873,11 @@ class Controller:
             for v in vs:
                 for c, why in (v.get("unsure") or {}).items():
                     ungraded.setdefault(c, str(why))
+        elif ok is None:
+            # (0.52.0) no verdict because a channel could not be judged against a limit in force: said, never "no limit"
+            for r in rows:
+                for c, why in (r.get("notJudged") or {}).items():
+                    ungraded.setdefault(c, str(why))
         return {"pass": ok, "marginal": ok is True and any(v.get("marginal") for v in vs), "summary": summary or None,
                 "runs": [r.get("runId") for r in rows] if len(rows) > 1 else None, "checks": checks,
                 "ungraded": ungraded or None}
@@ -8556,7 +8571,8 @@ class Controller:
                                                   **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
                                                       "answers": dict(job.answers), "graded": rstep["limit"] is not False,
                                                       **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {}),
-                                                      **series} if rstep is not None else {})})
+                                                      **series} if rstep is not None else {}),
+                                                  **({} if cut or held else _not_judged(m, results, snap, verdict))})
                               self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                                verdict=None if verdict is None else verdict["pass"])
                               self._log_retakes(job, m, results, info["id"])
@@ -13683,7 +13699,8 @@ class Controller:
         self._taken_out_words(m, rid, res, mode, out)
         # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
         lim = self.settings["limits"] if limits is None else limits
-        ug = None if v is not None or _cut_short(res) or not (lim or {}).get("on") else E.ungraded(m, res, lim)
+        # (0.52.0) the page's own limit and the limits on its readings, as limits.grade judges them
+        ug = None if v is not None or _cut_short(res) or not (lim or {}).get("on") else LM.ungraded(m, res, lim, self.settings.get("moreLimits"))
         if ug:
             out["ungraded"] = ug
         if m in PR.PAGES:

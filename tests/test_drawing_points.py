@@ -355,10 +355,10 @@ def test_a_one_channel_maximum_search_s_steps_have_no_column_for_the_other_chann
 # == what grades and compares never reads a paired or signed text ======================================================
 
 def test_a_dac_run_s_limits_and_comparison_read_each_channel_as_it_was_written_never_the_pair():
-    """A DAC run's limits (app.limits.grade_rules) and the runs side by side (app.compare) read the printed rows of
-    app.dacviews.readings_rows, there being no raw values behind them: those rows keep each channel's figure as 0.18.0
-    wrote it ("−100 dB" of −100.4), while the window's record pairs them ("−100.4 dB" beside "−99.6 dB"). A rule at
-    most −100.2 dB on L fails as it did, never passes because the window shows a digit more."""
+    """The rows of app.dacviews.readings_rows keep each channel's figure as 0.18.0 wrote it ("−100 dB" of −100.4), while
+    the window's record pairs them ("−100.4 dB" beside "−99.6 dB"). A DAC run's limits (app.limits.grade_rules) grade
+    each channel's own figure, unrounded (since 0.52.0: before, the printed "−100 dB", which failed a rule at most −100.2
+    dB on L): L −100.4 passes it, R −99.6 fails it, whatever the window or the rows print."""
     import copy
     from app import limits as LM
     r = copy.deepcopy(_load(HERE / "dac_thd.json"))
@@ -371,7 +371,7 @@ def test_a_dac_run_s_limits_and_comparison_read_each_channel_as_it_was_written_n
     assert [str(row[1]).split(" (")[0], str(row[2]).split(" (")[0]] == ["−100 dB", "−99.6 dB"], row
     rule = {"meas": "thd", "reading": row[0], "channel": "LR", "min": None, "max": -100.2, "margin": 0.0}
     got = LM.grade_rules("thd", res, [rule])[0]
-    assert got["values"]["L"] == -100.0 and got["passes"]["L"] is False, got
+    assert got["values"]["L"] == -100.4 and got["passes"]["L"] is True and got["passes"]["R"] is False, got
     shown = PR.present("thd", {"results": res, "runId": "r1"})
     rec = [x for sec in shown["record"] for x in sec["rows"] if str(x[0]).startswith("THD+N, out of band beside")]
     assert rec and str(rec[0][1]).startswith("−100.4 dB") and str(rec[0][2]).startswith("−99.6 dB"), rec

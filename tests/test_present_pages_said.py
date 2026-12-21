@@ -709,7 +709,8 @@ def test_a_bound_on_the_graph_rounds_away_from_what_it_bounds():
                          capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [87.4, -80, 87]
     graph = root.joinpath("graph.js").read_text(encoding="utf-8")
-    assert "QA.roundOut(p.floorDbc, 0, true)" in graph and "QA.roundOut(C[c].notches[k].npr, dp, false)" in graph
+    # (0.52.0) a pair's product under the noise: below the level it would be seen at (QA.productBound), rounded up
+    assert "QA.roundOut(b, 0, true)" in graph and "b = QA.productBound(p)" in graph and "QA.roundOut(C[c].notches[k].npr, dp, false)" in graph
     assert "x.nprAtLeast ? '>' + m(QA.roundOut(x.npr, 0, false), 0)" in graph
 
 

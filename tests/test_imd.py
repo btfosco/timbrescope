@@ -772,12 +772,13 @@ def test_each_order_under_the_noise_carries_its_own_bound_and_the_readings_say_l
         for k, c in enumerate("LR"):
             cell = by["d" + o][k]
             if r["channels"][c]["orders"][o] is None:                               # below the noise: "<" its own bound
-                assert cell == "< " + f"{r['channels'][c]['orderBounds'][o]:.1f} dB", (o, cell)
+                # (0.52.0) rounded up, as Three-tone's totals print theirs: never under the bound itself
+                assert cell == "< " + f"{math.ceil(r['channels'][c]['orderBounds'][o] * 10 - 1e-9) / 10:.1f} dB", (o, cell)
             else:
                 assert cell.endswith(" dB") and not cell.startswith("<")
     for k, c in enumerate("LR"):
         if r["channels"][c]["imd"] is None:
-            assert by["IMD"][k] == "< " + f"{r['channels'][c]['bound']:.1f} dB"
+            assert by["IMD"][k] == "< " + f"{math.ceil(r['channels'][c]['bound'] * 10 - 1e-9) / 10:.1f} dB"
     assert not any(cell == "—" for row in readings_rows("imd", r) for cell in row[1:] if row[0] in ("IMD", "d2", "d3", "d4", "d5"))
 
 

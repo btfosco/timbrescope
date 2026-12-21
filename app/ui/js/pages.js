@@ -1050,11 +1050,17 @@
       const other = g0 && !whole && g0.state && g0.state !== 'not read' ? 'graded by another rule: ' + [g0.channel, num0(g0.min) !== null ? 'at least ' + m(g0.min, 3) : '', num0(g0.max) !== null ? 'at most ' + m(g0.max, 3) : '', num0(g0.margin) ? 'margin ' + m(g0.margin, 3) : ''].filter(Boolean).join(', ') + ': ' + String(g0.state).toUpperCase() : '';
       const opts = (at < 0 ? [`<option value="" selected>${esc(placed ? QA.placeText(rule) : rn)}</option>`] : [])
         .concat(places.map((p, j) => (p ? `<option value="${j}" data-place="${esc(JSON.stringify(p))}"${j === at ? ' selected' : ''}>${esc(QA.placeText(p))}</option>` : '')));
-      const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + (g.least && g.least[c] ? 'at least ' : '') + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
+      // (the figure graded, to the decimals that show which side of the limit it lies on: never one printed onto it)
+      const val = g && (g.state !== 'not read' || g.unsure) ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + (g.least && g.least[c] ? 'at least ' : '') + QA.sideFixed(+g.values[c], [num0(g.min), num0(g.max)], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
+      const unsureWhy = g && g.unsure ? ['L', 'R'].filter((c) => g.unsure[c]).map((c) => g.unsure[c]).join(' ') : '';
       // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
       // (a limit set after the run on show, which its saved verdict does not hold: said, never a blank)
       const saved = savedShown;
-      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : saved ? '<span class="muted">not in its saved verdict: Regrade against current limits grades it</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
+      // (0.52.0) no verdict because a channel was not judged: this limit's own words where they name its reading
+      const ug = !v && r && r.ungraded ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
+      const ugMine = ug && rn && ug.indexOf(String(rn)) >= 0 ? ug : '';
+      const badge = other ? `<span class="muted rule-other">${esc(other)}</span>` : !g && ugMine ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(ugMine)}" aria-describedby="${QA.tipId(ugMine)}">Not judged</span>`
+        : !g && ug ? '<span class="muted">no verdict: another limit is not judged</span>' : !g ? (r && r.results && names.length && at < 0 ? '<span class="muted">not read</span>' : saved ? '<span class="muted">not in its saved verdict: Regrade against current limits grades it</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : unsureWhy ? `<span class="verdict ungraded" tabindex="0" data-tip="${esc(unsureWhy)}" aria-describedby="${QA.tipId(unsureWhy)}">Not judged</span>` : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       // (the row carries the rule it shows and the project it was drawn in, and how many of the window's own removals
       // its list had seen: an edit made on it is built against that rule, main.js, 0.31.0)
@@ -2415,7 +2421,9 @@
       const s = QA.statusOf(x), head = x.summary ? QA.headlineOf(x.summary) : x.headline || '';
       if (s === 'aborted') return esc(QA.unitsWhole([head, x.why || 'The sequence was stopped during it: what it measured is saved, cut short and not graded.'].filter(Boolean).join(' · ')));
       if (s === "couldn't run" || s === 'skipped' || s === 'turned off') return `<span class="${s === "couldn't run" ? '' : 'muted'}">${esc(QA.unitsWhole(x.why || x.summary || ''))}</span>`;
-      const no = s === 'measured' ? (x.limitsOff && x.graded !== false ? 'no verdict: Limits was off' : x.graded === false ? 'no verdict: Limit checking disabled for this step' : 'no verdict: no limit') : '';
+      const no = s === 'measured' ? (x.limitsOff && x.graded !== false ? 'no verdict: Limits was off' : x.graded === false ? 'no verdict: Limit checking disabled for this step'
+        // (0.52.0) a limit in force that could not judge a channel: said with its words, never "no limit"
+        : x.ungraded ? 'no verdict: not judged. ' + ['L', 'R'].filter((c) => x.ungraded[c]).map((c) => x.ungraded[c]).join(' ') : 'no verdict: no limit') : '';
       return esc(QA.unitsWhole(head)) + (no ? ` <span class="muted">· ${esc(no)}</span>` : '') + warned(x);
     };
     // the ticks: the project's for the next run of this sequence, changed while nothing runs; a rest has none (it runs

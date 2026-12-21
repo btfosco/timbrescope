@@ -594,6 +594,7 @@ def _products_table(res: Dict[str, Any], x_of=None) -> Dict[str, Any]:
             r = by.setdefault(str(p.get("name")), {"p": p})
             r[c] = p
     rows = []
+    seen = False                                   # (a bound worked out from the gate a product had to pass)
     for nm, r in sorted(by.items(), key=lambda t: (int(t[1]["p"].get("order") or 0), float(t[1]["p"].get("hz") or 0))):
         p = r["p"]
         cells = []
@@ -603,16 +604,41 @@ def _products_table(res: Dict[str, Any], x_of=None) -> Dict[str, Any]:
                 cells.append(DASH)
             elif _ok(q.get("dbc")):
                 cells.append(_db(q["dbc"], 1))
-            elif _ok(q.get("floorDbc")):
-                cells.append("< " + _db(PR._outward(float(q["floorDbc"]), 0, True), 0))
+            elif _ok(product_bound(q)):
+                seen = seen or _ok(q.get("seenDb"))
+                cells.append("< " + _db(PR._outward(float(product_bound(q)), 0, True), 0))
             else:
                 cells.append(DASH)
         rows.append([f"d{int(p.get('order'))}" if _ok(p.get("order")) else DASH, _product_words(nm, res.get("kind")),
                      SW._hz_col(p.get("hz"))] + cells)
+    under = any("<" in str(x) for r in rows for x in r)
     return {"id": "products", "title": "The products, one by one", "head": ["Order", "Product", "Frequency", "L", "R"],
             "top": [["", 3], ["Against " + str(res.get("reference") or "the tones"), 2]], "numeric": [2, 3, 4], "rows": rows,
-            "note": "<: under the noise there, the bound it lies below." if any("<" in str(x) for r in rows for x in r) else "",
+            # (0.52.0) as Three-tone's table says it: a product under the noise lies below the level it would be seen at
+            "note": ("<: under the noise there, below the level a product must pass to be seen." if seen
+                     else "<: under the noise there, the bound it lies below.") if under else "",
             "empty": "No product was read one by one in this run."}
+
+
+# (0.52.0) a two-tone product's level against the tones is saved to 0.1 dB, the gate it had to pass as dB over the noise
+# to 0.1 dB: worked out from the two, the level it would be seen at may lie this far from the figure (both roundings)
+PRODUCT_BOUND_SLACK_DB = 0.11
+
+
+def product_bound(q: Dict[str, Any]) -> Optional[float]:
+    """(0.52.0) What a product under the noise lies below, in dB against the run's reference: the level a product must
+    pass to be seen there, as Three-tone's products give it (boundDbc); for a pair's product, which saves its noise
+    (floorDbc) and the gate over it (seenDb, as 10 log10 (1 + gate)) but no threshold of its own, the noise times the
+    gate, taken PRODUCT_BOUND_SLACK_DB higher for the two figures' rounding; a run saved with neither, its noise."""
+    if _ok(q.get("boundDbc")):
+        return float(q["boundDbc"])
+    if not _ok(q.get("floorDbc")):
+        return None
+    if _ok(q.get("seenDb")) and float(q["seenDb"]) > 0:
+        gate = 10 ** (float(q["seenDb"]) / 10) - 1
+        if gate > 0:
+            return float(q["floorDbc"]) + 10 * math.log10(gate) + PRODUCT_BOUND_SLACK_DB
+    return float(q["floorDbc"])
 
 
 THREE_GROUP = {"d2": "Second order", "d3": "Third order", "beat": "Triple beat"}

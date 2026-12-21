@@ -384,6 +384,8 @@ def _groups(readings: Sequence[dict]) -> List[Tuple[str, List[dict]]]:
 # difference with its sign, a list of readings at one place, a bound's floor as its bound). What grades, compares, the
 # CSV and the report read every row as 0.18.0 wrote it.
 _FOR_WINDOW: "contextvars.ContextVar" = contextvars.ContextVar("dacviews_for_window", default=False)
+# (0.52.0) while graded_values reads the rows: each reading row's readings by channel, by the row itself (id)
+_ROW_SOURCES: "contextvars.ContextVar" = contextvars.ContextVar("dacviews_row_sources", default=None)
 _ZERO_TIME = re.compile(r"(?<![\d.])0 ([nµm]?s)\b")
 _UNDER_NOISE = re.compile(r"Under the noise \(([−-]?\d+(?:\.\d+)?) (dB\w*)\)")
 
@@ -425,10 +427,13 @@ def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once
             # not read as a left-only figure
             said = next((str(n) for r in rs for n in (r.get("notes") or ()) if "two channels" in str(n)), "")
             lab = _words(f"{lab}, {said or 'both channels as one figure'}")
+        src = _ROW_SOURCES.get()
         if "" in chans:
             if once is not None:
                 once.append(len(rows))
             rows.append([lab, cell(chans[""], levels), ""])
+            if src is not None:
+                src[id(rows[-1])] = {"L": chans[""]}
         else:
             cs = [{"text": cell(chans[c], levels), "value": None if _is_dash(chans[c]) else _finite(chans[c].get("value"))}
                   if c in chans else {"text": T.dash("not read on this channel"), "value": None} for c in ("L", "R")]
@@ -438,6 +443,8 @@ def _rows_of(readings: Sequence[dict], levels: _Levels, pair: bool = False, once
                         x["text"] = FG.signed(x["text"])
                 FG.pair(cs)                              # (the two channels written to one place: app.figs)
             rows.append([lab] + [x["text"] for x in cs])
+            if src is not None:
+                src[id(rows[-1])] = {c: chans[c] for c in ("L", "R") if c in chans}
         deps: Dict[str, List[str]] = {}
         for r in rs:
             for d in r.get("departures") or ():
@@ -1520,6 +1527,40 @@ def graded_raw(res: dict, rows: Sequence[Sequence[str]]) -> Tuple[Dict[Tuple[str
             raw[(lab, r["channel"])] = v
             raw_rows[(at, r["channel"])] = v
     return raw, raw_rows
+
+
+def graded_values(res: dict) -> Tuple[List[List[str]], Dict[Tuple[int, str], float], Dict[Tuple[int, str], Tuple[float, float]]]:
+    """(0.52.0) What a limit grades on each row of readings_rows (the same rows, made the same way): (rows, {(row,
+    channel): the reading's own figure, unrounded}, {(row, channel): (low, high)} for a reading given as a range, its
+    interval's two ends). A bound's figure is its own (the cell says which side), a Three-tone total whose range has no
+    upper end its lower end (its cell a ">" bound). A reading given in words, or a time the cell writes in another unit,
+    has none: it is graded as its cell prints it. For grading alone: runs side by side keep graded_raw's."""
+    from dac.meas import aes17 as A17
+    token = _ROW_SOURCES.set({})
+    try:
+        blocks = _sections(res)
+        src = _ROW_SOURCES.get()
+    finally:
+        _ROW_SOURCES.reset(token)
+    rows = [r for b in blocks for r in b["rows"]]
+    vals: Dict[Tuple[int, str], float] = {}
+    ranges: Dict[Tuple[int, str], Tuple[float, float]] = {}
+    for i, row in enumerate(rows):
+        for c, r in (src.get(id(row)) or {}).items():
+            r = _json(r)
+            if _is_dash(r) or A17.reading_word(r) is not None or str(r.get("unit") or "") == "ns":
+                continue
+            lo = three_open_range(r)
+            iv = r.get("interval")
+            if lo is not None:
+                vals[(i, c)] = lo
+            elif (iv and len(iv) > 1 and _finite(iv[0]) is not None and _finite(iv[1]) is not None
+                  and r.get("bound") not in ("<", ">")):
+                ranges[(i, c)] = (_finite(iv[0]), _finite(iv[1]))
+                vals[(i, c)] = _finite(r.get("value"))
+            else:
+                vals[(i, c)] = _finite(r.get("value"))
+    return [list(r) for r in rows], vals, ranges
 
 
 def headline(res: dict) -> Optional[dict]:

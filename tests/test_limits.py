@@ -159,7 +159,7 @@ def test_a_clipped_level_and_distortion_or_noise_run_reads_no_rule_and_has_no_ve
 
 def test_a_rule_on_an_npr_bound_settles_only_on_its_passing_side():
     """gate-b9-n1, the rules' side: 'NPR > 48.5 dB' (a hum line fills the notch) was graded as the figure, failing
-    'at least 80'; it can't tell that, and is not read for it. It does settle 'at least 40', and an 'at most' rule can't
+    'at least 80'; it can't tell that, and is not judged for it (since 0.52.0 the rule is then not judged as a whole). It does settle 'at least 40', and an 'at most' rule can't
     be settled by a lower bound either."""
     from app import readings as RD
     nt = lambda npr, at: {"hz": 250.0, "npr": npr, "nprAtLeast": at, "humIn": at, "humHz": 240.0 if at else None}
@@ -169,7 +169,9 @@ def test_a_rule_on_an_npr_bound_settles_only_on_its_passing_side():
     RD.readings_rows("imd", res)
     rule = lambda lo, hi: [{"meas": "imd", "reading": "NPR, worst notch", "channel": "LR", "min": lo, "max": hi, "margin": 0.0}]
     g = LM.grade_rules("imd", res, rule(80.0, None))[0]
-    assert "L" not in g["passes"] and g["passes"] == {"R": True} and g["state"] == "pass"
+    # (0.52.0, G4) R's pass alone is no pass of a limit on both channels: the rule is not judged, and says why for L
+    assert "L" not in g["passes"] and g["passes"] == {"R": True} and g["state"] == "not read" and g["ok"] is None
+    assert set(g["unsure"]) == {"L"} and "so L is not judged" in g["unsure"]["L"]
     g = LM.grade_rules("imd", res, rule(40.0, None))[0]
     assert g["passes"] == {"L": True, "R": True} and g["bounds"] == {"L": True}
     g = LM.grade_rules("imd", res, rule(None, 60.0))[0]

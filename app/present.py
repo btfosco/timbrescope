@@ -2402,7 +2402,33 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
     if fig and out.get("gradeFigures"):
         # (a page whose limit grades two figures alike, the response's lowest and highest: the chip on each)
         out_g["figures"] = [x for x in out["gradeFigures"] if any(f["id"] == x for f in out.get("figures") or [])]
+    near = _at_limit(v, fig, out) if own is not None else {}
+    if near:
+        out_g["atLimit"] = near
     return out_g
+
+
+def _at_limit(v: Dict[str, Any], fig: Optional[str], out: Dict[str, Any]) -> Dict[str, str]:
+    """(0.52.0) Each channel whose graded figure, as its card prints it, reaches its limit or lies on the wrong side of
+    it ("−80.0 dB" for −79.96 against at most −80 dB, a fail): the figure with enough decimals to show on which side it
+    lies (limits.side_text), {channel: "−79.96 dB"}, for the verdict's line and the chip's hover to give it."""
+    from .compare import _parse
+    lim = v.get("limit")
+    f = next((x for x in out.get("figures") or [] if x.get("id") == fig), None) if fig else None
+    if not _ok(lim) or f is None:
+        return {}
+    said: Dict[str, str] = {}
+    for c, val in (v.get("values") or {}).items():
+        cell = (f.get("per") or {}).get(c) or (f.get("per") or {}).get("LR") or {}
+        if not _ok(val) or cell.get("bound") or cell.get("interval"):
+            continue                                   # (a bound or a range says its own side)
+        num, _unit, dp = _parse(str(cell.get("text") or "").replace(MINUS, "-"))
+        if num is None:
+            continue
+        t = LM.side_text(float(val), float(lim), dp, str(cell.get("unit") or ""))
+        if t:
+            said[c] = t
+    return said
 
 
 RULE_UNIT = {"thd": "dB", "tvf": "dB", "tvl": "dB", "xtalk": "dB", "imd": "dB", "fr": "dB"}
@@ -2878,14 +2904,22 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
             [r.get("name") for r in g.get("rules") or [] if r.get("state") == "fail"] + \
             (["the limit curve" + ("" if (g.get("curve") or {}).get("pass") is False else ", not read in full")]
              if g.get("curve") and (g.get("curve") or {}).get("pass") is not True else [])
+        # (0.52.0) a figure its card prints onto its limit, given with the decimals that show its side
+        near = "; ".join(f"{c} {t}" for c, t in (g.get("atLimit") or {}).items())
         if failed_limits:
-            limit = f"limit FAIL: {', '.join(str(x) for x in failed_limits)}"
+            limit = f"limit FAIL: {', '.join(str(x) for x in failed_limits)}" + (f" ({near})" if near and g.get("own") == "fail" else "")
         elif g.get("own") == "partial":
             limit = (f"limit PASS on {g['passOn']} only: {g.get('rule') or g.get('metric')}" if g.get("passOn") else
                      f"limit PASS on some channels only: {g.get('rule') or g.get('metric')}")
+        elif near and g.get("own") in ("pass", "marginal"):
+            # (a pass its card's figure, as printed, would seem to break: said with the figure's side shown)
+            limit = f"limit PASS: {g.get('rule') or g.get('metric')} ({near})"
         elif not rows and g.get("state") in ("pass", "marginal"):
             # (with no checks the line is the only place a passing limit is said beside the cards)
-            limit = f"limit PASS: {g.get('rule') or g.get('metric')}" if g.get("metric") else "limit PASS"
+            limit = (f"limit PASS: {g.get('rule') or g.get('metric')}" if g.get("metric") else "limit PASS") + (f" ({near})" if near else "")
+    if not limit and g.get("state") == "ungraded" and g.get("why"):
+        # (0.52.0) a limit set that could not judge a channel, and nothing failed: no verdict, and why, as the chip says it
+        limit = f"limit not judged: {g['why']}"
     text = lambda *xs: " · ".join(x for x in xs if x)          # noqa: E731
     stopped = out.get("stopped")
     failed = [r for r in rows if r["label"] == "failed"]
@@ -2896,7 +2930,7 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
         line = {"level": "bad", "head": f"{len(failed)} check{'s' if len(failed) > 1 else ''} failed", "text": text(said, limit)}
     elif not rows and out.get("kind") in ("sweep", "tables") and out.get("source") == "analogue" and not out["notices"]:
         # an analogue sweep keeps a check only where it found something: none kept is nothing to report, not a warning
-        line = {"level": "bad" if limit.startswith("limit FAIL") else "ok", "head": "Nothing to report",
+        line = {"level": "bad" if limit.startswith("limit FAIL") else "warn" if limit.startswith("limit not judged") else "ok", "head": "Nothing to report",
                 "text": text("the after-run checks found nothing to say", limit)}
     elif not rows and not out["notices"]:
         line = {"level": "bad" if limit.startswith("limit FAIL") else "warn", "head": "No checks made",
@@ -2905,7 +2939,9 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
         bad = any(n.get("level") == "bad" for n in out["notices"]) or limit.startswith("limit FAIL")
         line = {"level": "bad" if bad else "warn", "head": "Read with caveats", "text": text(said, limit)}
     else:
-        line = {"level": "bad" if limit else "ok", "head": "Measured cleanly" if not limit else "Measured cleanly, but",
+        # (a pass said only to show a figure's side is no "but")
+        lvl = "ok" if not limit or limit.startswith("limit PASS: ") else "warn" if limit.startswith("limit not judged") else "bad"
+        line = {"level": lvl, "head": "Measured cleanly" if lvl == "ok" else "Measured cleanly, but",
                 "text": text(said, limit)}
     line["limit"] = limit
     return line

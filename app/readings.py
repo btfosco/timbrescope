@@ -134,6 +134,7 @@ class _Rows(list):
     def __init__(self, *a):
         super().__init__(*a)
         self.raw, self.raw_rows, self.raw_least = {}, {}, {}
+        self.raw_range = {}            # (0.52.0) by (row index, channel): (low, high) of a reading given as a range
 
 
 _LAST = threading.local()              # this thread's last readings_rows call's raw values (last_raw and its kin)
@@ -201,6 +202,14 @@ def _keep(rows: list, label: str, c: str, v) -> None:
     if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and isinstance(rows, _Rows):
         rows.raw[(label, c)] = float(v)
         rows.raw_rows[(len(rows), c)] = float(v)
+
+
+def _keep_range(rows: list, c: str, lo, hi) -> None:
+    """(0.52.0) The two ends of the range the next row's cell for channel c gives ("-81.0 to -78.0 dB"): a limit
+    grades the whole range, never its lower end alone."""
+    ok = all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in (lo, hi))
+    if ok and isinstance(rows, _Rows):
+        rows.raw_range[(len(rows), c)] = (float(lo), float(hi))
 
 
 def _ends(r: dict) -> tuple:
@@ -342,7 +351,25 @@ def readings_rows_raw(m: str, r: dict, g: Optional[dict] = None) -> tuple:
         return rows, raw, raw_rows, {}
     rows = _rows(m, r, g)
     _LAST.raw, _LAST.raw_rows, _LAST.raw_least = rows.raw, rows.raw_rows, rows.raw_least
-    return list(rows), dict(rows.raw), dict(rows.raw_rows), dict(rows.raw_least)
+    out = list(rows)
+    _LAST.raw_range, _LAST.range_for = dict(rows.raw_range), id(out)       # (readings_graded's ranges, for these rows alone)
+    return out, dict(rows.raw), dict(rows.raw_rows), dict(rows.raw_least)
+
+
+def readings_graded(m: str, r: dict) -> tuple:
+    """(0.52.0) What a limit on a reading grades: (rows, raw, raw_rows, raw_least, ranges), readings_rows_raw's with
+    `ranges` {(row index, channel): (low, high)} for a reading given as a range. A digital run's rows carry every
+    reading's own figure, unrounded (app.dacviews.graded_values), where readings_rows_raw keeps Three-tone's alone
+    (runs side by side difference by those, as before)."""
+    if _generic(r):
+        from . import dacviews
+        rows, vals, ranges = dacviews.graded_values(r)
+        last = {row[0]: i for i, row in enumerate(rows)}                       # (a name given twice: its last row, as rules find it)
+        raw = {(name, c): vals[(i, c)] for name, i in last.items() for c in "LR" if (i, c) in vals}
+        return rows, raw, vals, {}, ranges
+    rows, raw, raw_rows, least = readings_rows_raw(m, r)
+    ranges = dict(getattr(_LAST, "raw_range", {})) if getattr(_LAST, "range_for", None) == id(rows) else {}
+    return rows, raw, raw_rows, least, ranges
 
 
 def _generic(r) -> bool:
@@ -407,6 +434,9 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", "sig", "V")
         both("Fundamental", "fundamental", 1, "dBV"); both("Gain", "gain", 3, "dB")
+        for c in "LR":                                 # (0.52.0) a limit grades the figure, or the bound, unrounded
+            x = ch.get(c) or {}
+            _keep(rows, "THD", c, x.get("thd") if x.get("thd") is not None else x.get("thdBound"))
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
@@ -924,6 +954,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     # NPR: a hum line fills the worst step's notch: at most that (a bound, graded only where it settles)
                     cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", " + _npr_line_words(r, c))
                     continue
+                if v is not None and top is not None and top - v >= 0.5:
+                    _keep_range(rows, c, v, top)       # (0.52.0) graded by the whole range, as Three-tone's totals (G2)
+                elif v is None and top is not None:
+                    _keep(rows, "Worst IMD", c, top)   # (0.52.0) the bound graded unrounded
                 cells.append(_fmt(v, 1, "dB") + (f" (< {_fmt(_outward(top, 1, True), 1, 'dB')} with what is under the noise)" if top is not None and top - v >= 0.5 else "")
                              if v is not None else ("< " + _fmt(_outward(top, 1, True), 1, "dB") + ", below noise floor") if top is not None else "—")
             rows.append(["Worst IMD"] + cells)
@@ -933,7 +967,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             cells = []
             for c in "LR":
                 x = ch.get(c) or {}
-                _keep(rows, "Best IMD", c, x.get("best"))
+                _keep(rows, "Best IMD", c, x.get("best") if x.get("best") is not None else x.get("bestUnder"))
                 if x.get("notGivenSteps"):
                     cells.append(_not_given_sweep(x, best=True))
                     continue
@@ -1065,6 +1099,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                         y = tot(x) if tot is not None else x
                         if tot is not None:
                             _keep(rows, label, c, y["imdMax"])
+                        # (0.52.0) both ends kept: a limit grades the whole range, as Three-tone's totals (G2)
+                        _keep_range(rows, c, v(x), y["imdMax"])
                         rows_c.append(f"{_fmt(v(x), dp)} to {_fmt(_outward(y['imdMax'], dp, True), dp, 'dB')} ({y['productsRead'] - y['productsSeen']} of {y['productsRead']} products under the noise)")
                         continue
                     if tot is not None and v(x) is None and bound(x) is not None:
@@ -1072,8 +1108,15 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                         _keep(rows, label, c, bound(x))
                         rows_c.append("< " + _fmt(_outward(bound(x), 1, True), 1, "dB"))
                         continue
+                    if v(x) is None and bound(x) is not None:
+                        # (0.52.0) under the noise: below the level a product must pass to be seen, rounded up, and a
+                        # rule grades that level unrounded, as Three-tone's totals (a run from before the bound was
+                        # saved: its noise)
+                        _keep(rows, label, c, bound(x))
+                        rows_c.append("< " + _fmt(_outward(bound(x), 1, True), 1, "dB"))
+                        continue
                     _keep(rows, label, c, v(x))
-                    rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else ("< " + _fmt(bound(x), 1, "dB")) if bound(x) is not None else "—")
+                    rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else "—")
                 rows.append([label] + rows_c)
             if std == "Three-tone" and r.get("mode") in ("Single", "Sweep"):
                 # three tones: the total, each order's and the triple beats', each a reading of its own (a rule can hold

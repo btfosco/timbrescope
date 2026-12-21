@@ -2899,7 +2899,7 @@
 "text": "112 readings not judged"
 }
 ],
-"present/pages_an_imd_ccif.json.gz|csv": "f6d0482acb83de486bd400c477b6bcebcb192a8c8894f07485f5a79cdab3e519",
+"present/pages_an_imd_ccif.json.gz|csv": "6aa3b8b50caa0676f2cee9e91b92126bc0f5f068721d8d30c4384043c41a2945",
 "present/pages_an_imd_ccif.json.gz|imd|flags": [],
 "present/pages_an_imd_ccif.json.gz|noise|flags": [],
 "present/pages_an_imd_ccif.json.gz|numbers": {
@@ -2911,7 +2911,7 @@
 "present/pages_an_imd_ccif.json.gz|tvf|flags": [],
 "present/pages_an_imd_ccif.json.gz|tvl|flags": [],
 "present/pages_an_imd_ccif.json.gz|xtalk|flags": [],
-"present/pages_an_imd_din.json.gz|csv": "24d20be0a0a20fc3ddc4795ae1abbee98ce16f98c5b85f9602cf722cbe859e8b",
+"present/pages_an_imd_din.json.gz|csv": "11841cf11543306f88b05015886b45f09598a25ed2da735f42683e256cfc9d24",
 "present/pages_an_imd_din.json.gz|imd|flags": [],
 "present/pages_an_imd_din.json.gz|noise|flags": [],
 "present/pages_an_imd_din.json.gz|numbers": {
@@ -2923,7 +2923,7 @@
 "present/pages_an_imd_din.json.gz|tvf|flags": [],
 "present/pages_an_imd_din.json.gz|tvl|flags": [],
 "present/pages_an_imd_din.json.gz|xtalk|flags": [],
-"present/pages_an_imd_freq.json.gz|csv": "5d67fc82c7531e536c9940fa71fb9b8affc893f02b93acb9937ba2b5ca556623",
+"present/pages_an_imd_freq.json.gz|csv": "ce2426b0cdcfb223b8316f6d00e793b7253e3c3acbb4dab6a42d0a55fce7a1e4",
 "present/pages_an_imd_freq.json.gz|imd|flags": [],
 "present/pages_an_imd_freq.json.gz|noise|flags": [],
 "present/pages_an_imd_freq.json.gz|numbers": {
@@ -3001,7 +3001,7 @@
 "present/pages_an_imd_npr.json.gz|tvf|flags": [],
 "present/pages_an_imd_npr.json.gz|tvl|flags": [],
 "present/pages_an_imd_npr.json.gz|xtalk|flags": [],
-"present/pages_an_imd_smpte.json.gz|csv": "e7ade6524af58d729cac9aebf50e151a3b955de5c1fbcfe55483cb0aeed0a10a",
+"present/pages_an_imd_smpte.json.gz|csv": "e3dd9713151328d2b917a8b70ae85c0293e7d1675ed4a5c2a36f1581a39258da",
 "present/pages_an_imd_smpte.json.gz|imd|flags": [
 {
 "code": "check",
@@ -3055,7 +3055,7 @@
 "text": "The low tone (60.1 Hz) sits on the mains frequency: the device's own supply ripple on the high tone lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains plays 50 Hz instead; Level & distortion at the high tone's frequency shows the ripple sidebands by themselves."
 }
 ],
-"present/pages_an_imd_sweep.json.gz|csv": "bccb4f3a29c397c2d19f80326d3359a2e9b35ea8f5c3e259cf45074ad269c80e",
+"present/pages_an_imd_sweep.json.gz|csv": "76d090553bc98b3f1ed7be668bd7ce6a1097fbb3a80245c5b59e879cfb4b3bbe",
 "present/pages_an_imd_sweep.json.gz|imd|flags": [
 {
 "code": "check",
@@ -3209,7 +3209,7 @@
 "text": "Stopped early, 3:52 into 1:00:00: the readings so far are kept."
 }
 ],
-"present/pages_ax_imd_dim.json.gz|csv": "e63976758da38642eaa0404c9435a5440e0e284376889c6a001d23064aa545f2",
+"present/pages_ax_imd_dim.json.gz|csv": "2c8d218f43e8646fd577c300a23aa94579aa6e6ab137a8091f7a701969df4b5c",
 "present/pages_ax_imd_dim.json.gz|imd|flags": [
 {
 "code": "check",
@@ -5606,7 +5606,7 @@
 "present/words_wa_gen.json.gz|tvf|flags": [],
 "present/words_wa_gen.json.gz|tvl|flags": [],
 "present/words_wa_gen.json.gz|xtalk|flags": [],
-"present/words_wa_imd.json.gz|csv": "0ee1d61b2b2460a103b23dd4a4b5a5e29c2db7ae6c7ee3bef672dfc0ee98eaab",
+"present/words_wa_imd.json.gz|csv": "385396e990a93a835858a2b894afa09452c5eda13d9fd166c0ec733fe0baf451",
 "present/words_wa_imd.json.gz|imd|flags": [
 {
 "code": "check",
