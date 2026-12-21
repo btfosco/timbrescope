@@ -157,6 +157,50 @@ class InputOver(DacError):
         self.over = over
 
 
+# A record that clipped on a range whose clip is under the point where a record is stopped (qa403.analyzer.input_over_of:
+# 40 V and 0.1 dB; +24 dBV and lower) can hide a peak past it: the input clips first. The very next record of a DAC run
+# is then a short look on the lowest range that shows that point (+30 dBV), held to the stop as every record is, before
+# the run goes on as it would have (the program's own rule; a clip on a range that shows the point needs none).
+LIMIT_LOOK_S = 0.05
+
+
+def range_clip_v(qa: Any, rng: int) -> float:
+    """The volts at the analyzer's input that reach the ADC's full scale on range rng: from the unit's calibration when
+    the analyzer has one (the larger of its two inputs), else the range's name plus its clip allowance."""
+    cal = getattr(qa, "calibration", None)
+    db = getattr(cal, "adc_db", None) if cal is not None else None
+    if db is not None and rng in db:
+        from qa403 import protocol as _P
+        return max(float(_P.adc_to_volts(np.array([_P.FULL_SCALE]), rng, float(d))[0]) for d in db[rng])
+    return math.sqrt(2.0) * 10.0 ** ((rng + _T.RANGE_CLIP_ABOVE_NAME_DB) / 20.0)
+
+
+def shows_limit(qa: Any, rng: int) -> bool:
+    """Whether a record on range rng can read a peak past the stop point before the input clips."""
+    from qa403.analyzer import INPUT_OVER_MARGIN, INPUT_PEAK_LIMIT_V
+    return range_clip_v(qa, int(rng)) > INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN
+
+
+def limit_look(qa: Any, rec: Any, held: Callable[[Any], Any], changed: Optional[Callable[[], None]] = None) -> None:
+    """After record rec: where it clipped on a range that can't show the stop point, one short record on the lowest range
+    that can (held(record) holds it to the stop, and raises where it read past it), then the range put back as it was
+    (changed(), where given, is told the input was disturbed). Nothing where rec did not clip, or its range shows it."""
+    if rec is None or not getattr(rec, "overloaded", False):
+        return
+    rng0 = int(getattr(rec, "input_range", getattr(qa, "input_range", 0)))
+    if shows_limit(qa, rng0):
+        return
+    show = next((r for r in _T.RANGES_DBV if shows_limit(qa, r)), int(_T.RANGES_DBV[-1]))
+    qa.set_input_range(int(show))
+    try:
+        held(qa.record(_chunks(LIMIT_LOOK_S * float(qa.sample_rate))))
+    finally:
+        if int(qa.input_range) != rng0 and getattr(qa, "input_over", None) is None:
+            qa.set_input_range(rng0)
+        if changed is not None:
+            changed()
+
+
 @dataclass
 class Plan:
     """One part to play and capture: its name ([design 7.6]'s vocabulary), the signal, the reading's length in seconds
@@ -734,12 +778,24 @@ class Runner:
             raise InputOver(over)
 
     def _record(self, n: int) -> Any:
-        """The analyzer's record of n frames, then _check_inputs: a record past the inputs' limit ends the run."""
+        """The analyzer's record of n frames, then _check_inputs: a record past the inputs' limit ends the run. One that
+        clipped on a range that can't show the limit is followed by a look on one that can (limit_look), unless the
+        caller has said it looks itself (_looks_after: its next record may be on such a range anyway)."""
         got = self.qa.record(n)
         self._recorded_s += n / float(self.qa.sample_rate)
         if getattr(got, "over_input", False):
             self._check_inputs()
+        if not getattr(self, "_looks_after", False):
+            self._look(got)
         return got
+
+    def _look(self, rec: Any) -> None:
+        def held(got: Any) -> Any:
+            self._recorded_s += len(getattr(got, "left", ())) / float(self.qa.sample_rate)
+            if getattr(got, "over_input", False):
+                self._check_inputs()
+            return got
+        limit_look(self.qa, rec, held, self._disturbed)
 
     def _now(self) -> float:
         return float(self.clock()) if self.clock is not None else self._recorded_s
@@ -793,12 +849,7 @@ class Runner:
     def _full_scale_v(self, rng: int) -> float:
         """The volts at the analyzer's input that reach the ADC's full scale on a range: from the unit's calibration
         when the analyzer has one (the larger of its two inputs), else the range's name plus its clip allowance."""
-        cal = getattr(self.qa, "calibration", None)
-        db = getattr(cal, "adc_db", None) if cal is not None else None
-        if db is not None and rng in db:
-            from qa403 import protocol as _P
-            return max(float(_P.adc_to_volts(np.array([_P.FULL_SCALE]), rng, float(d))[0]) for d in db[rng])
-        return math.sqrt(2.0) * 10.0 ** ((rng + _T.RANGE_CLIP_ABOVE_NAME_DB) / 20.0)
+        return range_clip_v(self.qa, rng)
 
     def _peak_v(self, rec: Any) -> float:
         frac = getattr(rec, "adc_peak_fraction", None)
@@ -922,11 +973,18 @@ class Runner:
         seen = False          # whether any probe held a line over the noise
         while True:
             self._check_stop()
-            rec = self._record(n_probe)
+            self._looks_after = True             # (the look below, where the probe's next record needs one)
+            try:
+                rec = self._record(n_probe)
+            finally:
+                self._looks_after = False
             probes += 1
             waited += n_probe / fs
             peak = self._peak_v(rec)
-            if not fixed and changes <= 2 * len(_T.RANGES_DBV):
+            free = not fixed and changes <= 2 * len(_T.RANGES_DBV)
+            if not (free and rec.overloaded and int(self.qa.input_range) != top):
+                self._look(rec)                 # (where it goes to the highest range next, that shows the limit)
+            if free:
                 if rec.overloaded and int(self.qa.input_range) != top:
                     self._set_range(top, seq)
                     changes += 1

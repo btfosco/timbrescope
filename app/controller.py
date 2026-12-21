@@ -649,6 +649,12 @@ class _HookupLost(E.MeasureError):
     job ends here rather than going on to the next step."""
 
 
+def _peak_refused(e: BaseException) -> bool:
+    """Whether e is a DAC part refused for the peak it would put on the analyzer's inputs (app.dacsource.CODE_PEAK):
+    it ends the whole job, never one failed step of it."""
+    return getattr(e, "code", None) == "dac_peak_over_limit"
+
+
 def _reach_reset(qa) -> None:
     """Start counting what the analyzer's inputs reach (QA403.reach), for a run or live mode starting."""
     f = getattr(qa, "reach_reset", None)
@@ -8228,8 +8234,9 @@ class Controller:
                 except E.MeasureError as e:
                     # A recipe's step that can't run (a level the ceiling doesn't allow, a target out of reach, a setting that
                     # doesn't fit) is kept as couldn't run, with its reason naming the step once, and the rest of the run goes
-                    # on, in a single run as in a round (decision W-07). The hookup lapsing ends the job: nothing more may play.
-                    if rstep is None or job.cancel.is_set() or isinstance(e, _HookupLost):
+                    # on, in a single run as in a round (decision W-07). The hookup lapsing ends the job: nothing more may play;
+                    # so does a DAC part refused for the peak it would put on the inputs (docs/api.md, the rules, item 3)
+                    if rstep is None or job.cancel.is_set() or isinstance(e, _HookupLost) or _peak_refused(e):
                         raise
                     why = self._step_reason(e, i, rstep["name"])
                     if job.note_due is not None:       # its note waited for the level, which it never reached
@@ -10602,8 +10609,9 @@ class Controller:
                 except E.Cancelled:
                     raise
                 except E.MeasureError as e:
-                    if fs != CK.RATE or getattr(ctx.qa, "input_over", None) is not None:
-                        raise                      # at 192 kHz, the reference: could not be read; a trip ends the check
+                    if fs != CK.RATE or getattr(ctx.qa, "input_over", None) is not None or _peak_refused(e):
+                        raise                      # at 192 kHz, the reference: could not be read; a trip, or a part refused
+                                                   # for its peak on the inputs, ends the check
                     # heard at 192 kHz and not at 384 kHz (a DAC muted meanwhile, a capture that read nothing): the
                     # analyzer at 384 kHz did not read what it read at 192 kHz, a failure kept (the owner's decision)
                     raws[fs] = None

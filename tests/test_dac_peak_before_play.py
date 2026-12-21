@@ -10,6 +10,7 @@ the inputs (Signal path) is put on the simulated DAC's volts as a divider fitted
 passes is held to the branch's head on a fixed simulated unit and DAC (tests/peak_golden.py)."""
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -54,7 +55,7 @@ def _settings(route, ext=None):
     return s
 
 
-def _parts(monkeypatch, names, meas="thd"):
+def _parts(monkeypatch, names, meas="thd", fmt=None):
     """The run plays these parts of its own plans, in this order, 0.3 s each."""
     real = DS.plans
 
@@ -62,7 +63,10 @@ def _parts(monkeypatch, names, meas="thd"):
         by = {p.name: p for p in real(m, s, **kw)}
         return [Plan(n, by[n].spec, seconds=0.3, ranges="one", pilots=by[n].pilots) for n in names]
     monkeypatch.setattr(DS, "plans", few)
-    return [p for p in few(meas, _settings("direct"), l1_dbfs=0.0)]
+    s = _settings("direct")
+    if fmt:
+        s["dac"]["format"] = fmt
+    return [p for p in few(meas, s, l1_dbfs=0.0)]
 
 
 def _ratio(plan, pilot):
@@ -129,9 +133,13 @@ class Bench:
         return DS.acquire(self.ctx, meas)
 
 
-def _words(part, volts, channel, source, then):
-    return DS.PEAK_WORDS.format(part=DS.part_words(part), volts=volts, channel=channel, limit=40.0,
+def _words(part, volts, channel, source, then, least=""):
+    return DS.PEAK_WORDS.format(part=part, least=least, volts=volts, channel=channel, limit=40.0,
                                 source=DS.PEAK_SOURCE_WORDS[source].format(when=WHEN), then=DS.PEAK_THEN_WORDS[then])
+
+
+ADVICE = ("Lower the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain "
+          "on the Signal path page. Then run the DAC check again.")
 
 
 # ---- the threshold and the arithmetic -------------------------------------------------------------------------------
@@ -177,8 +185,8 @@ def test_a_worked_figure():
     assert r == pytest.approx(10 ** (-1 / 20), abs=2e-4)
     for l2, over in ((30.0, False), (34.0, True)):
         full = {c: (l2 * math.sqrt(2), "check") for c in "LR"}
-        c, v, source = DS.peak_on_inputs(plan, sent, full)
-        assert v == pytest.approx(l2 * math.sqrt(2) * r) and DS.over_stop_point(v) is over
+        c, v, source, by_pilot = DS.peak_on_inputs(plan, sent, full)
+        assert v == pytest.approx(l2 * math.sqrt(2) * r) and DS.over_stop_point(v) is over and not by_pilot
     assert DS.peak_on_inputs(plan, sent, {}) is None                       # nothing known: nothing refused
 
 
@@ -211,20 +219,19 @@ def test_just_past_the_stop_point_is_refused_before_anything_plays(monkeypatch, 
         b.run()
     assert e.value.code == DS.CODE_PEAK == "dac_peak_over_limit"
     v = l2 * math.sqrt(2) * _ratio(ps[1], pilot)
-    assert e.value.words == _words("t1", f"{v:.3g}", "L", "check", "before")
+    assert e.value.words == _words("The 997 Hz tone at −1 dBFS", f"{v:.3g}", "L", "check", "before")
     assert e.value.details["peakV"] == pytest.approx(v, abs=1e-3) and e.value.details["part"] == "t1"
     assert b.plays == [] and b.asked == [] and b.qa.input_over is None      # nothing played, nobody asked
 
 
 def test_the_refusal_in_full():
     plan = next(p for p in DS.plans("dac", _settings("direct"), l1_dbfs=0.0) if p.name == "ladder:0")
-    r = DS.peak_refusal(plan, ("L", 45.25, "check"), "before", WHEN)
-    assert r.words == ("Level step 0 dBFS would put 45.2 V peak on IN L, more than the 40 V peak this app lets the "
-                       "analyzer's inputs take (worked out from the DAC's full scale as the DAC check of "
-                       f"{WHEN} measured it): the run was refused before anything played. Lower the DAC's output "
-                       "level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain on the "
-                       "Signal path page, then run the DAC check again.")
-    assert "the last DAC check measured it" in DS.peak_refusal(plan, ("R", 45.25, "check"), "before").words
+    r = DS.peak_refusal(plan, ("L", 45.25, "check", False), "before", WHEN)
+    assert r.words == ("The 997 Hz tone at 0 dBFS would put 45.2 V peak on IN L. The limit is 40 V peak. The figure "
+                       f"comes from the DAC's full-scale voltage as the DAC check of {WHEN} measured it. Nothing played. "
+                       "Lower the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe "
+                       "/ preamp gain on the Signal path page. Then run the DAC check again.")
+    assert "as the last DAC check measured it" in DS.peak_refusal(plan, ("R", 45.25, "check", False), "before").words
     # the API's code with its own status, as the controller answers it
     from app.controller import Controller
     from app import server as SV
@@ -244,35 +251,41 @@ def test_direct_an_earlier_part_shows_a_larger_full_scale_and_the_louder_part_is
     with pytest.raises(DS.Refusal) as e:
         b.run()
     assert e.value.details["source"] == "part" and e.value.details["part"] == "t1"
-    assert e.value.words.startswith("Tone at −1 dB would put ")
-    assert "as an earlier part of this run measured it): it was not played, the DAC's stream was stopped" in e.value.words
+    assert e.value.words.startswith("The 997 Hz tone at −1 dBFS would put ")
+    assert e.value.words.endswith("as an earlier signal of this run measured it. The signal was not played, and the "
+                                  "stream to the DAC was stopped. " + ADVICE)
     assert len(b.plays) == 1 and b.qa.input_over is None          # t20 alone played; t1 never started
 
 
 @pytest.mark.parametrize("route", ("computer", "person"))
-def test_files_the_files_own_pilot_shows_a_larger_full_scale_and_the_run_ends_at_once(monkeypatch, tmp_path, route):
+def test_files_a_span_that_clipped_on_24_dbv_is_followed_at_once_by_a_look_on_30_dbv_that_stops_it(monkeypatch, tmp_path,
+                                                                                                   route):
     """The check's L2 passes (the span is on the range it predicts, +24 dBV, where the input clips first and a record
-    past 40 V can't be seen); the DAC was turned up since: the file's own pilot, read with the span, predicts the
-    signal past the stop point, and the run ends there, by the route's means: this computer's player stopped at once,
-    the person told to stop theirs. Today the run took a further record on +36 dBV and stopped on that."""
+    past 40 V can't be seen); the DAC was turned up since. The very next record after the span that clipped is a short
+    look on +30 dBV, the lowest range that shows the stop point: it reads past it, and the record's own stop ends the run
+    there (the hookup's latch set), before the file's pilot is even judged. On the branch's head the run went on to the
+    pilot's refusal, and on main to a further record on +36 dBV."""
     ps = _parts(monkeypatch, ("t1",))
     l2 = _rms_for(STOP + 0.5, ps[0])
     # on the person's route the analyzer's relays take long enough that the span stays where the onset was heard
     b = Bench(monkeypatch, tmp_path, route, actual=l2, check=l2 / 2.2, settle_s=0.02 if route == "computer" else 0.3)
-    with pytest.raises(DS.Refusal) as e:
+    ranges = []
+    was = b.qa.set_input_range
+
+    def spy(r):
+        ranges.append(int(r))
+        return was(r)
+    monkeypatch.setattr(b.qa, "set_input_range", spy)
+    with pytest.raises(E.MeasureError) as e:
         b.run()
-    then = "computer-pilot" if route == "computer" else "person-pilot"
-    assert e.value.details["source"] == "pilot", e.value.words
-    assert e.value.words.endswith(DS.PEAK_THEN_WORDS[then] + ". Lower the DAC's output level, or put an attenuator "
-                                  "after the DAC and enter its loss under Probe / preamp gain on the Signal path page, "
-                                  "then run the DAC check again.")
-    assert "as this file's pilot measured it" in e.value.words
-    assert b.qa.input_over is None                      # the record's own stop never saw it (+24 dBV clips first)
+    assert not isinstance(e.value, DS.Refusal)
+    assert "more than the 40 V peak this app lets the analyzer's inputs take" in str(e.value)
+    assert b.qa.input_over is not None and b.qa.input_over["peakV"] > STOP
+    assert ranges[-1] == 30 and 24 in ranges[:-1]          # the look on +30 dBV, straight after the span on +24 dBV
     if route == "computer":
         assert b.halts == [1] and not b.player._running         # halted at once, after its one play
-        assert "stop the player now" not in e.value.words
     else:
-        assert b.asked == [1] and "stop the player now; no other file is asked for" in e.value.words
+        assert b.asked == [1]
 
 
 def test_files_an_earlier_files_pilot_refuses_a_later_part_before_it_is_asked_for(monkeypatch, tmp_path):
@@ -282,7 +295,8 @@ def test_files_an_earlier_files_pilot_refuses_a_later_part_before_it_is_asked_fo
     with pytest.raises(DS.Refusal) as e:
         b.run()
     assert e.value.details["part"] == "t1" and e.value.details["source"] == "earlier-pilot"
-    assert "as an earlier file's pilot in this run measured it): it is not asked for, nor any file after it." in e.value.words
+    assert ("as an earlier file's pilot tone in this run measured it. Do not play this file or any file after it. "
+            + ADVICE) in e.value.words
     assert b.asked == [1]                                # file 2 never asked for
 
 
@@ -331,7 +345,7 @@ def test_a_later_louder_part_refuses_the_run_before_the_first_plays(monkeypatch,
     b = Bench(monkeypatch, tmp_path, route, actual=l2, check=l2)
     with pytest.raises(DS.Refusal) as e:
         b.run()
-    assert e.value.details["part"] == "t1" and "the run was refused before anything played" in e.value.words
+    assert e.value.details["part"] == "t1" and " Nothing played. " in e.value.words
     assert b.plays == [] and b.asked == []
 
 
@@ -347,17 +361,467 @@ def test_the_dac_check_itself_is_judged_by_its_own_parts_not_by_an_older_check(m
     assert len(b.plays) == 2 and b.qa.input_over is None
 
 
+# ---- the words (B7): one string, its sources and its endings ---------------------------------------------------------
+
+def test_the_words_every_source_and_ending():
+    plan = next(p for p in DS.plans("thd", _settings("direct"), l1_dbfs=0.0) if p.name == "t1")
+    assert DS.PEAK_THEN_WORDS == {
+        "before": "Nothing played.",
+        "direct": "The signal was not played, and the stream to the DAC was stopped.",
+        "computer": "The file was not played, and no other file plays.",
+        "person": "Do not play this file or any file after it.",
+        "computer-pilot": "The file had started to play, and the player was stopped at once. The inputs may have had "
+                          "more than the limit on them.",
+        "person-pilot": "Stop your player now: the file has started to play. The inputs may have had more than the "
+                        "limit on them."}
+    for source, said in (("pilot", "this file's pilot tone"), ("earlier-pilot", "an earlier file's pilot tone in this run"),
+                         ("part", "an earlier signal of this run"), ("signal", "an earlier signal of this run")):
+        r = DS.peak_refusal(plan, ("L", 41.0, source, False), "computer", WHEN)
+        assert r.words == (f"The 997 Hz tone at −1 dBFS would put 41 V peak on IN L. The limit is 40 V peak. The figure "
+                           f"comes from the DAC's full-scale voltage as {said} measured it. The file was not played, and "
+                           f"no other file plays. {ADVICE}")
+    r = DS.peak_refusal(plan, ("R", 47.2, "pilot-clipped", False), "person-pilot", WHEN)
+    assert r.words == ("The 997 Hz tone at −1 dBFS would put at least 47.2 V peak on IN R. The limit is 40 V peak. The "
+                       "figure comes from the DAC's full-scale voltage as this file's pilot tone, which clipped the input "
+                       "range, measured it. Stop your player now: the file has started to play. The inputs may have had "
+                       f"more than the limit on them. {ADVICE}")
+    assert r.details["atLeast"] is True and r.details["started"] is True
+    # a part named as a person would: one channel, a signal of several tones, the pilot that plays with it
+    xt = next(p for p in DS.plans("xtalk", _settings("direct"), l1_dbfs=0.0) if p.name == "xt:997:L:0")
+    assert DS.peak_part_words(xt) == "The 997 Hz tone at 0 dBFS, left channel only"
+    pair = next(p for p in DS.plans("imd", _settings("direct"), l1_dbfs=0.0) if p.name == "pair:hf")
+    assert DS.peak_part_words(pair) == "The signal “Two tones, high-frequency pair”"
+    assert DS.peak_part_words(xt, by_pilot=True) == ("The 997 Hz pilot tone at −20 dBFS that plays with the 997 Hz tone "
+                                                     "at 0 dBFS, left channel only")
+    # the API's code says the same string
+    from app import server as SV
+    msg = next(x.message for x in SV.DAC_REFUSALS if x.code == "dac_peak_over_limit")
+    assert msg == DS.PEAK_WORDS.replace("{least}", "").replace("{limit:g}", "40")
+
+
+# ---- B1: a refusal after the signal has started does what the record's stop does ------------------------------------
+
+def _pilot_reads_high(monkeypatch, k=1.3):
+    """The file's pilot as the span reads it made k times high: the prediction from it passes the stop point where the
+    record itself, on a range that shows the limit, stays under it (as a part whose peak comes later than its span)."""
+    learn = DS._FileListener._learn_pilot
+
+    def high(self, rec, hr, name):
+        learn(self, rec, hr, name)
+        self._pilot_fs = {c: (v * k, n, h) for c, (v, n, h) in self._pilot_fs.items()}
+    monkeypatch.setattr(DS._FileListener, "_learn_pilot", high)
+
+
+@pytest.mark.parametrize("route", ("computer", "person"))
+def test_a_refusal_after_the_file_has_started_latches_the_inputs_as_the_records_stop_does(monkeypatch, tmp_path, route):
+    ps = _parts(monkeypatch, ("t1", "t20"))
+    l2 = _rms_for(STOP - 6.0, ps[0])               # 34 V peak on the inputs: under the stop point
+    b = Bench(monkeypatch, tmp_path, route, actual=l2, check=None)
+    _pilot_reads_high(monkeypatch)
+    with pytest.raises(DS.Refusal) as e:
+        b.run()
+    then = "computer-pilot" if route == "computer" else "person-pilot"
+    assert e.value.details["started"] is True and e.value.details["source"] == "pilot"
+    assert e.value.words.endswith(DS.PEAK_THEN_WORDS[then] + " " + ADVICE)
+    over = b.qa.input_over                         # latched as a record past the limit latches it
+    assert over is not None and over["predicted"] is True and over["words"] == e.value.words
+    assert over["read"].startswith("IN ") and " was due " in over["read"] and over["read"].endswith(
+        "V peak from a file that had started to play")
+    assert not b.qa.armed
+    if route == "computer":
+        assert b.halts == [1]                      # this computer's player stopped at once
+    else:
+        assert b.asked == [1]                      # no other file asked for
+
+
+def test_a_refusal_before_anything_played_latches_nothing(monkeypatch, tmp_path):
+    ps = _parts(monkeypatch, ("t20", "t1"))
+    l2 = _rms_for(STOP + 0.5, ps[1], True)
+    b = Bench(monkeypatch, tmp_path, "computer", actual=l2, check=l2)
+    with pytest.raises(DS.Refusal) as e:
+        b.run()
+    assert e.value.details["started"] is False and b.qa.input_over is None and b.plays == []
+
+
+# ---- B1, through the controller: the job ends, the hookup as the record's stop leaves it ----------------------------
+
+def _wait_job(c, jid, timeout=120.0):
+    import time
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        j = c.job_info(jid)
+        if j["state"] in ("done", "failed", "cancelled"):
+            return j
+        time.sleep(0.01)
+    raise AssertionError(c.job_info(jid))
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    c.new_project("DAC")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "noise": {"fft": 8192, "range": 0}})
+    c.connect()
+    yield c
+    c.shutdown()
+
+
+def _checked_at(c, l2, l1=-0.5):
+    res = {"summary": "", "checks": [], "channels": {"L": {}, "R": {}},
+           "dac": {"record": {"l1Dbfs": l1, "l2V": l2}, "paths": [], "l1Dbfs": l1, "l2V": l2}}
+    c.session.add_run("dac", c.settings, E.Raw("dac", 192000, {}), res, None)
+
+
+def _confirmed(c):
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+
+
+def _noise_of(monkeypatch, names):
+    """A DAC Noise & hum run of these parts of Level & distortion's plans, analysed to a stub."""
+    was = E.needs_tone
+    monkeypatch.setattr(E, "needs_tone", lambda m, s: False if (m in ST.DAC_CAPABLE and ST.dac_digital(s)) else was(m, s))
+    plans = DS.plans
+    monkeypatch.setattr(DS, "plans", lambda meas, s, l1_dbfs=None, **kw: [
+        Plan(p.name, p.spec, seconds=0.25, ranges="one", pilots=p.pilots)
+        for p in plans("thd", s, l1_dbfs=l1_dbfs) if p.name in names])
+    monkeypatch.setitem(E.ANALYSE, "noise", lambda raw, s: {"summary": "DAC run", "checks": [], "channels": {"L": {}, "R": {}}})
+
+
+def test_a_refusal_once_the_file_had_started_withdraws_the_hookup_alerts_and_ends_the_job(ctl, monkeypatch):
+    """Test files this computer plays: the file's own pilot predicts its signal past the stop point once the file has
+    started (read high here: _pilot_reads_high). The job ends failed in the refusal's words, which say the file had
+    started; the hookup is withdrawn and the input-limit alert raised, as a record past the limit does; nothing more
+    plays."""
+    import dac.sim.presets as PR
+    _noise_of(monkeypatch, ("t1", "t20"))
+    monkeypatch.setitem(E.ACQUIRE, "noise", lambda ctx: DS.acquire(ctx, "noise"))
+    fs_v = 29.4                                    # t1 at -1.5 dBFS: 35 V peak, under the stop point
+
+    def fitted(make):
+        def made():
+            dac = make()
+            dac.full_scale_v = fs_v
+            return dac
+        return made
+    monkeypatch.setattr(PR, "DEMO_DACS", [(dev, fitted(mk)) for dev, mk in PR.DEMO_DACS])
+    _pilot_reads_high(monkeypatch)
+    ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer", "acquisitionS": 0.25},
+                        "analyzer": {"rate": 192000}})
+    _checked_at(ctl, fs_v * 10 ** (-0.5 / 20))
+    _confirmed(ctl)
+    j = _wait_job(ctl, ctl.run("noise", show=False)["id"])
+    assert j["state"] == "failed", j
+    assert j["error"].endswith(DS.PEAK_THEN_WORDS["computer-pilot"] + " " + ADVICE), j["error"]
+    assert not ctl.hookup_info()["confirmed"]
+    assert "inputLimit" in ctl.alerts and "was due" in ctl.alerts["inputLimit"]["where"]
+    assert any(e["text"].startswith("Hookup withdrawn: IN ") and "from a file that had started to play" in e["text"]
+               for e in ctl.log())
+    played = [e for e in ctl.log() if "simulated player plays" in e["text"] or "plays file" in e["text"]]
+    assert len(played) <= 1                        # file 2 never played
+
+
+def test_a_refusal_before_anything_played_keeps_the_hookup_and_ends_a_recipe_at_its_step(ctl, monkeypatch):
+    """The audio-device route, the check's figure past the stop point: the first step's run is refused before anything
+    plays. The hookup stays confirmed and no alert is raised; the whole recipe ends there, its second step never run
+    (a recipe's step that can't run is otherwise kept as couldn't run, and the rest goes on)."""
+    _noise_of(monkeypatch, ("t1",))
+    tries = []
+    monkeypatch.setitem(E.ACQUIRE, "noise", lambda ctx: (tries.append(1), DS.acquire(ctx, "noise"))[1])
+    ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"},
+                        "dac": {"source": "Audio device", "device": "sim-slow-filter", "acquisitionS": 0.25}})
+    _checked_at(ctl, 40.0)
+    _confirmed(ctl)
+    rid = ctl.save_recipe({"name": "Two runs", "session": {"dut": "device"},
+                           "steps": [{"meas": "noise", "name": "First"}, {"meas": "noise", "name": "Second"}]},
+                          None, "replace")["id"]
+    j = _wait_job(ctl, ctl.run_recipe(rid, show=False)["id"])
+    assert j["state"] == "failed", j
+    assert " Nothing played. " in j["error"] and j["error"].startswith("The 997 Hz tone at −1.5 dBFS would put ")
+    assert tries == [1]                            # the second step never ran
+    assert ctl.hookup_info()["confirmed"] and "inputLimit" not in ctl.alerts
+    assert not any("Step 2" in e["text"] for e in ctl.log())
+
+
+def test_the_384_khz_checks_dac_part_ends_on_a_peak_refusal_and_keeps_nothing(tmp_path, monkeypatch):
+    """Part 2 of the 384 kHz check: a DAC part refused for its peak at 384 kHz is not kept as 'not heard at 384 kHz' (a
+    failure the check keeps, the job going on): the check ends there in the refusal's words, nothing saved."""
+    from app import check384 as CK
+    import test_check384_flow as F
+    for k, v in (("QUIET_RECORD_S", 0.35), ("STREAM_S", 1.0), ("RANGES", (0, 18, 42))):
+        monkeypatch.setattr(CK, k, v)
+    c = F._make(tmp_path)
+    try:
+        F._dac_ready(c)
+        real = DS.acquire
+
+        def acquire(ctx, meas):
+            if int(ctx.qa.sample_rate) == CK.RATE:
+                raise DS.Refusal(DS.CODE_PEAK, "Refused for its peak.")
+            return real(ctx, meas)
+        monkeypatch.setattr(DS, "acquire", acquire)
+        j = F._run(c, "dac")
+        assert j["state"] == "failed" and "Refused for its peak." in (j.get("error") or ""), j
+        assert not ((CK.kept(c.store, "FAKE_0001") or {}).get("dac"))
+    finally:
+        c.shutdown()
+
+
+# ---- B2: the pilot is charged where it plays ---------------------------------------------------------------------------
+
+def test_the_pilot_is_charged_on_both_inputs_with_each_inputs_own_gain():
+    """A part that drives one channel, the header's pilot on both at -20 dBFS: IN R behind +26 dB of gain takes the
+    pilot at 50 V where the part's own signal puts 22 V on IN L; a part of digital silence still plays its pilot."""
+    s = _settings("direct")
+    xt = next(p for p in DS.plans("xtalk", s, l1_dbfs=0.0) if p.name == "xt:997:L:0")
+    sent = signals.make(xt.spec)
+    full = {"L": (25.0, "check"), "R": (25.0 * 10 ** (26 / 20), "check")}
+    c, v, _, by_pilot = DS.peak_on_inputs(xt, sent, full, pilot=True)
+    assert c == "R" and by_pilot and v == pytest.approx(25.0 * 10 ** (26 / 20) * 0.1)
+    assert DS.over_stop_point(v)
+    c, v, _, by_pilot = DS.peak_on_inputs(xt, sent, full)          # no pilot: its own channel alone
+    assert c == "L" and not by_pilot and not DS.over_stop_point(v)
+    # an all-zero part between pilots (the audio-device route) with +40 dB before the inputs: 3 V RMS full scale
+    zero = next(p for p in DS.plans("dac", s, l1_dbfs=0.0) if p.name == "zero:codes")
+    assert zero.pilots
+    fs_in = 3.0 * math.sqrt(2) * 100.0
+    c, v, _, by_pilot = DS.peak_on_inputs(zero, signals.make(zero.spec), {"L": (fs_in, "check"), "R": (fs_in, "check")})
+    assert by_pilot and v == pytest.approx(42.43, abs=0.01) and DS.over_stop_point(v)
+
+
+def test_a_run_of_silence_between_pilots_is_refused_for_its_pilot_before_anything_plays(monkeypatch, tmp_path):
+    _parts(monkeypatch, ("zero:codes",), meas="noise")
+    b = Bench(monkeypatch, tmp_path, "direct", actual=3.0, check=3.0, ext=40.0)
+    with pytest.raises(DS.Refusal) as e:
+        b.run("noise")
+    assert e.value.words.startswith("The 997 Hz pilot tone at −20 dBFS that plays with the signal “Silence (all-zero "
+                                    "codes)” would put 42.4 V peak on IN ")
+    assert b.plays == []
+
+
+# ---- B3: a pilot that clipped gives a lower bound; the first record that did not clip gives the figure ----------------
+
+# (this computer's player only: the person's span is put on the range the pilot's onset was heard on, which holds it)
+def test_a_clipped_pilot_bound_refuses_a_part_still_to_come_at_once(monkeypatch, tmp_path, route="computer"):
+    """The check (25 V RMS) passes both parts; the DAC was turned up to 45 V RMS since. t20's span, on +12 dBV as the check
+    predicts, clips on its own pilot: the full scale is at least +12 dBV's clip over the pilot's -20 dB, about 60 V,
+    which puts t1, still to come, past the stop point: the run ends there, t20's file having started."""
+    _parts(monkeypatch, ("t20", "t1"))
+    b = Bench(monkeypatch, tmp_path, route, actual=45.0, check=25.0)
+    with pytest.raises(DS.Refusal) as e:
+        b.run()
+    then = "computer-pilot" if route == "computer" else "person-pilot"
+    assert e.value.details["part"] == "t1" and e.value.details["source"] == "pilot-clipped", e.value.words
+    assert e.value.details["atLeast"] is True and e.value.details["started"] is True
+    assert e.value.words.startswith("The 997 Hz tone at −1 dBFS would put at least ")
+    assert "as this file's pilot tone, which clipped the input range, measured it. " + DS.PEAK_THEN_WORDS[then] \
+        in e.value.words
+    assert 40.46 < e.value.details["peakV"] < 56.7             # a lower bound: under the 56.7 V t1 would put there
+    assert b.qa.input_over is not None and b.qa.input_over["predicted"] is True
+    if route == "computer":
+        assert b.halts == [1]
+    else:
+        assert b.asked == [1]
+
+
+def test_after_a_clipped_pilot_the_parts_own_reading_gives_the_full_scale_for_the_files_after_it(monkeypatch, tmp_path,
+                                                                                                    route="computer"):
+    """The check (14 V RMS) passes; the DAC is at 40 V RMS. t20's span on +6 dBV clips on its pilot: the bound (about 30 V)
+    passes t1, so the run goes on as before, and t20's reading, on a range that holds it, shows the full scale: t1 is
+    refused from it before it is asked for or played."""
+    _parts(monkeypatch, ("t20", "t1"))
+    b = Bench(monkeypatch, tmp_path, route, actual=40.0, check=14.0)
+    with pytest.raises(DS.Refusal) as e:
+        b.run()
+    assert e.value.details["part"] == "t1" and e.value.details["source"] == "signal", e.value.words
+    assert e.value.details["started"] is False and e.value.details["peakV"] == pytest.approx(50.4, rel=0.03)
+    assert "as an earlier signal of this run measured it. " + DS.PEAK_THEN_WORDS[route] in e.value.words
+    assert b.qa.input_over is None
+    assert (b.halts == [] and len(b.plays) == 1) if route == "computer" else b.asked == [1]
+
+
+class _Q:
+    """An analyzer as limit_look sees it: each record clipped or not as told, its range changes kept."""
+
+    def __init__(self, rng, clip):
+        self.input_range, self.sample_rate, self.calibration, self.input_over = rng, 48000, None, None
+        self.ranges, self.clip = [], clip
+
+    def set_input_range(self, r):
+        self.ranges.append(int(r))
+        self.input_range = int(r)
+
+    def record(self, n):
+        from types import SimpleNamespace
+        return SimpleNamespace(left=np.zeros(n), right=np.zeros(n), overloaded=self.clip(self.input_range),
+                               input_range=self.input_range, over_input=False)
+
+
+def test_the_look_after_a_clip_on_a_range_that_cannot_show_the_limit():
+    from dac import run as R
+    assert [r for r in (0, 6, 12, 18, 24, 30, 36, 42) if R.shows_limit(_Q(0, None), r)] == [30, 36, 42]
+    for rng in (0, 6, 12, 18, 24):
+        q = _Q(rng, lambda r: r < 30)
+        held, changed = [], []
+        R.limit_look(q, q.record(4096), held.append, lambda: changed.append(1))
+        assert q.ranges == [30, rng] and len(held) == 1 and held[0].input_range == 30 and changed == [1]
+    for rng in (30, 36, 42):                         # a range that shows the limit: no look
+        q = _Q(rng, lambda r: True)
+        R.limit_look(q, q.record(4096), lambda g: None)
+        assert q.ranges == []
+    q = _Q(12, lambda r: False)                       # nothing clipped: no look
+    R.limit_look(q, q.record(4096), lambda g: None)
+    assert q.ranges == []
+
+    def stop(g):                                      # the look read past the limit: the stop, the range left there
+        q.input_over = {"words": "past"}
+        raise R.InputOver(q.input_over)
+    q = _Q(18, lambda r: r < 30)
+    with pytest.raises(R.InputOver):
+        R.limit_look(q, q.record(4096), stop)
+    assert q.ranges == [30]
+
+
+def test_the_runner_looks_after_a_reading_that_clipped_before_its_retake_one_range_up(monkeypatch):
+    """The audio-device route: a reading that clipped on +18 dBV is retaken one range up, on +24 dBV, which can't show the
+    limit either: the very next record after the clip is a look on +30 dBV."""
+    from dac import run as R
+    looks = []
+    real = R.limit_look
+
+    def spy(qa, rec, held, changed=None):
+        if getattr(rec, "overloaded", False) and int(rec.input_range) < 30:
+            looks.append(int(rec.input_range))
+        return real(qa, rec, held, changed)
+    monkeypatch.setattr(R, "limit_look", spy)
+    fake = FakeAnalyzer(realtime=False, seed=5)
+    qa = QA403(fake, sample_rate=FS, settle_s=0.0, relock_s=0.0)
+    qa.connect()
+    seq = []
+    was = qa.set_input_range
+    monkeypatch.setattr(qa, "set_input_range", lambda r: (seq.append(int(r)), was(r))[1])
+    runner = R.Runner(qa, object())
+    rec = type("Rec", (), {"overloaded": True, "input_range": 18, "left": np.zeros(8), "right": np.zeros(8)})()
+    qa.set_input_range(18)
+    seq.clear()
+    runner._look(rec)
+    assert looks == [18] and seq == [30, 18]
+    qa.close()
+
+
+# ---- B4: the larger figure, per channel ----------------------------------------------------------------------------------
+
+def test_the_larger_of_the_runs_own_figure_and_the_checks_for_each_channel(tmp_path):
+    assert DS._merged({"L": (29.0, "part")}, {"L": 41.0, "R": 20.0}) == {"L": (41.0, "check"), "R": (20.0, "check")}
+    assert DS._merged({"L": (45.0, "part")}, {"L": 41.0, "R": 20.0}) == {"L": (45.0, "part"), "R": (20.0, "check")}
+    assert DS._merged({"R": (21.0, "pilot")}, None) == {"R": (21.0, "pilot")}
+    # a check with no L2 for both channels together, but one for a channel: that channel's own
+    fake = FakeAnalyzer(realtime=False, seed=5)
+    qa = QA403(fake, sample_rate=FS, relock_s=0.0)
+    qa.connect()
+    s = _settings("direct")
+    E.set_bench(qa, s)
+    ctx = E.Ctx(qa=qa, settings=s)
+    ctx.dac_levels = {"l1Dbfs": 0.0, "l2V": None, "l2VByChannel": {"L": 30.0, "R": None}}
+    assert DS.check_full_scale(ctx, DS.dac_settings(s), "thd") == {"L": pytest.approx(30.0 * math.sqrt(2))}
+    qa.close()
+
+
+def test_direct_a_rolled_off_earlier_part_does_not_lower_the_checks_figure(monkeypatch, tmp_path):
+    """An earlier part shows a full scale 3 dB under the check's (a DAC filter rolling it off): the louder part after it
+    is judged by the check's larger figure and refused before it plays."""
+    ps = _parts(monkeypatch, ("t20", "t1"))
+    l2 = _rms_for(STOP + 0.5, ps[1])
+    b = Bench(monkeypatch, tmp_path, "direct", actual=l2 * 10 ** (-3 / 20), check=l2)
+    # the check alone refuses t1 before anything plays: here the run-wide refusal is taken out to reach the part's own
+    monkeypatch.setattr(DS, "_peaks_before", lambda *a, **k: None)
+    with pytest.raises(DS.Refusal) as e:
+        b.run()
+    assert e.value.details["part"] == "t1" and e.value.details["source"] == "check"
+    assert len(b.plays) == 1                                # t20 played, t1 never
+
+
+# ---- B6: DSD on the audio-device route ------------------------------------------------------------------------------------
+
+def test_direct_dsd_a_louder_part_is_judged_by_an_earlier_dsd_parts_figure(monkeypatch, tmp_path):
+    """DSD on the audio-device route: no saved check's figure applies, but a DSD part earlier in the run shows the full
+    scale (its volts at full modulation, 0 dB SA-CD being half that peak): the louder part after it is refused before it
+    plays."""
+    _parts(monkeypatch, ("dsd:t20", "dsd:t0"), fmt="DSD")
+    # the DSD-capable simulated DAC plays 0 dB SA-CD 6 dB under its PCM full scale: 60 V RMS puts 42.4 V peak on the inputs
+    b = Bench(monkeypatch, tmp_path, "direct", actual=60.0, check=None)
+    b.s["dac"].update({"format": "DSD", "device": "sim-dsd"})
+    with pytest.raises(DS.Refusal) as e:
+        b.run()
+    assert e.value.details["part"] == "dsd:t0" and e.value.details["source"] == "part", e.value.words
+    assert e.value.words.startswith("The 1 kHz tone at 0 dB SA-CD would put 42.") and b.qa.input_over is None
+    assert len(b.plays) == 1
+
+
 # ---- a run the prediction passes: as on the branch's head ------------------------------------------------------------
 
+# The one fixed run whose span clipped on a range that can't show the limit (0 dBV: the check, L2 1.88 V, under-reads the
+# simulated DAC by about 2 dB, and the gain before the inputs is -6 dB): since the look after such a record (B3) it takes
+# one more short record, on +30 dBV, straight after that span, so its later records are of other samples and start later
+# in their files. It is held to the head's by its whole structure and every figure within what other samples of the same
+# noise give, not by its samples' digests.
+LOOKED = {"thd|computer|levels|-6.0"}
+TIMING = {"playedFrom", "signalS", "digest"}
+
+
+def _alike(got, want, path=""):
+    """got against want: the same keys, lengths, words (their figures aside), codes and flags; each figure within 1 dB or
+    5 % of the head's, a graph's points aside
+    (other samples of the same noise), but where a record lies in its file, which the look moves, and a long list's
+    digest, whose figures are those samples' (TIMING: its length is held)."""
+    assert type(got) is type(want) or {type(got), type(want)} <= {int, float}, path
+    if isinstance(want, dict):
+        assert set(got) == set(want), path
+        for k in want:
+            if k not in TIMING:
+                _alike(got[k], want[k], f"{path}/{k}")
+    elif isinstance(want, list):
+        assert len(got) == len(want), path
+        for i, (x, y) in enumerate(zip(got, want)):
+            _alike(x, y, f"{path}[{i}]")
+    elif isinstance(want, float) and path.startswith("/graph/"):
+        pass                                       # a graph's points: the samples' own noise, point by point
+    elif isinstance(want, float) and not isinstance(want, bool):
+        assert abs(got - want) <= max(1.0, 0.05 * abs(want)), (path, got, want)
+    elif isinstance(want, str):                    # the same words, the figures in them those samples' own
+        num = re.compile(r"[−+-]?\d+(?:\.\d+)?")
+        assert num.sub("#", got) == num.sub("#", want), (path, got, want)
+    else:
+        assert got == want, (path, got, want)
+
+
 @pytest.mark.parametrize("case", G.CASES, ids=lambda c: G.key(*c))
-def test_a_run_not_refused_is_the_heads_own(case, tmp_path):
+def test_a_run_not_refused_is_the_heads_own(case, tmp_path, monkeypatch):
     """The whole Raw (plans, every part's record, its samples' digests) and the analysed result, on a fixed simulated
     unit and DAC, on both routes and with each player, with and without a saved check and with a divider declared:
-    those the branch's head made (tests/data/dac_peak_golden.json, from tests/peak_golden.py before this change)."""
+    those the branch's head made (tests/data/dac_peak_golden.json, from tests/peak_golden.py before this change); the one
+    run that clipped on a range that can't show the limit (LOOKED) by its structure and figures, its look said."""
+    from dac import run as R
+    looks = []
+    real = R.limit_look
+
+    def spy(qa, rec, held, changed=None):
+        if getattr(rec, "overloaded", False) and not R.shows_limit(qa, int(rec.input_range)):
+            looks.append(int(rec.input_range))
+        return real(qa, rec, held, changed)
+    monkeypatch.setattr(R, "limit_look", spy)
     want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))[G.key(*case)]
     route, levels, ext, meas = case
     raw, s = G.run(route, levels, ext, tmp_path, meas=meas)
     got = json.loads(json.dumps(G.whole(raw, s)))
+    if G.key(*case) in LOOKED:
+        assert looks == [0]
+        assert set(got["arrays"]) == set(want["arrays"])
+        _alike(got["meta"], want["meta"])
+        _alike(got["result"], want["result"])
+        return
+    assert looks == []
     assert got["arrays"] == want["arrays"]
     assert got["meta"] == want["meta"]
     assert got["result"] == want["result"]
