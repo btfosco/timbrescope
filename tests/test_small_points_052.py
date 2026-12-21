@@ -141,10 +141,10 @@ from test_dac_three_tone import _controller as _dac_controller, _native, _procs,
 X16 = ("pair:60-7k", "pair:19-20k", "pair:700-1700")      # the pairs played at the Generator level (dac.level)
 
 
-def _old_files_run(tmp_path, monkeypatch, change, old_played=True, meas="imd"):
+def _old_files_run(tmp_path, monkeypatch, change, old_played=True, meas="imd", expect="done"):
     """Test files written for the player with the settings as they were, `change` then made to the dac group, and a
     run with "I play them" in which the person plays the old files (the demo's person plays from the old folder), or,
-    old_played False, the files the run asks for."""
+    old_played False, the files the run asks for. (ctl, the job as it ended, the results or None, the files played)."""
     from app import dacsource as DS
     ctl = _dac_controller(tmp_path, source="Test files", player="I play them")
     old = tmp_path / "old set"
@@ -152,11 +152,26 @@ def _old_files_run(tmp_path, monkeypatch, change, old_played=True, meas="imd"):
     ctl.patch_settings({"dac": change})
     from test_dac_window_pages import dac_checked
     dac_checked(ctl)                                      # (a check for the format now in force)
-    if old_played:
-        real = DS.demo_player
-        monkeypatch.setattr(DS, "demo_player", lambda folder, sim, **kw: (lambda play: (lambda n, where=None: play(n, old)))(
-            real(folder, sim, **kw)))
-    return ctl, _dac_run(ctl, meas)
+    played = []
+    real = DS.demo_player
+
+    def player(folder, sim, **kw):
+        play = real(folder, sim, **kw)
+
+        def at(n, where=None):
+            played.append(int(n))
+            return play(n, old) if old_played else play(n, where) if where is not None else play(n)
+        return at
+    monkeypatch.setattr(DS, "demo_player", player)
+    runs = len(ctl.session.runs)
+    job = ctl.run(meas)
+    for _ in range(8):
+        job = ctl.wait_job(job["id"], 600)
+        if job["state"] != "waiting":
+            break
+        ctl.continue_job(job["id"], by="the old files test")
+    assert job["state"] == expect, job
+    return ctl, job, (ctl.results(meas) if expect == "done" else None), played, runs
 
 
 def _readings_of(res, part):
@@ -167,36 +182,68 @@ def _readings_of(res, part):
             or (not r.get("stimulus") and code in str(r["key"]).split(":"))]
 
 
-def test_t1_old_files_at_another_level_are_found_and_every_reading_of_them_says_so(_native, tmp_path, monkeypatch):
-    ctl, res = _old_files_run(tmp_path, monkeypatch, {"level": -7.0})
+def test_o1_the_decision_is_made_near_the_pilot_and_by_a_clear_margin():
+    """app.dacsource.older_found: the old set only where the part's level is the old set's within tolerance and nearer it
+    by a clear margin, from a tone near the pilot's frequency; else it cannot tell, and says why."""
+    from app.dacsource import older_found
+    near = 997.0
+    assert older_found({"L": (6.1, near, "pilot"), "R": (5.9, near, "pilot")}, 6.0) == ("other", "")
+    assert older_found({"L": (0.2, near, "pilot")}, 6.0) == ("asked", "")
+    # old files 1 dB apart: never tellable (before, a part within 1.5 dB of the level asked for was the new file)
+    f, why = older_found({"L": (1.0, near, "pilot")}, 1.0)
+    assert f == "cannot tell" and "closer than the 3 dB" in why, why
+    # new files through a DAC 3.2 dB down at 20 kHz, the old set 3 dB quieter: not taken for the old set
+    f, why = older_found({"L": (-3.2, 19500.0, "pilot"), "R": (-3.2, 19500.0, "pilot")}, -3.0)
+    assert f == "cannot tell" and "too far from the pilot tone" in why, why
+    f, why = older_found({"L": (3.0, near, "pilot")}, 6.0)
+    assert f == "cannot tell" and "lies between the two sets" in why
+    assert older_found({"L": (6.0, near, "pilot-clipped")}, 6.0)[1] == "its file's pilot tone clipped the input range"
+    assert older_found({"L": (None, None, "pilot")}, 6.0)[1] == "it has no tone to compare with its file's pilot tone"
+
+
+def test_o2_old_files_stop_the_run_with_the_person_told_to_stop_the_player(_native, tmp_path, monkeypatch):
+    ctl, job, _, played, runs = _old_files_run(tmp_path, monkeypatch, {"level": -7.0}, expect="failed")
     try:
-        words = ("the test files played were written with other settings (−1 dBFS where the setting gives −7 dBFS): "
-                 "write the test files again and play the new ones")
-        rec = res["results"]["dac"]["record"]
-        found = {x["name"]: x for x in rec.get("olderFiles") or []}
-        assert set(found) == set(X16), found
-        assert all(found[n]["found"] == "other" and found[n]["words"] == words for n in X16)
-        for n in X16:
-            rs = _readings_of(res, n)
-            assert rs and all(r["value"] is None and r["reason"] == words for r in rs), (n, rs[:2])
-            assert words in rec["signals"][n]["description"]
-        # the pairs at L1 and the multitone, the same in both sets, are read
-        assert any(r["value"] is not None for r in _readings_of(res, "pair:hf"))
-        assert any(r["value"] is not None for r in _procs(res)["spectra.x17_multitone"]["readings"])
-        # the page's checks say it, the part named
-        from app import present as PR
-        p = PR.present("imd", res)
-        assert any(words in json.dumps(c, ensure_ascii=False) for c in p.get("checks") or []) or \
-            any(words in json.dumps(f, ensure_ascii=False) for f in p["figures"])
+        err = job.get("error") or ""
+        assert err.endswith("was played from a test file written with other settings (−1 dBFS where the setting gives "
+                            "−7 dBFS). The run was stopped. Write the test files again and play the new ones. Stop your "
+                            "player now."), err
+        assert err[:1].isupper()
+        # nothing saved, and nothing more asked for or played after the part found
+        assert len(ctl.session.runs) == runs and ctl.current.get("imd") is None
+        from app import dacsource as DS
+        # (the third file, the pair at 60 Hz and 7 kHz, is the first at the Generator level: the last one played)
+        assert job["runIds"] == [] and played[-1] == job["progress"]["k"] + 1 and max(played) < job["progress"]["n"], (played, job)
+        assert err.startswith("Two tones, 60 Hz and 7 kHz was played")
+        assert "Every test signal analysed" not in json.dumps(job, ensure_ascii=False)
     finally:
         ctl.shutdown()
 
 
-def test_t1_the_new_files_played_after_the_change_are_read_as_ever(_native, tmp_path, monkeypatch):
-    ctl, res = _old_files_run(tmp_path, monkeypatch, {"level": -7.0}, old_played=False)
+def test_o2_the_computer_s_own_player_plays_the_run_s_own_files_and_never_an_old_set(_native, tmp_path, monkeypatch):
+    """With This computer playing, the files played are the ones the run writes for itself: an old set written for the
+    player is never played, so nothing is found and the run reads as ever."""
+    ctl = _dac_controller(tmp_path, source="Test files", player="This computer")
+    try:
+        ctl.dac_testfiles(str(tmp_path / "old set"), ["imd"])
+        ctl.patch_settings({"dac": {"level": -7.0}})
+        from test_dac_window_pages import dac_checked
+        dac_checked(ctl)
+        res = _dac_run(ctl)
+        assert not res["results"]["dac"]["record"].get("olderFiles")
+        assert any(r["value"] is not None for r in _readings_of(res, X16[0]))
+    finally:
+        ctl.shutdown()
+
+
+def test_o1_the_new_files_played_after_the_change_are_read_as_ever(_native, tmp_path, monkeypatch):
+    ctl, _, res, _, _ = _old_files_run(tmp_path, monkeypatch, {"level": -7.0}, old_played=False)
     try:
         rec = res["results"]["dac"]["record"]
-        assert {x["found"] for x in rec.get("olderFiles") or []} <= {"asked"}
+        found = {x["name"]: x for x in rec.get("olderFiles") or []}
+        assert {x["found"] for x in found.values()} <= {"asked", "cannot tell"}
+        # (the pair at 19 and 20 kHz is too far from the pilot to be compared: said, its readings kept)
+        assert found["pair:19-20k"]["found"] == "cannot tell" and "too far from the pilot tone" in found["pair:19-20k"]["why"]
         for n in X16:
             assert any(r["value"] is not None for r in _readings_of(res, n))
     finally:
@@ -207,16 +254,19 @@ def test_t1_the_new_files_played_after_the_change_are_read_as_ever(_native, tmp_
     ({"dither": "Off"}, "TPDF dither where the setting gives none", "noise"),
     ({"bits": 16}, "24-bit words where the setting gives 16-bit", "imd"),
 ])
-def test_t1_a_change_the_capture_cannot_show_is_said_and_the_readings_stand(_native, tmp_path, monkeypatch, change, said,
+def test_o1_a_change_the_capture_cannot_show_is_said_and_the_readings_stand(_native, tmp_path, monkeypatch, change, said,
                                                                              meas):
-    ctl, res = _old_files_run(tmp_path, monkeypatch, change, meas=meas)
+    ctl, _, res, _, _ = _old_files_run(tmp_path, monkeypatch, change, meas=meas)
     try:
         rec = res["results"]["dac"]["record"]
         items = rec.get("olderFiles") or []
         assert items and all(x["found"] == "cannot tell" and said in x["said"] for x in items), items
+        assert all(x["words"].startswith("The run cannot tell whether ") and "from the new test files or from an older "
+                   "set: the two sets differ only in " + said + ", which a capture does not show." in x["words"]
+                   for x in items), items[0]["words"]
         assert any(r["value"] is not None for p in res["results"]["dac"]["results"] for r in p["readings"])
         checks = json.dumps(res["results"]["dac"].get("preChecks") or res["results"], ensure_ascii=False)
-        assert "can’t show which set was played" in checks or "can't show which set was played" in checks
+        assert "The run cannot tell whether" in checks
     finally:
         ctl.shutdown()
 

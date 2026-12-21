@@ -533,50 +533,6 @@ def _three_played_other(results: Sequence[_M.Result], record: Dict[str, Any]) ->
     sig.pop("notes", None)
 
 
-def _older_codes(name: str) -> Tuple[str, ...]:
-    """A part's name and its own code after its family's ("pair:60-7k": also "60-7k"), as reading keys carry them."""
-    return (name,) + ((name.split(":", 1)[1],) if ":" in name else ())
-
-
-def _older_marked(res: _M.Result, inp: _M.MeasInput, other: Dict[str, str]) -> None:
-    """(0.52.0) Every reading made from a part found played from test files written with other settings a dash with
-    the words (app.dacsource.OLDER_WORDS), as Three-tone's readings are where the files hold its other set of tones: a
-    reading whose stimulus is that part, or whose key names it, or one of no single part from a procedure that read it
-    with no other part or beside it; a series of that part left out. Nothing is read against a signal that was not
-    played."""
-    from dac import names as _NM
-    used = [n for n in _NM._used(res, inp)]
-    mine = {n: _older_codes(n) for n in used}
-
-    def why_of(r: _M.Reading) -> Optional[str]:
-        st = r.stimulus or {}
-        if st.get("part"):
-            return other.get(str(st["part"]))
-        segs = str(r.key).split(":")
-        named = [n for n, codes in mine.items() if any(c in segs or c == r.key for c in codes)]
-        if named:
-            return next((other[n] for n in named if n in other), None)
-        hit = [n for n in used if n in other]
-        return other[hit[0]] if hit else None
-    out = []
-    for r in res.readings:
-        why = why_of(r)
-        out.append(r if why is None else dataclasses.replace(r, value=None, bound=None, interval=None, standing=None,
-                                                              vector_range=None, reason=why))
-    res.readings = out
-    res.series = [s for s in res.series if str((getattr(s, "stimulus", None) or {}).get("part")) not in other]
-
-
-def _older_said(record: Dict[str, Any], other: Dict[str, str]) -> None:
-    """(0.52.0) The signal of each part found played from test files written with other settings says so in its record,
-    after the setting's description."""
-    for n, words in other.items():
-        sig = (record.get("signals") or {}).get(n)
-        if isinstance(sig, dict):
-            sig["description"] = f"{sig.get('description') or ''}; {words}".lstrip("; ")
-            sig.pop("notes", None)
-
-
 def _block_check(part: _M.Part, single_clock: bool) -> Tuple[Optional[Any], Optional[str]]:
     """Part.blocks from dac.clock.blocks.block_check [design 7.3], on the part's tone; (report, why not)."""
     if part.grid is None:
@@ -2218,19 +2174,14 @@ def analyse(raw: Any, s: dict) -> dict:
         if isinstance(gone, dict) and gone.get("words"):
             pre_checks.append({"level": "warn", "id": "part.left", "reason": "left-out", "part": gone.get("name"),
                                "text": _W.minus(str(gone["words"]))})
-    # (0.52.0) test files played by hand that were written with other settings: each part found played from them is
-    # marked as Three-tone marks its other set (_older_marked); one the capture can't tell is said, its readings kept
-    older_other: Dict[str, str] = {}
+    # (0.52.0) test files played by hand that were written with other settings: a part found played from them stopped
+    # the run before anything was saved (app.dacsource.older_found), so what reaches here is a part the capture can't
+    # tell, said with its cause, its readings kept
     for x in meta.get("olderFiles") or []:
-        if not isinstance(x, dict) or not x.get("words"):
+        if not isinstance(x, dict) or not x.get("words") or x.get("found") != "cannot tell":
             continue
-        if x.get("found") == "other":
-            older_other[str(x.get("name"))] = str(x["words"])
-            text = f"{x.get('part') or x.get('name')}: {x['words']}."
-        else:
-            text = f"{x.get('part') or x.get('name')}: {x['words']}"
         pre_checks.append({"level": "warn", "id": "part.olderFiles", "reason": "older-files", "part": x.get("name"),
-                           "text": _W.minus(text[:1].upper() + text[1:])})
+                           "text": _W.minus(str(x["words"]))})
 
     # steps 1 to 4: every part rebuilt, analysed and checked block by block, the session's fit carried as the runner did
     parts: Dict[str, _M.Part] = {}
@@ -2395,8 +2346,6 @@ def analyse(raw: Any, s: dict) -> dict:
         refused = res.record.get("refused") if isinstance(res.record, dict) else None
         if isinstance(refused, dict) and refused.get("code") == "not_built":
             not_built.append(name)
-        if older_other:
-            _older_marked(res, inp, older_other)
         # the gate, reading by reading, and what is derived from a dashed reading with it
         before = list(res.readings)
         res.readings, k_gated, why = _gate_result(name, res.readings, rep0, f0, excess_max_s, margin_db,
@@ -2479,7 +2428,6 @@ def analyse(raw: Any, s: dict) -> dict:
     record.pop(LEVELS_NOW, None)
     _own_blocks(results, parts, record.get("points") or {})
     _three_played_other(results, record)
-    _older_said(record, older_other)
 
     if pkey.endswith("/dsd"):
         for res in results:

@@ -216,19 +216,68 @@ NOT_IN_SET_WORDS = ("Not in these test files, which were written before Three-to
                     "again to measure it.")
 # (0.52.0) Test files played by hand after a setting of the dac group was changed. The header holds the file's number
 # alone, so a set written for the player with other settings (the set _exported_set did not take) gives the same
-# numbers as the run's own: each part of it is found as Three-tone finds the other set of its tones, from what the
-# capture holds against the two signals it may be (_FileListener.older_played). The level shows: the part's tone against
-# the header's pilot of the same play (the pilot is at PILOT_DBFS in every file, so the DAC's gain cancels), within
-# OLDER_TOL_DB (the cabling check's tolerance) of the setting's level, or nearer the old set's and more than that from
-# the setting's. Dither, word length and the seed do not show in a capture at a tone's level: where they alone differ,
-# or the capture lies between the two levels, the run cannot tell which set played and says so. A part found played
-# from the old set is marked as Three-tone marks it: each reading made from it a dash with OLDER_WORDS, the run going on.
+# numbers as the run's own: each part of it is told from what the capture holds against the two signals it may be
+# (_FileListener.older_played, older_found). The level shows: the part's strongest tone against the header's pilot of
+# the same play (the pilot is at PILOT_DBFS in every file, so the DAC's gain cancels), compared only where that tone lies
+# within OLDER_BAND_HZ of the pilot, where a DAC's own response is flat to well within OLDER_TOL_DB (the cabling check's
+# tolerance: a non-oversampling DAC at 44.1 kHz is 0.18 dB down at 5 kHz, an output coupling capacitor 3 dB down under
+# 5 Hz), so a filter that is 3 dB down at 20 kHz is never read as an older, quieter file. A part is the old set's only
+# where its level lies within OLDER_TOL_DB of the old set's and nearer it than the new set's by OLDER_MARGIN_DB; the new
+# set's likewise. Where the two sets' levels lie closer than twice OLDER_TOL_DB, where the pilot clipped, for DSD, for a
+# part with no tone to compare or none near the pilot, where dither, word length or the seed alone differ (none shows
+# in a capture at a tone's level), and where the level lies between the two, the run says it cannot tell
+# (OLDER_CANNOT_WORDS, the check part.olderFiles) and the readings stand. A part found played from the old set stops the
+# run there, whatever the signal (OLDER_STOP_WORDS): nothing more is asked for or played and nothing of it is saved; a
+# louder old file would also have played past the peak worked out before play.
 OLDER_TOL_DB = 1.5
-OLDER_WORDS = ("the test files played were written with other settings ({said}): write the test files again and play "
-               "the new ones")
-OLDER_MAYBE_WORDS = ("The test files written for your player hold this signal with other settings ({said}), and its "
-                     "capture can’t show which set was played: if you played those, write the test files again and play "
-                     "the new ones.")
+OLDER_MARGIN_DB = 0.5
+OLDER_BAND_HZ = (50.0, 5000.0)
+CODE_OLDER = "dac_older_test_files"
+OLDER_STOP_WORDS = ("{part} was played from a test file written with other settings ({said}). The run was stopped. "
+                    "Write the test files again and play the new ones.")
+OLDER_STOP_PLAYER = "Stop your player now."
+OLDER_CANNOT_WORDS = ("The run cannot tell whether {part} was played from the new test files or from an older set: "
+                      "{cause}.")
+
+
+def older_found(seen: Dict[str, Tuple[float, Optional[float], str]], gap: float) -> Tuple[str, str]:
+    """(0.52.0) Which set a part was played from, by its strongest tone's level against its file's pilot: seen {channel:
+    (that level less the setting's, dB, or None, the tone's frequency in Hz or None, the pilot's state: "pilot",
+    "pilot-clipped" or "signal")}, gap the old set's level less the setting's, dB. ("asked", ""), ("other", "") or
+    ("cannot tell", the cause in words)."""
+    from dac.files.header import PILOT_HZ
+    if abs(gap) < 2.0 * OLDER_TOL_DB:
+        return "cannot tell", (f"the two sets' levels lie {abs(gap):.1f} dB apart, closer than the {2.0 * OLDER_TOL_DB:g} dB "
+                               f"a capture can tell apart")
+    if not seen:
+        return "cannot tell", "it has no tone to compare with its file's pilot tone"
+    ways, causes = [], []
+    for c, (x, hz, pilot) in sorted(seen.items()):
+        if pilot != "pilot":
+            causes.append("its file's pilot tone clipped the input range")
+            continue
+        if x is None or hz is None:
+            causes.append("it has no tone to compare with its file's pilot tone")
+            continue
+        if not OLDER_BAND_HZ[0] <= hz <= OLDER_BAND_HZ[1]:
+            causes.append(f"its tone at {_X.num(hz / 1000.0, 'kHz', n=3) if hz >= 1000 else _X.num(hz, 'Hz', n=3)} lies "
+                          f"too far from the pilot tone's {_X.num(PILOT_HZ, 'Hz', n=3)} for the DAC's own response to be "
+                          f"left out of the comparison")
+            continue
+        new, old = abs(x), abs(x - gap)
+        if old <= OLDER_TOL_DB and new - old >= OLDER_MARGIN_DB:
+            ways.append("other")
+        elif new <= OLDER_TOL_DB and old - new >= OLDER_MARGIN_DB:
+            ways.append("asked")
+        else:
+            causes.append(f"its level, {_X.minus(f'{x:+.1f}')} dB from the setting's, lies between the two sets'")
+    if ways and not causes and all(w == "other" for w in ways):
+        return "other", ""
+    if ways and not causes and all(w == "asked" for w in ways):
+        return "asked", ""
+    if "other" in ways and "asked" not in ways:
+        return "other", ""
+    return "cannot tell", (causes[0] if causes else "its channels disagree")
 # what of a signal's description must match for the old set's file to be the same signal with other settings (a tone's
 # frequency and a part's frequencies within the move an undithered tone may be given, TONE_MOVE_MOST)
 _OLDER_SAME = ("kind", "rate", "channels", "fmt", "profile")       # (`zero` follows the dither)
@@ -2730,6 +2779,14 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                     got = fl.older_played(plan, part, older[plan.name])
                     if got is not None:
                         meta.setdefault("olderFiles", []).append(got)
+                    if got is not None and got["found"] == "other":
+                        # (O2) played from the old set: the run stops here, whatever the signal; nothing of this part
+                        # is saved and nothing more is asked for or played; with I play them, the person is told to
+                        # stop the player
+                        if player is not None:
+                            player.stop()
+                        raise Refusal(CODE_OLDER, got["words"] + ("" if player is not None else " " + OLDER_STOP_PLAYER),
+                                      olderFiles=[got])
                 tries = int(part.capture.meta.get("play", {}).get("tries", 1))
                 plays["tries"] += tries
                 if tries > 1:
@@ -3036,46 +3093,55 @@ class _FileListener:
             return self._pilot_rms(left, right, self.fs), peak, took
 
     def older_played(self, plan: Plan, part: Any, old: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """(0.52.0) Whether the play just taken was of the old set's file of this part (OLDER_WORDS's header comment):
-        {name, part, number, said, found ("other", "asked" or "cannot tell"), words, seenDb {c: the part's level
-        against its pilot less the setting's, dB}}; None where the old file holds another signal (Three-tone's other set
-        of tones is its own procedure's to find)."""
+        """(0.52.0) Whether the play just taken was of the old set's file of this part (OLDER_TOL_DB's header comment):
+        {name, part, number, said, found ("other", "asked" or "cannot tell"), words, why (the cause, where it cannot
+        tell), seenDb {c: the part's level against its pilot less the setting's, dB}}; None where the old file holds
+        another signal (Three-tone's other set of tones is its own procedure's to find)."""
         from dac import pathcheck as _PC
         try:
             was = _M.SignalSpec.from_json(old["spec"])
         except (KeyError, TypeError, ValueError):
             return None
         said, level = older_said(plan.spec, was)
-        if not said or plan.spec.fmt == "dsd":
+        if not said:
             return None
-        out: Dict[str, Any] = {"name": plan.name, "part": part_words(plan.name), "number": int(old["number"]),
-                               "said": _X.minus(said)}
-        found = "cannot tell"
-        if level:
-            try:
-                by = _PC.full_scale_per_channel(part) or {}
-            except (ValueError, ArithmeticError, AttributeError, TypeError):
-                by = {}
+        pw = part_words(plan.name)
+        out: Dict[str, Any] = {"name": plan.name, "part": pw, "number": int(old["number"]), "said": _X.minus(said)}
+        if plan.spec.fmt == "dsd":
+            found, why = "cannot tell", "a DSD file's level is not compared with its pilot tone"
+        elif not level:
+            found, why = "cannot tell", f"the two sets differ only in {said}, which a capture does not show"
+        else:
             g = self._ext()
             gap = float(was.level) - float(plan.spec.level)
-            seen: Dict[str, float] = {}
-            for c, v in by.items():
+            seen: Dict[str, Tuple[Optional[float], Optional[float], str]] = {}
+            for c in ("L", "R"):
                 pf = self._pilot_fs.get(c)
-                if c not in ("L", "R") or not pf or pf[1] != plan.name or pf[2] != "pilot" or not (v and v > 0):
+                if not pf or pf[1] != plan.name:
                     continue
-                peak = float(v) * math.sqrt(2.0) * 10 ** (g[0 if c == "L" else 1] / 20.0)
-                seen[c] = 20.0 * math.log10(peak / float(pf[0]))
-            ways = ["asked" if abs(x) <= OLDER_TOL_DB else "other" if abs(x - gap) <= OLDER_TOL_DB else "unsure"
-                    for x in seen.values()]
-            if ways and all(w == "asked" for w in ways):
-                found = "asked"
-            elif "other" in ways and "asked" not in ways:
-                found = "other"
-            if seen:
-                out["seenDb"] = {c: round(x, 3) for c, x in sorted(seen.items())}
+                try:
+                    v = _PC.full_scale_v(part, c)
+                    ln = _PC._main_line(part, c)
+                except (ValueError, ArithmeticError, AttributeError, TypeError):
+                    v, ln = None, None
+                x = None
+                if v and v > 0 and pf[2] == "pilot":
+                    peak = float(v) * math.sqrt(2.0) * 10 ** (g[0 if c == "L" else 1] / 20.0)
+                    x = 20.0 * math.log10(peak / float(pf[0]))
+                seen[c] = (x, float(ln.freq) if ln is not None else None, str(pf[2]))
+            found, why = older_found(seen, gap)
+            got = {c: round(t[0], 3) for c, t in sorted(seen.items()) if t[0] is not None}
+            if got:
+                out["seenDb"] = got
         out["found"] = found
-        out["words"] = (_X.minus(OLDER_WORDS.format(said=said)) if found == "other" else
-                        _X.minus(OLDER_MAYBE_WORDS.format(said=said)) if found == "cannot tell" else "")
+        if found == "other":
+            out["words"] = _X.minus(OLDER_STOP_WORDS.format(part=pw[:1].upper() + pw[1:], said=said))
+        elif found == "cannot tell":
+            out["why"] = _X.minus(why)
+            out["words"] = _X.minus(OLDER_CANNOT_WORDS.format(part=pw[:1].lower() + pw[1:] if pw[:2] != pw[:2].upper() else pw,
+                                                              cause=why))
+        else:
+            out["words"] = ""
         return out
 
     def _ext(self) -> Tuple[float, float]:

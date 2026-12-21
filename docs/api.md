@@ -2875,13 +2875,17 @@ value changes; only which verdict a figure gets.
 Since 0.52.0:
 - Test files played by hand after a setting of the `dac` group changed: where a set written for the player (`POST
   /dac/testfiles`) holds a part with another level, dither, word length or seed under the number the run's own set
-  gives it, the run's `record.olderFiles` lists each such part `{name, part, number, said, found, words, seenDb?}`:
-  `found` is `other` (the capture's level, against its own header's pilot, is the old set's: every reading made from
-  the part is a dash whose reason is `words`, "the test files played were written with other settings (…): write the
-  test files again and play the new ones", its series are left out and its signal's description says so), `asked`
-  (the new file was played: nothing changes) or `cannot tell` (the capture can't tell the two apart: dither, word
-  length or the seed alone, or a level in between; the readings stand). Each `other` and `cannot tell` is a warning
-  among the run's checks (`id` `part.olderFiles`).
+  gives it, each play of that part is told by its strongest tone's level against its own header's pilot, compared only
+  where that tone lies between 50 Hz and 5 kHz (a DAC's own response is flat there). The old set's level within 1.5 dB
+  and nearer it than the setting's by 0.5 dB: the run stops there, whatever the signal; the job fails with
+  `dac_older_test_files`, "{Part} was played from a test file written with other settings (−1 dBFS where the setting
+  gives −7 dBFS). The run was stopped. Write the test files again and play the new ones. Stop your player now.", nothing
+  of it is saved and nothing more is asked for or played. Otherwise the run's `record.olderFiles` lists each such part
+  `{name, part, number, said, found, words, why?, seenDb?}`, `found` `asked` (the new file was played) or `cannot tell`
+  (the two levels less than 3 dB apart, a tone far from the pilot, a pilot that clipped, DSD, no tone to compare, only
+  dither, word length or the seed changed, or a level in between: `why` the cause, `words` "The run cannot tell whether
+  {part} was played from the new test files or from an older set: {why}."), the readings standing; each `cannot tell`
+  is a warning among the run's checks (`id` `part.olderFiles`).
 - A DAC project's Intermodulation page: `display.spectrum` holds each pair and the multitone as well as the three tones
   (a pair's `hz` its two tones, the multitone's null), the Spectrum view's `per` gives them `full` (`threetone` `none`:
   it has its own view), and `present.pairs` `{part: {hz, reference, channels: {L, R: {products: [{hz, order, name, db,
@@ -6859,6 +6863,7 @@ shown to a person.
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
 | 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
+| 409 | `dac_older_test_files` | (test files played by hand, inside a job: the job fails with these words, since 0.52.0) a part was played from a set written for the player with other settings: the run stops there, nothing of the part is saved and nothing more is asked for or played |
 | 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put past 40.46 V peak (40 V and 0.1 dB) on an analyzer input, worked out from the DAC's full scale before it plays (rule 3), though a test file may already have started when its pilot is judged; the whole job ends |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |
 | 400 | `bad_part` | `POST /api/v1/runs/{id}/audio`, `GET .../audio.wav`: a `part` the run doesn't offer (see `parts`), or one whose name no file can take; `POST /api/v1/path/measure`: a `what` other than `pad` or `divider` |

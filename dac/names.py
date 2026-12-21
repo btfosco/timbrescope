@@ -1338,10 +1338,12 @@ REASONS = {
                   "Nothing in the records could show a slip."),
     "left-out": _r("missing", "never heard", "A signal played was never heard, so it was left out.",
                    "A part was left out of the run: it was never heard."),
-    # (0.52.0) test files played by hand written with other settings than the run's (app.dacanalyse)
-    "older-files": _r("inconclusive", "old test files", "Your player's test files were written with other settings.",
-                      "The test files written for your player were written with other settings than this run's.",
-                      "Write the test files again and play the new ones."),
+    # (0.52.0) test files played by hand where the capture cannot tell the new set from an older one written with other
+    # settings (app.dacanalyse; one found played from the older set stops the run: app.dacsource.older_found)
+    "older-files": _r("inconclusive", "can't tell which files", "The run cannot tell whether the new test files were played.",
+                      "The test files written for your player hold this signal with other settings, and the capture "
+                      "cannot tell which set was played.",
+                      "If you played an older set, write the test files again and play the new ones."),
     "not-measured": _r("missing", "not measured", "Nothing was measured for this check in this run.",
                        "Nothing was measured for this check."),
     "not-built": _r("missing", "not in this version", "This version does not make these results yet.",
