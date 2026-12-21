@@ -3043,6 +3043,17 @@ def three_tone(inp: MeasInput) -> Result:
     hz: List[float] = []
     reach = 0.0
     hits: List[Dict[str, Any]] = []
+    # one full scale for every level of the part: the one the run fitted by (capture meta fitFullScaleV), the tones in
+    # dBFS against it only where it is known on every channel played, else every level in dBV, as measured (the window's
+    # cards, markers and spectrum take the same, app.present_pages, app.dacdisplay)
+    meta = part.capture.meta or {}
+    for ch in _channels(part):
+        f = meta.get("fitFullScaleV")
+        f = f.get(ch) if isinstance(f, dict) else f
+        fsv[ch] = (float(f) if isinstance(f, (int, float)) and not isinstance(f, bool) and math.isfinite(f) and f > 0
+                   else None)
+    if not all(fsv.values()):
+        fsv = {ch: None for ch in fsv}
     for ch in _channels(part):
         why = _why(part)
         tones = sorted(_tones_sent(part, ch), key=lambda ln: ln.freq)
@@ -3069,10 +3080,6 @@ def three_tone(inp: MeasInput) -> Result:
                                                         "images": images})
         chans[ch] = got
         hits += [p for p in got["products"] if p.get("on") is None and p.get("mains")]
-        meta = part.capture.meta or {}
-        f = meta.get("fitFullScaleV")
-        f = f.get(ch) if isinstance(f, dict) else f
-        fsv[ch] = float(f) if isinstance(f, (int, float)) and not isinstance(f, bool) and f > 0 else None
         notes = ["dB re the three tones, their RMS sum as measured", "every product added as a power",
                  f"products of orders 2 and 3 within {_khz(reach)}", NOT_BEYOND]
         for key, k, label in THREE_TOTAL_KEYS:

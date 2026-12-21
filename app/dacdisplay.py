@@ -53,12 +53,20 @@ def _parts(raw: Any) -> Dict[str, Dict[str, Any]]:
     return {str(k): v for k, v in parts.items() if isinstance(v, dict)}
 
 
-def _full_scale_v(raw: Any, entry: Dict[str, Any], c: str) -> Optional[float]:
-    """Volts RMS of a full-scale sine on channel c: the part's own fit, else the run's gain to full scale."""
+def _fit_v(entry: Dict[str, Any], c: str) -> Optional[float]:
+    """The part's own fit on channel c: volts RMS of a full-scale sine (meta fitFullScaleV); None where not kept."""
     fit = (entry.get("meta") or {}).get("fitFullScaleV")
     fit = fit.get(c) if isinstance(fit, dict) else fit       # per channel, or one figure for both (an older capture)
     if isinstance(fit, (int, float)) and not isinstance(fit, bool) and math.isfinite(fit) and fit > 0:
         return float(fit)
+    return None
+
+
+def _full_scale_v(raw: Any, entry: Dict[str, Any], c: str) -> Optional[float]:
+    """Volts RMS of a full-scale sine on channel c: the part's own fit, else the run's gain to full scale."""
+    fit = _fit_v(entry, c)
+    if fit is not None:
+        return fit
     g = ((raw.meta or {}).get("gainDbVfsByChannel") or {}).get(c)
     if g is None:
         g = (raw.meta or {}).get("gainDbVfs")
@@ -67,7 +75,7 @@ def _full_scale_v(raw: Any, entry: Dict[str, Any], c: str) -> Optional[float]:
     return None
 
 
-THREE_KIND = "three-tone"        # (0.50.0) a DAC IMD run's three tones: drawn in dBV where no full scale is known
+THREE_KIND = "three-tone"        # (0.50.0) a DAC IMD run's three tones: in dBFS against the part's fit, else in dBV
 
 
 def kept(raw: Any) -> list:
@@ -100,8 +108,9 @@ def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[
     sps, n_used, blocks_used = {}, None, None
     spec = entry.get("spec") or {}
     three = spec.get("kind") == THREE_KIND
-    # three tones with no full scale known on a channel: both drawn in dBV, as read (app.present_pages' marks the same)
-    volts = three and not all(_full_scale_v(raw, entry, c) for c in "LR")
+    # three tones: in dBFS against the run's fit alone, the one full scale their readings, cards and marks take
+    # (dac.meas.spectra.three_tone, app.present_pages), never the gain; with no fit on a channel, both drawn in dBV, as read
+    volts = three and not all(_fit_v(entry, c) for c in "LR")
     for c in "LR":
         x = np.asarray(raw.arrays[f"{part}:{c}"], dtype=float)
         if ((entry.get("meta") or {}).get("plan") or {}).get("pilots"):
@@ -110,7 +119,8 @@ def part_spectrum(raw: Any, part: str, settings: Dict[str, Any], zoom: Optional[
         k = max(1, len(x) // n)
         blocks = [x[i * n:(i + 1) * n] for i in range(k)]
         sp = M.average_spectra(blocks, fs, win, "power") if k > 1 else M.spectrum(blocks[0], fs, win)
-        ref = 1.0 if volts else _full_scale_v(raw, entry, c)   # the RMS of a full-scale sine: 0 dBFS; else 1 V: 0 dBV
+        # the RMS of a full-scale sine: 0 dBFS; else 1 V: 0 dBV
+        ref = 1.0 if volts else _fit_v(entry, c) if three else _full_scale_v(raw, entry, c)
         sp = M.Spectrum(sp.f, sp.amp / ref, sp.pwr / (ref * ref), sp.fs, sp.window, sp.averages,
                         None if sp.peak_amp is None else sp.peak_amp / ref)
         sps[c], n_used, blocks_used = sp, n, k

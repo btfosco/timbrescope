@@ -1504,6 +1504,10 @@ def _dac_three(res: Dict[str, Any], by: Dict[str, Dict[str, Any]], dsd: bool) ->
     chans = {c: dict(x) for c, x in three["channels"].items() if isinstance(x, dict)}
     fsv = three.get("fullScaleV") or {}
     dbfs = {c: (20 * math.log10(float(fsv[c])) if _ok(fsv.get(c)) and float(fsv[c]) > 0 else None) for c in chans}
+    if not all(v is not None for v in dbfs.values()):
+        # one full scale for every level of the part, the run's fit (dac.meas.spectra.three_tone): where a channel has
+        # none, every level is in dBV, as measured
+        dbfs = {c: None for c in chans}
     hz = list(three.get("hz") or [])
     sub = {"std": "Three-tone", "kind": "Three-tone", "channels": chans, "channelsPlayed": "".join(c for c in "LR" if c in chans),
            "tones3": {"hz": hz, "relDb": list(three.get("relDb") or [0.0, 0.0, 0.0])}, "reference": three.get("reference"),

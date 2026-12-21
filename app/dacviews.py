@@ -240,6 +240,14 @@ class _Levels:
                     self.sacd_by.setdefault(str(ch), base * 10.0 ** (off / 20.0))
         if self.sacd is None and self.sacd_by:
             self.sacd = min(self.sacd_by.values())     # a reading of both channels: the lower, as L2's is
+        # (0.50.0) Three-tone's tones are in dBFS against the full scale the run fitted (spectra.three_tone's
+        # record.three.fullScaleV): their volts are against that one, so as measured, never against the gain
+        self.three_fs: Dict[str, float] = {}
+        for r in _results(res):
+            if r.get("procedure") == "spectra.three_tone":
+                t = (r.get("record") or {}).get("three") or {}
+                self.three_fs = {str(c): float(v) for c, v in dict(t.get("fullScaleV") or {}).items()
+                                 if _finite(v) is not None and float(v) > 0}
 
     def full_scale_from(self, channel: str = "") -> Optional[str]:
         """Where full_scale_v takes its figure: FULL_SCALE_FROM_GAIN, FULL_SCALE_FROM_L2, or None when neither."""
@@ -271,9 +279,12 @@ class _Levels:
             return None
         return l2 * 10.0 ** (-self.l1 / 20.0)
 
-    def volts(self, value: float, unit: str, channel: str, toward: Optional[str] = None) -> Optional[str]:
-        """The volts a level makes; toward (dac.text.UP, DOWN): rounded outward, beside a bound [design 11.2]."""
-        if unit == "dBFS":
+    def volts(self, value: float, unit: str, channel: str, toward: Optional[str] = None, key: str = "") -> Optional[str]:
+        """The volts a level makes; toward (dac.text.UP, DOWN): rounded outward, beside a bound [design 11.2]. key: the
+        reading's, so a Three-tone tone's (THREE_TONES) is put into volts by the full scale it was read against."""
+        if unit == "dBFS" and key in THREE_TONES:
+            ref = self.three_fs.get(channel)
+        elif unit == "dBFS":
             ref = self.full_scale_v(channel)
         else:
             ref = self.sacd_by.get(channel, self.sacd) if unit == "dB SA-CD" else None
@@ -320,7 +331,7 @@ def cell(r: Any, levels: Optional[_Levels] = None) -> str:
         fig = T.bound(b, v, unit) if b in ("<", ">") else T.num(v, unit)
     extras = []
     if levels is not None and word is None:
-        vv = levels.volts(v, unit, str(r.get("channel") or ""), T.TOWARD.get(b))
+        vv = levels.volts(v, unit, str(r.get("channel") or ""), T.TOWARD.get(b), str(r.get("key") or ""))
         if vv:
             # volts beside a bound are the same bound, never a measured voltage [design 0, rule 2]
             extras.append(f"{b} {vv}" if b in ("<", ">") else vv)
@@ -1467,6 +1478,17 @@ def readings_rows(res: dict) -> List[List[str]]:
 # (0.50.0) Three-tone's four totals: a rule grades each by its unrounded figure, as the analogue page's readings table
 # keeps them (app.readings, Three-tone): a range's upper end, the most the products can make; a bound or a figure as read
 THREE_GRADED = ("threeImd", "threeD2", "threeD3", "threeBeat")
+THREE_TONES = ("threeTone1", "threeTone2", "threeTone3")      # its tones' levels (_Levels.volts)
+THREE_OPEN_WORDS = "its range has no upper end, so it is not judged against a maximum"
+
+
+def three_open_range(r: dict) -> Optional[float]:
+    """The lower end of a Three-tone total's range that has none at the top ([lo, null]: what the products under the
+    noise could add not known); None for every other reading."""
+    iv = r.get("interval") if r.get("key") in THREE_GRADED else None
+    if not iv or len(iv) < 2 or iv[1] is not None:
+        return None
+    return _finite(iv[0]) if iv[0] is not None else _finite(r.get("value"))
 
 
 def graded_raw(res: dict, rows: Sequence[Sequence[str]]) -> Tuple[Dict[Tuple[str, str], float], Dict[Tuple[int, str], float]]:

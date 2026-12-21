@@ -964,6 +964,96 @@ def distorted(_native, tmp_path_factory):
         mp.undo()
 
 
+def _again(ctl, rid, *, gain_v, fit=True):
+    """The run analysed again from its capture as the window analyses it, with the DAC check's gain to full scale set
+    to gain_v volts on both channels, and the three tones' full-scale fit kept or taken out. (results, raw)."""
+    import copy
+    from app import dacanalyse as DA
+    from app import engine as E
+    raw0 = ctl.session.raw(rid)
+    meta = copy.deepcopy(raw0.meta)
+    entry = next(x for x in meta["parts"] if x["name"] == "threetone")
+    if not fit:
+        entry["meta"].pop("fitFullScaleV", None)
+    g = 20.0 * math.log10(gain_v)
+    meta.update(gainDbVfs=g, gainDbVfsByChannel={"L": g, "R": g})
+    raw = E.Raw(raw0.meas, raw0.fs, raw0.arrays, meta)
+    DA.clear_cache()
+    try:
+        return DA.analyse(raw, ctl.settings), raw
+    finally:
+        DA.clear_cache()
+
+
+def _spectra_of(raw, settings, monkeypatch):
+    """The three tones' display spectra, channel by channel, as app.dacdisplay scales them (flat-top window, so a
+    tone's peak is its level within a hundredth of a dB wherever it falls between bins), and the display's unit."""
+    import copy
+    from app import dacdisplay as DD
+    s = copy.deepcopy(settings)
+    s["thd"]["win"] = "Flat top"
+    seen = {}
+    real = DD.E.spectrum_graph
+    monkeypatch.setattr(DD.E, "spectrum_graph", lambda sps, *a, **kw: (seen.update(sps), real(sps, *a, **kw))[1])
+    out = DD.part_spectrum(raw, "threetone", s)
+    return seen, out["unit"]
+
+
+def _volts_of(text):
+    """The volts written beside a level in a readings cell: "−10.5 dBFS (594 mV)" gives 0.594."""
+    import re
+    m = re.search(r"\(([\d.]+) (mV|µV|V)\b", text)
+    return float(m.group(1)) * {"V": 1.0, "mV": 1e-3, "µV": 1e-6}[m.group(2)]
+
+
+@pytest.mark.parametrize("fit", [True, False], ids=["a fit that differs from the gain", "a gain and no fit"])
+def test_n1_every_level_of_the_part_is_on_one_scale(distorted, monkeypatch, fit):
+    """With a full-scale fit that differs from the DAC check's gain (the gain here 10 % over it), and with a gain and no
+    fit: each tone's card, its row in the readings with the volts beside it, the spectrum's peak and the marker agree to
+    0.01 dB, on one full scale (the fit), or all in dBV where there is no fit; each product's marker agrees with its row
+    in the products table."""
+    from app import present as PR
+    from app.readings import readings_rows
+    ctl, got, rid = distorted
+    fsv0 = _procs(got)["spectra.three_tone"]["record"]["three"]["fullScaleV"]
+    res, raw = _again(ctl, rid, gain_v=1.1 * fsv0["L"], fit=fit)
+    three = next(p for p in res["dac"]["results"] if p["procedure"] == "spectra.three_tone")["record"]["three"]
+    unit = "dBFS" if fit else "dBV"
+    ref = {c: 20.0 * math.log10(three["fullScaleV"][c]) if fit else 0.0 for c in "LR"}
+    if fit:
+        assert three["fullScaleV"] == pytest.approx(fsv0)
+    else:
+        assert three["fullScaleV"] == {"L": None, "R": None}
+    p = PR.present("imd", {"meas": "imd", "results": res, "settings": ctl.settings})
+    by = {f["id"]: f for f in p["figures"]}
+    rows = {r[0]: r for r in readings_rows("imd", res)}
+    sps, sp_unit = _spectra_of(raw, ctl.settings, monkeypatch)
+    assert p["three"]["unit"] == sp_unit == unit
+    for k, c in enumerate("LR"):
+        for i, name in ((1, "Lower tone"), (2, "Middle tone"), (3, "Upper tone")):
+            dbv = three["channels"][c][f"tone{i}"]
+            want = dbv - ref[c]
+            card = _cells(by[f"threeTone{i}"])[c]
+            assert card["unit"] == unit and card["value"] == pytest.approx(want, abs=0.01), (c, i, card)
+            assert p["three"]["channels"][c][f"tone{i}"] == pytest.approx(want, abs=0.01)
+            cell = rows[name][1 + k]
+            assert cell.split(" (")[0].endswith(unit), cell
+            if fit:      # (the volts beside it, as measured: printed to three figures)
+                assert 20.0 * math.log10(_volts_of(cell)) == pytest.approx(dbv, abs=0.05), cell
+            sp = sps[c]
+            f0 = three["hz"][i - 1]
+            near = (sp.f > f0 - 20.0) & (sp.f < f0 + 20.0)
+            assert 20.0 * math.log10(float(sp.amp[near].max())) == pytest.approx(want, abs=0.01), (c, i)
+        prods = p["three"]["channels"][c]["products"]
+        read = [(q, m) for q, m in zip(three["channels"][c]["products"], prods) if q.get("dbv") is not None]
+        assert read
+        t = next(x for x in p["tables"] if x["id"] == "products3")
+        for q, m in read:
+            assert m["level"] == pytest.approx(q["dbv"] - ref[c], abs=0.01)
+            row = next(r for r in t["rows"] if r[0] == q["name"])
+            assert float(row[4 + 2 * k].split()[0].replace("−", "-")) == pytest.approx(q["dbv"], abs=0.05)
+
+
 @pytest.fixture(scope="module")
 def steered(_native, tmp_path_factory):
     """The Intermodulation set as a run plays it, on a simulated DAC whose clock wanders (some 220 ns of scatter against
