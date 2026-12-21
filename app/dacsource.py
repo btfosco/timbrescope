@@ -201,6 +201,17 @@ STAB_MOST = 120                       # trend: at most this many stab parts in o
 PAIRS_IMD = ("hf", "mod")              # [AES17 6.3.5, 6.3.6]: dac.signals.AES17_PAIRS keys
 PAIRS_X16 = ("60-7k", "19-20k", "700-1700")   # [design 10.2 X16] ([design 5.3]'s other pairs), at dac.level as the
                                        # jitter tones are
+# (0.50.0) Three-tone: three equal tones (dac.signals.tones' "three-tone"), the set chosen under Three-tone frequencies
+# (dac.threeTones, dac.signals.THREE_TONES), their peaks meeting at a fixed -1 dBFS (each tone -10.54 dBFS), the level
+# rule of the pairs; played last, so every part played before it is played as it was
+THREE_PART = "three"
+THREE_DBFS = -1.0
+# Parts added to a measurement's set after sets of test files were first written, and the version that added each: a
+# set written for a player before then holds every other part, and is played without it (the run says so) rather than
+# written again
+ADDED_PARTS = {THREE_PART: "0.50.0"}
+NOT_IN_SET_WORDS = ("Not in these test files, which were written before Three-tone was added: write the test files "
+                    "again to measure it.")
 # [design 10.4 K4; AP 2700 p. 105], only with dac.checks "All": the known-distortion signal [design 5.3] with its
 # harmonic's phase stepped through a turn, the tone kept at its own level (level_of "tone"). Its figures are not given
 # by the design (an assumption each): the thd run's first level, harmonic 2 at -100 dBc (near a DAC's own, so the
@@ -356,7 +367,7 @@ _SIMPLE_PART_WORDS = {
     "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor "
     "under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control",
     "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone",
-    "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair",
+    "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair", "three": "Three tones",
 }
 
 
@@ -1058,6 +1069,13 @@ def _dsd_plans(meas: str, d: Dict[str, Any], s: dict) -> List[Plan]:
     return _unique(table[meas])
 
 
+def three_hz(d: Dict[str, Any]) -> Tuple[float, float, float]:
+    """The three tones asked under Three-tone frequencies (dac.threeTones), dac.signals.THREE_TONES's first set where
+    it names none of them."""
+    from dac.signals import THREE_TONES
+    return tuple(THREE_TONES.get(str(d.get("threeTones")), next(iter(THREE_TONES.values()))))
+
+
 def stated_bits(d: Dict[str, Any]) -> Optional[int]:
     """dac.inputBits as stated, a whole number over 0; None when 0 (not stated) or absent."""
     try:
@@ -1191,7 +1209,8 @@ def _parts_of(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits
         # pairs at dac.level; [AES17 6.8.3]: the multitone ([AES17 A.3; design 10.2 X17]) at -20 dB re L1
         return [P.plan(f"pair:{n}", "pair", level=l1 + _AM.PAIR_LEVEL_DB, name=n) for n in PAIRS_IMD] + \
                [P.plan(f"pair:{n}", "pair", level=float(d.get("level", -1.0)), name=n) for n in PAIRS_X16] + \
-               [P.averaged("multitone", "multitone", level=l1 + _AM.PHASE_LEVEL_DB)]
+               [P.averaged("multitone", "multitone", level=l1 + _AM.PHASE_LEVEL_DB)] + \
+               [P.plan(THREE_PART, "three-tone", level=THREE_DBFS, **dict(zip(("f1", "f2", "f3"), three_hz(d))))]
     if meas == "trend":
         from dac.meas import aes17more as _AM
         # [AES17 6.2.5]: 997 Hz at -6 dB re L1, read at most a minute apart
@@ -2199,6 +2218,9 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
         for plan in ps:
             dsd = plan.spec.fmt == "dsd"
             e = next((f for f in man.files if f.name == plan.name), None)
+            if e is None and plan.name in ADDED_PARTS and not dsd:
+                out.append(None)         # (a part added after the set was written: played without it, said so)
+                continue
             if e is None or e.container != (fmt if dsd else "wav"):
                 break
             if dsd:                      # rendered for the reading the file was written for (any ranges it took)
@@ -2223,6 +2245,8 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
                 break
             out.append((e, sent))
         else:
+            if not any(x is not None for x in out):
+                continue
             return Path(folder), man, out
     return None
 
@@ -2262,6 +2286,13 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
             if found is not None:
                 from dac.sink.files import FileSink
                 folder, kept, written = found
+                if any(w is None for w in written):
+                    # [0.50.0] a set written before a part was added to the measurement: played without it, the run's
+                    # record naming it (its page says what to do)
+                    meta["notInSet"] = [{"name": p.name, "part": part_words(p.name), "since": ADDED_PARTS[p.name],
+                                         "words": NOT_IN_SET_WORDS} for p, w in zip(ps, written) if w is None]
+                    ps = [p for p, w in zip(ps, written) if w is not None]
+                    written = [w for w in written if w is not None]
                 sink = FileSink(folder, fmt=files_fmt(d), _earlier=kept)
             else:
                 sink, written = _write_files(folder, d, ps, getattr(ctx, "dac_cache_dir", None), relay_s(ctx.qa))

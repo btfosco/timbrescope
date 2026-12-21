@@ -84,3 +84,45 @@ def test_a_three_tone_signal_needs_rising_tones_and_takes_no_freq():
     S.clear_cache()
     sig = S.make(spec("three-tone", 48000))
     assert [round(ln.freq, -1) for ln in sig.lines if ln.channel == "L"] == [9000.0, 10050.0, 20000.0]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The setting and the plan: one more fixed signal of the Intermodulation set, played last
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _dac_settings(**dac):
+    from app import settings as ST
+    s = ST.defaults()
+    s["dac"].update({"source": "Audio device", "format": "PCM", "rate": 48000, "bits": 24}, **dac)
+    return s
+
+
+def test_the_setting_offers_the_two_sets_the_first_by_default_with_pcm_only():
+    from app import settings as ST
+    f = ST.SCHEMA["dac"]["threeTones"]
+    assert f.label == "Three-tone frequencies" and f.kind == "run" and f.topic == "dac_three_tones"
+    assert tuple(f.choices) == tuple(S.THREE_TONES) and f.default == "9, 10.05 and 20 kHz"
+    assert ("dac", "threeTones") in ST.DAC_RUN_KEYS
+    assert f.relevant({"format": "PCM"}) and not f.relevant({"format": "DSD"})
+
+
+@pytest.mark.parametrize("name,hz", SETS)
+def test_the_imd_set_ends_with_three_tones_at_minus_1_dbfs_and_every_other_part_as_before(name, hz):
+    from app import dacsource as DS
+    ps = DS.plans("imd", _dac_settings(threeTones=name, level=-6.0))
+    assert [p.name for p in ps] == ["pair:hf", "pair:mod", "pair:60-7k", "pair:19-20k", "pair:700-1700", "multitone",
+                                    "three"]
+    three = ps[-1]
+    assert three.spec.kind == "three-tone" and three.spec.level == -1.0      # fixed: not the generator level
+    assert (three.spec.p("f1"), three.spec.p("f2"), three.spec.p("f3")) == hz
+    assert three.ranges == "one" and not three.pilots
+    assert DS.part_words("three") == "Three tones"
+    # the other parts' descriptions do not depend on the new setting
+    other = DS.plans("imd", _dac_settings(threeTones=SETS[1 - SETS.index((name, hz))][0], level=-6.0))
+    assert [p.spec for p in other[:-1]] == [p.spec for p in ps[:-1]]
+
+
+def test_the_dsd_set_has_no_three_tone():
+    from app import dacsource as DS
+    ps = DS.plans("imd", _dac_settings(format="DSD"))
+    assert [p.name for p in ps] == ["dsd:pair:hf", "dsd:pair:mod"]

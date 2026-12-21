@@ -1559,6 +1559,9 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
         rec["plays"] = _plain(meta["plays"])
     if meta.get("leftOut"):
         rec["leftOut"] = _plain(meta["leftOut"])
+    if meta.get("notInSet"):
+        # (0.50.0) the parts a set of test files written earlier did not hold, so the run played without them
+        rec["notInSet"] = _plain(meta["notInSet"])
     if _num(meta.get("settleS")) is not None:
         # the test-file route's wait for the input to settle, where it acted: a run without it waited for nothing,
         # whatever its settings held (app.settings.not_used_by)
