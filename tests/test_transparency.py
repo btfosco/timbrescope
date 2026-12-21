@@ -184,6 +184,16 @@ for _rid in ("phono-valve", "phono-solid"):
     ALLOWED[(_rid, "about")] = TERMS
 
 
+# the Test sequences page (0.52.0): a timed rest of 2 minutes before the power bandwidth in the power amplifier sequences,
+# where its stop asked the person to let a hot amplifier rest (issue #6, Q5); the stop stays, without that sentence, and
+# the Run sheet's words say the run rests there (where each sequence has it: the index of the rest)
+REST_ADDED = {"amp-solid": [6], "amp-valve": [8]}
+REST = "a timed rest before the power bandwidth in place of asking the person to let the amplifier rest (0.52.0, issue #6 Q5)"
+for _rid, _i in REST_ADDED.items():
+    ALLOWED[(_rid, f"steps[{_i[0]}].ask")] += "; " + REST
+    ALLOWED[(_rid, "before")] += "; " + REST
+
+
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
     """The files half: each canned file, bound at its default levels, against the fixture minus its kind. Only the
     allowlist differs, and all of it does (so the headphone recipes differ in exactly those seven places)."""
@@ -193,6 +203,11 @@ def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
     for old in BEFORE:
         rid = old["id"]
         new = {k: v for k, v in LV.apply(now[rid]).items() if k not in NEW_KEYS}
+        # (0.52.0) the power amplifiers' timed rest before the power bandwidth, a step that measures nothing and sets
+        # nothing (REST_ADDED): taken out to compare the steps that measure with the fixture's
+        rests = [i for i, st in enumerate(new.get("steps") or []) if st.get("meas") == "rest"]
+        assert rests == REST_ADDED.get(rid, []), (rid, rests)
+        new["steps"] = [st for st in new.get("steps") or [] if st.get("meas") != "rest"]
         unlisted, listed = differences(rid, {k: v for k, v in old.items() if k != "kind"}, new)
         bad += [f"{rid}: {p}: {w}" for p, w in unlisted]
         missing = allowed_paths(rid) - {p for p, _ in listed}
@@ -214,6 +229,7 @@ def test_the_app_s_built_in_recipes_are_the_ones_it_had():
     bad = []
     for old in BEFORE:
         new = {k: v for k, v in by[old["id"]].items() if k not in NEW_KEYS}
+        new["steps"] = [st for st in new.get("steps") or [] if st.get("meas") != "rest"]     # (0.52.0: REST_ADDED)
         unlisted, _ = differences(old["id"], old, new)
         bad += [f"{old['id']}: {p}: {w}" for p, w in unlisted]
     assert not bad, "\n".join(bad)

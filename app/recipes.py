@@ -65,7 +65,18 @@ FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
 MAX_STEPS = 40
 STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious",
-             "switch", "noteRequired", "bench")
+             "switch", "noteRequired", "bench", "seconds")
+# A timed rest (since 0.52.0): a step that measures nothing, {"meas": "rest", "name": ..., "seconds": 120}. It waits
+# with the outputs silent, counting down, and goes on by itself when the time is up (or at Skip). It runs right before
+# the next step that runs after it, and never stands in the plan the run's checks walk (controller.run_recipe).
+REST = "rest"
+REST_SECONDS = (5.0, 3600.0)                           # its length, s
+REST_DEFAULT_S = 120.0
+REST_NAME = "Rest, the outputs silent"
+REST_TITLE = "Timed rest"
+# (0.52.0) a step's status on the Test sequences page, in the API as in the window (controller.Job.step_statuses)
+STEP_STATUSES = ("not run yet", "running", "waiting for you", "passed", "failed", "measured", "done", "couldn't run",
+                 "skipped", "aborted", "turned off")                              # what the window calls the kind of step, where a measurement's title stands
 # a step's `bench`: how its ask changes the bench, for the prompt to draw it ("swap": the leads at the analyzer's inputs
 # crossed left for right; "swapBack": put back as the hookup has them)
 BENCH_CHANGES = ("swap", "swapBack")
@@ -81,7 +92,7 @@ L1_WORDS_FLOOR_DB = 60.0                               # fromL1 within this of i
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")          # a recipe's id, and its file's name without .json
 TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl", "beforeTpl")
 TPL_STEP_KEYS = ("nameTpl", "askTpl", "settingsTpl")
-BACK_STEP_KEYS = ("title", "off") + TPL_STEP_KEYS     # what public() adds to a step: tolerated on the way back, dropped
+BACK_STEP_KEYS = ("title", "off", "uses") + TPL_STEP_KEYS     # what public() adds to a step: tolerated on the way back, dropped
 BOUND_REFUSED = ("a level token bound to a choice (with \"is\") is the app's own: send it as written, {\"level\": unit, …}, "
                  "or a plain value. GET /api/v1/recipes/{id}?raw=1 gives the sequence as written.")
 DUT_WORDS = {"device": "a device", "none": "cables only", None: "either"}
@@ -664,10 +675,16 @@ def check(recipe: Any) -> dict:
             raise RecipeError(f"{where}: a step is an object: {{meas, name, settings, load, ask, note, limit, onFail}}", i)
         unknown = [k for k in st if k not in STEP_KEYS and k not in BACK_STEP_KEYS]     # title and the templates: public()'s, on their way back
         if unknown:
-            raise RecipeError(f"{where}: no such field {unknown[0]!r}: a step has " + ", ".join(STEP_KEYS), i, unknown[0])
+            raise RecipeError(f"{where}: no such field {unknown[0]!r}: a step has " + ", ".join(k for k in STEP_KEYS if k != "seconds")
+                              + " (a timed rest: meas \"rest\", name and seconds)", i, unknown[0])
         m = st.get("meas")
+        if m == REST:
+            out_steps.append(_rest_step(st, i, steps))
+            continue
         if m not in ST.MEASUREMENTS:
             raise RecipeError(f"{where}: no measurement {m!r}: " + ", ".join(ST.MEASUREMENTS), i, "meas")
+        if "seconds" in st:
+            raise RecipeError(f"{where}: seconds is a timed rest's length (meas \"rest\"), not a measurement's setting", i, "seconds")
         if m == "imp":
             raise RecipeError(f"{where}: Impedance needs the jig in place of a device: it runs on its own", i, "meas")
         # (a recipe file of an earlier version: today's keys, and none it holds that this version took out)
@@ -751,6 +768,9 @@ def check(recipe: Any) -> dict:
         if after is True:
             if i == 0:
                 raise RecipeError(f"{where}: askAfterPrevious: the first step has no step before it, so its ask would never be shown", i, "askAfterPrevious")
+            if isinstance(steps[i - 1], dict) and steps[i - 1].get("meas") == REST:
+                raise RecipeError(f"{where}: askAfterPrevious: the step before is a timed rest, which changes nothing on the bench "
+                                  "to undo", i, "askAfterPrevious")
             if not step["ask"]:
                 raise RecipeError(f"{where}: askAfterPrevious marks the step's ask (the instruction shown first) as undoing the "
                                   f"step before: give the step an ask, or leave askAfterPrevious out", i, "askAfterPrevious")
@@ -845,6 +865,124 @@ def check(recipe: Any) -> dict:
         out["everyFormat"] = ef
     out["steps"] = out_steps
     return out
+
+
+def _rest_step(st: dict, i: int, steps: list) -> dict:
+    """A timed rest as it is kept: {name, meas: "rest", seconds}, with the fields every step carries at their
+    defaults (it plays nothing, asks nothing and is never graded). Raises RecipeError for anything else in it."""
+    where = f"step {i + 1}"
+    lo, hi = REST_SECONDS
+    sec = st.get("seconds", REST_DEFAULT_S)
+    if not _is_num(sec) or not lo <= float(sec) <= hi:
+        raise RecipeError(f"{where}: seconds is how long the rest lasts, a number from {lo:g} to {hi:g}", i, "seconds")
+    for k, empty in (("settings", ({}, None)), ("preset", ("", None)), ("load", (None,)), ("ask", ("", None)),
+                     ("note", ("", None)), ("series", ("", None, False)), ("askAfterPrevious", (None, False)),
+                     ("switch", ("", None, False)), ("noteRequired", (None, False)), ("bench", ("", None)),
+                     ("base", ("page", None, "")), ("marginal", (None, True)), ("limit", (None, False))):
+        if k in st and st[k] not in empty:
+            raise RecipeError(f"{where}: a timed rest has a name and its length in seconds only, not {k}", i, k)
+    if st.get("onFail") not in (None, "continue"):
+        raise RecipeError(f"{where}: a timed rest has a name and its length in seconds only, not onFail", i, "onFail")
+    name = _text(st.get("name"), "its name", i, "name")
+    if i + 1 >= len(steps):
+        raise RecipeError(f"{where}: a timed rest runs before the step after it, and it is the last step", i, "meas")
+    return {"name": _cut(name or REST_NAME, 80), "meas": REST, "settings": {}, "preset": "", "load": None, "ask": "",
+            "note": "", "limit": False, "onFail": "continue", "seconds": float(sec)}
+
+
+def rest_words(seconds: float) -> str:
+    """A rest's time in words: "2 min", "1 min 30 s", "45 s"."""
+    t = max(0, int(round(float(seconds))))
+    m, sec = divmod(t, 60)
+    return (f"{m} min" + (f" {sec} s" if sec else "")) if m else f"{sec} s"
+
+
+def is_rest(st: Any) -> bool:
+    return isinstance(st, dict) and st.get("meas") == REST
+
+
+def depends_on(steps: List[dict]) -> Dict[int, List[dict]]:
+    """Which steps use another step's result, and how: {step: [{step: the one it uses, uses: in words}]} (0-based).
+    A step whose settings hold fromGain uses the gain of the last Level & distortion step before it; one that holds
+    fromL1, and every step after a DAC check in a sequence that has one, uses the last DAC check before it (its L1 and
+    L2, which every DAC measurement reads). A rest uses nothing."""
+    out: Dict[int, List[dict]] = {}
+    last_thd: Optional[int] = None
+    last_dac: Optional[int] = None
+    for i, st in enumerate(steps or []):
+        if not isinstance(st, dict) or is_rest(st):
+            continue
+        txt = json.dumps(st.get("settings") or {}, default=str)
+        uses: List[dict] = []
+        if '"fromGain"' in txt and last_thd is not None:
+            uses.append({"step": last_thd, "uses": f"the gain step {last_thd + 1} measures"})
+        if st.get("meas") != "dac" and last_dac is not None:
+            uses.append({"step": last_dac, "uses": f"the DAC check of step {last_dac + 1} (its maximum input level)"})
+        if uses:
+            out[i] = uses
+        if st.get("meas") == "thd":
+            last_thd = i
+        elif st.get("meas") == "dac":
+            last_dac = i
+    return out
+
+
+def dependents(steps: List[dict], of: Iterable[int]) -> List[int]:
+    """Every step that uses the result of one of `of`, or of a step that does (transitively), in order, `of` left out."""
+    deps = depends_on(steps)
+    have = set(of)
+    out: List[int] = []
+    for i in sorted(deps):
+        if any(d["step"] in have for d in deps[i]) and i not in have:
+            have.add(i)
+            out.append(i)
+    return out
+
+
+def needed_by(steps: List[dict], of: Iterable[int]) -> List[int]:
+    """The steps whose results the steps `of` use, transitively, `of` left out, in order."""
+    deps = depends_on(steps)
+    have = set(of)
+    todo = list(have)
+    out: set = set()
+    while todo:
+        i = todo.pop()
+        for d in deps.get(i, []):
+            if d["step"] not in have:
+                have.add(d["step"])
+                out.add(d["step"])
+                todo.append(d["step"])
+    return sorted(out)
+
+
+HEADLINE_MAX = 90
+
+
+def headline(summary: Any) -> str:
+    """A step's result as its row in the table shows it: the one or two figures it is for, from its summary. The summary's
+    parts (between " · ") with a bare count left out ("6 levels", "31 frequencies"), the first part, and the second
+    beside it where both are short; a part that runs on is cut at its first sentence; at most HEADLINE_MAX characters,
+    cut at a word (an ellipsis then). The whole summary stays on the step's page."""
+    s = " ".join(str(summary or "").split())
+    if not s:
+        return ""
+    parts = []
+    for x in s.split(" · "):
+        m = re.search(r"[.;](\s|$)", x)
+        x = (x[:m.start()] if m and m.start() > 0 else x).strip().rstrip(" .;,:")
+        if x and not _COUNT_ONLY.match(x):
+            parts.append(x)
+    if not parts:
+        return ""
+    out = parts[0]
+    if len(parts) > 1 and len(out) < 45 and len(out) + 3 + len(parts[1]) <= HEADLINE_MAX:
+        out += " · " + parts[1]
+    if len(out) > HEADLINE_MAX:
+        out = _cut(out, HEADLINE_MAX - 1).rstrip(" .;,:") + "…"
+    return out
+
+
+_COUNT_ONLY = re.compile(r"^\d+ [a-z]+$")
 
 
 def stored(clean: dict, meta: Optional[dict] = None) -> dict:
@@ -1176,7 +1314,7 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
                 out[k + "Tpl"] = recipe[k]
     steps = []
     for st, bst in zip(recipe.get("steps") or [], bound.get("steps") or []):
-        o = dict(copy.deepcopy(bst), title=ST.TITLES.get(bst.get("meas"), bst.get("meas")))
+        o = dict(copy.deepcopy(bst), title=REST_TITLE if is_rest(bst) else ST.TITLES.get(bst.get("meas"), bst.get("meas")))
         if lv:
             for k in ("name", "ask"):
                 if _has_placeholder(st.get(k), names):
@@ -1187,6 +1325,8 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
             if stpl:
                 o["settingsTpl"] = stpl
         steps.append(o)
+    for i, uses in depends_on(steps).items():         # (0.52.0) the steps whose results it uses, for the window's ticks
+        steps[i]["uses"] = [d["step"] for d in uses]
     out["steps"] = steps
     return out
 
@@ -1495,7 +1635,7 @@ STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
                ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
                ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"),
-               ("bench", "The bench change drawn with the instruction"))
+               ("bench", "The bench change drawn with the instruction"), ("seconds", "Length of the rest, s"))
 STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
                        "switch": "", "noteRequired": False, "bench": ""}
 # the creator's own words for a step's bench, as the change summary says them

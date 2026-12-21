@@ -21,7 +21,7 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     for raw in RC.canned_raw():                                          # as their files have them: checked, then bound
         clean = RC.check(raw)                                            # each passes the check a user's recipe gets
         bound = LV.apply(clean)
-        assert clean["steps"] and all(st["meas"] in ST.MEASUREMENTS for st in clean["steps"])
+        assert clean["steps"] and all(st["meas"] in ST.MEASUREMENTS or st["meas"] == RC.REST for st in clean["steps"])     # (a timed rest since 0.52.0)
         s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": 8.0}})
         for st in bound["steps"]:                                        # and every setting it names exists, with a value that is allowed
             if st["load"] is not None:
@@ -33,10 +33,12 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10, 3]    # three times, then the power bandwidth
     for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # the power bandwidth, asked for first
         pb = [st for st in amp["steps"] if st["name"] == "Power bandwidth"]
-        # what it drives the amplifier to is said before the run starts (its `before`), and again at its own stop, where
-        # the amplifier and its load rest after the steps that drove them hard
+        # what it drives the amplifier to is said before the run starts (its `before`), and again at its own stop; the
+        # amplifier and its load rest after the steps that drove them hard in a timed rest of 2 minutes before it (0.52.0:
+        # the rest was asked of the person at that stop before)
         assert len(pb) == 1 and pb[0]["settings"]["maxout"]["mode"] == "Across frequency" and "full power" in pb[0]["ask"]
-        assert "full power" in amp["before"] and "rest" in pb[0]["ask"]
+        k = amp["steps"].index(pb[0])
+        assert "full power" in amp["before"] and amp["steps"][k - 1]["meas"] == RC.REST and amp["steps"][k - 1]["seconds"] == 120.0
     assert any(st["note"] for st in valve["steps"]) and "never" in valve["before"] and "Short" in valve["steps"][0]["ask"]
     for rid in ("line-valve", "line-solid", "headphone-valve", "headphone-solid"):       # the input's own limit, the volume turned down
         r = next(x for x in built if x["id"] == rid)
@@ -226,9 +228,9 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
     assert [s["state"] for s in kept["steps"]] == ["done"] * 5 + ["not run"] and kept["steps"][3]["graded"] is False
     # a copy of a built-in is one's own to change; the built-in stays
     copy_ = c.copy_recipe("amp-valve", "EL84, my bench")
-    assert copy_["kind"] == "user" and copy_["id"] == "el84-my-bench" and copy_["from"] == "Valve power amplifier" and len(copy_["steps"]) == 12
+    assert copy_["kind"] == "user" and copy_["id"] == "el84-my-bench" and copy_["from"] == "Valve power amplifier" and len(copy_["steps"]) == 13     # (12 and its rest, since 0.52.0)
     copy_["steps"] = copy_["steps"][:3]
-    assert len(c.save_recipe(copy_, copy_["id"])["steps"]) == 3 and len(c.recipe("amp-valve")["steps"]) == 12
+    assert len(c.save_recipe(copy_, copy_["id"])["steps"]) == 3 and len(c.recipe("amp-valve")["steps"]) == 13
     with pytest.raises(ApiError) as e:
         c.delete_recipe("amp-valve")
     assert e.value.code == "builtin_recipe"
@@ -497,10 +499,14 @@ def test_an_amplifier_recipe_runs_every_step_into_8_ohms(tmp_path, rid):
     c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
     confirm(c)
     j, asked = through(c, c.run_recipe(rid))
-    n = len(c.recipe(rid)["steps"])
+    # (0.52.0) every step but the timed rest before the power bandwidth, which measures nothing (on the unpaced simulation
+    # it rests at once): a run each
+    rest = [i for i, st in enumerate(c.recipe(rid)["steps"]) if st["meas"] == RC.REST]
+    n = len(c.recipe(rid)["steps"]) - len(rest)
+    assert len(rest) == 1 and j["recipe"]["steps"][rest[0]]["status"] == "done"
     assert j["state"] == "done" and not j.get("error") and len(j["runIds"]) == n, (j["state"], j.get("error"), j["recipe"].get("note"))
     kept = c.recipe_runs()[-1]
-    assert kept["state"] == "done" and [s["state"] for s in kept["steps"]] == ["done"] * n
+    assert kept["state"] == "done" and [s["state"] for k, s in enumerate(kept["steps"]) if k not in rest] == ["done"] * n
     sweep = c.run_record(j["runIds"][4])
     assert sweep["meas"] == "tvl" and sweep["settings"]["tvl"]["toW"] == 88.92
     assert sweep["results"]["drive"]["target"] == 88.92 and sweep["results"]["drive"]["loadOhms"] == 8.0
@@ -526,12 +532,14 @@ def test_an_amplifier_recipe_at_every_level_shorts_its_inputs_once_and_drives_it
     follow = [i for i, st in enumerate(steps) if st["meas"] in ("thd", "fr", "imd", "xtalk")]
     first = [i for i, st in enumerate(steps) if st["meas"] in ("noise", "tvf")]
     swap = [i for i, st in enumerate(steps) if st["meas"] == "zout"]
-    assert sorted(hard + follow + first + swap) == list(range(n))
+    rest = [i for i, st in enumerate(steps) if st["meas"] == RC.REST]          # (0.52.0) the rest before the power bandwidth
+    assert sorted(hard + follow + first + swap + rest) == list(range(n))
     job = c.run_recipe(rid, every=True)
     assert job["series"]["of"] == 2 and job["series"]["entries"] == ["1 W", "rated power"]
     assert [x["entry"] for x in job["series"]["skipped"]] == ["a third of rated power", "2.83 V"]
     after = sorted(hard + swap)
-    assert job["series"]["once"] == [None if i in follow else {"round": 1 if i in after else 0, "after": i in after} for i in range(n)]
+    # (a timed rest runs before the step after it, outside the plan: none of its own)
+    assert job["series"]["once"] == [None if i in follow or i in rest else {"round": 1 if i in after else 0, "after": i in after} for i in range(n)]
     plan = [(0, i) for i in sorted(first + follow)] + [(1, i) for i in follow] + [(1, i) for i in after]
     assert c.jobs[job["id"]].plan == plan
     j, asked = through(c, job)
@@ -790,10 +798,11 @@ def test_an_amplifier_recipe_into_8_ohms_with_a_4_ohm_step_plays_the_same_power_
         mine["steps"].append(dict(st, name=again[m], ask="", load=4.0 if i == 0 else None))
     mine["name"] = f"{raw['name']}, then into 4 Ω"
     saved = c.save_recipe(mine)
-    n = len(mine["steps"])
+    rest = [i for i, st in enumerate(mine["steps"]) if st["meas"] == RC.REST]   # (0.52.0) a timed rest: no run of its own
+    n = len(mine["steps"]) - len(rest)
     j, asked = through(c, c.run_recipe(saved["id"], levels={"level": "third"}))
     assert j["state"] == "done" and not j.get("error") and len(j["runIds"]) == n, (j["state"], j.get("error"), j["recipe"].get("note"))
-    assert [s["state"] for s in c.recipe_runs()[-1]["steps"]] == ["done"] * n
+    assert [s["state"] for k, s in enumerate(c.recipe_runs()[-1]["steps"]) if k not in rest] == ["done"] * n
     assert any("Connect the 4 Ω load" in a["text"] for a in asked)
     recs = [c.run_record(x) for x in j["runIds"]]
     by = {(r["meas"], r["settings"]["session"]["load"]): r for r in recs if r["meas"] in again}
@@ -1087,6 +1096,8 @@ def test_no_built_in_step_reads_or_grades_by_what_another_built_in_left():
             continue
         for i, st in enumerate(steps(raw)):
             m = st["meas"]
+            if m == RC.REST:                           # (a timed rest sets nothing)
+                continue
             own = run(copy.deepcopy(fresh), st)[m]
             for x, s in left.items():
                 if x == y:
