@@ -765,6 +765,81 @@ def test_after_a_clipped_pilot_the_parts_own_reading_gives_the_full_scale_for_th
     assert (b.halts == [] and len(b.plays) == 1) if route == "computer" else b.asked == [1]
 
 
+def _transient_on_the_pilot(mp, volts_over=3.3, after_s=0.4, size=3.0):
+    """The simulated DAC with one short transient of `size` volts on a crest of the first file's pilot, after_s into it
+    (the first sample past volts_over is its onset)."""
+    from dac.sim.dac import SimulatedDac
+    real, state = SimulatedDac.volts, {}
+
+    def volts(self, ch, fs, t0, n):
+        v = np.asarray(real(self, ch, fs, t0, n), float)
+        if "at" not in state and ch == "L":
+            on = np.flatnonzero(np.abs(v) > volts_over)
+            if on.size:
+                k0 = on[0] + int(after_s * fs)
+                state["at"] = t0 + (k0 + int(np.argmax(v[k0:k0 + int(fs / 997.0) + 1]))) / fs
+        if "at" in state:
+            v = v + (np.abs(float(t0) + np.arange(n) / fs - state["at"]) < 0.00015) * size
+        return v
+    mp.setattr(SimulatedDac, "volts", volts)
+    return state
+
+
+def test_a_transient_on_the_pilots_crest_gives_no_bound_and_the_run_goes_on_as_on_main(monkeypatch, tmp_path):
+    """A 35 V peak DAC (its check agrees) plays t20's file: its pilot, 3.5 V peak, is read on +12 dBV, and one 3 V
+    transient on a crest clips the range. That is no pilot over the range: no bound is taken (it would say at least
+    60 V, and refuse t1, a fine 31 V), and the run goes on as on main."""
+    _parts(monkeypatch, ("t20", "t1"))
+    state = _transient_on_the_pilot(monkeypatch)
+    fs_v = 35.0 / math.sqrt(2)
+    b = Bench(monkeypatch, tmp_path, "computer", actual=fs_v, check=fs_v)
+    raw = b.run()
+    assert state and [p["name"] for p in raw.meta["parts"]] == ["t20", "t1"] and b.qa.input_over is None
+
+
+def _listener(fs=48000, ext=(0.0, 0.0)):
+    from types import SimpleNamespace
+    lst = DS._FileListener.__new__(DS._FileListener)
+    lst.fs, lst._pilot_fs = fs, {}
+    lst.qa = SimpleNamespace(ext_db=ext, calibration=None, input_range=12, sample_rate=fs)
+    return lst
+
+
+def _pilot_record(left, right, fs=48000, full=5.0):
+    """A record of the header's pilot (1 s at 997 Hz, from 0.2 s on, ending at its falling edge), each input's volts
+    given as a function of time, clipped at the record's full scale `full` as the analyzer's converter clips them."""
+    from types import SimpleNamespace
+    n = int(1.4 * fs)
+    t = np.arange(n) / fs
+    on = (t >= 0.2) & (t < 1.2)
+    x = {c: np.clip(np.where(on, f(t), 0.0), -full, full) for c, f in (("L", left), ("R", right))}
+    peak = max(float(np.max(np.abs(v))) for v in x.values())
+    rec = SimpleNamespace(left=x["L"], right=x["R"], overloaded=peak >= full * 0.999, adc_peak_fraction=peak / full,
+                          input_range=12)
+    return rec, SimpleNamespace(pilot_end=int(1.2 * fs))
+
+
+def test_a_clipped_pilot_gives_a_bound_only_where_it_truly_clipped_each_input_on_its_own():
+    """The bound is taken on an input only where its pilot reached the record's full scale on both polarities in most of
+    its cycles; a clean input's pilot gives its own figure beside it; a transient on one crest, or an offset that clips
+    one polarity only, gives nothing on that input (its part's own reading gives it later, as on main)."""
+    w = 2 * np.pi * 997.0
+    full = 5.0
+    sine = lambda a, dc=0.0: (lambda t: a * np.sin(w * t) + dc)                    # noqa: E731
+    spike = lambda a: (lambda t: a * np.sin(w * t) + (np.abs(t - 0.70025) < 0.00015) * 3.0)   # noqa: E731
+    for left, want_l in ((sine(2 * full), "pilot-clipped"), (spike(3.5), None), (sine(3.0, 2.6), None)):
+        lst = _listener()
+        rec, hr = _pilot_record(left, sine(2.5), full=full)
+        assert rec.overloaded
+        lst._clipped_bound(rec, hr, "t20")
+        got = {c: (round(v, 1), how) for c, (v, _, how) in lst._pilot_fs.items()}
+        assert got.get("R") == (25.0, "pilot"), got                  # 2.5 V peak at -20 dBFS: 25 V full scale
+        if want_l is None:
+            assert "L" not in got, got
+        else:
+            assert got["L"] == (50.0, "pilot-clipped"), got          # at least the full scale over -20 dB
+
+
 class _Q:
     """An analyzer as limit_look sees it: each record clipped or not as told, its range changes kept."""
 

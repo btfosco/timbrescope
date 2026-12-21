@@ -237,6 +237,11 @@ FILE_TRIES = 3                         # the person is asked again at most this 
 # to a few hundredths of a decibel; a play that replaces another part way through a probe moves it by less than the
 # step between the two levels.
 PILOT_ONSET_DB = 3.0
+# A pilot that clipped gives a lower bound of the DAC's full scale only where it reached the record's full scale on both
+# polarities in at least this share of its cycles (_FileListener._clipped_bound; the program's own figure): a transient
+# on a crest clips a cycle or a few, an offset one polarity only, and the pilot's fade in and out stays well inside the
+# rest.
+PILOT_CLIPPED_SHARE = 0.75
 SPAN_PILOT_GUARD_S = 0.03              # the pilot's level is read in the span this far clear of its falling edge ...
 SPAN_PILOT_LEAST_S = 0.05              # ... over this much of it at least (else the onset's peak stands for it)
 SAME_TONE_WORDS = ("a 997 Hz tone played throughout {secs} of listening at one level, with no start of a pilot in it "
@@ -3318,9 +3323,10 @@ class _FileListener:
             return None
         return self._pilot_rms(np.asarray(rec.left, float)[a:b], np.asarray(rec.right, float)[a:b], self.fs, self._ext())
 
-    def _learn_pilot(self, rec, hr, name: str) -> None:
+    def _learn_pilot(self, rec, hr, name: str, only: Sequence[str] = ("L", "R")) -> None:
         """Each input's full-scale peak, volts at the analyzer, from the pilot the span holds (as _span_pilot_rms reads
-        it, each input alone): the pilot plays at PILOT_DBFS, the level of a sine with its peak [design 4.3]."""
+        it, each input alone): the pilot plays at PILOT_DBFS, the level of a sine with its peak [design 4.3]. `only`:
+        the inputs to learn it on (those whose pilot did not clip: _clipped_bound)."""
         if hr.pilot_end is None:
             return
         b = int(float(hr.pilot_end) - SPAN_PILOT_GUARD_S * self.fs)
@@ -3329,27 +3335,47 @@ class _FileListener:
             return
         g = self._ext()
         for c, x, e in (("L", rec.left, g[0]), ("R", rec.right, g[1])):
+            if c not in only:
+                continue
             seg = np.asarray(x, float)[a:b]
             rms = self._pilot_rms(seg, seg, self.fs, (e, e))        # (the one input, read as both)
             if rms is not None and rms > 0:
                 self._pilot_fs[c] = (float(rms) * math.sqrt(2.0) / 10 ** (_T.PILOT_DBFS / 20.0), name, "pilot")
 
     def _clipped_bound(self, rec, hr, name: str) -> None:
-        """A pilot that clipped the input range: on each input whose pilot reached the record's full scale, the full scale
-        is at least that full scale's volts over the pilot's ratio (PILOT_DBFS), a lower bound kept as this run's figure
-        on that input until a record that did not clip shows it (_learn_from_signal)."""
+        """A pilot that clipped the input range, each input judged on its own. Where its pilot reached the record's full
+        scale on both polarities in at least PILOT_CLIPPED_SHARE of its cycles (a pilot over the range: a transient
+        clips a cycle or a few, an offset one polarity only, so neither can meet it), the full scale is at least that
+        full scale's volts over the pilot's ratio (PILOT_DBFS), a lower bound kept as this run's figure on that input
+        until a record that did not clip shows it (_learn_from_signal). Where its pilot did not reach the full scale at
+        all, its own figure (_learn_pilot). Otherwise nothing is learnt on that input: the run goes on as on main, the
+        part's own reading giving the figure."""
         frac = float(getattr(rec, "adc_peak_fraction", 0.0) or 0.0)
         g = self._ext()
-        left = np.abs(np.asarray(rec.left, float)) * 10 ** (g[0] / 20.0)
-        right = np.abs(np.asarray(rec.right, float)) * 10 ** (g[1] / 20.0)
-        whole = float(max(np.max(left, initial=0.0), np.max(right, initial=0.0)))
+        left = np.asarray(rec.left, float) * 10 ** (g[0] / 20.0)
+        right = np.asarray(rec.right, float) * 10 ** (g[1] / 20.0)
+        whole = float(max(np.max(np.abs(left), initial=0.0), np.max(np.abs(right), initial=0.0)))
         # the record's own full scale in volts at the input (its peak over its ADC fraction), else the range's clip
         full = whole / frac if whole > 0 and frac > 0 else _RUN.range_clip_v(self.qa, int(rec.input_range))
         b = int(max(0, min(len(rec.left), float(hr.pilot_end)))) if hr.pilot_end is not None else len(rec.left)
         a = max(0, b - int(round(_T.PILOT_S * self.fs)))
+        per = max(1, int(round(self.fs / float(_T.PILOT_HZ))))       # one of the pilot's cycles, frames
+        top = 0.99 * full
+        clean = []
         for c, x in (("L", left), ("R", right)):
-            if float(np.max(x[a:b], initial=0.0)) >= 0.99 * full:
+            seg = x[a:b]
+            if not float(np.max(np.abs(seg), initial=0.0)) >= top:
+                clean.append(c)
+                continue
+            n = len(seg) // per
+            if n <= 0:
+                continue
+            cyc = seg[:n * per].reshape(n, per)
+            both = (cyc.max(axis=1) >= top) & (cyc.min(axis=1) <= -top)
+            if float(np.mean(both)) >= PILOT_CLIPPED_SHARE:
                 self._pilot_fs[c] = (full / 10 ** (_T.PILOT_DBFS / 20.0), name, "pilot-clipped")
+        if clean:
+            self._learn_pilot(rec, hr, name, only=clean)
 
     def _learn_from_signal(self, part: Any, name: str) -> None:
         """The part's own reading, after its pilot clipped: the DAC's full scale it shows on each input
