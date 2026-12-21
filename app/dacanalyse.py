@@ -111,7 +111,7 @@ PROCEDURES: Dict[str, List[str]] = {
     # K5's two two-clock methods [design 10.4 K5, 8.2, 8.6] on the tone pairs; a multitone is skipped by the procedure
     # itself
     "imd": ["aes17more.diff_freq", "aes17more.mod_dist", "aes17more.phase_delay", "spectra.x16_pairs",
-            "spectra.x17_multitone", "turnback.k5_methods", "path.continuity"],
+            "spectra.x17_multitone", "turnback.k5_methods", "path.continuity", "spectra.three_tone"],
     "trend": ["aes17more.gain_stability", "lowlevel.x18_clock", "path.continuity"],
     "nmod": ["aes17more.signal_mod_noise", "aes17more.noise_mod_low", "path.continuity"],
     "oob": ["aes17more.oob_noise", "aes17more.images", "aes17more.overload", "spectra.x9_wide", "spectra.x10_filter",
@@ -1997,6 +1997,10 @@ def _checks(results: Sequence[_M.Result], gated: Dict[str, int], gate_reason: Op
                 out.append({"level": "warn", "id": "reading.limited", "reason": "analyzer-limited" if st.word == "limited by the analyzer"
                             else "signal-limited", "reading": r.key, "channel": r.channel, "procedure": res.procedure,
                             "text": _W.minus(f"{_A17.claimed_label(r)}{ch} is {st.word}: {_A17.reading_words(r)}.")})
+        if res.record.get("mainsWords"):
+            # (0.50.0) Three-tone: a product read alone on a mains multiple is read, counted and marked, as on an analogue
+            # run, with the run's warning
+            out.append({"level": "warn", "id": "three.mains", "reason": "mains-product", "text": _W.minus(str(res.record["mainsWords"]))})
         if res.record.get("muteSuspected"):
             by = res.record.get("muteSuspectedBy") or {}
             chs = [k for k, v in by.items() if v] if isinstance(by, dict) else []

@@ -39,7 +39,8 @@ AES17_PAIRS = {"hf": (18000.0, 20000.0, 1.0), "mod": (41.0, 7993.0, 4.0), "60-7k
 # frequencies"), by the words the setting shows: R. Cordell's in-band test ("A Fully In-Band Multitone Test for
 # Transient Intermodulation Distortion", J. Audio Eng. Soc., 1981), the analogue page's default, first; then a set
 # with all three under 0.45 of 44.1 kHz (19.845 kHz), where a slow or non-oversampling filter rolls off, its
-# principal products near 960 and 1070 Hz, clear of the multiples of 50 and 60 Hz (the program's own choice).
+# principal products near 960 and 1070 Hz, clear of the multiples of 50 Hz (960 Hz is the 16th of 60 Hz: on 60 Hz mains
+# that product is marked and warned, as any product on a mains multiple is).
 THREE_TONES = {"9, 10.05 and 20 kHz": (9000.0, 10050.0, 20000.0),
                "8.5, 9.57 and 19.03 kHz": (8500.0, 9570.0, 19030.0)}
 

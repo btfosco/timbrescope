@@ -2933,6 +2933,139 @@ def x16_pairs(inp: MeasInput) -> Result:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# Three-tone (0.50.0): the analogue Intermodulation page's three-tone reading, on a DAC's part
+# ---------------------------------------------------------------------------------------------------------------------
+
+THREE_PART = "three"                       # app.dacsource.THREE_PART
+# the readings, by key: the four totals (app.imd.THREE_TOTALS, in dB against the reference), then each tone's level;
+# the names are the analogue page's
+THREE_TOTAL_KEYS = (("threeImd", "imd", "Three-tone IMD"), ("threeD2", "d2", "Second-order IMD"),
+                    ("threeD3", "d3", "Third-order IMD"), ("threeBeat", "beat", "Triple beat"))
+THREE_TONE_KEYS = (("threeTone1", "tone1", "Lower tone"), ("threeTone2", "tone2", "Middle tone"),
+                   ("threeTone3", "tone3", "Upper tone"))
+THREE_NOT_IN_SET = ("not in these test files, which were written before Three-tone was added: write the test files "
+                    "again to measure it")
+
+
+def _app_imd():
+    """app.imd, the analogue page's own three-tone code, loaded through app.engine as the program loads it."""
+    from app import engine as _AE  # noqa: F401  (app.imd's own imports run through it)
+    from app import imd as _IMD
+    return _IMD
+
+
+def _three_image_words(im: Tuple[float, int, int, float], hz: Sequence[float], rate: float) -> str:
+    f, j, sgn, t = im
+    THREE_TONE_NAMES = _app_imd().THREE_TONE_NAMES
+    i = min(range(len(hz)), key=lambda k: abs(float(hz[k]) - t))
+    return (f"on an image of {THREE_TONE_NAMES[i]} ({'' if j == 1 else f'{j} × '}{_khz(rate)} {'−' if sgn < 0 else '+'} "
+            f"{_khz(t)} = {_khz(f)})")
+
+
+def three_tone(inp: MeasInput) -> Result:
+    """Three equal tones (part "three", 0.50.0), read by the analogue Intermodulation page's own code
+    (app.imd.analyse_three_block, its products from app.imd.three_products): every product of orders 2 and 3 a row,
+    each screened as there (on a tone, on a tone's harmonic, on another product, outside the band; on a mains multiple
+    read, counted and marked), and the four totals ("Three-tone IMD", "Second-order IMD", "Third-order IMD", "Triple
+    beat"), each the power sum of its products seen, in dB against the three tones' RMS sum as measured. On the DAC's
+    grid, a whole number of the signal's periods [design 8.2], so every tone and product lies on a bin of the one
+    record read; the band is the capture's reach (0.45 of its rate, [design 2.3]); a product on an image of a tone
+    [design 8.3] is marked "image" and left out, as the pairs leave out theirs [design errata E15]. Each tone's level in
+    dBFS against the full scale the run fitted by (capture meta fitFullScaleV), else in dBV. With no products seen a
+    total is a "<" bound at its products' detection thresholds summed [design 11.2]. The method is the program's own,
+    one code for both kinds of project."""
+    _IMD = _app_imd()
+    res = Result(procedure="spectra.three_tone")
+    part = inp.parts.get(THREE_PART)
+    names = [str(x.get("name")) for x in (inp.record.get("notInSet") or []) if isinstance(x, dict)]
+    if part is None:
+        why = THREE_NOT_IN_SET if THREE_PART in names else NOT_MEASURED
+        for key, _k, label in THREE_TOTAL_KEYS:
+            res.readings += _absent(key, label, "dB", why)
+        res.record = {"three": None, "absent": why}
+        res.summary = f"Three-tone: {why}."
+        return res
+    mains = float((inp.settings or {}).get("mainsHz") or 0.0)
+    rate = float(part.spec.rate)
+    chans: Dict[str, Any] = {}
+    fsv: Dict[str, Optional[float]] = {}
+    hz: List[float] = []
+    reach = 0.0
+    hits: List[Dict[str, Any]] = []
+    for ch in _channels(part):
+        why = _why(part)
+        tones = sorted(_tones_sent(part, ch), key=lambda ln: ln.freq)
+        if why or len(tones) != 3:
+            why = why or "the three tones are not in the signal"
+            for key, _k, label in THREE_TOTAL_KEYS + THREE_TONE_KEYS:
+                res.readings.append(dash(key, label, "dB" if key in dict((k[0], 1) for k in THREE_TOTAL_KEYS) else "dBV",
+                                         why, channel=ch))
+            continue
+        hz = [float(t.freq) for t in tones]
+        amps = [float(t.amp) for t in tones]
+        rel = [a / amps[0] for a in amps]
+        reach = _reach(part)
+        fs = _fs(part)
+        x = np.asarray(part.grid.left if ch == "L" else part.grid.right, dtype=float)
+        images = [(im[0], _three_image_words(im, hz, rate)) for im in _tone_images(hz, rate, reach)]
+        got = _IMD.analyse_three_block(x, fs, hz, rel, {"max_order": 3, "ref": "rms", "mains": mains,
+                                                        "band_hz": reach, "images": images})
+        chans[ch] = got
+        hits += [p for p in got["products"] if p.get("on") is None and p.get("mains")]
+        meta = part.capture.meta or {}
+        f = meta.get("fitFullScaleV")
+        f = f.get(ch) if isinstance(f, dict) else f
+        fsv[ch] = float(f) if isinstance(f, (int, float)) and not isinstance(f, bool) and f > 0 else None
+        notes = ["dB re the three tones, their RMS sum as measured", "every product added as a power",
+                 f"products of orders 2 and 3 within {_khz(reach)}", NOT_BEYOND]
+        for key, k, label in THREE_TOTAL_KEYS:
+            t = got["totals"][k]
+            if got.get("noSignal"):
+                res.readings.append(dash(key, label, "dB", "a tone was not found", channel=ch))
+            elif not t.get("productsRead"):
+                res.readings.append(dash(key, label, "dB", "no product of it can be read alone", channel=ch))
+            elif t.get("imd") is not None:
+                more = [] if t.get("imdMax") is None else [
+                    f"{int(t['productsRead']) - int(t['productsSeen'])} of {int(t['productsRead'])} products under the "
+                    f"noise: {_W.db(float(t['imdMax']), 'dB')} with each at its threshold"]
+                res.readings.append(_value(key, label, float(t["imd"]), "dB", ch, reason="nothing read",
+                                           notes=notes + more))
+            else:
+                res.readings.append(_value(key, label, t.get("bound"), "dB", ch, reason="no product was read",
+                                           bound="<", notes=notes + ["no product stood over the noise: a bound at its "
+                                                                     "products' detection thresholds summed"]))
+        for key, k, label in THREE_TONE_KEYS:
+            v = got.get(k)
+            if v is None:
+                res.readings.append(dash(key, label, "dBV", "the tone was not found", channel=ch))
+            elif fsv[ch]:
+                res.readings.append(_value(key, label, float(v) - 20.0 * math.log10(fsv[ch]), "dBFS", ch,
+                                           reason="none", notes=(f"{_hz(hz[int(k[-1]) - 1])} as played",
+                                                                 f"{_W.db(float(v), 'dBV')} at the output")))
+            else:
+                res.readings.append(_value(key, label, float(v), "dBV", ch, reason="none",
+                                           notes=(f"{_hz(hz[int(k[-1]) - 1])} as played",
+                                                  "the DAC's full scale not known in this run: in dBV")))
+        xs = [float(p["hz"]) for p in got["products"] if p.get("dbc") is not None]
+        ys = [float(p["dbc"]) for p in got["products"] if p.get("dbc") is not None]
+        if xs:
+            res.series.append(Series(key=f"three:{ch}", label="Products of the three tones", view="imd", x=xs, y=ys,
+                                     x_unit="Hz", y_unit="dB", channel=ch, kind="stem"))
+    seen = {}
+    for p in hits:
+        seen.setdefault(p["name"], p)
+    res.record = _record(inp, {THREE_PART: part}, three={
+        "hz": hz, "relDb": [0.0, 0.0, 0.0], "levelDbfs": _level_dbfs(part), "reference": _IMD.three_ref_text("rms", [1.0, 1.0, 1.0]),
+        "maxOrder": 3, "bandHz": reach, "mainsHz": mains or None, "fullScaleV": fsv, "channels": chans,
+        "summing": "every product added as a power"},
+        mainsProducts=list(seen.values()), mainsWords=_IMD.three_mains_words(list(seen.values()), mains, "the page marks")
+        if seen else None)
+    res.summary = "Three-tone: " + ", ".join(f"{r.words()} ({r.channel})" for r in res.readings
+                                              if r.key == "threeImd") + "."
+    return res
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # X17: multitone and noise power ratio [design 10.2 X17; AES17 A.3]
 # ---------------------------------------------------------------------------------------------------------------------
 

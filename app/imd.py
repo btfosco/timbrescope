@@ -50,7 +50,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import math
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -1749,7 +1749,8 @@ def _three_all(hz: List[float], top: int) -> List[Tuple[str, float, int, str, Tu
     return sorted(out, key=lambda p: (p[2], p[1]))
 
 
-THREE_ON = {"band": "outside the band", "tone": "on a tone", "harmonic": "on a tone's harmonic", "product": "on another product"}
+THREE_ON = {"band": "outside the band", "tone": "on a tone", "harmonic": "on a tone's harmonic", "product": "on another product",
+            "image": "on an image of a tone"}      # (image: a DAC's, where the caller names its tones' images, 0.50.0)
 THREE_SCREEN_ORDER = 3           # every product of orders 2 and 3 is screened for, whatever order is read
 
 
@@ -1768,7 +1769,8 @@ def three_mains_multiple(f: float, fs: int, n: int, mains: float) -> Optional[in
     return m if m >= 1 and m * mains <= E.HUM_TOP_HZ and abs(f - m * mains) < (CLEAR_BINS - 0.5) * fs / n else None
 
 
-def three_products(hz: List[float], fs: int, n: int, top: int = 3, mains: float = 0.0) -> List[dict]:
+def three_products(hz: List[float], fs: int, n: int, top: int = 3, mains: float = 0.0, band_hz: Optional[float] = None,
+                   images: Optional[Sequence[Tuple[float, str]]] = None) -> List[dict]:
     """[{name, formula, hz, order, cls, on, why, mains}] of every product of orders 2 to `top` (three_tones' frequencies,
     as played, so a product is checked where it falls after the tones move to their bins): `on` None for one read
     alone, else what keeps it from being read alone, checked in this order: "band" (within CLEAR_BINS bins of 0 Hz or at
@@ -1776,16 +1778,22 @@ def three_products(hz: List[float], fs: int, n: int, top: int = 3, mains: float 
     half the rate), "product" (of any other product of orders 2 and 3, whatever `top` is, anywhere from 0 Hz to half the
     rate: one outside the band or of an order not read still adds its lobe); `why` the same in words. `mains`: the
     multiple of the mains a product read alone lies on (three_mains_multiple), None where none, and `hum` that in words:
-    it is read, kept in the totals and marked, as CCIF's 1 kHz product is."""
+    it is read, kept in the totals and marked, as CCIF's 1 kHz product is.
+
+    For a DAC (0.50.0), band_hz: the band's top where it is not 0.45 of fs (a DAC's grid runs faster than the capture
+    it was made from: the capture's own reach); images: (Hz, words) of each image of a tone the DAC's filter leaves
+    (j rate +- a tone), a product within the same clearance of one marked "image" with those words, checked after the
+    harmonics. Neither given: as for an analogue run."""
     b = fs / n
     clear = (CLEAR_BINS - 0.5) * b
+    top_hz = 0.45 * fs if band_hz is None else float(band_hz)
     allp = _three_all(hz, top)
     screen = [p for p in _three_all(hz, max(top, THREE_SCREEN_ORDER)) if 0 <= p[1] < 0.5 * fs]
     harms = _three_harmonics(hz, fs)
     out = []
     for nm, f, o, cls, co in allp:
         on, why, hum = None, None, None
-        if not (clear <= f < 0.45 * fs):
+        if not (clear <= f < top_hz):
             on, why = "band", "outside the band"
         else:
             near = [i for i, t in enumerate(hz) if abs(f - t) < clear]
@@ -1793,8 +1801,11 @@ def three_products(hz: List[float], fs: int, n: int, top: int = 3, mains: float 
                 on, why = "tone", f"on {THREE_TONE_NAMES[near[0]]}"
             else:
                 hit = next(((i, m) for i, m, h in sorted(harms, key=lambda x: (x[1], x[0])) if abs(f - h) < clear), None)
+                im = min((x for x in images or () if abs(f - float(x[0])) < clear), key=lambda x: abs(f - float(x[0])), default=None)
                 if hit:
                     on, why = "harmonic", f"on {THREE_TONE_NAMES[hit[0]]}'s {E._ordinal(hit[1])} harmonic"
+                elif im is not None:
+                    on, why = "image", str(im[1])
                 else:
                     other = [q for q in screen if q[0] != nm and abs(q[1] - f) < clear]
                     if other:
@@ -1806,14 +1817,14 @@ def three_products(hz: List[float], fs: int, n: int, top: int = 3, mains: float 
     return out
 
 
-def _three_mask(sp: M.Spectrum, hz: List[float], top: int) -> np.ndarray:
+def _three_mask(sp: M.Spectrum, hz: List[float], top: int, images: Sequence[float] = ()) -> np.ndarray:
     """The bins holding a known component of three tones: the tones, every product MASK_ORDERS_OVER orders past the
     highest read (9 at least), the tones' harmonics, each with its lobe and a bin either side (_known_mask's rule for
     tones that aren't sidebands)."""
     half = M._LOBE[WINDOW] + 1
     mask = np.zeros(len(sp.pwr), dtype=bool)
     fr = list(hz) + [p[1] for p in _three_all(hz, max(9, top + MASK_ORDERS_OVER))]
-    fr += [h for _i, _m, h in _three_harmonics(hz, 2 * float(sp.f[-1]))]
+    fr += [h for _i, _m, h in _three_harmonics(hz, 2 * float(sp.f[-1]))] + [float(f) for f in images]
     fr = np.asarray(fr, dtype=float)
     ks = np.rint(fr[(fr > 0) & (fr < sp.f[-1])] / sp.bin_hz).astype(int)
     for d in range(-half, half + 1):
@@ -1831,7 +1842,8 @@ def three_lines(hz: List[float], top: int = 3) -> List[float]:
 def analyse_three_block(x: np.ndarray, fs: int, hz: List[float], rel: List[float], how: Optional[dict] = None) -> dict:
     """One block's three-tone reading. how: max_order (2 or 3), ref ("rms": the three tones' RMS sum, "both": their
     voltages summed, "one": the loudest tone, three_ref_tone), mains (products on its multiples aren't read alone), family
-    (the blocks the measurement reads in all, for seen_gate). Each total ("imd": every product read; "d2", "d3": an
+    (the blocks the measurement reads in all, for seen_gate), and for a DAC band_hz and images (three_products; the
+    images masked as known lines too). Each total ("imd": every product read; "d2", "d3": an
     order's; "beat": the triple beats) is the power sum of its products seen, with imdMax (those under the noise each at
     its detection threshold) and bound (every product's threshold: what a total of nothing is under), as the two-tone
     reading gives them."""
@@ -1839,7 +1851,8 @@ def analyse_three_block(x: np.ndarray, fs: int, hz: List[float], rel: List[float
     top = 2 if int(how.get("max_order") or 3) <= 2 else 3
     ref_kind = how.get("ref", "rms")
     sp = M.spectrum(x, fs, WINDOW)
-    mask = _three_mask(sp, hz, top)
+    images = list(how.get("images") or ())
+    mask = _three_mask(sp, hz, top, [f for f, _w in images])
     reads = [_read(sp, f, mask) for f in hz]
     pw = [r[0] for r in reads]
     no_signal = any(not (p > seen_gate(3, sp.averages, sp.window, u) * nz) for p, nz, u in reads)
@@ -1849,7 +1862,7 @@ def analyse_three_block(x: np.ndarray, fs: int, hz: List[float], rel: List[float
         ref = sum(math.sqrt(p) for p in pw) ** 2
     else:
         ref = sum(pw)
-    prods = three_products(hz, fs, len(x), top, float(how.get("mains") or 0.0))
+    prods = three_products(hz, fs, len(x), top, float(how.get("mains") or 0.0), how.get("band_hz"), images or None)
     readable = [p for p in prods if p["on"] is None]
     n_tests = len(readable) * max(1, int(how.get("family") or 1))
     acc = {k: {"seen": 0.0, "top": 0.0, "bound": 0.0, "read": 0, "unseen": 0} for k in THREE_TOTALS}
@@ -1920,6 +1933,19 @@ def three_floor_power(x: np.ndarray, fs: int, hz: List[float], top: int = 3, mai
             k = int(round(p["hz"] / sp.bin_hz))
             tot += float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
     return tot
+
+
+def three_mains_words(hits: List[dict], mains: float, marks: str = "a run at one level marks") -> str:
+    """The run's warning for the products read alone that lie on a mains multiple (three_products' rows with `mains`):
+    read, counted and marked, as CCIF's 1 kHz product is."""
+    hits = sorted(hits, key=lambda p: p["hz"])
+    items = [f"{p['name']} ({p['hz']:.1f} Hz, the {_nth(p['mains'])}{' multiple' if i == 0 else ''})" for i, p in enumerate(hits)]
+    many = len(items) > 1
+    listed = ", ".join(items[:-1]) + " and " + items[-1] if many else items[0]
+    return (f"Three-tone's {listed} {'lie on multiples' if many else 'lies on a multiple'} of the "
+            f"{mains:g} Hz mains: a hum or buzz line there reads as the product. "
+            f"{'They are' if many else 'It is'} read and counted in the totals; {marks} "
+            f"{'them' if many else 'it'} in its products table.")
 
 
 THREE_LOWEST_HZ = 20.0           # the lower tone at least this, and CLEAR_BINS bins from 0 Hz (three_refusal)
@@ -3397,14 +3423,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # Three-tone: a product read alone on a mains multiple is read, counted and marked, as CCIF's 1 kHz product is
         hits = [p for p in three_products(list(t3["hz"]), fs, n_blk, how["max_order"], mains) if p["on"] is None and p["mains"]]
         if hits:
-            hits.sort(key=lambda p: p["hz"])
-            items = [f"{p['name']} ({p['hz']:.1f} Hz, the {_nth(p['mains'])}{' multiple' if i == 0 else ''})" for i, p in enumerate(hits)]
-            many = len(items) > 1
-            listed = ", ".join(items[:-1]) + " and " + items[-1] if many else items[0]
-            checks.append({"level": "warn", "text": f"Three-tone's {listed} {'lie on multiples' if many else 'lies on a multiple'} of the "
-                                                    f"{mains:g} Hz mains: a hum or buzz line there reads as the product. "
-                                                    f"{'They are' if many else 'It is'} read and counted in the totals; a run at one level marks "
-                                                    f"{'them' if many else 'it'} in its products table."})
+            checks.append({"level": "warn", "text": three_mains_words(hits, mains)})
     if mains and n_blk > 0:
         # the Mains setting against the recording (RULINGS 5): the other nominal's family standing where the set one's doesn't
         blocks = []
