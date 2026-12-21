@@ -61,7 +61,7 @@ METHODS = ("lines", "period-average")
 # lines, the J-test's square-wave lines with them (its list as sent is exact, from its codes). Every other kind (noise,
 # low-level waveforms, impulses, bursts, the other codes-defined signals) is split by its period average.
 LINE_KINDS = frozenset({"sine", "pilot", "sigmod", "ratecheck", "known-distortion", "polarity-two-tone", "pair",
-                        "multitone", "zero", "lowlevel-dithered", "jtest", "jtest-control"})
+                        "three-tone", "multitone", "zero", "lowlevel-dithered", "jtest", "jtest-control"})
 
 # [design 5.1]: a period read by averaging keeps that section's list (mains to MAINS_ORDERS, the USB frame rates) more
 # than this many bins of the averaged record from its own bins (dac.grid.mains_clear's default). In a period average, a

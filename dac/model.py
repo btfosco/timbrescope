@@ -36,7 +36,8 @@ PATH_CHECKS = ("readback", "rate", "level", "word length (toggle)", "word length
 KINDS_PCM = ("sine", "zero", "pair", "polarity-burst", "polarity-two-tone", "sigmod", "ratecheck", "lowlevel-dithered",
              "known-distortion", "pilot",
              "jtest", "jtest-control", "toggle", "sublsb", "lowbits", "lowlevel-undithered", "staircase", "offset-tone",
-             "slow-sweep", "peaks-between", "headroom-square", "headroom-mls", "impulse", "square", "noise", "multitone")
+             "slow-sweep", "peaks-between", "headroom-square", "headroom-mls", "impulse", "square", "noise", "multitone",
+             "three-tone")
 
 FORMATS = ("pcm", "dsd")
 DITHERS = ("tpdf", "off")

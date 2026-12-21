@@ -1,5 +1,6 @@
 """The tonal signals of [design 5.3]: sine, digital zero, tone pairs, the polarity signals, the signal-modulation
-tone, the rate-check tone, the low-level dithered tone, the known-distortion signal and the pilot.
+tone, the rate-check tone, the low-level dithered tone, the known-distortion signal and the pilot; and three equal
+tones, the analogue Intermodulation page's Three-tone signal made as a test file's signal (the program's own, 0.50.0).
 
 Sources, kind by kind: the sine at 997 Hz [AES17 3.12.1]; digital zero as dither alone [AES17 3.14], or all-zero codes,
 on which a DAC may mute [Dunn AN-5 p.106]; the pairs [AES17 6.3.5, 6.3.6] and the design's others [design 5.3]; the
@@ -44,7 +45,7 @@ from dac.errors import SignalRefused
 from dac.signals import AES17_PAIRS
 
 KINDS = ("sine", "zero", "pair", "polarity-burst", "polarity-two-tone", "sigmod", "ratecheck", "lowlevel-dithered",
-         "known-distortion", "pilot")
+         "known-distortion", "pilot", "three-tone")
 
 DEFAULT_LEVEL_DBFS = -1.0         # [design Decision 7]: the level shown first outside the AES17 set
 REF_HZ = _G.AES17_REF_HZ          # [AES17 3.12.1]: 997 Hz, the default tone
@@ -242,6 +243,8 @@ def asked(spec) -> List[float]:
     if k == "pair":
         f1, f2, _, _ = _pair_params(spec)
         return [f1, f2]
+    if k == "three-tone":
+        return list(_three_params(spec))
     if k == "polarity-two-tone":
         f = _freq(spec, REF_HZ)
         return [f, 2.0 * f]
@@ -295,6 +298,31 @@ def _plan_pair(spec) -> _Plan:
     if name:
         notes.append(f"The pair “{name}”: {_hz(f1)} and {_hz(f2)}, amplitudes {_W.num(ratio)} to 1, its level that "
                      f"of a sine with the same peak (9.1).")
+    return _Plan(comps, _level_lsb(spec, DEFAULT_LEVEL_DBFS), 1.0, notes)
+
+
+def _three_params(spec) -> Tuple[float, float, float]:
+    """The three tones asked (f1, f2, f3: the params of those names, rising), by default dac.signals.THREE_TONES's
+    first set."""
+    from dac.signals import THREE_TONES
+    d = next(iter(THREE_TONES.values()))
+    fs = tuple(float(spec.p(k, v)) for k, v in zip(("f1", "f2", "f3"), d))
+    if not all(math.isfinite(f) and f > 0 for f in fs) or not fs[0] < fs[1] < fs[2]:
+        raise ValueError(f"three tones are given rising, f1 < f2 < f3, each above 0 Hz, not {', '.join(_hz(f) for f in fs)}")
+    return fs
+
+
+def _plan_three(spec) -> _Plan:
+    """Three equal sine tones [the analogue page's Three-tone; R. Cordell, J. Audio Eng. Soc., 1981, for the first set],
+    each a third of the peak: all three cosines at phase 0 peak together on frame 0, so the peak by formula, the largest
+    sample and the true peak coincide [design 5.1] and the signal's level is that of a sine with the same peak (9.1),
+    each tone 20 log10(3) dB (9.54 dB) under it, as a pair's two tones are 6.02 dB under theirs."""
+    if spec.freq is not None:
+        raise ValueError("three tones take their frequencies as the params f1, f2 and f3, not freq")
+    f1, f2, f3 = _three_params(spec)
+    comps = [_Comp(f, 1.0 / 3.0, 0.0) for f in (f1, f2, f3)]
+    notes = [f"Three tones, {_hz(f1)}, {_hz(f2)} and {_hz(f3)}, equal amplitudes, its level that of a sine with the same "
+             f"peak (9.1)."]
     return _Plan(comps, _level_lsb(spec, DEFAULT_LEVEL_DBFS), 1.0, notes)
 
 
@@ -463,6 +491,8 @@ def _plan(spec) -> _Plan:
         return _plan_known_distortion(spec)
     if k == "pilot":
         return _plan_pilot(spec)
+    if k == "three-tone":
+        return _plan_three(spec)
     raise SignalRefused("unknown_kind", f"There is no tonal signal of the kind “{k}”.", kind=k)
 
 

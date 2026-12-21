@@ -35,11 +35,19 @@ from dac.errors import NotBuilt, SignalRefused
 AES17_PAIRS = {"hf": (18000.0, 20000.0, 1.0), "mod": (41.0, 7993.0, 4.0), "60-7k": (60.0, 7000.0, 4.0),
                "19-20k": (19000.0, 20000.0, 1.0), "700-1700": (700.0, 1700.0, 1.0)}
 
+# Three equal tones (the kind "three-tone", 0.50.0), the two sets a DAC project chooses between (the setting "Three-tone
+# frequencies"), by the words the setting shows: R. Cordell's in-band test ("A Fully In-Band Multitone Test for
+# Transient Intermodulation Distortion", J. Audio Eng. Soc., 1981), the analogue page's default, first; then a set
+# with all three under 0.45 of 44.1 kHz (19.845 kHz), where a slow or non-oversampling filter rolls off, its
+# principal products near 960 and 1070 Hz, clear of the multiples of 50 and 60 Hz (the program's own choice).
+THREE_TONES = {"9, 10.05 and 20 kHz": (9000.0, 10050.0, 20000.0),
+               "8.5, 9.57 and 19.03 kHz": (8500.0, 9570.0, 19030.0)}
+
 # Every PCM kind of [design 5.3] and the module of this package that makes it.
 KINDS: Dict[str, str] = {
     "sine": "tones", "zero": "tones", "pair": "tones", "polarity-burst": "tones", "polarity-two-tone": "tones",
     "sigmod": "tones", "ratecheck": "tones", "lowlevel-dithered": "tones", "known-distortion": "tones",
-    "pilot": "tones",
+    "pilot": "tones", "three-tone": "tones",
     "jtest": "exact", "jtest-control": "exact", "toggle": "exact", "sublsb": "exact", "lowbits": "exact",
     "lowlevel-undithered": "exact", "staircase": "exact", "offset-tone": "exact", "slow-sweep": "exact",
     "peaks-between": "exact", "headroom-square": "exact", "headroom-mls": "exact", "impulse": "exact",
