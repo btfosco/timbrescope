@@ -314,7 +314,8 @@ The app enforces these; a script must also respect them in what it asks for.
    only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on. After any record that
    clipped on +24 dBV or lower, a DAC run's next record is on +30 dBV or higher: the record it takes next where that is
    on such a range, else a short record on +30 dBV first, so that an excess that lasts is seen; a run that did not clip
-   records nothing more.
+   records nothing more. A signal that the audio-device route plays once between two pilot tones has ended when its
+   record ends, so no such record follows it.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts. It starts only after a job
@@ -1062,7 +1063,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   on Test files as soon as a file's pilot has been read, when the file has started: this computer's player is stopped
   at once, a person is told to stop theirs, the hookup is withdrawn and `alerts.inputLimit` set (see the rules, item
   3). Every such refusal ends the whole job. After a record that clipped on +24 dBV or lower, a DAC run's next record is
-  on +30 dBV or higher (a short look on +30 dBV first where the record it takes next would be lower). A DAC check's
+  on +30 dBV or higher (a short look on +30 dBV first where the record it takes next would be lower; none after a
+  signal played once between two pilot tones, which has ended by then). A DAC check's
   levels count for the analyzer's input wiring it was made with (a newer check that failed, with either wiring, still
   refuses the run, as before): a balanced run takes
   nothing from a check made with unbalanced inputs ("... was made with unbalanced inputs, so its maximum input level

@@ -1303,6 +1303,9 @@ class Runner:
         self._playing = None          # a feed played once: the next capture plays it again
         self._before = self._frames_now()
         rec = self._record(n)
+        # a feed played once has ended inside its record (the record holds it whole, and PILOT_TAIL_S more): nothing is
+        # left to look at after it, so no look is owed, and the run's records are those it took before the look was built
+        self._look_due = None
         return rec, (None if rec.overloaded else {})
 
     def _pilot_analysis(self, rec: Any, codes: np.ndarray, rate: int, n_p: int, n_sig: int, guard: int,
