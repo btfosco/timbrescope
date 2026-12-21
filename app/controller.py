@@ -9485,13 +9485,13 @@ class Controller:
         from dac.meas import dsd as DSDM
         dsd_meas = {k.split("/")[0] for k in DA.PROCEDURES if k.endswith("/dsd")}
         dev, _, rig = self._dac_key(s)
-        rig = str(rig).replace("|in balanced", "")    # (the readings of any input wiring, as before the wiring was keyed)
+        # (only runs made with the same input wiring: one leg's volts are never set beside the pair's)
         figs = []
         for r in sess.runs:
             if r.get("meas") not in dsd_meas:
                 continue
             got = self._dac_run_read(sess, r["id"])
-            if got is None or (got[2][0], str(got[2][2]).replace("|in balanced", "")) != (dev, rig):
+            if got is None or (got[2][0], got[2][2]) != (dev, rig):
                 continue
             rec = ((got[1].get("dac") or {}).get("record") or {})
             if isinstance(rec.get("dsdRateFigures"), dict):

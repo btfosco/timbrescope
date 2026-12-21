@@ -692,6 +692,27 @@ def test_a_newer_failed_check_with_the_other_wiring_is_not_undone_by_an_older_pa
     assert why is not None and "could not be made (the DAC was not heard)" in why
 
 
+def test_a_dsd_comparison_across_rates_takes_only_runs_made_with_the_same_input_wiring():
+    """S10's table across DSD rates gathers the project's earlier DSD runs of the DAC as set up: 2 V on one leg at DSD64
+    with unbalanced inputs is never set beside 4 V across the pair at DSD128 with balanced inputs (a 6.02 dB that is
+    the wiring's, not the rate's); each wiring's runs are its own, and a run that says no wiring counts as unbalanced."""
+    import types
+    from app.controller import Controller
+    runs = [{"id": "u", "meas": "thd"}, {"id": "b", "meas": "thd"}]
+    fig = {"u": {"2822400": {"sacdV": {"L": 2.0, "R": 2.0}}}, "b": {"5644800": {"sacdV": {"L": 4.0, "R": 4.0}}}}
+    rig = {"u": "bench|Unbalanced", "b": "bench|Unbalanced|in balanced"}
+
+    def stub(wiring):
+        return types.SimpleNamespace(
+            session=types.SimpleNamespace(runs=runs),
+            _dac_run_read=lambda sess, rid: ("when", {"dac": {"record": {"dsdRateFigures": fig[rid]}}},
+                                             ("sim-dsd", "DSD64", rig[rid])),
+            _dac_key=lambda s: ("sim-dsd", "DSD64", "bench|Unbalanced" + ("|in balanced" if wiring == "balanced" else "")))
+    for wiring, rate, volts in (("unbalanced", "2822400", 2.0), ("balanced", "5644800", 4.0)):
+        got = Controller._dac_dsd_rates(stub(wiring), {})
+        assert set(got) == {rate} and got[rate]["sacdV"] == {"L": volts, "R": volts}, (wiring, got)
+
+
 # ---- B2: the pilot is charged where it plays ---------------------------------------------------------------------------
 
 def test_the_pilot_is_charged_on_both_inputs_with_each_inputs_own_gain():
