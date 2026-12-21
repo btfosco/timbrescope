@@ -2366,7 +2366,14 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
     if not v and not ungraded:
         return None
     if not v:
-        return {"state": "ungraded", "metric": None, "figure": None, "channels": {}, "why": " ".join(str(x) for x in (ungraded or {}).values())}
+        # (no verdict, and why: a limit set that could not judge a channel. `ungraded` is worked out only with limits
+        # on, so it is in force; the chip goes on the page's own figure where the page's own limit is set)
+        m = str(out.get("measurement") or "")
+        fig = (out.get("gradeFigure") or _METRIC_FIGURE.get({"thd": "THD+N"}.get(m, ""))) if (limits or {}).get(m) is not None else None
+        if fig and not any(f["id"] == fig for f in out.get("figures") or []):
+            fig = None
+        return {"state": "ungraded", "metric": None, "figure": fig, "channels": {}, "inForce": True,
+                "why": " ".join(str(x) for x in (ungraded or {}).values())}
     unsure = v.get("unsure") or {}
     rules, curve = v.get("more") or [], v.get("curve")
     # the page's own limit apart from the limits on other readings and the curve (limits.grade folds them into pass and

@@ -270,3 +270,13 @@ def test_g6_a_step_not_judged_has_no_verdict_and_says_why():
              "notJudged": {"R": "R: THD+N has no figure on R, so R is not judged."}}]
     out = Controller._step_outcome(rows)
     assert out["pass"] is None and out["ungraded"] == {"R": "R: THD+N has no figure on R, so R is not judged."}
+
+
+def test_g4_the_window_says_not_judged_on_the_figure_and_in_the_line():
+    from app import present as PR
+    r = thd(R={"thdn": None})
+    lim = {"thd": -80.0, "on": True}
+    got = {"results": r, "verdict": None, "ungraded": LM.ungraded("thd", r, lim), "runId": "r1", "analysis": "as measured"}
+    p = PR.present("thd", got, limits=lim)
+    assert p["grade"]["state"] == "ungraded" and p["grade"]["inForce"] is True and p["grade"]["figure"] == "thdn"
+    assert p["line"]["limit"] == "limit not judged: R: THD+N has no figure on R, so R is not judged."
