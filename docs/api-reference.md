@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 157 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 161 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -74,8 +74,12 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/recipes/{id}/copy` | `name` | A copy of any sequence as one of your own, to change: {name?}. |
 | GET | `/api/v1/recipes/{id}/levels` |  | The levels a sequence runs at in the open project: {id, levels: those the project saves for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults. |
 | PUT | `/api/v1/recipes/{id}/levels` | `levels`, `every` | Save in the open project the levels a sequence is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, saved until changed (with every sent, levels may be left out). Saved in the project file per sequence id; a run that names no level, or no every, runs at these. Answers as GET. |
-| POST | `/api/v1/recipes/{id}/run` | `show`, `levels`, `every` | Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the sequence runs at each entry of that level in turn, a round each, saved as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project saves it for the sequence: the window goes to each step's page unless show is false; a level not given runs at the one the project saves for the sequence (PUT /recipes/{id}/levels), else at its default. |
+| POST | `/api/v1/recipes/{id}/run` | `show`, `levels`, `every`, `only` | Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true, only?: [steps, from 0]}: only (since 0.52.0) runs those steps alone, with the steps whose results they use, each in its place, through the same checks as a whole run (the window's Run again what failed); without it, the steps the project keeps turned off (PUT /recipes/{id}/steps) don't run (every step off: 409 all_steps_off); a timed rest runs before the step after it; with every, the sequence runs at each entry of that level in turn, a round each, saved as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project saves it for the sequence: the window goes to the Test sequences page as it starts, and stays there, unless show is false; a level not given runs at the one the project saves for the sequence (PUT /recipes/{id}/levels), else at its default. |
+| GET | `/api/v1/recipes/{id}/steps` |  | Which steps of a sequence the open project keeps turned off (since 0.52.0): {id, off: [steps, from 0], added: [], dependsOn: [{step, uses, words}]} (dependsOn: a step that uses another step's result, and which). |
+| PUT | `/api/v1/recipes/{id}/steps` | `off` | Save in the open project the steps of a sequence turned off, its ticks on the Test sequences page (since 0.52.0): {off: [steps, from 0]} ([] turns every step on). A step that uses the result of one turned off is turned off with it: added lists those, and sending the earlier list undoes it. A timed rest has no tick (400). Saved in the project file per sequence id; a sequence file is never written. Answers as GET. |
 | POST | `/api/v1/recipes/{id}/export` | `path` | Write a sequence out as a file of its own, to post or save: {path} -> {path, bytes}. |
+| POST | `/api/v1/jobs/{jobId}/abort-step` | `step` | Abort this step (since 0.52.0): end the step of a test sequence now running, {step: its index, from 0, as the job's progress.index names it}, the outputs silenced at once; it is saved as a Stop would save it (a sweep kept as far as it got, not graded), reads aborted, and the sequence goes on with the next step; a step that uses its result is skipped. On a timed rest it skips the rest. Another step running: 409 step_changed; no step running: 409 not_running. A Stop (POST /jobs/{id}/cancel) still ends the whole sequence. |
+| POST | `/api/v1/jobs/{jobId}/skip-rest` | `step` | Skip a timed rest counting down (since 0.52.0): {step: the rest's index, from 0}; the sequence goes on at once. Another step: 409 step_changed, or 409 not_resting. |
 | POST | `/api/v1/jobs/{jobId}/continue` | `prompt`, `by`, `answer`, `choice` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {prompt, by?, answer?, choice?}. Only once the person at the bench has done it. prompt: the number of the prompt answered (the job's prompt.n, as shown to them): one no longer up is 409 prompt_changed and nothing carries on. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user. A plain Continue is never taken as an answer: a prompt whose needs is choice takes choice (the id of one of its choices), answer takes something typed in answer (its note names what), choice or answer either; without it the Continue is refused, 400 answer_needed, saying what is needed, and the prompt stays up. |
 | POST | `/api/v1/live/start` | `measurement`, `show` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | none | Start live mode's peak hold again from the next block. |
@@ -820,6 +824,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 |---|---|---|
 | `above_ceiling` | 400 | Above the … dBV ceiling at the device. |
 | `above_output` | 400 | Through the … dB attenuator after the outputs the analyzer can give the device |
+| `all_steps_off` | 409 | Every step of … is turned off: tick a step to run. |
 | `ambiguous_series` | 409 | … names … series in this project (its job id was used again |
 | `analysis_failed` | 500 | Couldn't analyse …: … |
 | `answer_needed` | 400 | Job …'s prompt needs a choice, and a plain Continue isn't taken as |
@@ -929,6 +934,8 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_on_show` | 409 | Run … is not the run shown on … |
 | `not_recording` | 409 | Nothing is recording. |
 | `not_repeatable` | 400 | … …: Repeat is for |
+| `not_resting` | 409 | Step … is not a timed rest counting down: Abort this step ends it. |
+| `not_running` | 409 | No step of a test sequence is running in that job. |
 | `not_saved` | 500 | The change couldn't be saved in the project (…): nothing |
 | `not_stepped` | 400 | … isn't a stepped sweep: previews are for the frequency and level sweeps. |
 | `not_supported` | 501 | Showing files works on macOS only. |
@@ -950,6 +957,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `run_gone` | 409 | Run … was deleted while the report was made: nothing was written. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
 | `set_by_recipe` | 409 | … was set by a sequence’s step: change it |
+| `step_changed` | 409 | Step … is not the step running now: nothing was done. |
 | `step_unfit` | 409 | …: … |
 | `still_playing` | 409 | What was playing could not be confirmed stopped within |
 | `still_reading` | 409, 503 | Run …'s recording is still being read after |

@@ -1,0 +1,276 @@
+{
+ "quick": {
+  "state": "done",
+  "error": null,
+  "runs": [
+   {
+    "meas": "thd",
+    "summary": "THD+N −113.0 / −113.0 dB",
+    "results": "3c6740cd5149a940daf49dfbc944f9e985739a2a288dc552db53c345960dc450",
+    "verdict": null,
+    "settings": "8508e259895a360487bed487e59523c80cfd26e2154b2d3202a9eb3ee112f367"
+   },
+   {
+    "meas": "fr",
+    "summary": "Flat within +0.000 / +0.000 dB, 20 Hz – 20 kHz",
+    "results": "bb155a27f82b6d1679bcc1082849fb2f44420cd0b49c3b2984deb5413f8f9e68",
+    "verdict": null,
+    "settings": "ddfce870dd4db4ae20d11b2c0f88accb0dc7259ac2ec9dfc96a08bc322de981e"
+   },
+   {
+    "meas": "noise",
+    "summary": "Noise −116.8 / −116.6 dBV",
+    "results": "a37bfdedccedfe4361fcc3e82a684b584036f3e584fa9dd0d788cca8a5be6982",
+    "verdict": null,
+    "settings": "82cd6e86059bbd21271e53ce9c4cd0a6a6141e27f8bea99a54f9578beb7b5e87"
+   }
+  ],
+  "kept": [
+   [
+    {
+     "name": "Level and distortion",
+     "meas": "thd",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "THD+N −113.0 / −113.0 dB"
+    },
+    {
+     "name": "Response",
+     "meas": "fr",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "Flat within +0.000 / +0.000 dB, 20 Hz – 20 kHz"
+    },
+    {
+     "name": "Noise and hum",
+     "meas": "noise",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "Noise −116.8 / −116.6 dBV"
+    }
+   ]
+  ]
+ },
+ "amp-solid": {
+  "state": "done",
+  "error": null,
+  "runs": [
+   {
+    "meas": "noise",
+    "summary": "S/N 127.8 / 127.8 dB against 9.03 dBV · noise −118.8 / −118.7 dBV, the device's input shorted",
+    "results": "7674266e42d4d943b0fab8bee438c38147a53d438aae46eaaf54d262e27292ea",
+    "verdict": {
+     "metric": "S/N against 9.03 dBV",
+     "limit": 100.0,
+     "values": {
+      "L": 127.78,
+      "R": 127.753
+     },
+     "pass": true,
+     "perChannel": {
+      "L": true,
+      "R": true
+     },
+     "atLeast": true,
+     "under": {
+      "band": [
+       20.0,
+       20000.0
+      ],
+      "weighting": "A",
+      "detector": "RMS"
+     },
+     "qualifier": "20–20k, A-weighted",
+     "limitsOn": true
+    },
+    "settings": "91dc6752aeed1f8d9630068d8b0c8b301651200952f0238d06f3a0bbaf0d3bea"
+   },
+   {
+    "meas": "tvl",
+    "summary": "6 levels · worst THD+N −105.6 dB over every step · largest output 100 mW / 100 mW",
+    "results": "12762f8646e95a57693899997b824043a9c117737d58f5c4b04fb524bf32fc53",
+    "verdict": null,
+    "settings": "0070014d40e9fa63436ecdb6e9055e08fb7a5262ee7fb5c64192b0c5d061283c"
+   },
+   {
+    "meas": "maxout",
+    "summary": "Maximum output at 1 % THD+N: more than 125 mW / more than 125 mW",
+    "results": "f793cb7b55d571ed961462f4c28cd6fc31230607f5036b2e024ef1cc85b698b1",
+    "verdict": null,
+    "settings": "e01a4416256f6d54fdd54839a8956b64a1e7db64bb915d978e83e74e26b28f3a"
+   },
+   {
+    "meas": "maxout",
+    "summary": "Maximum output at 1 % THD+N at 1 kHz: more than 125 mW / more than 125 mW · left out: 10 kHz, 20 kHz (beyond the reach of THD+N)",
+    "results": "bbb4542d65961846627d92f86550d47263f476e75e8f91f51509153b593e5290",
+    "verdict": null,
+    "settings": "82e736da1ef1cdaa9c22b48a5e433355270ca6741ed537db54a07ece042e002e"
+   }
+  ],
+  "kept": [
+   [
+    {
+     "name": "Noise and hum, as SNR re the rated output (2.83 V if none is given)",
+     "meas": "noise",
+     "state": "done",
+     "pass": true,
+     "why": null,
+     "summary": "S/N 127.8 / 127.8 dB against 9.03 dBV · noise −118.8 / −118.7 dBV, the device's input shorted"
+    },
+    {
+     "name": "Gain and distortion at 1 W",
+     "meas": "thd",
+     "state": "failed",
+     "pass": null,
+     "why": "1 W into 8 Ω (+9.03 dBV) takes +9.03 dBV at the device, as the gain reads -0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -31.0 dBV.",
+     "summary": null
+    },
+    {
+     "name": "Response at 1 W",
+     "meas": "fr",
+     "state": "failed",
+     "pass": null,
+     "why": "1 W into 8 Ω (+9.03 dBV) takes +9.03 dBV at the device, as the gain reads -0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -31.0 dBV.",
+     "summary": null
+    },
+    {
+     "name": "Distortion across the band at half rated power (1 W if none is given)",
+     "meas": "tvf",
+     "state": "failed",
+     "pass": null,
+     "why": "1 W into 8 Ω (+9.03 dBV) takes +9.03 dBV at the device, as the gain reads +0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -31.0 dBV.",
+     "summary": null
+    },
+    {
+     "name": "Distortion against power, up to 3 % or what the analyzer's input allows",
+     "meas": "tvl",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "6 levels · worst THD+N −105.6 dB over every step · largest output 100 mW / 100 mW"
+    },
+    {
+     "name": "Power at 1 % distortion",
+     "meas": "maxout",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "Maximum output at 1 % THD+N: more than 125 mW / more than 125 mW"
+    },
+    {
+     "name": "Power bandwidth",
+     "meas": "maxout",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "Maximum output at 1 % THD+N at 1 kHz: more than 125 mW / more than 125 mW · left out: 10 kHz, 20 kHz (beyond the reach of THD+N)"
+    },
+    {
+     "name": "IMD at 1 W",
+     "meas": "imd",
+     "state": "failed",
+     "pass": null,
+     "why": "1 W peak as a sine into 8 Ω (+9.03 dBV) takes +9.03 dBV at the device, as the gain reads -0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -31.0 dBV.",
+     "summary": null
+    },
+    {
+     "name": "High-frequency intermodulation at 1 W",
+     "meas": "imd",
+     "state": "failed",
+     "pass": null,
+     "why": "1 W peak as a sine into 8 Ω (+9.03 dBV) takes +9.03 dBV at the device, as the gain reads -0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -31.0 dBV.",
+     "summary": null
+    },
+    {
+     "name": "Crosstalk at 1 W",
+     "meas": "xtalk",
+     "state": "failed",
+     "pass": null,
+     "why": "1 W into 8 Ω (+9.03 dBV) takes +9.03 dBV at the device, as the gain reads -0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -31.0 dBV.",
+     "summary": null
+    },
+    {
+     "name": "Output impedance and damping factor",
+     "meas": "zout",
+     "state": "failed",
+     "pass": null,
+     "why": "0.5 W into 8 Ω (+6.02 dBV) takes +6.02 dBV at the device, as the gain reads +0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -34.0 dBV.",
+     "summary": null
+    }
+   ]
+  ]
+ },
+ "dac-quick": {
+  "state": "done",
+  "error": null,
+  "runs": [
+   {
+    "meas": "dac",
+    "summary": "Maximum input level (L1) (by the method of AES17 6.2.1): 0 dBFS (L). Path checked for rate, word length, level and continuity. In this run, confirmed: DAC runs at the rate sent (by where its image falls, which does not show the converter's own rate), Stream continuity, Channel identification; not checked: Output level vs maker and past runs, Active word length (bit toggle), Sub-LSB tone, Word-length reduction.",
+    "results": "749c34b019957741cc92863e1bf59f8136472efab2de0a6cd26fcef9e4daff6a",
+    "verdict": null,
+    "settings": "c8993276d8cffb9c6c8b4090d25b6704174ae807af10b9a926d3acdfd666db76"
+   },
+   {
+    "meas": "thd",
+    "summary": "THD+N (by the method of AES17 6.3.1): −114 dB (L), not judged. Repeatability: 0.033 dB between 2 readings (highest less lowest). Path checked for rate, word length, level and continuity. In this run, confirmed: Output level vs maker and past runs, Stream continuity.",
+    "results": "5a89fd7e34ac38aaaa694a6a4922f4fba9157a31c6ac14f851d611d862b8e445",
+    "verdict": null,
+    "settings": "5c91e6795aeff4fba133c7b8261af7d5dc4d07d72a5de5d771f9c98ecbe8814a"
+   },
+   {
+    "meas": "noise",
+    "summary": "Idle channel noise (by the method of AES17 6.4.2): −108 dBV CCIR-RMS (L), not judged. Path checked for rate, word length, level and continuity. In this run, confirmed: Stream continuity.",
+    "results": "166b3821c7942200ba15ac5274cdd2998ded9ec6c1f2ccbdd80a73c7e11d2069",
+    "verdict": null,
+    "settings": "4dd05ea19992209649d9b963b212924eee28f600018be9c392c93cca4e23597a"
+   },
+   {
+    "meas": "tvf",
+    "summary": "Response at 20 Hz (by the method of AES17 6.2.3): 0.000 dB (L). Path checked for rate, word length, level and continuity. In this run, confirmed: De-emphasis (none found); inconclusive: Stream continuity.",
+    "results": "8703370ede4a3f5b44e1695ae502dfe6b42f9f63a47d588b00bc93b7b4767a7e",
+    "verdict": null,
+    "settings": "a9a0aae8cb9c146e4876462ef2cf10f29467f254414e313be22e69e8ea493719"
+   }
+  ],
+  "kept": [
+   [
+    {
+     "name": "DAC check: the rate, level and continuity",
+     "meas": "dac",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "Maximum input level (L1) (by the method of AES17 6.2.1): 0 dBFS (L). Path checked for rate, word length, level and continuity. In this run, confirmed: DAC runs at the rate sent (by where its image falls, which does not show the converter's own rate), Stream continuity, Channel identification; not checked: Output level vs maker and past runs, Active word length (bit toggle), Sub-LSB tone, Word-length reduction."
+    },
+    {
+     "name": "THD+N and its spectra, 1 dB under the maximum input level first",
+     "meas": "thd",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "THD+N (by the method of AES17 6.3.1): −114 dB (L), not judged. Repeatability: 0.033 dB between 2 readings (highest less lowest). Path checked for rate, word length, level and continuity. In this run, confirmed: Output level vs maker and past runs, Stream continuity."
+    },
+    {
+     "name": "Idle channel noise",
+     "meas": "noise",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "Idle channel noise (by the method of AES17 6.4.2): −108 dBV CCIR-RMS (L), not judged. Path checked for rate, word length, level and continuity. In this run, confirmed: Stream continuity."
+    },
+    {
+     "name": "Response at six tones",
+     "meas": "tvf",
+     "state": "done",
+     "pass": null,
+     "why": null,
+     "summary": "Response at 20 Hz (by the method of AES17 6.2.3): 0.000 dB (L). Path checked for rate, word length, level and continuity. In this run, confirmed: De-emphasis (none found); inconclusive: Stream continuity."
+    }
+   ]
+  ]
+ }
+}

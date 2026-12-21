@@ -308,18 +308,39 @@ class Client:
         return self.request("DELETE", f"/api/v1/recipes/{recipe_id}")
 
     def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None,
-                   levels: Optional[dict] = None, every=None):
+                   levels: Optional[dict] = None, every=None, only: Optional[list] = None):
         """Run a recipe, at levels ({level: choice id or a number}); a level not given runs at the one the project keeps
         for it (set_recipe_levels), else at its default. every: a level's name (or True for the first): the recipe runs
         once at each entry of that level in turn, each pass a recipe run of its own. It waits wherever a step asks
-        something (state waiting): continue_job, once the person at the bench has done it. wait: until it ends or waits."""
+        something (state waiting): continue_job, once the person at the bench has done it. wait: until it ends or waits.
+        only: the steps (from 0) to run again alone, with the steps whose results they use; left out, every step the
+        project keeps ticked (set_recipe_steps)."""
         body = self._shown({}, show)
+        if only is not None:
+            body["only"] = list(only)
         if levels:
             body["levels"] = dict(levels)
         if every is not None:                          # False: once at the pick, even where the recipe asks for every level
             body["every"] = every
         job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", body)
         return self.wait(job["id"], timeout) if wait else job
+
+    def recipe_steps(self, recipe_id: str):
+        """The steps of a recipe the open project keeps turned off: {id, off, added, dependsOn}."""
+        return self.get(f"/api/v1/recipes/{recipe_id}/steps")
+
+    def set_recipe_steps(self, recipe_id: str, off: list):
+        """Keep in the open project the steps of a recipe turned off (from 0); a step that uses the result of one turned
+        off is turned off with it (the answer's added)."""
+        return self.request("PUT", f"/api/v1/recipes/{recipe_id}/steps", {"off": list(off)})
+
+    def abort_step(self, jid: str, step: int):
+        """Abort this step: end the step of a test sequence now running (its index, from 0), the sequence going on."""
+        return self.request("POST", f"/api/v1/jobs/{jid}/abort-step", {"step": step})
+
+    def skip_rest(self, jid: str, step: int):
+        """Skip a timed rest counting down (its index, from 0)."""
+        return self.request("POST", f"/api/v1/jobs/{jid}/skip-rest", {"step": step})
 
     def recipe_runs(self):
         """The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome."""

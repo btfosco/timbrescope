@@ -303,6 +303,23 @@ class Job:
         self.left_out: List[dict] = []
         self.playback: Optional[dict] = None
         self.dac_switched: Optional[dict] = None       # the analyzer switched to the DAC capture rate for it [design 7.1]: {fromHz, toHz}
+        # (0.52.0) a recipe's run on the Test sequences page: Abort this step (abort); the steps it ended, and those skipped (for a step aborted before them, a Stop, a round stopped
+        # at a failed step, a rest skipped), (round, step) -> why; each timed rest and how it ended ("done", "skipped"),
+        # the one resting now {step, seconds, until} and Skip for it; the steps turned off for this run (by their ticks,
+        # or left out of a run of some steps again: `only`); which steps use another's result (recipes.depends_on)
+        self.abort = threading.Event()
+        self.aborted: Dict[Tuple[int, int], str] = {}
+        self.skips: Dict[Tuple[int, int], str] = {}
+        self.rests: Dict[Tuple[int, int], str] = {}
+        self.resting: Optional[dict] = None
+        self.skip_rest = threading.Event()
+        self.off_you: set = set()
+        self.only: Optional[List[int]] = None
+        self.deps: Dict[int, List[dict]] = {}
+
+    def halted(self) -> bool:
+        """Whether the step now running is to end: a Stop (the whole job) or Abort this step (this step alone)."""
+        return self.cancel.is_set() or self.abort.is_set()
 
     def _playback(self) -> Optional[dict]:
         """The playback's state while a DAC measurement plays to a device [design 12.6]: the device, the seconds played
@@ -320,6 +337,126 @@ class Job:
             except Exception:                          # noqa: BLE001  a stream closed under it: the last reading stands
                 pass
         return self.playback
+
+    # (0.52.0) a step's status on the Test sequences page, in its own words, the API's the same (STATUS_WORDS)
+    def _off_why(self, st: dict) -> str:
+        if st.get("offBy") == "only":
+            return "Not in this run: only the steps run again ran."
+        if st.get("offBy"):
+            return "You turned it off."
+        sw = st.get("switch")
+        lv = ((self.recipe or {}).get("levels") or {}).get(sw) or {}
+        pick = ((self.recipe or {}).get("levelText") or {}).get(sw)
+        return f"Turned off by “{lv.get('label') or sw}”" + (f": {pick}." if pick else ".")
+
+    def ended_why(self) -> Optional[str]:
+        """Why a recipe's run ended before its last step, in a sentence, or None (it ran to its end, or runs)."""
+        if self.state == "cancelled":
+            if self.cancel_why:
+                return f"It was stopped: {self.cancel_why}."
+            i = int(self.step.get("index") or 0)
+            steps = (self.recipe or {}).get("steps") or []
+            return (f"You stopped the sequence at step {i + 1}, {steps[i]['name']}." if 0 <= i < len(steps)
+                    else "You stopped the sequence.")
+        if self.state == "failed" and self.error:
+            return self.error
+        if self.stopped_passes and self.note:
+            return self.note
+        return None
+
+    def step_statuses(self, ended: Optional[bool] = None) -> List[dict]:
+        """Each step's status in the round now running (a single run: its only round), {status, why?, headline?,
+        marginal?, enabled?, aborted?}: not run yet, running, waiting for you, passed, failed,
+        measured (it ran, with no verdict), couldn't run, skipped, aborted, turned off; a timed rest, done once it
+        rested its time. A step a run at every level runs once in another round has none
+        (the window says where it runs). `ended`: the round has ended (else: the job has)."""
+        if self.recipe is None:
+            return []
+        steps = self.recipe["steps"]
+        pi = self.pass_index
+        live = self.state in ("running", "waiting")
+        ended = (not live) if ended is None else ended
+        rows = [r for r in self.results if int(r.get("pass", 0) or 0) == pi]
+        planned = self.round_steps.get(pi) if self.in_series() else None
+        now = int(self.step.get("index") or 0) if live and not ended else None
+        resting = self.step.get("measurement") == "rest"
+        # the step a Stop ended (nothing of it saved: a measurement of one block, a stop at the bench)
+        stopped = (int(self.step.get("index") or 0) if self.state == "cancelled" and self.step.get("measurement") not in (None, "rest")
+                   else None)
+        late = ("The sequence was stopped before it." if self.state == "cancelled"
+                else "The sequence ended before it." if self.state == "failed" else "The run didn't get to it.")
+        out: List[dict] = []
+        for k, st in enumerate(steps):
+            rs = [r for r in rows if r.get("step") == k]
+            d: dict = {}
+            if st.get("rest"):
+                how = self.rests.get((pi, k))
+                if now == k and resting:
+                    d = {"status": "running"}
+                elif how == "done":
+                    d = {"status": "done"}
+                elif how == "skipped":
+                    d = {"status": "skipped", "why": "You skipped it."}
+                elif ended:
+                    nxt = next((x for x in steps[k + 1:] if not x.get("rest")), None)
+                    d = ({"status": "turned off", "why": "The step after it is turned off."} if nxt is not None and nxt.get("off")
+                         else {"status": "skipped", "why": "The step after it didn't run." if self.state == "done" else late})
+                else:
+                    d = {"status": "not run yet"}
+            elif st.get("off"):
+                d = {"status": "turned off", "why": self._off_why(st)}
+                if st.get("offBy"):
+                    d["enabled"] = False
+            elif now == k and not resting:
+                d = {"status": "waiting for you" if self.state == "waiting" else "running"}
+            elif (pi, k) in self.aborted and not rs:
+                d = {"status": "aborted", "why": self.aborted[(pi, k)], "aborted": True}
+            elif rs:
+                last = rs[-1]
+                # (a nested sweep's levels' summaries joined, as its row's summary is: the first level's figures)
+                d = {"headline": RC.headline("; ".join(r["summary"] for r in rs if r.get("summary")) if len(rs) > 1 else last.get("summary"))}
+                if any(r.get("cancelled") for r in rs):
+                    mine = any(r.get("aborted") for r in rs) or (pi, k) in self.aborted
+                    d.update(status="aborted", why=("You aborted it" if mine else "The sequence was stopped during it")
+                             + ": what it measured is saved, cut short and not graded.")
+                    if mine:
+                        d["aborted"] = True            # by Abort this step (a Stop's step is the run's own end)
+                else:
+                    vs = [r["verdict"] for r in rs if LM.in_force(r.get("verdict"))]
+                    if not vs:
+                        d["status"] = "measured"
+                    elif all(bool(v.get("pass")) for v in vs):
+                        d["status"] = "passed"
+                        if any(v.get("marginal") for v in vs):
+                            d["marginal"] = True
+                    else:
+                        d["status"] = "failed"
+            elif (pi, k) in self.couldnt:
+                d = {"status": "couldn't run", "why": self.couldnt[(pi, k)]}
+            elif stopped == k:
+                d = {"status": "aborted", "why": "The sequence was stopped during it: nothing of it is saved."}
+            elif (pi, k) in self.skips:
+                d = {"status": "skipped", "why": self.skips[(pi, k)]}
+            elif planned is not None and k not in planned:
+                d = {}                                 # run once in another round: the window says where
+            elif pi in self.stopped_passes and k > self.stopped_at.get(pi, -1):
+                d = {"status": "skipped", "why": self.note or "The round stopped at a step that failed."}
+            elif ended:
+                d = {"status": "skipped", "why": late}
+            else:
+                d = {"status": "not run yet"}
+            out.append(d)
+        return out
+
+    def counted_steps(self) -> List[int]:
+        """The steps of the round now running that this run runs, in the recipe's order: those planned for it (a step
+        run once in another round of a series is not one), never a rest, nor a step turned off or switched off."""
+        if self.recipe is None:
+            return []
+        planned = self.round_steps.get(self.pass_index) if self.round_steps else None
+        steps = self.recipe["steps"]
+        return [k for k in (sorted(planned) if planned is not None else range(len(steps)))
+                if k < len(steps) and not steps[k].get("off")]
 
     def in_series(self) -> bool:
         """A recipe run at every level in turn (even one whose entries all came to the same level: a single round)."""
@@ -346,17 +483,36 @@ class Job:
             progress["recipe"] = {"name": self.recipe["name"], "stepName": steps[i]["name"] if 0 <= i < len(steps) else "",
                                   "round": self.pass_index if series else None, "rounds": len(self.passes) if series else None,
                                   "level": (self.recipe.get("levelText") or {}).get(self.every, "") if series else None}
+            # (0.52.0) where the step stands among the steps this run (this round) runs, turned-off steps and rests left
+            # out ("step 4 of 10"), and its status in the Test sequences page's words
+            runs = self.counted_steps()
+            at = i if i in runs else next((x for x in runs if x > i), None)    # a rest: the step after it
+            if at is not None:
+                progress["recipe"]["step"], progress["recipe"]["steps"] = runs.index(at) + 1, len(runs)
+            progress["recipe"]["status"] = "waiting for you" if self.state == "waiting" else "running"
+        if self.resting is not None and self.step.get("measurement") == "rest":
+            left = min(self.resting["seconds"], max(0.0, self.resting["until"] - time.monotonic()) * self.resting.get("pace", 1.0))
+            progress["rest"] = {"step": self.resting["step"], "seconds": self.resting["seconds"], "left": round(left, 1)}
         out = {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
                "created": self.created, "finished": self.finished, "progress": progress,
                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
         if self.recipe is not None:
+            statuses = self.step_statuses()
             # the note: how the series went (entries left out, rounds with steps that couldn't run: each round's own reason
             # is on its kept run), else how this round or run ended when not at its last step
             out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.series_note or self.final_note or self.note,
                              "before": self.recipe.get("before") or None,
                              "steps": [dict({"name": st["name"], "meas": st["meas"], "load": st["load"]},
-                                            **({"off": True} if st.get("off") else {}))      # its switch off: it doesn't run
-                                       for st in self.recipe["steps"]]}
+                                            # its switch off, or turned off for this run: it doesn't run (a rest runs
+                                            # outside the plan: never "off" here)
+                                            **({"off": True} if st.get("off") and not st.get("rest") else {}),
+                                            **({"rest": st["seconds"]} if st.get("rest") else {}),
+                                            **(statuses[k] if k < len(statuses) else {}))
+                                       for k, st in enumerate(self.recipe["steps"])],
+                             "only": list(self.only) if self.only is not None else None}
+            why = self.ended_why()
+            if why:                                    # (0.52.0) where it ended early, why, for the end summary
+                out["recipe"]["endedWhy"] = why
             if self.recipe.get("levels"):              # only a recipe that offers levels: the ones it runs at, in words
                 out["recipe"]["levels"] = dict(self.recipe.get("levelText") or {})
             if self.in_series():                       # a run at every level in turn: which round this is
@@ -4291,7 +4447,7 @@ class Controller:
                 self._own_cache = None
             except KeyError:
                 raise ApiError(404, "no_recipe", f"No sequence {rid!r}.") from None
-            for field in ("recipeLevels", "recipeEvery"):   # the levels and the tick the open project kept for it go with it
+            for field in ("recipeLevels", "recipeEvery", "recipeOff"):   # the levels and the ticks the open project kept for it go with it
                 kept = self.session.data.get(field) if self.session is not None else None
                 if isinstance(kept, dict) and rid in kept:
                     kept = {k: v for k, v in kept.items() if k != rid}
@@ -4895,7 +5051,8 @@ class Controller:
                     out[rid] = v
         return out
 
-    def run_recipe(self, rid: str, show: Optional[bool] = None, levels: Optional[dict] = None, every: Any = None) -> dict:
+    def run_recipe(self, rid: str, show: Optional[bool] = None, levels: Optional[dict] = None, every: Any = None,
+                   only: Any = None) -> dict:
         """Run a recipe as one job, at the levels chosen (`levels`: {level: choice id, or a number in its own unit});
         a level not named runs at the one the project keeps for this recipe (set_recipe_levels: chosen on its card),
         else at its default. It stops for each thing it has to ask (state waiting, see continue_job); every step's run
@@ -4903,7 +5060,15 @@ class Controller:
         (it needs the load or the rated output, and the Project page gives none) is refused before anything plays.
         `every`: a level's name (or true for the recipe's first level): the recipe runs once at each entry of that
         level's choices in turn, as one job, each round kept as a recipe run of its own (see _plan_rounds); an entry that can't be worked
-        out is refused before anything plays, like a level asked for."""
+        out is refused before anything plays, like a level asked for.
+
+        (0.52.0) The steps whose ticks the project keeps off (set_recipe_steps) don't run, as a step its switch turns off
+        doesn't: left out of the plan and of the check before the run. `only` (a list of steps, from 0: Run again what
+        failed): those steps alone run, with the steps whose results they use (recipes.needed_by), each in its place;
+        the ticks then don't count. A timed rest runs right before the next step that runs after it (_run_rests). Where
+        a step turned off connects a load or sets the wiring, each step after it that runs on that load or wiring names
+        it itself (_carry_bench), so the run stops for it as it would have. Shown (show), the window goes to the Test
+        sequences page as the run starts and stays there."""
         if levels is not None and not isinstance(levels, dict):
             raise ApiError(400, "bad_request", "levels is an object: {level: choice id, or a number in the level's own unit}")
         raw = self.recipe(rid, raw=True)
@@ -4911,6 +5076,22 @@ class Controller:
             clean = dict(RC.check(raw), id=raw["id"], kind=raw.get("kind", "user"))
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
+        n_steps = len(clean["steps"])
+        rests = [k for k, st in enumerate(clean["steps"]) if RC.is_rest(st)]
+        if only is not None:
+            if (not isinstance(only, list) or not only or any(isinstance(k, bool) or not isinstance(k, int) or not 0 <= k < n_steps
+                                                              for k in only)):
+                raise ApiError(400, "bad_request", f"only is a list of the steps to run, each from 0 to {n_steps - 1}, at least one.")
+            run_only = sorted(set(only) | set(RC.needed_by(clean["steps"], only)))
+            if all(k in rests for k in run_only):
+                raise ApiError(400, "bad_request", "only names timed rests alone: a rest runs before a step, so name a step.")
+            off_you = [k for k in range(n_steps) if k not in run_only and k not in rests]
+        else:
+            run_only = None
+            with self.lock:
+                off_you = self._kept_off(clean["id"], clean["steps"])
+            if all(k in off_you or k in rests for k in range(n_steps)):
+                raise ApiError(409, "all_steps_off", f"Every step of {clean['name']} is turned off: tick a step to run.")
         asked = dict(levels) if isinstance(levels, dict) else {}       # what the call itself names
         kept: dict = {}
         if levels is None or isinstance(levels, dict):  # what the project keeps for it, under what was asked
@@ -4962,6 +5143,8 @@ class Controller:
                                                  "empty the DAC page's list of formats.")
             passes = [self._format_pass(passes[0], f) for f in formats]
             every = FORMAT_EVERY
+        for p in passes:                               # (0.52.0) rests and the steps turned off: out of the plan
+            self._mark_off(p, rests, off_you, "only" if run_only is not None else "you")
         recipe = passes[0]
         shows = self._shows(show)
         with self.lock:
@@ -5011,6 +5194,8 @@ class Controller:
             self._stop_live_and_idle(None)
             job = Job(self._next_job_id(), "recipe", [passes[r]["steps"][i]["meas"] for r, i in plan])
             job.dac_switched = switched
+            job.off_you, job.only = set(off_you), run_only
+            job.deps = RC.depends_on(clean["steps"])
             job.session, job.pass_started = self.session, job.created
             job.recipe = recipe
             job.passes, job.every = (passes, every) if every is not None else (None, None)
@@ -5023,7 +5208,11 @@ class Controller:
                                 for i, st in enumerate(clean.get("steps") or [])}
             once = [k for k in once_in if k not in refer]
             job.series_note = self._skipped_words(job)
-            job.show = shows
+            # (0.52.0) the window goes to the Test sequences page as the run starts and stays there: the steps' pages
+            # are a click away from its table
+            job.show = False
+            if shows:
+                self._show_page("recipes")
             job.hookup_key = self._hookup_key() if self.hookup is not None else None
             # the load on the bench as the hookup confirmed it: the job keeps its own record from here (L2)
             job.bench_load = float(self.settings["session"].get("load") or 0.0) if self.settings["session"]["dut"] == "device" else 0.0
@@ -5035,6 +5224,9 @@ class Controller:
             job.recipe_run = f"q{n:04d}"
             self.job, self.jobs[job.id] = job, job
             self._clear_for_new_run(job.id)
+            if off_you or run_only is not None:
+                self._log("job", (f"Steps run again: {', '.join(str(k + 1) for k in run_only if k not in rests)}" if run_only is not None
+                                  else f"Steps turned off: {', '.join(str(k + 1) for k in off_you)}") + ".", job=job.id, recipe=recipe["id"])
             self._log("job", f"Sequence started: {recipe['name']}, {len(recipe['steps'])} steps" + (
                       f", once for each format of the DAC page's list: {len(passes)} round{'s' if len(passes) != 1 else ''} "
                       f"({', '.join((p.get('levelText') or {}).get(every, '') for p in passes)})"
@@ -5060,6 +5252,128 @@ class Controller:
             job.thread.start()
             self._bump()
             return job.public()
+
+    @staticmethod
+    def _mark_off(p: dict, rests: List[int], off: List[int], by: str) -> None:
+        """A bound recipe (one round) made ready to run (0.52.0): each timed rest marked off (it runs outside the plan,
+        rest: its length) and each step turned off marked off, as a switch's off marks it (offBy: "you" for its tick,
+        "only" for a run of some steps again); then the bench those carry to the steps after them (_carry_bench)."""
+        for k in rests:
+            p["steps"][k]["off"], p["steps"][k]["rest"] = True, True
+        for k in off:
+            if not p["steps"][k].get("off"):
+                p["steps"][k]["off"], p["steps"][k]["offBy"] = True, by
+        if off:
+            Controller._carry_bench(p["steps"])
+
+    @staticmethod
+    def _carry_bench(steps: List[dict]) -> None:
+        """Where a step turned off would have connected a load or set the wiring, each step after it that runs on that
+        load or wiring (one that sets neither itself) names it as its own, so the run stops for it as the whole sequence
+        would have had it on the bench (a stop added, never one taken away). A step that sets its own load or wiring
+        ends what is carried."""
+        load: Optional[float] = None
+        path: dict = {}
+        for st in steps:
+            if st.get("rest") or (st.get("off") and not st.get("offBy")):
+                continue                               # a rest, or a step its switch turns off: as before
+            own = (st.get("settings") or {}).get("path")
+            own = own if isinstance(own, dict) else {}
+            if st.get("offBy"):
+                if st.get("load") is not None:
+                    load = float(st["load"])
+                path.update(own)
+                continue
+            if st.get("load") is not None:
+                load = None
+            elif load is not None:
+                st["load"] = load
+            for k in own:
+                path.pop(k, None)
+            if path:
+                st["settings"] = dict(st.get("settings") or {}, path=dict(path, **own))
+
+    def _kept_off(self, rid: str, steps: List[dict]) -> List[int]:
+        """(the lock held) The steps the open project keeps turned off for a recipe (recipeOff: {id: [{step, meas}]}),
+        those whose place still holds that measurement (a recipe changed since: the rest are ticked again), never a
+        rest; [] without a project."""
+        kept = ((self.session.data.get("recipeOff") or {}).get(rid) or []) if self.session is not None else []
+        out = []
+        for x in kept if isinstance(kept, list) else ():
+            k = x.get("step") if isinstance(x, dict) else None
+            if (isinstance(k, int) and not isinstance(k, bool) and 0 <= k < len(steps) and not RC.is_rest(steps[k])
+                    and steps[k].get("meas") == x.get("meas")):
+                out.append(k)
+        return sorted(set(out))
+
+    def _off_listed(self, recipes: List[dict]) -> Dict[str, List[int]]:
+        """The open project's turned-off steps as the state carries them (recipeOff): {id: [steps]}, for recipes listed."""
+        kept = self.session.data.get("recipeOff") if self.session is not None else None
+        out: Dict[str, List[int]] = {}
+        for r in recipes:
+            if isinstance(kept, dict) and r.get("id") in kept and r.get("kind") in ("builtin", "user"):
+                k = self._kept_off(r["id"], r.get("steps") or [])
+                if k:
+                    out[r["id"]] = k
+        return out
+
+    def recipe_steps(self, rid: str) -> dict:
+        """The steps the open project keeps turned off for a recipe, and which steps use which one's result."""
+        src = self._stored_recipe(rid)
+        try:
+            clean = RC.check(src)
+        except RC.RecipeError as e:
+            raise _bad_recipe(e) from None
+        with self.lock:
+            off = self._kept_off(str(rid), clean["steps"])
+        return self._steps_answer(str(rid), clean, off, [])
+
+    @staticmethod
+    def _steps_answer(rid: str, clean: dict, off: List[int], added: List[int]) -> dict:
+        deps = RC.depends_on(clean["steps"])
+        return {"id": rid, "off": off, "added": added,
+                "dependsOn": [{"step": i, "uses": d["step"], "words": d["uses"]} for i in sorted(deps) for d in deps[i]]}
+
+    def set_recipe_steps(self, rid: str, off: Any) -> dict:
+        """Save in the open project the steps of a recipe turned off (their ticks on the Test sequences page): `off`, a
+        list of steps (from 0). A step that uses the result of a step turned off is turned off with it (`added`, in the
+        answer: the window offers Undo, which sends the list as it was). Kept per recipe id in the project file, each step
+        with its measurement, so a recipe changed since gets its other steps ticked again; a built-in recipe's file is
+        never written. A rest has no tick of its own: it runs before the step after it."""
+        rid = str(rid)
+        src = self._stored_recipe(rid)
+        try:
+            clean = RC.check(src)
+        except RC.RecipeError as e:
+            raise _bad_recipe(e) from None
+        steps = clean["steps"]
+        if not isinstance(off, list) or any(isinstance(k, bool) or not isinstance(k, int) or not 0 <= k < len(steps) for k in off):
+            raise ApiError(400, "bad_request", f"off is a list of steps, each from 0 to {len(steps) - 1}.")
+        if any(RC.is_rest(steps[k]) for k in off):
+            raise ApiError(400, "bad_request", "A timed rest has no tick of its own: it runs before the step after it, "
+                                               "and not at all when that step is turned off.")
+        want = sorted(set(off))
+        added = [k for k in RC.dependents(steps, want)]
+        want = sorted(set(want) | set(added))
+        with self.lock:
+            s = self._need_project("save which steps of a sequence run")
+            kept = dict(s.data.get("recipeOff") or {}) if isinstance(s.data.get("recipeOff"), dict) else {}
+            filed = [{"step": k, "meas": steps[k]["meas"]} for k in want]
+            if kept.get(rid, []) != filed:
+                if filed:
+                    kept[rid] = filed
+                else:
+                    kept.pop(rid, None)
+                if kept:
+                    s.data["recipeOff"] = kept
+                else:
+                    s.data.pop("recipeOff", None)
+                self._log("project", f"The sequence “{src.get('name') or rid}” runs in this project with "
+                                     + (f"step{'s' if len(want) != 1 else ''} {', '.join(str(k + 1) for k in want)} turned off"
+                                        if want else "every step"), recipe=rid)
+                s.save()
+                self._bump()
+            return self._steps_answer(rid, clean, want, added)
 
     def _recipe_formats(self, clean: dict) -> List[dict]:
         """The formats a recipe with everyFormat runs once for each of [design 12.5]: the DAC page's list (dac.formats,
@@ -7445,6 +7759,7 @@ class Controller:
         series' end, the round that ran it, or not run where none did: _settle_once) or not run."""
         steps = []
         pi = job.pass_index
+        statuses = job.step_statuses(ended=True)
         mine = job.pass_rows()
         planned = job.round_steps.get(pi) if job.in_series() else None
         for i, st in enumerate(job.recipe["steps"]):
@@ -7474,6 +7789,20 @@ class Controller:
                     step["off"] = True
             if planned is not None and i in job.after:  # it runs once, after the last round (R3): the window says so
                 step["after"] = True
+            # (0.52.0) its status in the Test sequences page's words, its headline, and why where it didn't run through
+            sd = statuses[i] if i < len(statuses) else {}
+            if sd.get("status"):
+                step["status"] = sd["status"]
+                if sd.get("why") and "why" not in step:
+                    step["why"] = sd["why"]
+                if sd.get("headline"):
+                    step["headline"] = sd["headline"]
+                if sd.get("aborted"):
+                    step["aborted"] = True             # by Abort this step
+                if st.get("rest"):
+                    step["rest"] = st.get("seconds")
+                if sd.get("enabled") is False:
+                    step["enabled"] = False
             steps.append(step)
         state = state or job.state
         note = self._round_note(job, pi)
@@ -7485,6 +7814,10 @@ class Controller:
                  "finished": finished or job.finished, "state": state, "note": note, "answers": dict(job.answers), "steps": steps,
                  "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False),
                  "marginal": sum(1 for s in steps if s["pass"] is True and s.get("marginal"))}
+        if job.ended_why() and state != "done":
+            entry["endedWhy"] = job.ended_why()        # (0.52.0) why it ended where it did, for the end summary
+        if job.only is not None:
+            entry["only"] = list(job.only)             # (0.52.0) a run of some steps again: those it ran
         if job.recipe.get("levels"):                   # only a recipe that offers levels: which were chosen, and their words
             entry["levels"] = dict(job.recipe.get("levelText") or {})
             entry["picks"] = copy.deepcopy(job.recipe.get("picks") or {})
@@ -7499,7 +7832,9 @@ class Controller:
         job.entries.append(entry)
         sess.save()
         job.kept.append({"id": entry["id"], "state": entry["state"], "passed": entry["passed"], "failed": entry["failed"],
-                         "run": sum(1 for x in steps if x["state"] in ("done", "cancelled")), "of": len(planned) if planned is not None else sum(1 for x in steps if not x.get("off")),
+                         "run": sum(1 for x in steps if x["state"] in ("done", "cancelled") and not x.get("rest")),
+                         "of": len([k for k in planned if not job.recipe["steps"][k].get("off")]) if planned is not None
+                         else sum(1 for x in steps if not x.get("off")),
                          "level": (entry.get("format", "") if job.every == FORMAT_EVERY
                                    else (entry.get("levels") or {}).get(job.every, "") if job.every else "")})
 
@@ -7977,294 +8312,311 @@ class Controller:
                         skip = self._stopped_before(job, plan, g, pi, i)
                     if skip:
                         continue                       # this round stopped at a failed step, as the recipe says: on to the next
+                    with self.lock:
+                        why = self._after_aborted(job, pi, i)
+                    if why:                            # (0.52.0) it uses the result of a step aborted before it: skipped
+                        continue
+                    self._run_rests(job, qa, pi, i)    # (0.52.0) a timed rest before it, the outputs silent
                 rstep = None
                 try:
-                    rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
-                    # a run at every level: each row and step run says its round (`pass`) and the entry it ran at
-                    series = ({"pass": pi, "level": (job.recipe.get("levelText") or {}).get(job.every, "")}
-                              if rstep is not None and job.in_series() else {})
-                    of = len(job.recipe["steps"]) if job.kind == "recipe" else len(units)
-                    with self.lock:
-                        job.step = {"measurement": m, "index": i, "of": of, "k": 0, "n": 1, "message": "Starting"}
-                        self._new_series(job, m)
-                        if job.show:
-                            self._show_page(m)             # each measurement of a sequence or a recipe, as its turn comes
-                        self._bump()
-                    if rstep is not None and i in job.refer and pi != job.once_in.get(i):
-                        # recorded once, in another round: that recording referred to this round's level (R3's second pass, (a))
-                        verdict = self._refer_step(job, pi, i, rstep)
-                        if rstep["onFail"] == "stop" and LM.in_force(verdict) and not verdict["pass"]:
-                            with self.lock:
-                                self._stop_round(job, pi, i, rstep)
-                        continue
-                    if rstep is not None and (pi, i) in job.moved_unfit:
-                        raise E.MeasureError(f"Step {i + 1}, {rstep['name']}: {job.moved_unfit[(pi, i)].rstrip('.')}. "
-                                             "Nothing was asked for it, and nothing played.")
-                    if rstep is not None:
-                        self._recipe_step_setup(job, qa, i, rstep)
-                    with self.lock:
-                        if rstep is not None:
-                            # the page as it is copied for the step, after every stop asked for it (its note, in a round
-                            # after the first, comes once it is set up), with nothing able to change it in between: one
-                            # that would now play otherwise than the check before the run worked out doesn't (N1)
-                            why = self._set_up_otherwise(job, i, rstep)
-                            if why:
-                                raise E.MeasureError(f"Step {i + 1}, {rstep['name']}: {why} Nothing played for it.")
-                        snap = copy.deepcopy(self.settings)
-                        if rstep is not None and rstep["limit"] is False:
-                            snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
-                            snap.pop("moreLimits", None)
-                        elif rstep is not None and job.limit_unfit and job.limits_on0:
-                            snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
-                        elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
-                            snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
-                            snap.pop("moreLimits", None)
-                            snap["limits"]["on"] = False   # and its run is kept as graded with them off, as it was
+                  try:
+                      rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
+                      # a run at every level: each row and step run says its round (`pass`) and the entry it ran at
+                      series = ({"pass": pi, "level": (job.recipe.get("levelText") or {}).get(job.every, "")}
+                                if rstep is not None and job.in_series() else {})
+                      of = len(job.recipe["steps"]) if job.kind == "recipe" else len(units)
+                      with self.lock:
+                          job.step = {"measurement": m, "index": i, "of": of, "k": 0, "n": 1, "message": "Starting"}
+                          job.abort.clear()              # (an Abort this step asked for the step before ends with it)
+                          self._new_series(job, m)
+                          if job.show:
+                              self._show_page(m)             # each measurement of a sequence or a recipe, as its turn comes
+                          self._bump()
+                      if rstep is not None and i in job.refer and pi != job.once_in.get(i):
+                          # recorded once, in another round: that recording referred to this round's level (R3's second pass, (a))
+                          verdict = self._refer_step(job, pi, i, rstep)
+                          if rstep["onFail"] == "stop" and LM.in_force(verdict) and not verdict["pass"]:
+                              with self.lock:
+                                  self._stop_round(job, pi, i, rstep)
+                          continue
+                      if rstep is not None and (pi, i) in job.moved_unfit:
+                          raise E.MeasureError(f"Step {i + 1}, {rstep['name']}: {job.moved_unfit[(pi, i)].rstrip('.')}. "
+                                               "Nothing was asked for it, and nothing played.")
+                      if rstep is not None:
+                          self._recipe_step_setup(job, qa, i, rstep)
+                      with self.lock:
+                          if rstep is not None:
+                              # the page as it is copied for the step, after every stop asked for it (its note, in a round
+                              # after the first, comes once it is set up), with nothing able to change it in between: one
+                              # that would now play otherwise than the check before the run worked out doesn't (N1)
+                              why = self._set_up_otherwise(job, i, rstep)
+                              if why:
+                                  raise E.MeasureError(f"Step {i + 1}, {rstep['name']}: {why} Nothing played for it.")
+                          snap = copy.deepcopy(self.settings)
+                          if rstep is not None and rstep["limit"] is False:
+                              snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
+                              snap.pop("moreLimits", None)
+                          elif rstep is not None and job.limit_unfit and job.limits_on0:
+                              snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
+                          elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
+                              snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
+                              snap.pop("moreLimits", None)
+                              snap["limits"]["on"] = False   # and its run is kept as graded with them off, as it was
 
-                    def progress(k, n, msg, m=m, i=i, of=of):
-                        with self.lock:
-                            job.step = {"measurement": m, "index": i, "of": of, "k": int(k), "n": int(n),
-                                        "message": getattr(job, "nest", "") + msg}
-                            self._bump()
+                      def progress(k, n, msg, m=m, i=i, of=of):
+                          with self.lock:
+                              job.step = {"measurement": m, "index": i, "of": of, "k": int(k), "n": int(n),
+                                          "message": getattr(job, "nest", "") + msg}
+                              self._bump()
 
-                    if qa.clock_settling() > 0:
-                        qa.wait_for_clock(lambda left: progress(0, 1, f"Waiting {left:.0f} s for the analyzer's clock to "
-                                                                      "settle after the sample-rate change"),
-                                          cancelled=job.cancel.is_set)
-                        if job.cancel.is_set():
-                            raise E.Cancelled("cancelled")
-                    # A nested sweep: the same measurement once per listed value (levels for the frequency sweep, frequencies
-                    # for the level sweep), the value in the settings last, the earlier runs overlaid on its graph.
-                    variants = E.nest_plan(m, snap)
-                    base, nested = snap, []
-                    failed_any = False                     # a level of a nested sweep failed its limit: the step failed
-                    ungraded = None                        # or was to be graded and couldn't be (the input clipped, no signal)
-                    for vi, (vlabel, patch) in enumerate(variants):
-                        if job.cancel.is_set():
-                            raise E.Cancelled("cancelled")
-                        snap = self._vp(base, {m: patch}) if patch else base
-                        job.nest = f"{vlabel}, {vi + 1} of {len(variants)}: " if len(variants) > 1 else ""
-                        if vi:
-                            with self.lock:
-                                self._new_series(job, m)       # each value of a nested sweep is a curve of its own
-                        w = ST.wiring(snap["path"])
-                        past = self._plays_past_dac(m, snap)
-                        if past:                       # [design 12.3]: the analyzer's outputs are unconnected in DAC work
-                            raise _HookupLost(past + " Nothing played for it.")
-                        if self._dac_run(m, snap):
-                            with self.lock:            # [design 12.6]: the DAC checked, for this device and format, before it plays
-                                why = self._dac_not_checked(m, snap)
-                            if why:
-                                raise E.MeasureError("The DAC has not been checked: " + why)
-                        if self._dac_run(m, snap):
-                            with self.lock:            # a DAC measurement plays only on the DAC hookup it started with [design 12.3]
-                                same = job.kind == "recipe" or (self.hookup or {}).get("key") == job.hookup_key
-                                if not (self.hookup_holds(snap) and self.hookup_holds() and same):
-                                    raise _HookupLost("The DAC hookup was withdrawn or changed (the route, the device, the "
-                                                      "format or the output) before this measurement started, so nothing "
-                                                      "played. Confirm the DAC hookup and run it again.")
-                        qa.input_wiring = w["in"]
-                        E.set_bench(qa, snap)
-                        with self.lock:                # the output range and the waits as this run is recorded with
-                            self._driver_from(qa, snap)
-                            if E.needs_tone(m, snap):
-                                # each measurement of a sequence, as it starts: the hookup it plays by (the one confirmed
-                                # when the job started; a recipe's step has its own, _recipe_step_setup), checked and armed
-                                # under the lock a withdrawal takes, after a last look for a stop: a withdrawal that has
-                                # returned leaves nothing armed (the program's own)
-                                if job.cancel.is_set():
-                                    raise E.Cancelled("cancelled")
-                                same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
-                                if not (self.hookup_holds(snap) and self.hookup_holds() and same):
-                                    raise _HookupLost("The hookup was withdrawn or changed (the wiring, what's connected, the "
-                                                      "load or its rating, the attenuator after the outputs, the gain before "
-                                                      "the inputs or the ceiling) "
-                                                      "before this measurement started, so it didn't play. Confirm the hookup "
-                                                      "and run it again.")
-                                qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
+                      if qa.clock_settling() > 0:
+                          qa.wait_for_clock(lambda left: progress(0, 1, f"Waiting {left:.0f} s for the analyzer's clock to "
+                                                                        "settle after the sample-rate change"),
+                                            cancelled=job.halted)
+                          if job.halted():
+                              raise E.Cancelled("cancelled")
+                      # A nested sweep: the same measurement once per listed value (levels for the frequency sweep, frequencies
+                      # for the level sweep), the value in the settings last, the earlier runs overlaid on its graph.
+                      variants = E.nest_plan(m, snap)
+                      base, nested = snap, []
+                      failed_any = False                     # a level of a nested sweep failed its limit: the step failed
+                      ungraded = None                        # or was to be graded and couldn't be (the input clipped, no signal)
+                      for vi, (vlabel, patch) in enumerate(variants):
+                          if job.halted():
+                              raise E.Cancelled("cancelled")
+                          snap = self._vp(base, {m: patch}) if patch else base
+                          job.nest = f"{vlabel}, {vi + 1} of {len(variants)}: " if len(variants) > 1 else ""
+                          if vi:
+                              with self.lock:
+                                  self._new_series(job, m)       # each value of a nested sweep is a curve of its own
+                          w = ST.wiring(snap["path"])
+                          past = self._plays_past_dac(m, snap)
+                          if past:                       # [design 12.3]: the analyzer's outputs are unconnected in DAC work
+                              raise _HookupLost(past + " Nothing played for it.")
+                          if self._dac_run(m, snap):
+                              with self.lock:            # [design 12.6]: the DAC checked, for this device and format, before it plays
+                                  why = self._dac_not_checked(m, snap)
+                              if why:
+                                  raise E.MeasureError("The DAC has not been checked: " + why)
+                          if self._dac_run(m, snap):
+                              with self.lock:            # a DAC measurement plays only on the DAC hookup it started with [design 12.3]
+                                  same = job.kind == "recipe" or (self.hookup or {}).get("key") == job.hookup_key
+                                  if not (self.hookup_holds(snap) and self.hookup_holds() and same):
+                                      raise _HookupLost("The DAC hookup was withdrawn or changed (the route, the device, the "
+                                                        "format or the output) before this measurement started, so nothing "
+                                                        "played. Confirm the DAC hookup and run it again.")
+                          qa.input_wiring = w["in"]
+                          E.set_bench(qa, snap)
+                          with self.lock:                # the output range and the waits as this run is recorded with
+                              self._driver_from(qa, snap)
+                              if E.needs_tone(m, snap):
+                                  # each measurement of a sequence, as it starts: the hookup it plays by (the one confirmed
+                                  # when the job started; a recipe's step has its own, _recipe_step_setup), checked and armed
+                                  # under the lock a withdrawal takes, after a last look for a stop: a withdrawal that has
+                                  # returned leaves nothing armed (the program's own)
+                                  if job.halted():
+                                      raise E.Cancelled("cancelled")
+                                  same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
+                                  if not (self.hookup_holds(snap) and self.hookup_holds() and same):
+                                      raise _HookupLost("The hookup was withdrawn or changed (the wiring, what's connected, the "
+                                                        "load or its rating, the attenuator after the outputs, the gain before "
+                                                        "the inputs or the ceiling) "
+                                                        "before this measurement started, so it didn't play. Confirm the hookup "
+                                                        "and run it again.")
+                                  qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
 
-                        def pause(text, info, w=w, snap=snap, m=m):
-                            job.answer = None
-                            if "head" in info and "steps" in info:
-                                # the bench as the stop asks for it, drawn (bench: the change from the hookup), and the
-                                # measurement's own share of the run still to come
-                                extra = self._bench_prompt(info["head"], info["steps"], meas=m, reads=info.get("reads"),
-                                                           drawing=self.hookup_drawing_of(snap, info["bench"]) if "bench" in info else None,
-                                                           share=info.get("share"), seconds=info.get("seconds"), settings=snap,
-                                                           caution=info.get("caution"), notes=info.get("notes"),
-                                                           done=info.get("continueLabel"))
-                                info = dict(info, **extra)
-                            if job.kind == "recipe":       # what the stop leaves changed on the bench, for the next step to put back
-                                job.bench_off = self._bench_left(info, snap) or job.bench_off
-                            self._pause(job, qa, w["out"], text, info)
-                            if job.kind == "recipe" and info.get("measurement") == "zout" and info.get("to") is not None and info.get("step") is None:
-                                job.bench_load, job.bench_by = float(info["to"] or 0.0), "zout"     # its second load on now (L2)
-                            # what was typed with the Continue, where the prompt asked for something; the choice made,
-                            # where it offered choices (E.Choice: never mistaken for a typed word)
-                            return E.Choice(job.choice) if job.choice is not None else job.answer
-                        def ready(w=w):
-                            # the step's level is found: its note, held back until then, is asked now (the outputs
-                            # silent meanwhile, and allowed again for the measurement to go on at that level)
-                            due, job.note_due = job.note_due, None
-                            if due is not None:
-                                self._ask(job, qa, w["out"], due["text"], due["info"], due["note"], rearm=True)
-                        demo_fake = getattr(qa, "transport", None) if snap["analyzer"]["demo"] else None
-                        self._demo_jig(qa, snap)
-                        if m == "pop" and hasattr(demo_fake, "thumps"):
-                            # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
-                            demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
-                        acq = snap
-                        if m == "zout" and snap["zout"].get("side") != "Input" and float(snap["zout"].get("load2") or 0) > 0:
-                            # the second load's rating in Your loads, for the second pass to stop at (0: none listed);
-                            # given to the measurement alone, never kept with the run's settings
-                            acq = dict(snap, _load2Watts=self._rating_for(float(snap["zout"]["load2"])))
-                        _reach_reset(qa)               # what the run's every block reaches (the parts checks read it)
-                        ctx = E.Ctx(qa, acq, should_stop=job.cancel.is_set, progress=progress, pause=pause,
-                                    point=lambda p: self._point(job, p),
-                                    ready=ready if job.note_due is not None else None)
-                        dac_done = self._dac_ctx(job, m, snap, qa, ctx) if self._dac_run(m, snap) else None
-                        split = self._splitter_stop(job, qa, w["out"], m, snap)
-                        try:
-                            raw = E.ACQUIRE[m](ctx)
-                            if split:
-                                raw.meta["xcorrSplit"] = split
-                        except Exception as e:
-                            if m == "dac":
-                                # [design 12.6]: a fresh DAC check that could not be made stands against its key: the
-                                # steps after it never pass on an older check for the same DAC and format
-                                with self.lock:
-                                    self._dac_check_failed[self._dac_key(snap)] = (_now(), str(e) or type(e).__name__)
-                            raise
-                        finally:
-                            try:
-                                if dac_done is not None:
-                                    dac_done()
-                            finally:                   # (said even where putting the DAC's feed back fails)
-                                qa.disarm()
-                                if m == "pop" and hasattr(demo_fake, "thumps"):
-                                    demo_fake.thumps = []
-                                with self.lock:        # a block past the inputs' limit: the hookup is asked again
-                                    self._input_limit_hit(qa, ST.TITLES[m], job)
-                        if job.cancel.is_set() and not raw.meta.get("cancelled"):
-                            # stopped while its one block played out (Frequency response, Square & triangle): cancelled,
-                            # as every other measurement is, not kept as a whole run (a sweep cut short is kept: below)
-                            raise E.Cancelled("cancelled")
-                        if job.note_due is not None:
-                            # the measurement never said its level was found: the note it held is asked before the run is
-                            # kept, so its answer goes with it (the outputs stay off: it has recorded what it plays)
-                            due, job.note_due = job.note_due, None
-                            self._ask(job, qa, w["out"], due["text"], due["info"], due["note"])
-                        raw.meta["analyzer"] = self.analyzer_record(qa)
-                        _reach_keep(qa, raw)
-                        if job.dac_switched is not None and dac_done is not None:
-                            raw.meta["captureSwitched"] = dict(job.dac_switched)   # [design 7.1]: switched for the run, said with it
-                        if rstep is not None and job.step_meta:
-                            # what the step's setup did that the run says (a level held to the ceiling, a top the inputs
-                            # set): kept with the recording, so the run says it however often it is analysed again
-                            raw.meta.update(copy.deepcopy(job.step_meta))
-                        results = E.ANALYSE[m](raw, snap)
-                        cut = bool(raw.meta.get("cancelled"))
-                        # a sweep cancelled part-way is kept as it got, with no verdict: it never counts as passed; nor
-                        # does one the check of an input that doesn't play ended early (_cut_short, as reanalysis has it)
-                        # a step marked marginal false is graded pass or fail only
-                        held = _idle.held_short(results.get("stopped"))
-                        verdict = None if cut or held else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
-                                                                    marginal=rstep is None or rstep.get("marginal") is not False)
-                        # a failed verdict in force (graded with limits on) only: a stop is at a step that failed its limit
-                        failed_any = failed_any or (LM.in_force(verdict) and not verdict["pass"])
-                        if held:                   # not passed: a sequence that stops on a failure stops here too
-                            ungraded = ungraded or _idle.held_why(results.get("stopped"))
-                        elif not cut and verdict is None:
-                            ungraded = ungraded or self._ungraded_why(m, results, snap["limits"], snap.get("moreLimits"))
-                        with self.lock:
-                            extra = {"analyzer": raw.meta["analyzer"]}
-                            if job.kind == "sequence":
-                                extra["sequence"] = job.id
-                            if len(variants) > 1:
-                                extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
-                            if rstep is not None:
-                                extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
-                                                   "stepName": rstep["name"]}
-                                if rstep.get("marginal") is False:     # its grade is pass or fail only, wherever it is regraded
-                                    extra["recipe"]["marginal"] = False
-                                if job.recipe.get("levels"):
-                                    extra["recipe"]["levels"] = dict(job.recipe.get("levelText") or {})
-                                if series:             # a run at every level: which round, at which entry
-                                    extra["recipe"].update(series)
-                                if job.answers:
-                                    extra["answers"] = dict(job.answers)
-                                if E.load_ohms(snap):  # the load the step had connected (the run's title in a report says it)
-                                    extra["load"] = E.load_ohms(snap)
-                            info = self.session.add_run(m, snap, raw, results, verdict, extra)
-                            if m == "dac":
-                                self._dac_check_failed.pop(self._dac_key(snap), None)
-                            if len(variants) > 1:
-                                nested.append(info["id"])
-                                self.overlays[m] = nested[:-1][-4:]
-                            self.current[m] = info["id"]
-                            self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
-                            job.run_ids.append(info["id"])
-                            if _clipped(results):
-                                self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
-                            job.results.append({"measurement": m, "runId": info["id"],
-                                                "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
-                                                "verdict": verdict, "checks": results.get("checks", []), "load": None,
-                                                **({"cancelled": True} if cut else {}),
-                                                **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
-                                                    "answers": dict(job.answers), "graded": rstep["limit"] is not False,
-                                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {}),
-                                                    **series} if rstep is not None else {})})
-                            self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
-                                             verdict=None if verdict is None else verdict["pass"])
-                            self._log_retakes(job, m, results, info["id"])
-                            read = self._gain_read(m, raw, results) if rstep is not None else None
-                            if read is not None:       # the gain it read, for a later round's steps (_gain_so_far)
-                                job.gains.append(dict(read, load=float(E.load_ohms(snap) or 0.0)))
-                            if rstep is not None and i in job.refer and pi == job.once_in.get(i):
-                                # the recording every other round refers to its own level
-                                job.recorded.setdefault(i, []).append({"run": info["id"], "round": pi, "nest": extra.get("nest")})
-                            self._bump()
-                        if cut:                                  # a sweep cancelled part-way: its steps are kept, the job ends
-                            raise E.Cancelled("cancelled")
-                    if rstep is not None and i in job.refer and i in job.after and pi == job.once_in.get(i):
-                        # recorded after the last round: each round that got to its place refers it to its own level now,
-                        # as that round had it (its run is put into that round's kept run at the end: _settle_once)
-                        for r in range(len(job.passes)):
-                            if r != pi and job.stopped_at.get(r, len(job.recipe["steps"])) > i and not (job.stop_once is not None and i > job.stop_once):
-                                self._refer_step(job, r, i, job.passes[r]["steps"][i], upto=r)
-                    if rstep is not None and rstep["onFail"] == "stop" and (failed_any or ungraded):
-                        with self.lock:
-                            self._stop_round(job, pi, i, rstep, why=None if failed_any else ungraded)
-                        continue                           # the rest of this round is skipped; the next round still runs
-                except E.MeasureError as e:
-                    # A recipe's step that can't run (a level the ceiling doesn't allow, a target out of reach, a setting that
-                    # doesn't fit) is kept as couldn't run, with its reason naming the step once, and the rest of the run goes
-                    # on, in a single run as in a round (decision W-07). The hookup lapsing ends the job: nothing more may play;
-                    # so does a DAC part refused for the peak it would put on the inputs (docs/api.md, the rules, item 3)
-                    if rstep is None or job.cancel.is_set() or isinstance(e, _HookupLost) or _peak_refused(e):
+                          def pause(text, info, w=w, snap=snap, m=m):
+                              job.answer = None
+                              if "head" in info and "steps" in info:
+                                  # the bench as the stop asks for it, drawn (bench: the change from the hookup), and the
+                                  # measurement's own share of the run still to come
+                                  extra = self._bench_prompt(info["head"], info["steps"], meas=m, reads=info.get("reads"),
+                                                             drawing=self.hookup_drawing_of(snap, info["bench"]) if "bench" in info else None,
+                                                             share=info.get("share"), seconds=info.get("seconds"), settings=snap,
+                                                             caution=info.get("caution"), notes=info.get("notes"),
+                                                             done=info.get("continueLabel"))
+                                  info = dict(info, **extra)
+                              if job.kind == "recipe":       # what the stop leaves changed on the bench, for the next step to put back
+                                  job.bench_off = self._bench_left(info, snap) or job.bench_off
+                              self._pause(job, qa, w["out"], text, info)
+                              if job.kind == "recipe" and info.get("measurement") == "zout" and info.get("to") is not None and info.get("step") is None:
+                                  job.bench_load, job.bench_by = float(info["to"] or 0.0), "zout"     # its second load on now (L2)
+                              # what was typed with the Continue, where the prompt asked for something; the choice made,
+                              # where it offered choices (E.Choice: never mistaken for a typed word)
+                              return E.Choice(job.choice) if job.choice is not None else job.answer
+                          def ready(w=w):
+                              # the step's level is found: its note, held back until then, is asked now (the outputs
+                              # silent meanwhile, and allowed again for the measurement to go on at that level)
+                              due, job.note_due = job.note_due, None
+                              if due is not None:
+                                  self._ask(job, qa, w["out"], due["text"], due["info"], due["note"], rearm=True)
+                          demo_fake = getattr(qa, "transport", None) if snap["analyzer"]["demo"] else None
+                          self._demo_jig(qa, snap)
+                          if m == "pop" and hasattr(demo_fake, "thumps"):
+                              # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
+                              demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
+                          acq = snap
+                          if m == "zout" and snap["zout"].get("side") != "Input" and float(snap["zout"].get("load2") or 0) > 0:
+                              # the second load's rating in Your loads, for the second pass to stop at (0: none listed);
+                              # given to the measurement alone, never kept with the run's settings
+                              acq = dict(snap, _load2Watts=self._rating_for(float(snap["zout"]["load2"])))
+                          _reach_reset(qa)               # what the run's every block reaches (the parts checks read it)
+                          ctx = E.Ctx(qa, acq, should_stop=job.halted, progress=progress, pause=pause,
+                                      point=lambda p: self._point(job, p),
+                                      ready=ready if job.note_due is not None else None)
+                          dac_done = self._dac_ctx(job, m, snap, qa, ctx) if self._dac_run(m, snap) else None
+                          split = self._splitter_stop(job, qa, w["out"], m, snap)
+                          try:
+                              raw = E.ACQUIRE[m](ctx)
+                              if split:
+                                  raw.meta["xcorrSplit"] = split
+                          except Exception as e:
+                              if m == "dac":
+                                  # [design 12.6]: a fresh DAC check that could not be made stands against its key: the
+                                  # steps after it never pass on an older check for the same DAC and format
+                                  with self.lock:
+                                      self._dac_check_failed[self._dac_key(snap)] = (_now(), str(e) or type(e).__name__)
+                              raise
+                          finally:
+                              try:
+                                  if dac_done is not None:
+                                      dac_done()
+                              finally:                   # (said even where putting the DAC's feed back fails)
+                                  qa.disarm()
+                                  if m == "pop" and hasattr(demo_fake, "thumps"):
+                                      demo_fake.thumps = []
+                                  with self.lock:        # a block past the inputs' limit: the hookup is asked again
+                                      self._input_limit_hit(qa, ST.TITLES[m], job)
+                          if job.halted() and not raw.meta.get("cancelled"):
+                              # stopped while its one block played out (Frequency response, Square & triangle): cancelled,
+                              # as every other measurement is, not kept as a whole run (a sweep cut short is kept: below)
+                              raise E.Cancelled("cancelled")
+                          if job.note_due is not None:
+                              # the measurement never said its level was found: the note it held is asked before the run is
+                              # kept, so its answer goes with it (the outputs stay off: it has recorded what it plays)
+                              due, job.note_due = job.note_due, None
+                              self._ask(job, qa, w["out"], due["text"], due["info"], due["note"])
+                          raw.meta["analyzer"] = self.analyzer_record(qa)
+                          _reach_keep(qa, raw)
+                          if job.dac_switched is not None and dac_done is not None:
+                              raw.meta["captureSwitched"] = dict(job.dac_switched)   # [design 7.1]: switched for the run, said with it
+                          if rstep is not None and job.step_meta:
+                              # what the step's setup did that the run says (a level held to the ceiling, a top the inputs
+                              # set): kept with the recording, so the run says it however often it is analysed again
+                              raw.meta.update(copy.deepcopy(job.step_meta))
+                          results = E.ANALYSE[m](raw, snap)
+                          cut = bool(raw.meta.get("cancelled"))
+                          # a sweep cancelled part-way is kept as it got, with no verdict: it never counts as passed; nor
+                          # does one the check of an input that doesn't play ended early (_cut_short, as reanalysis has it)
+                          # a step marked marginal false is graded pass or fail only
+                          held = _idle.held_short(results.get("stopped"))
+                          verdict = None if cut or held else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
+                                                                      marginal=rstep is None or rstep.get("marginal") is not False)
+                          # a failed verdict in force (graded with limits on) only: a stop is at a step that failed its limit
+                          failed_any = failed_any or (LM.in_force(verdict) and not verdict["pass"])
+                          if held:                   # not passed: a sequence that stops on a failure stops here too
+                              ungraded = ungraded or _idle.held_why(results.get("stopped"))
+                          elif not cut and verdict is None:
+                              ungraded = ungraded or self._ungraded_why(m, results, snap["limits"], snap.get("moreLimits"))
+                          with self.lock:
+                              extra = {"analyzer": raw.meta["analyzer"]}
+                              if job.kind == "sequence":
+                                  extra["sequence"] = job.id
+                              if len(variants) > 1:
+                                  extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
+                              if rstep is not None:
+                                  extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
+                                                     "stepName": rstep["name"]}
+                                  if rstep.get("marginal") is False:     # its grade is pass or fail only, wherever it is regraded
+                                      extra["recipe"]["marginal"] = False
+                                  if job.recipe.get("levels"):
+                                      extra["recipe"]["levels"] = dict(job.recipe.get("levelText") or {})
+                                  if series:             # a run at every level: which round, at which entry
+                                      extra["recipe"].update(series)
+                                  if job.answers:
+                                      extra["answers"] = dict(job.answers)
+                                  if E.load_ohms(snap):  # the load the step had connected (the run's title in a report says it)
+                                      extra["load"] = E.load_ohms(snap)
+                              info = self.session.add_run(m, snap, raw, results, verdict, extra)
+                              if m == "dac":
+                                  self._dac_check_failed.pop(self._dac_key(snap), None)
+                              if len(variants) > 1:
+                                  nested.append(info["id"])
+                                  self.overlays[m] = nested[:-1][-4:]
+                              self.current[m] = info["id"]
+                              self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
+                              job.run_ids.append(info["id"])
+                              if _clipped(results):
+                                  self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
+                              job.results.append({"measurement": m, "runId": info["id"],
+                                                  "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
+                                                  "verdict": verdict, "checks": results.get("checks", []), "load": None,
+                                                  **({"cancelled": True} if cut else {}),
+                                                  **({"aborted": True} if cut and job.abort.is_set() and not job.cancel.is_set() else {}),
+                                                  **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
+                                                      "answers": dict(job.answers), "graded": rstep["limit"] is not False,
+                                                      **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {}),
+                                                      **series} if rstep is not None else {})})
+                              self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
+                                               verdict=None if verdict is None else verdict["pass"])
+                              self._log_retakes(job, m, results, info["id"])
+                              read = self._gain_read(m, raw, results) if rstep is not None else None
+                              if read is not None:       # the gain it read, for a later round's steps (_gain_so_far)
+                                  job.gains.append(dict(read, load=float(E.load_ohms(snap) or 0.0)))
+                              if rstep is not None and i in job.refer and pi == job.once_in.get(i):
+                                  # the recording every other round refers to its own level
+                                  job.recorded.setdefault(i, []).append({"run": info["id"], "round": pi, "nest": extra.get("nest")})
+                              self._bump()
+                          if cut:                                  # a sweep cancelled part-way: its steps are kept, the job ends
+                              raise E.Cancelled("cancelled")
+                      if rstep is not None and i in job.refer and i in job.after and pi == job.once_in.get(i):
+                          # recorded after the last round: each round that got to its place refers it to its own level now,
+                          # as that round had it (its run is put into that round's kept run at the end: _settle_once)
+                          for r in range(len(job.passes)):
+                              if r != pi and job.stopped_at.get(r, len(job.recipe["steps"])) > i and not (job.stop_once is not None and i > job.stop_once):
+                                  self._refer_step(job, r, i, job.passes[r]["steps"][i], upto=r)
+                      if rstep is not None and rstep["onFail"] == "stop" and (failed_any or ungraded):
+                          with self.lock:
+                              self._stop_round(job, pi, i, rstep, why=None if failed_any else ungraded)
+                          continue                           # the rest of this round is skipped; the next round still runs
+                  except E.MeasureError as e:
+                      # A recipe's step that can't run (a level the ceiling doesn't allow, a target out of reach, a setting that
+                      # doesn't fit) is kept as couldn't run, with its reason naming the step once, and the rest of the run goes
+                      # on, in a single run as in a round (decision W-07). The hookup lapsing ends the job: nothing more may play;
+                      # so does a DAC part refused for the peak it would put on the inputs (docs/api.md, the rules, item 3)
+                      if rstep is None or job.halted() or isinstance(e, _HookupLost) or _peak_refused(e):
+                          raise
+                      why = self._step_reason(e, i, rstep["name"])
+                      if job.note_due is not None:       # its note waited for the level, which it never reached
+                          job.note_due = None
+                          why = why.rstrip() + " Nothing was asked for it."
+                      pr = getattr(e, "probe", None)
+                      with self.lock:
+                          if pr and pr.get("gainDb"):    # a gain read, though the level it was read for couldn't be reached
+                              job.gains.append({"load": float(pr.get("loadOhms") or 0.0), "hz": float(pr["probeHz"]),
+                                                "gain": max(float(g) for g in pr["gainDb"].values())})
+                          job.couldnt[(pi, i)] = why
+                          gone = (getattr(e, "details", None) or {}).get("leftOut")
+                          if gone:
+                              job.left_out.append({"measurement": rstep.get("meas"), "step": i, "leftOut": gone})
+                          where = (f"Round {pi + 1} of {len(job.passes)}, at {job.recipe['levelText'].get(job.every, '')}: "
+                                   if job.in_series() else "")
+                          self._log("error", f"{where}Step {i + 1}, {rstep['name']}, couldn't run: {why}", job=job.id)
+                          self._bump()
+                      try:
+                          qa.disarm()
+                      except Exception:
+                          pass
+                      continue
+                except Exception as e:
+                    # (0.52.0) Abort this step: the step ends as a Stop would end it (a sweep kept as far as it got, cut
+                    # short), the outputs already silent, and the sequence goes on with the next step. Anything that ends
+                    # the whole run (a Stop, the hookup lost, a peak refused, the analyzer gone) still does.
+                    if not self._step_aborted(job, e):
                         raise
-                    why = self._step_reason(e, i, rstep["name"])
-                    if job.note_due is not None:       # its note waited for the level, which it never reached
-                        job.note_due = None
-                        why = why.rstrip() + " Nothing was asked for it."
-                    pr = getattr(e, "probe", None)
-                    with self.lock:
-                        if pr and pr.get("gainDb"):    # a gain read, though the level it was read for couldn't be reached
-                            job.gains.append({"load": float(pr.get("loadOhms") or 0.0), "hz": float(pr["probeHz"]),
-                                              "gain": max(float(g) for g in pr["gainDb"].values())})
-                        job.couldnt[(pi, i)] = why
-                        gone = (getattr(e, "details", None) or {}).get("leftOut")
-                        if gone:
-                            job.left_out.append({"measurement": rstep.get("meas"), "step": i, "leftOut": gone})
-                        where = (f"Round {pi + 1} of {len(job.passes)}, at {job.recipe['levelText'].get(job.every, '')}: "
-                                 if job.in_series() else "")
-                        self._log("error", f"{where}Step {i + 1}, {rstep['name']}, couldn't run: {why}", job=job.id)
-                        self._bump()
-                    try:
-                        qa.disarm()
-                    except Exception:
-                        pass
+                    self._end_aborted(job, qa, pi, i, rstep)
                     continue
+
             with self.lock:
                 # taken over before the end is set: a failure from here on never lets the lock go with the job ended
                 self.lock.acquire()
@@ -8409,7 +8761,7 @@ class Controller:
             said = self._bench_prompt("Cross-correlation: both inputs on one output of the device", list(E.XCORR_STEPS),
                                       meas=m, settings=snap, done="Done: splitter connected")
             self._pause(job, qa, out_wiring, self._spoken(said), {"measurement": m, "step": "splitter", **said}, rearm=False)
-            if job.cancel.is_set():
+            if job.halted():
                 raise E.Cancelled("cancelled")
             job.xcorr_split = {"at": _now(), "by": str(getattr(job, "continued_by", None) or "the window")}
             self._log("hookup", f"{ST.TITLES.get(m, m)}: both inputs on one output, by a splitter: continued by "
@@ -8442,9 +8794,9 @@ class Controller:
             self._log("job", "Waiting: " + text, job=job.id, local={"file": info["file"]} if info.get("file") else None)
             self._bump()
         while not job.resume.wait(0.1):
-            if job.cancel.is_set():
+            if job.halted():
                 raise E.Cancelled("cancelled at the prompt")
-        if job.cancel.is_set():
+        if job.halted():
             raise E.Cancelled("cancelled at the prompt")
         with self.lock:
             job.state, job.prompt = "running", None
@@ -8459,7 +8811,7 @@ class Controller:
                 raise _HookupLost("The hookup was withdrawn or changed while the measurement waited: nothing more "
                                   "was played. Confirm the hookup and run it again.")
             if rearm:                                  # under the lock a withdrawal takes, as the check above
-                if job.cancel.is_set():
+                if job.halted():
                     raise E.Cancelled("cancelled at the prompt")
                 qa.arm(armed_to, output=out_wiring, channels=armed_on)
 
@@ -8660,6 +9012,146 @@ class Controller:
             if (job.state == "waiting" and not job.cancel.is_set()) or time.monotonic() >= deadline:
                 break
         return self.job_info(jid)
+
+    def abort_step(self, jid: str, step: Any) -> dict:
+        """Abort this step (0.52.0): end the step of a recipe's job now running (`step`: its index, from 0, as the job's
+        progress names it; another is 409 step_changed, nothing done), the outputs silenced at once as a Stop silences
+        them. The step ends as a Stop would end it (a sweep kept as far as it got, cut short and not graded; a stop at
+        the bench given up), it reads "aborted", and the job goes on with the next step; a step that uses its result is
+        skipped. A timed rest is skipped (skip_rest)."""
+        with self.lock:
+            job = self.jobs.get(jid)
+            if job is None:
+                raise ApiError(404, "no_such_job", f"No job {jid}.")
+            self._step_now(job, step)
+            if job.step.get("measurement") == "rest":
+                job.skip_rest.set()
+                self._bump()
+                return job.public()
+            job.abort.set()
+            self._silence_job(job)
+            self._log("job", f"Step {int(step) + 1}, {job.recipe['steps'][int(step)]['name']}: aborted", job=job.id)
+            self._bump()
+            return job.public()
+
+    def skip_rest(self, jid: str, step: Any) -> dict:
+        """Skip a timed rest now counting down (0.52.0): the job goes on with the step after it at once (`step`: the
+        rest's index, from 0; another is 409 step_changed)."""
+        with self.lock:
+            job = self.jobs.get(jid)
+            if job is None:
+                raise ApiError(404, "no_such_job", f"No job {jid}.")
+            self._step_now(job, step)
+            if job.step.get("measurement") != "rest":
+                raise ApiError(409, "not_resting", f"Step {int(step) + 1} is not a timed rest counting down: Abort this step ends it.")
+            job.skip_rest.set()
+            self._bump()
+            return job.public()
+
+    @staticmethod
+    def _step_now(job: Job, step: Any) -> None:
+        """(the lock held) Refuse anything but the step a recipe's job is running now."""
+        if job.kind != "recipe" or job.state not in ("running", "waiting"):
+            raise ApiError(409, "not_running", "No step of a test sequence is running in that job.")
+        if isinstance(step, bool) or not isinstance(step, int):
+            raise ApiError(400, "bad_request", "step: the index of the step running (the job's progress.index), from 0.")
+        if int(job.step.get("index") or 0) != step or job.step.get("measurement") is None:
+            raise ApiError(409, "step_changed", f"Step {step + 1} is not the step running now: nothing was done.")
+
+    @staticmethod
+    def _step_aborted(job: Job, e: Exception) -> bool:
+        """Whether a step ended by this exception is one Abort this step ended (the job then goes on): asked for this
+        step, and nothing that ends the whole run (a Stop, the hookup lost, a peak refused, the analyzer gone)."""
+        if job.kind != "recipe" or not job.abort.is_set() or job.cancel.is_set():
+            return False
+        if isinstance(e, (_HookupLost, Unplugged, _AnalyzerGone)) or _peak_refused(e):
+            return False
+        return isinstance(e, (E.Cancelled, E.MeasureError, NotArmed)) or isinstance(e, Exception)
+
+    def _end_aborted(self, job: Job, qa, pi: int, i: int, rstep: Optional[dict]) -> None:
+        """A step Abort this step ended: kept as aborted, the outputs silent, the prompt it waited at put away."""
+        try:
+            qa.disarm()
+        except Exception:
+            pass
+        with self.lock:
+            job.abort.clear()
+            job.note_due = None
+            job.capture = None
+            if job.state == "waiting":
+                job.state, job.prompt = "running", None
+            job.aborted[(pi, i)] = "You aborted it."
+            name = rstep["name"] if rstep else job.recipe["steps"][i]["name"]
+            self._log("job", f"Step {i + 1}, {name}, was aborted: the sequence goes on with the next step.", job=job.id)
+            self._bump()
+
+    def _after_aborted(self, job: Job, pi: int, i: int) -> Optional[str]:
+        """(the lock held) Why a step is skipped for a step aborted before it whose result it uses (0.52.0), in this
+        round or one before, or for a step skipped so; kept in job.skips. None: it runs."""
+        for d in job.deps.get(i, []):
+            k = d["step"]
+            hit = [r for r in range(pi + 1) if (r, k) in job.aborted or (r, k) in job.skips and job.skips[(r, k)].startswith("It uses")]
+            if hit:
+                why = f"It uses {d['uses']}, which was {'aborted' if (hit[-1], k) in job.aborted else 'skipped'}."
+                job.skips[(pi, i)] = why
+                self._log("job", f"Step {i + 1}, {job.recipe['steps'][i]['name']}, skipped: {why}", job=job.id)
+                self._bump()
+                return why
+        return None
+
+    def _run_rests(self, job: Job, qa, pi: int, i: int) -> None:
+        """(0.52.0) The timed rests right before step i (each rest runs before the next step after it that runs, in this
+        round): each waits its length with the outputs silent, counting down, until the time is up or Skip; a Stop ends
+        the job there as anywhere. A rest whose step is turned off doesn't run. On the simulated analyzer the rest runs on
+        the simulation's own time: sped up as it is (realtime=n), and at once where it runs unpaced (as the tests run it:
+        nothing there warms up)."""
+        steps = job.recipe["steps"]
+        k = i - 1
+        due: List[int] = []
+        while k >= 0 and (steps[k].get("rest") or (steps[k].get("off") and not steps[k].get("rest"))):
+            if steps[k].get("rest") and (pi, k) not in job.rests:
+                due.append(k)
+            k -= 1
+        speed = getattr(getattr(qa, "transport", None), "speed", None) if self.settings["analyzer"]["demo"] else None
+        pace = 1.0 if not isinstance(speed, (int, float)) or isinstance(speed, bool) else float(speed)
+        for k in reversed(due):
+            secs = float(steps[k].get("seconds") or RC.REST_DEFAULT_S)
+            wall = 0.0 if pace <= 0 else secs / pace       # the simulation unpaced: at once
+            try:
+                qa.disarm()                            # the outputs silent while it rests
+            except Exception:
+                pass
+            with self.lock:
+                job.skip_rest.clear()
+                job.abort.clear()
+                job.resting = {"step": k, "seconds": secs, "until": time.monotonic() + wall, "pace": pace if pace > 0 else 1.0}
+                job.step = {"measurement": "rest", "index": k, "of": len(steps), "k": 0, "n": max(1, int(secs)),
+                            "message": f"Resting, the outputs silent: {RC.rest_words(secs)} left"}
+                self._log("job", f"Step {k + 1}, {steps[k]['name']}: resting for {RC.rest_words(secs)}, the outputs silent", job=job.id)
+                self._bump()
+            last = None
+            while True:
+                if job.cancel.is_set():
+                    raise E.Cancelled("cancelled")
+                wleft = job.resting["until"] - time.monotonic()
+                if job.skip_rest.is_set() or wleft <= 0:
+                    break
+                left = wleft * job.resting["pace"]     # in the rest's own seconds
+                shown = int(math.ceil(left))
+                if shown != last:
+                    last = shown
+                    with self.lock:
+                        job.step = dict(job.step, k=max(0, int(secs) - shown), message=f"Resting, the outputs silent: {RC.rest_words(shown)} left")
+                        self._bump()
+                job.cancel.wait(min(0.2, max(0.01, wleft)))
+            with self.lock:
+                skipped = job.skip_rest.is_set()
+                job.rests[(pi, k)] = "skipped" if skipped else "done"
+                job.resting = None
+                job.skip_rest.clear()
+                self._log("job", f"Step {k + 1}, {steps[k]['name']}: " + ("skipped" if skipped else "rested for "
+                                                                          + RC.rest_words(secs)), job=job.id)
+                self._bump()
 
     def cancel_job(self, jid: str) -> dict:
         with self.lock:
@@ -15679,6 +16171,7 @@ class Controller:
                     "recipeWorked": self._worked_listed(recipes),
                     "recipeSeries": self._series_listed(recipes),
                     "recipeEvery": self._kept_every_listed(recipes) if self.session else {},
+                    "recipeOff": self._off_listed(recipes) if self.session else {},
                     "recipeSet": self.recipe_set_info(),
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "limitDefaults": self.limit_defaults(),

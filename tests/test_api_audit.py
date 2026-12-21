@@ -261,6 +261,8 @@ ACTIONS = {
     "rated-into": "PATCH /settings", "recent-forget": "DELETE /projects/recent", "recent-open": "POST /projects/open",
     "recipe-delete": "DELETE /recipes/quick", "recipe-export": "POST /dialog; POST /recipes/quick/export", "recipe-folder": "POST /reveal",
     "recipe-import": "POST /dialog; POST /recipes/import", "recipe-open": "PUT /view", "recipe-run": "POST /recipes/quick/run",
+    "recipe-rerun": "POST /recipes/quick/run", "recipe-steps": LOOKS, "step-tick": "PUT /recipes/quick/steps", "step-undo": "PUT /recipes/quick/steps",
+    "step-notice-close": LOOKS, "step-abort": "POST /jobs/j0001/abort-step", "rest-skip": "POST /jobs/j0001/skip-rest",
     "recipe-report": "draft: POST /report", "quit-answer": "POST /quit/answer",
     "record": "POST /live/record", "record-stop": "POST /live/record/stop", "repeat": "POST /repeat",
     "report": "POST /report", "report-open": "draft: POST /report", "rs-cancel": LOOKS, "rs-make": "POST /report", "rs-pick": "draft: POST /report",
@@ -299,7 +301,8 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "char-cancel": None, "char-view-close": None, "char-end-close": None, "char-view-rate": None,
             "present-stim": "stimulus", "present-view": "graph-view", "present-views-more": None, "present-fitted": "fitted", "present-detail": None,
             "present-checks": None, "present-check": None, "present-card": None, "present-cell": None, "present-notice": None,
-            "chg-show": None, "cond-change": None, "temp-unit": None, "refused-close": None, "stopped-close": None}
+            "chg-show": None, "cond-change": None, "temp-unit": None, "refused-close": None, "stopped-close": None,
+            "recipe-steps": None, "step-notice-close": None}     # (0.52.0: the Test sequences table's steps shown, its notice closed)
 
 
 def test_what_is_only_looks_can_be_asked_of_the_window_from_outside():
@@ -355,7 +358,8 @@ def test_the_window_goes_to_what_a_script_runs(app):
         seen.add(c.view()["page"])
     assert c.wait(job["id"], 60)["state"] == "done" and c.view()["page"] == "noise" and seen - {"session"} <= {"thd", "fr", "noise"}
     c.view(page="session")
-    assert c.run_recipe("quick", wait=True)["state"] == "done" and c.view()["page"] == "noise"     # a recipe's steps likewise
+    # a sequence: its page, Test sequences, kept on show while it runs (0.52.0; before, each step's page in turn)
+    assert c.run_recipe("quick", wait=True)["state"] == "done" and c.view()["page"] == "recipes"
     c.view(page="session")
     c.run_recipe("quick", wait=True, show=False)
     assert c.view()["page"] == "session"
