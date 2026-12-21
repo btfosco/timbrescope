@@ -2907,6 +2907,21 @@ class _FileListener:
                 best = rms if best is None else max(best, rms)
         return best
 
+    @staticmethod
+    def _pilot_line_rms(x, fs: int, ext_db: float = 0.0) -> Optional[float]:
+        """The RMS volts of the pilot's own line in a record of one input (its frequency is known): the power within
+        PILOT_SEEN_HALF_HZ of it in a Hann-windowed spectrum, the window's own power taken off; `ext_db`, the gain
+        before the input, put back (volts at the analyzer). None for a record too short."""
+        x = np.asarray(x, float)
+        if len(x) < 64:
+            return None
+        x = (x - x.mean()) * 10 ** (float(ext_db) / 20.0)
+        w = np.hanning(len(x))
+        p = np.abs(np.fft.rfft(x * w)) ** 2
+        f = np.fft.rfftfreq(len(x), 1.0 / fs)
+        near = np.abs(f - _T.PILOT_HZ) <= PILOT_SEEN_HALF_HZ
+        return float(math.sqrt(2.0 * float(p[near].sum()) / (len(x) * float(np.sum(w * w)))))
+
     def _probe(self, seq: List[int]) -> Tuple[Optional[float], float, float]:
         """One probe: (the 997 Hz RMS volts or None, the probe's peak volts, seconds it took). An overload steps to
         the highest range and probes again there."""
@@ -3338,7 +3353,11 @@ class _FileListener:
             if c not in only:
                 continue
             seg = np.asarray(x, float)[a:b]
-            rms = self._pilot_rms(seg, seg, self.fs, (e, e))        # (the one input, read as both)
+            if self._pilot_rms(seg, seg, self.fs, (e, e)) is None:  # (the one input, read as both: no pilot there)
+                continue
+            # the pilot's own line, not the record's broadband level: what else the DAC puts out (a DSD converter's
+            # ultrasonic noise) is not the pilot's level
+            rms = self._pilot_line_rms(seg, self.fs, e)
             if rms is not None and rms > 0:
                 self._pilot_fs[c] = (float(rms) * math.sqrt(2.0) / 10 ** (_T.PILOT_DBFS / 20.0), name, "pilot")
 

@@ -840,6 +840,20 @@ def test_a_clipped_pilot_gives_a_bound_only_where_it_truly_clipped_each_input_on
             assert got["L"] == (50.0, "pilot-clipped"), got          # at least the full scale over -20 dB
 
 
+def test_the_pilots_figure_for_the_prediction_is_its_own_line_not_the_records_broadband_level():
+    """At 192 kHz a 3 V peak pilot beside 3 V peak of 50 kHz (a DSD converter's ultrasonic noise, out of the audio band):
+    the full scale from the pilot is 30 V, its own line's, not 42.4 V from the record's whole level; the pilot's level
+    for the range (_span_pilot_rms, main's) is as it was."""
+    w = 2 * np.pi * 997.0
+    fs = 192000
+    lst = _listener(fs)
+    noisy = lambda t: 3.0 * np.sin(w * t) + 3.0 * np.sin(2 * np.pi * 50000.0 * t)       # noqa: E731
+    rec, hr = _pilot_record(noisy, lambda t: 3.0 * np.sin(w * t), fs=fs, full=100.0)
+    lst._learn_pilot(rec, hr, "t1")
+    assert lst._pilot_fs["L"][0] == pytest.approx(30.0, rel=0.01) and lst._pilot_fs["R"][0] == pytest.approx(30.0, rel=0.01)
+    assert lst._span_pilot_rms(rec, hr) == pytest.approx(3.0, rel=0.01)        # the broadband level, for the range
+
+
 class _Q:
     """An analyzer as limit_look sees it: each record clipped or not as told, its range changes kept."""
 
