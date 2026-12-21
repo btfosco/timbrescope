@@ -818,15 +818,14 @@ def _played_on(mp, step=None, burst=None):
 
 def _records(mp, b, first):
     """Each record of the run: (range, frames, clipped, its first frame on the DAC's time base). The DAC plays on while
-    the analyzer waits for its relays (300 ms here), as a real one does: the simulated source's time runs on through
-    the wait."""
+    the analyzer waits for its relays (300 ms here), as a real one does: the analyzer's time is the simulated source's,
+    and its waits run that on (nothing here depends on the computer's clock or how busy it is)."""
     fake, qa = b.fake, b.qa
-    sleep, rec = qa._sleep, qa.record
+    rec = qa.record
 
     def waits(s):
         if s > 0:
             fake.source_time_s += s
-        sleep(s)
 
     def record(n, *a, **k):
         k0 = len(first)
@@ -834,7 +833,9 @@ def _records(mp, b, first):
         log.append((int(r.input_range), int(n), bool(r.overloaded), first[k0] if len(first) > k0 else None))
         return r
     log = []
+    mp.setattr(qa, "clock", lambda: float(fake.source_time_s))
     mp.setattr(qa, "_sleep", waits)
+    qa._input_changed_at = float(fake.source_time_s)            # (the last change of range on that time from here)
     mp.setattr(qa, "record", record)
     return log
 
