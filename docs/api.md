@@ -278,8 +278,25 @@ The app enforces these; a script must also respect them in what it asks for.
    past it ends the run `failed` and withdraws the hookup, as for the analyzer's own outputs ("IN L read 70.9 V peak,
    more than the 40 V peak this app lets the analyzer's inputs take: the DAC's stream was stopped, and nothing more
    plays to it." on Audio device; on Test files the error ends "stop the player now; no other file is asked for.", or,
-   where this computer plays them, "the player was stopped, and nothing more plays."). Nothing plays again until the
-   hookup is confirmed afresh. Only the +30 dBV input range and up read that far: on +24 dBV and lower the input clips
+   where this computer plays them, "the player was stopped, and nothing more plays."). Since 0.51.0 a DAC run also
+   works out, before each part plays, the peak the part will put on each input: the DAC's full-scale peak as best
+   known then (an earlier part of the run, or the header's pilot of a test file, where the run has measured it; else
+   the saved DAC check's L2 raised by L1; never the maker's stated figure, and for the DAC check itself only its own
+   parts), times the gain before the input (`path.extL`, `extR`), times the part's peak against full scale (the larger
+   of its true peak and its peak by formula, and the pilot's −20 dBFS where one plays). A part past the stop point
+   above (more than 40.5 V: the same test, unrounded) is not played, and the run ends `failed` with the error
+   `dac_peak_over_limit`'s words ("Tone at −1 dB would put 45.2 V peak on IN L, more than the 40 V peak this app lets
+   the analyzer's inputs take (worked out from the DAC's full scale as the DAC check of 21 Dec 2026, 14:05 measured
+   it): the run was refused before anything played. Lower the DAC's output level, or put an attenuator after the DAC
+   and enter its loss under Probe / preamp gain on the Signal path page, then run the DAC check again."). Before the
+   first part, every part is judged from the saved check, so a run is refused whole rather than half played (the part
+   named is the one with the highest peak); then each part again before it plays; on Test files once more as soon as
+   the file's pilot has been read, which is only after the span that holds it has ended, a quarter of a second or more
+   into the signal: this computer's player is stopped at once ("the player was stopped, and nothing more plays"), and
+   a person playing the files is told "stop the player now; no other file is asked for". Nothing reached the inputs past
+   the limit, so the hookup is not withdrawn. Where no figure is known yet (no saved check, a DSD run before a test
+   file's pilot has been read), nothing is refused on that ground and the stop after the record stands alone. Nothing
+   plays again until the hookup is confirmed afresh after a stop. Only the +30 dBV input range and up read that far: on +24 dBV and lower the input clips
    first (at about 22 V peak on +24 dBV), and then nothing is stopped for it: the run's `overloaded` and its check say
    only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
@@ -1019,6 +1036,15 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `--wiring`, the Python client's `characterise(wiring=...)`. Everything for unbalanced inputs (its steps, prompts,
   levels, records and the judging of every DAC result) is as in 0.50.0, and a record saved by an earlier version reads
   as it did.
+  Since 0.51.0, too, a DAC run (Audio device or Test files, either player) works out before each part plays the peak
+  it will put on each analyzer input, from the DAC's full scale as best known then, and refuses a part past the point
+  where a record of it would be stopped (40 V and 0.1 dB, unrounded): the job ends `failed`, its error the words of the
+  new code `409 dac_peak_over_limit` (the part, the peak and the input, the limit, where the full scale came from, what
+  to do), said the same in the log. It acts before the first part plays (every part, from the saved DAC check; the DAC
+  check itself is judged by its own parts only), before each part plays (this run's own figure where it has one), and
+  on Test files as soon as a file's pilot has been read, when this computer's player is stopped at once and a person is
+  told to stop theirs (see the rules, item 3). A run it passes plays, ranges, reads and is stored exactly as in 0.50.0;
+  the stop after a record past the limit is unchanged on every route.
   Since 0.50.0, a converter project's Intermodulation run plays Three-tone too: one more fixed signal of its set, the
   part `threetone` (kind `three-tone`), played last in a PCM run's set, after the multitone, its three equal tones'
   peaks meeting at −1 dBFS before dither (each tone −10.54 dBFS; dither adds at most 1.5 LSB). PCM only: a DSD run
@@ -6640,6 +6666,7 @@ shown to a person.
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
 | 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
+| 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put more than 40.5 V peak on an analyzer input, worked out before it plays from the DAC's full scale (rule 3): it is not played, and the run ends |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |
 | 400 | `bad_part` | `POST /api/v1/runs/{id}/audio`, `GET .../audio.wav`: a `part` the run doesn't offer (see `parts`), or one whose name no file can take; `POST /api/v1/path/measure`: a `what` other than `pad` or `divider` |
 | 400 | `bad_plan` | `POST /dac/testfiles`: the files of a measurement can't be planned under the `dac` settings in force (the message names the measurement and why) |
