@@ -179,7 +179,7 @@ def _confirm(c):
 
 def _through(c, job, stop_at=None):
     while True:
-        end = time.monotonic() + 120
+        end = time.monotonic() + 300     # (0.53.0) the settling option also times the clock: about 35 s more between two stops
         while c.job_info(job["id"])["state"] not in ("waiting", "done", "failed", "cancelled"):
             assert time.monotonic() < end
             time.sleep(0.01)
