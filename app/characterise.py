@@ -1026,8 +1026,12 @@ CABLING_TOL_DB = 1.5            # the input that should take the tone reads it w
 CABLING_QUIET_DB = 30.0         # the other input stays at least this far under it
 CABLING_LEG_DB = (4.5, 7.5)     # a reading this far low: one leg of the pair (6.02 dB) missing
 CABLING_AGAIN_WORDS = "Nothing was saved for this step. Put the cables right, then continue."
-# (0.52.0) a probe that overloaded the input it reached: something with gain is in the loop (a gain stage left in it)
-CABLING_OVER_WORDS = "IN {c} is overloaded by the check's tone: take out anything but the cable between the output and the input"
+# (0.52.0) a probe that overloaded an input: something with gain is in the loop (a gain stage left in it). The record says
+# only that an input overloaded (qa403 Recording.overloaded: the larger of the two inputs' converter peaks against full
+# scale), and its levels are after the calibration and the gain before the inputs, so which input reached full scale is
+# not known: the words name none (N12)
+CABLING_OVER_WORDS = ("An input is overloaded by the check's tone: take out anything but the cables between the outputs "
+                      "and the inputs")
 
 
 def _cabling_check(job: _Job, swapped: bool) -> Optional[str]:
@@ -1052,8 +1056,8 @@ def _cabling_check(job: _Job, swapped: bool) -> Optional[str]:
 def _cabling_words(job: _Job, swapped: bool, heard: Dict[str, Tuple[Any, int, int, float, bool]]) -> Optional[str]:
     """_cabling_check's judgement of each output's record alone ({output: (record, block, the tone's bin, dBV sent,
     whether the record overloaded none of the inputs)}). A record that overloaded fails the check (0.52.0): at −8 dBV on
-    the 0 dBV range the bare loop can't overload, so something with gain sits in it; the words name the input the tone
-    reached."""
+    the 0 dBV range the bare loop can't overload, so something with gain sits in it; the words name no input, as the
+    record can't tell which one overloaded."""
     from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
     qa = job.qa
     fs = int(qa.sample_rate)
@@ -1069,11 +1073,10 @@ def _cabling_words(job: _Job, swapped: bool, heard: Dict[str, Tuple[Any, int, in
         lv = {c: 20.0 * math.log10(max(abs(_bins(x[c], blk)[k]), 1e-12)) for c in "LR"}
         heard_on = [c for c in "LR" if lv[c] > tone - CABLING_QUIET_DB]
         if not clean:
-            # (C2) overloaded by the check's own tone: never passed for want of a level to judge
-            over = want if want in heard_on or not heard_on else max(heard_on, key=lambda c: lv[c])
-            said = CABLING_OVER_WORDS.format(c=over)
-            if said not in found:
-                found.append(said)
+            # (C2) overloaded by the check's own tone: never passed for want of a level to judge; said once, naming no
+            # input (the record can't tell which one overloaded)
+            if CABLING_OVER_WORDS not in found:
+                found.append(CABLING_OVER_WORDS)
             continue
         if want not in heard_on:
             if heard_on:

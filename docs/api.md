@@ -2876,8 +2876,7 @@ value changes; only which verdict a figure gets.
   (analysed again, or regraded on request); the window, the report (its grade's `basis`, `today` for a run regraded on
   its page) and the run's CSV (its row `verdict`, "PASS", "FAIL: …" or "Not judged: …", with "(graded against the
   limits saved with the run)" or "(graded against today's limits)") say the same. A report or CSV made while the page
-  shows today's grading carries today's. A run shown as measured is judged not judged by the limits on readings saved
-  with it.
+  shows today's grading carries today's. A run shown as measured keeps the verdict saved with it until you regrade it.
 - A run saved before 0.52.0 keeps the verdict it saved, graded by its version's rules, in the window, the report, the
   CSV and `GET /results/{m}` alike; a regrade (`POST /api/v1/results/{m}/analysis` with `regrade` true, the window's
   Regrade against current limits) grades it by these. No saved file is rewritten.
@@ -2888,15 +2887,16 @@ Since 0.52.0:
 - Test files played by hand after a setting of the `dac` group changed: where a set written for the player (`POST
   /dac/testfiles`) holds a part with another level, dither, word length or seed under the number the run's own set
   gives it, each play of that part is told by its strongest tone's level against its own header's pilot, compared only
-  where that tone lies between 50 Hz and 5 kHz (a DAC's own response is flat there). The old set's level within 1.5 dB
-  and nearer it than the setting's by 0.5 dB: the run stops there, whatever the signal; the job fails with
-  `dac_older_test_files`, "{Part} was played from a test file written with other settings (−1 dBFS where the setting
-  gives −7 dBFS). The run was stopped. Write the test files again and play the new ones. Stop your player now.", nothing
-  of it is saved and nothing more is asked for or played. Otherwise the run's `record.olderFiles` lists each such part
+  where that tone lies between 50 Hz and 5 kHz. The comparison takes the DAC's response as flat between the pilot tone
+  and the signal's tone, and the playback volume as unchanged. The old set's level within 1.5 dB and nearer it than the
+  setting's by 0.5 dB: the run stops there, whatever the signal; the job fails with `dac_older_test_files`, "The test
+  file played for {part} was written with other settings (−1 dBFS where the setting gives −7 dBFS). The run was
+  stopped. Write the test files again and play the new ones. Stop your player now.", nothing of it is saved and nothing
+  more is asked for or played. Otherwise the run's `record.olderFiles` lists each such part
   `{name, part, number, said, found, words, why?, seenDb?}`, `found` `asked` (the new file was played) or `cannot tell`
   (the two levels less than 3 dB apart, a tone far from the pilot, a pilot that clipped, DSD, no tone to compare, only
   dither, word length or the seed changed, or a level in between: `why` the cause, `words` "The run cannot tell whether
-  {part} was played from the new test files or from an older set: {why}."), the readings standing; each `cannot tell`
+  the test file played for {part} is a new one or one of an older set: {why}."), the readings standing; each `cannot tell`
   is a warning among the run's checks (`id` `part.olderFiles`).
 - A DAC project's Intermodulation page: `display.spectrum` holds each pair and the multitone as well as the three tones
   (a pair's `hz` its two tones, the multitone's null), the Spectrum view's `per` gives them `full` (`threetone` `none`:
@@ -3650,8 +3650,9 @@ the level sent, not inverted and not overloaded, the other input quiet; else not
 prompt is asked again with what was found first in its `caution` ("No tone reached IN L. Check its cable.", "IN L is 3.2
 dB low. Check its cable.", with balanced inputs "IN L is 6.0 dB low. One of its two cables is off or on the wrong
 connector." where the figure lies within 1.5 dB of 6 dB, "IN R is inverted. Check its cable and any adapter on it.",
-"The left output arrives on IN R: the cables are swapped.", "IN L is overloaded by the check's tone: take out anything
-but the cable between the output and the input.", each followed by "Nothing was saved for this step. Put the cables
+"The left output arrives on IN R: the cables are swapped.", "An input is overloaded by the check's tone: take out
+anything but the cables between the outputs and the inputs." (the record does not say which input overloaded), each
+followed by "Nothing was saved for this step. Put the cables
 right, then continue."); with no one to ask, the run ends in those words, and once it is answered the check is made
 again before the step's readings. The sheet's `options` polarity and the `shorted` part carry `tickedBy`
 `{unbalanced, balanced}`, each wiring's own; `minutesBalanced` and `plansBalanced` time a balanced run's shorted inputs,

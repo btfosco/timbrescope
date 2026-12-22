@@ -133,9 +133,9 @@ def test_c2_a_gain_stage_left_in_the_loopback_fails_the_check(wiring):
             CH.run(ctx, steps=["loopback"], rates=[48000])
     finally:
         ctx.qa.close()
-    assert str(e.value) == ("IN L is overloaded by the check's tone: take out anything but the cable between the output "
-                            "and the input. IN R is overloaded by the check's tone: take out anything but the cable "
-                            "between the output and the input." + AGAIN), str(e.value)
+    # (N12) the record can't tell which input overloaded: the words name none, once
+    assert str(e.value) == ("An input is overloaded by the check's tone: take out anything but the cables between the "
+                            "outputs and the inputs." + AGAIN), str(e.value)
     assert saved == []
 
 
@@ -309,7 +309,7 @@ def test_o2_old_files_stop_the_run_with_the_person_told_to_stop_the_player(_nati
     ctl, job, _, played, runs = _old_files_run(tmp_path, monkeypatch, {"level": -7.0}, expect="failed")
     try:
         err = job.get("error") or ""
-        assert err.endswith("was played from a test file written with other settings (−1 dBFS where the setting gives "
+        assert err.endswith(" was written with other settings (−1 dBFS where the setting gives "
                             "−7 dBFS). The run was stopped. Write the test files again and play the new ones. Stop your "
                             "player now."), err
         assert err[:1].isupper()
@@ -318,7 +318,8 @@ def test_o2_old_files_stop_the_run_with_the_person_told_to_stop_the_player(_nati
         from app import dacsource as DS
         # (the third file, the pair at 60 Hz and 7 kHz, is the first at the Generator level: the last one played)
         assert job["runIds"] == [] and played[-1] == job["progress"]["k"] + 1 and max(played) < job["progress"]["n"], (played, job)
-        assert err.startswith("Two tones, 60 Hz and 7 kHz was played")
+        # (N13) the part is no longer the subject of "was played": the test file is
+        assert err.startswith("The test file played for two tones, 60 Hz and 7 kHz was written with other settings"), err
         assert "Every test signal analysed" not in json.dumps(job, ensure_ascii=False)
     finally:
         ctl.shutdown()
@@ -365,8 +366,8 @@ def test_o1_a_change_the_capture_cannot_show_is_said_and_the_readings_stand(_nat
         rec = res["results"]["dac"]["record"]
         items = rec.get("olderFiles") or []
         assert items and all(x["found"] == "cannot tell" and said in x["said"] for x in items), items
-        assert all(x["words"].startswith("The run cannot tell whether ") and "from the new test files or from an older "
-                   "set: the two sets differ only in " + said + ", which a capture does not show." in x["words"]
+        assert all(x["words"].startswith("The run cannot tell whether the test file played for ") and " is a new one or "
+                   "one of an older set: the two sets differ only in " + said + ", which a capture does not show." in x["words"]
                    for x in items), items[0]["words"]
         assert any(r["value"] is not None for p in res["results"]["dac"]["results"] for r in p["readings"])
         checks = json.dumps(res["results"]["dac"].get("preChecks") or res["results"], ensure_ascii=False)
