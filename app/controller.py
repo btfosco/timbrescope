@@ -6481,30 +6481,19 @@ class Controller:
                 if back["kind"] == "load":
                     job.bench_load, job.bench_by = float(back.get("load") or 0.0), None
                     on = job.bench_load
+                    self._bench_known(job, "load")     # (N2) the load put back, confirmed: known again
                     if job.load_named is not None and abs(float(job.load_named["load"]) - on) > 1e-9:
                         job.load_named = None          # put back to one no stop named
-        if job.bench_unknown is not None and (swap or off or rewire):
-            job.bench_unknown = None                   # its own stop names the load or the wiring it runs on
-        if job.bench_unknown is not None:
-            # (the fix round, S2) a step before was aborted at its load or wiring stop: whether that was done or not, the
-            # bench is not known. This step names the load and the wiring it runs on before anything plays, as a step after
-            # a step turned off does; Continue is the person's word that the bench is so
-            with self.lock:
-                lines = [x for x in self.hookup_lines_of(self.settings)]
-            want = st["load"] if st["load"] is not None else (0.0 if off else on)
-            load_line = ([f"Connect the {W.ohms(want)} load across each measured output."] if want and device
-                         else ["Take any load off the measured outputs."] if device else [])
-            said = self._bench_prompt("make the bench as this step needs it: a step before was aborted at its "
-                                      + ("wiring" if job.bench_unknown.get("wiring") else "load") + " stop",
-                                      load_line + lines, meas=m,
-                                      drawing=self.hookup_drawing_of(self.settings, {"load": float(want or 0.0)}) if device
-                                      else self._marked(self.hookup_drawing_of(self.settings)),
-                                      done="Done: the bench is as listed")
-            self._pause(job, qa, out, self._spoken(said), {"measurement": m, "step": "bench", "recipeStep": i, **said}, rearm=False)
-            job.bench_unknown = None
-            if device:
-                job.bench_load, job.bench_by = float(want or 0.0), None
-                on = job.bench_load
+        if job.bench_unknown is not None and not device:
+            self._bench_known(job, "load")             # (nothing connected to load: no load to ask for)
+        # (N2) what a step before left unknown by an abort at its load or wiring stop, and this step's own stops won't
+        # name: the load where it neither connects one nor takes one off, the wiring where it doesn't set its own
+        pending = [k for k in ("load", "wiring") if (job.bench_unknown or {}).get(k)
+                   and not (k == "load" and (swap or off)) and not (k == "wiring" and rewire)]
+        self._ask_unknown(job, qa, out, m, i, st, pending, off, on, device)
+        if "load" in pending:
+            on = job.bench_load if job.bench_load is not None else on
+
         if again:
             # the load on now will take this step too, which the stop that connected it didn't name (N4)
             said = self._bench_prompt(f"check the {W.ohms(on)} load's rating", [again.replace(", then Continue.", ".")], meas=m,
@@ -6587,6 +6576,7 @@ class Controller:
             if ask and owed_next is not None:
                 job.owed = owed_next
             self._pause(job, qa, out, text, {"measurement": m, "step": "wiring", "recipeStep": i, **said}, rearm=False)
+            self._bench_known(job, "wiring")           # (N2) the wiring confirmed by its own stop: the load is not
             ask_shown = bool(ask)
             with self.lock:
                 held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
@@ -6609,6 +6599,10 @@ class Controller:
                     self._log("job", f"Wiring changed during {job.recipe['name']}, for step {i + 1} ({changed}), with no "
                                      "hookup confirmed.", job=job.id)
                 self._save_settings()
+        if (job.bench_unknown or {}).get("wiring"):
+            # (N2) the wiring this step was to set itself turned out set already (the stops before put the page so): asked
+            # for by name all the same, before anything plays
+            self._ask_unknown(job, qa, out, m, i, st, ["wiring"], off, on, device)
         if off:
             # no load on the Project page, and the round before left one connected: this step measures into none (the one
             # actually on taken off: Output impedance's second load, where it left that, L2)
@@ -6620,6 +6614,7 @@ class Controller:
             self._pause(job, qa, out, self._spoken(said),
                         {"measurement": m, "step": "restore", "restore": "load", "load": 0.0, "recipeStep": i, **said}, rearm=False)
             job.bench_load, job.bench_by, job.load_named = 0.0, None, None
+            self._bench_known(job, "load")             # (N2) the load confirmed off by its own stop: the wiring is not
             with self.lock:
                 # Continue carries a confirmation across this one change only: one that still holds for the page as it
                 # stands, never one that lapsed at the stop (the attenuator changed meanwhile) or was never given
@@ -6669,6 +6664,7 @@ class Controller:
             self._pause(job, qa, out, self._spoken(said),
                         {"measurement": m, "step": "load", "load": st["load"], "recipeStep": i, **said}, rearm=False)
             job.bench_load, job.bench_by = float(st["load"]), None
+            self._bench_known(job, "load")             # (N2) the load confirmed by its own stop: the wiring is not
             with self.lock:                            # what it named: a step the plan later runs into it besides is asked for (N4)
                 job.load_named = self._named_load(job, float(st["load"]), named, first)
             with self.lock:
@@ -9283,8 +9279,10 @@ class Controller:
             if asked.get("step") in ("load", "wiring") or (asked.get("step") == "restore" and job.restore_due is None):
                 # (the fix round, S2) it may have been done, or not: the steps after it that run on the load or the wiring
                 # it was to set name them themselves, as after a step turned off (_carry_bench), and the next step names
-                # its own bench before it plays
-                job.bench_unknown = {"load": asked.get("load"), "wiring": asked.get("step") == "wiring"}
+                # its own bench before it plays. (N2) The load and the wiring are each unknown from here until the person
+                # confirms that one (a stop for one never confirms the other); one left unknown by an earlier abort stays so
+                job.bench_unknown = dict(job.bench_unknown or {}, load=True, wiring=True,
+                                         at="wiring" if asked.get("step") == "wiring" else "load")
                 steps = job.recipe["steps"]
                 if 0 <= i < len(steps) and asked.get("step") in ("load", "wiring"):
                     steps[i]["offBy"] = "aborted"
@@ -9309,6 +9307,42 @@ class Controller:
             if any(LM.in_force(r.get("verdict")) and not r["verdict"].get("pass") for r in rows):
                 with self.lock:
                     self._stop_round(job, pi, i, rstep)
+
+    def _ask_unknown(self, job: Job, qa, out: str, m: str, i: int, st: dict, pending: List[str], off: bool, on: float,
+                     device: bool) -> None:
+        """(the fix round, S2; N2) A step before was aborted at its load or wiring stop: whether that was done or not, those
+        are not known. This step names what of them its own stops don't (`pending`: "load", "wiring") before anything
+        plays, as a step after a step turned off does; Continue is the person's word that the bench is so, for what this
+        stop lists alone (job.bench_load set where it names the load)."""
+        if not pending:
+            return
+        with self.lock:
+            lines = [x for x in self.hookup_lines_of(self.settings)] if "wiring" in pending else []
+        want = st["load"] if st["load"] is not None else (0.0 if off else on)
+        load_line = (([f"Connect the {W.ohms(want)} load across each measured output."] if want
+                      else ["Take any load off the measured outputs."]) if "load" in pending and device else [])
+        said = self._bench_prompt("make the bench as this step needs it: a step before was aborted at its "
+                                  + str((job.bench_unknown or {}).get("at") or "load") + " stop",
+                                  load_line + lines, meas=m,
+                                  drawing=self.hookup_drawing_of(self.settings, {"load": float(want or 0.0)}) if device
+                                  else self._marked(self.hookup_drawing_of(self.settings)),
+                                  done="Done: the bench is as listed")
+        self._pause(job, qa, out, self._spoken(said), {"measurement": m, "step": "bench", "recipeStep": i, **said}, rearm=False)
+        for k in pending:
+            self._bench_known(job, k)
+        if "load" in pending and device:
+            job.bench_load, job.bench_by = float(want or 0.0), None
+
+    @staticmethod
+    def _bench_known(job: Job, what: str) -> None:
+        """(N2) One condition an abort left unknown ("load" or "wiring") confirmed by the person: known again, the others
+        as they were; none left unknown, none at all."""
+        u = job.bench_unknown
+        if u is None:
+            return
+        u[what] = False
+        if not any(u.get(k) for k in ("load", "wiring")):
+            job.bench_unknown = None
 
     def _make_silent(self, job: Job, qa, i: int, name: str) -> None:
         """(the fix round, S3) After Abort this step: the generator disarmed and read as disarmed, a DAC's stream stopped

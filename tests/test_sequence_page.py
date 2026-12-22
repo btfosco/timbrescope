@@ -581,10 +581,18 @@ def test_s2_abort_at_a_load_or_wiring_prompt_has_the_next_step_ask_for_its_bench
     j, mark = _run_aborting(c, rid, kind, 0, ev)
     first = first_after(ev, mark, 1)
     assert first is not None and first[0] == "prompt", ev[mark:]
+    # (N2) the load and the wiring each asked for by name before anything plays, each by a stop of its own or the bench's
+    before = []
+    for e in ev[mark + 1:]:
+        if e[0] == "arm" and e[1] == 1:
+            break
+        if e[0] == "prompt" and e[2] == 1:
+            before.append(e)
     if kind == "load":                                 # the load it was planned to run on, by name, before anything plays
-        assert first[1] == "load" and "4.7 kΩ" in first[3], first
+        assert any(e[1] == "load" and "4.7 kΩ" in e[3] for e in before), before
     else:
-        assert "OUT R" in first[3] or "both" in first[3].lower(), first
+        assert any("OUT R" in e[3] or "both" in e[3].lower() for e in before), before
+    assert any(e[1] == "bench" for e in before), before   # (the other of the two, which its own stops don't name)
     c.shutdown()
 
 
@@ -1064,4 +1072,29 @@ def test_n3_abort_at_the_splitter_s_stop_leaves_its_removal_owed(tmp_path):
     first = first_after(ev, mark, 1)
     assert first is not None and first[:2] == ("prompt", "restore") and "splitter" in first[3].lower(), ev[mark:]
     assert statuses(j)[0] == "aborted"
+    c.shutdown()
+
+
+def test_n2_after_an_abort_the_load_and_the_wiring_are_each_asked_for(tmp_path):
+    """8 Ω is the project's load; a step asks for 4 Ω, you fit it, Abort. The next step asks for 8 Ω and other wiring:
+    its wiring stop cleared what the abort left unknown, the load was never asked for, and it played into 4 Ω. Each is
+    asked for on its own: the 8 Ω load by name before anything plays, and the wiring by its own stop."""
+    c = device(tmp_path, gain=0.0)
+    c.patch_settings({"session": {"load": 8.0}})
+    rid = seq(c, "Four then eight", [{"meas": "thd", "name": "Into 4", "load": 4.0},
+                                     {"meas": "thd", "name": "Into 8, left only", "load": 8.0,
+                                      "settings": {"path": {"chan": "Left"}}}])
+    confirm(c)
+    ev = bench_log(c)
+    j, mark = _run_aborting(c, rid, "load", 0, ev)
+    before = []
+    for e in ev[mark + 1:]:
+        if e[0] == "arm" and e[1] == 1:
+            break
+        if e[0] == "prompt" and e[2] == 1:
+            before.append(e)
+    kinds = [e[1] for e in before]
+    assert "wiring" in kinds, before
+    assert any(e[1] in ("bench", "load") and "8 Ω load" in e[3] for e in before), before
+    assert ("arm", 1) in ev[mark + 1:], ev[mark:]
     c.shutdown()
