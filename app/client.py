@@ -917,7 +917,7 @@ class Client:
         return self.request("DELETE", "/api/v1/projects/recent", {"path": self._whole(path)})
 
     def dialog(self, kind: str = "open", types: Optional[List[str]] = None, name: Optional[str] = None, start: Optional[str] = None):
-        """A native dialog in the app's window (kind: folder, open or save); the person at the Mac answers it."""
+        """A native dialog in the app's window (kind: folder, open, save, or project: a project folder or a project's .zip); the person at the Mac answers it."""
         return self.request("POST", "/api/v1/dialog", {k: v for k, v in (("kind", kind), ("types", types), ("name", name), ("start", start)) if v}, timeout=600)
 
     def run_record(self, rid: str):
@@ -1046,8 +1046,13 @@ class Client:
         return self.request("POST", "/api/v1/project/save-as", body)["project"]
 
     def delete_project(self, confirm: str):
-        """Delete the open project's folder and everything in it. confirm: the project's name, as a guard."""
+        """Close the open project and move its folder, with everything in it, to the Trash. confirm: the project's name, as a guard."""
         return self.request("DELETE", "/api/v1/project", {"confirm": confirm})
+
+    def delete_projects(self, projects: Dict[str, str]):
+        """Move projects that aren't open to the Trash. projects: {its folder: its name}, as projects()["known"] gives them;
+        the name is a guard. Returns {deleted, failed}: one that can't go is in failed, with why, and the others still go."""
+        return self.request("DELETE", "/api/v1/projects", {"projects": [{"path": self._whole(p), "confirm": n} for p, n in projects.items()]})
 
     def close_project(self, reopen: bool = False, project: Optional[str] = None):
         """Close the open project and show the Projects page. project: the folder of the project to close

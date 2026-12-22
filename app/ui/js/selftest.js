@@ -202,12 +202,12 @@
     }
   }
 
-  // The welcome screen's Recent pulldown: choose a project, Open
+  // Browse / Open Recent Project: its window, a project ticked, Open
   async function openRecent(path) {
-    await until('the Recent pulldown', () => $(`#wRecent option[value="${CSS.escape(path)}"]`));
-    await choose('#wRecent', path);
-    await click('#welcome [data-act="recent-open"]');
-    await until('the project opened', () => QA.S.server.project && QA.S.server.project.path === path);
+    await click('#welcome [data-act="projects-browse"]');
+    await click(`#sheet [data-act="projects-pick"][data-path="${CSS.escape(path)}"]`);
+    await click('#sheet [data-act="projects-open"]');
+    await until('the project opened, the window of projects closed', () => QA.S.server.project && QA.S.server.project.path === path && $('#sheet.hidden'));
   }
 
   // Recipe files and the recipe creator (none of it plays a tone): the creator from the welcome screen with no project

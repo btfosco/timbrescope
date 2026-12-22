@@ -2,10 +2,16 @@
 window to open, delete and import projects; all project settings in one file, without the device's details.
 
 Demo mode only: a simulated analyzer. A deleted project goes to a folder of the test's own, never to this computer's Trash."""
+import json
+import os
+import threading
+from pathlib import Path
+
 import pytest
 
 from app import canned
-from app.controller import Controller
+from app import store as SR
+from app.controller import ApiError, Controller
 from app.server import AppServer
 from app.store import Store
 from browser import Browser, available
@@ -199,7 +205,7 @@ def test_the_form_by_the_keyboard_alone(served):
     live = "Array.prototype.map.call(document.querySelectorAll('.wstep'), function (s) { return s.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)').length > 0; })"
     got = b.run(url, 1280, 800, READY, [
         {"eval": live}, {"eval": typed}, {"eval": live}, KEY["Enter"], do("await new Promise(function (r) { setTimeout(r, 300); }); return !!QA.S.server.project;"),
-        do("$('#wName').focus();"), KEY["Tab"], KEY["Tab"], {"eval": AT}, KEY["Space"], do("await until(function () { return QA.S.ui.wHow === 'manual'; }); QA.renderNow(); return " + AT + ";"),
+        do("$('#wName').focus();"), KEY["Tab"], KEY["Tab"], KEY["Tab"], {"eval": AT}, KEY["Space"], do("await until(function () { return QA.S.ui.wHow === 'manual'; }); QA.renderNow(); return " + AT + ";"),
         KEY["Tab"], KEY["Tab"], {"eval": AT}, KEY["Space"], do("await until(function () { return QA.S.ui.wWired; }); QA.renderNow(); return QA.S.ui.wWired.mode;"),
         KEY["Tab"], {"eval": AT}, KEY["Enter"], KEY["Enter"], do("await until(function () { return QA.S.server.project; }); return QA.S.server.project.name;")])
     assert got[0] == [True, False, False, False] and got[1] == "wName" and got[2] == [True, True, False, False]
@@ -207,3 +213,251 @@ def test_the_form_by_the_keyboard_alone(served):
     assert False in out                                                               # (Enter in the name: no project)
     assert "new-how:manual" in out and "new-wiring:Unbalanced" in out and "project-new:" in out and out[-1] == "Unit 7"
     assert len(ctl.projects()["projects"]) == 1
+
+
+# -- part 2: one window to open, delete and import projects ------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _no_real_trash(monkeypatch):
+    """The system's own Trash is never asked, by any test here."""
+    monkeypatch.setattr(SR, "_system_trash", lambda p: pytest.fail(f"the computer's own Trash was asked for {p}"), raising=False)
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    c = Controller(Store(tmp_path / "Timbrescope", config_dir=tmp_path / "c", trash=tmp_path / "Trash"), demo=True, fake_realtime=False)
+    yield c
+    c.shutdown()
+
+
+def _made(ctl, *names, folder=None):
+    out = {}
+    for n in names:
+        ctl.new_project(n, path={"mode": "Balanced"}, folder=folder)
+        out[n] = str(ctl.session.path)
+    ctl.close_project()
+    return out
+
+
+def test_a_deleted_project_goes_to_the_trash_and_the_trash_is_never_the_real_one_here(tmp_path, monkeypatch):
+    """The one function that deletes a project: a folder given, the one the environment names, or a scratch home's own; the
+    system's Trash only for this account's own home."""
+    asked = []
+    monkeypatch.setattr(SR, "_system_trash", lambda p: asked.append(p))
+    mk = lambda: (tmp_path / "P.qa403" / "runs").mkdir(parents=True) or tmp_path / "P.qa403"      # noqa: E731
+    SR.to_trash(mk(), tmp_path / "given")
+    SR.to_trash(mk(), tmp_path / "given")
+    assert sorted(x.name for x in (tmp_path / "given").iterdir()) == ["P 2.qa403", "P.qa403"] and (tmp_path / "given" / "P.qa403" / "runs").is_dir()
+    monkeypatch.setenv("TIMBRESCOPE_TRASH", str(tmp_path / "named"))
+    SR.to_trash(mk())
+    monkeypatch.delenv("TIMBRESCOPE_TRASH")
+    (tmp_path / "home").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    SR.to_trash(mk())
+    assert (tmp_path / "named" / "P.qa403").is_dir() and (tmp_path / "home" / ".Trash" / "P.qa403").is_dir() and asked == []
+    import pwd
+    monkeypatch.setenv("HOME", pwd.getpwuid(os.getuid()).pw_dir)
+    SR.to_trash(mk())
+    assert asked == [tmp_path / "P.qa403"] and (tmp_path / "P.qa403").is_dir()
+    with pytest.raises(OSError):
+        SR.to_trash(tmp_path / "nothing", tmp_path / "given")
+
+
+def test_deleting_the_open_project_moves_it_to_the_trash(ctl, tmp_path):
+    ctl.new_project("One", path={"mode": "Balanced"})
+    path = ctl.session.path
+    with pytest.raises(ApiError) as e:
+        ctl.delete_project("Two")
+    assert e.value.code == "confirm_name" and ctl.session.name == "One"
+    assert ctl.delete_project("One") == {"deleted": str(path)} and ctl.session is None
+    assert not path.exists() and (tmp_path / "Trash" / "One.qa403" / "project.json").is_file() and ctl.projects()["recent"] == []
+
+
+def test_the_list_has_every_project_the_app_knows_the_one_opened_last_first(ctl, tmp_path):
+    at = _made(ctl, "First", "Second", "Third")
+    away = _made(ctl, "Away", folder=str(tmp_path / "elsewhere"))["Away"]
+    gone = _made(ctl, "Gone", folder=str(tmp_path / "elsewhere"))["Gone"]
+    SR.shutil.rmtree(gone)
+    recent = [{"path": away, "name": "Away", "opened": "2026-12-20T10:00:00"}, {"path": gone, "name": "Gone", "opened": "2026-12-21T10:00:00"},
+              {"path": at["First"], "name": "First", "opened": "2026-12-19T10:00:00"}]
+    ctl.store._write("recent", recent)                                      # (Second and Third have dropped off it: by their own logs)
+    for n, day in (("Second", "2026-12-18"), ("Third", "2026-12-22")):
+        f = Path(at[n]) / "project.json"
+        d = json.loads(f.read_text())
+        d["log"] = [{"n": 1, "at": day + "T09:00:00", "kind": "project", "text": "Opened"}, {"n": 2, "at": "2026-12-23T09:00:00", "kind": "project", "text": "Closed"}]
+        f.write_text(json.dumps(d))
+    known = ctl.projects()["known"]
+    assert [(p["name"], p["opened"][:10]) for p in known] == [("Third", "2026-12-22"), ("Away", "2026-12-20"), ("First", "2026-12-19"), ("Second", "2026-12-18")]
+    assert known[1]["path"] == away
+
+
+def test_several_are_deleted_and_one_that_cannot_go_is_named(app, ctl, tmp_path, monkeypatch):  # noqa: F811
+    at = _made(ctl, "A", "B", "C", "D", "E")
+    ctl.open_project(at["E"])
+    p = lambda n, confirm=None: {"path": at[n], "confirm": confirm or n}    # noqa: E731
+    move = SR.to_trash
+    monkeypatch.setattr(SR, "to_trash", lambda path, folder=None: (_ for _ in ()).throw(PermissionError(13, "Permission denied")) if str(path) == at["B"] else move(path, folder))
+    held = SR.read_project(at["D"])
+    monkeypatch.setattr(SR, "project_in_use", lambda path: str(path) == at["D"])
+    import app.controller as CO
+    monkeypatch.setattr(CO, "project_in_use", SR.project_in_use, raising=False)
+    r = ctl.delete_projects([p("A"), p("B"), p("C", "Another name"), p("D"), p("E"), {"path": str(tmp_path), "confirm": tmp_path.name}])
+    assert r["deleted"] == [at["A"]] and (tmp_path / "Trash" / "A.qa403").is_dir() and not Path(at["A"]).exists()
+    assert [(f["name"], f["code"]) for f in r["failed"]] == [("B", "not_deleted"), ("C", "confirm_name"), ("D", "project_in_use"), ("E", "project_open"), (tmp_path.name, "no_such_project")]
+    assert "couldn't be moved to the Trash" in r["failed"][0]["say"] and all(Path(at[n]).is_dir() for n in "BCDE") and tmp_path.is_dir()
+    assert at["A"] not in [x["path"] for x in ctl.projects()["recent"]] and ctl.session.name == "E" and held.name == "D"
+    for bad in (None, [], "x", [at["B"]], [{"confirm": "B"}], [{"path": ""}]):
+        with pytest.raises(ApiError) as e:
+            ctl.delete_projects(bad)
+        assert e.value.code == "bad_request"
+
+
+def test_nothing_is_deleted_while_something_runs_or_a_report_is_written(ctl, monkeypatch):
+    at = _made(ctl, "A")
+    monkeypatch.setattr(ctl, "reports_writing", 1)
+    with pytest.raises(ApiError) as e:
+        ctl.delete_projects([{"path": at["A"], "confirm": "A"}])
+    assert (e.value.status, e.value.code) == (409, "busy") and Path(at["A"]).is_dir()
+    monkeypatch.setattr(ctl, "reports_writing", 0)
+    monkeypatch.setattr(ctl, "_relocking", threading.Event())
+    with pytest.raises(ApiError) as e:
+        ctl.delete_projects([{"path": at["A"], "confirm": "A"}])
+    assert e.value.code == "busy" and Path(at["A"]).is_dir()
+
+
+def test_reopen_ends_when_its_project_is_deleted(ctl):
+    ctl.new_project("One", path={"mode": "Balanced"})
+    path = str(ctl.session.path)
+    ctl.close_project(reopen=True, project=path)
+    assert ctl.state()["reopen"]["path"] == path
+    rev = ctl.rev
+    ctl.delete_projects([{"path": path, "confirm": "One"}])
+    assert ctl.state()["reopen"] is None and ctl.rev > rev
+
+
+SHEET = """
+  var posts = [], toasts = [], asked = null, said = {}; QA.toast = function (t) { toasts.push(t); }; QA.renderNow = function () {};
+  QA.get = function (p) { return Promise.resolve(p === '/api/v1/projects' ? KNOWN : {}); };
+  QA.post = function (p, b) { posts.push([p, b]); if (p === '/api/v1/dialog') return Promise.resolve({ path: asked }); if (said.no) return Promise.reject(new Error(said.no)); return Promise.resolve({ project: { name: 'It' } }); };
+  QA.del = function (p, b) { posts.push([p, b]); return Promise.resolve(said.del); };
+  var KNOWN = %s, act = function (a, d) { return QA.actions['projects-' + a]({ dataset: d || {} }); }, pick = function (p) { act('pick', { path: p }); };
+  var look = function () { if (!QA.S.ui.projects) return null; var h = QA.pages.sheet(), out = { html: h, text: QA.unesc(h.replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ') };
+    ['import', 'delete', 'cancel', 'open'].forEach(function (a) { var m = h.match(new RegExp('<button[^>]*data-act="projects-' + a + '"([^>]*)>([^<]*)<')); out[a] = m[2] + (/ disabled/.test(m[1]) ? ' (off)' : ''); });
+    out.rows = (h.match(/<label[^>]*><input type="checkbox"[^>]*><span>[^<]*/g) || []).map(function (x) { return x.replace(/.*<span>/, '') + (/ checked/.test(x) ? ' ticked' : '') + (/ disabled/.test(x) ? ' (off)' : ''); }); return out; };
+  var out = {}; await act('browse'); out.first = look();
+  %s
+  out.posts = posts; out.toasts = toasts; done(out);"""
+LIST = {"folder": "/p", "projects": [], "recent": [], "prefs": {}, "known": [
+    {"id": "A", "path": "/p/A.qa403", "name": "Amp", "opened": "2026-12-22T09:05:00"}, {"id": "B", "path": "/p/B.qa403", "name": "Buffer", "opened": "2026-12-21T10:00:00"},
+    {"id": "C", "path": "/away/C.qa403", "name": "Cable", "opened": None, "error": "unreadable: no"}]}
+
+
+def sheet(app_, script, known=LIST, open_=False):
+    c, k, tmp = app_
+    if open_:
+        k.new_project("Here", path={"mode": "Balanced"})
+    got = window_js_async(tmp, SHEET % (json.dumps(known), script), k.state(), c.schema())
+    assert "thrown" not in got, got
+    return got
+
+
+def test_open_takes_exactly_one_and_goes_into_it(app):  # noqa: F811
+    got = sheet(app, """
+      pick('/p/A.qa403'); out.one = look(); pick('/p/B.qa403'); out.two = look(); await act('open'); out.none = posts.length;
+      pick('/p/A.qa403'); said.no = 'It is in use.'; await act('open'); out.refused = look();
+      said.no = null; await act('open'); out.closed = look();""")
+    f = got["first"]
+    assert f["rows"] == ["Amp", "Buffer", "Cable"] and (f["import"], f["delete"], f["cancel"], f["open"]) == ("Import", "Delete (off)", "Cancel", "Open (off)")
+    assert "Browse / Open Recent Project" in f["text"] and "09:05" in f["text"] and "/away/C.qa403" in f["text"] and "/p/A.qa403" not in f["text"] and "unreadable: no" in f["text"]
+    assert got["one"]["open"] == "Open" and got["one"]["delete"] == "Delete" and got["one"]["rows"][0] == "Amp ticked"
+    assert got["two"]["open"] == "Open (off)" and got["two"]["delete"] == "Delete" and got["none"] == 0
+    assert got["refused"]["open"] == "Open" and got["refused"]["rows"] == ["Amp", "Buffer ticked", "Cable"]              # refused: still there, said
+    assert got["posts"][-1] == ["/api/v1/projects/open", {"path": "/p/B.qa403"}] and got["closed"] is None
+    assert got["toasts"] == ["It is in use.", "Opened It."]
+
+
+def test_delete_asks_once_more_in_place_and_names_the_one_that_stays(app):  # noqa: F811
+    got = sheet(app, """
+      var t0 = 1e12; Date.now = function () { return t0; };
+      ['/p/A.qa403', '/p/B.qa403', '/away/C.qa403'].forEach(pick); await act('delete'); out.armed = look(); await act('delete'); out.dbl = posts.length;
+      pick('/away/C.qa403'); out.changed = look(); pick('/away/C.qa403'); await act('delete'); t0 += 1000;
+      said.del = { deleted: ['/p/A.qa403', '/p/B.qa403'], failed: [{ path: '/away/C.qa403', name: 'Cable', code: 'not_deleted', say: "it couldn't be moved to the Trash (Permission denied)" }] };
+      await act('delete'); out.after = look();
+      await act('browse'); pick('/p/B.qa403'); await act('delete'); out.one = look(); t0 += 1000; said.del = { deleted: ['/p/B.qa403'], failed: [] }; await act('delete');""")
+    assert got["armed"]["delete"] == "Click again to delete 3 projects and their runs" and got["dbl"] == 0
+    assert got["changed"]["delete"] == "Delete"                                                                          # another tick: asked afresh
+    want = {"projects": [{"path": p["path"], "confirm": p["name"]} for p in LIST["known"]]}
+    assert got["posts"][0] == ["/api/v1/projects", want] and got["after"] is None
+    assert got["one"]["delete"] == "Click again to delete 1 project and its runs"
+    assert got["toasts"] == ["Moved 2 projects to the Trash. Cable was not deleted: it couldn't be moved to the Trash (Permission denied).", "Moved Buffer to the Trash."]
+
+
+def test_import_takes_a_folder_or_a_zip(app):  # noqa: F811
+    got = sheet(app, """
+      await act('import'); out.cancelled = look();
+      asked = '/away/Old amp.qa403'; await act('import'); await act('browse'); asked = '/dl/Old amp.ZIP'; await act('import'); out.closed = look();""")
+    assert got["cancelled"]["rows"] and got["closed"] is None
+    ask = ["/api/v1/dialog", {"kind": "project", "start": got["posts"][0][1]["start"]}]
+    assert got["posts"] == [ask, ask, ["/api/v1/projects/open", {"path": "/away/Old amp.qa403"}], ask, ["/api/v1/projects/import", {"path": "/dl/Old amp.ZIP"}]]
+    assert got["toasts"] == ["Opened It.", "Imported and opened It."]
+
+
+def test_the_window_with_no_projects_and_with_one_open(app):  # noqa: F811
+    got = sheet(app, "", dict(LIST, known=[]))
+    assert "There are no projects yet." in got["first"]["text"] and got["first"]["open"] == "Open (off)" and got["first"]["import"] == "Import"
+    c, k, tmp = app
+    k.new_project("Here", path={"mode": "Balanced"})
+    here = {"id": "H", "path": str(k.session.path), "name": "Here", "opened": "2026-12-22T09:05:00"}
+    got = sheet(app, "pick(%s); out.now = look(); out.panel = QA.panels('session');" % json.dumps(here["path"]), dict(LIST, known=[here] + LIST["known"]))
+    assert got["now"]["rows"][0] == "Here (off)" and "open now" in got["now"]["text"] and got["now"]["delete"] == "Delete (off)"
+    assert 'data-act="projects-browse"' in got["panel"] and "Open another" not in got["panel"]
+
+
+def test_a_folder_imported_is_opened_where_it_is_and_a_zip_is_unpacked_into_the_projects_folder(ctl, tmp_path):
+    away = _made(ctl, "Away", folder=str(tmp_path / "elsewhere"))["Away"]
+    ctl.open_project(away)
+    ctl.export_project(str(tmp_path / "Away.zip"))
+    ctl.import_project(str(tmp_path / "Away.zip"))
+    assert str(ctl.session.path) == str(tmp_path / "Timbrescope" / "Away.qa403")
+    assert {p["path"] for p in ctl.projects()["known"]} == {away, str(tmp_path / "Timbrescope" / "Away.qa403")}
+
+
+def test_the_dialog_takes_a_folder_and_a_file_at_once(app):  # noqa: F811
+    from app.__main__ import _project_panel
+    set_, url = {}, type("U", (), {"path": lambda self: "/x/Name.qa403"})()
+
+    class Panel:
+        ok = 1
+
+        def __getattr__(self, name):
+            return lambda v: set_.__setitem__(name, v)
+
+        def runModal(self):
+            return self.ok
+
+        def URL(self):
+            return url
+    p = Panel()
+    assert _project_panel(p, "/x") == "/x/Name.qa403"
+    assert set_["setCanChooseFiles_"] is True and set_["setCanChooseDirectories_"] is True and "zip" in set_["setAllowedFileTypes_"]
+    p.ok = 0
+    assert _project_panel(p, "/x") is None
+    c, k, tmp = app
+    from urllib.error import HTTPError
+    with pytest.raises((Exception, HTTPError), match="bad_request|no_window"):
+        c.request("POST", "/api/v1/dialog", {"kind": "nothing"})
+
+
+@need_browser
+def test_the_window_of_projects_by_the_keyboard(served):
+    """Real check boxes named by their projects; Return opens the one ticked; Escape closes the window, the keyboard back on its button."""
+    ctl_, b, url = served
+    _made(ctl_, "Alpha", "Beta")
+    got = b.run(url, 1280, 800, READY, [
+        do("$('[data-act=projects-browse]').focus(); return " + AT + ";"), KEY["Space"],
+        do("await until(function () { return document.querySelectorAll('#sheet .prow').length === 2; }); QA.renderNow(); var c = $('#sheet input[type=checkbox]'); return { labels: Array.prototype.map.call(document.querySelectorAll('#sheet input[type=checkbox]'), function (x) { return x.labels[0].textContent; }), at: document.activeElement === c };"),
+        {"key": "Escape", "vk": 27}, do("await until(function () { return $('#sheet').classList.contains('hidden'); }); return " + AT + ";"), KEY["Space"],
+        do("await until(function () { return $('#sheet .prow'); }); QA.renderNow(); $('#sheet input[type=checkbox]').focus();"), KEY["Space"], do("QA.renderNow();"), KEY["Enter"],
+        do("await until(function () { return QA.S.server.project; }); return QA.S.server.project.name;")])
+    got = [x for x in got if x is not None and x is not True]
+    assert got[0] == "projects-browse:" and got[1] == {"labels": ["Beta", "Alpha"], "at": True} and got[2] == "projects-browse:" and got[3] == "Beta", got

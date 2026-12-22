@@ -58,7 +58,7 @@ from . import reads as RD
 from . import recipes as RC
 from . import settings as ST
 from . import words as W
-from .store import NESTED_WORDS, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, project_folder_name, read_taken
+from .store import NESTED_WORDS, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, project_folder_name, project_in_use, read_taken
 
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
@@ -16516,7 +16516,7 @@ class Controller:
 
     def projects(self) -> dict:
         return {"folder": str(self.store.root), "projects": self.store.list_projects(), "recent": self.store.recent(),
-                "prefs": self.store.prefs()}
+                "known": self.store.known_projects(), "prefs": self.store.prefs()}
 
     # -- setups: every setting but the device's identity, to export, import and keep as templates ----------------------
     # and what belongs to this computer (ST.SETUP_PRIVATE: the DAC's audio device), kept in the project only
@@ -17294,9 +17294,52 @@ class Controller:
                                                     f"confirm: {sess.name!r}.")
             self._switch(None)
             path = str(sess.path)
-            self.store.delete_project(sess)
-            self._log("project", f"Deleted {path}")
+            try:
+                self.store.delete_project(path)
+            except OSError as e:
+                raise ApiError(500, "not_deleted", f"The project {sess.name} is closed, but it couldn't be moved to the Trash "
+                                                   f"({self._os_words(e)}). Nothing was deleted.")
+            self._log("project", f"Moved {path} to the Trash")
+            self._bump()
             return {"deleted": path}
+
+    def delete_projects(self, projects: Any) -> dict:
+        """Move projects that aren't open to the Trash, runs and all: `projects`, a list of {path, confirm: its name}.
+        The refusals of delete_project, each project's its own: one that is open, in use, not of that name, not one the
+        app knows (Store.known_projects) or that can't be moved is in `failed`, {path, name, code, say}, and the others go."""
+        if (not isinstance(projects, list) or not projects
+                or any(not isinstance(p, dict) or not isinstance(p.get("path"), str) or not p["path"] for p in projects)):
+            raise ApiError(400, "bad_request", "projects is a list of {path: the project's folder, confirm: its name}.")
+        deleted, failed = [], []
+        with self._files_still():
+            self._need_idle_analyzer("delete projects")
+            self._need_no_report("delete projects")
+            for p in projects:
+                path = p["path"]
+                e = next((x for x in self.store.known_projects() if x["path"] == path), None)
+                name = e["name"] if e else Path(path).stem
+                if e is None:
+                    no = "no_such_project", "it is not in the projects folder or on the recent list"
+                elif self.session is not None and Path(path).resolve() == self.session.path.resolve():
+                    no = "project_open", "it is open now"
+                elif project_in_use(path):
+                    no = "project_in_use", "it is open in another running program"
+                elif p.get("confirm") != name:
+                    no = "confirm_name", f"send its name, {name!r}, as confirm"
+                else:
+                    try:
+                        self.store.delete_project(path)
+                        no = None
+                    except OSError as err:
+                        no = "not_deleted", f"it couldn't be moved to the Trash ({self._os_words(err)})"
+                if no is None:
+                    deleted.append(path)
+                    self._log("project", f"Moved {path} to the Trash")
+                else:
+                    failed.append({"path": path, "name": name, "code": no[0], "say": no[1]})
+            self.reopen_info()                         # (the project Reopen offers may be one of them)
+            self._bump()
+            return {"deleted": deleted, "failed": failed}
 
     def forget_recent(self, path: str) -> dict:
         with self.lock:

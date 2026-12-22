@@ -18,7 +18,7 @@ Where things go: everything in --out (a new temporary folder when not given, sai
 suite's whole output), outcomes.tsv (each test's outcome and id, sorted), shards/NAME.log and shards/NAME.json (each
 shard's output and report), summary.json, and with --durations the suite's per-test times (in suite.log, and
 timeline.tsv: each phase of each test, its worker and when it ended). Everything the check starts has HOME, the
-compiled library's cache (TIMBRESCOPE_NATIVE_DIR) and Matplotlib's folder under --out, and PYTHONPATH this checkout.
+compiled library's cache (TIMBRESCOPE_NATIVE_DIR), the folder that stands for the Trash (TIMBRESCOPE_TRASH) and Matplotlib's folder under --out, and PYTHONPATH this checkout.
 
 The lock (--lock DIR): taken by making DIR (mkdir, which only one can do), with a file `owner` inside saying who and
 since when; while another holds it, the check waits (saying so, and who holds it), for ever or --lock-wait seconds
@@ -77,7 +77,7 @@ def shard_names(root: Path = ROOT) -> list:
 
 def child_env(out: Path, extra: dict | None = None) -> dict:
     env = dict(os.environ)
-    for k, sub in (("HOME", "home"), ("TIMBRESCOPE_NATIVE_DIR", "native"), ("MPLCONFIGDIR", "mpl")):
+    for k, sub in (("HOME", "home"), ("TIMBRESCOPE_NATIVE_DIR", "native"), ("TIMBRESCOPE_TRASH", "trash"), ("MPLCONFIGDIR", "mpl")):
         (out / sub).mkdir(parents=True, exist_ok=True)
         env[k] = str(out / sub)
     env["PYTHONPATH"] = os.pathsep.join([str(ROOT), str(HOOKS)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))

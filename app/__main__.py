@@ -541,7 +541,10 @@ def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True, sh
         _keep_running_hidden(window, early=smoke == "demo")
 
     def choose_folder(start: str, kind: str = "folder", types=None, name=None):
-        """A native dialog: choose a folder, a file to open, or where to save one (with a name to suggest)."""
+        """A native dialog: choose a folder, a file to open, where to save one (with a name to suggest), or a project to import."""
+        if kind == "project":
+            import AppKit
+            return _on_main(lambda: _project_panel(AppKit.NSOpenPanel.openPanel(), start or str(Path.home() / "Documents")))
         import webview as wv
         fd = getattr(wv, "FileDialog", None)
         k = {"folder": fd.FOLDER if fd else wv.FOLDER_DIALOG, "open": fd.OPEN if fd else wv.OPEN_DIALOG,
@@ -892,6 +895,41 @@ def _crash_log(folder: Path) -> None:
         pass
 
 
+def _project_panel(panel, start: str):
+    """The dialog for a project to import: one that takes a project's folder (Name.qa403) or a project exported as a .zip
+    (the window's other dialogs take either folders or files). The path chosen, or None. On the main thread."""
+    import Foundation
+    panel.setCanChooseFiles_(True)
+    panel.setCanChooseDirectories_(True)
+    panel.setAllowsMultipleSelection_(False)
+    panel.setAllowedFileTypes_(["zip", "qa403"])
+    panel.setMessage_("Choose a project folder (Name.qa403) or a project exported as a .zip.")
+    panel.setPrompt_("Import")
+    panel.setDirectoryURL_(Foundation.NSURL.fileURLWithPath_(start))
+    if panel.runModal() != 1:                          # (NSModalResponseOK)
+        return None
+    return str(panel.URL().path())
+
+
+def _on_main(fn):
+    """What fn returns, run on the main thread while this one waits (a request's thread asks the person through it)."""
+    from PyObjCTools import AppHelper
+    done, got = threading.Event(), {}
+
+    def go():
+        try:
+            got["is"] = fn()
+        except Exception as e:                         # raised again where it was asked for
+            got["error"] = e
+        finally:
+            done.set()
+    AppHelper.callAfter(go)
+    done.wait()
+    if "error" in got:
+        raise got["error"]
+    return got["is"]
+
+
 def main(argv=None) -> int:
     args = _args(argv)
     if args.smoke_shard and (args.smoke_hw or args.smoke_serial):
@@ -914,7 +952,7 @@ def main(argv=None) -> int:
     _crash_log(Path(tmp) / "config" if tmp else CONFIG_DIR)
     # A self-test keeps everything, its recent list included, in a throwaway folder.
     store = Store(Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None,
-                  config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR)
+                  config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR, trash=Path(tmp) / "config" / "Trash" if tmp else None)
     # a shard's simulated analyzer runs as fast as its steps allow (SMOKE_SHARDS); otherwise at real time
     speed = SMOKE_SHARDS[args.smoke_shard] if args.smoke_shard else 1.0
     ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), project=args.project, fake_realtime=True if speed == 1 else speed,

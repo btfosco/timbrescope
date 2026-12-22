@@ -6720,9 +6720,11 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
 
 - `GET /api/v1/project` → `{project}`: the open project `{id, name, path, created, fields, runs}` (`fields`: its
   `session` settings, every one of them; `runs`: how many it holds), or `null`.
-- `GET /api/v1/projects` → `{folder, projects, recent, prefs}`: the projects in the projects folder (`[{id, path, name,
-  created, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
-  opened most recently (`[{path, name, opened, exists}]`) and the preferences.
+- `GET /api/v1/projects` → `{folder, projects, recent, known, prefs}`: the projects in the projects folder (`[{id, path, name,
+  created, opened, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
+  opened most recently (`[{path, name, opened, exists}]`) and the preferences. Since 0.56.0, `opened` is when a project
+  was last opened, or `null` if its own log does not say, and `known` is what the window's Browse / Open Recent Project lists: the projects in the
+  projects folder and any other on the recent list whose folder exists, each as in `projects`, the one opened last first.
 - `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?}` → `{project, ignored?}`: make one and open it.
   `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
@@ -6831,15 +6833,22 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   `POST /analyzer/characterise` still runs with a project open, never above the project's Generator level limit. Closing
   without `reopen` offers nothing.
 - `DELETE /api/v1/project` `{confirm: its name}`: close it
-  and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
+  and move its folder, runs and all, to the Trash (400 `confirm_name` if the name doesn't match). Before 0.56.0 the folder
+  was erased. If it can't be moved, the project is closed, nothing is deleted and the answer is 500 `not_deleted`.
+- `DELETE /api/v1/projects` `{projects: [{path, confirm: its name}]}` → `{deleted: [path], failed: [{path, name, code, say}]}`
+  (since 0.56.0): move projects that are not open to the Trash, runs and all. `path` and the name are those `known` gives.
+  A project that can't go is in `failed`, and the others still go: `no_such_project` (it is not in `known`), `project_open`,
+  `project_in_use`, `confirm_name` or `not_deleted` (it could not be moved). Refused as a whole, 409 `busy`, while a
+  measurement runs or a report is written.
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched. The path as the
   list gives it, or one that comes to the same place; 404 `no_such_project` when none on the list is there (nothing is
   taken off).
 - `PATCH /api/v1/prefs` `{openLastAtStart?: bool, followRuns?: bool}`. `followRuns` (on unless turned off; in the window
   under Scripts and the API on the Analyzer page): the window goes to whatever starts running. The state carries the
   preferences as `prefs`.
-- `POST /api/v1/dialog` `{start?}` → `{path}` (`null` if cancelled): ask the person at the window to choose a folder,
-  for a location. Only with a window (409 `no_window` when headless): from a script, give paths.
+- `POST /api/v1/dialog` `{start?, kind?, types?, name?}` → `{path}` (`null` if cancelled): ask the person at the window to
+  choose a folder (`kind` `folder`, the default), a file to open (`open`), where to save one (`save`) or, since 0.56.0, a project's folder or
+  its `.zip` (`project`). Only with a window (409 `no_window` when headless): from a script, give paths.
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
   live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; with no project open, the app's own
   (the latest 200 saved, numbered on from the app's start).
@@ -7243,7 +7252,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Results | `results`, `results_analysis`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
 | Limits, curves and references | `limits`, `set_limit_rules`, `edit_limit_rule`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
-| Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
+| Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `delete_projects`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
 | The DAC | `audio_devices`, `dac`, `dac_check`, `dac_release`, `dac_dismiss`, `dac_testfiles`, `dac_signal`, `characterise`, `characterise_prepare`, `characterisation`, `check384`, `check384_csv`, `check384_export`, `run_check384` |
 | The window | `view`, `window`, `window_front` |
 

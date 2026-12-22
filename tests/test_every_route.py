@@ -305,6 +305,10 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.open_project(proj["path"])
         assert c.project()["path"] == proj["path"]
         c.forget_recent(proj["path"])
+        gone = c.new_project("To be deleted")["path"]
+        c.open_project(proj["path"])
+        assert c.delete_projects({gone: "To be deleted"}) == {"deleted": [gone], "failed": []}
+        c.forget_recent(proj["path"])
         assert proj["path"] not in [r["path"] for r in c.projects()["recent"]]
         # -- the window's own corner, and the end ---------------------------------------------------------------------------------
         assert c.selftest()["selftest"] is None

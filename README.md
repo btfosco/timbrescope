@@ -192,7 +192,8 @@ mode, which has a USB identity of its own.
   project; the analyzer's characterisation does not.
 - It holds the device's settings and limits, every run's settings, results and raw recordings, the reports and the
   log, saved as they happen. A continuous reading is saved only when you press Save. Saved recordings let you analyse any run again with other settings.
-- On the Projects page you can make a new project, open a recent one, or open any project in the projects folder.
+- On the Projects page you create a project, or click Browse / Open Recent Project to open, delete or import one. Deleted
+  projects go to the Trash.
 - A new project takes four steps: give it a name, choose Manual mode or a test sequence, choose how the signal path is
   wired (Unbalanced, Balanced or Mixed), then click Create the project. A step is greyed until the steps before it are
   complete. For Mixed, you choose the wiring of each end. No wiring is chosen for you.

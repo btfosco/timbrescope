@@ -19,6 +19,12 @@ if not os.environ.get("TIMBRESCOPE_NATIVE_DIR", "").strip():
 # and the session ends with a check that the real layer (dac.sink.coreaudio) was never loaded in this process.
 os.environ["TIMBRESCOPE_AUDIO_LAYER"] = "off"
 
+# Nor this computer's Trash: a project deleted in a test, or by an app a test starts, goes to a folder of the run's own
+# (app.store.to_trash).
+if not os.environ.get("TIMBRESCOPE_TRASH", "").strip():
+    os.environ["TIMBRESCOPE_TRASH"] = tempfile.mkdtemp(prefix="timbrescope-trash-")
+    atexit.register(shutil.rmtree, os.environ["TIMBRESCOPE_TRASH"], True)
+
 # The run's one folder for the compiled library, as the run began (the folder made above in the process that started
 # the run, which pytest-xdist's workers inherit, or the caller's): the library is built there once and every test that
 # only needs it uses it (run_native_dir()). A test about the build itself (tests/test_dac_native*.py,

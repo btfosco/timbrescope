@@ -1470,6 +1470,29 @@
       + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under In the PDF.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? 'Make the report as chosen' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
   }
 
+  // Every project the app knows, the one opened last first, each with a tick: one ticked opens, one or more go to the
+  // Trash (asked once more, in place), and Import brings one in from elsewhere (main.js, projects-...)
+  QA.projectsKnown = () => (QA.S.projects || {}).known || [];
+  QA.projectsTicked = () => { const x = QA.S.ui.projects, now = (QA.S.server.project || {}).path; return x ? QA.projectsKnown().filter((p) => x.pick[p.path] && p.path !== now) : []; };
+  function projectsSheet() {
+    const x = QA.S.ui.projects, st = QA.S.server, now = (st.project || {}).path, list = QA.projectsKnown(), ticked = QA.projectsTicked(), n = ticked.length;
+    const when = (s) => (s ? QA.fmtDay(s, true) + ' ' + String(s).slice(11, 16) : '—'), home = String((QA.S.projects || {}).folder || '') + '/';
+    const row = (p, i) => {
+      const open = p.path === now, away = p.path.indexOf(home) !== 0;
+      const more = (p.error ? `<small class="bad">${esc(p.error)}</small>` : '') + (away ? `<small>${esc(p.path)}</small>` : '');
+      return `<div class="prow"><label title="${esc(p.path)}"><input type="checkbox" data-act="projects-pick" data-path="${esc(p.path)}" aria-describedby="prow${i}"${x.pick[p.path] && !open ? ' checked' : ''}${open || x.busy ? ' disabled' : ''}><span>${esc(p.name)}</span></label>`
+        + `<span class="num pwhen" id="prow${i}">${open ? 'open now' : when(p.opened)}</span>${more ? `<div class="pmore">${more}</div>` : ''}</div>`;
+    };
+    const many = n + ' project' + (n === 1 ? '' : 's') + ' and ' + (n === 1 ? 'its' : 'their') + ' runs';
+    return `<div class="dialog wide projects-dialog" role="dialog" aria-modal="true" aria-label="Browse / Open Recent Project"><h2>Browse / Open Recent Project</h2>`
+      + `<p>To open a project, tick it and click Open. To delete projects, tick them and click Delete. They go to the Trash with their runs. Import adds a project from a folder or a .zip file.</p>`
+      + `<div class="phead" aria-hidden="true"><span>Project</span><span>Last opened</span></div>`
+      + `<div class="plist" role="group" aria-label="Projects">${!QA.S.projects ? '<p class="pnone">Loading the list.</p>' : list.length ? list.map(row).join('') : '<p class="pnone">There are no projects yet.</p>'}</div>`
+      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="projects-import"${x.busy ? ' disabled' : ''}>Import</button><span class="grow"></span>`
+      + `<button type="button" class="plain${x.arm ? ' danger' : ''}" data-act="projects-delete"${n && !x.busy ? '' : ' disabled'}>${x.arm ? 'Click again to delete ' + many : 'Delete'}</button>`
+      + `<button type="button" class="plain" data-act="projects-cancel">Cancel</button><button type="button" class="primary" data-act="projects-open"${n === 1 && !x.busy ? '' : ' disabled'}>Open</button></div></div>`;
+  }
+
   // Runs out to a file, or in from one: tick which
   function xferSheet() {
     const x = QA.S.ui.xfer, out = x.mode === 'export';
@@ -1806,6 +1829,7 @@
     const qa = QA.S.server && QA.S.server.quitAsk;
     if (qa) return quitSheet(qa);
     if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
+    if (QA.S.ui.projects) return projectsSheet();
     if (QA.S.ui.xfer) return xferSheet();
     if (QA.S.ui.charView) return charReadoutSheet();
     if (QA.S.ui.c384Open && QA.c384Sheet) return QA.c384Sheet();
@@ -1858,19 +1882,6 @@
   }
 
   // -- the Projects page: no project open ------------------------------------------------------------------------------------------
-  // The projects the Recent pulldown offers: those opened lately (one not found is listed, greyed out), then the others in
-  // the projects folder. The one chosen, or else the first recent project that exists.
-  QA.recentList = () => {
-    const st = QA.S.server, P = QA.S.projects || {}, recent = (st && st.recent) || [];
-    const when = (s) => (s ? QA.fmtDay(s, true) + ' ' + String(s).slice(11, 16) : '');
-    const others = (P.projects || []).filter((p) => !recent.some((r) => r.path === p.path)).slice(0, 60);
-    return recent.map((x) => ({ path: x.path, name: x.name, recent: true, off: !x.exists, text: x.name + (x.exists ? ' · opened ' + when(x.opened) : ' · not found') }))
-      .concat(others.map((x) => ({ path: x.path, name: x.name, recent: false, off: false, error: x.error, text: x.name + ' · ' + (x.created ? when(x.created) + ' · ' : '') + x.runs + ' run' + (x.runs === 1 ? '' : 's') + (x.error ? ' · ' + x.error : '') })));
-  };
-  QA.recentPick = () => {
-    const list = QA.recentList(), ui = QA.S.ui;
-    return list.find((x) => x.path === ui.wRecent && !x.off) || list.find((x) => x.recent && !x.off) || list.find((x) => !x.off) || null;
-  };
   // The form for a new project: four steps, each closed until those before it are answered.
   // The sequence chosen in step 2 (null: Manual mode, or nothing chosen yet)
   QA.newSequence = () => { const ui = QA.S.ui; return ui.wHow === 'sequence' && ui.wSeq === 'existing' ? QA.recipeOf(ui.wKind) : null; };
@@ -1955,12 +1966,7 @@
     // "Its measurements and limits are for one kind of device" holds for a built-in recipe that names a kind of device and grades
     // a step against a limit of its own; not for one that names no kind, grades nothing, or is one's own
     const kindOf = !!chosen && chosen.kind === 'builtin' && !!chosen.device && (chosen.steps || []).some((s) => typeof s.limit === 'number');
-    // recent: a pulldown, with Open
-    const folder = QA.S.server.app.dataDir, list = QA.recentList(), pick = QA.recentPick();
-    const ro = (x) => `<option value="${esc(x.path)}"${pick && x.path === pick.path ? ' selected' : ''}${x.off ? ' disabled' : ''}>${esc(x.text)}</option>`;
-    const rec = list.filter((x) => x.recent), oth = list.filter((x) => !x.recent);
-    const recentSel = list.length ? `<label class="wfield"><select id="wRecent" data-ui-select="wRecent" aria-label="Recent projects">${rec.length ? `<optgroup label="Recent">${rec.map(ro).join('')}</optgroup>` : ''}${oth.length ? `<optgroup label="In ${esc(folder)}">${oth.map(ro).join('')}</optgroup>` : ''}</select></label>` : '';
-    const project = () => `<div class="wname"><label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" data-live value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${at.next === 1 ? ' aria-describedby="wNeed"' : ''}${at.bad ? ' aria-invalid="true"' : ''}></div></label></div>`;
+    const project = () => `<div class="wname"><label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" data-live value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${at.next === 1 ? ' aria-describedby="wNeed"' : ''}${at.bad ? ' aria-invalid="true"' : ''}></div></label><span>or</span><button type="button" class="tool" data-act="projects-browse">Browse / Open Recent Project</button></div>`;
     return jobOverList() + `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
       + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
@@ -1972,10 +1978,6 @@
       + '</ol>'
       + `<div class="wnotes">${at.next > 2 ? `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>` : ''}`
       + `<p class="muted wnote">${chosen ? 'The test sequence opens when the project is created. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.</p></div>`
-      + `<div class="wold"><h3>${list.length ? 'Open a recent project' : 'Open a project'}</h3>${recentSel}`
-      + `<div class="wbuttons">${list.length ? `<button type="button" class="tool" data-act="recent-open" ${pick ? '' : 'disabled'}>Open</button>` : ''}`
-      + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Remove from recent</button>` : '')
-      + `<button type="button" class="tool" data-act="project-open-other" title="Choose a project folder (Name.qa403) anywhere">Open another…</button><button type="button" class="tool" data-act="project-import" title="A project exported as a .zip: it is unpacked into the projects folder and opened">Import a project (.zip)…</button></div></div>`
       + `<div class="wfoot"><span class="muted">On startup</span><div class="seg" role="radiogroup" aria-label="On startup">${[[false, 'Projects'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" role="radio" aria-checked="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
       + `</section>` + QA.charCard('welcome');
   }

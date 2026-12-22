@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 161 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 162 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -133,15 +133,16 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/window/front` | none | Bring the window to the front: back from the Dock if it was minimised, the app shown if it was hidden, the window in front of the others and the app made active (what opening Timbrescope.app while it runs asks for). Returns {window, front}: window false when there is none to show (headless, or the self-test's hidden one), and true for an app with a window from the moment its API answers, while it is still starting; front true once the window has done it, false when it couldn't within 3 s (it then does it as soon as it can, an app still starting once its window is open). |
 | GET | `/api/v1/project` |  | The open project ({id, name, path, created, fields, runs}), or null if no project is open. |
 | PATCH | `/api/v1/project` | a session setting (the Project page's fields): `name`, `dut`, `kind`, `device`, `model`, `serial`, `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ratedLoad`, `ceiling`, `rs`, `operator`, `notes` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?, or any other of the session settings}. |
-| GET | `/api/v1/projects` |  | The projects folder's projects, the recent list and the preferences. |
+| GET | `/api/v1/projects` |  | The projects folder's projects, the recent list, both together (known, the one opened last first) and the preferences. |
+| DELETE | `/api/v1/projects` | `projects` | Move projects that are not open to the Trash, runs and all (since 0.56.0): {projects: [{path: its folder, confirm: its name}]}. Returns {deleted: [paths], failed: [{path, name, code, say}]}: one that can't go is named there and the others still go. |
 | POST | `/api/v1/projects` | `name`, `fields`, `path`, `location`, `folder`, `template` | Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}. With a template, the answer's ignored lists the settings of the template that were not used, each with the reason. |
 | POST | `/api/v1/projects/open` | `path`, `reopen` | Open a project: {path}, its folder; or, since 0.54.0, {reopen: id}, with the id from reopen in GET /state, to open the project that Reopen offers. 409 project_open if a project is open; 409 offer_gone if the offer is no longer valid. |
 | POST | `/api/v1/project/save-as` | `name`, `location`, `folder`, `includeRuns` | Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}. |
 | POST | `/api/v1/project/close` | `reopen`, `project` | Close the open project and show the Projects page: {reopen?: false, project?: the folder of the project to close}. If another project is open, nothing is closed (409 project_changed). With reopen true, which needs project, as the window's Close the project and characterise… sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0). It answers when the outputs have stopped. If that takes more than a few seconds, the project stays open (409 still_playing). |
-| DELETE | `/api/v1/project` | `confirm` | Delete the open project's folder and everything in it: {confirm: its name}. |
+| DELETE | `/api/v1/project` | `confirm` | Close the open project and move its folder, with everything in it, to the Trash: {confirm: its name}. |
 | DELETE | `/api/v1/projects/recent` | `path` | Take a project off the recent list (nothing on disk is touched): {path}, as the list gives it or one that comes to the same place (404 no_such_project: none on the list is there). |
 | PATCH | `/api/v1/prefs` | a preference: `openLastAtStart`, `followRuns` | App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off)}. |
-| POST | `/api/v1/dialog` | `start`, `kind`, `types`, `name` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
+| POST | `/api/v1/dialog` | `start`, `kind`, `types`, `name` | Ask the person at the window to choose: {start?, kind?: folder/open/save/project (a project folder, or a project exported as a .zip), types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
 | POST | `/api/v1/references` | `path`, `text`, `name`, `traces`, `f0`, `cycles` | Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion. |
 | GET | `/api/v1/references/{refId}` |  | An imported simulation: {id, name, kind: ac/tran, traces: [{name, step, f, gain, phase}]}, or for a transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}], wave: {dt, v}}]. |
 | PUT | `/api/v1/references/{refId}` | `shown`, `name` | Show or hide an imported simulation, or rename it: {shown?, name?}. |
@@ -927,6 +928,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `not_a_setup` | 400 | That isn't a QA403 template file (format qa403-setup). |
 | `not_available` | 409 | The 384 kHz sample rate is greyed out: |
 | `not_connected` | 409 | Not connected to an analyzer: connect first (POST /api/v1/connect). |
+| `not_deleted` | 500 | The project … is closed, but it couldn't be moved to the Trash |
 | `not_found` | 404 | No API endpoint …. GET /api/v1 lists them. |
 | `not_in_sequence` | 400 | … …: run it on its own |
 | `not_in_trash` | 404 | … isn't in the trash. |

@@ -524,6 +524,16 @@ main.place-analyzer #panels > .place-note { column-span: all; margin: 0 0 12px; 
 main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-weak); font-size: 12.5px; }
 .place-reopen > * { min-width: 0; overflow-wrap: anywhere; }
 .place-reopen button { height: auto; min-height: 30px; padding: 5px 12px; text-align: left; font-weight: 600; color: var(--text); }
+/* the window of projects: the list scrolls, its buttons stay in view */
+.projects-dialog .plist { max-height: min(420px, calc(100vh - 330px)); min-height: 60px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.projects-dialog .phead { display: flex; justify-content: space-between; padding: 0 12px; margin-bottom: -8px; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.projects-dialog .prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 14px; padding: 0 12px; border-bottom: 1px solid var(--line); } .projects-dialog .prow:last-child { border-bottom: 0; }
+.projects-dialog .prow label { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13px; cursor: pointer; min-width: 0; } .projects-dialog .prow label span { overflow-wrap: anywhere; }
+.projects-dialog .prow input { margin: 0; width: 16px; height: 16px; flex: none; accent-color: var(--accent); }
+.projects-dialog .pwhen { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.projects-dialog .pmore { grid-column: 1 / -1; margin: -4px 0 8px 26px; font-size: 11.5px; color: var(--text-3); overflow-wrap: anywhere; } .projects-dialog .pmore small { display: block; font-size: inherit; } .projects-dialog .pmore .bad { color: var(--danger); }
+.projects-dialog .pnone { padding: 14px 12px; }
+.dialog-buttons .plain.danger { color: var(--danger); border-color: var(--danger); }
 /* a new project, in four steps: the number of each in a circle; the one to do next stands out, those after it are greyed */
 .welcome .wsteps { list-style: none; margin: 0; padding: 8px 18px 0; }
 .welcome .wstep { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding: 9px 12px 9px 10px; border-radius: 10px; border: 1px solid transparent; }
@@ -558,7 +568,6 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 .char-dialog .dialog-buttons { position: sticky; bottom: -18px; background: var(--panel); padding: 10px 0 18px; margin-bottom: -18px; border-top: 1px solid var(--line); z-index: 2; }
 .overlay:has(.report-dialog) { padding-top: 28px; padding-bottom: 28px; }
 input::placeholder { color: var(--text-3); opacity: .7; }
-.welcome .wpath { color: var(--text-2); overflow-wrap: anywhere; font-size: 12px; }
 .welcome .wbuttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .welcome .wseg { max-width: 100%; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: transparent; }
 .welcome .wseg button { height: 32px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; }
@@ -566,9 +575,6 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .welcome .wend { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; }
 .welcome .wend > span { flex: 0 0 15.5em; max-width: 100%; }
 .welcome .wnote { font-size: 12px; margin: 10px 0 0; }
-.welcome .wrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.welcome .wrow.missing { opacity: .5; padding: 8px; }
-.welcome .wrow .nav-item small { overflow-wrap: anywhere; }
 .welcome .wfoot { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); margin-top: 16px; padding: 12px 18px 14px; font-size: 12px; }
 .small-btn.danger { color: var(--danger); border-color: var(--danger); }
 /* the handbook: links in the guide, and a topic's table */
@@ -790,7 +796,6 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .cr-unset:hover { color: var(--danger); background: var(--danger-weak); }
 /* the welcome screen's pulldowns */
 .welcome .wabout { margin: 0 0 4px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
-.welcome p.wpath { margin: -4px 0 6px; }
 .quit-dialog { max-width: 460px; } .quit-dialog h2 { margin: 0; font-size: 16px; } .quit-dialog p { margin: 0; color: var(--text-2); }
 
 /* the analyzer's own figures: the welcome card, the Analyzer page's section, the sheet and the readout */

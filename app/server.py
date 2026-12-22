@@ -986,9 +986,13 @@ class Handler(BaseHTTPRequestHandler):
         with self.ctl.lock:
             self._json(200, {"project": self.ctl.project_info()})
 
-    @route("GET", r"/api/v1/projects", "The projects folder's projects, the recent list and the preferences.")
+    @route("GET", r"/api/v1/projects", "The projects folder's projects, the recent list, both together (known, the one opened last first) and the preferences.")
     def get_projects(self):
         self._json(200, self.ctl.projects())
+
+    @route("DELETE", r"/api/v1/projects", "Move projects that are not open to the Trash, runs and all (since 0.56.0): {projects: [{path: its folder, confirm: its name}]}. Returns {deleted: [paths], failed: [{path, name, code, say}]}: one that can't go is named there and the others still go.")
+    def delete_projects(self):
+        self._json(200, self.ctl.delete_projects(self._body().get("projects")))
 
     @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}. With a template, the answer's ignored lists the settings of the template that were not used, each with the reason.")
     def post_projects(self):
@@ -1014,7 +1018,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.close_project(b.get("reopen", False), b.get("project")))
 
-    @route("DELETE", r"/api/v1/project", "Delete the open project's folder and everything in it: {confirm: its name}.")
+    @route("DELETE", r"/api/v1/project", "Close the open project and move its folder, with everything in it, to the Trash: {confirm: its name}.")
     def delete_project(self):
         self._json(200, self.ctl.delete_project(str(self._body().get("confirm", ""))))
 
@@ -1026,14 +1030,14 @@ class Handler(BaseHTTPRequestHandler):
     def patch_prefs(self):
         self._json(200, self.ctl.set_prefs(self._body()))
 
-    @route("POST", r"/api/v1/dialog", "Ask the person at the window to choose: {start?, kind?: folder|open|save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only.")
+    @route("POST", r"/api/v1/dialog", "Ask the person at the window to choose: {start?, kind?: folder|open|save|project (a project folder, or a project exported as a .zip), types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only.")
     def post_dialog(self):
         if self.app.dialog is None:
             raise ApiError(409, "no_window", "There is no window to show a dialog in (the app is headless): give the path.")
         b = self._body()
         kind = str(b.get("kind") or "folder")
-        if kind not in ("folder", "open", "save"):
-            raise ApiError(400, "bad_request", "kind is folder, open or save")
+        if kind not in ("folder", "open", "save", "project"):
+            raise ApiError(400, "bad_request", "kind is folder, open, save or project")
         start = str(b.get("start") or "")
         path = self.app.dialog(start) if kind == "folder" else self.app.dialog(start, kind, b.get("types"), b.get("name"))
         self._json(200, {"path": path})
@@ -1391,6 +1395,7 @@ BODY: Dict[str, tuple] = {
     "post_project_save_as": ("name", "location", "folder", "includeRuns"),
     "post_project_close": ("reopen", "project"),
     "delete_project": ("confirm",),
+    "delete_projects": ("projects",),
     "delete_recent": ("path",),
     "patch_prefs": Family(DEFAULT_PREFS, "a preference"),
     "post_dialog": ("start", "kind", "types", "name"),

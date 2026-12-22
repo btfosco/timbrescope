@@ -1066,7 +1066,7 @@
       ['tilesHead', 'tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
       // asked before quitting; or the analyzer's own figures: its sheet, its readout and its 384 kHz check's, which need
       // no project
-      const wsheet = !!st.quitAsk || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
+      const wsheet = !!st.quitAsk || !!QA.S.ui.projects || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
       if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), sheetWithTopic());
       // an (i) pressed here: its topic beside the page at once (the rest of the guide is a project's pages')
       const tp = QA.S.ui.topic && !QA.S.ui.topicIn && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
@@ -1119,7 +1119,7 @@
     }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     QA.setHTML($('foot'), QA.pages.foot());
-    const sheetOn = !!st.quitAsk || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
+    const sheetOn = !!st.quitAsk || !!QA.S.ui.projects || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
     if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), sheetWithTopic());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
@@ -1963,12 +1963,6 @@
     const r = await call(() => QA.post('/api/v1/project/export', { path: d.path }));
     if (r) QA.toast('Saved ' + r.path.split('/').pop() + ' (' + (r.bytes / 1e6).toFixed(1) + ' MB)', 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
-  QA.on('project-import', async () => {
-    const d = await dialog('open', ['Zip archives (*.zip)']);
-    if (!d || !d.path) return;
-    const r = await call(() => QA.post('/api/v1/projects/import', { path: d.path }));
-    if (r) QA.toast('Imported and opened ' + r.project.name + '.');
-  });
   // Runs out to a file and in from one (or from another project's folder)
   QA.on('xfer-export', () => { const pick = {}; const cur = QA.S.server.current; Object.keys(cur).forEach((k) => { if (cur[k]) pick[cur[k]] = true; }); QA.S.ui.xfer = { mode: 'export', pick }; QA.render(); });
   QA.openImport = async (path) => {
@@ -2377,20 +2371,55 @@
     }
   });
   QA.on('project-open', async (t) => { const r = await call(() => QA.post('/api/v1/projects/open', { path: t.dataset.path })); if (r) QA.toast('Opened ' + r.project.name + '.'); });
-  QA.on('project-open-other', async () => {
-    const d = await call(() => QA.post('/api/v1/dialog', { start: QA.S.server.app.dataDir }));
-    if (!d || !d.path) return;
-    const r = await call(() => QA.post('/api/v1/projects/open', { path: d.path }));
-    if (r) QA.toast('Opened ' + r.project.name + '.');
-  });
   QA.on('project-browse', async (t) => {
     const key = t.dataset.key;
     const d = await call(() => QA.post('/api/v1/dialog', { start: QA.S.ui[key] || QA.S.server.app.dataDir }));
     if (d && d.path) { QA.S.ui[key] = d.path; QA.render(); }
   });
-  // the project chosen in the Recent pulldown of the Projects page
-  QA.on('recent-open', async () => { const x = QA.recentPick(); if (!x) return; const r = await call(() => QA.post('/api/v1/projects/open', { path: x.path })); if (r) { QA.S.ui.wRecent = null; QA.toast('Opened ' + r.project.name + '.'); } });
-  QA.on('recent-forget', async (t) => { const x = t.dataset.path ? { path: t.dataset.path } : QA.recentPick(); if (!x) return; await call(() => QA.del('/api/v1/projects/recent', { path: x.path })); QA.S.ui.wRecent = null; fetchProjects(); });
+  // The window of every project the app knows (pages.js projectsSheet): open one, delete some, import one from elsewhere
+  const projectsAt = () => QA.S.ui.projects;
+  const projectsBusy = async (fn) => {                              // one thing at a time: its controls wait, a second press does nothing
+    const x = projectsAt();
+    if (!x || x.busy) return null;
+    x.busy = true; QA.render();
+    try { return await call(fn); } finally { x.busy = false; QA.render(); }
+  };
+  QA.on('projects-browse', async () => { QA.S.ui.projects = { pick: {}, arm: 0 }; QA.render(); await fetchProjects(); });
+  QA.on('projects-cancel', () => { QA.S.ui.projects = null; QA.render(); });
+  QA.on('projects-pick', (t) => { const x = projectsAt(); if (!x || x.busy) return; x.pick[t.dataset.path] = !x.pick[t.dataset.path]; x.arm = 0; QA.render(); });
+  QA.on('projects-open', async () => {
+    const ticked = QA.projectsTicked();
+    if (ticked.length !== 1) return;
+    const r = await projectsBusy(() => QA.post('/api/v1/projects/open', { path: ticked[0].path }));
+    if (r) { QA.S.ui.projects = null; QA.toast('Opened ' + r.project.name + '.'); }
+  });
+  QA.on('projects-delete', async () => {
+    const x = projectsAt(), ticked = QA.projectsTicked();
+    if (!x || x.busy || !ticked.length) return;
+    if (!x.arm) {
+      const at = x.arm = Date.now();
+      QA.render();
+      setTimeout(() => { if (x.arm === at) { x.arm = 0; QA.render(); } }, 6000);
+      return;
+    }
+    if (Date.now() - x.arm < 400) return;                           // (the second click of a double click confirms nothing)
+    x.arm = 0;
+    const r = await projectsBusy(() => QA.del('/api/v1/projects', { projects: ticked.map((p) => ({ path: p.path, confirm: p.name })) }));
+    await fetchProjects();
+    if (!r) return;
+    QA.S.ui.projects = null;
+    const n = r.deleted.length;
+    QA.toast((n ? ['Moved ' + (n === 1 ? ticked.find((p) => p.path === r.deleted[0]).name : n + ' projects') + ' to the Trash.'] : [])
+      .concat(r.failed.map((f) => f.name + ' was not deleted: ' + f.say + '.')).join(' '), r.failed.length ? 15000 : 5000);
+  });
+  QA.on('projects-import', async () => {
+    const d = await projectsBusy(() => QA.post('/api/v1/dialog', { kind: 'project', start: QA.S.server.app.dataDir }));
+    if (!d || !d.path) return;
+    // (a folder is opened where it is; a .zip is unpacked into the projects folder and opened)
+    const zip = /\.zip$/i.test(d.path);
+    const r = await projectsBusy(() => (zip ? QA.post('/api/v1/projects/import', { path: d.path }) : QA.post('/api/v1/projects/open', { path: d.path })));
+    if (r) { QA.S.ui.projects = null; QA.toast((zip ? 'Imported and opened ' : 'Opened ') + r.project.name + '.'); }
+  });
   QA.on('project-saveas', async () => {
     const st = QA.S.server, ui = QA.S.ui;
     const name = (ui.sName !== undefined ? ui.sName : st.project.name + ' copy').trim();
@@ -2418,7 +2447,7 @@
     }
     QA.S.ui.delArm = null;
     const r = await call(() => QA.del('/api/v1/project', { confirm: p.name }));
-    if (r) QA.toast('Deleted ' + p.name + '.');
+    if (r) QA.toast('Moved ' + p.name + ' to the Trash.');
   });
   QA.on('pref-open-last', async (t) => { await call(() => QA.patch('/api/v1/prefs', { openLastAtStart: t.dataset.v === 'true' })); fetchProjects(); });
   QA.on('pref-follow', (t) => call(() => QA.patch('/api/v1/prefs', { followRuns: t.dataset.v === 'true' })));
@@ -2737,6 +2766,7 @@
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;
       else if (QA.S.ui.creator) { QA.creator.close(); return; }
       else if (QA.S.ui.sheet) { QA.dropConds(); QA.closeSheet(); }
+      else if (QA.S.ui.projects) QA.S.ui.projects = null;
       else if (QA.S.ui.xfer) QA.S.ui.xfer = null;
       else if (QA.S.ui.charView) QA.S.ui.charView = null;
       else if (QA.S.ui.c384Open) QA.S.ui.c384Open = false;

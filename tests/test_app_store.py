@@ -37,7 +37,7 @@ def test_projects_and_runs_round_trip(tmp_path):
     assert s2.runs == [] and not (s2.path / "runs" / "r0001.npz").exists()
     with pytest.raises(KeyError):
         st.open_project(tmp_path / "nothing here")
-    st.delete_project(copy)
+    st.delete_project(copy.path)
     assert not copy.path.exists() and all(e["name"] != "Preamp rev C" for e in st.recent())
     st.forget(str(tpl.path))
     assert all(e["path"] != str(tpl.path) for e in st.recent())

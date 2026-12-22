@@ -172,6 +172,46 @@ def _now() -> str:
     return _dt.datetime.now().isoformat(timespec="seconds")
 
 
+TRASH_ENV = "TIMBRESCOPE_TRASH"  # a folder used in place of this computer's Trash (the test suite sets it)
+
+
+def _system_trash(path: Path) -> None:
+    """This computer's own Trash, asked of the system, as the Finder does. OSError where it can't."""
+    try:
+        import Foundation
+    except ImportError as e:
+        raise OSError(f"the Trash can't be reached ({e})") from None
+    ok, _, err = Foundation.NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
+        Foundation.NSURL.fileURLWithPath_(str(path)), None, None)
+    if not ok:
+        raise OSError(str(err.localizedDescription()) if err is not None else "the system refused")
+
+
+def to_trash(path, folder=None) -> None:
+    """Move a project's folder to the Trash: the one way the program deletes a project, so that it can be taken out again.
+    `folder`, or the one TIMBRESCOPE_TRASH names, takes the Trash's part (a self-test's, the test suite's). So does .Trash
+    in HOME where that isn't this account's own home folder: a run with a home of its own never reaches the person's.
+    OSError where it can't be moved; it is then where it was, and nothing is erased."""
+    path = Path(path)
+    if not path.exists():
+        raise OSError("its folder is not there")
+    folder = folder or os.environ.get(TRASH_ENV, "").strip() or None
+    if folder is None:
+        import pwd
+        own = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        if Path.home().resolve() == own.resolve():
+            _system_trash(path)
+            return
+        folder = Path.home() / ".Trash"
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    dest, k = folder / path.name, 2
+    while dest.exists():
+        dest = folder / f"{path.stem} {k}{path.suffix}"
+        k += 1
+    shutil.move(str(path), str(dest))
+
+
 def _now_utc() -> str:
     """The same moment in UTC, to the millisecond: `created` is local time for display; this one is unambiguous."""
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -1190,8 +1230,9 @@ def _wiring_text(settings: dict) -> str:
 
 
 class Store:
-    def __init__(self, root: Optional[Path] = None, config_dir: Optional[Path] = None):
+    def __init__(self, root: Optional[Path] = None, config_dir: Optional[Path] = None, trash: Optional[Path] = None):
         self.root = Path(root) if root else DEFAULT_ROOT
+        self.trash = Path(trash) if trash else None                    # None: this computer's Trash (to_trash)
         self.root.mkdir(parents=True, exist_ok=True)
         self.config_dir = Path(config_dir) if config_dir else None     # None: recent list and preferences in memory
         self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}, "recipes": {}, "baselines": {}, "parts": {}}
@@ -1273,9 +1314,28 @@ class Store:
         self.remember(new)
         return new
 
-    def delete_project(self, sess: Session) -> None:
-        shutil.rmtree(sess.path)
-        self.forget(str(sess.path))
+    def delete_project(self, path) -> None:
+        """A project's folder, runs and all, moved to the Trash and taken off the recent list. OSError where it can't be moved."""
+        to_trash(path, self.trash)
+        self.forget(str(path))
+
+    def known_projects(self) -> List[dict]:
+        """Every project the app knows, the one opened last first: those in the projects folder, and any other on the recent
+        list whose folder is there. As describe() gives each, `opened` from the recent list where it is on it."""
+        def at(x) -> str:
+            try:
+                return str(Path(x).resolve())
+            except OSError:
+                return str(x)
+        out, place = {at(e["path"]): e for e in self.list_projects()}, {}
+        for i, r in enumerate(self.recent()):
+            k = at(r["path"])
+            place[k] = -i                              # (opened within one second: as the recent list has them)
+            e = out.get(k) or (self.describe(Path(r["path"])) if r["exists"] else None)
+            if e:
+                out[k] = dict(e, opened=r.get("opened") or e.get("opened"))
+        order = sorted(out, key=lambda k: (str(out[k].get("opened") or out[k].get("created") or ""), place.get(k, -RECENT_MAX)), reverse=True)
+        return [out[k] for k in order]
 
     def describe(self, p: Path) -> Optional[dict]:
         """What the welcome screen shows of a project folder, or None for a folder that isn't one."""
@@ -1286,9 +1346,12 @@ class Store:
             with open(f, encoding="utf-8") as fh:
                 d = json.load(fh)
         except (OSError, json.JSONDecodeError) as e:      # listed, not hidden: the folder is still there
-            return {"id": p.name, "path": str(p), "name": p.stem, "created": None, "runs": 0, "error": f"unreadable: {e}"}
+            return {"id": p.name, "path": str(p), "name": p.stem, "created": None, "opened": None, "runs": 0, "error": f"unreadable: {e}"}
+        # when it was last opened, by its own log: the last line that says so, else its last line of any kind
+        log = [e for e in d.get("log") or [] if isinstance(e, dict)]
+        opened = next((e.get("at") for e in reversed(log) if e.get("kind") == "project" and e.get("text") in ("Opened", "Project created")), None)
         entry = {"id": p.name, "path": str(p), "name": d.get("settings", {}).get("session", {}).get("name", p.stem),
-                 "created": d.get("created"), "runs": len(d.get("runs", []))}
+                 "created": d.get("created"), "opened": opened or (log[-1].get("at") if log else None), "runs": len(d.get("runs", []))}
         if int(d.get("version", 1)) > SESSION_VERSION:
             entry["error"] = f"written by a newer version of the app (format {d.get('version')})"
         return entry
