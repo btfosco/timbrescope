@@ -188,6 +188,7 @@ class Job:
         self.run_ids: List[str] = []
         self.results: List[dict] = []
         self.error: Optional[str] = None
+        self.error_code: Optional[str] = None          # (N4) a failed job's refusal code where it ended on one (errorCode)
         self.thread: Optional[threading.Thread] = None
         self.show = False                              # the window goes to each measurement as it starts
         # The points of the sweep now running, as they are measured (engine.Ctx.point), and which series they are:
@@ -553,6 +554,8 @@ class Job:
             out["leftOut"] = [dict(x) for x in self.left_out]
         if self.state == "cancelled" and self.cancel_why:
             out["cancelReason"] = self.cancel_why       # stopped by something other than a Stop: the hookup withdrawn, the app quitting
+        if self.state == "failed" and self.error_code:
+            out["errorCode"] = self.error_code          # (N4) the refusal it ended on: dac_older_test_files, dac_peak_over_limit, …
         return out
 
 
@@ -855,6 +858,13 @@ def _peak_refused(e: BaseException) -> bool:
     """Whether e is a DAC part refused for the peak it would put on the analyzer's inputs (app.dacsource.CODE_PEAK):
     it ends the whole job, never one failed step of it."""
     return getattr(e, "code", None) == "dac_peak_over_limit"
+
+
+def _ends_sequence(e: BaseException) -> bool:
+    """Whether e ends a whole sequence, never one step of it that the next step may follow: a DAC part refused for the
+    peak it would put on the inputs (_peak_refused), and (N4) a part found played from an older set of test files
+    (app.dacsource.CODE_OLDER: with the person's own player it plays on, so nothing more may run)."""
+    return _peak_refused(e) or getattr(e, "code", None) == "dac_older_test_files"
 
 
 def _reach_reset(qa) -> None:
@@ -4096,6 +4106,7 @@ class Controller:
                     self._log("job", f"Cancelled: {job.cancel_why}", job=job.id)
                 else:
                     job.state, job.error = "failed", str(e) or type(e).__name__
+                    job.error_code = e.code if isinstance(getattr(e, "code", None), str) else None
                     self.error = f"{ST.TITLES.get(m, 'The measurement')} failed: {job.error}"
                     if isinstance(e, Unplugged):
                         self._lost(qa)
@@ -8723,7 +8734,7 @@ class Controller:
                       # so does a DAC part refused for the peak it would put on the inputs (docs/api.md, the rules, item 3)
                       # (the fix round, S1) a step that can't run ends so whether or not Abort was asked meanwhile; one
                       # past the inputs' limit ends the whole sequence, Abort or not
-                      if (rstep is None or job.cancel.is_set() or job.tripped or isinstance(e, _HookupLost) or _peak_refused(e)
+                      if (rstep is None or job.cancel.is_set() or job.tripped or isinstance(e, _HookupLost) or _ends_sequence(e)
                               or not getattr(qa, "connected", True)):
                           raise
                       why = self._step_reason(e, i, rstep["name"])
@@ -8795,6 +8806,7 @@ class Controller:
                     self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
                 else:
                     job.state, job.error = "failed", str(e) or type(e).__name__
+                    job.error_code = e.code if isinstance(getattr(e, "code", None), str) else None
                     gone = (getattr(e, "details", None) or {}).get("leftOut")
                     if gone:
                         job.left_out.append({"measurement": job.step.get("measurement"), "leftOut": gone})
@@ -9238,7 +9250,7 @@ class Controller:
         it while a tone played. Any other fault that comes with it ends as it would have ended without Abort."""
         if job.kind != "recipe" or not job.abort.is_set() or job.cancel.is_set() or job.tripped:
             return False
-        if isinstance(e, (_HookupLost, Unplugged, _AnalyzerGone)) or _peak_refused(e):
+        if isinstance(e, (_HookupLost, Unplugged, _AnalyzerGone)) or _ends_sequence(e):
             return False
         if qa is not None and (getattr(qa, "input_over", None) is not None and getattr(qa, "input_over", None) is not job.over0
                                or not getattr(qa, "connected", True)):

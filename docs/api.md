@@ -2052,7 +2052,9 @@ A job:
 with `message`), and, while the analyzer streams a block, `capture {s, of}`: how many seconds of the block's length have
 gone; the state is bumped once a second meanwhile, so a long capture visibly moves. A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
 saved test sequence (job kind `recipe`), `recipe` (and `progress.recipe`, see [Test sequences](#test-sequences)). A job stopped by something other than a cancel (the
-hookup withdrawn, the analyzer lost while it waited, the app quitting) is `cancelled` with `cancelReason` saying what.
+hookup withdrawn, the analyzer lost while it waited, the app quitting) is `cancelled` with `cancelReason` saying what. A
+job that failed on a refusal with a code of its own (a DAC part refused for its peak, test files of an older set
+played) carries that code as `errorCode` (`dac_peak_over_limit`, `dac_older_test_files`, …) beside `error`.
 A job, a `/sequence` job, a sequence or a repeat is said to have ended (`state` and `GET /jobs/{id}/wait`) only once its ending
 is done: the outputs disarmed, the hookup withdrawn where the bench was changed, a sequence's run saved; until then
 nothing else (Live, another run, a change of project) can start on what it leaves. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
@@ -2891,7 +2893,8 @@ Since 0.52.0:
   gives it, each play of that part is told by its strongest tone's level against its own header's pilot, compared only
   where that tone lies between 50 Hz and 5 kHz. The comparison takes the DAC's response as flat between the pilot tone
   and the signal's tone, and the playback volume as unchanged. The old set's level within 1.5 dB and nearer it than the
-  setting's by 0.5 dB: the run stops there, whatever the signal; the job fails with `dac_older_test_files`, "The test
+  setting's by 0.5 dB: the run stops there, whatever the signal (in a sequence the whole sequence ends there, as for a
+  part refused for its peak: no later step runs); the job fails with `errorCode` `dac_older_test_files`, "The test
   file played for {part} was written with other settings (−1 dBFS where the setting gives −7 dBFS). The run was
   stopped. Write the test files again and play the new ones. Stop your player now.", nothing of it is saved and nothing
   more is asked for or played. Otherwise the run's `record.olderFiles` lists each such part
@@ -6878,7 +6881,7 @@ shown to a person.
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
 | 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
-| 409 | `dac_older_test_files` | (test files played by hand, inside a job: the job fails with these words, since 0.52.0) a part was played from a set written for the player with other settings: the run stops there, nothing of the part is saved and nothing more is asked for or played |
+| 409 | `dac_older_test_files` | (test files played by hand, inside a job: the job fails with these words and this `errorCode`, since 0.52.0) a part was played from a set written for the player with other settings: the run stops there, nothing of the part is saved and nothing more is asked for or played; a sequence ends there, no later step running |
 | 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put past 40.46 V peak (40 V and 0.1 dB) on an analyzer input, worked out from the DAC's full scale before it plays (rule 3), though a test file may already have started when its pilot is judged; the whole job ends |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |
 | 400 | `bad_part` | `POST /api/v1/runs/{id}/audio`, `GET .../audio.wav`: a `part` the run doesn't offer (see `parts`), or one whose name no file can take; `POST /api/v1/path/measure`: a `what` other than `pad` or `divider` |

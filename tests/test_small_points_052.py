@@ -278,6 +278,42 @@ def _old_files_run(tmp_path, monkeypatch, change, old_played=True, meas="imd", e
     return ctl, job, (ctl.results(meas) if expect == "done" else None), played, runs
 
 
+def test_n4_old_files_end_the_whole_sequence_with_their_code(_native, tmp_path, monkeypatch):
+    """In a sequence the old-files stop was a step's error the next step recovered from: the next step ran while the
+    person's player played on. It ends the whole sequence, as a peak refusal does, with its code in the job; nothing
+    more runs."""
+    from app import dacsource as DS
+    ctl = _dac_controller(tmp_path, source="Test files", player="I play them")
+    try:
+        old = tmp_path / "old set"
+        ctl.dac_testfiles(str(old), ["imd", "noise"])
+        ctl.patch_settings({"dac": {"level": -7.0}})
+        from test_dac_window_pages import dac_checked
+        dac_checked(ctl)
+        real = DS.demo_player
+
+        def player(folder, sim, **kw):
+            play = real(folder, sim, **kw)
+            return lambda n, where=None: play(n, old)
+        monkeypatch.setattr(DS, "demo_player", player)
+        ctl.save_recipe({"name": "Old files", "steps": [{"meas": "imd", "name": "Pairs"}, {"meas": "noise", "name": "Noise after"}]})
+        rid = next(r["id"] for r in ctl.recipes() if r["name"] == "Old files")
+        info = ctl.hookup_info()
+        ctl.confirm_hookup([True] * len(info["checks"]), by="the old files test", key=info.get("key"))
+        job = ctl.run_recipe(rid, show=False)
+        for _ in range(40):
+            job = ctl.wait_job(job["id"], 600)
+            if job["state"] != "waiting":
+                break
+            ctl.continue_job(job["id"], by="the old files test", prompt=job["prompt"]["n"])
+        assert job["state"] == "failed" and job.get("errorCode") == DS.CODE_OLDER, (job["state"], job.get("error"))
+        assert "Stop your player now." in job["error"]
+        st = [s.get("status") for s in job["recipe"]["steps"]]
+        assert st[1] == "skipped" and not [r for r in job["results"] if r.get("step") == 1], st
+    finally:
+        ctl.shutdown()
+
+
 def _readings_of(res, part):
     """The readings made from a part: its stimulus, or its code in the key ("pairProduct:60-7k:…")."""
     code = part.split(":", 1)[-1]
