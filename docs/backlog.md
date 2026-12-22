@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 21 December 2026, at version 0.51.0.
+Last updated: 21 December 2026, at version 0.52.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -36,7 +36,9 @@ Last updated: 21 December 2026, at version 0.51.0.
    three-tone intermodulation and a typed number of multitone tones, for analogue devices (0.49.0);
    three-tone intermodulation for a DAC project (0.50.0);
    the characterisation for DAC measurements with balanced inputs, and a DAC run that works out the peak on the
-   inputs before a signal plays (0.51.0).
+   inputs before a signal plays (0.51.0);
+   the Test sequences page while a sequence runs, one rule for grading a reading against its limit, and the small
+   faults carried from 0.48.0 to 0.51.0 (0.52.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -263,6 +265,8 @@ and feedback are queued in issue #6.
 - [x] 0.50.0 three-tone intermodulation for a DAC project
 - [x] 0.51.0 the characterisation for DAC measurements with balanced inputs; a DAC run works out the peak on the
       inputs before a signal plays
+- [x] 0.52.0 the Test sequences page while a sequence runs (status, ticks, Abort this step, a timed rest); one
+      rule for grading a reading against its limit; small faults carried from 0.48.0 to 0.51.0
 
 ## 1. The plan of record (issue #5), in order
 
@@ -417,6 +421,47 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.52.0 (the Test sequences page while a sequence runs; one grading rule; small faults); for later:
+    - [ ] open for the owner (issue #6): a range that its limit cuts is not judged (built), where Three-tone
+          failed it before; an old set of test files stops the run (built), where the first build withheld
+          that signal's readings and went on
+    - [ ] the hookup confirmation of a sequence counts every step: a step turned off or a rest still counts, so
+          a sequence of a rest and a listening step asks for the confirmation. Stricter than needed, kept
+    - [ ] a test file's header holds its number alone. A set's identity written into each file would let a run
+          tell an old file from a new one by reading it, and would settle every "cannot tell" case (dither,
+          word length, a level change under 3 dB, DSD, a tone far from the pilot). It changes the files' format
+    - [ ] the old-files comparison is not corrected by a response that the run has measured: a tone outside
+          50 Hz to 5 kHz is a "cannot tell"; choosing an old folder of test files by hand is not noticed
+    - [ ] a step of a sequence file is known by its place, its measurement and its name: a step identity of its
+          own in the file would let ticks follow a step through an edit. A copy of a built-in sequence made by an
+          earlier version does not declare `usesPrevious`
+    - [ ] readings saved only as printed are not judged where the limit lies within their rounding, but still
+          hold no figure of their own: Readings over time's statistics, Switching transients, Wow & flutter,
+          Impedance, CMRR, Maximum output's bandwidths, Noise & hum's extras, the Signal generator's burst rows,
+          Frequency response's points and cutoffs, the probe rows of a level sweep, AM and FM components. Stepped
+          sweeps grade each step's THD+N as stored, rounded to 0.001 dB
+    - [ ] a limit curve that a run does not read in full still says FAIL with "not read in full" beside it, where
+          the run is only not judged against part of the curve: curves keep their own rule
+    - [ ] the checks line writes "limit FAIL" and "limit PASS" in lower case and "Limit not judged" with a
+          capital (the two older forms are in many stored files)
+    - [ ] every page but the Signal generator still shows two progress bars while it runs
+    - [ ] Output & input impedance and Impedance keep two settings for the analyzer's input impedance, and
+          200 kΩ can be chosen with unbalanced inputs; the Signal path page names both where they differ
+    - [ ] the Playback mode help names the choices Automatic and Manual, the API "This computer" and "I play
+          them"
+    - [ ] a cabling prompt that returns asks again for the whole cabling of its step, even where one cable is off
+    - [ ] the report's series words ("done, 1 of 2 ran") keep their counts; the welcome screen's list of a
+          sequence's steps has no ticks; the left list's Waiting and Running tags still pulse fast
+    - [ ] a job that is measuring learns that the analyzer is lost only at its next call to it, as before
+    - [ ] the demo's Solid-state power amplifier sequence on an 8 Ω device project: six steps of eleven cannot
+          run above the demo's 0 dBV ceiling, so the demo shows more "Couldn't run" than a bench would
+    - [ ] the cabling check's overload sentence names no input: the record holds one overload flag for both
+    - [ ] a single DAC run (not a sequence) still passes over a stream's stop error at its end; a sequence reads
+          every output back and ends if one is not silent
+    - [ ] before a run, the table says nothing beside a step that uses the result of a step that a switch of the
+          sequence turns off; the run's own table says "It uses …, which is turned off."
+    - [ ] the first runs on a real analyzer of Abort this step, a timed rest, the old-files stop and the
+          unbalanced cabling check are the owner's: everything was built on the simulated analyzer and DAC
   - Left from 0.51.0 (balanced characterisation; the peak worked out before a DAC signal plays); for later builds:
     - [ ] open for the owner (issue #6): whether the refusal before a signal plays acts past 40.46 V peak, the
           point where the run stops a record (built), or past 40.00 V
@@ -427,9 +472,10 @@ and feedback are queued in issue #6.
     - [ ] the prediction charges a signal's true peak, which a DAC that clips peaks between samples never
           reaches: such a DAC can be refused a few signals it would have played under the limit. It matters only
           for a DAC whose full scale is near 40 V peak
-    - [ ] the unbalanced procedure does not check its cabling before it saves a record, as the balanced one now
+    - [x] (0.52.0: done)
+          the unbalanced procedure does not check its cabling before it saves a record, as the balanced one now
           does
-    - [ ] in demo mode an attenuator entered for the project acts on the simulated outputs during a
+    - [x] (0.52.0: done) in demo mode an attenuator entered for the project acts on the simulated outputs during a
           characterisation, so its simulated record is lower by that much
     - [ ] the wait after a change of rate is taken from the unbalanced baseline only; the card's 384 kHz line
           stands under Unbalanced inputs though the check does not depend on the wiring
@@ -445,15 +491,19 @@ and feedback are queued in issue #6.
           range where no range holds the predicted peak instead of refusing, and with "I play them" the player
           plays on until the person stops it. Found in this build, present before it, not changed. Proposed: a
           check before each signal plays, from the maximum output the DAC check measured
-    - [ ] test files played by hand after a DAC setting was changed (Generator level, dither, word length) are
+    - [x] (0.52.0: a run that finds an old set stops; dither or word length alone cannot be told)
+          test files played by hand after a DAC setting was changed (Generator level, dither, word length) are
           read as the new setting's: a run names the pairs at the new level though the old files played.
           Three-tone alone finds this and says so. Proposed: the run says that the files were written with other
           settings, for every signal
-    - [ ] a DAC reading other than Three-tone's totals is graded by a limit as printed, after rounding: −100.6 dB
+    - [x] (0.52.0: done)
+          a DAC reading other than Three-tone's totals is graded by a limit as printed, after rounding: −100.6 dB
           printed as −101 dB passes a limit of −101 dB
-    - [ ] the view Spectrum of a DAC project's Intermodulation page draws three stems on a narrow scale, not a
+    - [x] (0.52.0: done)
+          the view Spectrum of a DAC project's Intermodulation page draws three stems on a narrow scale, not a
           spectrum; Three-tone spectrum shows what such a view should be for the other signals
-    - [ ] a limit set on both channels passes on one channel's figure where the other channel shows a dash or a
+    - [x] (0.52.0: done)
+          a limit set on both channels passes on one channel's figure where the other channel shows a dash or a
           bound it cannot judge: so for every reading of every page, analogue and DAC, found in this build and not
           changed
   - Left from 0.49.0 (three-tone intermodulation, a typed number of multitone tones); for later builds:
@@ -461,22 +511,26 @@ and feedback are queued in issue #6.
           Intermodulation set, three equal tones with a combined peak of −1 dBFS, with two sets of tones to choose
           from. A DAC has no typed number of multitone tones and the AES17 multitone stays: the assumption put to
           the owner in issue #6, who has not asked for one
-    - [ ] the two-tone types (SMPTE, DIN, CCIF, Custom) keep three small faults that Three-tone does not have: a
+    - [x] (0.52.0: done)
+          the two-tone types (SMPTE, DIN, CCIF, Custom) keep three small faults that Three-tone does not have: a
           product under the noise is printed below the noise, not below the level at which it would be seen; a
           total shown as a range is graded by its lower end; a bound is graded after rounding. A level sweep's
           Worst IMD and Best IMD rows, which Three-tone shares, grade a range by its lower end too
     - [ ] the multitone's input protection, to be examined with tests at unequal Probe / preamp gains: the
           crosstalk passes record with one output silent and no hold of their own
     - [ ] Multitone crosstalk and SNR: its noise bins include bins where even-order distortion can fall
-    - [ ] Three-tone has no step of its own in the window's self-test
+    - [x] (0.52.0: done) Three-tone has no step of its own in the window's self-test
   - Left from 0.48.0 (the analogue pages, for a first-time reader); behaviour, layout, or the owner's word:
-    - [ ] Level & distortion: the chosen cards and the THD+N menus give way to the result's cards after a run
-    - [ ] Stepped sweeps: Spacing stays live with an ISO list, which is log-spaced already
-    - [ ] Output & input impedance: Analyzer input impedance does not follow the Signal path page
-    - [ ] CMRR: while it waits for the rewiring the badge says "Measuring", and the progress counts the tone
+    - [x] (0.52.0: done)
+          Level & distortion: the chosen cards and the THD+N menus give way to the result's cards after a run
+    - [x] (0.52.0: done) Stepped sweeps: Spacing stays live with an ISO list, which is log-spaced already
+    - [x] (0.52.0: done) Output & input impedance: Analyzer input impedance does not follow the Signal path page
+    - [x] (0.52.0: done)
+          CMRR: while it waits for the rewiring the badge says "Measuring", and the progress counts the tone
           being played, one ahead of the points drawn
-    - [ ] Data logging: Recalculate is offered on a run that saves readings and no recording
-    - [ ] Signal generator: two progress bars start at different moments, and three durations are shown (the
+    - [x] (0.52.0: done) Data logging: Recalculate is offered on a run that saves readings and no recording
+    - [x] (0.52.0: done)
+          Signal generator: two progress bars start at different moments, and three durations are shown (the
           play time, the estimate with the quiet first reading, the summary's clock)
     - [ ] presentation words shared by every page: "measured" on a figure under the resolution, between tones or
           at a search stopped at the limit; "< at most this" with "beyond the sweep" on the cut-off cards
@@ -1136,7 +1190,8 @@ and feedback are queued in issue #6.
           (covered by made-up records in the tests only)
     - [ ] older and partial records (one channel, unequal maximum levels, a bound output) are covered by made-up
           records in the tests, not by a run
-- [ ] **5. Recipe UX**: Status column with colour states; Enable column, Abort step, dependents unticked with an
+- [x] **5. Recipe UX** (0.52.0: built, on the simulated analyzer and DAC):
+      Status column with colour states; Enable column, Abort step, dependents unticked with an
       Undo notice; the recipe page opens on start; live status in the left column and the top bar; reset on any new
       run; result headline only; rerun failed or aborted steps; an end summary table; a timed rest with Skip
       (issue #6, Q5); "at skipped" and the step count. (Done so far: cards folded to a name, a line and Run, 0.9.2.)

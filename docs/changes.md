@@ -3,6 +3,192 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.52.0, 21 December 2026: a test sequence followed step by step; one rule for grading; small faults cured
+
+**What changed.** Three things. The Test sequences page now follows a sequence step by step and lets you choose which
+steps run. One rule now grades every reading against its limit, on every page. And eleven small faults found since
+version 0.48.0 are cured.
+
+**1. The Test sequences page while a sequence runs**
+
+A status for each step. The table of steps has a Status column. Each status is one word with a colour, never the
+colour alone:
+
+- Not run yet, Running, Waiting for you.
+- Passed, Failed, and "Passed, marginal" (inside its margin, in amber).
+- Not judged: the step ran under a limit that could not judge it. The cause stands beside it.
+- Measured: the step ran with no limit in force.
+- Rested: a timed rest ran its time.
+- Couldn’t run, Skipped, Aborted, Turned off.
+
+The table, the list on the left, the top bar, the end summary and the API use the same words. The help lists each word
+once.
+
+A tick for each step. Untick a step to leave it out of the next run. Its status is then Turned off. If another step
+uses the result of the step that you untick, that step is unticked too, and a notice says why ("Step 2 uses the gain
+that step 1 measures, so it is turned off too."), with Undo. Later steps still ask for the load and the wiring that
+they need. The ticks are saved with the project, and a sequence's own file is never changed. You change the ticks
+between runs, not during a run. Steps… on a sequence's card shows its steps with their ticks.
+
+Abort this step. While a step measures or waits for you, Abort this step ends that step alone, and the sequence goes
+on with the next step. The program first makes sure that the outputs are silent. If it cannot, the sequence ends and
+names the output that could not be stopped. If you play the test files yourself, the run asks you to stop your player
+before it goes on. A sweep is saved as far as it got, marked incomplete, with no verdict, and no later step takes a
+gain from it. A step that uses the aborted step's result is skipped and says why. If you abort a step at a bench
+prompt (a load, a wiring, shorting plugs, a splitter), nothing is taken as done: the next step asks for each of these
+again before anything plays. Once a step's measurement has ended, Abort is refused and the step is saved as it is.
+
+Abort never hides a fault. A trip of the analyzer's input limit, a lost hookup, a lost analyzer or any other fault
+that arrives with an Abort still ends the whole sequence, and the sequence then never shows Done. Stop the sequence
+ends the whole run, as Stop always did.
+
+The page opens when a sequence starts. A sequence started from the window or from a script brings up the Test
+sequences page and stays on it. Before, the window went to each step's own page. A click on a step's name opens its
+whole result.
+
+Live status. The list on the left, the top bar and the progress line name the running step and its status, for example
+"step 5 of 9, Distortion against level: Running". A step's number is its row number in the table. Rests and steps
+turned off are counted, so every number agrees with the table.
+
+A new run starts afresh. Every row of a new run starts at Not run yet, with no message from the run before. Earlier
+runs stay in Run history.
+
+The result is a headline. A step's row shows the one or two figures that the step is for, for example "THD+N −113.0 /
+−112.9 dB · gain 0.0 / 0.0 dB". Its whole result is on its page.
+
+Run again what failed. When a run has ended, "Run steps 2 and 5 again" runs the steps that failed, could not run or
+were aborted, together with the steps that they depend on. It opens the same Run sheet and makes the same checks as a
+whole run. It is not offered if the sequence was edited after the run, and the page says so.
+
+An end summary. A line above the table says why a run ended early ("Stopped at step 3: you stopped the sequence.") and
+counts every row once by its status ("9 steps: 4 passed, 3 measured, 1 aborted, 1 rested").
+
+A timed rest. A step can be a timed rest: the outputs stay silent, a countdown runs, and the sequence then goes on by
+itself. Skip this rest goes on at once. A Stop, a lost analyzer or a withdrawn hookup ends a rest at once. A rest
+lasts 2 minutes unless you set another time, from 5 seconds to 1 hour, and the sequence editor offers it under Add a
+step. The two power amplifier sequences now rest for 2 minutes before Power bandwidth, where they asked you to let a
+hot amplifier rest.
+
+**2. How a reading is graded**
+
+One rule now grades every reading against a limit: the page's own limit, the limits on other readings and Three-tone's
+totals. The Guide topic "How a reading is graded" states it in one place.
+
+The figure as measured, not as printed. A reading is graded on its unrounded figure. A DAC reading of −100.6 dB,
+printed as −101 dB, now fails a limit of at most −101 dB; it passed before. A DAC time is graded in ns, the unit of
+its limit. Level & distortion grades THD+N, THD, SNR, SINAD and ENOB as measured: −79.9996 dB fails a limit of at most
+−80 dB. Where a printed figure seems to sit on its limit, the card gives more decimals ("Limit check: THD+N, at most
+−113.0 dB · graded L −112.999 dB, R −112.98 dB"). Some readings of other pages are still saved only as printed. Such a
+reading is not judged when the limit lies within its rounding.
+
+A range or a bound is judged whole. A reading shown as a range (−81.0 to −78.0 dB) passes only if the whole range
+passes, and fails only if the whole range fails. If the limit lies inside the range, the reading is not judged, and
+the cause says so ("IMD on L: the limit lies inside the range −81.0 to −78.0 dB"). This changes Three-tone, which
+failed such a range in versions 0.49.0 to 0.51.0. A "<" bound under an "at most" limit passes. Above that limit it is
+not judged. At or under an "at least" limit it fails.
+
+Under the noise. A two-tone IMD under the noise (SMPTE, DIN, CCIF, Custom) is printed as "<" the level at which a
+product would be seen, rounded up, and it is graded at that level. Before, the products table and the spectrum's
+markers gave the noise itself, about 10 dB lower.
+
+Both channels or no pass. A limit on both channels never passes on one channel's figure. A fail on either channel is a
+fail. Otherwise, if a channel that the run measured has no figure, the run is Not judged, with the cause: "Limit not
+judged: THD+N has no figure on R." Before, it showed a pass on the other channel. A channel that the run did not
+measure plays no part.
+
+A step with several levels. In a test sequence, a step that measures at several levels fails if any level fails.
+Otherwise it is not judged if any level is not judged. It passes only if every level passes. A result that was cut
+short is never graded.
+
+One run, one account. The window, the API, the report and the CSV give a run the same verdict and the same cause. Each
+says which limits the verdict was graded against: the limits saved with the run, or today's limits after Regrade
+against current limits. A report or a CSV made while the page shows today's grading now carries today's verdict. The
+list on the left and the run's card follow the page. A run's CSV has a new row, `verdict`.
+
+**3. Small faults cured**
+
+Old test files after a DAC setting changed. When you play the test files yourself, a set written before you changed
+Generator level carries the same track numbers as the new set, so the run could take an old file for a new one. Each
+signal's level is now compared with the pilot tone of its own file. The comparison is made only for a tone between 50
+Hz and 5 kHz, and it takes the DAC's response as flat between the pilot tone and that tone. If an old file played, the
+run stops, and so does a whole test sequence. Nothing of that signal is saved and nothing more is asked for: "The test
+file played for two tones, 60 Hz and 7 kHz was written with other settings (−1 dBFS where the setting gives −7 dBFS).
+The run was stopped. Write the test files again and play the new ones. Stop your player now." Sometimes the run cannot
+tell: the two levels are less than 3 dB apart, the tone is far from the pilot, the pilot clipped, the file is DSD, or
+only dither or word length changed. The checks then say so with the cause, and the readings stand.
+
+The Spectrum view of a DAC's Intermodulation page. It drew three stems on a narrow scale. It now draws the measured
+spectrum of each pair and of the multitone, with the axes, cursors and zoom of the analogue page. A pair's two tones
+are marked, and so is each product that stands clear of the noise.
+
+The unbalanced characterisation checks its cabling. As the balanced one does since 0.51.0, it now checks the cabling
+before each step's readings, so a wrong cabling is found before minutes of tones are played into it. The sentences are
+the same for both wirings: "No tone reached IN L. Check its cable.", "IN L is 3.2 dB low. Check its cable.", "IN R is
+inverted. Check its cable and any adapter on it.", then "Nothing was saved for this step. Put the cables right, then
+continue." An input that the check's tone overloads now fails the check ("An input is overloaded by the check's tone:
+take out anything but the cables between the outputs and the inputs."). Before, a gain stage left in the loopback
+passed. In demo mode the simulated bench of a characterisation has no attenuator, whatever the project declares.
+
+Six points of the analogue pages.
+
+- Level & distortion: cards hidden with Cards… stay hidden after a run, and the band and weighting menus of THD+N
+  stay.
+- Stepped frequency sweep: Spacing is off, with its cause, when an ISO list of frequencies is chosen.
+- Output & input impedance and the Signal path page give one figure for the analyzer's input impedance.
+- CMRR: the badge says Waiting for you while it waits for the rewiring, and the count is of the points measured.
+- Data logging: Recalculate is off, with its cause, because these runs save readings and no recording.
+- Signal generator: one progress bar, and one duration with one name.
+
+The self-test. Three-tone has a step of its own on the analogue page and on a DAC's page.
+
+**What does not change.** Every measurement, signal, setting and stored figure. A sequence run with every step ticked
+saves the same runs with the same figures as 0.51.0. The Run sheet, the hookup confirmation, the stops at the bench,
+every refusal that ends a sequence, and every ceiling. A run saved before this version shows the verdict that it was
+saved with until you regrade it. Sequence files of earlier versions run every step, as before. With the cabling
+check's own records left out, the unbalanced characterisation's stored record compares unchanged.
+
+**Why.** The owner asked on 28 November for a page that shows where a sequence stands, lets steps be left out, lets
+one step be ended without the run being lost, and rests a power amplifier by itself. It is item 5 of the agreed list.
+Three-tone was built with stricter grading than the older readings had, and the older readings are now brought to the
+same rule. The small faults were listed with versions 0.48.0 to 0.51.0.
+
+**How far readings move.** No reading moves. A two-tone IMD order under the noise is printed up to 0.1 dB higher
+(rounded up, not to the nearest), and a product under the noise about 10 dB higher in the products table (its
+threshold, not the noise). In the power amplifier sequences, every step from Power bandwidth on is one step later,
+because of the rest. Verdicts move only as described under 2. With the cabling check on, the simulated unbalanced
+characterisation draws its noise afresh, because the check's records come first. Its figures then differ from the
+stored ones only within that noise: gains by at most 0.025 dB, and the largest difference is 1.28 dB, on a third
+harmonic 28 dB above the noise.
+
+**What programs read now.** Sequences: each step carries `status`, `why`, `headline` and, where they apply,
+`marginal`, `aborted`, `enabled`, `incomplete` and `ungraded`. A job carries `recipe.only`, `recipe.endedWhy`,
+`progress.recipe.step`, `steps` and `status`, and `progress.rest` during a rest. `GET` and `PUT
+/api/v1/recipes/{id}/steps` read and save the steps turned off. `POST /api/v1/recipes/{id}/run` takes `only`. `POST
+/api/v1/jobs/{id}/abort-step` and `/skip-rest` are new. A step can be `{"meas": "rest", "seconds": 120}` and can
+declare `usesPrevious`. New errors: 409 `all_steps_off`, `step_changed`, `not_running`, `not_resting`, `busy`.
+Grading: `verdict` is null with `ungraded {L, R}` where a run is not judged (before, `verdict.pass` was true with
+`verdict.unsure`). `GET /results/{m}` carries `gradedAgainst` (`saved` or `today`). A Level & distortion channel
+carries `exact`, its figures as measured. DAC runs: `record.olderFiles`, the check `part.olderFiles` and the error
+`dac_older_test_files`. A failed job carries its refusal's code as `errorCode`. No key is renamed. `docs/api.md` lists
+every field.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs: no analyzer and no DAC was used, and the
+first run of each part on real equipment is the owner's. The change was examined twice before release. The first
+examination led to these corrections, among others: Abort this step no longer hides an input-limit trip or any other
+fault; a bench instruction stays owed until you confirm it; the outputs are checked silent before the next step or a
+rest; a range that its limit cuts is not judged, on every page; an old set of test files stops the run; the unbalanced
+cabling check comes before the readings. The second examination led to these: a stop that failed is never taken for
+silence; after an abort, the load and the wiring are each asked for again; an old set of test files ends a whole
+sequence; a reading that is withheld is never graded; a narrow range is graded as a range; a step with several levels
+passes only if every level passes; a result that was cut short is graded nowhere. The whole check then ran on the
+branch: 10,293 tests passed and 13 failed, and all 13 parts of the window's self-test passed. Twelve of the 13
+failures were of four kinds, each cured in one more commit: the key order of a new field in four built-in sequence
+files; one reason sentence that used a phrase its guard forbids; and three tests whose expectations had not followed
+the change (a help sentence, the self-test's list of DAC runs, and a digest that now leaves out the figures kept as
+measured: the stored figures compare unchanged). The thirteenth is a layout test known to fail now and then, and it
+passed when run again. After that commit, the test files concerned and the guard files (988 tests) and the sanity
+suite passed; the whole check was not run a second time.
+
 ## Version 0.51.0, 21 December 2026: balanced inputs characterised for DAC runs; a DAC run works out the peak first
 
 **What changed.** Two things. The analyzer can now be characterised for DAC measurements with balanced inputs, so a
