@@ -2527,7 +2527,7 @@ def _film_nav(tmp, c, ctl, loaded):
 def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app):
     # C2: the card marked Shown and the navigator's Pass or Fail follow the page; the other cards say they are as measured
     # (changed on purpose, 0.44.0: the page shows the verdict saved with the run, today's limits only when a regrade is
-    # asked; every card keeps the saved verdict, the navigator says the page's)
+    # asked; every other card keeps the saved verdict, the navigator says the page's)
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(analyzer={"demoDevice": "Line stage"}, thd={"fft": 16384, "level": 0.0})
@@ -2546,8 +2546,11 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": True, "run": first})
     assert res["verdict"]["pass"] is True and res["gradedNow"] is True
     cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
-    assert "FAIL" in cards[0][0] and "PASS" not in cards[0][0], cards[0][0]          # the card: the saved verdict
-    assert nav["thd"].endswith("Fail"), nav["thd"]                                  # the navigator too (the fix round)
+    # (changed on purpose, 0.52.0, G-b: no reader sees two verdicts of one run: regraded on its page, the run on show's
+    # card and the navigator say the page's verdict, the card that it was graded against today's limits)
+    assert "PASS" in cards[0][0] and "FAIL" not in cards[0][0], cards[0][0]
+    assert "Graded against today’s limits" in cards[0][1], cards[0][1]
+    assert nav["thd"].endswith("Pass"), nav["thd"]
     res = c.request("POST", "/api/v1/results/thd/analysis", {"mode": "as measured", "regrade": False, "run": first})
     # (iv) noise's limit moved since its run on show, its results not loaded: its saved verdict all the same
     c.set(limits={"noise": -40.0})
