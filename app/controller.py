@@ -8917,6 +8917,10 @@ class Controller:
         never from the choice); cancelled, nothing is read. None where the run is not cross-correlated."""
         if not E.xcorr_chosen(m, snap):
             return None
+        if job.kind == "recipe":
+            # (N3) owed from before the stop is shown: Abort at it (both inputs may be on one output by then) leaves the
+            # splitter to be taken out before the next step that is not cross-correlated, as a Continue would
+            job.bench_off = dict(E.XCORR_BACK, steps=list(E.XCORR_BACK["steps"]))
         if not getattr(job, "xcorr_split", None):      # (else a Repeat's later passes, a sequence's next such step: the bench as continued)
             said = self._bench_prompt("Cross-correlation: both inputs on one output of the device", list(E.XCORR_STEPS),
                                       meas=m, settings=snap, done="Done: splitter connected")
@@ -8926,10 +8930,8 @@ class Controller:
             job.xcorr_split = {"at": _now(), "by": str(getattr(job, "continued_by", None) or "the window")}
             self._log("hookup", f"{ST.TITLES.get(m, m)}: both inputs on one output, by a splitter: continued by "
                                   f"{job.xcorr_split['by']}", job=job.id)
-        if job.kind == "recipe":
-            # a Test sequence: the splitter is put back out before the next step that is not cross-correlated (the steps
-            # after it would read one device channel on both inputs, unsaid), as any stop that leaves the bench changed
-            job.bench_off = dict(E.XCORR_BACK, steps=list(E.XCORR_BACK["steps"]))
+        # (a Test sequence: the splitter is put back out before the next step that is not cross-correlated (the steps after
+        # it would read one device channel on both inputs, unsaid), as any stop that leaves the bench changed: owed above)
         return job.xcorr_split
 
     def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:

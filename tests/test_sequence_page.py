@@ -1038,3 +1038,30 @@ def test_n5_no_signal_found_stops_the_sequence_whatever_the_limits_on_its_readin
     assert statuses(j)[1] == "skipped" and not [r for r in j["results"] if r.get("step") == 1], statuses(j)
     assert "no signal was found" in (j["recipe"].get("note") or ""), j["recipe"]
     c.shutdown()
+
+
+def test_n3_abort_at_the_splitter_s_stop_leaves_its_removal_owed(tmp_path):
+    """The stop asks for both inputs on one output (a splitter); Abort at that stop: the next stereo step read L twice.
+    The splitter's removal is owed from before the stop is shown, so the next step that is not cross-correlated asks for
+    it before anything plays."""
+    from app import xcorr as X
+    c = device(tmp_path)
+    rid = seq(c, "Split", [{"meas": "noise", "name": "Cross", "settings": {"noise": {"avg": 4, "avgType": X.NAME}}},
+                           {"meas": "thd", "name": "Stereo tone"}])
+    confirm(c)
+    ev = bench_log(c)
+    at = []
+
+    def act(j, p):                                     # (the splitter's stop names no recipe step: its step is running)
+        if p.get("step") == "splitter" and not at:
+            at.append(len(ev) - 1)
+            c.abort_step(j["id"], 0)
+            return True
+        return False
+    j = drive(c, c.run_recipe(rid, show=False)["id"], ev, act)
+    assert at, ev
+    mark = at[0]
+    first = first_after(ev, mark, 1)
+    assert first is not None and first[:2] == ("prompt", "restore") and "splitter" in first[3].lower(), ev[mark:]
+    assert statuses(j)[0] == "aborted"
+    c.shutdown()
