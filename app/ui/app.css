@@ -541,6 +541,11 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 input::placeholder { color: var(--text-3); opacity: .7; }
 .welcome .wpath { color: var(--text-2); overflow-wrap: anywhere; font-size: 12px; }
 .welcome .wbuttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.welcome .wseg { align-self: flex-start; max-width: 100%; flex-wrap: wrap; }
+.welcome .wseg[aria-invalid] { border-color: var(--warn); }
+.welcome .wend { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+.welcome .wend > span { flex: 0 0 15.5em; max-width: 100%; }
+.welcome .wwiring { margin-top: 10px; } .welcome .wwiring .hint { margin: 0; }
 .welcome .wnote { font-size: 12px; margin: 10px 0 0; }
 .welcome .wrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .welcome .wrow.missing { opacity: .5; padding: 8px; }

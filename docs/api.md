@@ -435,7 +435,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
 | `limitDefaults` | The defaults of the project's own limits by its Test sequence: `{kind, name, values: {thd: -46.0, ...}, fromSequence: [keys its sequence gives]}` (since 0.27.0) |
-| `presets`, `templates` | The presets by measurement, and the templates new projects can start from |
+| `presets`, `templates` | The presets by measurement, and the templates new projects can start from: `[{name, from, made, path, source, dacOutput}]`. Since 0.55.0 `path` is the template's wiring `{mode, out, in}`, or `null` where it holds no whole one, `source` its Signal source (`dac.source`), or `null`, and `dacOutput` the DAC's own output (`dac.output`) where that source is a DAC, else `null` |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
 | `capture384Available` | Whether the 384 kHz sample rate is offered for the analyzer connected: its own 384 kHz check passed in both parts with the firmware it runs now (since 0.34.0; before, always false) |
@@ -1564,8 +1564,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
 
   Since 0.39.0, what a program meets (every change a program can observe, by route and member):
   - Settings: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds every setting it was
-    made with, so an existing project keeps its 5, and a new project takes the settings in force when it is made (those
-    of the project open or last closed), so it starts at 0 only from the defaults. A DAC run made with it at 0 records
+    made with, so an existing project keeps its 5. A new project starts at 0 since 0.55.0; before, it took the settings in
+    force when it was made (those of the project open or last closed). A DAC run made with it at 0 records
     `warmUp.statedMin` 0 and carries the departure it carried for a 0 before (stored as "AES17 4.5: the DAC's warm-up
     before measuring is not stated"). The labels of `dac.inputBits`, `dac.fullScaleV`, `dac.mainsV`, `dac.warmupMin`
     and `dac.temperatureC` end "(0: not entered)" (they said "not stated", "not given" or "not known"); a refused
@@ -6718,18 +6718,38 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
 - `GET /api/v1/projects` → `{folder, projects, recent, prefs}`: the projects in the projects folder (`[{id, path, name,
   created, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
   opened most recently (`[{path, name, opened, exists}]`) and the preferences.
-- `POST /api/v1/projects` `{name, fields?, location? | folder?, template?}` → `{project}`: make one and open it.
+- `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?}` → `{project}`: make one and open it.
   `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
   `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). Those left out start at a
-  new project's values; every other setting carries over from the settings in force, the limits turned off
-  (`limits.on` false, their figures kept); a `template` then puts its own back. `ratedUnit` is `W`, `mW` or
+  new project's values. What the other settings start as is said below. `ratedUnit` is `W`, `mW` or
   `V`: here, unless sent, it follows `kind` (a rating sent without its unit is read in the kind's: `{kind:
   "line-solid", rated: 2}` is 2 V); later, while no rating is given (`rated` 0), it follows `kind` whenever that changes,
   unless sent with it: `W` for a power amplifier's sequence, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
   folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
   projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
+  Since 0.55.0, for a project made in the window and by a script alike:
+  - `path` is how the project is wired: `{mode: "Unbalanced"}`, `{mode: "Balanced"}`, or `{mode: "Mixed", out, in}` with each
+    end `Unbalanced` or `Balanced`. It sets `path.mode`, `path.out` and `path.in`. In a project for a DAC, `out` is the DAC's
+    own output, and `dac.output` is set to match. Anything else is refused (400 `bad_request` or `invalid_setting`) and
+    nothing is made. The window always asks for the wiring. Left out, a script's project takes the wiring over from the
+    settings in force, `dac.output` with it, as before.
+  - Signal source follows the device of the Test sequence (`fields.kind`). For a DAC, `dac.source` is `Test files`,
+    `dac.player` is `This computer` and `dac.device` is empty: no playback device is chosen. For every other sequence and
+    for Manual mode, `dac.source` is `Analyzer outputs` and `tvf.source` is `The analyzer`. A later change of
+    `session.kind` leaves the source alone.
+  - What described the last project's device, or stood between it and the analyzer, starts at its default: External
+    attenuation (`path.pad`), Probe / preamp gain and the divider's rating (`path.extL`, `path.extR`, `path.extMaxV`), the
+    dBrG reference (`path.genUnit`, `path.genRef`), every other setting of the `dac` group, the DUT gain and the typed
+    dBr reference (`thd.extGain`, `thd.dbrRef`, `thd.dbrVal`, `gen.extGain`, `gen.dbrRef`, `gen.dbrVal`, `noise.extGain`),
+    the SNR reference and the input termination of Noise & hum (`noise.snrRef`, `noise.input`, `noise.inputOhms`), the
+    stored path calibration and the correction curve (`frCorrection`, with `fr.cal` and `fr.corr` Off), the loudspeaker
+    (`GET /speaker`) and the permission to measure with no load (`zout.openOk`). Before, all of these were taken over: an
+    attenuation taken over with no attenuator fitted plays that much louder at the device.
+  - Every other setting carries over from the settings in force, each page's generator level among them, with the
+    limits turned off (`limits.on` false, their figures kept).
+  - A `template` then puts its own settings over all of this, its wiring and its Signal source included.
 - `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`, 409
   `project_in_use` when another running process holds the project). Since 0.54.0, `{reopen: id}` in place of `path` opens
   the project that the state's `reopen` offers under that `id`, and no other: 409 `project_open` where a project is open

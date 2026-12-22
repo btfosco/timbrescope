@@ -1871,6 +1871,43 @@
     const list = QA.recentList(), ui = QA.S.ui;
     return list.find((x) => x.path === ui.wRecent && !x.off) || list.find((x) => x.recent && !x.off) || list.find((x) => !x.off) || null;
   };
+  // How the project on the form is to be wired: asked, with nothing chosen for the person. {dac: the question is about a
+  // DAC's outputs, tpl: the template chosen, from: that template where it holds a wiring (then nothing is asked), mode, out,
+  // in: as chosen ('' for none), path: what POST /projects takes, null while an answer is missing}. An answer stands for the
+  // question it was given to: with a DAC's sequence chosen in place of an amplifier's, it is another question.
+  QA.newWiring = () => {
+    const ui = QA.S.ui, r = QA.recipeOf(ui.wKind), dac = !!r && r.device === 'dac';
+    const tpl = (QA.S.server.templates || []).find((x) => x.name === ui.wTemplate) || null;
+    const a = ui.wWired && ui.wWired.dac === dac ? ui.wWired : {}, mode = a.mode || '', out = a.out || '', inn = a.in || '';
+    return { dac, tpl, from: tpl && tpl.path ? tpl : null, mode, out, in: inn,
+             path: mode === 'Mixed' ? (out && inn ? { mode, out, in: inn } : null) : mode ? { mode } : null };
+  };
+  const wiringAsk = () => {
+    const w = QA.newWiring(), miss = !!QA.S.ui.wWiredErr && !w.path;
+    const label = `<span class="wlabel">Signal path configuration${QA.infoBtn('wiring', 'About the signal path’s configuration')}</span>`;
+    if (w.from) {
+      // (a template for a DAC: the output end is the DAC's own)
+      const t = w.from, p = t.path, mixed = p.mode === 'Mixed', out = t.dacOutput || (mixed ? p.out : p.mode), inn = mixed ? p.in : p.mode;
+      return `<div class="wfield wwiring">${label}<span class="wpath">${esc(out === inn ? out : 'Mixed')}, from the template</span>`
+        + (out === inn ? '' : `<span class="wpath">${t.dacOutput ? 'DUT output configuration' : 'Generator output configuration'}: ${esc(out)}</span><span class="wpath">Analyzer input configuration: ${esc(inn)}</span>`) + '</div>';
+    }
+    const ends = [['Unbalanced', 'Unbalanced (RCA)'], ['Balanced', 'Balanced (XLR)']];
+    const seg = (key, name, v, opts) => `<div class="seg wseg" role="radiogroup" aria-required="true" aria-label="${esc(name)}"${miss && !v ? ' aria-invalid="true" aria-describedby="wWiredErr"' : ''}>`
+      + opts.map(([id, words]) => `<button type="button" data-act="new-wiring" data-key="${key}" data-v="${id}" class="${v === id ? 'on' : ''}" role="radio" aria-checked="${v === id}">${words}</button>`).join('') + '</div>';
+    const end = (key, name, v) => `<div class="wend"><span>${esc(name)}</span>${seg(key, name, v, ends)}</div>`;
+    return `<div class="wfield wwiring">${label}<span>${w.dac ? 'How the DAC’s outputs reach the analyzer’s inputs.' : 'How the analyzer’s outputs and inputs are wired.'}</span>`
+      + seg('mode', 'Signal path configuration', w.mode, ends.concat([['Mixed', 'Mixed']]))
+      + (w.mode === 'Mixed' ? end('out', w.dac ? 'DUT output configuration' : 'Generator output configuration', w.out) + end('in', 'Analyzer input configuration', w.in) : '')
+      + (miss ? `<p class="hint warn" id="wWiredErr" role="alert">${w.mode === 'Mixed' ? 'Choose Unbalanced or Balanced for each end first.' : 'Choose how the signal path is wired first.'}</p>` : '') + '</div>';
+  };
+  // Where a new project's signals come from, in the settings' own words: by the kind of device its sequence is for, or the
+  // template's
+  const sourceLine = () => {
+    const w = QA.newWiring(), say = (v) => QA.termChoice('dac', 'source', v);
+    if (w.tpl && w.tpl.source) return 'Signal source: ' + say(w.tpl.source) + ', from the template.';
+    return w.dac ? 'Signal source: ' + say('Test files') + '. Playback mode: ' + QA.termChoice('dac', 'player', 'This computer') + '. Playback device: not chosen.'
+      : 'Signal source: ' + say('Analyzer outputs') + '.';
+  };
   function welcome() {
     const st = QA.S.server, ui = QA.S.ui, P = QA.S.projects || {};
     const folder = st.app.dataDir;
@@ -1900,9 +1937,11 @@
       + `<div class="wfield"><span class="wlabel">Test sequence${QA.infoBtn('session_kind', 'About what you are testing')}</span>${kinds}</div>`
       + about
       + `<div class="wbuttons"><button type="button" class="linkish" data-act="creator-open" title="Every setting a sequence’s steps can hold, starting at the app’s defaults or from a copy of any sequence">Create a sequence…</button></div>`
-      + ((st.templates || []).length ? `<label class="wfield" style="margin-top: 10px"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The last project’s settings</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
+      + ((st.templates || []).length ? `<label class="wfield" style="margin-top: 10px"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The last project’s measurement settings</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
+      + wiringAsk()
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
-      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}The device’s details go on its Project page afterwards; its settings start as the last project’s (the defaults the first time)${(st.templates || []).length ? ', or as the template chosen under Start from' : ''}.</p></div>`
+      + `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>`
+      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}The device’s details go on its Project page afterwards. ${QA.newWiring().tpl ? 'The project’s settings start as the template’s.' : 'The project’s measurement settings start as the last project’s. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.'}</p></div>`
       + `<div class="wcol"><h3>${list.length ? 'Open a recent project' : 'Open a project'}</h3>${recentSel}`
       + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
       + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Remove from recent</button>` : '')

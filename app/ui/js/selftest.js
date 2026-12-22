@@ -173,6 +173,10 @@
       await type('#wName', name);
       QA.S.ui.wName = name;
       await click('[data-act="project-new"]');
+      await until('no project without its wiring, and why said', () => !QA.S.server.project && $('#wWiredErr') && !$('.wwiring button.on'));
+      await click('.wwiring [data-act="new-wiring"][data-v="Balanced"]');
+      await until('the wiring chosen', () => $('.wwiring button.on') && !$('#wWiredErr'));
+      await click('[data-act="project-new"]');
       await until('the project', () => QA.S.server.project && QA.S.server.project.name === name);
       await until('the navigator', () => $('#nav .nav-item'));
       return QA.S.server.project.path.split('/').pop();

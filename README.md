@@ -82,14 +82,14 @@ Nothing is at risk. The same steps are in the app's Guide, under "A first measur
 
 1. Connect each output to its own input. Balanced: OUT L+ to IN L+ and OUT L− to IN L−, and the same for R.
    Unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, with a shorting cap on each IN−. Skip this in demo mode.
-2. On the Projects page, where the app starts, name a project, select Check the analyzer under Test sequence, and click Make the project.
-3. Open Signal path, and in the Wiring panel set Signal path configuration to match the cables.
-4. Open Test sequences and click Run on Check the analyzer. Compare the hookup sheet with your bench, tick each line,
+2. On the Projects page, where the app starts, name a project and select Check the analyzer under Test sequence. Under
+   Signal path configuration, choose Unbalanced or Balanced to match the cables. Click Make the project.
+3. Open Test sequences and click Run on Check the analyzer. Compare the hookup sheet with your bench, tick each line,
    and click Confirm and run. Nothing plays before that.
-5. Within a minute or two, the sequence measures the analyzer's noise, level, distortion, response and crosstalk, and
+4. Within a minute or two, the sequence measures the analyzer's noise, level, distortion, response and crosstalk, and
    marks each step that has a limit as Pass or Fail. Timbrescope saves the results as the analyzer's baseline and
    compares later results with it.
-6. Open Level & distortion, turn Continuous off and click Run. A sentence above the result cards describes the result,
+5. Open Level & distortion, turn Continuous off and click Run. A sentence above the result cards describes the result,
    and the (i) button beside any item explains it.
 
 To measure a real device, make a project and select the type of device under Test sequence. The project opens with a
@@ -191,6 +191,12 @@ mode, which has a USB identity of its own.
 - It holds the device's settings and limits, every run's settings, results and raw recordings, the reports and the
   log, saved as they happen. A continuous reading is saved only when you press Save. Saved recordings let you analyse any run again with other settings.
 - On the Projects page you can make a new project, open a recent one, or open any project in the projects folder.
+- A new project asks for a name, a Test sequence and how the signal path is wired: Unbalanced, Balanced, or Mixed with a
+  choice for each end. No wiring is chosen for you.
+- A project for a DAC starts with Signal source on File playback, played by this computer, and with no playback device
+  chosen. Every other project starts with Signal source on Generator.
+- A new project's measurement settings start as the last project's. External attenuation, Probe / preamp gain, DUT gain and
+  the DAC settings start at their defaults.
 - The top bar always shows where you are: the open project's name, with Projects beside it, which closes the project and
   shows the Projects page; or, with no project open, Projects or Analyzer. The Analyzer page opens without a project, for the
   connection, the characterisation, the 384 kHz check, demo mode and diagnostics.

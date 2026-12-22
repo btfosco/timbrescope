@@ -990,11 +990,11 @@ class Handler(BaseHTTPRequestHandler):
     def get_projects(self):
         self._json(200, self.ctl.projects())
 
-    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}.")
+    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: how it is wired, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}.")
     def post_projects(self):
         b = self._body()
         self._json(200, {"project": self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"),
-                                                         b.get("folder"), b.get("template"))})
+                                                         b.get("folder"), b.get("template"), b.get("path"))})
 
     @route("POST", r"/api/v1/projects/open", "Open a project: {path}, its folder; or {reopen: the id of GET /state's reopen} in place of it, as the window's Reopen sends it (since 0.54.0): that project and no other, 409 project_open where a project is open, 409 offer_gone where that offer no longer stands.")
     def post_project_open(self):
@@ -1109,7 +1109,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_setup_export(self):
         self._json(200, self.ctl.export_setup(str(self._body().get("path") or "")))
 
-    @route("GET", r"/api/v1/templates", "The saved templates: [{name, from, made}].")
+    @route("GET", r"/api/v1/templates", "The saved templates: [{name, from, made, path: the wiring a project made from it starts with, source: its Signal source, dacOutput: the DAC's own output where that is a DAC}].")
     def get_templates(self):
         self._json(200, {"templates": self.ctl.templates()})
 
@@ -1384,7 +1384,7 @@ BODY: Dict[str, tuple] = {
     "put_view": ("page",),
     "post_window": ("command", "args", "timeout", "done", "ok", "looks"),
     "patch_project": Family(ST.SCHEMA["session"], "a session setting (the Project page's fields)"),
-    "post_projects": ("name", "fields", "location", "folder", "template"),
+    "post_projects": ("name", "fields", "path", "location", "folder", "template"),
     "post_project_open": ("path", "reopen"),
     "post_project_save_as": ("name", "location", "folder", "includeRuns"),
     "post_project_close": ("reopen", "project"),

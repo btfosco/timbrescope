@@ -2334,17 +2334,34 @@
   QA.on('topic-close', () => { QA.closeTopic(); });
   QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
   // -- projects
+  // the form's wiring, an answer at a time (QA.newWiring says for which question); another way of wiring clears its ends
+  QA.on('new-wiring', (t) => {
+    const w = QA.newWiring(), k = t.dataset.key, v = t.dataset.v;
+    QA.S.ui.wWired = k === 'mode' ? { dac: w.dac, mode: v, out: v === w.mode ? w.out : '', in: v === w.mode ? w.in : '' }
+      : { dac: w.dac, mode: 'Mixed', out: k === 'out' ? v : w.out, in: k === 'in' ? v : w.in };
+    if (k === 'mode') QA.S.ui.wWiredErr = false;                    // (Mixed just chosen: its ends are not missing yet)
+    QA.render();
+  });
   QA.on('project-new', async () => {
     const name = (QA.S.ui.wName || '').trim();
-    if (!name) { QA.S.ui.wNameErr = true; QA.render(); if ($('wName')) $('wName').focus(); return; }
+    const wired = QA.newWiring(), unwired = !wired.from && !wired.path;
+    if (!name || unwired) {                                          // each said beside its field, the first of them given the keyboard
+      if (!name) QA.S.ui.wNameErr = true;
+      if (unwired) QA.S.ui.wWiredErr = true;
+      QA.render(); QA.renderNow();
+      const at = !name ? $('wName') : document.querySelector('.wwiring .seg[aria-invalid] button');
+      if (at) at.focus();
+      return;
+    }
     const body = { name };
+    if (!wired.from) body.path = wired.path;
     const rcp = QA.recipeOf(QA.S.ui.wKind), kind = rcp ? rcp.id : '', dut = rcp && rcp.session ? rcp.session.dut : '';
     if (kind) body.fields = dut ? { kind, dut } : { kind };
     if (QA.S.ui.wFolder) body.folder = QA.S.ui.wFolder;
     if (QA.S.ui.wTemplate) body.template = QA.S.ui.wTemplate;
     const r = await call(() => QA.post('/api/v1/projects', body));
     if (r) {
-      QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = '';
+      QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = ''; QA.S.ui.wWired = null; QA.S.ui.wNameErr = QA.S.ui.wWiredErr = false;
       if (kind) {                                                   // its recipe, opened and marked: the next thing to do
         QA.S.ui.recipeFocus = kind;
         QA.toast('Made ' + r.project.name + '. The sequence “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);

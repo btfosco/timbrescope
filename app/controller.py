@@ -16682,7 +16682,27 @@ class Controller:
         return self.apply_setup(t)
 
     def templates(self) -> List[dict]:
-        return [{"name": n, "from": t.get("from"), "made": t.get("made")} for n, t in sorted(self.store.templates().items())]
+        return [dict({"name": n, "from": t.get("from"), "made": t.get("made")}, **self._template_starts(t))
+                for n, t in sorted(self.store.templates().items())]
+
+    @staticmethod
+    def _template_starts(t: dict) -> Dict[str, Any]:
+        """What a project made from template `t` starts with, as the Projects page says it: {path: {mode, out, in} or None (it
+        holds no whole wiring: a project then asks), source: its Signal source, or None, dacOutput: the DAC's own output where
+        that source is a DAC, else None}."""
+        s = ST.renamed_keys(t.get("settings"))
+        s = s if isinstance(s, dict) else {}
+
+        def of(g: str, k: str) -> Any:
+            v = (s.get(g) if isinstance(s.get(g), dict) else {}).get(k)
+            try:
+                return None if v is None else ST.check_value(g, k, v)      # (as applying it takes it)
+            except ST.SettingsError:
+                return None
+        p = {k: of("path", k) for k in ("mode", "out", "in")}
+        whole = p["mode"] is not None and (p["mode"] != "Mixed" or (p["out"] and p["in"]))
+        source = of("dac", "source")
+        return {"path": p if whole else None, "source": source, "dacOutput": of("dac", "output") if source in ST.DAC_DIGITAL else None}
 
     def save_template(self, name: str) -> dict:
         name = str(name or "").strip()[:80]
@@ -16862,8 +16882,55 @@ class Controller:
                 raise ApiError(400, "bad_archive", f"Couldn't import {path}: {e}")
             return self.open_project(str(dest))
 
+    # What a new project never takes over from the settings in force: what describes the last project's device, or what stood
+    # between it and the analyzer. Each starts at its default, whoever makes the project: an attenuation taken over with no
+    # attenuator there would play that much more, unseen. How to measure (each page's settings, its generator level among
+    # them) is taken over. This table and new_project are the only places that decide it; a template goes over both.
+    NEW_PROJECT_CLEAN: Dict[str, Tuple[str, ...]] = {
+        "path": ("pad", "extL", "extR", "extMaxV", "genUnit", "genRef"),
+        "dac": tuple(ST.SCHEMA["dac"]),
+        "thd": ("extGain", "dbrRef", "dbrVal"), "gen": ("extGain", "dbrRef", "dbrVal"),
+        "noise": ("extGain", "snrRef", "input", "inputOhms"),
+        "fr": ("cal", "corr"),                         # (their figures are among NEW_PROJECT_CLEAN_BESIDE)
+        "tvf": ("source",),                            # an external source is a choice of Signal source too
+        "zout": ("openOk",)}                           # the last device could run with no load: never taken for the next one's
+    NEW_PROJECT_CLEAN_BESIDE = ("frCorrection", "speaker")     # saved beside the settings: the path's calibration, a loudspeaker
+
+    @staticmethod
+    def _new_project_path(path: Any) -> Dict[str, Any]:
+        """POST /projects' path as a change of settings: {mode, out?, in?}, both ends given where they differ."""
+        keys = ("mode", "out", "in")
+        if not isinstance(path, dict) or set(path) - set(keys) or path.get("mode") is None:
+            raise ApiError(400, "bad_request", "path is how the project is wired: {mode: Unbalanced, Balanced or Mixed}, with out "
+                                               "and in beside it for Mixed.")
+        d = ST.defaults()["path"]
+        out = {k: ST.check_value("path", k, path[k]) if path.get(k) is not None else d[k] for k in keys}
+        if out["mode"] == "Mixed" and (path.get("out") is None or path.get("in") is None):
+            raise ApiError(400, "bad_request", "path: Mixed needs out and in, each Unbalanced or Balanced.")
+        return out
+
+    def _new_project_start(self, sess: dict, path: Optional[dict]) -> Dict[str, Any]:
+        """The change of settings a new project starts with, its Project page's fields `sess` known: NEW_PROJECT_CLEAN at
+        its defaults; Signal source by the kind of device its Test sequence is for (a DAC: test files, played by this
+        computer, no playback device chosen; any other, and Manual mode: the analyzer's outputs); the wiring as
+        given. Without `path` the wiring stays as it is in force, the DAC's own output with it."""
+        d = ST.defaults()
+        out: Dict[str, Any] = {g: {k: copy.deepcopy(d[g][k]) for k in ks} for g, ks in self.NEW_PROJECT_CLEAN.items()}
+        dac = self._kind_device(sess.get("kind"))[0] == "dac"
+        out["dac"].update(source="Test files" if dac else "Analyzer outputs", player="This computer", device="")
+        if path is None:
+            del out["dac"]["output"]
+        else:
+            out["path"].update(path)
+            if dac:                                    # its outputs are the end that `out` is about: the hookup check states them
+                out["dac"]["output"] = path["out"] if path["mode"] == "Mixed" else path["mode"]
+        return out
+
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
-                    folder: Optional[str] = None, template: Optional[str] = None) -> dict:
+                    folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None) -> dict:
+        """Make a project and open it. `path`: how it is wired, {mode, out?, in?} (the window always asks); without it the
+        wiring in force is taken over. What else it takes over and what it doesn't: _new_project_start. A template's
+        settings go over all of it."""
         with self.lock:
             if name is not None and not isinstance(name, str):
                 raise ApiError(400, "bad_request", "name is the project's name, as text.")
@@ -16884,7 +16951,11 @@ class Controller:
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)
             try:
+                wired = None if path is None else self._new_project_path(path)
                 settings = self._vp(self.settings, patch)
+                settings = self._vp(settings, self._new_project_start(settings["session"], wired))
+                for k in self.NEW_PROJECT_CLEAN_BESIDE:
+                    settings.pop(k, None)
                 unit = self._unit_for_kind(settings["session"], None, fields)     # the rating's unit follows the kind
                 if unit:
                     settings = self._vp(settings, {"session": {"ratedUnit": unit}})

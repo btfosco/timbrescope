@@ -256,7 +256,7 @@ ACTIONS = {
     "png": "POST /export/png", "pref-open-last": "PATCH /prefs", "pref-follow": "PATCH /prefs",
     "preset-apply": "POST /presets/thd/apply", "preset-delete": "DELETE /presets/thd/a name", "preset-save": "PUT /presets/thd",
     "project-browse": "POST /dialog", "project-close": "POST /project/close", "project-characterise": "POST /project/close; POST /analyzer/characterise/prepare", "project-reopen": "POST /projects/open", "project-delete": "DELETE /project",
-    "project-export": "POST /dialog; POST /project/export", "project-import": "POST /dialog; POST /projects/import", "project-new": "POST /projects",
+    "project-export": "POST /dialog; POST /project/export", "project-import": "POST /dialog; POST /projects/import", "project-new": "POST /projects", "new-wiring": "draft: POST /projects",
     "project-open": "POST /projects/open", "project-open-other": "POST /dialog; POST /projects/open", "project-saveas": "POST /project/save-as",
     "rated-into": "PATCH /settings", "recent-forget": "DELETE /projects/recent", "recent-open": "POST /projects/open",
     "recipe-delete": "DELETE /recipes/quick", "recipe-export": "POST /dialog; POST /recipes/quick/export", "recipe-folder": "POST /reveal",
