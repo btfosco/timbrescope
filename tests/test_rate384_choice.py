@@ -67,6 +67,8 @@ def ctl(tmp_path):
 
 
 def test_the_choice_is_always_there_and_selectable_exactly_where_the_check_allows_384(tmp_path, ctl):
+    # (the sample rate belongs to a project: since 0.54.0 the Analyzer page shows its bar only with a project open)
+    ctl.new_project("One")
     ans = window_js(tmp_path, DRAW % (json.dumps(CASES), 48000), ctl.state(), _schema(ctl, tmp_path))
     for case, (available, words) in CASES.items():
         h = ans[case]
