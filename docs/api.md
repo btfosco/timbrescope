@@ -400,8 +400,9 @@ The app enforces these; a script must also respect them in what it asks for.
 | `rev` | A number that goes up at every change |
 | `app` | `{version, dataDir, projectsFolder}` |
 | `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS, unitLabel, rateWait` |
-| `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
+| `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` with no project open |
 | `closeRefused` | Since 0.54.0: why `POST /project/close` would be refused now, `{code, say}` in the refusal's own words (a measurement runs, a report is being written), or `null`. `null` with no project open. The window's Projects button is off while it is set. It is worked out by the refusal's own checks, and closing is still checked again when it is asked for |
+| `reopen` | Since 0.54.0: the project closed to characterise the analyzer (`POST /project/close` with `reopen`), which the Analyzer page offers to open again: `{name, path, wiring, refused}`, or `null`. `wiring` is its input wiring (`unbalanced` or `balanced`), which the characterisation's sheet starts at. `refused` is why `POST /projects/open` would be refused now, `{code, say}` in the refusal's own words (the characterisation runs, say), or `null`. `null` once any project is open, while the project's folder is not there, and after the app is started again: it is in memory only |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
 | `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was saved (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was saved with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`, whatever the measurement makes of them), so its `summary` and `verdict` there, worked out with the saved ones, may not be the page's. On a DAC-capable page (`thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`) the changes follow the route of the run on show and of the next run: a digital run reads only the `dac` group, the inputs' wiring and gain (`path.mode`, `path.in`, `path.extL`, `path.extR`), `analyzer.settle` and, of its own page, the sweep's tones and timings (and Noise & hum's mains); a setting neither reads is not listed, one only an analogue next run reads is under `run`, and the digital run on show is recalculated only for what it reads |
@@ -3881,7 +3882,7 @@ the first takes the loopback cables off IN L+ and IN R+ before the shorting caps
 
 `GET /api/v1/analyzer/characterisation`: `{rate, wiring, figures, steps: [{key, ask, needs, default, do, reads}], stepsBalanced}`
 for the connected unit at the capture rate and input wiring in use; `figures` null (and `words` saying what to do) when
-none is saved. The unit's serial is never in the answer. Beside them, what the welcome screen's card, the Analyzer
+none is saved. The unit's serial is never in the answer. Beside them, what the card in Projects, the Analyzer
 page's section "Analyzer characterisation" (a row per input wiring, a column per purpose: "Characterised <day>", "Not
 characterised", or "Not supported in this version") and the sheet show:
 
@@ -6688,9 +6689,9 @@ settings and limits, its runs and their raw recordings, its reports and its even
 `project.json`, `runs/` (per run a JSON record and an `.npz` of the raw recordings) and `reports/`. Everything is
 written as it happens: there is no Save, only Save As. Folders from before projects (a `session.json`) still open.
 
-The app starts on the **welcome screen**, with no project open, unless `--project PATH` is given or the preference
-`openLastAtStart` is on (off by default). The analyzer connects without a project, and settings can be changed, but
-measuring, live mode, reports and runs need one: they answer 409 `no_project` until a project is open.
+The app starts on **Projects**, the list of projects, with no project open, unless `--project PATH` is given or the
+preference `openLastAtStart` is on (off by default). The analyzer connects without a project, and settings can be
+changed, but measuring, live mode, reports and runs need one: they answer 409 `no_project` until a project is open.
 
 - `GET /api/v1/project` → `{project}`: the open project `{id, name, path, created, fields, runs}` (`fields`: its
   `session` settings, every one of them; `runs`: how many it holds), or `null`.
@@ -6722,8 +6723,17 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design:
   no runs, log, trash or sequence runs, and the levels each sequence is to run at saved, as are the reference curves
   (`/references`, the design's simulations), their files with them.
-- `POST /api/v1/project/close`: close the project and show the list of projects (the window's Projects button, in the top
-  bar and the Go menu, and Close project). Refused 409 `busy` while a measurement runs or a report is written. `DELETE /api/v1/project` `{confirm: its name}`: close it
+- `POST /api/v1/project/close` `{reopen?: false}` → `{closed: true}`: close the project and show the list of projects (the
+  window's Projects button, in the top bar and the Go menu, and Close project). Refused 409 `busy` while a measurement
+  runs or a report is written. Its settings and its saved runs stay saved. Its hookup confirmation, its Undo history and
+  its graph overlays are cleared, and a continuous reading that was not saved is lost.
+
+  Since 0.54.0, `reopen: true` shows the Analyzer page instead and has it offer the project again: the state's `reopen`
+  then holds it, until any project is opened (400 `bad_request` where it is neither true nor false). It is what the
+  window's Close the project and characterise… sends before it opens the characterisation's sheet, since the window
+  characterises the analyzer only with no project open. A script need not: `POST /analyzer/characterise` runs with a
+  project open as before, never above that project's ceiling. Closing without `reopen` offers nothing.
+- `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched. The path as the
   list gives it, or one that comes to the same place; 404 `no_such_project` when none on the list is there (nothing is
@@ -6734,7 +6744,7 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 - `POST /api/v1/dialog` `{start?}` → `{path}` (`null` if cancelled): ask the person at the window to choose a folder,
   for a location. Only with a window (409 `no_window` when headless): from a script, give paths.
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
-  live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own
+  live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; with no project open, the app's own
   (the latest 200 kept, numbered on from the app's start).
   The project file holds at most 500 entries, the latest; older ones are moved, a line of JSON each, to `log.old.jsonl` beside it
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
@@ -6898,12 +6908,11 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
   result.
 
   Since 0.54.0 the window has two places with no project open, and `view.page` says which is on show, here and in
-  `GET /state`: `projects`, the list of projects (the welcome screen), or `analyzer`, the Analyzer page. The Analyzer page
-  then leaves out what a project saves: the sample rate, the settling times, the generator's safety settings, automatic
+  `GET /state`: `projects`, the list of projects, or `analyzer`, the Analyzer page. The Analyzer page then leaves out what a project saves: the sample rate, the settling times, the generator's safety settings, automatic
   reconnection and the demo device. (The settings themselves can still be changed over the API, as before.) `PUT` either
   one to show it. The place stays when the window is loaded again, and an app start or a project closed or deleted shows
-  `projects`. `PUT` of a project's own page with no project open is accepted as before: it is the page shown when a project
-  is next opened, and the answer says the place still on show. With a project open, `PUT` `projects` is refused, 409
+  `projects` (`analyzer` for a project closed with `reopen`, above). `PUT` of a project's own page with no project open is
+  accepted as before: it is the page shown when a project is next opened, and the answer says the place still on show. With a project open, `PUT` `projects` is refused, 409
   `project_open`: showing the list means closing the project, `POST /project/close`.
 - `POST /api/v1/window/front` (no body) → `{window, front}`: bring the window to the front: the app shown again if it
   was hidden (Cmd-H), the window back from the Dock if it was minimised, put in front of other apps' windows, and the

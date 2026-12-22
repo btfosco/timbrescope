@@ -520,6 +520,10 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 main.place-analyzer #panels { display: block; columns: 340px auto; column-gap: 12px; }
 main.place-analyzer #panels > .panel { break-inside: avoid; margin-bottom: 12px; }
 main.place-analyzer #panels > .place-note { column-span: all; margin: 0 0 12px; font-size: 12.5px; }
+/* the project closed to characterise the analyzer, and the way back to it */
+main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-weak); font-size: 12.5px; }
+.place-reopen > * { min-width: 0; overflow-wrap: anywhere; }
+.place-reopen button { height: auto; min-height: 30px; padding: 5px 12px; text-align: left; font-weight: 600; color: var(--text); }
 .welcome .welcome-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; padding: 6px 18px 4px; }
 @media (max-width: 860px) { .welcome .welcome-grid { grid-template-columns: minmax(0, 1fr); } }
 .welcome h3 { font-size: 13px; font-weight: 600; margin: 10px 0 8px; color: var(--text-2); }
@@ -813,6 +817,9 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-replaces { margin: 0; color: var(--warn); white-space: pre-line; }
 .char-replaces:empty { display: none; }
 .char-choose .wbuttons { margin-top: 2px; }
+.char-close .wbuttons { display: flex; align-items: center; gap: 6px; }
+.char-close .wbuttons button.run { flex: 0 1 auto; min-width: 0; height: auto; min-height: 32px; padding: 6px 14px; white-space: normal; text-align: left; }     /* a narrow column: its name whole, on two lines */
+.char-close .char-stages { margin-top: 4px; } .char-close .char-stages li { overflow-wrap: anywhere; } .char-close .char-stages li + li { margin-top: 3px; }
 .char-others summary { cursor: pointer; color: var(--text-2); font-size: 12px; }
 .char-other { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .char-wrap { container-type: inline-size; }

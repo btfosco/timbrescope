@@ -128,7 +128,7 @@ def page_states(kind: str, runs: dict, empty: bool = False) -> List[dict]:
             {"page": "thd", "state": "settings on the left, the Guide open", "arr": "B", "guide": True},
             {"page": "tvf", "state": "a step's preview", "open": ['#tiles [data-act=present-detail][data-fig="#steps"]', '?#tiles tr[data-act="step-pick"]']},
             {"page": "session", "state": "the runs' export sheet", "open": ['[data-act="xfer-export"]']},
-            {"page": "analyzer", "state": "the characterisation's sheet", "open": ['?[data-act="char-open"]']},
+            {"page": "analyzer", "state": "the characterisation's sheet", "js": "(async function () { await QA.actions['char-open']({ dataset: {} }); return true; })()"},
             {"page": "analyzer", "state": "the characterisation's readout", "js": "(async function () { await QA.actions['char-view']({ dataset: {} }); return true; })()"},
             {"page": "fr" if "fr" in runs else "tvf", "state": "the limits editor with a rule", "js": RULE}]
     return out

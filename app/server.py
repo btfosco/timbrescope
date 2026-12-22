@@ -974,7 +974,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, {"window": True, "front": bool(self.app.front())})
 
-    @route("GET", r"/api/v1/project", "The open project ({id, name, path, created, fields, runs}), or null on the welcome screen.")
+    @route("GET", r"/api/v1/project", "The open project ({id, name, path, created, fields, runs}), or null with none open.")
     def get_project(self):
         with self.ctl.lock:
             self._json(200, {"project": self.ctl.project_info()})
@@ -1006,9 +1006,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"project": self.ctl.save_project_as(b.get("name", ""), b.get("location"),
                                                                bool(b.get("includeRuns", True)), b.get("folder"))})
 
-    @route("POST", r"/api/v1/project/close", "Close the open project (back to the welcome screen).")
+    @route("POST", r"/api/v1/project/close", "Close the open project and show the list of projects: {reopen?: false}. With reopen true, as the window's Close the project and characterise… sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0).")
     def post_project_close(self):
-        self._json(200, self.ctl.close_project())
+        self._json(200, self.ctl.close_project(self._body().get("reopen", False)))
 
     @route("DELETE", r"/api/v1/project", "Delete the open project's folder and everything in it: {confirm: its name}.")
     def delete_project(self):
@@ -1129,7 +1129,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, {"project": self.ctl.import_project(str(b.get("path", "")), b.get("folder"))})
 
-    @route("GET", r"/api/v1/log", "The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project.")
+    @route("GET", r"/api/v1/log", "The open project's event log (the app's own with no project open): ?after=N; ?all=1 with the older entries archived beside the project.")
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0), self.query.get("all", "") not in ("", "0", "false"))})
 
@@ -1385,6 +1385,7 @@ BODY: Dict[str, tuple] = {
     "post_projects": ("name", "fields", "location", "folder", "template"),
     "post_project_open": ("path",),
     "post_project_save_as": ("name", "location", "folder", "includeRuns"),
+    "post_project_close": ("reopen",),
     "delete_project": ("confirm",),
     "delete_recent": ("path",),
     "patch_prefs": Family(DEFAULT_PREFS, "a preference"),

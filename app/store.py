@@ -1766,9 +1766,14 @@ class Store:
         """The projects opened most recently, up to ten, each saying whether it is still where it was."""
         out = []
         for e in self._read("recent") or []:
-            p = Path(e.get("path", ""))
-            out.append(dict(e, exists=(p / PROJECT_FILE).exists() or (p / LEGACY_FILE).exists()))
+            out.append(dict(e, exists=self.is_project(e.get("path", ""))))
         return out
+
+    @staticmethod
+    def is_project(path) -> bool:
+        """Whether a project's folder is there, with its project file in it."""
+        p = Path(path)
+        return (p / PROJECT_FILE).exists() or (p / LEGACY_FILE).exists()
 
     def remember(self, sess: Session) -> None:
         lst = [e for e in (self._read("recent") or []) if e.get("path") != str(sess.path)]

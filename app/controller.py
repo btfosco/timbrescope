@@ -1601,6 +1601,9 @@ class Controller:
         self._set_seq = 0
         self.view = {"page": "thd"}                    # the open project's page, and the page the next one opened shows
         self.place = "projects"                        # with none open, the place on show: "projects" (the list) or "analyzer"
+        # the project closed to characterise the analyzer, offered to be opened again ({name, path, wiring}: reopen_info);
+        # in memory only: after a relaunch it is the first of the recent projects
+        self._reopen: Optional[dict] = None
         self.hookup: Optional[dict] = None
         # Sticky warnings, until cleared: "clipped" (a run's or a live block's input overloaded) and "dropped" (live mode
         # lost data: the Mac fell behind, or the output queue ran dry). Each {count, first, last, where}.
@@ -16404,6 +16407,8 @@ class Controller:
             # the project left is no longer in use here: let go now, not when the last job that refers to it goes
             self.session.release()
         self.session = sess
+        if sess is not None:
+            self._reopen = None                        # a project is open: there is none to go back to
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
         left = []
         if sess is not None:
@@ -16891,6 +16896,8 @@ class Controller:
             try:
                 sess = self.store.open_project(path)
             except KeyError:
+                if self._reopen is not None:
+                    self._bump()                       # the one offered may be the one that is gone (reopen_info)
                 raise ApiError(404, "no_such_project", f"No project at {path}.")
             except ProjectInUse as e:                  # held by another running process: readable, but not here
                 raise ApiError(409, "project_in_use", str(e))
@@ -16925,23 +16932,54 @@ class Controller:
         """Why close_project would be refused now, {code, say} in the refusal's own words, or None (GET /state's
         closeRefused): made by the checks close_project makes, so the two never differ. None with no project open.
         Nothing here decides whether a project may close: close_project does."""
-        if self.session is None:
-            return None
+        return self._refused("close the project") if self.session is not None else None
+
+    def _refused(self, what: str) -> Optional[dict]:
+        """(the lock held) Why changing projects would be refused now, {code, say}, or None: the two checks every such
+        change makes first, their words with `what`."""
         try:
-            self._need_idle_analyzer("close the project")
-            self._need_no_report("close the project")
+            self._need_idle_analyzer(what)
+            self._need_no_report(what)
         except ApiError as e:
             return {"code": e.code, "say": str(e)}
         return None
 
-    def close_project(self) -> dict:
+    def reopen_info(self) -> Optional[dict]:
+        """The project closed to characterise the analyzer (close_project's reopen), offered to be opened again (GET
+        /state's reopen): {name, path, wiring (its input wiring, which the characterisation's sheet starts at),
+        refused}, or None: none was closed so, a project is open, or its folder is not there. `refused`: why open_project
+        would be refused now, by the checks it makes, or None."""
+        r = self._reopen
+        if r is None or self.session is not None or not self.store.is_project(r["path"]):
+            return None
+        return dict(r, refused=self._refused("open another project"))
+
+    def close_project(self, reopen: bool = False) -> dict:
+        """Close the open project. `reopen` (the window's "Close the project and characterise…"): the Analyzer page is
+        then shown, and the project is offered to be opened again (reopen_info). One step with the close, under one
+        lock: refused, nothing is recorded; closed, the offer stands whatever fails after it."""
+        if not isinstance(reopen, bool):
+            raise ApiError(400, "bad_request", "reopen: true or false (offer the project to be opened again on the Analyzer "
+                                               "page), or left out.")
         with self.lock:
             self._need_idle_analyzer("close the project")
             self._need_no_report("close the project")
+            offer = None
             if self.session is not None:
-                self._log("project", "Closed")
+                self._log("project", "Closed" + (" to characterise the analyzer" if reopen else ""))
                 self._save_settings()
-            self._switch(None)
+                if reopen:
+                    offer = {"name": self.session.name, "path": str(self.session.path),
+                             "wiring": ST.wiring(self.settings["path"])["in"]}
+            try:
+                self._switch(None)
+            finally:
+                if offer is not None and self.session is None:
+                    self._reopen = offer
+                if reopen and self.session is None:
+                    self.place = "analyzer"
+                    self.view = {"page": "analyzer"}   # the page the project shows when it is opened again
+                    self._bump()
             return {"closed": True}
 
     def delete_project(self, confirm: str) -> dict:
@@ -16983,7 +17021,7 @@ class Controller:
     session_info = project_info
 
     def log(self, after: int = 0, everything: bool = False) -> List[dict]:
-        """The open project's log (the app's own on the welcome screen), entries after number `after`. everything: with
+        """The open project's log (the app's own with no project open), entries after number `after`. everything: with
         the older entries that were moved out of the project file to log.old.jsonl beside it."""
         with self.lock:
             src = self.session.data["log"] if self.session else self.app_log
@@ -17000,6 +17038,7 @@ class Controller:
             return {"rev": self.rev, "app": {"version": APP_VERSION, "build": app_build(), "dataDir": str(self.store.root),
                                              "projectsFolder": str(self.store.root)},
                     "analyzer": self.status(), "project": info, "session": info, "closeRefused": self.close_refused(),
+                    "reopen": self.reopen_info(),
                     "settings": copy.deepcopy(self.settings),
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
                     "view": self._view(), "job": self.job.public() if self.job else None,

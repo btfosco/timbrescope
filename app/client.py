@@ -1002,7 +1002,7 @@ class Client:
         return self.request("PUT", "/api/v1/view", {"page": page})
 
     def project(self):
-        """The open project, or None on the welcome screen."""
+        """The open project, or None with none open."""
         return self.get("/api/v1/project")["project"]
 
     def projects(self):
@@ -1045,9 +1045,10 @@ class Client:
         """Delete the open project's folder and everything in it. confirm: the project's name, as a guard."""
         return self.request("DELETE", "/api/v1/project", {"confirm": confirm})
 
-    def close_project(self):
-        """Close the open project (back to the welcome screen)."""
-        return self.request("POST", "/api/v1/project/close", {})
+    def close_project(self, reopen: bool = False):
+        """Close the open project and show the list of projects. reopen: show the Analyzer page instead, with a button
+        that opens the project again (GET /state's reopen), as the window does to characterise the analyzer."""
+        return self.request("POST", "/api/v1/project/close", {"reopen": True} if reopen else {})
 
     def edit_project(self, **fields):
         """Edit the open project's fields, any of the Project page's settings: {name?, dut?, kind?, device?, model?,
@@ -1339,7 +1340,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--location", help="the folder to make it in, as Name.qa403 (the projects folder unless given)")
     p = sub.add_parser("open-project", help="open a project folder")
     p.add_argument("path", help="the project's folder (Name.qa403)")
-    sub.add_parser("close-project", help="close the open project (back to the welcome screen)")
+    sub.add_parser("close-project", help="close the open project and show the list of projects")
     sub.add_parser("selftest", help="the window's last self-test: its steps and how each ended")
     sub.add_parser("quit", help="quit the app (the analyzer is left at rest)")
     # the DAC [design 12.6]: a DAC fed digital codes, from the computer's audio output or from test files played at

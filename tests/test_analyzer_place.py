@@ -26,7 +26,8 @@ LEFT_OUT = ["Analyzer sample rate", "Generator safety", "Analyzer settling"]
 LINE = ("The sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device "
         "belong to a project. Open a project to set them.")
 PART2 = "Part 2 plays through a DAC. It needs a project with the DAC’s hookup confirmed and a DAC check. Open a project to run it."
-CLOSES = "Closes this project and shows the list of projects. Everything is saved."
+CLOSES = ("Closes this project and shows the list of projects. Its settings and its saved runs stay saved. Its hookup confirmation, its "
+          "Undo history and its graph overlays are cleared. A continuous reading that was not saved is lost.")
 SERIAL = "A7F3C2E19B40"
 
 

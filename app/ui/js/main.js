@@ -1426,17 +1426,44 @@
   // hookup, before the person is asked to disconnect anything
   // The card's one button: the wiring chosen on it (data-wiring), the steps that apply to it ticked (QA.charStartTicks)
   let charOpenSeq = 0;
-  QA.on('char-open', async (t) => {
+  const openCharSheet = async (wiring) => {
     const k = ++charOpenSeq, n = QA.charAsk();
     const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
     if (k !== charOpenSeq) return;                                  // pressed again meanwhile: the later press decides
     if (!C) return;                                                 // refused (a job running, still playing): said by call
     QA.charTake(n, C);
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
-    const w = ['unbalanced', 'balanced'].indexOf(t.dataset.wiring) >= 0 ? t.dataset.wiring : QA.charPick(C);
+    const w = ['unbalanced', 'balanced'].indexOf(wiring) >= 0 ? wiring : QA.charPick(C);
     // no level is chosen for the person (0.54.0): the sheet asks for one where a ticked part needs it (QA.charLevel)
     QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, wiring: w, level: null, checks: [], key: null };
     QA.render();
+  };
+  QA.on('char-open', (t) => openCharSheet(t.dataset.wiring));
+  // Close the project and characterise… (0.54.0), a project's own way to the sheet: the close first, by the route
+  // every close takes. Refused, nothing else is done (the outputs, the hookup and the project as they were) and the
+  // refusal is shown. Closed, the program has put the Analyzer page on show and offers the project again (reopen: one step
+  // with the close, so nothing after it can lose the offer); then the sheet, for the project's input wiring.
+  // (the page then shown is another, from its top: the button stands far down the project's, and Reopen at the top)
+  const toTop = () => { const el = $('main'); if (el) el.scrollTop = 0; };
+  let closingFor = false;
+  QA.on('project-characterise', async () => {
+    if (closingFor || !QA.S.server.project) return;
+    closingFor = true;
+    try {
+      await QA.settled();                                           // (a setting still being saved: saved in its project)
+      const w = QA.charPick();
+      if (!(await call(() => QA.post('/api/v1/project/close', { reopen: true })))) return;
+      QA.S.ui.charPick = null;                                      // (an older choice on the card: the project's wiring now)
+      toTop();
+      await openCharSheet(w);
+    } finally { closingFor = false; }
+  });
+  // the project closed that way, opened as the list of projects opens one, its Analyzer page shown
+  QA.on('project-reopen', async () => {
+    const x = QA.S.server.reopen;
+    if (!x) return;
+    const r = await call(() => QA.post('/api/v1/projects/open', { path: x.path }));
+    if (r) { await setView({ page: 'analyzer' }); toTop(); QA.toast('Opened ' + r.project.name + '.'); }
   });
   // the choice is the person's, kept for this window session (QA.charPick)
   QA.on('char-pick', (t) => { QA.S.ui.charPick = { unit: ((QA.S.char || {}).unit || {}).label || '', v: t.dataset.v }; QA.render(); });
@@ -1827,7 +1854,7 @@
     const el = $('tName'), name = (el ? el.value : QA.S.ui.tName || '').trim();
     if (!name) { QA.toast('Give the template a name first.'); return; }
     const r = await call(() => QA.post('/api/v1/templates', { name }));
-    if (r) QA.toast('Saved the template ' + name + ': a new project can start from it (Start a new project, Start from, on the welcome screen).');
+    if (r) QA.toast('Saved the template ' + name + ': a new project can start from it (Start from, under Start a new project, in Projects).');
   });
   // A measurement's saved setups
   QA.on('preset-save', async () => {
@@ -2281,7 +2308,7 @@
     const d = await call(() => QA.post('/api/v1/dialog', { start: QA.S.ui[key] || QA.S.server.app.dataDir }));
     if (d && d.path) { QA.S.ui[key] = d.path; QA.render(); }
   });
-  // the project chosen in the welcome screen's Recent pulldown
+  // the project chosen in the Recent pulldown of the list of projects
   QA.on('recent-open', async () => { const x = QA.recentPick(); if (!x) return; const r = await call(() => QA.post('/api/v1/projects/open', { path: x.path })); if (r) { QA.S.ui.wRecent = null; QA.toast('Opened ' + r.project.name + '.'); } });
   QA.on('recent-forget', async (t) => { const x = t.dataset.path ? { path: t.dataset.path } : QA.recentPick(); if (!x) return; await call(() => QA.del('/api/v1/projects/recent', { path: x.path })); QA.S.ui.wRecent = null; fetchProjects(); });
   QA.on('project-saveas', async () => {

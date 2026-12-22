@@ -366,7 +366,10 @@ def test_a_dac_as_the_source_is_said_before_the_button_and_with_nothing_to_tick_
     c.set(dac={"source": "Test files"})
     char = _char(ctl)
     assert char["sheet"]["playsBlocked"]
-    mine = "QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: '%s' };"
+    # (0.54.0: in the project itself the button closes it first, and its DAC source goes with it: nothing said of it there,
+    # tests/test_close_and_characterise.py; the card with no project open, on an answer read before the close)
+    assert _select(tmp, ctl, char)["dac"] == "" and _select(tmp, ctl, char).get("go") is None
+    mine = "QA.S.server.project = null; QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: '%s' };"
     u = _select(tmp, ctl, char, mine % "unbalanced")
     assert u["dac"].startswith("The Signal source is ") and "only the shorted inputs and the polarity can be read" in u["dac"]
     assert not u["disabled"]

@@ -82,7 +82,7 @@ Nothing is at risk. The same steps are in the app's Guide, under "A first measur
 
 1. Connect each output to its own input. Balanced: OUT L+ to IN L+ and OUT L− to IN L−, and the same for R.
    Unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, with a shorting cap on each IN−. Skip this in demo mode.
-2. On the welcome screen, name a project, select Check the analyzer under Test sequence, and click Make the project.
+2. In Projects, the screen the app starts on, name a project, select Check the analyzer under Test sequence, and click Make the project.
 3. Open Signal path, and in the Wiring panel set Signal path configuration to match the cables.
 4. Open Test sequences and click Run on Check the analyzer. Compare the hookup sheet with your bench, tick each line,
    and click Confirm and run. Nothing plays before that.
@@ -157,13 +157,17 @@ The characterisation measures the analyzer's outputs into its own inputs (harmon
 96 and 192 kHz. It saves the analyzer's figures for DAC measurements and its baseline for analogue ones. It runs in
 loopback, with no device connected.
 
-- **Starting it**: Characterise…, on the Analyzer characterisation card (welcome screen or Analyzer page), opens the
-  sheet "Characterise this analyzer". Opening it silences the outputs and withdraws the page's hookup confirmation.
+- **Starting it**: with no project open, Characterise…, on the Analyzer characterisation card (Projects or the Analyzer
+  page), opens the sheet "Characterise this analyzer". Opening it silences the outputs.
+- **From inside a project**: the Analyzer page has Close the project and characterise…. The button closes the project,
+  shows the Analyzer page and opens the sheet, set to the project's input wiring. The project's settings and saved runs
+  stay saved. Its hookup confirmation, Undo history and graph overlays are cleared, and a continuous reading that was
+  not saved is lost. A list under the button says all of this. Reopen, on the Analyzer page, opens the project again.
 - **Confirmation**: it needs no project. You confirm the hookup and the level on the sheet, and the confirmation
   applies only to the analyzer that is connected. Only the sheet's own confirmation starts it; the page's hookup
   confirmation never does.
-- **Level**: 0, +10 or +16.5 dBV, chosen on the sheet. Inside a project, it never plays above the project's ceiling,
-  and it never changes that ceiling.
+- **Level**: 0, +10 or +16.5 dBV, chosen on the sheet. When a script starts it with a project open, it never plays above
+  the project's ceiling, and it never changes that ceiling.
 - **Tones above the level**: no tone exceeds the chosen level. A point that would need a louder tone is skipped. Its
   reading shows a dash, with a note that says the level that would let it play. A range step above the level is
   measured with the tone at that level instead.
@@ -184,7 +188,7 @@ mode, which has a USB identity of its own.
   project; the analyzer's characterisation does not.
 - It holds the device's settings and limits, every run's settings, results and raw recordings, the reports and the
   log, written as they happen. Saved recordings let you analyse any run again with other settings.
-- From the welcome screen you can make a new project, open a recent one, or open any project in the projects folder.
+- In Projects you can make a new project, open a recent one, or open any project in the projects folder.
 - The top bar always shows where you are: the open project's name, with Projects beside it, which closes the project and
   shows the list; or, with no project open, Projects or Analyzer. The Analyzer page opens without a project, for the
   connection, the characterisation, the 384 kHz check, demo mode and diagnostics.

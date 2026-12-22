@@ -86,7 +86,9 @@ def test_a1_a_dialog_s_first_focus_is_its_field_or_its_main_button(served):
                        go("thd", "document.querySelector('#bar [data-act=check]').click();"), SETTLE, {"eval": WHERE}, ESC, SETTLE,
                        go("thd", "document.querySelector('#titlebar [data-act=report-open]').click();"), SETTLE, {"eval": WHERE}, ESC, SETTLE,
                        go("session", "document.querySelector('[data-act=xfer-export]').click();"), SETTLE, {"eval": WHERE}, ESC, SETTLE,
-                       go("analyzer", "var c = document.querySelector('[data-act=char-open]'); if (c) c.click();"), SETTLE, {"eval": WHERE}, ESC, SETTLE,
+                       # (0.54.0) the characterisation's sheet, from inside the project: its button closes the project, and Reopen opens it
+                       go("analyzer", "document.querySelector('[data-act=project-characterise]').click(); for (var k = 0; k < 100 && !(QA.S.ui.charSheet && !QA.S.server.project); k++) await sl(100);"), SETTLE, {"eval": WHERE}, ESC, SETTLE,
+                       {"eval": "(async function () { document.querySelector('[data-act=project-reopen]').click(); for (var k = 0; k < 100 && !QA.S.server.project; k++) await new Promise(function (r) { setTimeout(r, 100); }); return true; })()"}, SETTLE,
                        go("recipes", "document.querySelector('[data-act=creator-open]').click();"), SETTLE, {"eval": WHERE}, ESC, SETTLE])
     got = [x for x in out if isinstance(x, dict) or x is None]
     quit_, *rest = got

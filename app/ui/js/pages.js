@@ -206,7 +206,7 @@
     // project does (off while the program would refuse that, its hover the refusal's own words); with none open, which of
     // the two places is on show, the other one a click away
     const shut = proj && st.closeRefused ? st.closeRefused.say : '';
-    const toList = proj ? `<button type="button" class="tool" data-act="project-close"${shut ? ' disabled' : ''} title="${esc(shut || 'Closes this project and shows the list of projects. Everything is saved.')}">Projects</button>` : '';
+    const toList = proj ? `<button type="button" class="tool" data-act="project-close"${shut ? ' disabled' : ''} title="${esc(shut || QA.closeWords('Closes this project and shows the list of projects.'))}">Projects</button>` : '';
     const place = QA.place(), placeBtn = (id, name, tip) => `<button type="button" data-act="nav" data-page="${id}"${place === id ? ' class="on" aria-current="page"' : ''} title="${esc(place === id ? tip[0] : tip[1])}">${name}</button>`;
     const projChip = proj ? `<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ${esc(proj.name)} (${esc(proj.path)})">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
       : `<div class="seg place" role="group" aria-label="Where you are">${placeBtn('projects', 'Projects', ['The list of projects is shown now', 'Show the list of projects'])}${placeBtn('analyzer', 'Analyzer', ['The Analyzer page is shown now', 'Show the Analyzer page'])}</div>`;
@@ -1854,7 +1854,7 @@
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all && !sh.committing ? '' : 'disabled'}>${sh.action === 'check' ? 'Confirm' : sh.action === 'live' ? 'Confirm and run continuously' : 'Confirm and run'}</button></div></div>`;
   }
 
-  // -- the welcome screen: no project open ------------------------------------------------------------------------------------------
+  // -- Projects, the list of projects: no project open ------------------------------------------------------------------------------------------
   // The projects the Recent pulldown offers: those opened lately (one not found is listed, greyed out), then the others in
   // the projects folder. The one chosen, or else the first recent project that exists.
   QA.recentList = () => {
@@ -2806,13 +2806,16 @@
   // readOnly: another analyzer's (no buttons, no (i): nothing acts on it from here)
   const chItems = (C, label, readOnly) => `<ul class="char-list" aria-label="${esc(label)}">${CH_WIRINGS.map((w) => `<li class="char-wgroup"><h3 class="char-wgroup-head"><span data-term="name">${chW(w)} inputs</span>${readOnly ? '' : QA.infoBtn('char_wiring', 'About the input wiring')}</h3><ul class="char-items">`
     + chKind(C, w, 'analogue', readOnly) + chKind(C, w, 'dac', readOnly) + '</ul></li>').join('')}</ul>`;
-  // which inputs Characterise… measures: the person's choice for this window session; else the open project's input
-  // wiring (Signal path), and unbalanced with no project open (the owner and two outside engineers, 19 December 2026)
+  // which inputs the sheet measures. In a project (0.54.0: the card has no choice there): the project's input wiring
+  // (Signal path; where the outputs and inputs are wired differently, the inputs'). With none open: the person's choice
+  // on the card, for this window session; else the wiring of the project closed to characterise the analyzer (the
+  // state's reopen: so after Cancel and after a reload too), and unbalanced where there is none (the owner and two
+  // outside engineers, 19 December 2026)
   QA.charPick = () => {
-    const p = QA.S.ui.charPick, st = QA.S.server || {};
+    const p = QA.S.ui.charPick, st = QA.S.server || {}, path = st.project && st.settings && st.settings.path;
+    if (path) return QA.wiring(path).balIn ? 'balanced' : 'unbalanced';
     if (p && typeof p === 'object' && CH_WIRINGS.indexOf(p.v) >= 0) return p.v;
-    const path = st.project && st.settings && st.settings.path;
-    return path && QA.wiring(path).balIn ? 'balanced' : 'unbalanced';
+    return (st.reopen || {}).wiring === 'balanced' ? 'balanced' : 'unbalanced';
   };
   // the sheet's ticks for a wiring, from the app's own (a part greyed only for a DAC source keeps its tick, for when the
   // analyzer's outputs are chosen): the baseline and the DAC characterisation of that wiring (or, with a DAC source, its
@@ -2882,6 +2885,28 @@
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
       + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise…</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
   };
+  // In a project (0.54.0): the analyzer is characterised with no project open (the owner, 29 November 2026), so one button
+  // closes the project and opens the sheet, and says all it does beside it, in view: "it should be clear to the user
+  // that pressing one button will carry out multiple actions which include closing the current project, whose state can
+  // be restored afterwards". Off, saying why, whenever the project could not be closed (the refusal's own words) or
+  // the sheet could not open after it. (A DAC as the signal source is the project's: it goes with the close.)
+  const chClose = (C) => {
+    const st = QA.S.server, name = st.project.name;
+    const why = !C.connected || !C.sheet || !st.analyzer.connected ? 'Connect the analyzer first.' : st.closeRefused ? st.closeRefused.say : '';
+    const does = ['The outputs go silent and this project closes. ' + QA.CLOSE.stays, QA.CLOSE.clears + ' ' + QA.CLOSE.lost,
+      `The sheet “Characterise this analyzer” opens, set to this project’s input wiring: ${QA.charPick()} inputs. The project’s Generator level limit does not apply to it: the sheet asks how loud the analyzer may play.`,
+      `Afterwards, “Reopen ${name}” on the Analyzer page opens the project again. Its hookup is then confirmed again before anything plays.`];
+    return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise…</button>`
+      + `${QA.infoBtn('char_in_project', 'About characterising from inside a project')}</div>` + (why ? `<div class="hint warn char-close-why">${esc(why)}</div>` : '')
+      + `<div id="charCloseDoes"><div class="hint">This one button does all of this, in order:</div><ol class="char-stages">${does.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div></div>`;
+  };
+  // The way back (0.54.0), on the Analyzer page with no project open: the project closed by that button (the state's
+  // reopen), until any project is opened or its folder is gone; off, saying why, while a project could not be opened
+  QA.reopenRow = () => {
+    const r = (QA.S.server || {}).reopen, why = r && r.refused ? r.refused.say : '';
+    if (!r) return '';
+    return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again, as the list of projects does. Its hookup is confirmed again before anything plays.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(why)}</span>` : ''}</div>`;
+  };
   const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
   const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, which results are compared with. A project can be made without it, but DAC results are judged only against it.</div>';
   const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chItems(Object.assign({ cardRate: chRate(C) }, o), 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
@@ -2893,12 +2918,14 @@
     const body = QA.charRunning() + QA.charEnding() + chUnit(C) + CH_PURPOSES + chItems(C, 'What is saved for this analyzer') + chChoose(C) + chOthers(C);
     return `<section class="card char-card">${head}<div class="char-pad">${body}</div></section>`;
   };
-  // The Analyzer page's section: the same list, choice and button
+  // The Analyzer page's section: the same list; with no project open the same choice and button, in a project the button
+  // that closes it first
   QA.charRows = () => {
     const C = QA.S.char;
     if (!C) return '<div class="row"><span class="muted">Reading what is saved…</span></div>';
-    if (!C.connected) return `<div class="row"><span class="muted">${esc(C.words || 'No analyzer is connected.')}</span></div>`;
-    return `<div class="row char-wrap"><div class="char-pad char-pad-page">${chUnit(C)}${CH_PURPOSES}${chItems(C, 'What is saved for this analyzer')}${chChoose(C)}</div></div>`;
+    const inProject = !!QA.S.server.project;
+    if (!C.connected) return `<div class="row"><span class="muted">${esc(C.words || 'No analyzer is connected.')}</span></div>` + (inProject ? `<div class="row char-wrap"><div class="char-pad char-pad-page">${chClose(C)}</div></div>` : '');
+    return `<div class="row char-wrap"><div class="char-pad char-pad-page">${chUnit(C)}${CH_PURPOSES}${chItems(C, 'What is saved for this analyzer')}${inProject ? chClose(C) : chChoose(C)}</div></div>`;
   };
   // The sheet: what to measure, ticked for the wiring chosen on the card; the cabling the ticked parts need, in the order the
   // run asks for it (shorted, the unbalanced loopback, the swap, the balanced loopback, the cell: to rewire least); its
