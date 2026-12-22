@@ -57,7 +57,7 @@ _EDGE_REL = 1e-9
 __all__ = [
     "RANGES_DBV", "CHANNELS", "KEY_DECIMALS", "WARM_UP_DEFAULT_S", "UP_ATTENUATOR_WORDS",
     "UP_NOT_CHARACTERISED_WORDS", "TWO_RANGES_LIMIT_WORDS", "LOW_FREQ_BELOW_HZ",
-    "peak_dbv", "clip_point_dbv", "lowest_range", "range_up", "is_attenuator", "under_range_db", "harmonics_allowed",
+    "peak_dbv", "clip_point_dbv", "held_dbv", "lowest_range", "range_up", "is_attenuator", "under_range_db", "harmonics_allowed",
     "second_range", "refer", "range_difference", "DIFF_SEEN_TIMES_NOISE", "difference_as_printed",
     "limited_on_two_ranges", "measured_at_level", "moved", "limited_by_analyzer", "sweep_range_marks", "steady",
     "steady_from",
@@ -108,25 +108,44 @@ def clip_point_dbv(rng: int, ch: Optional["Characterisation"] = None) -> float:
     return float(r) + _T.RANGE_CLIP_ABOVE_NAME_DB
 
 
+def _choice_clip_dbv(rng: int, ch: Optional["Characterisation"] = None) -> float:
+    """The clip point of a range as the choice of range counts it (held_dbv), dBV of a sine."""
+    clip = clip_point_dbv(rng, ch)
+    if ch is not None and ch.has_harmonics_at(rng, _T.RANGE_SPARE_DB - _T.RANGE_CLIP_ABOVE_NAME_DB):
+        return min(clip, clip_point_dbv(rng))
+    return clip
+
+
+def held_dbv(rng: int, ch: Optional["Characterisation"] = None, spare_db: float = _T.RANGE_SPARE_DB) -> float:
+    """The loudest peak (peak_dbv) the choice of range reads on a range, spare_db under its clip point: lowest_range's own
+    bound, for whoever sets a level to it (dac.run's pilots).
+
+    A clip point measured on the unit counts here no higher than the range's name plus RANGE_CLIP_ABOVE_NAME_DB, on the
+    ranges where the characterisation holds a harmonic RANGE_SPARE_DB less RANGE_CLIP_ABOVE_NAME_DB under the name
+    (app/characterise.py, HARMONIC_UNDERS_DB): a louder tone sits nearer the range's top than any of its points, and
+    can only be judged on the next range up. Where the record holds no such point, reading the tone one range up
+    would add noise and no judging, so the measured clip point stands. That is so on +12 dBV with unbalanced inputs, where the
+    generator is not clean loud enough for it, and on +18 dBV and above for any unit: no level plays past +18 dBV,
+    so neither that point nor a clip point is ever measured there (_clip_points), and no other figure of the unit,
+    its converters' correction included, takes part in the choice."""
+    return _choice_clip_dbv(rng, ch) - _finite(spare_db, "the spare")
+
+
 def lowest_range(peak_dbv: float, ch: Optional["Characterisation"] = None, spare_db: float = _T.RANGE_SPARE_DB) -> int:
     """The lowest range whose clip point stands at least spare_db above the peak [design 7.2 item 1]. peak_dbv is the
     reported peak in the terms of peak_dbv() above (above-band content included); -inf (silence) gives the lowest
     range. A peak no range holds with that much to spare is refused (code "over_range").
 
-    In this choice a clip point measured on the unit counts no higher than the range's name plus
-    RANGE_CLIP_ABOVE_NAME_DB: the characterisation's nearest harmonic point lies RANGE_SPARE_DB under that
-    (app/characterise.py, HARMONIC_UNDERS_DB), and a tone nearer the range's top would have none to be judged against,
-    while the next range up has one. The highest range has no next one, so there the measured point stands. Whatever
-    turns a capture into volts keeps the measured point (clip_point_dbv)."""
+    Where a range's clip point counts for this choice: held_dbv. Whatever turns a capture into volts keeps the measured
+    point (clip_point_dbv)."""
     p = float(peak_dbv)
     if math.isnan(p) or p == math.inf:
         raise ValueError(f"a peak must be a number in dBV or -inf, not {peak_dbv!r}")
     spare = _finite(spare_db, "the spare")
-    top = RANGES_DBV[-1]
     for r in RANGES_DBV:
-        clip = clip_point_dbv(r, ch)
-        if (clip if r == top else min(clip, clip_point_dbv(r))) - p >= spare:
+        if _choice_clip_dbv(r, ch) - p >= spare:
             return r
+    top = RANGES_DBV[-1]
     raise Refused("over_range",
                   f"The input's peak, {_W.db(p, 'dBV')} as a sine, is more than the highest range "
                   f"({_W.num(top, 'dBV', signed=True)}) holds with {_W.db(spare)} to spare.",
@@ -647,6 +666,10 @@ class Characterisation:
         """Whether the loopback harmonics of a range were characterised at all [design 7.2 item 5]."""
         r = _range(rng)
         return any(int(k.split("|")[0]) == r and any(v for v in row.values()) for k, row in self.harmonics.items())
+
+    def has_harmonics_at(self, rng, under_db) -> bool:
+        """Whether the loopback harmonics of a range were characterised at just this distance under its name."""
+        return any(v for v in (self.harmonics.get(f"{_range(rng)}|{_num_key(under_db)}") or {}).values())
 
     def _grid(self, r: int, h: str, c: str) -> Dict[float, float]:
         pts: Dict[float, float] = {}

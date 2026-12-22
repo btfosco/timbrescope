@@ -79,22 +79,35 @@ def test_clip_point_from_the_units_characterisation():
 def test_a_measured_clip_point_counts_no_higher_than_the_starting_value_in_the_choice_of_range():
     """A tone above a range's name less half a decibel is read one range up however high the range was measured to clip:
     the characterisation's nearest harmonic point sits there. What turns a capture into volts keeps the measured point."""
-    ch = C.Characterisation(clip_dbv={"0": 0.578, "6": 6.566, "12": 12.76})
+    near = {"L": {"2": -120.0}}                                                  # (a point there, as the procedure reads one)
+    ch = C.Characterisation(clip_dbv={"0": 0.578, "6": 6.566, "12": 12.76}, harmonics={"0|0.5": near, "6|0.5": near, "12|0.5": near})
     for r in (0, 6, 12):
         assert C.lowest_range(r - 0.5, ch) == r == C.lowest_range(r - 0.5)
         assert C.lowest_range(r - 0.499, ch) == r + 6 == C.lowest_range(r - 0.499)
         assert C.clip_point_dbv(r, ch) == ch.clip_dbv[str(r)]                    # the figure itself is as measured
     assert C.lowest_range(5.52, ch) == 12                                        # a 2 V DAC's -0.5 dBFS tone
     # measured under the starting value: as it was, earlier by as much
-    low = C.Characterisation(clip_dbv={"6": 6.37})
+    low = C.Characterisation(clip_dbv={"6": 6.37}, harmonics={"6|0.5": near})
     assert C.lowest_range(5.37, low) == 6 and C.lowest_range(5.38, low) == 12
+
+
+def test_a_range_with_no_harmonic_so_near_its_top_keeps_its_measured_clip_point_in_the_choice():
+    """Read one range up, a tone there would only have more noise: +12 dBV in an unbalanced record, whose nearest point is 2 dB
+    under, and every range from +18 dBV up, whatever clip point a record held for it. A point left empty is none."""
+    ch = C.Characterisation(clip_dbv={str(r): r + 0.76 for r in C.RANGES_DBV},
+                            harmonics={"0|0.5": {"L": {"2": -120.0}}, "12|2": {"L": {"2": -120.0}}, "18|0.5": {"L": {}, "R": {}}})
+    assert C.lowest_range(-0.3, ch) == 6 and C.held_dbv(0, ch) == -0.5
+    for r in C.RANGES_DBV[1:]:
+        assert C.lowest_range(r - 0.25, ch) == r and C.held_dbv(r, ch) == pytest.approx(r - 0.24)
+    for r in C.RANGES_DBV:                                                       # one bound for both
+        assert C.lowest_range(C.held_dbv(r, ch) - 1e-9, ch) == r and C.held_dbv(r) == r - 0.5
 
 
 def test_the_highest_range_holds_what_its_measured_clip_point_holds():
     """Nothing is above the highest range to choose instead: a peak it holds by its measured clip point is not refused."""
     ch = C.Characterisation(clip_dbv={"36": 36.76, "42": 42.76})
     assert C.lowest_range(41.76, ch) == 42 and C.lowest_range(41.6, ch) == 42
-    assert C.lowest_range(35.7, ch) == 42                                        # (from 36, by the choice's own bound)
+    assert C.lowest_range(35.76, ch) == 36 and C.lowest_range(35.77, ch) == 42    # (no harmonic is measured up there)
     for p, c in ((41.77, ch), (41.51, None)):
         with pytest.raises(Refused) as e:
             C.lowest_range(p, c)

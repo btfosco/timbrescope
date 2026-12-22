@@ -577,8 +577,15 @@ def level_covers(wiring: str, level: float) -> Dict[str, Any]:
     (their figures are placeholders: only where they lie matters), and the figure is the loudest tone up to which every
     tone, on the range a DAC run reads it on (dac.capture.lowest_range), finds a loopback figure measured at least as
     near the range's top (dac.capture.Characterisation.loopback, never one held from a quieter tone). A range's clip
-    point counts as its name plus RANGE_CLIP_ABOVE_NAME_DB, which lowest_range never passes on a unit measured to clip
-    higher; one that clips lower changes range earlier, to a range with a point nearer its top too."""
+    point counts as its name plus RANGE_CLIP_ABOVE_NAME_DB.
+
+    It holds for a unit whose inputs clip above each range's name, which every unit seen does (docs/protocol.md: 0.37 to
+    0.76 dB above): one that clips more than RANGE_CLIP_ABOVE_NAME_DB above is held to that (dac.capture.held_dbv), one that
+    clips less changes range earlier, to a range with a point nearer its top too. It does not hold for a unit that clips
+    at a range's name or under it. At 0 dBV the clip search's own 0 dBV tone then overloads the lowest range, a clip point is
+    saved, and a tone from 1 dB under it up to the figure is read on +6 dBV, where that level played no point near
+    enough. At any level, on a range that clips so far under its name that the nearest point overloads (a few tenths of a
+    decibel), that point is left out, and a tone nearer the range's top than the next one is not judged."""
     if wiring not in WIRINGS:
         raise ValueError(f"a characterisation is for unbalanced or balanced inputs, not {wiring!r}")
     key = (wiring, float(level))

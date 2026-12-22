@@ -12,6 +12,7 @@ import pytest
 
 import dac.native as N
 import dac.sink.simulated as SS
+from dac import capture as _CP
 from dac import run as RUN
 from dac import thresholds as T
 from dac.clock import coherent as C
@@ -105,6 +106,25 @@ def test_pilots_that_would_hold_the_range_up_play_lower(state_root):
     assert part.grid.fit.ppm == pytest.approx(-47.1, abs=0.1)
     noise = 10 * math.log10(C.band_parts(part.split, "L", 20.0, 20000.0, fs=part.grid.fs)[1])
     assert noise < -105.0          # the 0 dBV range's noise, not +6 dBV's
+
+
+@pytest.mark.parametrize("pilot,clip", ((-0.46, {"0": 0.578}), (-0.46, None), (-1.5, {"0": -1.0})), ids=("over the cap", "no record", "clips low"))
+def test_pilots_are_lowered_to_what_the_choice_of_range_holds_and_never_raised(state_root, pilot, clip):
+    """The pilots go by the same bound as the range the signal is read on (dac.capture.held_dbv). By the converter's own clip
+    point, pilots just over that bound were left as they were, and those of a unit whose range was measured to clip a
+    decibel lower than its converter's correction says were played louder than PILOT_DBFS."""
+    ch = None if clip is None else _CP.Characterisation(clip_dbv=clip, harmonics={"0|0.5": {"L": {"2": -120.0}}})
+    b = Bench(state_root, full_scale_v=10 ** ((pilot - T.PILOT_DBFS) / 20), ppm=-47.1, range_dbv=0)
+    try:
+        r = b.runner(first_on_top=False, characterisation=ch)
+        part = r.part(RUN.Plan("zero", spec("zero", RATE), seconds=0.5, ranges="one", pilots=True))
+    finally:
+        b.close()
+    m = part.capture.meta
+    assert part.capture.input_range == 0 and m["overload"] is False
+    assert m["pilots"]["downDb"] == -1 and m["pilots"]["levelDbfs"] == T.PILOT_DBFS - 1
+    assert _CP.lowest_range(pilot, ch) == 6 and _CP.lowest_range(pilot - 1, ch) == 0      # (the choice's own word for both)
+    assert part.grid.fit.ppm == pytest.approx(-47.1, abs=0.1)
 
 
 def test_pilots_from_a_dac_that_starts_late_are_taken_again_longer(state_root, monkeypatch):

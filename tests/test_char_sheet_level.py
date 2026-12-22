@@ -98,9 +98,13 @@ def _through(c, job, timeout=300.0):
 
 # -- what each level covers -----------------------------------------------------------------------------------------------
 
-def _record(wiring, level):
-    """The procedure's own record at `level` on the fixed simulated unit, at 48 kHz."""
-    fake = FakeAnalyzer(realtime=False, distortion=G.DISTORTION, seed=G.SEED)
+CLIP_AT_NAME = 9.03         # the simulated unit's converter correction (dB) at which its lower input clips just at a range's name
+
+
+def _record(wiring, level, over=None):
+    """The procedure's own record at `level` on the fixed simulated unit, at 48 kHz; `over`: the unit made to clip this far
+    over each range's name (dB), in place of the simulated unit's own 0.57."""
+    fake = FakeAnalyzer(realtime=False, distortion=G.DISTORTION, seed=G.SEED, **({} if over is None else {"adc_db": CLIP_AT_NAME + over}))
 
     def make(r):
         qa = QA403(fake, sample_rate=r, settle_s=0.0, relock_s=0.0)
@@ -154,32 +158,62 @@ def test_the_sentences_per_wiring_and_level(ctl):
     assert _sheet(ctl)["levelNotes"] == {"unbalanced": notes, "balanced": notes}
 
 
-@pytest.mark.parametrize("over", (-0.6, -0.1, 0.37, 0.5, 0.58, 0.76, 1.4))
+def _not_judged(ch, level_to):
+    """The tones, dBV, from -56 to a level's figure whose harmonics the record `ch` gives no figure to judge by, on the range a
+    DAC run reads each on by that record: a loopback figure must have been measured at least as near the range's top."""
+    missed = []
+    for i in range(-56 * 50, int(round(level_to * 50)) + 1):
+        tone = i / 50
+        rng = C.lowest_range(tone, ch)
+        lbs = [ch.loopback(rng, rng - tone, h, c, f) for c in "LR" for h, f in ((3, 997.0), (2, 20.0))]
+        if any(lb is None or lb["heldNearerTop"] for lb in lbs):
+            missed.append(tone)
+    return missed
+
+
+@pytest.mark.parametrize("over", (0.02, 0.2, 0.37, 0.578, 0.76, 1.4))
 @pytest.mark.parametrize("wiring", WIRINGS)
 @pytest.mark.parametrize("level", LEVELS)
-def test_no_clip_point_measured_leaves_a_tone_not_judged_under_a_levels_figure(wiring, level, over):
-    """Whatever the clip points measured on the unit (docs/protocol.md's corrections put them 0.37 to 0.76 dB over the
-    range's name): every tone from -56 dBV up to the level's figure is read on a range where a harmonic was measured at
-    least as near its top. A unit that clips low changes range earlier, and the next range up holds the tone 6 to 8 dB
-    under its top, between two points of the procedure. The clip points are those the level measures (none at 0 dBV)."""
-    covers = CH.level_covers(wiring, level)
-    points = [(r, u) for r in (0, 6, 12, 18) for u in CH._harmonic_unders(r)
-              if r - u <= level + 1e-6 and CH._gen_range(r - u, CH._wiring_scale(wiring)) is not None]
-    ch = C.characterisation_from({
-        "harmonics": [{"range": r, "underDb": u, "channel": "L", "dbc": {"2": -120.0, "3": -120.0}} for r, u in points],
-        "lowFreq": [{"range": r, "underDb": u, "freqHz": f, "L": -120.0} for r in (0, 6, 12, 18) for u in CH.LOW_FREQ_UNDERS_DB
-                    for f in CH.LOW_FREQS_HZ if (r, u) in points or CH._gen_range(r - u, CH._wiring_scale(wiring)) and r - u <= level + 1e-6],
-        "clip": [{"range": r, "L": r + over} for r in covers["clipRanges"]]})
-    assert sorted(int(k) for k in ch.clip_dbv) == covers["clipRanges"]
-    missed = []
-    for t in range(-5600, int(round(covers["judgedToDbv"] * 100)) + 1):
-        tone = t / 100.0
-        rng = C.lowest_range(tone, ch)
-        for h, f in ((3, 997.0), (2, 20.0)):
-            lb = ch.loopback(rng, rng - tone, h, "L", f)
-            if lb is None or lb["heldNearerTop"]:
-                missed.append((tone, rng, h))
-    assert missed == []
+def test_every_tone_under_a_levels_figure_is_judged_on_a_unit_that_clips_above_each_ranges_name(wiring, level, over):
+    """The promise of the sheet, through the procedure's own record on a simulated unit that clips this far over its
+    ranges' names (docs/protocol.md's corrections: 0.37 to 0.76 dB): its clip points as found, its points as read."""
+    out = _record(wiring, level, over)
+    ch, covers = C.Characterisation.from_json(out), CH.level_covers(wiring, level)
+    assert sorted(ch.clip_dbv) == sorted(str(r) for r in covers["clipRanges"])
+    assert all(v == pytest.approx(int(r) + over, abs=0.05) for r, v in ch.clip_dbv.items())
+    assert _not_judged(ch, covers["judgedToDbv"]) == []
+    # The cap of the choice (dac.capture.held_dbv) is in force where it gives a tone a figure, and nowhere else: never on
+    # +18 dBV or above, where no clip point and no point so near the top is measured at any level ...
+    assert all(int(r) <= 12 for r in ch.clip_dbv) and not any(ch.has_harmonics_at(r, 0.5) for r in (18, 24, 30, 36, 42))
+    # ... nor on +12 dBV with unbalanced inputs, where a tone near the top is judged on neither range
+    for r in map(int, ch.clip_dbv):
+        capped = ch.has_harmonics_at(r, 0.5)
+        assert capped is (r < 12 or wiring == "balanced")
+        if over > 0.55:
+            tone = r + over - 1.03                       # (over the name less half a decibel, a decibel under the clip point)
+            up = C.RANGES_DBV[C.RANGES_DBV.index(r) + 1]
+            assert C.lowest_range(tone, ch) == (up if capped else r)
+            lb = ch.loopback(up, up - tone, 3, "L", 997.0)
+            assert lb["heldNearerTop"] is not capped
+
+
+@pytest.mark.parametrize("wiring", WIRINGS)
+@pytest.mark.parametrize("level,over,bands", ((0.0, -0.02, [(-1.0, -0.5)]), (0.0, -0.3, [(-1.3, -0.5)]),
+                                              (10.0, -0.02, []), (10.0, -0.2, []), (10.0, -0.6, [(-2.0, -1.6), (4.0, 4.4)])))
+def test_what_happens_on_a_unit_that_clips_under_a_ranges_name(wiring, level, over, bands):
+    """The limit of that promise, written down (no such unit is known). At 0 dBV the clip search's 0 dBV tone overloads the
+    lowest range and its clip point is saved: a tone from a decibel under it to the level's figure is read on +6 dBV,
+    where 0 dBV played no point near enough. At any level, more than half a decibel under the name overloads the nearest
+    point, which is left out: a tone nearer the top than the next one, 2 dB under, is not judged. Nothing else is lost."""
+    ch = C.Characterisation.from_json(_record(wiring, level, over))
+    assert ch.clip_dbv["0"] == pytest.approx(over, abs=0.05)
+    missed = _not_judged(ch, CH.level_covers(wiring, level)["judgedToDbv"])
+    left = [x for x in missed if not any(lo - 0.06 < x < hi + 0.06 for lo, hi in bands)]
+    assert left == []
+    for lo, hi in bands:
+        inside = [x for x in missed if lo - 0.06 < x < hi + 0.06]
+        assert inside[0] == pytest.approx(lo, abs=0.06) and inside[-1] == pytest.approx(hi, abs=0.06)
+        assert len(inside) == round((inside[-1] - inside[0]) * 50) + 1            # (all of it)
 
 
 def test_the_covers_follow_the_procedures_points(monkeypatch):

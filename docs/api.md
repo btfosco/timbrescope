@@ -3916,6 +3916,7 @@ line that the window shows for the level, for example `DAC outputs up to 3.16 V 
 longer sentences). The voltage is the tone's:
 the −1 dBFS tone of a DAC with a 1.00 V output is 0.89 V, so 0 dBV covers it. The figures are worked out from the points
 the procedure plays and by the code that judges a DAC run, with each range's clip point taken as its name plus 0.5 dB.
+They hold for an analyzer whose inputs clip above each range's name, as every analyzer measured so far does.
 
 `sheet.levelNotes` (since 0.54.0), `{unbalanced, balanced}`, each a list of sentences, describes what
 the levels do not cover. Since 0.54.1 the window no longer shows these sentences under the levels. The help covers the
@@ -3929,8 +3930,10 @@ same points.
 
 A DAC run changes input range 1 dB below the range's clip point. This is the clip point measured on the unit or, if none
 was measured, the range's name plus 0.5 dB. Since 0.55.0, a measured clip point higher than the name plus 0.5 dB counts
-as the name plus 0.5 dB when the run chooses a range. The ranges therefore change at −0.5, 5.5 and 11.5 dBV (0.94, 1.88
-and 3.76 V RMS), or lower on a unit that clips lower. In earlier versions, a tone just above one of these points stayed on
+as the name plus 0.5 dB when the run chooses a range, if the characterisation has a harmonic measured 0.5 dB under the
+name of that range. The ranges therefore change at −0.5 and 5.5 dBV (0.94 and 1.88 V RMS), and for balanced inputs also at 11.5 dBV
+(3.76 V RMS), or lower on a unit that clips lower. For unbalanced inputs no harmonic is measured so near the top of the
++12 dBV range, so that range is used up to 1 dB below its measured clip point. In earlier versions, a tone just above one of these points stayed on
 the lower range. No harmonic had been measured so near the top of that range, so the tone's harmonics were `not judged`,
 even below the figure for the level. `sheet.levelNotes` then had a sentence about this. The highest input range is still
 used up to 1 dB below its measured clip point. The levels in volts, the stop at 40.46 V peak and the peak check still use
