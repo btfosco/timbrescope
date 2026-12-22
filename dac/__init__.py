@@ -9,4 +9,4 @@ Comments cite their sources in square brackets: a short name for the publication
 program's own design specification, section 7.3: it is cited where a method is the program's own, and beside a
 publication where the design adds a rule to it."""
 
-__version__ = "0.52.0"          # follows app.APP_VERSION (the package never imports the app; tests/test_version.py)
+__version__ = "0.53.0"          # follows app.APP_VERSION (the package never imports the app; tests/test_version.py)

@@ -3,6 +3,89 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.53.0, 21 December 2026: Characterise… times the wait that Measured uses after a change of sample rate
+
+**What changed.** After a change of sample rate the analyzer's clock needs time to settle, and the program waits
+before it measures. With Sample-rate settling time set to Measured, it waits 1.5 times the time that this analyzer's
+clock took, and at least 45 s. Until now only a script could time the clock (`POST /api/v1/analyzer/relock`), so for
+everyone else Measured waited 45 s. Now the option Sample-rate settling time in Characterise… times the clock too, at
+48, 96 and 192 kHz.
+
+How the clock is timed. After each rate's 87-second record, the program changes the rate away, holds it there for 10 s
+with the outputs silent, and changes it back. It then plays a 1 kHz tone at −10 dBV on OUT L of the loopback that the
+step already uses, and measures THD+N on IN L about once a second. Time is counted from the change of rate itself. A
+reading counts only if it shows the tone: its fundamental within 3 dB of the level expected, with no overload. THD+N
+is steady when every reading over at least 10 s lies within 0.5 dB, and the means of the earlier and the later half of
+that span differ by less than 0.25 dB. The clock's time is the time of the first reading of that span. The program
+gives up 120 s after the change. The tone plays on the generator's automatic output range, whatever range the Analyzer
+page pins. The script's route times the clock by the same code.
+
+Which figure Measured uses. One figure serves each rate: the longest time ever timed at that rate on this analyzer,
+with either wiring. A later timing that is shorter, or that does not hold steady, never replaces it: it is saved
+beside it as the latest attempt, and the window says so. If the tone does not arrive, nothing is saved. The new wait
+is in force at once.
+
+No reading starts on an unsettled clock. After the timing, the program waits 1.5 times the new figure, and never less
+than it waited before, counted from the last change of rate, before it measures anything else.
+
+What the window says. The line under Sample-rate settling time on the Analyzer page gives the wait in force and where
+it comes from, for example:
+
+- "63 s: 1.5 times the 42 s that this analyzer's clock took to settle at 96 kHz, timed on 21 Dec."
+- "45 s, the minimum: this analyzer's clock has not been timed at 96 kHz. To time it, run Characterise… with
+  Sample-rate settling time ticked."
+- "45 s, the minimum: at 384 kHz the analyzer captures only, so no tone can time its clock."
+
+Each rate's line at the end of the run says what was found: "The clock took 42 s to settle after a change to 96 kHz.
+Measured now waits 63 s." If THD+N did not hold steady, or the tone did not arrive, the line says that instead. The
+sheet's line for the option gives its time, about 9 minutes, and says what it times.
+
+How the timing ends early. Stop, Outputs off or a withdrawn hookup ends the run, and nothing is saved for this part.
+An input past its limit ends the run as it ends any step. A lost analyzer ends it as a lost analyzer does. In demo
+mode the readings run and no clock time is saved, because the simulated analyzer has no clock to settle.
+
+The script's route. `POST /api/v1/analyzer/relock` now stops if the hookup confirmation that it started under lapses
+or is replaced. It puts the driver's wait back however it ends. With an attenuator or a Probe / preamp gain declared,
+it expects the tone at the level that they give. The analyzer's record cannot be deleted while a characterisation or
+this timing runs.
+
+**What does not change.** The option's older figure (when the sampling phase of a recorded tone stops stepping after a
+change of rate) is measured and saved as before; no run uses it. The option is still off by default. Every other step
+of the characterisation, its prompts, its levels and its records. The 45 s minimum, the factor of 1.5 and the fixed
+choices of the setting. A wait is never shorter than it was in version 0.52.0.
+
+**Why.** Measured should wait by this analyzer's own clock without a script. The owner was asked on 20 December which
+figure Measured should use; this is the choice proposed then.
+
+**How far readings move.** No reading moves. After a characterisation with the option ticked, Measured waits longer
+than 45 s at a rate where this analyzer's clock takes more than 30 s to settle. The option takes about 9 minutes; it
+took about 5. The script's route takes about 15 s longer.
+
+**What programs read now.** `GET /state` carries `analyzer.rateWait` `{seconds, setting, rate, source, relockS,
+relockAt, gaveUpAt}` while an analyzer is connected: the wait in force at the rate in use and where it comes from
+(`demo`, `fixed`, `none`, `timed`, `gaveUp`, `capture`, `untimed`). A characterisation job's `endingRates` end with
+the clock's sentence. The analyzer's saved record gains `relock`, `relockReadings` and `relockAt` from the
+characterisation, as from the script's route, and the latest attempt where it was not used. `POST
+/api/v1/analyzer/relock` answers 409 `no_tone`, `input_limit` or `not_connected` where nothing was saved. `DELETE
+/api/v1/baseline` answers 409 `busy` while a characterisation or the timing runs. No key is renamed. `docs/api.md`
+lists every field.
+
+**Checked.** Built and tested on the simulated analyzer only, which has no clock to settle: no analyzer was used, and
+the first timing on a real analyzer is the owner's. The change was examined twice before release. The first
+examination led to these corrections: no later reading of the procedure starts on an unsettled clock; a timing that
+fails or is shorter never shortens a wait; the timing plays on the automatic output range; "steady" is stricter (10 s
+within 0.5 dB, with no drift, and the tone present); nothing is saved after a stop or an input-limit trip. The second
+examination led to these: a repeat on the same wiring never replaces a longer figure; the script's route stops when
+its hookup confirmation lapses and always puts the driver's wait back; the analyzer's record cannot be deleted during
+a run; the script's route allows for a declared attenuator. One point was examined and left: the rule for "steady"
+would never pass on a unit whose THD+N scatters by 0.5 dB or more between readings; the wait then stays as it was, and
+the bench trial will show whether a real unit does this. The whole check then ran on the branch: 10,361 tests passed
+and 2 failed, and all 13 parts of the window's self-test passed. One failure was the generated API reference, one line
+out of date; it was regenerated. The other was a test of the characterisation card that allows 120 s between two
+stops: this version makes that run about 35 s longer, and under the check's load it ran out of time. Its limit is now
+300 s, and it passed three times when run alone. After that commit the two test files and the documentation tests (73
+tests) passed; the whole check was not run a second time.
+
 ## Version 0.52.0, 21 December 2026: a test sequence followed step by step; one rule for grading; small faults cured
 
 **What changed.** Three things. The Test sequences page now follows a sequence step by step and lets you choose which

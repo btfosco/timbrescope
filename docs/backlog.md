@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 21 December 2026, at version 0.52.0.
+Last updated: 21 December 2026, at version 0.53.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -38,7 +38,8 @@ Last updated: 21 December 2026, at version 0.52.0.
    the characterisation for DAC measurements with balanced inputs, and a DAC run that works out the peak on the
    inputs before a signal plays (0.51.0);
    the Test sequences page while a sequence runs, one rule for grading a reading against its limit, and the small
-   faults carried from 0.48.0 to 0.51.0 (0.52.0).
+   faults carried from 0.48.0 to 0.51.0 (0.52.0);
+   Characterise… times the wait that Measured uses after a change of sample rate (0.53.0).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -267,6 +268,7 @@ and feedback are queued in issue #6.
       inputs before a signal plays
 - [x] 0.52.0 the Test sequences page while a sequence runs (status, ticks, Abort this step, a timed rest); one
       rule for grading a reading against its limit; small faults carried from 0.48.0 to 0.51.0
+- [x] 0.53.0 Characterise… times the wait that Measured uses after a change of sample rate
 
 ## 1. The plan of record (issue #5), in order
 
@@ -421,6 +423,24 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.53.0 (Characterise… times the wait that Measured uses); for later, or the owner's:
+    - [ ] open for the owner (issue #6): when a rate has been timed more than once, Measured follows the longest
+          figure (built), not the newest. A figure can then only grow; deleting the analyzer's record starts afresh
+    - [ ] for the bench: the first timing on a real analyzer. Whether THD+N at −10 dBV scatters by less than
+          0.5 dB between one-second readings (a unit that scatters more never passes, and the wait stays as it
+          was); whether a return after 10 s at the other rate times the clock's whole settling, against a return
+          after minutes elsewhere, at 48, 96 and 192 kHz
+    - [ ] the option's older figure (when the sampling phase stops stepping) is still used by no run and shown
+          nowhere in the window
+    - [ ] a unit's measured minutes for the option are about four minutes short until it has run once on 0.53.0
+    - [ ] other words of the window and `docs/api.md` still say "rate change" where the new sentences say "a
+          change of sample rate"; the characterisation's own prompt for the option still says "a few minutes"
+    - [ ] a job's clean-up and a reconnect put the page's live settings on the driver, as before; settings cannot
+          change while a characterisation runs
+    - [ ] in demo mode the clock's part still takes its 10 s of readings at each rate, though nothing is saved:
+          the option is about half a minute longer in the demo, and the whole check about eight minutes longer
+    - [ ] the window cannot see the script's timing of the clock (`GET /state` has no sign of it): the Analyzer
+          card's Forget button stays on during it, and a press is refused with the cause
   - Left from 0.52.0 (the Test sequences page while a sequence runs; one grading rule; small faults); for later:
     - [ ] open for the owner (issue #6): a range that its limit cuts is not judged (built), where Three-tone
           failed it before; an old set of test files stops the run (built), where the first build withheld
@@ -545,7 +565,8 @@ and feedback are queued in issue #6.
     - [ ] proposed, not changed (cabling words change only on the owner's word): CMRR's common-mode prompt; one
           statement for the Impedance jig's IN− wiring in the hookup and the input panel
   - Left from 0.47.0 (the Analyzer page, for a first-time reader); behaviour, or the owner's word:
-    - [ ] Sample-rate settling time, Measured: only a script can time the figure it uses, and the times that
+    - [x] (0.53.0: Characterise…'s option times the clock too, and Measured uses it)
+          Sample-rate settling time, Measured: only a script can time the figure it uses, and the times that
           Characterise…'s settling option saves are read by no run; the window should time what Measured uses
           (20 December 2026: the two do not time the same thing. The script's figure waits for a tone's THD+N to
           hold steady after a change of rate; Characterise…'s waits for the block timing to stop stepping. Which
