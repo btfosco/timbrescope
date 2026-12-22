@@ -2851,8 +2851,12 @@ value changes; only which verdict a figure gets.
   with the decimals that show its side ("−79.96 dB"), and the line's `limit` text and the report's grade line say it.
 - A reading given as a range (an IMD whose products under the noise could add 0.5 dB or more: "−81.0 to −78.0 dB", a
   sweep's Worst IMD "−81.0 dB (< −78.0 dB with what is under the noise)", a converter's reading with an `interval`) is
-  graded by its upper end under "at most" and its lower end over "at least": a range the limit cuts fails, as
-  Three-tone's totals did. Before, the two-tone types and Worst IMD were graded by the lower end.
+  graded by one rule for every limit (the page's own, a rule, Three-tone's totals): it passes only where the whole
+  range passes, fails only where the whole of it fails, and is otherwise not judged, its cause in `unsure` / `ungraded`
+  ("IMD on L: the limit lies inside the range −81.0 to −78.0 dB: …"); a cut range failed before, Three-tone's too. A "<"
+  bound under an "at most" passes, above it is not judged; at or under an "at least" it fails. Level & distortion's
+  channels carry `exact` {thd, thdn, snr, sinad, enob}, the figures as measured, which every limit grades (the stored
+  figures stay rounded to the thousandth); a converter's time in ns is graded in ns.
 - An analogue two-tone IMD (SMPTE, DIN, CCIF, Custom) under the noise is "<" the level a product must pass to be seen
   (its `bound`, each order's `orderBounds`), rounded up, and a rule grades that level unrounded; before, "<" that figure
   rounded either way. The products table, and the spectrum's marker, give a product under the noise below its own
@@ -2864,8 +2868,16 @@ value changes; only which verdict a figure gets.
   `verdict` is null and `ungraded {L, R}` (`GET /results/{m}`) gives the words naming the channel, and the window says
   "Not judged" ("PASS on R, L not judged" before, `verdict.unsure` with `pass` true). A rule left so has `state`
   `not read`, `ok` null and `unsure {L, R}` with its words, in a verdict that failed on another limit. A channel the run
-  did not measure plays no part. A sequence's step left so has no verdict: `status` `measured`, `pass` null, and
-  `ungraded {L, R}` with the words; a job's result for that run carries `notJudged {L, R}`.
+  did not measure plays no part, a measured one with no entry, a placed rule's cell of words, a curve with no series on
+  it (its `unsure {L, R}`) and a converter's reading withheld on both channels are not judged. A sequence's step left so
+  has no verdict: `status` `not judged`, `pass` null, and `ungraded {L, R}` with the words; a job's result for that run
+  carries `notJudged {L, R}`.
+- One run, one account: `GET /results/{m}` carries `gradedAgainst`, `saved` (the verdict saved with the run) or `today`
+  (analysed again, or regraded on request); the window, the report (its grade's `basis`, `today` for a run regraded on
+  its page) and the run's CSV (its row `verdict`, "PASS", "FAIL: …" or "Not judged: …", with "(graded against the
+  limits saved with the run)" or "(graded against today's limits)") say the same. A report or CSV made while the page
+  shows today's grading carries today's. A run shown as measured is judged not judged by the limits on readings saved
+  with it.
 - A run saved before 0.52.0 keeps the verdict it saved, graded by its version's rules, in the window, the report, the
   CSV and `GET /results/{m}` alike; a regrade (`POST /api/v1/results/{m}/analysis` with `regrade` true, the window's
   Regrade against current limits) grades it by these. No saved file is rewritten.
@@ -3631,8 +3643,8 @@ inputs each output leg plays half the voltage, so a few more points near the top
 measured. No tone across the inputs is louder than +16.5 dBV, so the clip points above it stay unread (`notReadRows`:
 "Not reached: the balanced procedure plays no more than +16.5 dBV across the inputs, as the unbalanced one does"). DAC
 results with balanced inputs are judged up to about +16 dBV (6.3 V RMS) when +16.5 dBV is chosen on the sheet. The
-analyzer checks the cabling of each step before it measures (since 0.52.0 the unbalanced procedure's too, with the same
-tolerances and words): before the loopback's figures, and again before the swap's, the left output (pair) and then the
+analyzer checks the cabling of each step before it measures. Both procedures do (the unbalanced one since 0.52.0), with
+the same tolerances and words: before the loopback's figures, and again before the swap's, the left output (pair) and then the
 right play alone at −8 dBV on the 0 dBV range: each input must read its tone where the cabling puts it, within 1.5 dB of
 the level sent, not inverted and not overloaded, the other input quiet; else nothing is saved for that step and the
 prompt is asked again with what was found first in its `caution` ("No tone reached IN L. Check its cable.", "IN L is 3.2

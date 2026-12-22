@@ -69,7 +69,12 @@ no longer ends "Balanced inputs: set them unbalanced on Signal path." and whose 
 (Changed on purpose in 0.52.0, how a reading is graded: 7 CSV hashes move, the analogue two-tone IMD runs
 present/pages_an_imd_ccif, _din, _freq, _smpte, _sweep, pages_ax_imd_dim and words_wa_imd, whose readings give an
 order under the noise "<" its bound rounded up, as Three-tone's totals print theirs ("< -140.9 dB" where "< -141.0 dB"
-was the bound rounded to the nearest); no flag, no record and no number of a block that holds numbers moved.)"""
+was the bound rounded to the nearest); no flag, no record and no number of a block that holds numbers moved. In its fix
+round, 7 CSV hashes more: a run whose verdict is in force gains the row "verdict" (its grade and cause, "(graded against
+the limits saved with the run)"), analog/fr_limit and present/analogue_thd_failed; and the rows a limit now grades on
+their own figures (Crosstalk's rows, Where IMD reaches 1 %) give that figure in the readings at full precision where
+they gave the printed text, present/pages_an_imd_sweep, sweep_ac_xtalk, sweep_aw_xtalk, sweep_old_xtalk and
+words_wa_xtalk: the same value, to its rounding; no flag and no number of main's moved.)"""
 from __future__ import annotations
 
 import json

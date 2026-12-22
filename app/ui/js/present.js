@@ -559,7 +559,9 @@
     const c = f.per[ch] || {}, v = unsigned0(String(c.text || '—').replace(/^([<>≥≤])(?=\S)/, '$1 '));
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     // a dash's own reason beside it, unless the card says one or it only says the standing again (its chip says that)
-    const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0) ? `<span class="tsub">${escNb(QA.present.named(page, P.public(c.why)))}</span>` : '';
+    // ((0.52.0, G-c) nor where its chip says the same words: "R: no reading" once)
+    const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0)
+      && !(f.said && f.said.perWords && f.said.perWords[ch] === String(c.why)) ? `<span class="tsub">${escNb(QA.present.named(page, P.public(c.why)))}</span>` : '';
     // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
     const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
     const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)

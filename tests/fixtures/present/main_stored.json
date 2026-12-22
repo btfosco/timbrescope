@@ -163,7 +163,7 @@
 "analog/fr_empty.json.gz|tvf|flags": [],
 "analog/fr_empty.json.gz|tvl|flags": [],
 "analog/fr_empty.json.gz|xtalk|flags": [],
-"analog/fr_limit.json.gz|csv": "048a4a37ea4f786d1ceeb283132c7b51c28288410e127805f6c81cdde520db11",
+"analog/fr_limit.json.gz|csv": "ef23375b757c230d711c4f48e39a2f4837dc8257877ed655af2cb833465dc4ac",
 "analog/fr_limit.json.gz|fr|flags": [],
 "analog/fr_limit.json.gz|imd|flags": [],
 "analog/fr_limit.json.gz|noise|flags": [],
@@ -1771,7 +1771,7 @@
 "text": "The input clipped: choose a higher input range."
 }
 ],
-"present/analogue_thd_failed.json|csv": "7f8c49e4fd2ccbdcd0714e32bac9120387d880cd0e323f613f79ac258d8f80a5",
+"present/analogue_thd_failed.json|csv": "f1f18530478e6528f00ea1552662dc39aaf1956626254f42cbbda35965023d37",
 "present/analogue_thd_failed.json|imd|flags": [],
 "present/analogue_thd_failed.json|noise|flags": [],
 "present/analogue_thd_failed.json|numbers": {
@@ -3055,7 +3055,7 @@
 "text": "The low tone (60.1 Hz) sits on the mains frequency: the device's own supply ripple on the high tone lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains plays 50 Hz instead; Level & distortion at the high tone's frequency shows the ripple sidebands by themselves."
 }
 ],
-"present/pages_an_imd_sweep.json.gz|csv": "76d090553bc98b3f1ed7be668bd7ce6a1097fbb3a80245c5b59e879cfb4b3bbe",
+"present/pages_an_imd_sweep.json.gz|csv": "13263f8498581c0f8499540aca29257f91260321bae6d1d8cb861e46c064d873",
 "present/pages_an_imd_sweep.json.gz|imd|flags": [
 {
 "code": "check",
@@ -4518,7 +4518,7 @@
 "present/sweep_ac_tvl.json.gz|tvf|flags": [],
 "present/sweep_ac_tvl.json.gz|tvl|flags": [],
 "present/sweep_ac_tvl.json.gz|xtalk|flags": [],
-"present/sweep_ac_xtalk.json.gz|csv": "65ddc535179a5b392d871180979dc558881dd9755fdf99694a0b5af0b5c8b991",
+"present/sweep_ac_xtalk.json.gz|csv": "7cbdf7544fbe8e6238c5390be2ec279edc5e1bfce4d2719db0d8ca59fbe32170",
 "present/sweep_ac_xtalk.json.gz|imd|flags": [],
 "present/sweep_ac_xtalk.json.gz|noise|flags": [],
 "present/sweep_ac_xtalk.json.gz|numbers": {
@@ -4775,7 +4775,7 @@
 "text": "The input range changed over the sweep (+0, +6, +12, +18, +24 dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, so the Noise modulation view's figure may be the range change, not the device, and is not judged. For that view, set Input range to the one the loudest step needs, for every step."
 }
 ],
-"present/sweep_aw_xtalk.json.gz|csv": "20534f26fe8e8b45d0b3ab2bafe8d957882765b6ac86a64a19afe27ba3bb5941",
+"present/sweep_aw_xtalk.json.gz|csv": "0081da2f6673a37eb89cafae3df99cf0e4d604c02221618d61ee77aa7afcde8e",
 "present/sweep_aw_xtalk.json.gz|imd|flags": [],
 "present/sweep_aw_xtalk.json.gz|noise|flags": [],
 "present/sweep_aw_xtalk.json.gz|numbers": {
@@ -4962,7 +4962,7 @@
 "present/sweep_old_tvl.json.gz|tvf|flags": [],
 "present/sweep_old_tvl.json.gz|tvl|flags": [],
 "present/sweep_old_tvl.json.gz|xtalk|flags": [],
-"present/sweep_old_xtalk.json.gz|csv": "d737c9a6f8bf9f45bcee17d0ac5320b2704d5e5431f94c411f70571a12340251",
+"present/sweep_old_xtalk.json.gz|csv": "ff56e77924956c520b7b78163d19e15c8703bf33f0dc02d6ec9d2e234ed605f4",
 "present/sweep_old_xtalk.json.gz|imd|flags": [],
 "present/sweep_old_xtalk.json.gz|noise|flags": [],
 "present/sweep_old_xtalk.json.gz|numbers": {
@@ -6176,7 +6176,7 @@
 "present/words_wa_wf.json.gz|tvl|flags": [],
 "present/words_wa_wf.json.gz|wf|flags": [],
 "present/words_wa_wf.json.gz|xtalk|flags": [],
-"present/words_wa_xtalk.json.gz|csv": "2035f045dbc760fb819f2241d58d38abe576d9ca94b6c8dd70d098b9291abd9b",
+"present/words_wa_xtalk.json.gz|csv": "35eeddb1a441d50345a3204209d5ef9357b779acaca29e36d602b3031d273180",
 "present/words_wa_xtalk.json.gz|imd|flags": [
 {
 "code": "check",
