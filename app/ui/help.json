@@ -1092,7 +1092,7 @@
     "With balanced inputs, the highest DAC output judged is 3.16 V RMS at +10 dBV and 6.30 V RMS at +16.5 dBV. With unbalanced inputs, it is 3.16 V RMS at both levels.",
     "At a higher level, the run also measures the clip points of more input ranges: none at 0 dBV, the 0 and +6 dBV ranges at +10 dBV, and the 0, +6 and +12 dBV ranges at +16.5 dBV. At +16.5 dBV, the gain steps between the upper ranges are measured with a louder tone than at the other levels.",
     "The highest DAC outputs shown on the sheet assume equal levels on both channels. If one channel is louder, it sets the input range for both, and the quieter channel may be “not judged”.",
-    "A DAC run changes input range at 0.94, 1.88 and 3.76 V RMS. On some analyzers, a tone up to 0.3 dB above one of these levels is “not judged”. Harmonics of a tone below 1.58 mV RMS, such as a −90 dBFS tone from a DAC, are “not judged”, whichever level you choose on the sheet.",
+    "Harmonics of a tone below 1.58 mV RMS, such as a −90 dBFS tone from a DAC, are “not judged”, whichever level you choose on the sheet.",
     "The analyzer is characterised with no project open: Characterise… is on its card on the Projects page and on the Analyzer page. In a project, the Analyzer page has Close the project and characterise… in its place, with a list of all that it does."
    ]
   },
