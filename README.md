@@ -82,13 +82,14 @@ Nothing is at risk. The same steps are in the app's Guide, under "A first measur
 
 1. Connect each output to its own input. Balanced: OUT L+ to IN L+ and OUT L− to IN L−, and the same for R.
    Unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, with a shorting cap on each IN−. Skip this in demo mode.
-2. On the Projects page, where the app starts, name a project and select Check the analyzer under Test sequence. Under
+2. On the Projects page, where the app starts, name a project and select Analyzer baseline under Test sequence. Under
    Signal path configuration, choose Unbalanced or Balanced to match the cables. Click Make the project.
-3. Open Test sequences and click Run on Check the analyzer. Compare the hookup sheet with your bench, tick each line,
+3. Open Test sequences and click Run on Analyzer baseline. Compare the hookup sheet with your bench, tick each line,
    and click Confirm and run. Nothing plays before that.
 4. Within a minute or two, the sequence measures the analyzer's noise, level, distortion, response and crosstalk, and
-   marks each step that has a limit as Pass or Fail. Timbrescope saves the results as the analyzer's baseline and
-   compares later results with it.
+   marks each step that has a limit as Pass or Fail. It saves the analyzer's own noise and distortion, against which
+   analogue readings are judged. Characterise… on the Analyzer page saves this baseline at every sample rate (48, 96
+   and 192 kHz).
 5. Open Level & distortion, turn Continuous off and click Run. A sentence above the result cards describes the result,
    and the (i) button beside any item explains it.
 

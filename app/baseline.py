@@ -1,6 +1,6 @@
 """The analyzer's own readings, kept as a baseline, and how far above them a result stands.
 
-"Check the analyzer" (the recipe: cables only, each output to its input) reads the analyzer's noise on every input
+"Analyzer baseline" (the recipe: cables only, each output to its input) reads the analyzer's noise on every input
 range, its distortion and level at 0 dBV, its response and its crosstalk. When it passes, those readings are kept, for
 that analyzer (its serial), sample rate and wiring. A later noise or distortion reading is then set against them: so
 many dB above the analyzer's own, or so close to it that what was read is mostly the analyzer.
@@ -25,13 +25,13 @@ ALONE_UNDER_DB = 10.0    # the device alone is given under this far above the an
                          # raises the reading by more than 0.46 dB, 10 lg(10/9) (the program's own figure; it judges nothing)
 BAND = [20.0, 20000.0]   # the band the baseline's noise is kept in
 
-# QuantAsylum's published figures for the QA403 (product sheet REVH, February 2022), which Check the analyzer grades
+# QuantAsylum's published figures for the QA403 (product sheet REVH, February 2022), which Analyzer baseline grades
 # against with SPEC_TOL_DB of tolerance (they are typical figures, read under the sheet's own conditions: noise with the
 # inputs shorted, 32k FFT, 5 averages, rectangular window; THD and THD+N on a single-ended loopback at -2 dBV, 128k Hann)
 SPEC = {"noiseDbv": -115.0, "thdDb": -115.0, "thdnDb": -105.0, "outputsIdleDbv": -124.0, "outputsAt0DbvDbv": -110.0, "outputsAt15DbvDbv": -100.0,
         "accuracyPct": 2.0}
 SPEC_TOL_DB = 3.0
-# the driver's waits from the unit's own figures (Check the analyzer times them), with a margin, and cautious until measured
+# the driver's waits from the unit's own figures (Analyzer baseline times them), with a margin, and cautious until measured
 RELEASE_FACTOR = 1.5     # the attenuator's release: the measured time, this much over ...
 SETTLE_MIN_S = 0.3       # ... never under the driver's old fixed wait ...
 SETTLE_UNMEASURED_S = 1.5    # ... and this until it is measured (one unit read 24 dB low for about a second after the attenuator)
@@ -199,7 +199,7 @@ def unit_of(kept: Dict[str, dict], rate, wiring: str) -> dict:
 
 def settle_wait(setting, unit: Optional[dict]) -> float:
     """The driver's wait after an input-range change: the setting's seconds, or "Measured": the unit's attenuator release
-    as Check the analyzer timed it, RELEASE_FACTOR over and never under SETTLE_MIN_S; SETTLE_UNMEASURED_S until it is."""
+    as Analyzer baseline timed it, RELEASE_FACTOR over and never under SETTLE_MIN_S; SETTLE_UNMEASURED_S until it is."""
     if setting != "Measured":
         return float(setting)
     rel = (unit or {}).get("release")
@@ -446,7 +446,7 @@ def _own_is_bound(f: float, fs: List[float], dbs: List[Optional[float]], vals: L
 
 
 def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
-    """A crosstalk result against the analyzer's own loopback curve (kept per direction by Check the analyzer): for
+    """A crosstalk result against the analyzer's own loopback curve (kept per direction by Analyzer baseline): for
     each direction the own figure at each of the device's frequencies (its counted reading, or its bound), whether it is
     a bound (ownBound), the margin, how many counted points lie within THREE_TIMES_DB of an own counted reading (partly the
     analyzer's, or its cabling: analyzers) and how many within THREE_TIMES_DB of an own bound (couldBe: the analyzer read

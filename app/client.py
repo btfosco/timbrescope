@@ -418,7 +418,7 @@ class Client:
         return self.request("DELETE", f"/api/v1/limits/curve/{measurement}")
 
     def baseline(self):
-        """The analyzer's own readings as "Check the analyzer" last kept them: {baseline (None: none kept), serial, rate,
+        """The analyzer's own readings as the Analyzer baseline sequence last saved them: {baseline (None: none kept), serial, rate,
         wiring, kept: [...]}."""
         return self.get("/api/v1/baseline")
 

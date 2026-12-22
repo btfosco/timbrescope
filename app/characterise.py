@@ -244,10 +244,10 @@ def bench_do(key: str, before: Optional[str], wiring: str = "unbalanced") -> Lis
     return list(st["do"]) if st else []
 
 
-# The baseline for analogue readings ("Check the analyzer"'s readings), read in the same job where the bench is in its
+# The baseline for analogue readings (the Analyzer baseline sequence's readings), read in the same job where the bench is in its
 # loopback: what its prompt says is read next, and the balanced loopback's cabling (after the swap).
 BASELINE_READS = ("The analyzer's baseline for analogue readings is read next: its noise, distortion, response, low "
-                  "corner and crosstalk, as Check the analyzer reads them.")
+                  "corner and crosstalk, as the Analyzer baseline sequence reads them.")
 BALANCED_DO = ["Take the loopback cables and the shorting caps off the inputs.",
                "Connect OUT L+ to IN L+ and OUT L− to IN L−.",
                "Connect OUT R+ to IN R+ and OUT R− to IN R−."]

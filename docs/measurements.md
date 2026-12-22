@@ -81,7 +81,7 @@ firmware.
 
 - **Test sequences**: a test sequence measures one kind of device as a single job. Each step sets itself up, asks you
   for anything it needs, and is checked against a limit where it has one.
-  - **Built in**: the analyzer itself (Check the analyzer), a quick check, line stages, power amplifiers and headphone
+  - **Built in**: the analyzer itself (Analyzer baseline), a quick check, line stages, power amplifiers and headphone
     amplifiers (each in valve and solid-state versions), phono stages (valve and solid-state, each at a moving-magnet
     and a moving-coil level), and four sequences for DACs.
   - **Your own**: copy and change a built-in sequence, or write one from scratch.

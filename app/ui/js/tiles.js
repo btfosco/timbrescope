@@ -265,7 +265,7 @@
     }
     return rows.length ? tile('Averages in effect', 'averaging', rows, 'Blocks’ overlap, and the averages in effect: overlapping blocks count for fewer', { info: 'overlap_figures' }) : '';
   };
-  // How the reading stands against the analyzer's own (its baseline, kept by Check the analyzer): only where one is kept.
+  // How the reading stands against the analyzer's own (its baseline, kept by the Analyzer baseline sequence): only where one is kept.
   let ownNow = null;
   const ownTile = () => {
     const o = ownNow;

@@ -1658,7 +1658,7 @@
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       const j = await jobDone(240000, before);
-      if (j.kind !== 'recipe' || j.results.length !== 5 || !j.results.filter((r) => r.measurement !== 'wave').every((r) => r.verdict && r.verdict.pass)) throw new Error('Check the analyzer: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
+      if (j.kind !== 'recipe' || j.results.length !== 5 || !j.results.filter((r) => r.measurement !== 'wave').every((r) => r.verdict && r.verdict.pass)) throw new Error('Analyzer baseline: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
       // the window followed the recipe (the preference is on): since 0.52.0 to the Test sequences page, where it stays
       await until('the window on the Test sequences page', () => QA.page() === 'recipes');
       await until('its run on the page, four passes of five steps', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 5 && $$('.recipe-run .rr-out .st-ok').length === 4);
@@ -1708,7 +1708,7 @@
       await until('the copy gone', () => !(QA.S.server.recipes || []).some((r) => r.id === mine.id));
       await QA.set('session', 'dut', was.dut);
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
-      return 'Check the analyzer: 4 of 4 pass · a copy changed in the sequence editor asked, noted “42” and ran';
+      return 'Analyzer baseline: 4 of 4 pass · a copy changed in the sequence editor asked, noted “42” and ran';
     });
     def('the Test sequences table: a step’s tick, the step that uses its result turned off with it and Undo, each status a word', async () => {
       await nav('recipes');
@@ -2668,7 +2668,7 @@
     await resultsFor(meas, j.runIds[j.runIds.length - 1]);
   }
   const settings = async (patch) => { await QA.api('PATCH', '/api/v1/settings', patch); };
-  // The analyzer's baseline, kept as Check the analyzer keeps it (its runs among the project's, as in the sequence)
+  // The analyzer's baseline, kept as the Analyzer baseline sequence keeps it (its runs among the project's, as in the sequence)
   async function baseline() {
     const j = await finished(await QA.post('/api/v1/recipes/analyzer/run', { show: false }));
     await until('the baseline saved', () => QA.S.server.baseline);
@@ -2771,7 +2771,7 @@
   // The runs the sequence makes after every view and before every page's readings, as a script would make them, in its
   // order and with its settings: a Level & distortion within 1 dB of clipping (marked suspect), three noise readings
   // started from outside, the search for maximum output under a +6 dBV ceiling, Level & distortion twice with the tone
-  // kept between them, Check the analyzer (its baseline kept), a noise reading against that baseline, and a copy of the
+  // kept between them, Analyzer baseline (its baseline kept), a noise reading against that baseline, and a copy of the
   // quick recipe that asks first and notes what it is told: its Level & distortion, then its response, a log sweep with
   // the page's settings. The last of these are the last runs of their pages when every page's readings are read (the
   // baseline's tiles on Level & distortion and Noise & hum, a log sweep's on the response). Left out: the run imported as
@@ -2794,7 +2794,7 @@
     await confirmHookup();
     await run('thd');                                                                // the tone kept between runs
     await run('thd');
-    runs.push(await baseline());                                                     // Check the analyzer
+    runs.push(await baseline());                                                     // Analyzer baseline
     await settings({ noise: { floors: 'Off' } });                                    // a noise reading against the baseline
     await run('noise');
     const groups = QA.S.schema.groups.fr, fr = {};                                   // the recipe copy: its response takes the page's settings
@@ -2808,7 +2808,7 @@
     await confirmHookup();                                                           // (withdrawn after it asked)
     const made = runs.reduce((n, ids) => n + ids.length, 0);
     await told(before + made, runs);
-    return made + ' after them, Check the analyzer’s among them';
+    return made + ' after them, the Analyzer baseline sequence’s among them';
   }
   // Every page with a run opened in turn, its run on show in the window (as the steps that made them would leave them)
   async function onShowEverywhere() {
@@ -2906,9 +2906,9 @@
         'readings by hand: three typed and read, the balance, the table, and Finish ends it',
         'a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed',
       ] },
-      // (by then the sequence has run Check the analyzer and kept its baseline, then a noise reading and a recipe's
+      // (by then the sequence has run Analyzer baseline and kept its baseline, then a noise reading and a recipe's
       // response after it: the tiles against the baseline, and a log sweep's, are among every page's readings)
-      readings: { setup: ['a project, the demo, the hookup, its oldest run and the last the sequence has made of each page by every view, then the runs after it to every page’s readings, Check the analyzer’s and its baseline among them, on show',
+      readings: { setup: ['a project, the demo, the hookup, its oldest run and the last the sequence has made of each page by every view, then the runs after it to every page’s readings, the Analyzer baseline sequence’s and its baseline among them, on show',
                           async () => { await bench(); const n = await sequenceRuns(false, true); return n + ', ' + (await laterRuns()) + ', ' + (await onShowEverywhere()); }], steps: [
         'more than 60 runs: every one still within reach (the strip, the report, the export)',
         ANALOGUE_TITLE,

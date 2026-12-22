@@ -472,7 +472,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
     doesn't average. `analyzer.relock` sets the wait (`Measured` by default: 1.5 times the unit's own relock at this
     rate as `POST /api/v1/analyzer/relock` or the characterisation's Sample-rate settling time timed it, the longest
     figure timed at this rate whatever the wiring, and never under 45 s; 45 s until it is timed, and at 384 kHz, where
-    nothing plays to time it; 0 in demo mode). `analyzer.settle` likewise: `Measured` takes the unit's attenuator release as Check the analyzer timed it (half
+    nothing plays to time it; 0 in demo mode). `analyzer.settle` likewise: `Measured` takes the unit's attenuator release as the Analyzer baseline sequence timed it (half
     again over, never under 0.3 s), 1.5 s until it has;
   - `settleS`: that wait after an input-range change as the driver now keeps it, seconds (the setting's figure, or the
     one `Measured` comes to); the window adds it to the time the signal generator plays;
@@ -2125,7 +2125,7 @@ levels, 19 s.
 ## Test sequences
 
 A sequence measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
-`kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
+`kind` `builtin` (Analyzer baseline, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
 valve and solid-state headphone amplifiers, `headphone-sbaf` "Headphone amplifier, 330 Ω and 33 Ω (SBAF)" (named "Headphone amplifier, SBAF set" before 0.9.2), a valve and a solid-state phono stage, each for moving magnet and for moving coil, a quick check, and four for a
 DAC: `dac-aes17` "DAC: AES17", `dac-quick` "DAC: quick look", `dac-posting` "DAC: graphs for a review (SBAF)" ("DAC: posting set" before 0.9.2) and `dac-dsd` "DAC: DSD"), `user`
 (your own, saved with the app for every project) and `planned` (shown, not to be run: none just now). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
@@ -3156,7 +3156,7 @@ rounded as the other relative values are.
 
 ### The analyzer's baseline
 
-When the built-in sequence `analyzer` ("Check the analyzer", cables only) runs through and its noise and distortion
+When the built-in sequence `analyzer` ("Analyzer baseline", cables only) runs through and its noise and distortion
 pass, its readings are saved as that analyzer's baseline, per serial, sample rate and input wiring, with the app (not
 the project): the noise on every input range (its noise step runs with `noise.floors` `Every range`), THD and THD+N at
 0 dBV, the response's flatness and the crosstalk.
@@ -3798,7 +3798,7 @@ the key read out to the person earlier (one changed since is refused); at a term
 checks with their key and takes a typed `yes`; with neither (a script, a pipe) it refuses and sends nothing; `--check384`
 also reads the 384 kHz check with nothing playing on the shorted inputs. The Python client's `characterise(confirm=...,
 check384=...)` takes the `{key, checks}` shown. `baseline`:
-`unbalanced` or `balanced` also saves the analyzer's baseline for analogue readings ("Check the analyzer"'s readings:
+`unbalanced` or `balanced` also saves the analyzer's baseline for analogue readings (the readings of the Analyzer baseline sequence:
 noise per range, distortion, response, low corner, crosstalk, each graded as that sequence grades it) at each of the
 three rates and that wiring, in the same job (a rate the analyzer will not take is skipped and said); no runs are saved in a project for it. Nothing to run (`steps` empty, no
 `baseline`) is `400 nothing_ticked`. The parts run in the order that rewires least, whatever order they are ticked in, each stop asked for once
@@ -4625,7 +4625,7 @@ that isn't one steady tone.
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed as above (volts; between the samples: each cycle's parabola top, the median over the cycles, or with under 16 samples a cycle the band-limited interpolation the true peak uses), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
 | `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic not clear of the noise around it (`floorDbc` is that noise; clear: more than noise alone shows in about 1 measurement in 1000, the quantile of the lobe's power over the noise estimated beside it for the averages and the window, the estimate's own scatter in, the rate shared over the positions searched, the harmonics sought (as many as the more of `thd`'s and this list's) and both channels: about 9.8 dB on one Hann spectrum, 5.2 dB with four averaged, 2.8 dB with sixteen, for the analyzer's own tone; `thd` uses the same gate); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
-| `releaseS` | with `thd.release` `Measure` (the analyzer's own tone, a range under +24 dBV): `{L, R}`, how long after leaving the +42 dBV range the tone read within 0.1 dB of its final level (counted from the range change: the driver's own wait, the time to the stream's start and the record's lead-in included, and on the way to 0 dBV the wait on +6 dBV; null: not within 2.5 s). Check the analyzer times it; the driver's wait after a range change follows it on `Measured` |
+| `releaseS` | with `thd.release` `Measure` (the analyzer's own tone, a range under +24 dBV): `{L, R}`, how long after leaving the +42 dBV range the tone read within 0.1 dB of its final level (counted from the range change: the driver's own wait, the time to the stream's start and the record's lead-in included, and on the way to 0 dBV the wait on +6 dBV; null: not within 2.5 s). The Analyzer baseline sequence times it; the driver's wait after a range change follows it on `Measured` |
 | `thdFloor` | the harmonics' floors summed (the noise expected in each one's lobe), dB against the fundamental: the noise THD is read against |
 | `thdBound` | the most the harmonics sought could hold and still read as they did, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window, the readings and the reports show it as `<`. Each harmonic's part is (√lobe + √(gate × floor))², its lobe's power read and the gate that lets noise through in about 1 measurement in 1000 (so the noise in its lobe is under gate × floor), summed over every harmonic sought: on a clean tone about 12 dB over `thdFloor` on one Hann spectrum, 9 dB with four averaged, 7.5 dB with sixteen. The floors summed would be broken by a harmonic between its floor and the gate, which isn't counted (a 5 kHz tone with H2 and H3 at about twice their floors read under it in every case) |
 | `noSignal` | true (on the result and each channel) when the fundamental goes by the peak (`thd.fund` `Strongest peak`, or `Generator` with nothing played) and neither input's strongest peak in the band stands clear of the noise beside it, by the gate that lets noise alone past in at most 1 measurement in 1000 over every place in the band and both inputs: `fundamentalHz` is null, and `fundamental`, `thd`, `thdn`, `snr`, `sinad`, `enob`, `gain`, `made` and the other readings against a tone are null, `harmonics` empty (the levels, the noise and the spurs stay); the summary reads `No signal found`, a check says so, and nothing is graded. Silence was read as a tone at its largest noise bin, THD+N +22 to +32 dB, graded FAIL |

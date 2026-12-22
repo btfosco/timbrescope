@@ -3,7 +3,7 @@
  "version": 1,
  "builtin": true,
  "order": 10,
- "name": "Check the analyzer",
+ "name": "Analyzer baseline",
  "device": "analyzer",
  "about": "Cables only, each output to its input. Reads the analyzer's own noise (and the floor of every input range, the outputs' own noise on every output range, and how long the inputs take to settle after a range change), its distortion (and how long its attenuator takes to release), its response (and its own output-to-input delay), its low corner from a 50 Hz square, and its crosstalk, and grades noise and distortion against QuantAsylum's published figures with 3 dB to spare (−115 dBV, −105 dB THD+N; the sheet reads them with the inputs shorted and at −2 dBV, so a healthy unit sits a little inside them here). The readings are saved as the analyzer's baseline, flagged where a mark failed, and later readings say how far above its own they stand; the waits after a range or rate change come from what it timed.",
  "needs": "Nothing but the loopback cables.",

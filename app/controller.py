@@ -2038,7 +2038,7 @@ class Controller:
         out = {"serial": qa.info.serial if qa.info else "", "firmware": qa.firmware,
                "demo": bool(self.settings["analyzer"]["demo"]), "rate": qa.sample_rate,
                "calibrated": qa.calibration is not None, "telemetry": qa.telemetry,
-               # the unit's own loopback delay where Check the analyzer fitted one at this rate (D4), else the constant
+               # the unit's own loopback delay where the Analyzer baseline sequence fitted one at this rate (D4), else the constant
                "loopbackDelayFrames": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") or LOOPBACK_DELAY_FRAMES.get(qa.sample_rate),
                "loopbackDelayOwn": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") is not None}
         if int(qa.sample_rate) == P.CAPTURE_RATE:
@@ -8105,7 +8105,7 @@ class Controller:
 
     # -- the analyzer's own readings, as a baseline ------------------------------------------------------------------------
     def _keep_baseline(self, job: Job, qa) -> None:
-        """After "Check the analyzer" ran through (the lock held): its readings kept as this analyzer's baseline for the
+        """After the Analyzer baseline sequence ran through (the lock held): its readings kept as this analyzer's baseline for the
         sample rate and wiring it ran at, if its noise and distortion passed (a loopback with a fault is no baseline)."""
         rows = {r["measurement"]: r for r in job.pass_rows()}
         if "noise" not in rows or "thd" not in rows:
@@ -8119,7 +8119,7 @@ class Controller:
     def _keep_baseline_of(self, steps: Dict[str, dict], passed: Dict[str, bool], qa, wiring: str, job: Job,
                           runs: Optional[dict] = None, runs_at: Optional[dict] = None,
                           seconds: Optional[float] = None) -> Optional[dict]:
-        """(the lock held) The analyzer's baseline from its readings ({measurement: results}: "Check the analyzer"'s
+        """(the lock held) The analyzer's baseline from its readings ({measurement: results}: the Analyzer baseline sequence's
         steps, from its kept runs or read inside the characterisation), each step's pass (passed), kept for the sample
         rate in force and `wiring`. What was kept, in short {wiring, rate, flags}, or None when it couldn't be made."""
         base = BL.collect(steps)
@@ -11201,7 +11201,7 @@ class Controller:
         of each rate, the figures kept beside the unit's baselines. It plays from the analyzer's own outputs in
         loopback. `by`: who started it, for the log. `steps`: the step keys to run (default every step marked default:
         all but the rate wait). `baseline`: "unbalanced" or "balanced" to keep the analyzer's baseline for analogue
-        readings in the same job ("Check the analyzer"'s readings). Every part is read at each of the three rates that
+        readings in the same job (the Analyzer baseline sequence's readings). Every part is read at each of the three rates that
         play, 48, 96 and 192 kHz, in one run (the owner, 16 December 2026), each hookup asked for once. `check384`
         (true to read it; left out, false): the 384 kHz check with nothing playing read on the shorted inputs, by the
         check's own code and rules, where the shorted inputs are read. `wiring` (since 0.51.0; left out, unbalanced):
@@ -12638,7 +12638,7 @@ class Controller:
 
     def _char_baseline(self, job: Job, ctx, wiring: str, progress) -> None:
         """The analyzer's baseline for analogue readings read inside the characterisation (the owner, 25 November: one
-        sheet for both), with the bench in that loopback: "Check the analyzer"'s steps, each read and graded as the
+        sheet for both), with the bench in that loopback: the Analyzer baseline sequence's steps, each read and graded as the
         recipe grades it, and kept as the baseline for the capture rate in force and this wiring (_keep_baseline_of).
         The runs are not kept in a project: the baseline needs none. Kept as soon as it is read."""
         rec = next(r for r in canned.load() if r["id"] == "analyzer")
@@ -12852,7 +12852,7 @@ class Controller:
                             "words": f"{W}, {r / 1000:g} kHz: not characterised"
                                      + (f" (characterised at {CH._rates_words(other)})" if other else "") + "."}
                 flags = list(b.get("flags") or [])
-                # flagged: its own reading failed Check the analyzer's limit or read worse than the published figure
+                # flagged: its own reading failed the Analyzer baseline sequence's limit or read worse than the published figure
                 # (_keep_baseline_of): said so, and nothing more (results set against it are not told of the flag)
                 what = [{"noise": "noise", "thd": "distortion"}.get(f, f) for f in flags]
                 return {"state": "flagged" if flags else "current", "at": b.get("at"), "rate": r, "wiring": w,

@@ -1889,7 +1889,7 @@
   });
   QA.on('baseline-forget', async () => {
     const r = await call(() => QA.del('/api/v1/baseline'));
-    if (r) QA.toast('Baseline forgotten. Check the analyzer saves a new one.');
+    if (r) QA.toast('Baseline forgotten. The Analyzer baseline sequence saves a new one.');
   });
   QA.on('report', async (t) => {
     QA.toast('Making the report…', 20000);

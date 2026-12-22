@@ -174,7 +174,7 @@ def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
     s = c.get_settings()
     assert s["thd"]["fft"] == 131072 and s["limits"]["thd"] == -102.0 and s["limits"]["noise"] == -112.0     # the steps set the pages
     rec = c.run_record(j["runIds"][1])
-    assert rec["recipe"] == {"id": "analyzer", "name": "Check the analyzer", "run": "q0001", "step": 1, "stepName": "Level and distortion at 0 dBV, the attenuator's release"}
+    assert rec["recipe"] == {"id": "analyzer", "name": "Analyzer baseline", "run": "q0001", "step": 1, "stepName": "Level and distortion at 0 dBV, the attenuator's release"}
     kept = c.recipe_runs()
     assert len(kept) == 1 and kept[0]["id"] == "q0001" and kept[0]["state"] == "done" and kept[0]["passed"] == 4 and kept[0]["failed"] == 0
     assert [s["runId"] for s in kept[0]["steps"]] == j["runIds"] and c.state()["recipeRuns"][-1]["id"] == "q0001"

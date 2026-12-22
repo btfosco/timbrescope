@@ -102,7 +102,7 @@ def test_a_taken_name_is_refused_replaced_or_renamed_and_the_built_in_names_are_
     kept = c.save_recipe({"name": "Line stage, solid-state", "steps": [{"meas": "thd"}]})                    # rename: accepted, as today
     assert kept["id"] == "line-stage-solid-state" and kept["name"] == "Line stage, solid-state"
     assert c.save_recipe(dict(kept, about="still saves"), kept["id"])["about"] == "still saves"              # already holding the name: saves
-    e = refused(c.save_recipe, {"name": "Check the analyzer", "steps": [{"meas": "thd"}]}, "my-amp")        # PUT changing the name to one
+    e = refused(c.save_recipe, {"name": "Analyzer baseline", "steps": [{"meas": "thd"}]}, "my-amp")        # PUT changing the name to one
     assert e.code == "builtin_recipe" and stored(tmp, "my-amp")["name"] == "Big amp"
     assert refused(c.save_recipe, {"name": "x", "steps": [{"meas": "thd"}]}, "line-solid").code == "builtin_recipe"
     assert refused(c.save_recipe, {"name": "x", "steps": [{"meas": "thd"}]}, "nobody").code == "no_recipe"
@@ -240,11 +240,11 @@ def test_the_change_summary_against_the_defaults_and_the_original(app):
     assert away[0]["text"] == "Level & distortion, step 1: FFT size 65536 (the app’s default is 131072)" and away[0]["inEffect"] is True
     assert away[1]["inEffect"] is False and away[1]["text"].endswith("(no effect as set)")      # the output level, with the level set at the generator
     copy_ = c.recipe("analyzer", raw=True)
-    draft = dict(copy.deepcopy(copy_), name="Check the analyzer, copy")
+    draft = dict(copy.deepcopy(copy_), name="Analyzer baseline, copy")
     r = c.check_recipe(draft, original="analyzer")["changes"]
     assert r["counts"]["fromDefaults"] > 0 and r["counts"]["fromOriginal"] == 1              # a copy's new name is listed, as the Guide says
-    assert r["fromOriginal"]["recipe"] == [{"field": "name", "was": "Check the analyzer", "now": "Check the analyzer, copy",
-                                            "text": "Name: was “Check the analyzer”, now “Check the analyzer, copy”"}]
+    assert r["fromOriginal"]["recipe"] == [{"field": "name", "was": "Analyzer baseline", "now": "Analyzer baseline, copy",
+                                            "text": "Name: was “Analyzer baseline”, now “Analyzer baseline, copy”"}]
     draft["steps"][1]["settings"]["thd"]["fft"] = 65536
     del draft["steps"][2]
     r = c.check_recipe(draft, original="analyzer")["changes"]

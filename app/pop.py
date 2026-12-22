@@ -43,7 +43,7 @@ COARSE_FROM_DBV = 24
 
 def _settle(ctx: E.Ctx) -> dict:
     """Wait until the inputs have settled after the range change, saying so (the person mustn't switch yet): at least
-    this unit's own settling on this range as Check the analyzer timed it (else the fixed figures, one unit's drift),
+    this unit's own settling on this range as Analyzer baseline timed it (else the fixed figures, one unit's drift),
     then watching the inputs until they stop moving, up to SETTLE_CAP_S (E2). Returns what wait_settled does."""
     qa = ctx.qa
     rng = int(getattr(qa, "input_range", 0) or 0)

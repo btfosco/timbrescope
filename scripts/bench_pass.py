@@ -649,9 +649,9 @@ def main() -> int:
         c.set(analyzer={"rate": 48000})
         c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         t0 = time.monotonic()
-        j = finish(c.run_recipe("analyzer"), "Check the analyzer")
+        j = finish(c.run_recipe("analyzer"), "Analyzer baseline")
         if j:
-            say(f"\nCheck the analyzer (the built-in recipe for cables only) · {j['recipe']['run']} · {time.monotonic() - t0:.1f} s")
+            say(f"\nAnalyzer baseline (the built-in recipe for cables only) · {j['recipe']['run']} · {time.monotonic() - t0:.1f} s")
             for r in j["results"]:
                 v = r.get("verdict")
                 say(f"    {r['step'] + 1}. {r['name']:<34} {r['summary'][:70]:<72} {'pass' if v and v['pass'] else 'FAIL' if v else 'not graded'}"

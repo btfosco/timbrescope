@@ -45,6 +45,7 @@ LINE_STAGE = "the line-stage sequence worded for a line stage (audit of 16 Nov 2
 for _rid in ("line-valve", "line-solid"):
     ALLOWED[(_rid, "needs")] = LINE_STAGE
     ALLOWED[(_rid, "steps[6].ask")] = LINE_STAGE
+ALLOWED[("analyzer", "name")] = "renamed for what it saves, the analyzer's baseline; its id stays (the owner's suggestion, issue #6)"
 ALLOWED[("analyzer", "about")] = "the minus sign the window prints (audit of 16 Nov 2026, L-F36)"
 # the About and Needs made true (16 Nov 2026): the amplifiers' distortion across the band is at half the rated power, not at
 # the level; "twice that" says twice what

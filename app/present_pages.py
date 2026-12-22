@@ -263,7 +263,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         ch = own.get("channels") or {}
         detail.append(["Against the analyzer's own", "; ".join(
             f"{c}: its own {_m(x['own'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" + (f", the device alone {_m(x['alone'], 1)} {own.get('unit') or 'dBV'}{at_inputs}" if _ok(x.get("alone")) else "")
-            for c, x in sorted(ch.items()) if isinstance(x, dict) and _ok(x.get("own"))) + (", saved by Check the analyzer" + (f" on {str(own['at'])[:10]}" if own.get("at") else ""))])
+            for c, x in sorted(ch.items()) if isinstance(x, dict) and _ok(x.get("own"))) + (", saved by the Analyzer baseline sequence" + (f" on {str(own['at'])[:10]}" if own.get("at") else ""))])
     else:
         detail.append(["Against the analyzer's own", no_own_why(res)])
     w = res.get("windowCosts") or {}
@@ -295,7 +295,7 @@ def _noise(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             per[c] = PR.cell(float(x["above"]), _sg(x["above"], 1), "dB", "db", standing=st, why=why or "",
                              where=f"its own {_m(x['own'], 1)} {(own or {}).get('unit') or 'dBV'}{at_inputs}")
     figs.append(_fig("ownMargin", "Above the analyzer's own", per, False, 19,
-                     detail=[["Against", f"the analyzer's own {str((own or {}).get('what') or 'noise').lower()}, saved by Check the analyzer"]] if own else
+                     detail=[["Against", f"the analyzer's own {str((own or {}).get('what') or 'noise').lower()}, saved by the Analyzer baseline sequence"]] if own else
                      [["Against", "nothing: " + no_own_why(res)]]))
 
     # the hum: every mains line together, through the run's weighting; then the largest one, unweighted, where it stands
@@ -3071,10 +3071,10 @@ CARD_TOPICS = {
     "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run saved, "
                    "which the card's name gives, in the units the Display panel chooses. With a DUT gain typed it is "
                    "referred to the device's input, the figure beside it too; beside it, how far it stands above the "
-                   "analyzer's own noise where Check the analyzer saved one for the same measurement."),
+                   "analyzer's own noise where the Analyzer baseline sequence saved one for the same measurement."),
     "card_noise_own": ("Above the analyzer's own", "How far the noise stands above the analyzer's own noise on the same "
-                       "input range, as Check the analyzer saved it. Under 9.5 dB (three times) part of what is read is the "
-                       "analyzer's; a figure is given only where the analyzer's own was read through the same weighting, "
+                       "input range, as the Analyzer baseline sequence saved it. Under 9.5 dB (three times) part of what is "
+                       "read is the analyzer's; a figure is given only where the analyzer's own was read through the same weighting, "
                        "detector and band."),
     "card_hum": ("Hum", "The mains and its multiples summed through the run's weighting, each line read where it stands "
                  "clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line "

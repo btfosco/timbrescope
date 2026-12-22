@@ -1675,7 +1675,7 @@ class Store:
         self._write("parts", parts)
 
     def baselines(self) -> Dict[str, dict]:
-        """The analyzers' own readings, kept by "Check the analyzer": {serial: {"rate|wiring": baseline}}."""
+        """The analyzers' own readings, kept by "Analyzer baseline": {serial: {"rate|wiring": baseline}}."""
         t = self._read("baselines")
         return t if isinstance(t, dict) else {}
 

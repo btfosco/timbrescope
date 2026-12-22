@@ -15299,13 +15299,15 @@
    ]
   },
   {
-   "name": "Check the analyzer",
+   "name": "Analyzer baseline",
    "kind": "choice",
-   "status": "not yet decided",
+   "status": "decided",
    "built": true,
    "hint": "",
-   "basis": "",
-   "was": [],
+   "basis": "the owner's suggestion (issue #6): the name says what the sequence saves",
+   "was": [
+    "Check the analyzer"
+   ],
    "where": [],
    "of": [
     "session.kind"
@@ -24011,7 +24013,7 @@
   {
    "name": "For analogue measurements",
    "kind": "name",
-   "hint": "The baseline, from Check the analyzer.",
+   "hint": "The analyzer’s own noise and distortion, saved as its baseline.",
    "basis": "",
    "was": [],
    "status": "not yet decided",

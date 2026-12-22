@@ -539,7 +539,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_limit_curve(self, m):
         self._json(200, self.ctl.set_limit_curve(m, None))
 
-    @route("GET", r"/api/v1/baseline", "The connected analyzer's own readings as \"Check the analyzer\" last saved them, for the sample rate and wiring in use.")
+    @route("GET", r"/api/v1/baseline", "The connected analyzer's own readings as the Analyzer baseline sequence last saved them, for the sample rate and wiring in use.")
     def get_baseline(self):
         self._json(200, self.ctl.baseline())
 
