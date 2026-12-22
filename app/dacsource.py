@@ -233,10 +233,10 @@ OLDER_TOL_DB = 1.5
 OLDER_MARGIN_DB = 0.5
 OLDER_BAND_HZ = (50.0, 5000.0)
 CODE_OLDER = "dac_older_test_files"
-OLDER_STOP_WORDS = ("{part} was played from a test file written with other settings ({said}). The run was stopped. "
+OLDER_STOP_WORDS = ("The test file played for {part} was written with other settings ({said}). The run was stopped. "
                     "Write the test files again and play the new ones.")
 OLDER_STOP_PLAYER = "Stop your player now."
-OLDER_CANNOT_WORDS = ("The run cannot tell whether {part} was played from the new test files or from an older set: "
+OLDER_CANNOT_WORDS = ("The run cannot tell whether the test file played for {part} is a new one or one of an older set: "
                       "{cause}.")
 
 
@@ -3135,7 +3135,8 @@ class _FileListener:
                 out["seenDb"] = got
         out["found"] = found
         if found == "other":
-            out["words"] = _X.minus(OLDER_STOP_WORDS.format(part=pw[:1].upper() + pw[1:], said=said))
+            out["words"] = _X.minus(OLDER_STOP_WORDS.format(part=pw[:1].lower() + pw[1:] if pw[:2] != pw[:2].upper() else pw,
+                                                            said=said))
         elif found == "cannot tell":
             out["why"] = _X.minus(why)
             out["words"] = _X.minus(OLDER_CANNOT_WORDS.format(part=pw[:1].lower() + pw[1:] if pw[:2] != pw[:2].upper() else pw,

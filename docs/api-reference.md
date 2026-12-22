@@ -878,7 +878,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `dac_no_person` | 409 | Test files are played by someone at the bench, file by file, when asked: this run has no one to ask, so it can't use them. |
 | `dac_not_built` | 409 | Playing through the computer's audio output waits for its bench trial with a real DAC: it is not built yet. Test files work now. |
 | `dac_not_checked` | 409 | The DAC has not been checked: |
-| `dac_older_test_files` | 409 | … was played from a test file written with other settings (…). The run was stopped. Write the test files again and play the new ones. Stop your player now. |
+| `dac_older_test_files` | 409 | The test file played for … was written with other settings (…). The run was stopped. Write the test files again and play the new ones. Stop your player now. |
 | `dac_path_not_exact` | 409 | The path to the DAC can't be made exact: … (condition names the one that failed: rate, format, volume, sole_use or transport). |
 | `dac_peak_over_limit` | 409 | … would put … V peak on IN …. The limit is 40 V peak. The figure comes from the DAC's full-scale voltage as … measured it. … Lower the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain on the Signal path page. Then run the DAC check again. |
 | `dac_refused` | 409 | The DAC's path refused: … (condition is the refusal behind it, one with no code of its own here). |
