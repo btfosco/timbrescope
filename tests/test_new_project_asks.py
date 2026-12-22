@@ -421,6 +421,156 @@ def test_the_rules_above_are_all_there_are_and_each_names_what_it_ties(monkeypat
     assert [r for r in lines if not met & set(r)] == []
 
 
+# -- what was given and checked is what is stored ---------------------------------------------------------------------------------
+
+def test_a_window_a_template_gives_is_stored_though_it_is_the_one_in_force(ctl):
+    """A sweep from an outside source read through its window takes Kaiser 14 unless the change names a window. The template
+    names Hann, the window in force."""
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    assert ctl.settings["tvf"]["win"] == "Hann"
+    given = {"source": "Outside source", "fit": "Window", "win": "Hann"}
+    ctl.new_project("There", path={"mode": "Balanced"}, template=_tpl(ctl, "Record", {"tvf": given}))
+    assert {k: ctl.settings["tvf"][k] for k in given} == given and ctl.session.data["settings"]["tvf"]["win"] == "Hann"
+    # (named by nobody, the window follows, as by a change of settings)
+    ctl.new_project("Again", path={"mode": "Balanced"})
+    ctl.new_project("Without", path={"mode": "Balanced"}, template=_tpl(ctl, "Record", {"tvf": {k: given[k] for k in ("source", "fit")}}))
+    assert ctl.settings["tvf"]["win"] == "Kaiser 14"
+
+
+def test_a_rated_unit_a_template_gives_is_stored_though_its_sequence_has_another(ctl):
+    """The rating's unit follows the Test sequence unless it is named with it: V is named here, for a power amplifier."""
+    for unit, want in (({"ratedUnit": "V"}, "V"), ({}, "W")):
+        ctl.new_project("There " + want, {"kind": "line-solid"}, path={"mode": "Balanced"},
+                        template=_tpl(ctl, "Amplifier in volts", {"session": dict({"kind": "amp-solid"}, **unit)}))
+        assert (ctl.settings["session"]["kind"], ctl.settings["session"]["ratedUnit"]) == ("amp-solid", want)
+        ctl.new_project("Between " + want, {"kind": "line-solid"}, path={"mode": "Balanced"})
+
+
+def test_384_khz_capture_a_template_gives_stays_on_with_a_lower_rate(ctl, monkeypatch):
+    """A rate named without 384 kHz capture turns it off with it: both are named here, capture as it is in force."""
+    monkeypatch.setattr(Controller, "capture_384_state", lambda self: {"available": True, "words": "", "case": ""})
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    ctl.patch_settings({"analyzer": {"capture384": "On", "rate": 384000}})
+    ctl.new_project("There", path={"mode": "Balanced"},
+                    template=_tpl(ctl, "On, at 192", {"analyzer": {"capture384": "On", "rate": 192000}}))
+    assert (ctl.settings["analyzer"]["capture384"], ctl.settings["analyzer"]["rate"]) == ("On", 192000)
+
+
+# -- a demo device in a template never changes the wiring ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("demo", (True, False), ids=("demo mode", "no demo mode"))
+@pytest.mark.parametrize("device", ("Feedback loop", "Loudspeaker driver"))
+def test_a_demo_device_in_a_template_leaves_the_wiring_shown_or_answered(tmp_path, demo, device):
+    """Choosing such a device on the Analyzer page wires it Unbalanced. In a new project the wiring is the template's, as
+    the form shows it, or the one answered."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "config"), demo=demo, fake_realtime=False)
+    try:
+        c.new_project("Here", path={"mode": "Balanced"})
+        assert c.settings["analyzer"]["demo"] is demo
+        for name, more, path in (("whole", {"path": {"mode": "Balanced"}}, None),
+                                 ("partial", {}, {"mode": "Balanced"}),
+                                 ("half", {"path": {"mode": "Mixed", "out": "Unbalanced"}}, {"mode": "Mixed", "out": "Balanced", "in": "Unbalanced"})):
+            _tpl(c, "Demo", dict(more, analyzer={"demoDevice": device}))
+            shown = next(t for t in c.templates() if t["name"] == "Demo")["path"] or path
+            c.new_project(name, template="Demo", path=path)
+            s = c.settings
+            assert s["analyzer"]["demoDevice"] == device and s["path"]["mode"] == shown["mode"]
+            assert shown["mode"] != "Mixed" or (s["path"]["out"], s["path"]["in"]) == (shown["out"], shown["in"])
+            assert c.session.data["settings"]["path"]["mode"] == shown["mode"]
+            c.new_project("After " + name, path={"mode": "Balanced"})
+            c.patch_settings({"analyzer": {"demoDevice": "Loopback"}})
+        # chosen by hand it is as before: the device's own wiring
+        c.patch_settings({"analyzer": {"demoDevice": device}})
+        assert c.settings["path"]["mode"] == "Unbalanced"
+    finally:
+        c.shutdown()
+
+
+# -- a template saved where more was available ------------------------------------------------------------------------------------------
+
+def _left(c):
+    return [e["text"] for e in c.log() if e["text"].startswith("Template applied from ")][-1]
+
+
+def test_a_templates_384_khz_capture_is_left_out_with_what_needs_it(app):  # noqa: F811
+    """A DAC template with 384 kHz capture, on an analyzer that has not passed its check for it: the project is made, less the
+    capture and the band edge that only it can read, and both are named in the answer and the log."""
+    c, ctl_, _ = app
+    assert not ctl_.capture_384_state()["available"]
+    tpl = {"dac": {"source": "Test files", "format": "PCM", "rate": 192000, "capture": 384000, "bandEdge": 90000.0, "fullScaleV": 2.5},
+           "thd": {"level": -7.0}, "path": {"mode": "Balanced"}}
+    got = c.request("POST", "/api/v1/projects", {"name": "DAC", "fields": {"kind": DACS[0]}, "template": _tpl(ctl_, "Fast", tpl)})
+    d = ctl_.settings["dac"]
+    assert (d["rate"], d["capture"], d["fullScaleV"], ctl_.settings["thd"]["level"]) == (192000, 192000, 2.5, -7.0)
+    assert d["bandEdge"] == ST.defaults()["dac"]["bandEdge"]
+    assert [x.split(":")[0] for x in got["ignored"]] == ["dac.capture", "dac.bandEdge"] and got["project"]["name"] == "DAC"
+    assert "86.4 kHz" in got["ignored"][1]
+    assert _left(ctl_).endswith("6 settings, 2 left out: " + "; ".join(got["ignored"]))
+    # a sweep that only that capture reads goes too, and one that fits stays
+    tpl = dict(tpl, dac=dict(tpl["dac"], rate=384000, bandEdge=40000.0), tvf={"stop": 90000.0, "start": 50.0}, xtalk={"stop": 80000.0})
+    got = c.request("POST", "/api/v1/projects", {"name": "DAC 2", "fields": {"kind": DACS[0]}, "template": _tpl(ctl_, "Fast", tpl)})
+    assert [x.split(":")[0] for x in got["ignored"]] == ["dac.capture", "tvf.stop"]
+    s = ctl_.settings
+    assert (s["tvf"]["start"], s["tvf"]["stop"], s["xtalk"]["stop"], s["dac"]["bandEdge"]) == (50.0, 20000.0, 80000.0, 40000.0)
+    # nothing left out: an empty list; no template: none
+    assert c.request("POST", "/api/v1/projects", {"name": "3", "template": _tpl(ctl_, "Fits", {"thd": {"level": -7.0}})})["ignored"] == []
+    assert "ignored" not in c.request("POST", "/api/v1/projects", {"name": "4"})
+
+
+def test_an_analyzers_384_khz_rate_is_left_out_with_what_no_other_rate_plays(ctl):
+    """The rate starts as a setting taken over does, at the lowest that plays what else the template gives."""
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    ctl.new_project("There", path={"mode": "Balanced"}, template=_tpl(ctl, "Fast", {
+        "analyzer": {"rate": 384000, "capture384": "On", "settle": 0.3}, "thd": {"freq": 95000.0, "level": -7.0}, "tvf": {"stop": 60000.0}}))
+    s = ctl.settings
+    assert (s["analyzer"]["rate"], s["analyzer"]["capture384"], s["analyzer"]["settle"]) == (192000, "Off", 0.3)
+    assert (s["thd"]["freq"], s["thd"]["level"], s["tvf"]["stop"]) == (1000.0, -7.0, 60000.0)
+    assert "3 left out: analyzer.rate: " in _left(ctl) and "thd.freq: " in _left(ctl) and "tvf" not in _left(ctl)
+
+
+def test_only_what_does_not_fit_without_the_rate_is_left_out(ctl):
+    """Two settings that no other rate plays, and more that 192 kHz does though the rate in force does not."""
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    ctl.new_project("There", path={"mode": "Balanced"}, template=_tpl(ctl, "Fast", {
+        "analyzer": {"rate": 384000, "capture384": "On"}, "thd": {"freq": 30000.0}, "gen": {"freq": 90000.0}, "trend": {"freq": 92000.0},
+        "maxout": {"freq": 40000.0}, "fr": {"start": 50000.0, "stop": 90000.0}, "tvl": {"freq": 80000.0}}))
+    s = ctl.settings
+    assert (s["analyzer"]["rate"], s["thd"]["freq"], s["gen"]["freq"], s["trend"]["freq"], s["maxout"]["freq"]) == (192000, 30000.0, 1000.0, 1000.0, 40000.0)
+    assert (s["fr"]["start"], s["fr"]["stop"], s["tvl"]["freq"], s["thd"]["wave"]) == (50000.0, 90000.0, 80000.0, "Sine")
+    said = _left(ctl)
+    assert "4 left out" in said and "trend.freq: trend.freq: below 91200 Hz" in said and "gen.freq: gen.freq: below 86400 Hz" in said
+
+
+def test_a_templates_retired_settings_are_left_out_and_the_project_made(ctl):
+    """Keys and choices taken out since the template was saved, and a DAC's sample rate this version does not have with the
+    band edge that needs it."""
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    ctl.new_project("There", {"kind": DACS[0]}, path={"mode": "Balanced"}, template=_tpl(ctl, "Old", {
+        "fr": {"gate": "On", "gateMs": 5.0, "view": "Waterfall", "smooth": "12"}, "imp": {"re": 5.6, "smooth": "12"},
+        "dac": {"rate": 64000, "bandEdge": 30000.0, "acquisitionS": 2.0}}))
+    s = ctl.settings
+    assert (s["fr"]["smooth"], s["imp"]["smooth"], s["fr"]["view"], s["dac"]["rate"], s["dac"]["bandEdge"]) == ("12", "12", "Gain", 48000, 20000.0)
+    said = _left(ctl)
+    assert all(x in said for x in ("fr.gate", "fr.gateMs", "fr.view: ", "imp.re", "dac.rate: ", "dac.bandEdge: ")) and "6 left out" in said
+
+
+def test_a_contradiction_in_a_template_with_nothing_unavailable_in_it_is_still_refused(ctl):
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    was = copy.deepcopy(ctl.settings)
+    for more in ({}, {"dac": {"capture": 384000}}, {"fr": {"gate": "On"}}):     # (one left out that has no part in it changes nothing)
+        with pytest.raises(ApiError) as e:
+            ctl.new_project("There", path={"mode": "Balanced"},
+                            template=_tpl(ctl, "Not itself", dict(more, tvl={"from": -10.0, "to": -20.0})))
+        assert (e.value.status, e.value.code) == (400, "invalid_setting") and "tvl.to" in e.value.message
+    # (nor is it made to fit by another signal, Level control or mode in force: the generator would not play what was given)
+    for settings, key in (({"analyzer": {"rate": 48000}, "thd": {"freq": 40000.0}}, "thd.freq"),
+                          ({"analyzer": {"rate": 48000}, "gen": {"freq": 40000.0}}, "gen.freq")):
+        with pytest.raises(ApiError) as e:
+            ctl.new_project("There", path={"mode": "Balanced"}, template=_tpl(ctl, "Not itself", settings))
+        assert (e.value.status, e.value.code) == (400, "invalid_setting") and key in e.value.message
+    assert ctl.settings == was and ctl.session.name == "Here"
+
+
 # -- the wiring answered is never overridden by half a template -------------------------------------------------------------
 
 @pytest.mark.parametrize("kind", ("amp-solid", DACS[0]), ids=("analogue", "dac"))

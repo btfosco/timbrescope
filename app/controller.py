@@ -2430,10 +2430,13 @@ class Controller:
             return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0, "needs": self.needs_info()}
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
-    def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None, person: bool = False) -> dict:
+    def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None, person: bool = False,
+                       whole: Optional[dict] = None) -> dict:
         """Change settings. `person`: the route that answers a person's change (PATCH /settings): a reconnect that fails
         once the change is saved goes into the error line and the change is answered as made; every other caller (the
-        program's own: a DAC run's change of rate, Undo, a sequence's step) gets that failure raised. Every change is
+        program's own: a DAC run's change of rate, Undo, a sequence's step) gets that failure raised. `whole` (new_project):
+        all the settings `patch` leads to, merged and checked already: they are put in force as they are, with nothing worked
+        out again from what differs (no window, unit or rate that follows another setting, no demo device's fills). Every change is
         written into the open project before any of it is made (0.31.0): one the file can't take is 500 not_saved."""
         renamed: List[str] = []
         patch = ST.renamed_keys(patch, renamed)          # a key renamed since an earlier version: taken, and said
@@ -2445,9 +2448,10 @@ class Controller:
                 self._check_kind(patch["session"]["kind"], self.settings["session"].get("kind"))
             st384 = self.capture_384_state()
             try:
-                new = ST.validate_patch(self.settings, patch, rate=None, capture_384=bool(st384["available"]),
-                                        why_384=st384["words"])
-                unit = self._unit_for_kind(new["session"], self.settings["session"], patch.get("session") if isinstance(patch, dict) else None)
+                new = copy.deepcopy(whole) if whole is not None else ST.validate_patch(
+                    self.settings, patch, rate=None, capture_384=bool(st384["available"]), why_384=st384["words"])
+                unit = None if whole is not None else self._unit_for_kind(
+                    new["session"], self.settings["session"], patch.get("session") if isinstance(patch, dict) else None)
                 if unit:
                     new = ST.validate_patch(new, {"session": {"ratedUnit": unit}})
             except ST.Refused384 as e:
@@ -2464,12 +2468,12 @@ class Controller:
             old = self.settings
             a0, a1 = old["analyzer"], new["analyzer"]
             device_changed = a0.get("demoDevice") != a1.get("demoDevice")
-            if device_changed:                         # the demo device's own details fill the Project page's empty fields
+            if device_changed and whole is None:       # the demo device's own details fill the Project page's empty fields
                 extra = self._demo_fill(new, a0.get("demoDevice"), a1["demoDevice"], patch.get("session") if isinstance(patch, dict) else None)
                 if extra:
                     new = ST.validate_patch(new, extra)
             said = patch.get("session") if isinstance(patch, dict) and isinstance(patch.get("session"), dict) else {}
-            if "ratedLoad" not in said:
+            if "ratedLoad" not in said and whole is None:
                 # only the person naming a load puts the rating into it (F4): editing the rating, its unit or what is
                 # connected leaves it into the load it is into, the one named with it while a recipe's step has left
                 # another on the page (ratedLoad kept: "20 W into 8 Ω" with the 16 Ω a step left), or none (a recipe's
@@ -16541,10 +16545,11 @@ class Controller:
                     "frCorrection": copy.deepcopy(self.settings.get("frCorrection")),
                     "moreLimits": copy.deepcopy(self.settings.get("moreLimits"))}
 
-    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str]) -> List[Tuple[str, str, Any]]:
+    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str], gone: Optional[set] = None) -> List[Tuple[str, str, Any]]:
         """(the lock held) The settings a setup holds that this app takes, [(group, key, value as written)]; the others are
-        added to `ignored` as apply_setup lists them. `holds`: the kind of device the project has."""
-        out = []
+        added to `ignored` as apply_setup lists them, and those among them that are settings of this app, but not at that
+        value, to `gone`, as (group, key). `holds`: the kind of device the project has."""
+        out, gone = [], set() if gone is None else gone
         st384 = self.capture_384_state()               # whether this analyzer's 384 kHz check lets a setup ask for it
         cap384, why384 = bool(st384["available"]), st384["words"]
         for g, grp in ST.renamed_keys(setup.get("settings") or {}).items():     # (keys renamed since: their new names)
@@ -16562,12 +16567,15 @@ class Controller:
                     continue
                 if ST.retired_choice(g, k, v):            # (a choice taken out since it was kept: not applied, said so)
                     ignored.append(ST.retired_words(g, k, v))
+                    gone.add((g, k))
                     continue
                 if (g, k) == ("session", "kind") and not self._kind_ok(v, holds):
                     ignored.append(f"session.kind: no sequence {v!r} here")
+                    gone.add((g, k))
                     continue
                 if not cap384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
                     ignored.append(f"{g}.{k}: 384 kHz sample rate is greyed out ({why384})")
+                    gone.add((g, k))
                     continue
                 out.append((g, k, v))
         return out
@@ -16594,6 +16602,9 @@ class Controller:
                         ignored.append(f"{g}.{k}: {e}")
             patch = {g: {k: new[g][k] for k in new[g] if new[g][k] != self.settings[g].get(k)} for g in new if g in ST.SCHEMA}
             patch = {g: kv for g, kv in patch.items() if kv}
+            # what was merged and checked together goes in force whole: checked again from what differs, a setting that was
+            # given and is the one in force already would count as not given
+            whole = {g: kv for g, kv in new.items() if g in ST.SCHEMA} if made is not None else None
             # what goes on beside the settings, kept to put back where the settings are refused as a whole (409 busy: a
             # held field of the Project page's while a recipe runs), so nothing of the setup is applied then
             extras = {k: copy.deepcopy(self.settings[k]) for k in ("userWeighting", "frCorrection", "moreLimits") if k in self.settings}
@@ -16630,7 +16641,7 @@ class Controller:
             stamps0 = dict(self._stamps)
             if patch:
                 try:
-                    self.patch_settings(patch)
+                    self.patch_settings(patch, whole=None if whole is None else dict(copy.deepcopy(self.settings), **whole))
                 except ApiError:
                     for k in ("userWeighting", "frCorrection", "moreLimits"):
                         if k in extras:
@@ -16655,7 +16666,8 @@ class Controller:
                 self._save_settings()
                 self._bump()
             self._log("project", f"Template applied from {setup.get('from') or 'a file'}: {applied} settings"
-                                 + (f", {len(ignored)} left out" if ignored else ""))
+                                 + (f", {len(ignored)} left out" if ignored else "")
+                                 + (": " + "; ".join(ignored) if ignored and made is not None else ""))
             return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
 
     @staticmethod
@@ -16953,15 +16965,19 @@ class Controller:
         """How a DAC's own outputs are wired, by a whole wiring {mode, out, in}: its first end."""
         return path["out"] if path["mode"] == "Mixed" else path["mode"]
 
-    def _with_template(self, start: Dict[str, Any], tpl: dict, dac: bool, wired: Optional[dict]) -> Tuple[Dict[str, Any], int, List[str]]:
-        """(the lock held) `start` (_new_project_start and the Project page's fields) with a template's settings over it:
-        (the change, how many of them the template gave, what of it was left out). A template that holds a whole wiring
-        decides it, the DAC's own output with it, as the Projects page shows it (_template_starts). Where it holds none
-        and the person was asked, the answer stands whole: half a wiring in the template never goes over part of it."""
+    def _with_template(self, start: Dict[str, Any], tpl: dict, dac: bool, wired: Optional[dict],
+                       fields: Optional[dict]) -> Tuple[dict, int, List[str]]:
+        """(the lock held) The settings of a project made from `start` (_new_project_start and the Project page's fields, `fields`
+        those sent) with a template's settings over it, checked together: (the settings, how many of them the template
+        gave, what of it was left out). A template that holds a whole wiring decides it, the DAC's own output with it, as
+        the Projects page shows it (_template_starts). Where it holds none and the person was asked, the answer stands
+        whole: half a wiring in the template never goes over part of it. A setting of the template that can't be used here
+        (384 kHz on an analyzer without it, a choice this version doesn't have) is left out, and with it those that don't
+        fit without it (_without_the_rest)."""
         ignored: List[str] = []
         whole = self._template_starts(tpl)["path"]
-        out, given = {g: dict(kv) for g, kv in start.items()}, set()
-        for g, k, v in self._setup_values(tpl, start["session"].get("kind"), ignored):
+        out, given, gone = {g: dict(kv) for g, kv in start.items()}, set(), set()
+        for g, k, v in self._setup_values(tpl, start["session"].get("kind"), ignored, gone):
             if wired is not None and whole is None and (g, k) in (("path", "mode"), ("path", "out"), ("path", "in"), ("dac", "output")):
                 ignored.append(f"{g}.{k}: the wiring chosen for the project stands")
                 continue
@@ -16974,6 +16990,7 @@ class Controller:
                     raise ST.SettingsError(g, k, self._refused_384())
             except ST.SettingsError as e:
                 ignored.append(f"{g}.{k}: {e}")
+                gone.add((g, k))
                 continue
             out.setdefault(g, {})[k] = v
             given.add((g, k))
@@ -16982,13 +16999,53 @@ class Controller:
                 out["dac"]["output"] = self._dac_end(whole)
         elif wired is not None and (dac or out["dac"]["source"] in ST.DAC_DIGITAL):
             out["dac"]["output"] = self._dac_end(wired)
-        return out, len(given), ignored
+        unit = self._unit_for_kind(out["session"], start["session"],      # (the rating's unit follows the template's kind)
+                                   {k: None for g, k in given | {("session", k) for k in fields or {}} if g == "session"})
+        if unit:
+            out["session"]["ratedUnit"] = unit
+        return self._without_the_rest(start, out, given, gone, ignored), len(given), ignored
+
+    def _without_the_rest(self, start: Dict[str, Any], change: Dict[str, Any], given: set, gone: set, ignored: List[str]) -> dict:
+        """The settings in force with `change` (`start` and a template's settings, `given`) made to them. Where they don't fit
+        together, and a setting of the template that can't be used here (`gone`) has a part in it, the template's settings
+        that such a rule is about are taken out and put back one by one, and those that don't fit are left out too and said
+        in `ignored`: they start as they would without the template. Two settings that contradict each other with nothing of
+        that kind in it are refused (SettingsError)."""
+        def made(held: Sequence[Tuple[str, str]]) -> dict:
+            now = {g: dict(kv) for g, kv in change.items()}
+            for g, k in held:
+                if k in start.get(g, {}):
+                    now[g][k] = start[g][k]
+                else:
+                    del now[g][k]
+            return self._vp(self.settings, now, yields=True)
+        held: List[Tuple[str, str]] = []
+        while True:
+            try:
+                out = made(held)
+                break
+            except ST.SettingsError as e:
+                # (of a rule's settings the first gives way first: the one it is about)
+                more = [next((key for key in err.ties if key in given and key not in held), None)
+                        for err in e.met or (e,) if gone & set(err.ties)]
+                if not any(more):
+                    raise
+                held += [key for key in dict.fromkeys(more) if key]
+        for key in list(reversed(held)):
+            try:
+                out = made([h for h in held if h != key])
+                held.remove(key)
+            except ST.SettingsError as e:
+                why = [err for err in e.met if key in err.ties]
+                ignored.append(f"{key[0]}.{key[1]}: {why[-1] if why else e}")
+                given.discard(key)
+        return out
 
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None) -> dict:
         """Make a project and open it. `path`: how it is wired, {mode, out?, in?} (the window always asks); without it the
         wiring in force is taken over. What else it takes over and what it doesn't: _new_project_start. A template's
-        settings go over all of it (_with_template)."""
+        settings go over all of it (_with_template); what of it was left out is `ignored` in what this returns."""
         with self.lock:
             if name is not None and not isinstance(name, str):
                 raise ApiError(400, "bad_request", "name is the project's name, as text.")
@@ -17024,10 +17081,8 @@ class Controller:
                 for g, kv in limits.items():
                     start.setdefault(g, {}).update(kv)
                 settings = self._vp(self.settings, start, yields=True)
-                made = None
-                if tpl is not None:                    # its settings and the start's, checked together, once
-                    change, n, left = self._with_template(start, tpl, dac, wired)
-                    made = (self._vp(self.settings, change, yields=True), n, left)
+                # a template's settings and the start's, checked together
+                made = None if tpl is None else self._with_template(start, tpl, dac, wired, fields)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
             for s in [settings] + ([made[0]] if made else []):
@@ -17046,9 +17101,10 @@ class Controller:
             self.settings = settings
             self._switch(sess, keep_settings=True)
             sess.data["noiseLimitAs"] = carried
+            info = {}
             if tpl is not None:
-                self.apply_setup(tpl, made)
-            return self.project_info()
+                info["ignored"] = self.apply_setup(tpl, made)["ignored"]
+            return dict(self.project_info(), **info)
 
     def _opening(self) -> str:
         """What opening a project is, as a refusal says it: "another" only where one is open."""

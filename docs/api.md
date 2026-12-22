@@ -6722,7 +6722,7 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
 - `GET /api/v1/projects` → `{folder, projects, recent, prefs}`: the projects in the projects folder (`[{id, path, name,
   created, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
   opened most recently (`[{path, name, opened, exists}]`) and the preferences.
-- `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?}` → `{project}`: make one and open it.
+- `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?}` → `{project, ignored?}`: make one and open it.
   `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
@@ -6760,23 +6760,38 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     If Noise & hum was judged by the S/N and the new sequence has no S/N figure, it is judged by the level, with the
     level's default.
   - The settings of a `template` replace all of these, including Signal source. A template with a whole wiring also
-    replaces `path`. If it has no `dac.output`, a DAC's own output follows the output end of that wiring. If the template
+    replaces `path`. If it has no `dac.output`, a DAC's own output follows the output end of that wiring. An
+    `analyzer.demoDevice` in the template does not change the wiring or the Project page's fields. If the template
     has only part of a wiring (`path.mode` `Mixed` without both ends, for example) and you send `path`, the wiring you
     send is used whole, and `path.mode`, `path.out`, `path.in` and `dac.output` in the template are not used. An
     imported loudspeaker is not part of a template, so a `zout.spk` of `Imported` in a template is not used.
+  - A setting of the template that cannot be used here is left out: 384 kHz on an analyzer that does not offer it, or a
+    setting or a choice that this version does not have. A setting of the template that does not fit without it is left out
+    too: with `dac.capture` at 192 kHz instead of 384 kHz, a `dac.bandEdge` of 90 kHz is. Both start as they would
+    without the template. With a `template`, the answer's `ignored` lists what was left out, `["group.key: why", ...]` as
+    `POST /setup` does (empty if nothing was), and so does the project's log.
   - All these settings are checked together, once. A setting that only came from the settings in force starts at another
     value if it does not fit the settings that the new project is given: those of this request, of the template and
-    of the lists above. This applies to every rule by which `PATCH /settings` refuses one setting because of another:
+    of the lists above. The new value is the nearest that fits. This applies to every rule by which `PATCH /settings`
+    refuses one setting because of another:
     - a frequency that the sample rate limits (`thd.freq`, `thd.fundHz`, `gen.freq`, `trend.freq`, `tvl.freq`,
       `maxout.freq`, `wave.freq`, `imd.f2`, `imd.tf3`, and `stop` of `fr`, `tvf`, `zout`, `xtalk`, `imp`, `cmrr` and
       `maxout`) starts at the highest value that the rate allows, rounded down to three figures. For a DAC, `tvf.stop` and
-      `xtalk.stop` depend on `dac.rate`, which starts at 48 kHz, so 40 kHz becomes 23.5 kHz. `maxout.startLevel` starts no
-      higher than `maxout.top`;
+      `xtalk.stop` depend on `dac.rate`, which starts at 48 kHz, so 40 kHz becomes 23.5 kHz;
+    - if the template gives one end of a sweep or of a custom band and the other end does not fit it, the other end starts just
+      beside it: one step of its third figure away, or 0.1 dB for a level in dBV. With `tvl.from` at −20 dBV, a `tvl.to` of
+      −30 dBV becomes −19.9 dBV. `gen.on` and `gen.period`, and the tones of Intermodulation, do the same.
+      `maxout.startLevel` and `maxout.top` become equal;
+    - a level, a power or a voltage that is played, or reached at the device's output, starts no louder than it was or than its
+      default, whichever is the louder. If nothing else fits, the request is refused (400 `invalid_setting`, naming both settings):
+      with `tvl.drive` at `Output watts`, a `tvl.fromW` of 20 W is refused if `tvl.toW` was 5 W, because its default is 10 W;
     - `noise.avgType` `Cross-correlation` becomes `Power` in a project for a DAC, because a DAC run has its own averaging;
-    - `thd.avgType` and `thd.round`; the weighting `CCIR-RMS` and the detector of Noise & hum; the edges of a custom band
-      and the FFT size; the two ends of a sweep; `gen.on` and `gen.period`; and the signal, mode and tones of
+    - `thd.avgType` and `thd.round`; the weighting `CCIR-RMS` and the detector of Noise & hum; and the signal and mode of
       Intermodulation start at their defaults if the template gives the other setting of the pair and the two do not fit;
-    - a sample rate from the settings in force is raised if the template has a frequency above what it allows.
+    - a sample rate from the settings in force is raised if the template has a frequency above what it allows, and an FFT
+      size if a custom band holds none of its bins.
+
+    A generator signal, a mode or a Level control (`drive`) never changes to make frequencies or levels fit.
 
     Two settings that were both given are never changed. If they do not fit each other, the request is refused (400
     `invalid_setting`) and nothing is made.

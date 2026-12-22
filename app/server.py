@@ -990,11 +990,13 @@ class Handler(BaseHTTPRequestHandler):
     def get_projects(self):
         self._json(200, self.ctl.projects())
 
-    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}.")
+    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}. With a template, the answer's ignored lists the settings of the template that were not used, each with the reason.")
     def post_projects(self):
         b = self._body()
-        self._json(200, {"project": self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"),
-                                                         b.get("folder"), b.get("template"), b.get("path"))})
+        made = self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"), b.get("folder"), b.get("template"),
+                                    b.get("path"))
+        left = made.pop("ignored", None)
+        self._json(200, {"project": made} if left is None else {"project": made, "ignored": left})
 
     @route("POST", r"/api/v1/projects/open", "Open a project: {path}, its folder; or, since 0.54.0, {reopen: id}, with the id from reopen in GET /state, to open the project that Reopen offers. 409 project_open if a project is open; 409 offer_gone if the offer is no longer valid.")
     def post_project_open(self):
