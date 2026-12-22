@@ -13830,6 +13830,24 @@ class Controller:
         info = next((x for x in reversed(self.session.runs) if x.get("id") == rid), None)
         return ((info or {}).get("recipe") or {}).get("marginal") is not False
 
+    def _incomplete_of(self, rid: Optional[str]) -> bool:
+        """(N9) Whether a run's record says it was cut short (its own field `incomplete`, the fix round's S8), whatever its
+        results' words: every path that grades it (the page live or analysed again, a regrade, the report, the CSV) gives
+        it no verdict. The project's list of runs says so for a run saved since; an older one's record is read once."""
+        if not rid or self.session is None:
+            return False
+        info = next((x for x in reversed(self.session.runs) if x.get("id") == rid), None)
+        if info is not None and "incomplete" in info:
+            return info.get("incomplete") is True
+        seen = self.__dict__.setdefault("_incomplete_seen", {})
+        key = (id(self.session), rid)
+        if key not in seen:
+            try:
+                seen[key] = self.session.run_record(rid).get("incomplete") is True
+            except (KeyError, AttributeError, OSError, ValueError):
+                return False
+        return seen[key]
+
     # how long a request that waits for a read of a recording waits at most (a script's; the window never waits)
     READ_WAIT_S = 600.0
 
@@ -13897,7 +13915,8 @@ class Controller:
                     if not rid and ST.dac_digital(self.settings) else None
                 return dict({"measurement": m, "runId": None, "results": None, "verdict": None}, **({"planned": planned} if planned else {}))
             v = (measured["verdict"] if measured is not None else
-                 _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid)))
+                 _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid),
+                         incomplete=self._incomplete_of(rid)))
             # (the limits the verdict shown was graded against: the run's own as measured, unless regraded on request)
             lim = measured["limits"] if measured is not None else copy.deepcopy(self.settings.get("limits"))
             out = self._page_input(m, rid, res, v, "as measured" if measured is not None else "analysed again" if rid else "as measured",
@@ -13949,7 +13968,7 @@ class Controller:
         # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
         lim = self.settings["limits"] if limits is None else limits
         # (0.52.0) the page's own limit and the limits on its readings, as limits.grade judges them
-        ug = None if v is not None or _cut_short(res) or not (lim or {}).get("on") else \
+        ug = None if v is not None or _cut_short(res, self._incomplete_of(rid)) or not (lim or {}).get("on") else \
             LM.ungraded(m, res, lim, self.settings.get("moreLimits") if more is None else more)
         if ug:
             out["ungraded"] = ug

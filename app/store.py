@@ -920,7 +920,8 @@ class Session:
         if isinstance(results.get("dac"), dict):       # a run the DAC played: said so in its history, whatever is set later
             info["dac"] = True
         if extra:
-            info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat", "reanalysedFrom")})
+            info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat", "reanalysedFrom",
+                                                                  "incomplete")})
             if isinstance(extra.get("recipe"), dict):  # a recipe's step: which recipe run, step and pass, in short
                 info["recipe"] = {k: extra["recipe"][k] for k in ("id", "run", "step", "pass", "level", "marginal") if k in extra["recipe"]}
         if flags:

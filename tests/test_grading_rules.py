@@ -665,3 +665,51 @@ def test_n8_a_step_of_several_levels_fails_then_is_not_judged_then_passes():
         if want is None:
             assert st["why"] == "At -30 dBV: THD+N has no figure on R.", st
             assert out["ungraded"] == {"R": "THD+N has no figure on R."}, out
+
+
+def test_n9_a_run_cut_short_is_graded_nowhere_whatever_its_words(tmp_path, monkeypatch):
+    """Abort while the 1 % point was refined after the sweep had reached its stop: the stop's words stayed, so a path
+    that went by them (the page analysed again, the API) passed "at most" while the saved run and the report gave no
+    verdict. The record's own field goes with the result through every path: the page analysed again and regraded, the
+    API's run, the report and the CSV, none with a verdict."""
+    import copy as _copy
+    from app import imd as I
+    from app.controller import Controller, _cut_short
+    from app.store import Store
+    # the sweep's own words now start with the cancel, the earlier stop said after it, once
+    said = I._refine_cancelled("IMD reached −34.0 dB (2 %), above the −40.0 dB stop, at step 9")
+    assert said.startswith("cancelled while refining") and "IMD reached" in said and I._refine_cancelled(said) == said
+    assert _cut_short({"stopped": said})
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Cut short")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192}, "limits": {"on": True, "thd": 0.0}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        c.wait_job(c.run("thd")["id"], 120)
+        rid0 = c.results("thd")["runId"]
+        assert c.results("thd")["verdict"]["pass"] is True              # (the limit passes the run as measured)
+        with c.lock:
+            rec = c.session.run_record(rid0)
+            res = _copy.deepcopy(rec["results"])
+            res["stopped"] = "IMD reached −34.0 dB (2 %), above the −40.0 dB stop, at step 9"     # (words of an earlier stop)
+            info = c.session.add_run("thd", rec["settings"], c.session.raw(rid0), res, None, {"incomplete": True})
+            rid = info["id"]
+            c.current["thd"], c._results["thd"] = rid, res
+        for older in (False, True):
+            if older:                                  # a run saved before the list of runs said so: its record says it
+                with c.lock:
+                    next(x for x in c.session.runs if x["id"] == rid).pop("incomplete", None)
+                    c.__dict__.pop("_incomplete_seen", None)
+            c.set_analysis("thd", "analysed again", run=rid)
+            got = c.results("thd")
+            assert got["verdict"] is None and not got.get("ungraded"), (older, got["verdict"])
+            c.set_analysis("thd", "as measured", regrade=True, run=rid)
+            assert c.results("thd")["verdict"] is None, older
+            c.set_analysis("thd", "as measured", regrade=False, run=rid)
+            assert c.run_results(rid, "now")["verdict"] is None
+            assert "\nverdict," not in c.run_csv(rid)
+            text, out = _report_text(monkeypatch, c, rid)
+            assert all(g.get("grade") not in ("pass", "fail", "marginal") for g in out.get("grades") or []), out.get("grades")
+    finally:
+        c.shutdown()

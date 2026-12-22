@@ -2901,7 +2901,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 if isinstance(b, str) or seen[b[1]]["dbv"] - seen[b[0]]["dbv"] <= E.TVL_REFINE_DB + 1e-9:
                     break
                 if ctx.should_stop():
-                    cancelled, stopped = True, stopped or "cancelled while refining where IMD reaches 1 %"     # the sweep kept as it was
+                    # (N9) one cause, the cancel: its words start so wherever it is graded again (an earlier stop of the
+                    # sweep said beside it, never in its place)
+                    cancelled, stopped = True, _refine_cancelled(stopped)
                     break
                 lo_lv, hi_lv = seen[b[0]]["dbv"], seen[b[1]]["dbv"]
                 mid = round(0.5 * (lo_lv + hi_lv), 4)
@@ -2935,7 +2937,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     stopped, held_stop = _idle.stop_words("a refining step", h.c, h.v), True
                     break
                 if rec is None:
-                    cancelled, stopped = True, stopped or "cancelled while refining where IMD reaches 1 %"
+                    cancelled, stopped = True, _refine_cancelled(stopped)
                     break
                 if rec.overloaded:
                     break                          # not kept: the bracket stays as the sweep's own steps give it
@@ -3075,6 +3077,17 @@ def _bracket_1pct(steps: List[dict], c: str, thr: float = -40.0):
             if b is not None and b <= thr:
                 lo, under_seen = i, True
     return "never" if under_seen else "over"
+
+
+REFINE_CANCELLED = "cancelled while refining where IMD reaches 1 %"     # (a sweep cut short there: no verdict anywhere)
+
+
+def _refine_cancelled(stopped: Optional[str]) -> str:
+    """(N9) A sweep's `stopped` once a cancel came while the 1 % point was refined: the cancel's words first, an earlier
+    stop of the sweep said after them; said once, whichever channel was refining."""
+    if isinstance(stopped, str) and stopped.startswith(REFINE_CANCELLED):
+        return stopped
+    return REFINE_CANCELLED + (f" (the sweep had stopped: {stopped})" if stopped else "")
 
 
 def _crossing_1pct(steps: List[dict], c: str, thr: float = -40.0, load: float = 0.0) -> Tuple[Optional[dict], Optional[str]]:

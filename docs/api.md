@@ -2774,8 +2774,10 @@ run" is its spelling of `couldn't run`):
 Besides `status`: `headline` (the one or two figures the step is for, from its summary: the table shows that alone),
 `enabled` (false for a step turned off for this run), `aborted` (true: ended by Abort this step) and `incomplete` (true:
 it ended before its end, so it has no verdict; a saved step's `state` is then `cancelled`). A run a step saved cut short
-carries `incomplete: true` in its own record: it is never graded, in a regrade or a report either, and no later step
-takes a gain or a level from it. The fields before stay as they were (`state`, `pass`, `summary`, `why` of a step that
+carries `incomplete: true` in its own record (and in `GET /runs`, for a run saved since): it is never graded, on its
+page analysed again, in a regrade, the API's run, a report or a CSV either, whatever its `stopped` words say, and no
+later step takes a gain or a level from it. An IMD sweep cancelled while its 1 % point was refined says so first in
+`stopped` ("cancelled while refining where IMD reaches 1 %", an earlier stop of the sweep after it in brackets). The fields before stay as they were (`state`, `pass`, `summary`, `why` of a step that
 couldn't run). A step a run at every level runs once in another round has no `status` in that round. A run saved before
 0.52.0 has none: the window reads one from what it saved. `job.recipe.endedWhy` and a saved run's `endedWhy` say why it
 ended before its last step, in the stop's own words, after the step's number (`Stopped at step 4: you stopped the
