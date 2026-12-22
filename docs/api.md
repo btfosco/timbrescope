@@ -3912,12 +3912,13 @@ appear once it is chosen. `sheet.levels[].covers` says, for each input wiring (`
 be judged on after a run at that level: `judgedToDbv` and `judgedToV`, the level of the DAC's test tone (RMS; across the pair for
 balanced inputs) up to which its THD+N and harmonics are judged; `clipRanges`, the input ranges whose clip point is
 measured; `quieterSteps`, the range steps (`[lower, upper]`) measured with a tone quieter than usual; and `words`, the
-same in two sentences, as the window shows them, with the common DAC outputs that it covers. The voltage is the tone's:
+line that the window shows for the level, for example `DAC outputs up to 3.16 V RMS.` (since 0.54.1; 0.54.0 gave two
+longer sentences). The voltage is the tone's:
 the −1 dBFS tone of a DAC with a 1.00 V output is 0.89 V, so 0 dBV covers it. The figures are worked out from the points
 the procedure plays and by the code that judges a DAC run, with each range's clip point taken as its name plus 0.5 dB.
 
-`sheet.levelNotes` (since 0.54.0), `{unbalanced, balanced}`, each a list of sentences, is what the window says once
-under the three levels, about what they leave out:
+`sheet.levelNotes` (since 0.54.0), `{unbalanced, balanced}`, each a list of sentences, says what the
+levels leave out. Since 0.54.1 the window no longer shows these sentences under the levels: the help says them.
 
 - A tone louder than a level covers: its harmonics are `not judged`. Its THD+N is `not judged`, or `limited by the
   analyzer`, with no bound, where it is less than 9.54 dB clear of the analyzer's own noise.

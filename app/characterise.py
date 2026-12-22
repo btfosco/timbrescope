@@ -545,9 +545,6 @@ def _sheet_level_words(need_dbv: float) -> str:
 
 # --- What each level of the sheet lets a DAC be judged on (0.54.0) -----------------------------------------------------
 
-# The full-scale outputs a DAC commonly has, V RMS, for each input wiring: only named in the sheet's sentences, so a
-# person sees at once which level such a DAC needs. The figures themselves come from the procedure's own points.
-COMMON_DAC_V = {"unbalanced": (2.0, 2.5), "balanced": (4.0, 5.0)}
 _COVERS: Dict[Tuple[str, float], Dict[str, Any]] = {}
 
 
@@ -631,29 +628,10 @@ def _volts_down(v: float) -> str:
 
 
 def _covers_words(wiring: str, level: float, c: Dict[str, Any]) -> str:
-    """level_covers' figures as the sheet says them, in two sentences: up to what test tone a DAC is judged, in volts,
-    and which common outputs that covers; then what else is measured at that level. (What a louder tone gets instead is
-    said once under the levels: covers_notes.)"""
-    volts = lambda vs: " or ".join(f"{v:g} V" for v in vs)                 # noqa: E731
-    under = [x for x in SHEET_LEVELS_DBV if x < level - 1e-9]
-    before = level_covers(wiring, under[-1]) if under else None
-    yes = [v for v in COMMON_DAC_V[wiring] if v <= c["judgedToV"]]
-    no = [v for v in COMMON_DAC_V[wiring] if v > c["judgedToV"]]
-    first = f"THD+N and harmonics are judged for tones up to {_volts_down(c['judgedToV'])} RMS"
-    if before is not None and before["judgedToDbv"] >= c["judgedToDbv"]:
-        first += f", the same as at {_dbv_words(under[-1])}."
-    elif no:
-        first += f"; near the full scale of a DAC with a {volts(no)} output they are not."
-    else:
-        first += f", which covers a DAC with a {volts(yes)} output."
-    if not c["clipRanges"]:
-        return first + " No clip points are measured."
-    names = [_W.num(r, "dBV", signed=True).replace(" dBV", "") for r in c["clipRanges"]]
-    said = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-    more = f" Also measured: the clip point{'s' if len(names) > 1 else ''} of the {said} dBV input range{'s' if len(names) > 1 else ''}"
-    if before is not None and not c["quieterSteps"] and before["quieterSteps"]:
-        more += ", and, with a louder tone, the gain steps between the upper ranges"
-    return first + more + "."
+    """level_covers' figure as the sheet says it: one line for the level, the voltage and nothing more. (What a
+    louder tone shows instead, and what else a level measures, are in the help: covers_notes, help topic
+    "characterise".)"""
+    return f"DAC outputs up to {_volts_down(c['judgedToV'])} RMS."
 
 
 # How far over the place where a DAC run would change input range by the starting value of a range's clip point (its

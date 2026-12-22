@@ -140,17 +140,11 @@ def test_what_a_level_covers_is_what_the_procedures_record_judges(wiring, level)
 
 def test_the_sentences_per_wiring_and_level(ctl):
     said = {(w, x["dbv"]): x["covers"][w]["words"] for x in _sheet(ctl)["levels"] for w in WIRINGS}
-    up_to = lambda v, rest: f"THD+N and harmonics are judged for tones up to {v} V RMS{rest}"      # noqa: E731
-    two = " Also measured: the clip points of the 0 and +6 dBV input ranges."
-    three = (" Also measured: the clip points of the 0, +6 and +12 dBV input ranges, and, with a louder tone, the gain "
-             "steps between the upper ranges.")
+    # (one line for each level: the voltage and nothing more, the owner's word of 22 December 2026)
     assert said == {
-        ("unbalanced", 0.0): up_to("0.94", "; near the full scale of a DAC with a 2 V or 2.5 V output they are not. No clip points are measured."),
-        ("unbalanced", 10.0): up_to("3.16", ", which covers a DAC with a 2 V or 2.5 V output." + two),
-        ("unbalanced", 16.5): up_to("3.16", ", the same as at +10.0 dBV." + three),
-        ("balanced", 0.0): up_to("0.94", "; near the full scale of a DAC with a 4 V or 5 V output they are not. No clip points are measured."),
-        ("balanced", 10.0): up_to("3.16", "; near the full scale of a DAC with a 4 V or 5 V output they are not." + two),
-        ("balanced", 16.5): up_to("6.30", ", which covers a DAC with a 4 V or 5 V output." + three)}
+        ("unbalanced", 0.0): "DAC outputs up to 0.94 V RMS.", ("unbalanced", 10.0): "DAC outputs up to 3.16 V RMS.",
+        ("unbalanced", 16.5): "DAC outputs up to 3.16 V RMS.", ("balanced", 0.0): "DAC outputs up to 0.94 V RMS.",
+        ("balanced", 10.0): "DAC outputs up to 3.16 V RMS.", ("balanced", 16.5): "DAC outputs up to 6.30 V RMS."}
     notes = lambda where: ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the analyzer”.",      # noqa: E731
                            f"On some analyzers the same is true of a tone up to 0.3 dB above {where} RMS, where a DAC run changes input range.",
                            "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level.",
@@ -424,7 +418,10 @@ def test_the_sheet_opens_with_no_level_and_start_waits_saying_why(app, wiring): 
     said = [_words(x) for x in re.findall(r'class="char-level-words">(.*?)</span></button>', o["html"], re.S)]
     assert [x.replace(" ", "") for x in said] == [lv["covers"][wiring]["words"].replace(" ", "") for lv in char["sheet"]["levels"]]
     assert "is first checked with a quiet tone" in _words(o["html"])
-    assert ("across each balanced pair" in o["html"]) is (wiring == "balanced")
+    assert "Each one shows the highest DAC output at which THD+N and harmonics are judged." in _words(o["html"])
+    assert ("Balanced outputs are measured across the pair." in o["html"]) is (wiring == "balanced")
+    # nothing stands between the three levels and the next heading: what a level leaves out is in the help
+    assert "char-level-note" not in o["html"] and "not judged" not in o["html"]
 
 
 def test_a_box_drawn_for_another_level_never_ticks_the_level_chosen_since(app):  # noqa: F811

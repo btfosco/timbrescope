@@ -3028,11 +3028,10 @@
     // off, saying why, where nothing ticked plays above 0 dBV
     const w = QA.charSheetWiring(sh), chosen = (x) => !off && !!lv && x.dbv === lv.dbv;
     const offWhy = !any ? 'Nothing is ticked.' : C.sheet.levelOff;
-    const levels = (off ? `<p class="muted char-level-off">${esc(offWhy)}</p>` : `<p class="muted">Choose a level. The voltages in the descriptions are the RMS level of a DAC’s test tone${w === 'balanced' ? ', across each balanced pair' : ''}.</p>`)
+    const levels = (off ? `<p class="muted char-level-off">${esc(offWhy)}</p>` : `<p class="muted">Choose a level. Each one shows the highest DAC output at which THD+N and harmonics are judged.${w === 'balanced' ? ' Balanced outputs are measured across the pair.' : ''}</p>`)
       + `<div class="char-levels" role="radiogroup" aria-label="How loud it may play">${C.sheet.levels.map((x) => { const why = off ? offWhy : x.enabled === false ? x.why || '' : null; return `<button type="button" data-act="char-level" data-v="${x.dbv}" class="char-level${chosen(x) ? ' on' : ''}" role="radio" aria-checked="${chosen(x)}"${why !== null ? ' disabled title="' + esc(why) + '"' : ''}><span class="char-level-dot" aria-hidden="true"></span><span class="char-level-name num"><b>${esc(x.label)}</b><span class="muted">${x.vrms.toFixed(2)} V RMS</span></span><span class="char-level-words">${QA.keepUnits(esc(x.covers[w].words))}</span></button>`; }).join('')}</div>`
-      + (greyed ? `<p class="muted char-level-why">${esc(greyedWords())}</p>` : '')
-      // what no level, or none but a louder one, lets a DAC be judged on: the program's own words, once under the three
-      + (off ? '' : ((C.sheet.levelNotes || {})[w] || []).map((x) => `<p class="muted char-level-note">${QA.keepUnits(esc(x))}</p>`).join(''));
+      + (greyed ? `<p class="muted char-level-why">${esc(greyedWords())}</p>` : '');
+    // (what a level leaves out is in the help, topic "characterise": the sheet gives the voltage and nothing more)
     // what the sheet says of the check of the cabling: the first line whose part is ticked
     const cabling = (C.sheet.cablingCheck || []).find((x) => x.for.some((k) => eff[k]));
     // Start waits for a level where one is needed: said beside it (its ticks appear with the level)
