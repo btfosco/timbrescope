@@ -2187,15 +2187,16 @@ class Controller:
 
     def _rate_wait_info(self, qa) -> Optional[dict]:
         """The wait after a change of sample rate in force at the rate in use, and where it comes from (BL.rate_wait_info:
-        the setting, and on Measured this unit's timed relock at this rate, from measure_relock or the
-        characterisation's Sample-rate settling time), as the driver applies it between runs (_apply_unit)."""
+        the setting, and on Measured this unit's relock at this rate by the one selector, BL.relock_of, from
+        measure_relock or the characterisation's Sample-rate settling time), as the driver applies it between runs
+        (_apply_unit)."""
         try:
             if getattr(self, "_baselines", None) is None:
                 self._baselines = self.store.baselines()
             serial = qa.info.serial if qa.info else ""
             a = self.settings["analyzer"]
             return BL.rate_wait_info(a.get("relock", "Measured"), self._baselines.get(serial or "") or {}, qa.sample_rate,
-                                     ST.wiring(self.settings["path"])["in"], bool(a.get("demo")))
+                                     bool(a.get("demo")))
         except (OSError, ValueError, TypeError, KeyError):
             return None
 
@@ -8115,7 +8116,7 @@ class Controller:
         # the sample-rate settling wait timed at this rate and wiring (measure_relock) is carried over, never lost when
         # the entry is written anew (the one change to what is stored in 0.35.0)
         old = (allb.get(base["serial"]) or {}).get(BL.key(base["rate"], wiring)) or {}
-        for k in ("relock", "relockReadings", "relockAt"):
+        for k in ("relock", "relockReadings", "relockAt", "relockGaveUp"):
             if k in old and k not in base:
                 base[k] = old[k]
         allb.setdefault(base["serial"], {})[BL.key(base["rate"], wiring)] = base
@@ -8128,19 +8129,27 @@ class Controller:
             " / ".join(f"{(base['thd'].get(c) or {}).get('thdn')}" for c in "LR")), job=job.id)
         return {"wiring": wiring, "rate": base["rate"], "flags": [{"noise": "noise", "thd": "distortion"}[m] for m in failed]}
 
-    RELOCK_POLL_S = 1.0            # the relock is timed by a THD+N reading about this often ...
-    RELOCK_STEADY_N = 5            # ... steady once this many in a row lie within RELOCK_STEADY_DB of each other
-    RELOCK_STEADY_DB = 1.0
-    RELOCK_MAX_S = 120.0           # and given up after this long (the wait then stays at its minimum, flagged)
+    RELOCK_POLL_S = 1.0            # the relock is timed by THD+N readings that start this often (0.53.0: whatever a record takes)
+    RELOCK_STEADY_S = 10.0         # (0.53.0) steady once every reading over at least this long ...
+    RELOCK_STEADY_DB = 0.5         # ... lies within this of the others ...
+    RELOCK_HALVES_DB = 0.25        # ... and the mean of its later half within this of its earlier half's (a drift fails)
+    RELOCK_STEADY_N = 5            # (and there are at least this many readings in it)
+    RELOCK_TONE_DB = 3.0           # (0.53.0) a reading shows the tone: its fundamental within this of the level played
+    RELOCK_AWAY_S = 10.0           # (0.53.0) the clock held at the other rate this long, the outputs silent, before the change back
+    RELOCK_MAX_S = 120.0           # and given up this long after the change (the wait then stays as it was, flagged)
 
     def measure_relock(self, by: Optional[str] = None) -> dict:
-        """Time this unit's clock relock at the sample rate in use (D1): the rate is changed away and back (the driver's
-        wait skipped), then a 1 kHz tone at -10 dBV is read every second or so until THD+N has held steady for
-        RELOCK_STEADY_N readings; the time to the first of those is the relock. Kept with the analyzer's baseline for
-        this rate (a stub where none is kept yet), and the driver's wait follows it on "Measured" (half again over,
-        never under 45 s). The loopback, hookup confirmed (a tone plays); not in demo mode. A minute or two: the lock is
-        held only to start and to keep the figure, so the rest of the app answers meanwhile; other uses of the analyzer
-        are refused (busy), and Outputs off or withdrawing the hookup stops it (409 relock_stopped, nothing kept)."""
+        """Time this unit's clock relock at the sample rate in use (D1): the rate is changed away, held there
+        RELOCK_AWAY_S with the outputs silent (0.53.0: so that the clock has truly left), and back (the driver's wait
+        skipped), then a 1 kHz tone at -10 dBV is read about once a second until THD+N holds steady (_time_relock); the
+        time from the change back to the first reading of the steady span is the relock. Saved with the analyzer's
+        baseline for this rate (a stub where none is saved yet), and the driver's wait follows it on "Measured" (1.5
+        times the longest figure timed at this rate, never under 45 s: BL.relock_of). A timing that never holds steady is
+        saved beside the figure and replaces none; one in which the tone never arrives saves nothing (409 no_tone). The
+        loopback, hookup confirmed (a tone plays); not in demo mode. A minute or two: the lock is held only to start and
+        to save the figure, so the rest of the app answers meanwhile; other uses of the analyzer are refused (busy), and
+        Outputs off or withdrawing the hookup stops it (409 relock_stopped, nothing saved); an input past its limit
+        stops it as it stops any run (409 input_limit, the hookup withdrawn, nothing saved)."""
         with self.lock:
             self._need_idle_analyzer("measure the relock")
             a = self.settings["analyzer"]
@@ -8152,24 +8161,60 @@ class Controller:
             rate0 = int(a["rate"])
             other = BL.relock_away(rate0)
             self._stop_live_and_idle(None)             # a measurement: live stops and a view held from it goes, as for a run
-            wiring = ST.wiring(self.settings["path"])["in"]
+            wiring = ST.wiring(self.settings["path"])
             chans = self.hookup_outputs(self.settings)               # only the outputs the hookup confirmed names play
-            self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz and back, then THD+N read until steady.")
+            self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz for "
+                                  f"{self.RELOCK_AWAY_S:g} s with the outputs silent, and back, then THD+N read until it holds steady.")
             self.connect(rate=other)
-            self.connect(rate=rate0)
+            stop = self._relocking = threading.Event()     # the analyzer busy from here; Outputs off and the hookup withdrawn set it
+            self._bump()
+        def back() -> None:
+            # (the lock held) back to the rate it started at, whatever ended the wait
+            self._relocking = None
+            try:
+                self.connect(rate=rate0)
+            except ApiError:
+                if not stop.is_set():
+                    raise
+                try:                                       # (stopped as the app quits: the settings name the rate it started at)
+                    self.settings["analyzer"]["rate"] = rate0
+                    self._save_settings()
+                except Exception:                          # noqa: BLE001
+                    pass
+        try:
+            self._relock_sleep(stop, self.RELOCK_AWAY_S)   # the clock held at the other rate, nothing playing, without the lock
+        except BaseException:
+            with self.lock:
+                back()
+            raise
+        with self.lock:
+            back()
+            if stop.is_set():
+                raise ApiError(409, "relock_stopped", "The relock measurement was stopped (the outputs turned off, or the hookup "
+                                                      "withdrawn) before its first reading: nothing was saved. The wait after "
+                                                      "a rate change is as it was.")
             qa = self.qa
             qa.relock_s = 0.0                              # the readings are what time it
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
             self._bench_bare(qa)                           # the loopback: -10 dBV played as asked, read as heard
-            qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"], channels=chans)     # the tone: -10 dBV, as the hookup allows
-            stop = self._relocking = threading.Event()     # the analyzer busy; Outputs off and the hookup withdrawn set it
+            qa.arm(self.RELOCK_TONE_DBV, output=wiring["out"], channels=chans)     # the tone: -10 dBV, as the hookup allows
+            self._relocking = stop
             self._bump()
+        # what reaches the input read: the level played, less one leg's 6 dB where a balanced output feeds unbalanced inputs
+        expect = self.RELOCK_TONE_DBV - (6.0206 if wiring["out"] == "balanced" and wiring["in"] == "unbalanced" else 0.0)
+
         def holds() -> bool:
-            with self.lock:                                # a hookup no longer confirmed (a path setting changed) ends it too
-                return bool(self.hookup_info()["confirmed"])
+            with self.lock:                                # a hookup no longer confirmed (a path setting changed) ends it too,
+                return bool(self.qa is qa and qa.connected and self.hookup_info()["confirmed"])     # and a lost analyzer
+        tripped = None
+        reads: List[dict] = []
         try:                                               # the readings without the lock: the rest of the app answers meanwhile
-            reads, steady_from = self._time_relock(qa, chans, stop, holds)
+            reads, steady_from, outcome = self._time_relock(qa, chans, stop, holds, expect)
+        except NotArmed as e:
+            if getattr(qa, "input_over", None) is None:
+                raise
+            tripped, steady_from, outcome = str(e), None, "tripped"
         finally:
             with self.lock:
                 self._relocking = None
@@ -8180,73 +8225,128 @@ class Controller:
                     self._apply_unit(qa)
                 self._bump()
         with self.lock:
+            # (under the lock the figure is saved under: nothing is saved after a stop, a trip or a lost analyzer)
+            if tripped is not None or getattr(qa, "input_over", None) is not None:
+                words = self._input_limit_hit(qa, "Measuring the relock") or tripped
+                raise ApiError(409, "input_limit", f"{str(words).rstrip('.')}: the relock measurement stopped, and nothing was "
+                                                   "saved. The hookup is withdrawn.")
+            if not (self.qa is qa and qa.connected):
+                raise ApiError(409, "not_connected", "The analyzer stopped answering during the relock measurement: nothing was "
+                                                     "saved.")
             if stop.is_set():
                 raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the hookup "
                                                       f"withdrawn) after {len(reads)} reading{'s' if len(reads) != 1 else ''}: "
                                                       "nothing was saved. The wait after a rate change is as it was.")
-            self._save_relock(qa, qa.info.serial if qa.info else "", rate0, wiring, reads, steady_from)
+            if outcome == "noTone":
+                heard_on = "L" if "L" in chans else "R"
+                raise ApiError(409, "no_tone", f"The tone did not arrive on IN {heard_on}, so the clock was not timed."
+                                               " Nothing was saved. Check the loopback.", readings=reads)
+            self._save_relock(qa, qa.info.serial if qa.info else "", rate0, wiring["in"], reads, steady_from)
             self._apply_unit(qa)
             if steady_from is None:
-                self._log("analyzer", f"The relock at {rate0 // 1000} kHz didn't settle within {self.RELOCK_MAX_S:g} s: the wait stays at its minimum. "
-                                      "Try again, or set the wait by hand.")
+                self._log("analyzer", f"THD+N did not hold steady within {self.RELOCK_MAX_S:g} s after a change to {rate0 / 1000:g} kHz, "
+                                      f"so the clock was not timed. Measured waits {qa.relock_s:.0f} s.")
             else:
-                self._log("analyzer", f"Relock at {rate0 // 1000} kHz: THD+N steady {steady_from:.0f} s after the rate change; the wait after a rate change "
-                                      f"is now {qa.relock_s:.0f} s on Measured.")
+                self._log("analyzer", f"The clock took {steady_from:.0f} s to settle after a change to {rate0 / 1000:g} kHz. "
+                                      f"Measured now waits {qa.relock_s:.0f} s.")
             self._bump()
             return {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads, "waitS": qa.relock_s, "by": by}
 
     RELOCK_TONE_HZ = 1000.0        # the tone the relock is timed with (measure_relock's and the characterisation's) ...
     RELOCK_TONE_DBV = -10.0        # ... at this level, read on the 0 dBV range
-    _relock_clock = staticmethod(time.monotonic)       # the clock the relock's readings are timed on
+    _relock_clock = staticmethod(time.monotonic)       # the clock the relock's readings are timed on (rate_changed_at's)
 
-    def _time_relock(self, qa, chans: str, stop: threading.Event, holds: Callable[[], bool]) -> Tuple[List[dict], Optional[float]]:
+    def _relock_sleep(self, stop: threading.Event, seconds: float) -> bool:
+        """The relock's own waits (between its readings, at the other rate): `seconds`, or until `stop` is set."""
+        return stop.wait(max(0.0, float(seconds)))
+
+    def _time_relock(self, qa, chans: str, stop: threading.Event, holds: Callable[[], bool],
+                     expect_dbv: Optional[float] = None) -> Tuple[List[dict], Optional[float], str]:
         """The relock timed, straight after a change into the rate in use (the one code path: measure_relock's and the
         characterisation's Sample-rate settling time): a RELOCK_TONE_HZ tone at RELOCK_TONE_DBV on `chans` (armed by
-        the caller) read on the 0 dBV range about every RELOCK_POLL_S until THD+N has held within RELOCK_STEADY_DB for
-        RELOCK_STEADY_N readings, or RELOCK_MAX_S has gone. Called without the lock. `stop` ends it (set here too when
-        `holds()` says what it was allowed on no longer stands). ([{t, thdn}], the time to the first steady reading, or
-        None when it never held steady or was stopped)."""
+        the caller) read on the 0 dBV range, on the automatic output range (a range the page pins is put back however it
+        ends), readings starting RELOCK_POLL_S apart whatever a record takes, each timed from the change itself
+        (qa.rate_changed_at; from the first reading where the driver has no time for it) to the end of its record. A
+        reading shows the tone when its fundamental lies within RELOCK_TONE_DB of expect_dbv (the level the input read
+        gets; RELOCK_TONE_DBV by default) with no overload; only such readings count. Steady (BL.relock_steady): every
+        reading over at least RELOCK_STEADY_S within RELOCK_STEADY_DB, the later half's mean within RELOCK_HALVES_DB of
+        the earlier half's; the figure is the time of the first reading of that span. Given up RELOCK_MAX_S after the
+        change. Called without the lock. `stop` ends it (set here too when `holds()` says what it was allowed on no
+        longer stands). An input past its limit in a reading ends it at once (NotArmed, the driver's words), as it ends
+        any run. ([{t, thdn, dbv, tone}], the figure or None, outcome: "steady", "gaveUp", "noTone" (no reading showed
+        the tone) or "stopped")."""
         clock = self._relock_clock
-        t0 = clock()
+        changed = getattr(qa, "rate_changed_at", None)
+        t0 = clock() if changed is None else float(changed)
+        expect = self.RELOCK_TONE_DBV if expect_dbv is None else float(expect_dbv)
         reads: List[dict] = []
         steady_from = None
-        qa.set_input_range(0)
-        while clock() - t0 < self.RELOCK_MAX_S and not stop.is_set():
-            if not holds():
-                stop.set()
-                break
-            try:
-                rec = qa.record(32768, tone_hz=self.RELOCK_TONE_HZ, tone_dbv=self.RELOCK_TONE_DBV, channels=chans)
-            except Exception:
-                if stop.is_set():                      # disarmed by Outputs off as it began: stopped, not failed
+        heard = False
+        pin = qa.output_pin
+        qa.output_pin = None                           # the automatic output range for its tone, whatever the page pins
+        try:
+            qa.set_input_range(0)
+            nxt = clock()
+            while clock() - t0 < self.RELOCK_MAX_S and not stop.is_set():
+                left = nxt - clock()
+                if left > 0:
+                    self._relock_sleep(stop, left)
+                    if stop.is_set():
+                        break
+                if not holds():
+                    stop.set()
                     break
-                raise
-            if stop.is_set():
-                break
-            r = M.analyse_tone((rec.left if "L" in chans else rec.right).astype(float), qa.sample_rate, rec.tone_hz or self.RELOCK_TONE_HZ, 20.0, 20000.0)
-            v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
-            reads.append({"t": round(clock() - t0, 2), "thdn": None if v is None else round(v, 2)})
-            last = [x["thdn"] for x in reads[-self.RELOCK_STEADY_N:] if x["thdn"] is not None]
-            if len(last) == self.RELOCK_STEADY_N and max(last) - min(last) < self.RELOCK_STEADY_DB:
-                steady_from = reads[-self.RELOCK_STEADY_N]["t"]
-                break
-            left = self.RELOCK_POLL_S - (clock() - t0 - reads[-1]["t"])
-            if left > 0:
-                stop.wait(left)
-        return reads, (None if stop.is_set() else steady_from)
+                nxt = clock() + self.RELOCK_POLL_S     # the next reading starts this long after this one starts
+                try:
+                    rec = qa.record(32768, tone_hz=self.RELOCK_TONE_HZ, tone_dbv=self.RELOCK_TONE_DBV, channels=chans)
+                except Exception:
+                    if stop.is_set():                  # disarmed by Outputs off as it began: stopped, not failed
+                        break
+                    raise
+                if stop.is_set():
+                    break
+                over = getattr(qa, "input_over", None)
+                if getattr(rec, "over_input", False) or over is not None:
+                    raise NotArmed((over or {}).get("words") if isinstance(over, dict) else
+                                   "An input read past what the analyzer's inputs take: the outputs were stopped.")
+                r = M.analyse_tone((rec.left if "L" in chans else rec.right).astype(float), qa.sample_rate,
+                                   rec.tone_hz or self.RELOCK_TONE_HZ, 20.0, 20000.0)
+                v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
+                f = float(r.fundamental_dbv) if r.fundamental_dbv is not None and math.isfinite(r.fundamental_dbv) else None
+                tone = (f is not None and abs(f - expect) <= self.RELOCK_TONE_DB and not getattr(rec, "overloaded", False))
+                heard = heard or tone
+                reads.append({"t": round(clock() - t0, 2), "thdn": None if v is None else round(v, 2),
+                              "dbv": None if f is None else round(f, 2), "tone": bool(tone)})
+                i = BL.relock_steady(reads, self.RELOCK_STEADY_S, self.RELOCK_STEADY_DB, self.RELOCK_HALVES_DB,
+                                     self.RELOCK_STEADY_N)
+                if i is not None:
+                    steady_from = reads[i]["t"]
+                    break
+        finally:
+            qa.output_pin = pin
+        if stop.is_set():
+            return reads, None, "stopped"
+        if steady_from is not None:
+            return reads, steady_from, "steady"
+        return reads, None, ("gaveUp" if heard else "noTone")
 
     def _save_relock(self, qa, serial: str, rate: int, wiring: str, reads: List[dict], steady_from: Optional[float]) -> None:
-        """(the lock held) A timed relock saved with the analyzer's baseline for that rate and wiring, where
-        BL.relock_wait finds it (`relock`: seconds, None when it never held steady; `relockReadings`; `relockAt`), a stub
-        where no baseline is saved yet. The driver's wait follows at its next _apply_unit."""
+        """(the lock held) A timed relock saved with the analyzer's baseline for that rate and wiring (a stub where no
+        baseline is saved yet), where BL.relock_of finds it: `relock` (seconds), `relockReadings`, `relockAt`. A timing
+        that never held steady (steady_from None) replaces and removes nothing: it is saved beside them as the latest
+        attempt that gave up, `relockGaveUp` {at, readings} (0.53.0). The driver's wait follows at its next _apply_unit.
+        Raises what the store raises when the file can't be written (the caller says it in the folder's words)."""
         allb = self.store.baselines()
         mine = allb.setdefault(serial or "", {})
         k = BL.key(rate, wiring)
         entry = mine.get(k) or {"relockOnly": True, "serial": serial, "firmware": qa.firmware, "rate": rate, "wiring": wiring,
                                 "demo": False, "at": _now()}
-        entry["relock"] = steady_from
-        entry["relockReadings"] = reads
-        entry["relockAt"] = _now()
+        if steady_from is not None:
+            entry["relock"] = steady_from
+            entry["relockReadings"] = reads
+            entry["relockAt"] = _now()
+        else:
+            entry["relockGaveUp"] = {"at": _now(), "readings": reads}
         mine[k] = entry
         self.store.save_baselines(allb)
         self._baselines = allb
@@ -11697,7 +11797,9 @@ class Controller:
                     ctx.qa.arm(self._char_level_of(job, ctx.settings), output=job.char_wiring, channels="LR")
             ctx.char_arm = char_arm
             ctx.char_settle = lambda: self._char_settle(job, ctx)    # what is left of a wait after a change, seen
-            ctx.char_relock = lambda: self._char_relock(job, ctx)    # Sample-rate settling time: the clock timed too
+            # Sample-rate settling time: the clock timed too (why: it was not, and why), held at the other rate before it
+            ctx.char_relock = lambda why=None, rate=None: self._char_relock(job, ctx, why, rate)
+            ctx.char_relock_away = lambda: self._char_away(job)
             ctx.char_relock_dbv = self.RELOCK_TONE_DBV
             job.char_relock = {}
 
@@ -11916,9 +12018,11 @@ class Controller:
             return
         led[(part, int(rate))] = dict({"state": state, "why": why}, **more)
 
-    def _char_settle(self, job: Job, ctx) -> None:
+    def _char_settle(self, job: Job, ctx, counted: bool = True) -> None:
         """The wait after a change of rate, waited out by the job itself: the seconds left on the job's line, a Cancel
-        honoured within half a second (qa.wait_for_clock). The driver then finds nothing left to wait."""
+        honoured within half a second (qa.wait_for_clock). The driver then finds nothing left to wait. counted: taken
+        out of the step's own time (the sheet counts each change's wait itself); not for the wait after the clock's
+        timing (_char_relock), which no change of the sheet's plan counts."""
         qa = ctx.qa
         if qa is None or not hasattr(qa, "wait_for_clock") or qa.clock_settling() <= 0:
             return
@@ -11933,55 +12037,132 @@ class Controller:
         try:
             qa.wait_for_clock(progress=said, cancelled=job.cancel.is_set)
         finally:
-            ctx.char_waited = float(getattr(ctx, "char_waited", 0.0) or 0.0) + (time.monotonic() - t0)
+            if counted:
+                ctx.char_waited = float(getattr(ctx, "char_waited", 0.0) or 0.0) + (time.monotonic() - t0)
         if job.cancel.is_set():
             raise E.Cancelled(getattr(job, "cancel_why", None) or "cancelled")
 
-    CHAR_DEMO_CLOCK = "The simulated analyzer has no clock to settle: nothing was timed."
+    CHAR_DEMO_CLOCK = "The simulated analyzer has no clock to settle, so no clock time was saved."
 
-    def _char_relock(self, job: Job, ctx) -> None:
+    def _char_away(self, job: Job) -> None:
+        """ctx.char_relock_away (since 0.53.0): the clock held at the other rate RELOCK_AWAY_S, the outputs silent, before
+        the change back that the clock's timing reads after, so that it has truly left; a Stop ends it. The simulated
+        analyzer has no clock to leave: not held."""
+        if job.char_unit[0]:
+            return
+        self._relock_sleep(job.cancel, self.RELOCK_AWAY_S)
+        if job.cancel.is_set():
+            raise E.Cancelled(getattr(job, "cancel_why", None) or "cancelled")
+
+    def _char_clock_words(self, rate: int, ck: Optional[dict]) -> Optional[str]:
+        """The sentence a characterisation's result (and its log) says of the clock timed at `rate` (job.char_relock)."""
+        if not ck:
+            return None
+        khz = f"{rate / 1000:g} kHz"
+        st = ck.get("state")
+        if st == "timed":
+            return f"The clock took {ck['relockS']:.0f} s to settle after a change to {khz}. Measured now waits {ck['waitS']:.0f} s."
+        if st == "gaveUp":
+            return (f"THD+N did not hold steady within {self.RELOCK_MAX_S:.0f} s after a change to {khz}, so the clock was not "
+                    f"timed. Measured waits {ck['waitS']:.0f} s.")
+        if st == "noTone":
+            return "The tone did not arrive on IN L, so the clock was not timed. Check the loopback."
+        if st == "notTimed":
+            why = str(ck.get("why") or "the run was stopped").rstrip(".")
+            return f"The clock was not timed: {why[:1].lower() + why[1:]}."
+        return None
+
+    def _char_relock(self, job: Job, ctx, why: Optional[str] = None, rate: Optional[int] = None) -> None:
         """ctx.char_relock (since 0.53.0): the characterisation's Sample-rate settling time also times the clock's relock
         at the rate the analyzer has just been changed into, by measure_relock's own timing (_time_relock: its tone, on
         IN L of the step's loopback, the outputs armed by the step), and saves it where measure_relock saves it, for this
-        rate and the wiring the run is for (_save_relock): the driver's wait follows on Measured. Stop, Outputs off, a
-        withdrawn hookup or what the sheet was confirmed on no longer standing end it with nothing saved for it
-        (E.Cancelled). The simulated analyzer has no clock to settle: the readings run and nothing is saved.
-        job.char_relock[rate]: what became of it, for the ending's line."""
+        rate and the wiring the run is for (_save_relock): the driver's wait follows on Measured (BL.relock_of: the
+        longest figure at this rate). Afterwards the wait in force is the new figure's, never under what it was (with no
+        figure, what the run's settings give), counted from the actual last change of rate, and it is waited out here
+        before anything else is measured. Stop, Outputs off, a withdrawn hookup or what the sheet was confirmed on no
+        longer standing end it with nothing saved for it (E.Cancelled); a lost analyzer as a lost analyzer ends a run
+        (Unplugged); an input past its limit as it ends any step (NotArmed); all of it checked again under the lock the
+        figure is saved under. The simulated analyzer has no clock to settle: the readings run and nothing is saved.
+        `why`: it was not timed at `rate`, and why (said in the ending). job.char_relock[rate]: what became of it."""
         qa = ctx.qa
-        rate = int(qa.sample_rate)
+        rate = int(rate if rate is not None else qa.sample_rate)
+        if why is not None:
+            job.char_relock[rate] = {"state": "notTimed", "why": str(why).rstrip(".")}
+            return
         demo = bool(job.char_unit[0])
 
         def holds() -> bool:
             with self.lock:
+                if not (self.qa is qa and qa.connected):
+                    raise Unplugged(self.LOST)          # a lost analyzer: the run fails as it does on any call to it
+                if self.job is not job:
+                    return False
                 try:
                     self._char_holds(job)
                 except _HookupLost as e:
                     job.cancel_why = job.cancel_why or str(e)
                     return False
                 return not job.cancel.is_set()
+
+        def stopped() -> E.Cancelled:
+            job.char_relock[rate] = {"state": "notTimed",
+                                     "why": str(getattr(job, "cancel_why", None) or "the run was stopped").rstrip(".")}
+            return E.Cancelled(getattr(job, "cancel_why", None) or "cancelled")
+
+        def tripped(words) -> NotArmed:
+            job.char_relock[rate] = {"state": "notTimed", "why": "an input read more than the analyzer's inputs take"}
+            return NotArmed(words or "An input read past what the analyzer's inputs take: the outputs were stopped.")
         wait0 = qa.relock_s
         qa.relock_s = 0.0                              # the readings are what time it
         try:
-            reads, steady = self._time_relock(qa, "L", job.cancel, holds)
+            reads, steady, outcome = self._time_relock(qa, "L", job.cancel, holds, self.RELOCK_TONE_DBV)
+        except NotArmed as e:
+            if getattr(qa, "input_over", None) is not None:
+                raise tripped(str(e)) from None
+            raise
+        except Unplugged:
+            job.char_relock[rate] = {"state": "notTimed", "why": self.LOST}
+            raise
         finally:
             qa.relock_s = wait0
-        if job.cancel.is_set():
-            raise E.Cancelled(getattr(job, "cancel_why", None) or "cancelled")
+        if job.cancel.is_set() or outcome == "stopped":
+            raise stopped()
         with self.lock:
+            # (the lock the figure is saved under: the run still the owner, not stopped, connected, and nothing tripped)
+            if job.cancel.is_set() or self.job is not job or job.state not in ("running", "waiting"):
+                raise stopped()
+            if not (self.qa is qa and qa.connected):
+                job.char_relock[rate] = {"state": "notTimed", "why": self.LOST}
+                raise Unplugged(self.LOST)
+            over = getattr(qa, "input_over", None)
+            if over is not None:
+                raise tripped(over.get("words") if isinstance(over, dict) else None)
+            serial = job.char_unit[1]
             if demo:
                 job.char_relock[rate] = {"state": "demo"}
-                return
-            wiring = getattr(job, "char_wiring", "unbalanced")
-            self._save_relock(qa, job.char_unit[1], rate, wiring, reads, steady)
-            wait = BL.relock_wait("Measured", BL.unit_of(self._baselines.get(job.char_unit[1]) or {}, rate, wiring))
-            job.char_relock[rate] = {"state": "timed" if steady is not None else "gaveUp", "relockS": steady, "waitS": wait}
-            if steady is None:
-                self._log("analyzer", f"Sample-rate settling time at {rate / 1000:g} kHz: THD+N didn't hold steady within "
-                                      f"{self.RELOCK_MAX_S:g} s of the change, so Measured waits its least, {wait:.0f} s.", job=job.id)
+            elif outcome == "noTone":
+                job.char_relock[rate] = {"state": "noTone"}
             else:
-                self._log("analyzer", f"Sample-rate settling time at {rate / 1000:g} kHz: THD+N held steady {steady:.0f} s "
-                                      f"after the change, so Measured now waits {wait:.0f} s.", job=job.id)
+                try:
+                    self._save_relock(qa, serial, rate, getattr(job, "char_wiring", "unbalanced"), reads, steady)
+                except Exception as e:                 # noqa: BLE001  the folder's words, never its path
+                    w = self._char_folder_words(e)
+                    job.char_relock[rate] = {"state": "notTimed", "why": f"its time couldn't be saved: {w}"}
+                    raise _CharNotKept(f"The clock's settling time was timed at {rate / 1000:g} kHz but couldn't be saved: "
+                                       f"{w}. Nothing more was read.") from None
+                fig = BL.relock_of(self._baselines.get(serial) or {}, rate)["relock"]
+                job.char_relock[rate] = {"state": "timed" if steady is not None else "gaveUp", "relockS": steady,
+                                         "waitS": BL.relock_wait("Measured", {"relock": fig})}
+            words = self._char_clock_words(rate, job.char_relock[rate])
+            if words:
+                self._log("analyzer", words, job=job.id)
+            if not demo:
+                # the wait in force after these changes: the new figure's, never under what it was (wait0: the run's
+                # own settings' at the change back), counted from that change (rate_changed_at)
+                fig = BL.relock_of(self._baselines.get(serial) or {}, rate)["relock"]
+                qa.relock_s = max(float(wait0 or 0.0), BL.relock_wait("Measured", {"relock": fig}))
             self._bump()
+        self._char_settle(job, ctx, counted=False)     # waited out before anything else is measured
 
     def _char_way_back(self, job: Job) -> bool:
         """(the lock held) The way back, a checked outcome on every ending: the rate the analyzer is at and the settings
@@ -12178,20 +12359,20 @@ class Controller:
                         # (the stop's own reason is the lead's: not said again on each line)
                         tail = f" ({why})" if why and not (stop_why and why == f"the run stopped ({stop_why})") else ""
                         said.append(f"{head}: {CH.list_words(ks)}{tail}")
-                # (0.53.0) the clock timed by the same option: what Measured now waits at this rate, or why it doesn't
-                ck = (getattr(job, "char_relock", None) or {}).get(r)
-                if ck is not None and ck["state"] == "timed":
-                    said.append(f"the clock took {ck['relockS']:.0f} s to settle after a change of rate, and "
-                                f"Measured now waits {ck['waitS']:.0f} s")
-                elif ck is not None and ck["state"] == "gaveUp":
-                    said.append(f"the clock did not settle within {self.RELOCK_MAX_S:.0f} s of a change of rate, so "
-                                f"Measured waits its least, {ck['waitS']:.0f} s")
-                elif (ck is None and "rate-wait" in keys and not job.char_unit[0]
-                      and (led.get(("rate-wait", r)) or {}).get("state") == "saved"):
-                    said.append("the clock's settling time was not timed")
                 if not said:
                     said.append("nothing saved")
                 text = f"{r / 1000:g} kHz: " + "; ".join(said) + "."
+                # (0.53.0) the clock timed by the same option: what Measured now waits at this rate, or why it doesn't
+                ck = (getattr(job, "char_relock", None) or {}).get(r)
+                if (ck is None and "rate-wait" in keys and not job.char_unit[0]
+                        and (led.get(("rate-wait", r)) or {}).get("state") == "saved"):
+                    # (its rate's wait saved and the clock never reached: only a stop or a failure comes between)
+                    ck = {"state": "notTimed", "why": getattr(job, "cancel_why", None)
+                          or (stop_why if stop_why and stop_why != "cancelled" else
+                              "the run was stopped" if stop_why else "it was not reached")}
+                clock_words = self._char_clock_words(r, ck)
+                if clock_words:
+                    text += " " + clock_words
                 lines.append({"rate": r, "words": text})
             c384 = led.get(("check384", CK.RATE))
             if c384 is not None:
@@ -12492,6 +12673,17 @@ class Controller:
                 plans_b[",".join(ticked)] = CH.run_plan(ticked, start, minutes_b, waits)
         return minutes, plans, minutes_b, plans_b
 
+    @staticmethod
+    def _rate_wait_beside(part: Optional[dict]) -> str:
+        """The sheet's line beside Sample-rate settling time (0.53.0): its minutes as the sheet's estimate gives them
+        (this unit's own where a run saved the part's time), what it times, and what Measured then waits."""
+        m = max(1, int(round(float((part or {}).get("minutes") or 0.0))))
+        return (f"Takes about {m} minute{'' if m == 1 else 's'}. At 48, 96 and 192 kHz it changes to that sample rate and "
+                "times two things: when the sampling phase of a recorded tone stops stepping, from an 87-second record, and "
+                "how long the analyzer's clock takes to settle, until the THD+N of a 1 kHz tone holds steady. With "
+                "Sample-rate settling time set to Measured, the analyzer then waits 1.5 times the clock's time at that "
+                "rate, and at least 45 s.")
+
     def _char_384_row(self, serial: str, firmware: Any) -> dict:
         """(the lock held) The characterisation's 384 kHz row: the 384 kHz capture check's own state (CK.state, the
         gate's), each part's, and why it is greyed when it is: the first figure that failed, signed, with its limit."""
@@ -12704,10 +12896,7 @@ class Controller:
                          "beside": "Part 1 of 2: measured on the shorted inputs at 192 and 384 kHz; nothing plays. Part 2 "
                                    "(with a DAC) runs from the 384 kHz check on the Analyzer page."},
                         {"key": "rate-wait", "label": "Sample-rate settling time", "enabled": not blocked, "ticked": False,
-                         "beside": "Takes several minutes. After a change into each sample rate it times two things: "
-                                   "how long the readings take to come right, and how long the analyzer's clock takes "
-                                   "to settle, until a tone's THD+N holds steady. Sample-rate settling time on Measured "
-                                   "then waits 1.5 times the clock's time at that rate, and at least 45 s."}],
+                         "beside": self._rate_wait_beside((minutes_b if wiring == "balanced" else minutes).get("rate-wait"))}],
                     # how loud this run may play, chosen here (0 dBV unless another is chosen): the louder points follow
                     # from it; inside an open project its ceiling holds (a level above it greyed, with why), and no
                     # ceiling is ever changed
@@ -12733,8 +12922,8 @@ class Controller:
                         {"stage": "loopback", "for": ["unbalanced", "rate-wait", "baseline:unbalanced"],
                          "words": "Two loopback cables, unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, shorting caps "
                                   "on IN L− and IN R−"},
-                        {"stage": "rate-wait", "for": ["rate-wait"], "words": "The loopback left as it is for a few "
-                                                                              "minutes"},
+                        # (its time said once, beside the option: _rate_wait_beside)
+                        {"stage": "rate-wait", "for": ["rate-wait"], "words": "The loopback left as it is"},
                         {"stage": "swap", "for": ["unbalanced"], "words": "The cables swapped left for right at the "
                                                                           "inputs"},
                         {"stage": "baseline-balanced", "for": ["baseline:balanced"],
@@ -12752,8 +12941,7 @@ class Controller:
                         {"stage": "loopback-balanced", "for": ["balanced", "rate-wait", "baseline:balanced"],
                          "words": "The loopback balanced, four connections: OUT L+ to IN L+, OUT L− to IN L−, OUT R+ to "
                                   "IN R+ and OUT R− to IN R− (the shorting caps off)"},
-                        {"stage": "rate-wait-balanced", "for": ["rate-wait"], "words": "The loopback left as it is for a "
-                                                                                       "few minutes"},
+                        {"stage": "rate-wait-balanced", "for": ["rate-wait"], "words": "The loopback left as it is"},
                         {"stage": "swap-balanced", "for": ["balanced"], "words": "The cables swapped left for right at "
                                                                                  "the inputs: + stays on +, − on −"},
                         {"stage": "baseline", "for": ["baseline:unbalanced"],

@@ -183,9 +183,13 @@ def unit_of(kept: Dict[str, dict], rate, wiring: str) -> dict:
             for k in ("outputs", "crosstalkCurve"):
                 if b.get(k) is not None and k not in out:
                     out[k] = b[k]
-        for k in ("loopbackDelayFrames", "relock"):
+        for k in ("loopbackDelayFrames",):
             if b.get(k) is not None and k not in out:
                 out[k] = b[k]
+    # (0.53.0) the clock's relock at this rate: one figure for the unit, whatever the wiring (relock_of)
+    rl = relock_of(kept, rate)["relock"]
+    if rl is not None:
+        out["relock"] = rl
     for b in mine:
         for k in ("release", "settle", "inputCornerHz", "tiltPct"):
             if b.get(k) is not None and k not in out:
@@ -216,38 +220,89 @@ def relock_away(rate) -> int:
     return 96000 if int(rate) != 96000 else 48000
 
 
-def relocks_of(kept: Dict[str, dict], rate, wiring: str) -> Optional[dict]:
-    """The newest timing of the relock at this rate ({relock, relockAt, wiring}) among a unit's baselines, the one
-    unit_of gives the driver's wait from (a timing that never held steady included: it has relockAt and no relock)."""
-    mine = sorted(kept.values(), key=lambda b: b.get("at") or "", reverse=True)
-    for b in mine:
-        if int(b.get("rate") or 0) == int(rate or 0) and b.get("relock") is not None:
-            return {"relock": float(b["relock"]), "relockAt": b.get("relockAt"), "wiring": b.get("wiring")}
-    timed = [b for b in mine if int(b.get("rate") or 0) == int(rate or 0) and b.get("relockAt")]
-    if timed:
-        b = max(timed, key=lambda x: x.get("relockAt") or "")
-        return {"relock": None, "relockAt": b.get("relockAt"), "wiring": b.get("wiring")}
-    return None
-
-
-def rate_wait_info(setting, kept: Dict[str, dict], rate, wiring: str, demo: bool, seconds: Optional[float] = None) -> dict:
-    """The wait after a change of sample rate in force at `rate`, and where it comes from, for the window: {seconds,
-    setting, rate, source, relockS, relockAt}. source: "demo" (the simulated analyzer does not wait), "fixed" (a number
-    of seconds chosen; "none" for 0), or on Measured "timed" (this unit's clock timed at this rate), "gaveUp" (timed,
-    and it never held steady: the least wait) or "untimed" (the least wait until it is timed). seconds: what the driver
-    waits, where known; else what relock_wait gives."""
+def relock_of(kept: Dict[str, dict], rate) -> dict:
+    """(0.53.0) The one selector of a unit's clock relock at `rate`, for the driver's wait (unit_of), the window's line
+    (rate_wait_info), a characterisation's result and the API alike: {relock, relockAt, wiring, gaveUpAt}. The clock does
+    not depend on the inputs' wiring, so every baseline entry of the unit at that rate counts, and the wait follows the
+    LONGEST figure timed there, whenever it was timed (an undated figure of an earlier version counts; equal figures:
+    the newer). A timing that never held steady never removes or replaces a figure: it is saved beside it
+    (`relockGaveUp`: {at, readings}; before 0.53.0 an entry with relockAt and relock null), and gaveUpAt is its date
+    where it is the latest attempt at this rate (newer than every figure's date, or no figure at all), else None."""
     rate = int(rate or 0)
+    figs: List[Tuple[float, str, Optional[str]]] = []
+    gave: List[str] = []
+    for b in kept.values():
+        if not isinstance(b, dict) or int(b.get("rate") or 0) != rate:
+            continue
+        rl = b.get("relock")
+        if rl is not None:
+            try:
+                figs.append((float(rl), str(b.get("relockAt") or ""), b.get("wiring")))
+            except (TypeError, ValueError):
+                pass
+        elif b.get("relockAt"):
+            gave.append(str(b["relockAt"]))                       # (an earlier version's timing that gave up)
+        g = b.get("relockGaveUp")
+        if isinstance(g, dict) and g.get("at"):
+            gave.append(str(g["at"]))
+    best = max(figs, key=lambda x: (x[0], x[1])) if figs else None
+    newest_fig = max((x[1] for x in figs), default=None)
+    last_gave = max(gave, default=None)
+    gave_up_at = last_gave if last_gave and (newest_fig is None or last_gave > newest_fig) else None
+    return {"relock": None if best is None else best[0], "relockAt": None if best is None else (best[1] or None),
+            "wiring": None if best is None else best[2], "gaveUpAt": gave_up_at}
+
+
+def rate_wait_info(setting, kept: Dict[str, dict], rate, demo: bool, seconds: Optional[float] = None) -> dict:
+    """The wait after a change of sample rate in force at `rate`, and where it comes from, for the window: {seconds,
+    setting, rate, source, relockS, relockAt, gaveUpAt}. source: "demo" (the simulated analyzer does not wait), "fixed" (a
+    number of seconds chosen; "none" for 0), or on Measured "timed" (this unit's clock timed at this rate: relock_of's
+    figure, relockS, timed on relockAt), "gaveUp" (no figure, and the latest timing never held steady: gaveUpAt),
+    "capture" (384 kHz, capture only: no tone can time the clock there) or "untimed" (the least wait until it is timed).
+    gaveUpAt beside "timed": a later timing that never held steady, not used. seconds: what the driver waits, where
+    known; else what relock_wait gives."""
+    rate = int(rate or 0)
+    none = {"relockS": None, "relockAt": None, "gaveUpAt": None}
     if demo:
-        return {"seconds": 0.0, "setting": setting, "rate": rate, "source": "demo", "relockS": None, "relockAt": None}
+        return dict(none, seconds=0.0, setting=setting, rate=rate, source="demo")
     if setting != "Measured":
         s = float(setting)
-        return {"seconds": s, "setting": setting, "rate": rate, "source": "fixed" if s > 0 else "none",
-                "relockS": None, "relockAt": None}
-    t = relocks_of(kept, rate, wiring)
-    s = relock_wait(setting, unit_of(kept, rate, wiring)) if seconds is None else float(seconds)
-    src = "untimed" if t is None else "timed" if t["relock"] is not None else "gaveUp"
-    return {"seconds": round(s, 1), "setting": setting, "rate": rate, "source": src,
-            "relockS": None if t is None else t["relock"], "relockAt": None if t is None else t["relockAt"]}
+        return dict(none, seconds=s, setting=setting, rate=rate, source="fixed" if s > 0 else "none")
+    t = relock_of(kept, rate)
+    s = relock_wait(setting, {"relock": t["relock"]}) if seconds is None else float(seconds)
+    src = ("timed" if t["relock"] is not None else "gaveUp" if t["gaveUpAt"] else
+           "capture" if rate == CAPTURE_ONLY_RATE else "untimed")
+    return {"seconds": round(s, 1), "setting": setting, "rate": rate, "source": src, "relockS": t["relock"],
+            "relockAt": t["relockAt"], "gaveUpAt": t["gaveUpAt"]}
+
+
+CAPTURE_ONLY_RATE = 384000      # the analyzer captures only at this rate: nothing plays, so no tone can time its clock
+
+
+def relock_steady(reads: List[dict], span_s: float, band_db: float, halves_db: float, min_n: int = 2) -> Optional[int]:
+    """(0.53.0) Whether the clock's timing has found THD+N steady, at its newest reading: the index of the first reading
+    of the shortest span ending at the newest one that lasts at least span_s (by the readings' times, `t`), when every
+    reading in it shows the tone (`tone`) with a THD+N (`thdn`), all of them lie within band_db of each other, and the
+    mean of its later half lies within halves_db of the mean of its earlier half (a slow drift fails it); else None.
+    Both bounds are strict."""
+    if not reads:
+        return None
+    j = len(reads) - 1
+    i = j
+    while i > 0 and reads[j]["t"] - reads[i]["t"] < span_s:
+        i -= 1
+    win = reads[i:j + 1]
+    if reads[j]["t"] - reads[i]["t"] < span_s or len(win) < max(2, int(min_n)):
+        return None
+    if any(not x.get("tone") or x.get("thdn") is None for x in win):
+        return None
+    vals = [float(x["thdn"]) for x in win]
+    if not max(vals) - min(vals) < band_db:
+        return None
+    h = len(vals) // 2
+    if not abs(sum(vals[-h:]) / h - sum(vals[:h]) / h) < halves_db:
+        return None
+    return i
 
 
 def _interp_db(f: float, fs: List[float], vals: List[Optional[float]]) -> Optional[float]:

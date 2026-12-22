@@ -1322,25 +1322,37 @@ def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> No
 
 def _clock_at(job: _Job, rate: int) -> None:
     """(0.53.0) The same option also times the clock: how long THD+N takes to hold steady after a change into `rate`,
-    the figure the driver's wait follows on "Measured". The analyzer is changed away from the rate and back, read
-    straight after, then the controller's own timing (ctx.char_relock: one code path with POST /analyzer/relock) reads
-    its quieter tone on this loopback and saves the figure where the driver's wait finds it. Nothing of it goes into
-    the characterisation's figures. Without the controller's hook (a run with no analyzer behind it) it is not timed."""
+    the figure the driver's wait follows on "Measured". The analyzer is changed away from the rate, held there with the
+    outputs silent (ctx.char_relock_away: so that its clock has truly left), and changed back, read straight after;
+    then the controller's own timing (ctx.char_relock: one code path with POST /analyzer/relock) reads its quieter tone
+    on this loopback, saves the figure where the driver's wait finds it, and waits out the wait that follows from it
+    before anything else is measured. Nothing of it goes into the characterisation's figures. Without the controller's
+    hook (a run with no analyzer behind it) it is not timed; where it can't be, the hook is told why (the ending says
+    it)."""
     hook = getattr(job.ctx, "char_relock", None)
     if hook is None or job.set_rate is None:
         return
     tone = float(getattr(job.ctx, "char_relock_dbv", -10.0))
     if not _fits(job, tone):
+        hook(why=f"its {_dbv_words(tone)} tone is above the level this run may play", rate=rate)
         return
     arm_hook = getattr(job.ctx, "char_arm", None)
     if arm_hook is not None and getattr(job.qa, "armed", False):
-        job.qa.disarm()                 # (nothing armed across the changes)
+        job.qa.disarm()                 # (nothing armed across the changes, nor while it waits at the other rate)
+    away = BL.relock_away(rate)
     try:
         job.ctx.char_no_settle = True   # read straight after the change: its readings time it
     except AttributeError:
         pass
     try:
-        if not (job.to_rate(BL.relock_away(rate)) and job.to_rate(rate)):
+        if not job.to_rate(away):
+            hook(why=f"the analyzer could not be put at {_W.num(away / 1000, 'kHz')}", rate=rate)
+            return
+        held = getattr(job.ctx, "char_relock_away", None)
+        if held is not None:
+            held()
+        if not job.to_rate(rate):
+            hook(why=f"the analyzer could not be put back at {_W.num(rate / 1000, 'kHz')}", rate=rate)
             return
     finally:
         try:
@@ -2339,8 +2351,9 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
 
 # Plain estimates of how long each part of the sheet takes with its rewiring, minutes (the program's own figures, said
 # as estimates): replaced by this unit's own once a run has kept the part's time (its `parts` record, seconds).
-# (0.53.0: "rate-wait" 8 minutes, the clock timed at each rate too: a minute or so a rate, with its two changes)
-PART_MINUTES = {"unbalanced": 6.0, "balanced": 6.0, "shorted": 2.0, "baseline": 3.0, "rate-wait": 8.0, "polarity": 1.0}
+# (0.53.0: "rate-wait" 9 minutes, the clock timed at each rate too: about a minute a rate, with its two changes, the
+# 10 s held at the other rate, the readings until THD+N has held steady for 10 s, and the wait that follows from them)
+PART_MINUTES = {"unbalanced": 6.0, "balanced": 6.0, "shorted": 2.0, "baseline": 3.0, "rate-wait": 9.0, "polarity": 1.0}
 PART_STEPS = {"unbalanced": ("shorted", "loopback", "swap"), "balanced": ("shorted", "loopback", "swap"),
               "shorted": ("shorted",), "rate-wait": ("rate-wait",), "polarity": ("polarity",)}
 
@@ -2363,7 +2376,7 @@ def part_minutes(fig: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
 # The whole run at every rate (the owner, 16 December 2026): plain estimates, minutes, of each part with its rewiring,
 # per rate where it is read at each rate (loopback, swap, baseline), else once (the program's own figures, said as
 # estimates); replaced by this unit's own once a run has saved the part's time at each rate.
-RUN_MINUTES = {"shorted": 2.0, "loopback": 3.0, "swap": 1.0, "baseline": 3.0, "rate-wait": 8.0, "polarity": 1.0,
+RUN_MINUTES = {"shorted": 2.0, "loopback": 3.0, "swap": 1.0, "baseline": 3.0, "rate-wait": 9.0, "polarity": 1.0,
                "check384": 1.5}
 PER_RATE_PARTS = ("loopback", "swap", "baseline")
 

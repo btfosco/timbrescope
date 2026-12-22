@@ -263,21 +263,29 @@
   // the rate bar's fourth choice, and when it can be chosen (the same condition as the switch it replaced)
   // The wait after a change of sample rate in force, and where it comes from, in one wording wherever it is shown
   // (since 0.53.0): rw is GET /state's analyzer.rateWait (connected), A the Analyzer page's settings
-  const RW_HOW = 'Characterise… with Sample-rate settling time ticked times it.';
+  const RW_HOW = 'To time it, run Characterise… with Sample-rate settling time ticked.';
   QA.rateWaitWords = (rw, A) => {
     A = A || {};
     const khz = (r) => (r / 1000) + ' kHz', secs = (x) => Math.round(+x) + ' s';
     if (A.demo || (rw && rw.source === 'demo')) return 'Not used in demo mode: the simulated analyzer settles at once.';
     if (A.relock !== 'Measured') {
       const s = +A.relock;
-      if (!(s > 0)) return 'No wait: measurements start at once, and THD+N can read up to 15 dB high for the first ~40 s.';
-      return secs(s) + ': the time chosen here. ' + (s >= 45 ? 'Measurements wait until the analyzer’s clock has settled: THD+N reads up to 15 dB high before then.' : 'Shorter than the 36 s one QA403 took once: THD+N may still read high.');
+      if (!(s > 0)) return 'No wait: measurements start at once. THD+N can be up to 15 dB high for the first 40 s or so.';
+      return secs(s) + ': the time you chose. ' + (s >= 45 ? 'If this analyzer’s clock needs longer, THD+N can be up to 15 dB high.' : 'One QA403 needed 36 s, so THD+N may still be high when a measurement starts.');
     }
-    if (!rw) return 'This analyzer’s own clock time at the rate in use, 1.5 times over and at least 45 s; 45 s until it is timed. ' + RW_HOW;
-    const day = rw.relockAt ? ', timed on ' + QA.fmtDay(rw.relockAt) : '';
-    if (rw.source === 'timed') return secs(rw.seconds) + ': this analyzer’s clock took ' + secs(rw.relockS) + ' to settle at ' + khz(rw.rate) + day + '.';
-    if (rw.source === 'gaveUp') return secs(rw.seconds) + ': this analyzer’s clock did not settle within 120 s at ' + khz(rw.rate) + day + ', so the wait is its least. ' + RW_HOW.replace('times it', 'times it again');
-    return secs(rw.seconds) + ': not timed on this analyzer yet. ' + RW_HOW;
+    if (!rw) return 'Measured waits 1.5 times the time that this analyzer’s clock took to settle at the rate in use, and at least 45 s.';
+    const on = (iso) => (iso ? ', timed on ' + QA.fmtDay(iso) : '');
+    const notUsed = rw.gaveUpAt ? ' A timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used.' : '';
+    if (rw.source === 'timed') {
+      const rs = +rw.relockS, over = Math.round(+rw.seconds) > 45;
+      // (the clock's time as the wait was worked out from it: whole seconds unless 1.5 times them would not be the wait)
+      const ck = Math.round(1.5 * Math.round(rs)) === Math.round(+rw.seconds) || !over ? Math.round(rs) + ' s' : rs.toFixed(1) + ' s';
+      return (over ? secs(rw.seconds) + ': 1.5 times the ' + ck + ' that this analyzer’s clock took to settle at ' + khz(rw.rate) + on(rw.relockAt) + '.'
+        : secs(rw.seconds) + ', the minimum: this analyzer’s clock took ' + ck + ' to settle at ' + khz(rw.rate) + on(rw.relockAt) + '.') + notUsed;
+    }
+    if (rw.source === 'gaveUp') return secs(rw.seconds) + ', the minimum: on ' + QA.fmtDay(rw.gaveUpAt) + ' THD+N did not hold steady within 120 s at ' + khz(rw.rate) + ', so the clock was not timed. Check the loopback, then run Characterise… with Sample-rate settling time ticked again.';
+    if (rw.source === 'capture') return secs(rw.seconds) + ', the minimum: at ' + khz(rw.rate) + ' the analyzer captures only, so no tone can time its clock.';
+    return secs(rw.seconds) + ', the minimum: this analyzer’s clock has not been timed at ' + khz(rw.rate) + '. ' + RW_HOW;
   };
   const C384_CHOICE = '384 kHz · capture only';
   const C384_WHEN = 'It becomes selectable once both parts of this analyzer’s 384 kHz check have passed.';

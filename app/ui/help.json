@@ -939,11 +939,11 @@
    ]
   },
   "relock": {
-   "hover": "How long to wait after a sample-rate change.",
+   "hover": "How long to wait after a change of sample rate.",
    "title": "Sample-rate settling time",
    "paras": [
-    "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
-    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Clock row, and continuous mode starts its average only once the wait is over. Measured: 1.5 times this analyzer’s own clock time at the rate in use, and at least 45 s; until that time is measured, 45 s, which covers everything seen so far. Characterise… with Sample-rate settling time ticked times it at each sample rate (a script can time it too), and the wait follows at once. The line under the setting says the wait in force and where it comes from. In demo mode nothing waits: the simulated analyzer settles at once."
+    "After a change of sample rate the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N is high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
+    "So measurements wait this long after a change of sample rate, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Sample clock row, and continuous mode starts its average only once the wait is over. Measured waits 1.5 times the time that this analyzer’s clock took to settle at the rate in use, and at least 45 s; until the clock is timed, 45 s, which covers everything seen so far. To time it, run Characterise… with Sample-rate settling time ticked: it times the clock at 48, 96 and 192 kHz, and the wait follows at once (a script can time it too). Where timings differ, the longest is used. At 384 kHz the analyzer captures only, so no tone can time its clock and the wait there is 45 s. The line under the setting says the wait in force and where it comes from. In demo mode nothing waits: the simulated analyzer settles at once."
    ]
   },
   "telemetry": {

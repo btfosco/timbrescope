@@ -169,8 +169,15 @@ def test_every_text_on_the_wavs_scale_says_1_v_at_the_device():
 
 
 # -- api-4: the relock leaves the API free, and Outputs off stops it -------------------------------------------------------
+def _no_reconnect(ctl, monkeypatch):
+    # the simulated analyzer stays: never a real one; each call a change of rate (since 0.53.0 the relock is timed from it,
+    # after the clock is held at the other rate, not held here)
+    monkeypatch.setattr(ctl, "connect", lambda **kw: setattr(ctl.qa, "rate_changed_at", time.monotonic()))
+    ctl.RELOCK_AWAY_S = 0.0
+
+
 def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatch):
-    monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
+    _no_reconnect(ctl, monkeypatch)
     ctl.settings["analyzer"]["demo"] = False
     confirm(ctl)                                                       # a confirmation is the analyzer's it was given on
     ctl.RELOCK_STEADY_N, ctl.RELOCK_POLL_S, ctl.RELOCK_MAX_S = 10_000, 0.05, 20.0      # never steady: it reads until stopped
@@ -215,10 +222,11 @@ def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatc
 
 # -- api-r1-1 and api-r1-3: while the relock is measured the state says its tone plays, and a settings change puts no wait back
 def _relock_reading(ctl, monkeypatch, steady_n=10_000, gate=None):
-    monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
+    _no_reconnect(ctl, monkeypatch)
     ctl.settings["analyzer"]["demo"] = False
     confirm(ctl)                                                       # a confirmation is the analyzer's it was given on
     ctl.RELOCK_STEADY_N, ctl.RELOCK_POLL_S, ctl.RELOCK_MAX_S = steady_n, 0.05, 20.0
+    ctl.RELOCK_STEADY_S = 0.1                                          # (steady over a tenth of a second here, not 10 s)
     reading = threading.Event()
     rec = ctl.qa.record
 
