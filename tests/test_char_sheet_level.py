@@ -145,16 +145,39 @@ def test_the_sentences_per_wiring_and_level(ctl):
         ("unbalanced", 0.0): "DAC outputs up to 0.94 V RMS.", ("unbalanced", 10.0): "DAC outputs up to 3.16 V RMS.",
         ("unbalanced", 16.5): "DAC outputs up to 3.16 V RMS.", ("balanced", 0.0): "DAC outputs up to 0.94 V RMS.",
         ("balanced", 10.0): "DAC outputs up to 3.16 V RMS.", ("balanced", 16.5): "DAC outputs up to 6.30 V RMS."}
-    notes = lambda where: ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the analyzer”.",      # noqa: E731
-                           f"On some analyzers the same is true of a tone up to 0.3 dB above {where} RMS, where a DAC run changes input range.",
-                           "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level.",
-                           "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for "
-                           "both, and the quieter channel can then be “not judged” below these figures."]
-    assert _sheet(ctl)["levelNotes"] == {"unbalanced": notes("0.94 V or 1.88 V"), "balanced": notes("0.94 V, 1.88 V or 3.76 V")}
-    # the width said holds every correction docs/protocol.md gives for the unit tested, and the simulated unit's
-    for cal in (9.38, 9.6, 9.77):
-        clip = cal - 6.0 - 20 * math.log10(math.sqrt(2.0))                               # over the range's name, dB
-        assert clip - 0.5 < CH.RANGE_CHANGE_GAP_DB
+    notes = ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the analyzer”.",
+             "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level.",
+             "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for "
+             "both, and the quieter channel can then be “not judged” below these figures."]
+    assert _sheet(ctl)["levelNotes"] == {"unbalanced": notes, "balanced": notes}
+
+
+@pytest.mark.parametrize("over", (-0.6, -0.1, 0.37, 0.5, 0.58, 0.76, 1.4))
+@pytest.mark.parametrize("wiring", WIRINGS)
+@pytest.mark.parametrize("level", LEVELS)
+def test_no_clip_point_measured_leaves_a_tone_not_judged_under_a_levels_figure(wiring, level, over):
+    """Whatever the clip points measured on the unit (docs/protocol.md's corrections put them 0.37 to 0.76 dB over the
+    range's name): every tone from -56 dBV up to the level's figure is read on a range where a harmonic was measured at
+    least as near its top. A unit that clips low changes range earlier, and the next range up holds the tone 6 to 8 dB
+    under its top, between two points of the procedure. The clip points are those the level measures (none at 0 dBV)."""
+    covers = CH.level_covers(wiring, level)
+    points = [(r, u) for r in (0, 6, 12, 18) for u in CH._harmonic_unders(r)
+              if r - u <= level + 1e-6 and CH._gen_range(r - u, CH._wiring_scale(wiring)) is not None]
+    ch = C.characterisation_from({
+        "harmonics": [{"range": r, "underDb": u, "channel": "L", "dbc": {"2": -120.0, "3": -120.0}} for r, u in points],
+        "lowFreq": [{"range": r, "underDb": u, "freqHz": f, "L": -120.0} for r in (0, 6, 12, 18) for u in CH.LOW_FREQ_UNDERS_DB
+                    for f in CH.LOW_FREQS_HZ if (r, u) in points or CH._gen_range(r - u, CH._wiring_scale(wiring)) and r - u <= level + 1e-6],
+        "clip": [{"range": r, "L": r + over} for r in covers["clipRanges"]]})
+    assert sorted(int(k) for k in ch.clip_dbv) == covers["clipRanges"]
+    missed = []
+    for t in range(-5600, int(round(covers["judgedToDbv"] * 100)) + 1):
+        tone = t / 100.0
+        rng = C.lowest_range(tone, ch)
+        for h, f in ((3, 997.0), (2, 20.0)):
+            lb = ch.loopback(rng, rng - tone, h, "L", f)
+            if lb is None or lb["heldNearerTop"]:
+                missed.append((tone, rng, h))
+    assert missed == []
 
 
 def test_the_covers_follow_the_procedures_points(monkeypatch):
@@ -308,17 +331,22 @@ def _standings(o, out):
 
 QUIET, NOISY = 2e-6, 2e-4
 # the loudest tone (t0, −0.5 dBFS) half a decibel over the level's limit and the next (t1, 1 dB under it) as far under, for
-# each limit there is; and the ordinary 2 V DAC, whose −0.5 dBFS tone sits in the gap the sheet's second note is about
+# each limit there is; then a loudest tone just above a change of input range (BAND: under the range's name less half a
+# decibel no more, and still a decibel under the clip point measured on the simulated unit), the ordinary 2 V DAC's
+# −0.5 dBFS tone among them, 5.52 dBV
 EDGE = lambda dbv: 10 ** ((dbv + 1.0) / 20)          # noqa: E731
+BAND = lambda rng: EDGE(rng - 0.96)                  # noqa: E731
 RUNS = [("unbalanced", 0.0, EDGE(-0.5), NOISY), ("unbalanced", 10.0, EDGE(10.0), QUIET), ("unbalanced", 16.5, EDGE(10.0), NOISY),
         ("balanced", 0.0, EDGE(-0.5), QUIET), ("balanced", 10.0, EDGE(10.0), NOISY), ("balanced", 16.5, EDGE(16.0), QUIET),
-        ("unbalanced", 10.0, 2.0, QUIET)]
+        ("unbalanced", 10.0, 2.0, QUIET), ("balanced", 10.0, 2.0, NOISY), ("unbalanced", 16.5, BAND(0), QUIET),
+        ("balanced", 10.0, BAND(0), QUIET), ("balanced", 16.5, BAND(12), QUIET)]
 
 
 @pytest.mark.parametrize("wiring,level,volts,noise", RUNS, ids=lambda x: f"{x:g}" if isinstance(x, float) else x)
 def test_a_dac_run_is_judged_as_the_sheet_says(monkeypatch, wiring, level, volts, noise):
     """A simulated DAC's Level & distortion, end to end, against the record a characterisation at this level saves: at each
-    tone level its harmonics are judged exactly where level_covers and the sheet's notes say they are."""
+    tone level its harmonics are judged exactly where level_covers and the sheet's notes say they are, just above a change
+    of input range included."""
     arm = QA403.arm
     with monkeypatch.context() as m:
         m.setattr(QA403, "arm", lambda self, dbv=0.0, *a, **k: arm(self, min(dbv, level), *a, **k))
@@ -329,26 +357,26 @@ def test_a_dac_run_is_judged_as_the_sheet_says(monkeypatch, wiring, level, volts
     res = G.dac_result(rec, firmware, "thd", wiring, dac_rate=48000)["results"]
     tones = {k: v["channels"]["L"]["toneDbv"] for k, v in res["dac"]["record"]["twoRanges"].items()}
     assert {"t0", "t1", "t20", "t60", "t90"} <= set(tones)
-    got, gaps, seen = _standings(res, {}), {}, set()
+    ranges = {k: v["range"] for k, v in res["dac"]["record"]["twoRanges"].items()}
+    got, band, seen = _standings(res, {}), {}, set()
     for tone, dbv in tones.items():
-        # the gap: past the last point under a range's top, and still on that range by its measured clip point
-        gaps[tone] = any(r - 0.5 < dbv <= clip - 1.0 for r, clip in ((int(k), float(v)) for k, v in rec["clipDbv"].items()))
-        judged = -56.0 <= dbv <= covers["judgedToDbv"] and not gaps[tone]
+        # just above a change of input range: past the last point under a range's top, and a decibel under the clip point
+        # measured there. Such a tone is read on the next range up (0.55.0; before, on that range, and not judged)
+        band[tone] = [r for r, clip in ((int(k), float(v)) for k, v in rec["clipDbv"].items()) if r - 0.5 < dbv <= clip - 1.0]
+        assert ranges[tone] == min(r for r in (0, 6, 12, 18, 24) if dbv <= r - 0.5), (tone, dbv)
+        judged = -56.0 <= dbv <= covers["judgedToDbv"]
         for c in "LR":
             words = {got[(f"k1H{h}:{tone}", c)] for h in range(2, 11)}
             assert ("not judged" not in words) if judged else (words == {"not judged"}), (tone, dbv, words, judged)
             seen.add((tone, judged))
-            if dbv > covers["judgedToDbv"] or gaps[tone]:
+            if dbv > covers["judgedToDbv"]:
                 # what a louder tone shows instead: "not judged", or "limited by the analyzer" near its own noise
                 assert got[(f"k1Thdn:{tone}", c)] == ("not judged" if noise == NOISY else "limited by the analyzer"), tone
-    if volts == 2.0:
-        # known, and left as it is: under the level's figure, and not judged all the same
-        assert gaps == {k: k == "t0" for k in gaps} and tones["t0"] < covers["judgedToDbv"]
-        assert 0.0 < max(rec["clipDbv"][k] - int(k) - 0.5 for k in rec["clipDbv"]) < 0.1 < CH.RANGE_CHANGE_GAP_DB
-        assert "a tone up to 0.3 dB above 0.94 V or 1.88 V RMS" in CH.covers_notes(wiring)[1]
-        assert 1.88 < 10 ** (tones["t0"] / 20) < 1.90
+    if tones["t0"] < covers["judgedToDbv"]:
+        assert [k for k in band if band[k]] == ["t0"] and ("t0", True) in seen and ranges["t0"] == band["t0"][0] + 6
+        assert volts != 2.0 or 1.88 < 10 ** (tones["t0"] / 20) < 1.90
     else:
-        assert not any(gaps.values()) and (("t1", True) in seen and ("t0", False) in seen), tones
+        assert not any(band.values()) and (("t1", True) in seen and ("t0", False) in seen), tones
         assert -0.6 < tones["t1"] - covers["judgedToDbv"] < -0.4 and 0.4 < tones["t0"] - covers["judgedToDbv"] < 0.6
     assert ("t90", False) in seen                                   # (a −90 dBFS step: under 1.58 mV with every one of these DACs)
 

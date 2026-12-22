@@ -117,7 +117,24 @@ def test_the_unbalanced_record_and_a_dac_runs_whole_result_are_those_0_50_0_made
     assert got["dac"] == want["dac"]
 
 
-def test_a_dac_runs_level_and_distortion_and_intermodulation_are_those_0_50_0_made():
+@pytest.fixture
+def range_choice_before_0_55(monkeypatch):
+    """The choice of input range as every version before 0.55.0 made it: a clip point measured on the unit counted as
+    measured, so this DAC's loudest tones (5.52 dBV, 2 V at −0.5 dBFS) were read on +6 dBV, where 0.55.0 reads them on +12
+    (tests/test_dac_capture.py and tests/test_char_sheet_level.py hold that). With it, the runs stored before are still
+    compared figure for figure, so nothing else in them has moved."""
+    from dac import capture as C
+    now = C.lowest_range
+
+    def before(p, ch=None, spare_db=1.0):
+        for r in C.RANGES_DBV:
+            if C.clip_point_dbv(r, ch) - p >= spare_db:
+                return r
+        return now(p, ch, spare_db)
+    monkeypatch.setattr(C, "lowest_range", before)
+
+
+def test_a_dac_runs_level_and_distortion_and_intermodulation_are_those_0_50_0_made(range_choice_before_0_55):
     """A DAC at 48 kHz (captured at 192 kHz) read with unbalanced inputs against the same record: its Level & distortion
     and Intermodulation results, figure for figure (each long list by its digest) as version 0.50.0 made them
     (tests/data/char_golden_unbalanced.json's thd48 and imd48, written by d21e3db0 from the same module)."""
@@ -127,7 +144,7 @@ def test_a_dac_runs_level_and_distortion_and_intermodulation_are_those_0_50_0_ma
     assert got["imd48"] == want["imd48"]
 
 
-def test_a_whole_dac_run_with_balanced_inputs_is_judged_against_the_balanced_record_as_written():
+def test_a_whole_dac_run_with_balanced_inputs_is_judged_against_the_balanced_record_as_written(range_choice_before_0_55):
     """The balanced procedure's record at 192 kHz, and a whole Level & distortion run of a DAC at 48 kHz with balanced
     inputs judged against it (never against an unbalanced one), as the commit that added
     tests/data/char_golden_balanced.json made them."""

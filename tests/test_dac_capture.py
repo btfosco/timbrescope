@@ -76,6 +76,33 @@ def test_clip_point_from_the_units_characterisation():
     assert C.lowest_range(-1.0, ch) == 6
 
 
+def test_a_measured_clip_point_counts_no_higher_than_the_starting_value_in_the_choice_of_range():
+    """A tone above a range's name less half a decibel is read one range up however high the range was measured to clip:
+    the characterisation's nearest harmonic point sits there. What turns a capture into volts keeps the measured point."""
+    ch = C.Characterisation(clip_dbv={"0": 0.578, "6": 6.566, "12": 12.76})
+    for r in (0, 6, 12):
+        assert C.lowest_range(r - 0.5, ch) == r == C.lowest_range(r - 0.5)
+        assert C.lowest_range(r - 0.499, ch) == r + 6 == C.lowest_range(r - 0.499)
+        assert C.clip_point_dbv(r, ch) == ch.clip_dbv[str(r)]                    # the figure itself is as measured
+    assert C.lowest_range(5.52, ch) == 12                                        # a 2 V DAC's -0.5 dBFS tone
+    # measured under the starting value: as it was, earlier by as much
+    low = C.Characterisation(clip_dbv={"6": 6.37})
+    assert C.lowest_range(5.37, low) == 6 and C.lowest_range(5.38, low) == 12
+
+
+def test_the_highest_range_holds_what_its_measured_clip_point_holds():
+    """Nothing is above the highest range to choose instead: a peak it holds by its measured clip point is not refused."""
+    ch = C.Characterisation(clip_dbv={"36": 36.76, "42": 42.76})
+    assert C.lowest_range(41.76, ch) == 42 and C.lowest_range(41.6, ch) == 42
+    assert C.lowest_range(35.7, ch) == 42                                        # (from 36, by the choice's own bound)
+    for p, c in ((41.77, ch), (41.51, None)):
+        with pytest.raises(Refused) as e:
+            C.lowest_range(p, c)
+        assert e.value.code == "over_range"
+    with pytest.raises(Refused):                                                 # a low one refuses earlier, as before
+        C.lowest_range(41.4, C.Characterisation(clip_dbv={"42": 42.3}))
+
+
 def test_range_up_and_attenuator():
     assert C.range_up(42) is None
     assert C.range_up(0) == 6 and C.range_up(18) == 24

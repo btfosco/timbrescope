@@ -3923,14 +3923,17 @@ same points.
 
 - A tone louder than a level covers: its harmonics are `not judged`. Its THD+N is `not judged`, or `limited by the
   analyzer`, with no bound, where it is less than 9.54 dB clear of the analyzer's own noise.
-- A tone just above 0.94, 1.88 or 3.76 V RMS (−0.5, 5.5 or 11.5 dBV): the same, on some analyzers, although a level
-  covers it. A DAC run changes input range 1 dB under the range's clip point. Where the unit's measured clip point is more
-  than 0.5 dB over the range's name, a tone up to that much louder stays on the lower range, nearer its top than any
-  harmonic was measured. The gap is as wide as the clip point is over the name, less 0.5 dB: 0.07 dB on the simulated
-  analyzer, and at most 0.26 dB with the corrections of the unit in [protocol.md](protocol.md).
 - A tone below 1.58 mV RMS (−56 dBV), such as a −90 dBFS step: its harmonics are `not judged` at any level.
 - Channels at different levels: the figures are for both channels at the same level. A DAC run takes one input range
   for both channels, by the louder one, so the quieter channel can be `not judged` below a level's figure.
+
+A DAC run changes input range 1 dB under the range's clip point: the one measured on the unit where there is one, else
+the range's name plus 0.5 dB. Since 0.55.0 a clip point measured higher than that counts as the name plus 0.5 dB in this
+choice, so the ranges change at −0.5, 5.5 and 11.5 dBV (0.94, 1.88 and 3.76 V RMS), or earlier on a unit measured to clip
+lower. Before, a tone just above such a point stayed on the lower range, nearer its top than any harmonic was measured,
+and its harmonics were `not judged` although a level covered them; `sheet.levelNotes` had a sentence that said so. The
+highest input range is used up to 1 dB under its measured clip point, as before. The levels in volts, the stop at 40.46 V
+peak and the peak check use the measured figures, as before.
 
 `levels[].vrms` (since 0.54.0) is the level in volts RMS.
 

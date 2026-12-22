@@ -111,15 +111,22 @@ def clip_point_dbv(rng: int, ch: Optional["Characterisation"] = None) -> float:
 def lowest_range(peak_dbv: float, ch: Optional["Characterisation"] = None, spare_db: float = _T.RANGE_SPARE_DB) -> int:
     """The lowest range whose clip point stands at least spare_db above the peak [design 7.2 item 1]. peak_dbv is the
     reported peak in the terms of peak_dbv() above (above-band content included); -inf (silence) gives the lowest
-    range. A peak no range holds with that much to spare is refused (code "over_range")."""
+    range. A peak no range holds with that much to spare is refused (code "over_range").
+
+    In this choice a clip point measured on the unit counts no higher than the range's name plus
+    RANGE_CLIP_ABOVE_NAME_DB: the characterisation's nearest harmonic point lies RANGE_SPARE_DB under that
+    (app/characterise.py, HARMONIC_UNDERS_DB), and a tone nearer the range's top would have none to be judged against,
+    while the next range up has one. The highest range has no next one, so there the measured point stands. Whatever
+    turns a capture into volts keeps the measured point (clip_point_dbv)."""
     p = float(peak_dbv)
     if math.isnan(p) or p == math.inf:
         raise ValueError(f"a peak must be a number in dBV or -inf, not {peak_dbv!r}")
     spare = _finite(spare_db, "the spare")
-    for r in RANGES_DBV:
-        if clip_point_dbv(r, ch) - p >= spare:
-            return r
     top = RANGES_DBV[-1]
+    for r in RANGES_DBV:
+        clip = clip_point_dbv(r, ch)
+        if (clip if r == top else min(clip, clip_point_dbv(r))) - p >= spare:
+            return r
     raise Refused("over_range",
                   f"The input's peak, {_W.db(p, 'dBV')} as a sine, is more than the highest range "
                   f"({_W.num(top, 'dBV', signed=True)}) holds with {_W.db(spare)} to spare.",

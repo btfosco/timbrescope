@@ -577,7 +577,8 @@ def level_covers(wiring: str, level: float) -> Dict[str, Any]:
     (their figures are placeholders: only where they lie matters), and the figure is the loudest tone up to which every
     tone, on the range a DAC run reads it on (dac.capture.lowest_range), finds a loopback figure measured at least as
     near the range's top (dac.capture.Characterisation.loopback, never one held from a quieter tone). A range's clip
-    point counts as its name plus RANGE_CLIP_ABOVE_NAME_DB, the value a run starts from."""
+    point counts as its name plus RANGE_CLIP_ABOVE_NAME_DB, which lowest_range never passes on a unit measured to clip
+    higher; one that clips lower changes range earlier, to a range with a point nearer its top too."""
     if wiring not in WIRINGS:
         raise ValueError(f"a characterisation is for unbalanced or balanced inputs, not {wiring!r}")
     key = (wiring, float(level))
@@ -634,27 +635,13 @@ def _covers_words(wiring: str, level: float, c: Dict[str, Any]) -> str:
     return f"DAC outputs up to {_volts_down(c['judgedToV'])} RMS."
 
 
-# How far over the place where a DAC run would change input range by the starting value of a range's clip point (its
-# name plus RANGE_CLIP_ABOVE_NAME_DB, less RANGE_SPARE_DB) a unit whose clip point is measured can still read a tone on
-# that range, where no harmonic point lies as near its top: the clip point less name and starting value. A range clips
-# at the converter's full scale, the unit's ADC correction less 9.01 dB over the range's name (docs/protocol.md gives
-# corrections of +9.38 to +9.77 dB on the unit tested: none to 0.26 dB; the simulated unit's +9.6 dB, 0.07 dB).
-RANGE_CHANGE_GAP_DB = 0.3
-
-
 def covers_notes(wiring: str) -> List[str]:
     """What the sheet says once under the three levels, for `wiring`: what a tone louder than a level covers shows
-    instead; where a tone under a level's figure shows the same (RANGE_CHANGE_GAP_DB); and the quiet tones whose
-    harmonics no level covers (further under the lowest range than any point: dac.capture.Characterisation.loopback)."""
-    top = max(level_covers(wiring, lv)["judgedToDbv"] for lv in SHEET_LEVELS_DBV)
-    at = [r + _T.RANGE_CLIP_ABOVE_NAME_DB - _T.RANGE_SPARE_DB for r in _C.RANGES_DBV]
-    volts = [f"{10.0 ** (x / 20.0):.2f} V" for x in at if x < top - CEILING_EPS_DB]
-    where = volts[0] if len(volts) == 1 else ", ".join(volts[:-1]) + " or " + volts[-1]
+    instead; and the quiet tones whose harmonics no level covers (further under the lowest range than any point:
+    dac.capture.Characterisation.loopback)."""
     quiet = 10.0 ** ((_C.RANGES_DBV[0] - max(_harmonic_unders(_C.RANGES_DBV[0]))) / 20.0)
     return ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the "
             "analyzer”.",
-            f"On some analyzers the same is true of a tone up to {RANGE_CHANGE_GAP_DB:g} dB above {where} RMS, where a DAC run "
-            "changes input range.",
             f"The harmonics of a tone below {math.floor(quiet * 1e5 + 1e-6) / 100.0:.2f} mV RMS, such as a DAC's −90 dBFS step, are "
             "“not judged” at any level.",
             "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for "
