@@ -783,6 +783,9 @@ window.QA = (() => {
   QA.ceilingText = () => (QA.ceiling() > 0 ? '+' + QA.ceiling() : '0') + ' dBV';
   QA.over0 = () => (QA.ceiling() > 0 ? 'Above 0 dBV: a level typed here stays at 1 V RMS. Set the level at the device’s output to go higher, as far as this project’s ' + QA.ceilingText() + ' ceiling.' : 'Above the 0 dBV ceiling at the device: the app won’t play it.');
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
+  // (0.54.0) the place on show with no project open: 'projects' (the list of projects) or 'analyzer' (the Analyzer page,
+  // less what a project saves); null with a project open
+  QA.place = () => (!QA.S.server || QA.S.server.project ? null : QA.page() === 'analyzer' ? 'analyzer' : 'projects');
   QA.isMeas = (p) => QA.MEAS.indexOf(p) >= 0;
   // a tone moved onto a bin of an n-frame block, and off a bin that repeats within 256 frames, as the analyzer's tones are
   // (qa403/signals.py bin_centred): 3000 Hz at 48 kHz on a 16k block plays 2997.07 Hz

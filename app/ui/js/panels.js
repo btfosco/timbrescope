@@ -288,21 +288,28 @@
     if (rw.source === 'capture') return secs(rw.seconds) + ', the minimum: at ' + khz(rw.rate) + ' the analyzer captures only, so no tone can time its clock.';
     return secs(rw.seconds) + ', the minimum: this analyzer’s clock has not been timed at ' + khz(rw.rate) + '. ' + RW_HOW;
   };
+  // the Analyzer page's settings that a project saves, as the page with no project open names them
+  const NEEDS_PROJECT = 'The sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device belong to a project. Open a project to set them.';
   const C384_CHOICE = '384 kHz · capture only';
   const C384_WHEN = 'It becomes selectable once both parts of this analyzer’s 384 kHz check have passed.';
   const C384_STATE = { passed: 'Passed', failed: 'Failed', otherFirmware: 'Made with other firmware: not counted', none: 'Not run' };
   const c384Unit = (u) => (u === 'ppm' ? 0 : u === 'Hz' ? 3 : u ? 2 : 0);
   const c384Num = (v, u, signed) => (v === null || v === undefined || !isFinite(+v) ? '—' : (signed && Math.round(+v * Math.pow(10, c384Unit(u))) > 0 ? '+' : '') + m(Math.round(+v * Math.pow(10, c384Unit(u))) === 0 ? 0 : +v, c384Unit(u)) + (u ? ' ' + u : ''));
+  // (0.54.0) with no project open the part with a DAC cannot run: said in place of its button, wherever that stands
+  QA.C384_NEEDS_PROJECT = 'Part 2 plays through a DAC. It needs a project with the DAC’s hookup confirmed and a DAC check. Open a project to run it.';
+  // the check's one line of what stands: the sample-rate bar it speaks of is a project's, so not named with none open
+  const c384Head = (V) => C384_CHOICE + (QA.place() ? (V.available ? ' can be chosen as a project’s sample rate' : ' cannot be chosen as a project’s sample rate yet')
+    : V.available ? ' can be chosen in the sample-rate bar' : ' is greyed out in the sample-rate bar');
   // (a part's button names the part it runs: "Run part 1", "Run part 2 again")
   const c384RunWords = (p) => 'Run part ' + (p.key === 'dac' ? '2' : '1') + (p.state === 'none' ? '' : ' again');
   function c384Rows() {
     const V = QA.S.c384, busy = QA.jobActive(QA.S.server.job) ? ' disabled title="Wait for the job running now"' : '';
     if (!V) return ['<div class="row"><span class="muted">Reading what is saved…</span></div>'];
     if (!V.connected) return [`<div class="row"><span class="muted">${esc(V.words)}</span></div>`];
-    const rows = [`<div class="row c384-head"><div class="text"><b>${esc(V.available ? C384_CHOICE + ' can be chosen in the sample-rate bar' : C384_CHOICE + ' is greyed out in the sample-rate bar')}</b> <span class="muted">· ${esc(QA.reDay(V.words))}</span></div></div>`];
+    const rows = [`<div class="row c384-head"><div class="text"><b>${esc(c384Head(V))}</b> <span class="muted">· ${esc(QA.reDay(V.words))}</span></div></div>`];
     (V.parts || []).forEach((p) => {
       const col = p.state === 'passed' ? 'var(--ok)' : p.state === 'failed' ? 'var(--danger)' : 'var(--text-2)';
-      rows.push(`<div class="row c384-part c384-${esc(p.state)}">${label(p.name, 'check384_' + p.key, null)}<div class="text" style="color: ${col}">${esc((C384_STATE[p.state] || p.state) + (p.state === 'passed' || p.state === 'failed' ? (p.made ? ', ' + QA.fmtDay(p.made, true) : p.madeWords ? ', ' + QA.reDay(p.madeWords) : '') : ''))}</div>${R.button(c384RunWords(p), 'c384-run', 'data-part="' + esc(p.key) + '" aria-label="' + esc(c384RunWords(p) + ' of the 384 kHz check, ' + (p.key === 'dac' ? 'with a DAC' : 'nothing playing')) + '"' + busy)}${hint(p.hint)}</div>`);
+      rows.push(`<div class="row c384-part c384-${esc(p.state)}">${label(p.name, 'check384_' + p.key, null)}<div class="text" style="color: ${col}">${esc((C384_STATE[p.state] || p.state) + (p.state === 'passed' || p.state === 'failed' ? (p.made ? ', ' + QA.fmtDay(p.made, true) : p.madeWords ? ', ' + QA.reDay(p.madeWords) : '') : ''))}</div>${p.key === 'dac' && QA.place() ? `<div class="hint">${esc(QA.C384_NEEDS_PROJECT)}</div>` : R.button(c384RunWords(p), 'c384-run', 'data-part="' + esc(p.key) + '" aria-label="' + esc(c384RunWords(p) + ' of the 384 kHz check, ' + (p.key === 'dac' ? 'with a DAC' : 'nothing playing')) + '"' + busy)}${hint(p.hint)}</div>`);
     });
     const open = !!QA.S.ui.c384Open, any = (V.parts || []).some((p) => (p.rows || []).length);
     if (any) rows.push(`<div class="row">${R.button('View 384 kHz check results', 'c384-view', 'aria-haspopup="dialog" aria-expanded="' + open + '" title="The capture check’s figures, each with its limit and verdict"')}</div>`);
@@ -311,7 +318,7 @@
   // the figures in a sheet of their own, wide enough for a table per figure (as the characterisation's readout)
   QA.c384Sheet = () => {
     const V = QA.S.c384 || {}, parts = (V.parts || []).filter((p) => (p.rows || []).length);
-    return `<div class="dialog char-dialog c384-dialog" role="dialog" aria-modal="true" aria-label="384 kHz check results"><h2>384 kHz check results${QA.infoBtn('check384', QA.topicHover('check384') || 'About the 384 kHz check')}</h2><p><b>${esc(V.available ? C384_CHOICE + ' can be chosen in the sample-rate bar' : C384_CHOICE + ' is greyed out in the sample-rate bar')}</b> <span class="muted">· ${esc(QA.reDay(V.words || ''))}</span></p>`
+    return `<div class="dialog char-dialog c384-dialog" role="dialog" aria-modal="true" aria-label="384 kHz check results"><h2>384 kHz check results${QA.infoBtn('check384', QA.topicHover('check384') || 'About the 384 kHz check')}</h2><p><b>${esc(c384Head(V))}</b> <span class="muted">· ${esc(QA.reDay(V.words || ''))}</span></p>`
       + `<div class="c384-figs">${parts.length ? parts.map(c384Part).join('') : '<p class="muted">No part has been run on this analyzer.</p>'}<div class="c384-not"><b>Not measured</b><ul>${(V.notMeasured || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="c384-csv" title="The figures as a CSV file, with what was not measured">Export CSV…</button><button type="button" class="primary" data-act="c384-view">Close</button></div></div>`;
   };
@@ -1637,9 +1644,12 @@
     },
     analyzer(c) {
       const A = S.analyzer, st = QA.S.server.analyzer, c384 = QA.c384State();
+      // (0.54.0) with no project open: what belongs to the analyzer and the program. A setting a project saves is not here,
+      // as opening one puts back its own (Controller._switch): said in one line, naming exactly what is left out
+      const bare = !!QA.place();
       const follows = (QA.S.server.prefs || {}).followRuns !== false;
       const rateHint = { 48000: 'Measurements reach 21.6 kHz: the audio band.', 96000: 'Measurements reach 43.2 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', 192000: 'Measurements reach 86.4 kHz: wide-band checks, such as an amplifier to 80 kHz.', 384000: 'Measurements reach 172.8 kHz. The generator is silent at this rate, so only the measurements that listen run.' }[A.rate] + ' A change clicks the outputs and the inputs’ DC settles for a few seconds.';
-      return [
+      const out = [
         // this unit's own figures, the baseline beside the characterisation so they can't be mistaken for each other
         // (the owner, 25 November): per unit, not per project, so here under Hardware
         panel('Analyzer characterisation', 'characterise', [QA.charRows()]),
@@ -1649,12 +1659,12 @@
             R.txt('USB supply', st.telemetry ? st.telemetry.usbVolts.toFixed(2) + ' V · ' + st.telemetry.usbMilliamps + ' mA' + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
             R.txt('Temperature', st.telemetry ? st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect the QA403', 'connect', 'title="Opens the QA403 on USB; Demo mode turns off"') + R.button('Connect in demo mode', 'connect-demo', 'title="Opens the simulated analyzer; Demo mode turns on"')}</div></div>`,
-          R.seg('analyzer', 'reconnect', 'Automatic reconnection', [{ v: 'On', label: 'Reconnect automatically' }, { v: 'Off', label: 'Notify only' }], 'reconnect', A.reconnect === 'Off' ? 'A lost analyzer is reported; Connect brings it back.' : 'The app connects again by itself when the analyzer is back. The hookup has to be confirmed again.')],
+          bare ? '' : R.seg('analyzer', 'reconnect', 'Automatic reconnection', [{ v: 'On', label: 'Reconnect automatically' }, { v: 'Off', label: 'Notify only' }], 'reconnect', A.reconnect === 'Off' ? 'A lost analyzer is reported; Connect brings it back.' : 'The app connects again by itself when the analyzer is back. The hookup has to be confirmed again.')],
           [st.connected ? (st.demo ? 'Demo' : 'Connected') : 'Not connected', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
         // 384 kHz, capture only, is the bar's fourth choice (the owner, 19 December 2026), always there: greyed out with
         // the reason until this analyzer's own 384 kHz check has passed in both parts, the way to the check beside it;
         // chosen, it writes what the switch it replaced wrote: the rate, and 384 kHz capture on
-        panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [48000, 96000, 192000].map((r) => ({ v: r, label: r / 1000 + ' kHz', patch: { analyzer: { rate: r, capture384: 'Off' } } })).concat([
+        bare ? '' : panel('Analyzer sample rate', 'rate', [R.seg('analyzer', 'rate', 'Analyzer sample rate', [48000, 96000, 192000].map((r) => ({ v: r, label: r / 1000 + ' kHz', patch: { analyzer: { rate: r, capture384: 'Off' } } })).concat([
           c384.available ? { v: 384000, label: C384_CHOICE, tip: 'Measurements reach 172.8 kHz; nothing plays at this rate.', patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN }]), 'rate',
           rateHint, A.rate === 384000 ? 'warn' : '', 'repeat(3, minmax(0, 1fr))',
           // (greyed: why, in view under the bar, one plain sentence, the way to the check beside it)
@@ -1665,16 +1675,16 @@
             QA.rateWaitWords(st.connected ? st.rateWait : null, A), A.demo || A.relock === 'Measured' || A.relock >= 45 ? '' : 'warn')]
           .concat(st.connected && QA.left(st.clockSettling) > 0 ? [R.txt('Sample clock', 'Settling after the rate change: ' + QA.leftSecs(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),
         panel('384 kHz check', 'check384', c384Rows()),
-        panel('Generator safety', 'ceiling', [R.txt('Generator level limit', ceilLine(), QA.ceiling() > 0 ? 'var(--warn)' : 'var(--text)', 'ceiling'),
+        bare ? '' : panel('Generator safety', 'ceiling', [R.txt('Generator level limit', ceilLine(), QA.ceiling() > 0 ? 'var(--warn)' : 'var(--text)', 'ceiling'),
           R.sel('analyzer', 'outRange', 'Generator output range', [{ v: 'Auto', label: 'Auto' }, { v: -12, label: '−12 dBV, pinned' }, { v: -2, label: '−2 dBV, pinned' }, { v: 8, label: '+8 dBV, pinned' }, { v: 18, label: '+18 dBV, pinned' }], 'out_range',
             A.outRange === 'Auto' ? 'Lowest output noise for each signal; the relay clicks when it changes.' : 'Stays on ' + (A.outRange > 0 ? '+' : '') + A.outRange + ' dBV: no clicks in a sweep; a signal that doesn’t fit is refused.'),
           R.seg('analyzer', 'idle', 'Idle output', [{ v: 'Off', label: 'Generator off' }, { v: 'Keep playing', label: 'Generator on' }], 'idle', A.idle === 'Off' ? 'Silent whenever nothing is measuring: the safe choice.' : 'The Level & distortion tone carries on after a run; the output pill stays red.', A.idle === 'Off' ? '' : 'warn')]),
-        panel('Analyzer settling', 'settle', [R.sel('analyzer', 'settle', 'Range settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0.1, label: '0.1 s' }, { v: 0.3, label: '0.3 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }], 'settle',
+        bare ? '' : panel('Analyzer settling', 'settle', [R.sel('analyzer', 'settle', 'Range settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0.1, label: '0.1 s' }, { v: 0.3, label: '0.3 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }], 'settle',
           A.settle === 'Measured' ? 'From this unit’s attenuator release as Check the analyzer timed it, half again to spare and never under 0.3 s; 1.5 s until it has been timed.'
             : A.settle <= 0.1 ? 'Quick; the DC is still settling, which shows below 20 Hz.' : A.settle <= 0.3 ? 'Enough for audio-band results.' : 'For noise results down to a few hertz.'),
           R.txt('Range change to 0 dBV', 'From +24 dBV or above: through +6 dBV, 100 ms there, against a burst', 'var(--text-2)', 'burst')]),
-        panel('Demo mode', 'demo', [R.seg('analyzer', 'demo', 'Demo mode', [{ v: false, label: 'Off' }, { v: true, label: 'On' }], 'demo', A.demo ? 'Everything runs against a simulated analyzer, with the device chosen below on its outputs.' : 'The real analyzer on USB.')]
-          .concat(A.demo ? [R.sel('analyzer', 'demoDevice', 'Demo device', ['Loopback', 'Line stage', 'Push-pull amp', 'Single-ended amp', 'Feedback loop', 'Loudspeaker driver'].map((v) => ({ v, label: { 'Loopback': 'Loopback', 'Line stage': 'Valve line stage', 'Push-pull amp': 'Push-pull amplifier', 'Single-ended amp': 'Single-ended amplifier', 'Feedback loop': 'Feedback loop', 'Loudspeaker driver': 'Loudspeaker driver' }[v] })), 'demo_device',
+        panel('Demo mode', 'demo', [R.seg('analyzer', 'demo', 'Demo mode', [{ v: false, label: 'Off' }, { v: true, label: 'On' }], 'demo', A.demo ? 'Everything runs against a simulated analyzer' + (bare ? '.' : ', with the device chosen below on its outputs.') : 'The real analyzer on USB.')]
+          .concat(A.demo && !bare ? [R.sel('analyzer', 'demoDevice', 'Demo device', ['Loopback', 'Line stage', 'Push-pull amp', 'Single-ended amp', 'Feedback loop', 'Loudspeaker driver'].map((v) => ({ v, label: { 'Loopback': 'Loopback', 'Line stage': 'Valve line stage', 'Push-pull amp': 'Push-pull amplifier', 'Single-ended amp': 'Single-ended amplifier', 'Feedback loop': 'Feedback loop', 'Loudspeaker driver': 'Loudspeaker driver' }[v] })), 'demo_device',
             { 'Loopback': 'The analyzer’s own results.', 'Line stage': 'A little second harmonic, a low hum, plenty of headroom.', 'Push-pull amp': '20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, ripple hum at 120 Hz, an output impedance near 1.1 Ω.', 'Single-ended amp': 'Second harmonic first, about 1 % at 1 W, softer clipping from about 3 W, 3 Ω out, more hum.', 'Feedback loop': 'L over R is its loop gain: Frequency response, Right input as reference, Loop gain on.', 'Loudspeaker driver': 'A 6.5-inch woofer on the impedance jig, for the Impedance page: its |Z| peaks at its resonance, 42 Hz.' }[A.demoDevice] + ' The Project page’s device details follow.')] : [])),
         panel('Diagnostics', 'diagnostics', [R.txt('Diagnostic archive', 'One zip for someone helping: the logs, the settings, the last five runs’ results, the analyzer’s status and calibration, the app’s recent requests and versions. No recordings. Look inside before you send it: it holds your project’s names and notes.', 'var(--text-2)', 'diagnostics'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make a diagnostics bundle', 'diag-bundle')}</div></div>`,
@@ -1690,6 +1700,7 @@
           R.txt('Panels', 'Click a panel’s title to fold it away; the window remembers', 'var(--text-2)', 'appearance')]),
         panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected', 'var(--text)', 'front')]),
       ];
+      return bare ? [`<p class="place-note muted">${esc(NEEDS_PROJECT)}</p>`].concat(out.filter(Boolean)) : out;
     },
     signal(c) {
       const w = c.w, lv = S.thd.level;

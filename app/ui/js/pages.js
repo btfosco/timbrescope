@@ -178,7 +178,7 @@
     const live = st.live;
     // live's view held after a stop, on its own page: Keep saves it; nothing of it plays, so Run, not Stop, and no pill
     const frozen = !live && st.liveFrozen && st.liveFrozen.measurement === page && st.liveFrozen.canKeep ? st.liveFrozen : null;
-    const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', (a.serial ? 'serial ' + a.serial + ' · ' : '') + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'open the Analyzer page'];
+    const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', 'connected · ' + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'open the Analyzer page'];
     const proj = st.project;
     const out = a.outputOn;
     const isMeas = QA.isMeas(page);
@@ -201,12 +201,19 @@
     if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Save the stopped view (its average) to the run history">Save</button>`);
     const awayH = QA.present && QA.present.elsewhere ? QA.present.elsewhere(page) : '';
     if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed && !awayH ? ' confirmed' : ''}" data-act="check" ${awayH ? 'disabled ' : ''}title="${awayH ? esc(awayH) : st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed && !awayH ? '✓ Hookup confirmed' : 'Check hookup'}</button>`);
-    const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>Timbre</b><span class="scope">scope</span><small>Audio analyzer</small></div></div>`;
+    const brand = `<div class="brand" title="Timbrescope, audio analyzer"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>Timbre</b><span class="scope">scope</span><small>Audio analyzer</small></div></div>`;
+    // where the window is (0.54.0), said once: the open project's name, with Projects before it, which closes it as Close
+    // project does (off while the program would refuse that, its hover the refusal's own words); with none open, which of
+    // the two places is on show, the other one a click away
+    const shut = proj && st.closeRefused ? st.closeRefused.say : '';
+    const toList = proj ? `<button type="button" class="tool" data-act="project-close"${shut ? ' disabled' : ''} title="${esc(shut || 'Closes this project and shows the list of projects. Everything is saved.')}">Projects</button>` : '';
+    const place = QA.place(), placeBtn = (id, name, tip) => `<button type="button" data-act="nav" data-page="${id}"${place === id ? ' class="on" aria-current="page"' : ''} title="${esc(place === id ? tip[0] : tip[1])}">${name}</button>`;
     const projChip = proj ? `<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ${esc(proj.name)} (${esc(proj.path)})">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
-      : `<span class="chip"><span class="muted">No project open</span></span>`;
+      : `<div class="seg place" role="group" aria-label="Where you are">${placeBtn('projects', 'Projects', ['The list of projects is shown now', 'Show the list of projects'])}${placeBtn('analyzer', 'Analyzer', ['The Analyzer page is shown now', 'Show the Analyzer page'])}</div>`;
     const anaChip = `<button type="button" class="chip num" data-act="nav" data-page="analyzer" title="The analyzer this window uses (${esc(conn[1] + ' · ' + conn[2])}): open its page"><span class="dot ${conn[0]}"></span><b style="font-weight: 500">${esc(conn[1])}</b><span class="muted chip-more">${esc(conn[2])}</span></button>`;
     const themeBtn = `<button type="button" class="tool" data-act="theme" title="${{ dark: 'Dark now: click for light', light: 'Light now: click to follow the Mac’s appearance', auto: 'Following the Mac’s appearance: click for dark' }[QA.S.ui.theme] || 'Appearance'}" aria-label="Switch appearance">${{ dark: '☀', light: '◐', auto: '☾' }[QA.S.ui.theme] || '☀'}</button>`;
-    if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn;    // the welcome screen
+    // no project open: nothing to run from here; a job that needs none (the characterisation, the 384 kHz check) has its Stop
+    if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn + (job ? runBtn : '');
     // (0.52.0) a test sequence running: which step of how many and its status, the step's name in its title; a click
     // opens the Test sequences page
     const seqChip = job && job.kind === 'recipe' && job.recipe ? (() => {
@@ -215,7 +222,7 @@
       const words = 'Step ' + at.k + ' of ' + at.n + (rest ? ', resting' : '');
       return `<button type="button" class="seq-chip num" data-act="nav" data-page="recipes" title="${esc(job.recipe.name + ' · ' + QA.liveStep(job) + '. Opens the Test sequences page')}"><span class="status-tag st st-${S.tone}${S.pulse ? ' st-pulse' : ''}">${esc(S.word)}</span><b>${esc(words)}</b></button>`;
     })() : '';
-    return brand + projChip + anaChip + seqChip
+    return brand + toList + projChip + anaChip + seqChip
       + `<span class="grow"></span>`
       + (() => { const H = st.history || {}, say = (x, verb) => (x ? verb + ': ' + x.labels.join(', ') + (x.n > x.labels.length ? ' and ' + (x.n - x.labels.length) + ' more' : '') + ' (' + x.where.join(', ') + ')' : 'Nothing to ' + verb.toLowerCase());
         const busy = (job && job.kind === 'recipe') || H.recipe, why = 'A sequence is running: its steps set the settings, so Undo and Redo wait until it ends';
@@ -231,7 +238,7 @@
   // less, a whole part at a time, until nothing in it is cut. The project's name gives way first: it is typed, so it may
   // be shortened, and its title holds all of it (app.css lets it alone shrink), down to NAME_FLOOR px. When that isn't
   // room enough: the analyzer chip's line after its name, then the output light's what and how loud (it reads Output on
-  // · Stop), each in the title of what held it; then the name below its floor; then the layout menu leaves the bar (View
+  // · Stop) and the app's own name beside its mark, each in the title of what held it; then the name below its floor; then the layout menu leaves the bar (View
   // in the menu bar has the same choices); last, the analyzer chip may shrink too (its name cut rather than the bar
   // running past its edge: still counted as cut, there being nothing more to drop).
   // Cut here is the app's own words cut, or the bar running past its edge; the typed name isn't counted.
@@ -637,7 +644,7 @@
     } else if (page === 'analyzer') {
       const a = st.analyzer;
       const dd = st.settings.analyzer.demoDevice || 'Loopback';
-      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? (QA.isDigital(st.settings) ? ', with a simulated DAC on its inputs' : st.settings.session.dut !== 'none' ? ', simulating cables only, not the project’s device' : ', wired as a balanced stereo loopback') : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection', 'Loudspeaker driver': 'loudspeaker driver on the impedance jig' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
+      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? (QA.isDigital(st.settings) ? ', with a simulated DAC on its inputs' : st.project && st.settings.session.dut !== 'none' ? ', simulating cables only, not the project’s device' : ', wired as a balanced stereo loopback') : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection', 'Loudspeaker driver': 'loudspeaker driver on the impedance jig' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
     } else if (page === 'recipes') {
       // the recipe runs the project keeps, truly counted (the state carries the newest 12: from 12 on the whole list is asked for)
       const n = (st.recipes || []).filter((r) => r.kind !== 'planned').length, all = QA.recipeRunsAll(st), k = all.list.length, last = all.list[k - 1];
@@ -814,6 +821,17 @@
     const ms = (j.measurements || []).concat(((j.recipe || {}).steps || []).map((x) => x.meas));
     return j.state !== 'done' && ms.indexOf(r.measurement) >= 0;
   };
+  const progressLine = (job) => {
+    const p = job.progress, frac = QA.progressFrac(p);
+    return `<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 && p.measurement !== 'rest' && !new RegExp(' of ' + p.n + '\\b').test(p.message || '') ? ' · ' + QA.progressCount(p) + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span>${QA.seqButtons(job, false)}${QA.infoBtn('job', 'About running')}</div>`;
+  };
+  // The 384 kHz check's prompt or progress above the list of projects: it runs with no project open, from the Analyzer
+  // page, and what it asks for must not go out of sight (the characterisation's are in its own card there)
+  const jobOverList = () => {
+    const j = (QA.S.server || {}).job;
+    if (!j || !QA.jobActive(j) || j.kind === 'characterise') return '';
+    return `<div class="over-list">${j.state === 'waiting' && j.prompt ? QA.waitBanner(j) : progressLine(j)}</div>`;
+  };
   function banners() {
     const st = QA.S.server, page = QA.page(), out = [];
     const a = st.analyzer;
@@ -835,10 +853,7 @@
     if (QA.S.ui.refused && rf.page === page && (((st.current || {})[page] || null) === rf.run)) out.push(`<div class="banner bad refused" role="alert"><span class="grow">${esc(rf.text)}</span>${page === 'dac' ? '' : rf.setup ? QA.needsWay(rf.to, page).replace('class="linkish" ', '') : '<button type="button" data-act="nav" data-page="dac">Open DAC: device and path</button>'}<button type="button" data-act="refused-close" title="Close this message">Close</button></div>`);
     const stop = stopped(page);
     if (stop) out.push(stop);
-    if (job && job.state === 'running') {
-      const p = job.progress, frac = QA.progressFrac(p);
-      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 && p.measurement !== 'rest' && !new RegExp(' of ' + p.n + '\\b').test(p.message || '') ? ' · ' + QA.progressCount(p) + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span>${QA.seqButtons(job, false)}${QA.infoBtn('job', 'About running')}</div>`);
-    }
+    if (job && job.state === 'running') out.push(progressLine(job));
     if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Continuous mode stopped: ${esc(QA.present.savedLog(String(st.live.error)))}</span></div>`);
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
     const al = st.alerts || {};
@@ -1872,7 +1887,7 @@
     const rec = list.filter((x) => x.recent), oth = list.filter((x) => !x.recent);
     const recentSel = list.length ? `<label class="wfield"><select id="wRecent" data-ui-select="wRecent" aria-label="Recent projects">${rec.length ? `<optgroup label="Recent">${rec.map(ro).join('')}</optgroup>` : ''}${oth.length ? `<optgroup label="In ${esc(folder)}">${oth.map(ro).join('')}</optgroup>` : ''}</select></label>`
       + (pick ? `<p class="muted wpath num">${esc(pick.path)}</p>` : '') : '<p class="muted">None yet.</p>';
-    return `<section class="card welcome">`
+    return jobOverList() + `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
       + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
       + `<div class="welcome-grid"><div class="wcol"><h3>Start a new project</h3>`
@@ -2749,7 +2764,7 @@
       lines.push('Part 1 of 2 (nothing playing) is a tick in Characterise…, with the inputs shorted.', 'Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page.');
     }
     // (once both parts have passed: what the check got the person; else the capture-only line)
-    lines.push(c.available ? '384 kHz · capture only can be chosen in the sample-rate bar. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there.'
+    lines.push(c.available ? '384 kHz · capture only can be chosen ' + (QA.place() === 'analyzer' ? 'as a project’s sample rate' : 'in the sample-rate bar') + '. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there.'
       : c.notJudged || 'Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate.');
     return Object.assign(out, { lines, topic: 'char_384', figures: (c.parts || []).some((p) => p.state !== 'none') });
   };
@@ -2779,8 +2794,8 @@
       lines = rows.map((x, i) => chLine(items[i], w + '|' + kind + '|' + x.rate, chKhz(x.rate), readOnly)).join('')
         + (note.length ? `<li class="char-item-sub char-kind-note">At ${esc(chRates(rows.map((x) => x.rate)))}${/^(?:Not measured|Polarity):/.test(note.join(' ')) ? ', ' : ': '}${esc(QA.lowerFirst(note.join(' ')))}</li>` : '') + view;
       if (kind === 'dac' && w === 'unbalanced' && C.check384) {
-        const c = QA.char384Item(C.check384), busy = QA.jobActive((QA.S.server || {}).job) ? ' disabled title="Wait for the job running now"' : '';
-        const btns = (c.dac ? `<button type="button" class="tool" data-act="c384-run" data-part="dac" aria-label="Run part 2 of 2 of the 384 kHz check, with a DAC"${busy}>Run part 2 (with a DAC)</button>` : '')
+        const c = QA.char384Item(C.check384), none = !(QA.S.server || {}).project, busy = QA.jobActive((QA.S.server || {}).job) ? ' disabled title="Wait for the job running now"' : '';
+        const btns = (c.dac && none ? `<div class="char-item-sub">${esc(QA.C384_NEEDS_PROJECT)}</div>` : c.dac ? `<button type="button" class="tool" data-act="c384-run" data-part="dac" aria-label="Run part 2 of 2 of the 384 kHz check, with a DAC"${busy}>Run part 2 (with a DAC)</button>` : '')
           + (c.figures ? '<button type="button" class="tool" data-act="c384-view" aria-haspopup="dialog" title="The capture check’s figures, each with its limit and verdict">View 384 kHz check results</button>' : '');
         lines += chLine(c, w + '|dac|384000', '384 kHz', readOnly, btns ? `<div class="char-item-btns">${btns}</div>` : '');
       }

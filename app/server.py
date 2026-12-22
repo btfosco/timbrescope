@@ -946,12 +946,12 @@ class Handler(BaseHTTPRequestHandler):
     def put_overlays(self, m):
         self._json(200, self.ctl.set_overlays(m, self._body().get("runIds") or []))
 
-    @route("GET", r"/api/v1/view", "What the window shows: {page}.")
+    @route("GET", r"/api/v1/view", "What the window shows: {page}. With no project open, page is the place on show: projects (the list of projects) or analyzer (the Analyzer page).")
     def get_view(self):
         with self.ctl.lock:
             self._json(200, self.ctl._view())
 
-    @route("PUT", r"/api/v1/view", "Show a page in the window: {page: " + M_LIST + "|project|recipes|analyzer|signal}.")
+    @route("PUT", r"/api/v1/view", "Show a page in the window: {page: " + M_LIST + "|project|recipes|analyzer|signal|projects}. With no project open: projects or analyzer, shown at once; another page is the one the next project opened shows, and the answer says the place still on show. With one open, projects is refused, 409 project_open: POST /project/close closes the project and shows the list.")
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 

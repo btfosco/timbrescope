@@ -10,7 +10,7 @@
   "conn": {
    "title": "Connection",
    "paras": [
-    "The analyzer this window is using: green when a QA403 answers on USB, amber in demo mode (the simulated analyzer), red when none is connected. Click it for the Analyzer page: Connect the QA403, the sample rate and the calibration."
+    "The analyzer this window is using: green when a QA403 answers on USB, amber in demo mode (the simulated analyzer), red when none is connected, with the sample rate where the bar has room (pointing at it shows it). Click it for the Analyzer page, whether or not a project is open. The analyzer’s serial number is on that page, in Connection."
    ]
   },
   "mode": {
@@ -27,7 +27,7 @@
    "paras": [
     "Run starts the measurement shown. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
     "Beside it: Check hookup (Check in earlier versions) shows the hookup without running anything; Continuous says how Run runs, pressed or not (earlier versions called this Once and Repeat): pressed, Run reads continuously where the measurement can and runs a sweep again and again elsewhere, until Stop; Save, in continuous mode or after it has stopped, adds what is shown to the run history (after a stop, as it was when it stopped).",
-    "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. When the bar has no room for all of it, a long project name is shortened first (pointing at it shows all of it); then the analyzer’s chip gives way to its name alone, and then the pill reads Generator on · Stop, pointing at it showing what and how loud; after that, the layout menu leaves the bar (View in the menu bar has the same choices). Stop, closing the window or any error turns them off: a stream fades out there and then, and nothing more is played. A single recording already under way (one block of a sweep, or the one recording of a one-shot measurement) can’t be cut short and plays out to its end, the pill staying red until it has, as long as its settings make it: 65536 frames are 1.4 s at 48 kHz, but Level & distortion at FFT 1048576 with 4 averages is one recording of 87 s, and a Frequency response by noise can take about three minutes. Give a long recording a level the device can take for that long. The run then ends cancelled, and nothing of it is saved but what a sweep, or a measurement that runs for a set time (the Signal generator, Wow & flutter), had already taken.",
+    "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. When the bar has no room for all of it, a long project name is shortened first (pointing at it shows all of it); then the analyzer’s chip gives way to its name alone, and then the pill reads Generator on · Stop, pointing at it showing what and how loud, and the app’s name beside its mark goes; after that, the layout menu leaves the bar (View in the menu bar has the same choices). Stop, closing the window or any error turns them off: a stream fades out there and then, and nothing more is played. A single recording already under way (one block of a sweep, or the one recording of a one-shot measurement) can’t be cut short and plays out to its end, the pill staying red until it has, as long as its settings make it: 65536 frames are 1.4 s at 48 kHz, but Level & distortion at FFT 1048576 with 4 averages is one recording of 87 s, and a Frequency response by noise can take about three minutes. Give a long recording a level the device can take for that long. The run then ends cancelled, and nothing of it is saved but what a sweep, or a measurement that runs for a set time (the Signal generator, Wow & flutter), had already taken.",
     "The output light is also the way to silence the analyzer at any moment: while anything plays (a run, continuous mode, the tone kept between runs) pressing it stops that and turns the outputs off."
    ]
   },
@@ -960,7 +960,9 @@
    "paras": [
     "Everything about one device or one investigation is saved in its project: what’s connected and its details, the settings and limits, every run with its raw recordings, the reports and a log of what happened. It is a folder named “Name.qa403”, by default in Documents/Timbrescope, which you can copy, back up or put beside the schematic.",
     "Everything is saved as it happens, so there is no Save: Save a copy makes another project from this one and carries on in it, with or without its runs. Without them it is a template for the next unit of the same design, with its reference curves.",
-    "The app starts on the welcome screen: a new project on the left, with what you are testing chosen from a pulldown of the sequences, and on the right a pulldown of the projects opened lately and those in the projects folder, with Open. It can open the last project instead (At start). The analyzer connects without a project, but measuring needs one."
+    "The app starts on Projects, the welcome screen: a new project on the left, with what you are testing chosen from a pulldown of the sequences, and on the right a pulldown of the projects opened lately and those in the projects folder, with Open. It can open the last project instead (On startup). The analyzer connects without a project, but measuring needs one.",
+    "The top bar always says where you are. With a project open it shows the project’s name, which opens the Project page. Projects, beside the name, closes the project and shows the list of projects; everything is saved. A project cannot be closed while a measurement runs or a report is being written: Projects is then off, and pointing at it says why.",
+    "With no project open there are two places, and the top bar marks the one that is shown: Projects, the list, and Analyzer, the Analyzer page. That page then shows what belongs to the analyzer and to the app: the connection, the characterisation, the 384 kHz check, demo mode, diagnostics, the API, the appearance, the front panel and the calibration. A project saves the sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device, so they are on the page only when a project is open."
    ]
   },
   "project_copy": {
@@ -2427,9 +2429,9 @@
    "paras": [
     "⌘R runs what Run would: the page shown. ⌘⇧R runs the page once where Run would read continuously. ⌘. stops whatever is running and silences the outputs; so does Esc when nothing else is open for it to close.",
     "⌘K opens Check hookup, the hookup drawn and its list, on a measurement’s page. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
-    "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. ⌘[ and ⌘] step through the runs of the page shown, older and newer.",
+    "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. Projects, in the Go menu, closes the open project and shows the list of projects. ⌘[ and ⌘] step through the runs of the page shown, older and newer.",
     "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the four layouts; ⌘⇧D switches between dark and light.",
-    "Every one of these is also in the menu bar, under Measure, Go, View and Help. There a command that would do nothing just now is greyed out (Stop with nothing playing, Undo with nothing to take back, a page with no project open), and the layout and the appearance in force are ticked."
+    "Every one of these is also in the menu bar, under Measure, Go, View and Help. There a command that would do nothing just now is greyed out (Stop with nothing playing, Undo with nothing to take back, a project’s page with none open), and the layout and the appearance in force are ticked."
    ]
   },
   "typing": {
@@ -2469,9 +2471,9 @@
     "When this passes, make a project for a real device: choose what it is on the welcome screen and its sequence is put forward, with limits that fit."
    ],
    "items": [
-    "Plug the QA403 into the Mac. The chip in the top bar turns green and says QA403 when it is connected, with the sample rate where the bar has room (pointing at the chip shows it). No analyzer to hand: carry on, and once the project is made press Connect in demo mode in the banner that says no analyzer is connected (or start the app with --demo). The simulated one is wired as a loopback already.",
+    "Plug the QA403 into the Mac. The chip in the top bar turns green and says QA403 when it is connected, with the sample rate where the bar has room (pointing at the chip shows it). No analyzer to hand: click the chip, which opens the Analyzer page, and press Connect in demo mode there (or start the app with --demo). The simulated one is wired as a loopback already.",
     "Connect each output to its own input with nothing between. Balanced: two leads a channel, OUT L+ to IN L+ and OUT L− to IN L−, the same for R. Unbalanced: one lead a channel, OUT L+ to IN L+ and OUT R+ to IN R+, with a terminator (a shorting cap will do) on each IN−.",
-    "On the welcome screen, name a project (Bench check will do), choose Check the analyzer under Test sequence, and press Make the project.",
+    "On the welcome screen (Projects in the top bar), name a project (Bench check will do), choose Check the analyzer under Test sequence, and press Make the project.",
     "Open Signal path in the list and set Wiring to match the cables: Balanced for two leads a channel, Unbalanced for one.",
     "Open Test sequences. Check the analyzer is marked: press its Run. The hookup sheet comes up first: compare the drawing with the bench, tick each line that is true, and press Confirm and run. Nothing plays until this is done.",
     "It reads the noise on every input range, then level and distortion at 0 dBV (1 V), the response, and the crosstalk: a minute or two. Four passes mean the analyzer and cables are sound. A fail names its step: a noisy or humming result is nearly always a cable or a ground; a level far from 0 dBV is the wrong wiring setting.",
@@ -5702,6 +5704,7 @@
     "If it doesn’t connect, see that no other program has it: QuantAsylum’s own application, or a virtual machine the USB device is passed to"
    ],
    "reading": [
+    "This page opens with no project open too, from the analyzer chip in the top bar. It then leaves out the settings that a project saves.",
     "The calibration is read from the analyzer each time it connects.",
     "48 kHz is right for nearly everything in the audio band; a change of rate is followed by a wait while the analyzer’s clock settles.",
     "The 384 kHz sample rate, for a DAC’s output above 96 kHz, is offered once this analyzer’s own 384 kHz check has passed in both parts: with nothing playing, and with a DAC this computer plays to."

@@ -383,7 +383,9 @@ The app enforces these; a script must also respect them in what it asks for.
   logging), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter), and the
   DAC's own: `dac` (DAC: device and path), `nmod` (Noise modulation), `oob` (Out-of-band tests), `lowlevel` (Low-level
   signals), `jtest` (J-test & jitter). Pages are those plus
-  `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
+  `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`; with no project open,
+  `projects` (the list of projects) and `analyzer` (since 0.54.0, see
+  [the window](#the-window-pages-self-test-quitting)).
 - Runs are `r0001`, `r0002` … within a project; jobs are `j0001` …, never the same twice within a project (the project
   saves the count, and an app start goes on from it).
 - A sequence's run, saved whole (each of its steps a run of its own), is `q0001`, `q0002` … within a project: see
@@ -399,12 +401,13 @@ The app enforces these; a script must also respect them in what it asks for.
 | `app` | `{version, dataDir, projectsFolder}` |
 | `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS, unitLabel, rateWait` |
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
+| `closeRefused` | Since 0.54.0: why `POST /project/close` would be refused now, `{code, say}` in the refusal's own words (a measurement runs, a report is being written), or `null`. `null` with no project open. The window's Projects button is off while it is set. It is worked out by the refusal's own checks, and closing is still checked again when it is asked for |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
 | `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was saved (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was saved with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`, whatever the measurement makes of them), so its `summary` and `verdict` there, worked out with the saved ones, may not be the page's. On a DAC-capable page (`thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`) the changes follow the route of the run on show and of the next run: a digital run reads only the `dac` group, the inputs' wiring and gain (`path.mode`, `path.in`, `path.extL`, `path.extR`), `analyzer.settle` and, of its own page, the sweep's tones and timings (and Noise & hum's mains); a setting neither reads is not listed, one only an analogue next run reads is under `run`, and the digital run on show is recalculated only for what it reads |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
-| `view` | `{page}`: the page the window shows |
+| `view` | `{page}`: the page the window shows. Since 0.54.0, with no project open, the place on show: `projects` (the list of projects) or `analyzer` (the Analyzer page); before, the page of the last project |
 | `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null`. Its `progress` counts the points of the sweep it is running |
 | `live` | Live mode's state while it runs, or `null` (also `null` while a stopped session's view is held: see `liveFrozen`). Its `id` numbers the session |
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
@@ -6719,7 +6722,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design:
   no runs, log, trash or sequence runs, and the levels each sequence is to run at saved, as are the reference curves
   (`/references`, the design's simulations), their files with them.
-- `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
+- `POST /api/v1/project/close`: close the project and show the list of projects (the window's Projects button, in the top
+  bar and the Go menu, and Close project). Refused 409 `busy` while a measurement runs or a report is written. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched. The path as the
   list gives it, or one that comes to the same place; 404 `no_such_project` when none on the list is there (nothing is
@@ -6848,7 +6852,7 @@ when none answered), and the command `looks` asks for that alone.
 | `theme-dark`, `theme-light`, `theme-auto`, `theme-toggle` | | the appearance |
 | `layout-A`, `layout-B`, `layout-C`, `layout-D`, `layout-next` | | how a measurement's page is arranged: the settings on the right (`A`), on the left (`B`), above (`C`), or on the right with the graph ahead of the cards (`D`, Graph first); `layout-next` goes round the four |
 | `guide`, `explain`, `topic-KEY`, `topic-close` | | the Guide, the numbered tour, one topic (keys as in `GET /api/v1/help`) |
-| `page-PAGE`, `find` | | a page; the cursor in the list's search box |
+| `page-PAGE`, `find` | | a page; the cursor in the list's search box. `page-projects` (since 0.54.0) presses the top bar's Projects: with a project open, it closes the project |
 | `run`, `once`, `repeat`, `stop`, `check`, `undo`, `redo`, `run-older`, `run-newer` | | press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't confirmed); `run` runs as the page is set (once, or until stopped when Continuous is pressed beside it), `once` runs once and `repeat` runs until stopped whatever Continuous says (`repeat` only where the page can repeat) |
 | `run-mode` | `on` (true or false; left out, it flips) | Continuous beside Run, on the pages that can run both ways |
 | `mono-toggle` | | traces told apart by line, not colour |
@@ -6892,6 +6896,15 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
 
 - `GET /api/v1/view`, `PUT /api/v1/view` `{page}`: show a page in the window, for example to show the person a
   result.
+
+  Since 0.54.0 the window has two places with no project open, and `view.page` says which is on show, here and in
+  `GET /state`: `projects`, the list of projects (the welcome screen), or `analyzer`, the Analyzer page. The Analyzer page
+  then leaves out what a project saves: the sample rate, the settling times, the generator's safety settings, automatic
+  reconnection and the demo device. (The settings themselves can still be changed over the API, as before.) `PUT` either
+  one to show it. The place stays when the window is loaded again, and an app start or a project closed or deleted shows
+  `projects`. `PUT` of a project's own page with no project open is accepted as before: it is the page shown when a project
+  is next opened, and the answer says the place still on show. With a project open, `PUT` `projects` is refused, 409
+  `project_open`: showing the list means closing the project, `POST /project/close`.
 - `POST /api/v1/window/front` (no body) → `{window, front}`: bring the window to the front: the app shown again if it
   was hidden (Cmd-H), the window back from the Dock if it was minimised, put in front of other apps' windows, and the
   app made active (macOS may decline to make an app active while another is in use; the window is in front all the

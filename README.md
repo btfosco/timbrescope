@@ -185,6 +185,9 @@ mode, which has a USB identity of its own.
 - It holds the device's settings and limits, every run's settings, results and raw recordings, the reports and the
   log, written as they happen. Saved recordings let you analyse any run again with other settings.
 - From the welcome screen you can make a new project, open a recent one, or open any project in the projects folder.
+- The top bar always shows where you are: the open project's name, with Projects beside it, which closes the project and
+  shows the list; or, with no project open, Projects or Analyzer. The Analyzer page opens without a project, for the
+  connection, the characterisation, the 384 kHz check, demo mode and diagnostics.
 - You can save a project's setup (every setting and the device's design, but not the unit's identity) as a template
   for new projects, or export it as a `.qa403setup.json` file. A whole project exports as a `.zip`.
 - Runs take names and notes, notes can be pinned to a graph, runs can be copied to another project, and deleted runs

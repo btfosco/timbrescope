@@ -996,7 +996,7 @@ class Client:
         return self.request("POST", "/api/v1/window/front", {})
 
     def view(self, page: Optional[str] = None):
-        """The page the window shows; with a page, show it."""
+        """The page the window shows; with a page, show it. With no project open: "projects" or "analyzer"."""
         if page is None:
             return self.get("/api/v1/view")
         return self.request("PUT", "/api/v1/view", {"page": page})

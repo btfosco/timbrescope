@@ -213,7 +213,7 @@
     def('the sequence editor from the welcome screen, no project open: a copy of a built-in sequence changed and saved', async () => {
       first = QA.S.server.project;
       await nav('session');
-      await click('[data-act="project-close"]');
+      await click('#panels [data-act="project-close"]');
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
       await click('#welcome [data-act="creator-open"]');
       await until('the sequence editor', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator);
@@ -303,10 +303,13 @@
       await choose(sel, '0.5v');
       await until('its steps at 0.5 V', () => card() && /Gain and distortion at 0\.5\sV/.test(card().textContent));
       await until('0.5 V saved in the project', () => kept() === '0.5v' && !(QA.S.ui.recipeLevel || {})['line-solid']);
-      // the project closed and opened again: the card is still at 0.5 V
-      await nav('session');
-      await click('[data-act="project-close"]');
+      // the project closed from the top bar and opened again: the card is still at 0.5 V; between, the analyzer's own place
+      await click('#bar [data-act="project-close"]');
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
+      await click('#bar .chip[data-page="analyzer"]');
+      await until('the Analyzer page with no project open', () => QA.place() === 'analyzer' && $('#panels .place-note') && $('#panels [data-act="char-open"]') && !$('#panels [data-set="analyzer.rate"]'));
+      await click('#bar .place [data-page="projects"]');
+      await until('the list of projects again', () => QA.place() === 'projects' && $('#welcome .welcome'));
       await openRecent(first.path);
       await nav('recipes');
       await until('still at 0.5 V, the project opened again', () => kept() === '0.5v' && $(sel) && $(sel).value === '0.5v' && card() && /Gain and distortion at 0\.5\sV/.test(card().textContent));

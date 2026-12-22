@@ -15,7 +15,7 @@ def test_every_menu_command_is_one_the_window_knows():
     block = MAIN_JS[MAIN_JS.index("QA.command = (name, args) =>"):MAIN_JS.index("QA.arrange = (v) =>")]
     for c in commands:
         if c.startswith("page-"):
-            assert c[5:] in ST.MEASUREMENTS + ("session", "recipes", "analyzer", "signal") and "/^page-/" in block
+            assert c[5:] in ST.MEASUREMENTS + ("projects", "session", "recipes", "analyzer", "signal") and "/^page-/" in block
         elif c.startswith("topic-"):
             assert f'"{c[6:]}"' in HELP and "/^topic-/" in block
         elif re.fullmatch(r"layout-[ABCD]", c):

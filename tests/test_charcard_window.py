@@ -144,8 +144,10 @@ def _with384(char, quiet=None, dac=None, available=False, failed=None):
 
 
 def test_the_384_khz_line_says_the_capture_checks_state_and_offers_its_part_with_a_dac(app):
+    # (0.54.0: with a project open; with none its part with a DAC cannot run, tests/test_analyzer_place.py)
     c, ctl, tmp = app
     char = _connected(c, ctl)
+    c.new_project("One", dut="none")
     line = lambda ch: _items(_draw(tmp, ctl, ch)["page"])["unbalanced|dac|384000"]   # noqa: E731
     assert line(_with384(char, quiet="passed")) == f"384 kHz Part 2 not run Part 1 of 2 (nothing playing) passed 16 Dec 2026. Part 2 needs a DAC attached and set up. {AT384} Run part 2 (with a DAC) {V384}"
     h = _draw(tmp, ctl, _with384(char, quiet="passed"))["page"]
@@ -503,6 +505,7 @@ ROWS = """
 def test_the_384_khz_line_says_capture_only_in_every_state_and_nothing_about_the_loopback(app):
     c, ctl, tmp = app
     char = _connected(c, ctl, figs=[(r, _full()) for r in RATES])
+    c.new_project("One", dut="none")                                  # (0.54.0: with none, a line for the part with a DAC)
     failed = {"part": "quiet", "words": "Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB"}
     states = {"not checked": (_with384(char), "Not checked"), "needs a DAC": (_with384(char, quiet="passed"), "Part 2 not run"),
               "verified": (_with384(char, quiet="passed", dac="passed", available=True), "Check passed 16 Dec 2026"),
@@ -608,6 +611,7 @@ def test_the_results_dialog_says_which_set_each_rate_s_own_columns_and_every_das
 def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
     c, ctl, tmp = app
     c.connect(demo=True)
+    c.new_project("One", dut="none")                                  # (0.54.0: the card is on the page with a project open)
     got = window_js(tmp, """var out = {};
       QA.c384State = () => ({ available: false, case: 'partMissing', words: 'Part 2 of 2 (with a DAC) not run yet' }); out.missing = QA.panels('analyzer');
       QA.c384State = () => ({ available: true, case: 'passed', words: 'Both parts passed by 16 Dec 2026' }); out.offered = QA.panels('analyzer');

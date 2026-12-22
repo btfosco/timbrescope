@@ -1599,7 +1599,8 @@ class Controller:
         self.recipe_set: Dict[Tuple[str, str], dict] = {}
         self._setting_for: Optional[dict] = None
         self._set_seq = 0
-        self.view = {"page": "thd"}
+        self.view = {"page": "thd"}                    # the open project's page, and the page the next one opened shows
+        self.place = "projects"                        # with none open, the place on show: "projects" (the list) or "analyzer"
         self.hookup: Optional[dict] = None
         # Sticky warnings, until cleared: "clipped" (a run's or a live block's input overloaded) and "dropped" (live mode
         # lost data: the Mac fell behind, or the output queue ran dry). Each {count, first, last, where}.
@@ -16356,20 +16357,35 @@ class Controller:
                 ask[0].set()
         return {"received": ask is not None}
 
+    PLACES = ("projects", "analyzer")                  # what the window shows with no project open (PUT /view)
+
     def set_view(self, view: dict) -> dict:
+        """Show a page. With no project open the window has two places, the list of projects and the Analyzer page
+        (PLACES): one of them is shown at once; a project's own page is the one the next project opened shows, and the
+        place on show stays. With one open the list is refused: showing it closes the project, which only
+        close_project does, with its own refusals."""
         with self.lock:
-            page = view.get("page", self.view["page"])
+            page = view.get("page", self._view()["page"])
             if page == "project":
                 page = "session"                            # the Project page (its old name stays in the API)
-            if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal", "recipes"):
-                raise ApiError(400, "bad_page", "page is " + ", ".join(ST.MEASUREMENTS) + ", project (or session), recipes, analyzer or signal")
-            self.view = {"page": page}
+            if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal", "recipes", "projects"):
+                raise ApiError(400, "bad_page", "page is " + ", ".join(ST.MEASUREMENTS) + ", project (or session), recipes, analyzer or signal; "
+                                                "with no project open, projects (the list of projects) or analyzer")
+            if self.session is not None:
+                if page == "projects":
+                    raise ApiError(409, "project_open", "A project is open, and the list of projects is shown only when none is: "
+                                                        "close the project first (POST /api/v1/project/close).")
+                self.view = {"page": page}
+            elif page in self.PLACES:
+                self.place = page
+            else:
+                self.view = {"page": page}
             self._bump()
             return self._view()
 
     def _view(self) -> dict:
-        """The page on show."""
-        return {"page": self.view["page"]}
+        """The page on show: the open project's, or with none open the place (PLACES)."""
+        return {"page": self.view["page"] if self.session is not None else self.place}
 
     # -- projects -----------------------------------------------------------------------------------------------------------
     def _switch(self, sess: Optional[Session], keep_settings: bool = False) -> None:
@@ -16383,6 +16399,7 @@ class Controller:
             # closed: the settings stay on, and with them what the noise limit was set as (a floor or a ceiling)
             self._noise_limit_as()
             self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
+            self.place = "projects"                    # a project closed or deleted: the list of projects is on show
         if self.session is not None and self.session is not sess:
             # the project left is no longer in use here: let go now, not when the last job that refers to it goes
             self.session.release()
@@ -16904,6 +16921,19 @@ class Controller:
             self._switch(new)
             return self.project_info()
 
+    def close_refused(self) -> Optional[dict]:
+        """Why close_project would be refused now, {code, say} in the refusal's own words, or None (GET /state's
+        closeRefused): made by the checks close_project makes, so the two never differ. None with no project open.
+        Nothing here decides whether a project may close: close_project does."""
+        if self.session is None:
+            return None
+        try:
+            self._need_idle_analyzer("close the project")
+            self._need_no_report("close the project")
+        except ApiError as e:
+            return {"code": e.code, "say": str(e)}
+        return None
+
     def close_project(self) -> dict:
         with self.lock:
             self._need_idle_analyzer("close the project")
@@ -16969,7 +16999,8 @@ class Controller:
             recipes, unreadable = self._recipe_listing()
             return {"rev": self.rev, "app": {"version": APP_VERSION, "build": app_build(), "dataDir": str(self.store.root),
                                              "projectsFolder": str(self.store.root)},
-                    "analyzer": self.status(), "project": info, "session": info, "settings": copy.deepcopy(self.settings),
+                    "analyzer": self.status(), "project": info, "session": info, "closeRefused": self.close_refused(),
+                    "settings": copy.deepcopy(self.settings),
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
                     "view": self._view(), "job": self.job.public() if self.job else None,
                     # the last characterisation, its ending kept apart from a project's job (opening one keeps it) until

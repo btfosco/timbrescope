@@ -422,9 +422,12 @@
     // (a state the server made before this window put another page on show, delivered after it: its view is the one
     // before, never put back over the one asked for; a state made since says the view itself)
     if (viewAsked && Date.now() - viewAskedAt > 3000) viewAsked = null;   // (another program moved the page since: follow it)
+    // (a project closed meanwhile: the place its close put on show, never the page asked for in the project; one opened
+    // meanwhile: its own page, never a place)
+    if (viewAsked && prev && (prev.project && !st.project ? true : !prev.project && st.project && (viewAsked === 'projects' || viewAsked === 'analyzer'))) viewAsked = null;
     if (viewAsked && st.view) {
       if (st.view.page === viewAsked) viewAsked = null;
-      else if (prev && prev.view) st.view = prev.view;
+      else if (prev && prev.view) st.view = !prev.project && st.project ? { page: viewAsked } : prev.view;
     }
     QA.S.server = st;
     QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
@@ -440,15 +443,15 @@
     levelsKept(st, switched);
     charFollows(prev, st);
     if (!prev || switched || !QA.S.projects || JSON.stringify(prev.recent) !== JSON.stringify(st.recent)) fetchProjects();
-    if (!st.project) { QA.render(); return; }                     // the welcome screen: nothing else to fetch
+    if (page === 'analyzer' && st.analyzer.connected && !QA.S.cal) fetchCal();
+    if (!st.analyzer.connected) QA.S.cal = null;
+    if (!st.project) { QA.render(); return; }                     // no project open: nothing else to fetch
     syncResults(page);
     syncOverlays(page);
     syncCompare(page);
     syncZoom(page);
     syncGrowing(st);
     if (QA.liveSync(st)) fetchLive();
-    if (page === 'analyzer' && st.analyzer.connected && !QA.S.cal) fetchCal();
-    if (!st.analyzer.connected) QA.S.cal = null;
     if (page === 'session') fetchLog();
     QA.render();
     if (QA.bannerDue(prev, st)) setTimeout(() => { const b = $('banners'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }, 120);
@@ -1013,23 +1016,35 @@
     // the recipe creator: a sheet over the welcome screen or the project
     const cr = QA.S.ui.creator;
     if (show('creator', !!cr) && cr) QA.setHTML($('creator'), QA.creator.view());
-    const welcome = !st.project;
+    // no project open: the list of projects (the welcome screen), or the Analyzer page less what a project saves
+    const place = QA.place(), welcome = place === 'projects', bare = place === 'analyzer';
+    $('main').classList.toggle('place-analyzer', bare);
     show('welcome', welcome);
-    show('skip', !welcome && isMeas);                             // the skip link: to a measurement's results
-    ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
-    if (welcome) {                                                 // no project open: the welcome screen and the footer
-      QA.setHTML($('welcome'), QA.pages.welcome());
+    show('skip', !place && isMeas);                               // the skip link: to a measurement's results
+    show('nav', !place);
+    ['titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
+    const offline = QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '';
+    if (place) {                                                   // no project open: one of the two places and the footer
+      if (welcome) QA.setHTML($('welcome'), QA.pages.welcome());
+      else {
+        QA.setHTML($('titlebar'), QA.pages.titlebar());
+        QA.setHTML($('banners'), offline + QA.pages.banners());
+        $('panels').classList.remove('recipes-page');
+        QA.setHTML($('panels'), QA.panels('analyzer'));
+        QA.setHTML($('pageExtra'), QA.pages.extra('analyzer'));
+      }
       ['tilesHead', 'tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
-      // asked before quitting; or the analyzer's own figures: its sheet and its readout, which need no project
-      const wsheet = !!st.quitAsk || !!QA.S.ui.charSheet || !!QA.S.ui.charView;
+      // asked before quitting; or the analyzer's own figures: its sheet, its readout and its 384 kHz check's, which need
+      // no project
+      const wsheet = !!st.quitAsk || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
       if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), sheetWithTopic());
-      // an (i) pressed here: its topic beside the welcome screen at once (the rest of the guide is a project's pages')
+      // an (i) pressed here: its topic beside the page at once (the rest of the guide is a project's pages')
       const tp = QA.S.ui.topic && !QA.S.ui.topicIn && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
       if (show('guide', !!tp) && tp) QA.setHTML($('guide'), QA.topicBox(QA.S.ui.topic)); else QA.setHTML($('guide'), '');
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
-      document.title = 'QA403 · ' + (cr ? 'Sequence editor' : 'Projects');
+      document.title = 'QA403 · ' + (cr ? 'Sequence editor' : bare ? 'Analyzer' : 'Projects');
       scrollCues();                                                // the readout's tables on the welcome screen too
       QA.modal();
       QA.tellEnded();
@@ -1041,7 +1056,7 @@
     else QA.setHTML($('guide'), '');                                // (a hidden Guide holds no topic: one topic box at a time)
     QA.setHTML($('nav'), QA.pages.nav());
     QA.setHTML($('titlebar'), QA.pages.titlebar());
-    QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
+    QA.setHTML($('banners'), offline + QA.pages.banners());
     $('panels').classList.toggle('recipes-page', page === 'recipes');            // the run card above the recipes, not beside them
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
@@ -2155,8 +2170,12 @@
     if (name === 'layout-next') { QA.arrange({ A: 'B', B: 'C', C: 'D', D: 'A' }[QA.S.ui.arr] || 'A'); return true; }
     if (/^layout-[ABCD]$/.test(name)) { QA.arrange(name.slice(-1)); return true; }
     if (name === 'theme-toggle' || name === 'theme-dark' || name === 'theme-light' || name === 'theme-auto') { QA.S.ui.theme = name === 'theme-toggle' ? (QA.theme() === 'dark' ? 'light' : 'dark') : name.slice(6); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
-    if (/^page-/.test(name) && st.project) {
-      const k = name.slice(5), pg = /^[0-9]$/.test(k) ? (k === '0' ? 'session' : QA.MEAS[+k - 1]) : k;
+    if (/^page-/.test(name)) {
+      const k = name.slice(5), place = QA.place();
+      // the list of projects: with a project open it is closed, by the bar's own button (off while that would be refused)
+      if (k === 'projects') return place === 'projects' ? false : press('.bar [data-act="project-close"]') || press('.bar .place [data-page="projects"]');
+      if (place) return k === 'analyzer' && place === 'projects' ? press('.bar .place [data-page="analyzer"]') : false;
+      const pg = /^[0-9]$/.test(k) ? (k === '0' ? 'session' : QA.MEAS[+k - 1]) : k;
       return pg ? press('[data-act="nav"][data-page="' + pg + '"]') : false;
     }
     if (name === 'run-older' || name === 'run-newer') {
@@ -2189,7 +2208,9 @@
     need('undo', can('.bar [data-act="settings-undo"]'));
     need('redo', can('.bar [data-act="settings-redo"]'));
     need('find', !!document.getElementById('navFind'));
-    ['session', 'recipes', 'analyzer', 'signal'].concat(QA.MEAS).forEach((p) => need('page-' + p, !!st.project && !!document.querySelector('[data-act="nav"][data-page="' + p + '"]')));
+    // (with no project open: the one of its two places not on show; Projects closes the project open, where it may)
+    need('page-projects', can('.bar [data-act="project-close"]') || QA.place() === 'analyzer');
+    ['session', 'recipes', 'analyzer', 'signal'].concat(QA.MEAS).forEach((p) => need('page-' + p, st.project ? !!document.querySelector('[data-act="nav"][data-page="' + p + '"]') : p === 'analyzer' && QA.place() === 'projects'));
     need('run-older', !!runBeside(-1));
     need('run-newer', !!runBeside(1));
     on.push('layout-' + (QA.S.ui.arr || 'A'), 'theme-' + QA.theme());

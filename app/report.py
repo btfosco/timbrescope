@@ -1107,6 +1107,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         out_dir.mkdir(parents=True)
         sess = ctl.session
         ctl.reports_writing += 1                       # the project stays open until the report and its log line are written
+        ctl._bump()                                    # (the window says so: the state's closeRefused)
     try:
         for rec in recs:                               # fetched outside the lock: the window goes on
             if "_shown" in rec:
@@ -1127,6 +1128,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     finally:
         with ctl.lock:
             ctl.reports_writing -= 1
+            ctl._bump()
     return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
             "pages": pages, "grades": grades, "analysis": how, "tones": tone_mode,
             # (the view each run's graphs and its CSV's series are taken from: named for a CSV alone too)

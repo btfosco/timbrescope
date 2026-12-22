@@ -6,7 +6,7 @@ the main thread, the items are given their key equivalents and the arrangement a
 the View menu pywebview already makes (PyObjC; if any of that fails the menus simply stay as built, without keys).
 
 The items follow the window: one that would do nothing just now is greyed out (Stop with nothing running, Undo with
-nothing to take back, a page with no project open), and the arrangement, the appearance and Traces Without Colour wear
+nothing to take back, a project's page with none open), and the arrangement, the appearance and Traces Without Colour wear
 a tick when they are the ones in force. The page says which (QA.usable in main.js); it is asked a little over once a
 second and the items are set from its answer on the main thread.
 """
@@ -24,7 +24,7 @@ MEASURE: List[Item] = [("Run", "run", "r", False), ("Run Once", "once", "r", Tru
                        ("Check the Hookup…", "check", "k", False), None,
                        ("Undo the Last Setting", "undo", "z", False, True), ("Redo the Setting", "redo", "z", True, True), None,
                        ("Older Run", "run-older", "[", False), ("Newer Run", "run-newer", "]", False)]
-GO: List[Item] = ([("Project", "page-session", "0", False), ("Test sequences", "page-recipes", "", False),
+GO: List[Item] = ([("Projects", "page-projects", "", False), None, ("Project", "page-session", "0", False), ("Test sequences", "page-recipes", "", False),
                    ("Analyzer", "page-analyzer", "", False), ("Signal Path", "page-signal", "", False), None]
                   + [(ST.TITLES[m], "page-" + m, str(i + 1) if i < 9 else "", False) for i, m in enumerate(ST.MEASUREMENTS)])
 VIEW: List[Item] = [("Settings on the Right", "layout-A", "", False), ("Settings on the Left", "layout-B", "", False),

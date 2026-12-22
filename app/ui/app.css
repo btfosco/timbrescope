@@ -81,6 +81,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* the bar saying less rather than cutting a word (QA.barFit): after the project's name to its floor, the analyzer's
    line after its name, then the output light's detail */
 .bar.fit-1 .chip-more, .bar.fit-2 .pill-more { display: none; }
+/* with the output light's detail the app's own name goes, its mark left (0.54.0: Projects beside the project's name) */
+.bar.fit-2 .brand-text { display: none; }
 /* then, when even that isn't room enough, the layout menu (View in the menu bar has the same choices) */
 .bar.fit-4 > .layout-pick { display: none; }
 button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -512,6 +514,12 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 
 /* the welcome screen: no project open */
 #welcome { max-width: 1080px; margin: 24px auto; width: 100%; }
+#welcome .over-list { margin-bottom: 14px; }                       /* the 384 kHz check's prompt or progress, above the list */
+/* the Analyzer page with no project open: no list of pages beside it, so its cards run down columns (the tall
+   characterisation card leaves no hole beside it); one line across the top on what a project saves */
+main.place-analyzer #panels { display: block; columns: 340px auto; column-gap: 12px; }
+main.place-analyzer #panels > .panel { break-inside: avoid; margin-bottom: 12px; }
+main.place-analyzer #panels > .place-note { column-span: all; margin: 0 0 12px; font-size: 12.5px; }
 .welcome .welcome-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; padding: 6px 18px 4px; }
 @media (max-width: 860px) { .welcome .welcome-grid { grid-template-columns: minmax(0, 1fr); } }
 .welcome h3 { font-size: 13px; font-weight: 600; margin: 10px 0 8px; color: var(--text-2); }
