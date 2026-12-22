@@ -893,10 +893,17 @@
     st.analyzer.firmware || '', (st.capture384 || {}).case || '', (st.capture384 || {}).checkedAt || '']);
   QA.charKey = charKey;
   // each answer taken only if no later one was asked for meanwhile: a late one never puts back a state that has passed
-  let charSeq = 0;
+  // (`sheet`: the answer the characterisation sheet opens on is taken too while a later one is still on its way, where
+  // nothing later has been taken: the figures it would else be drawn from are those of before it was asked for, of the
+  // project just closed, whose Generator level limit greyed levels; the later answer follows as ever)
+  let charSeq = 0, charGot = 0;
   QA.charAsk = () => ++charSeq;
   // (the open sheet's level and its ticks are held to it at once: QA.charSettle)
-  QA.charTake = (n, C) => { if (n === charSeq && C) { QA.S.char = C; if (QA.S.ui.charSheet) QA.charSettle(QA.S.ui.charSheet); } return n === charSeq; };
+  QA.charTake = (n, C, sheet) => {
+    const last = n === charSeq;
+    if (C && (last || (sheet && n > charGot))) { charGot = n; QA.S.char = C; if (QA.S.ui.charSheet) QA.charSettle(QA.S.ui.charSheet); }
+    return last;
+  };
   async function fetchChar() {
     const n = QA.charAsk();
     try { QA.charTake(n, await QA.get('/api/v1/analyzer/characterisation')); } catch (e) { if (n === charSeq) QA.report('characterisation', e); }
@@ -1457,7 +1464,7 @@
     const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {}));
     if (k !== charOpenSeq) return;                                  // pressed again meanwhile: the later press decides
     if (!C) return;                                                 // refused (a job running, still playing): said by call
-    QA.charTake(n, C);
+    QA.charTake(n, C, true);
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
     // (another window or a script opened a project while this was asked for: the state has said so already)
     if (QA.S.server.project && QA.S.server.projectChange > C.projectChange) { QA.toast('The sheet did not open because a project was opened.', 7000); return; }

@@ -577,6 +577,37 @@ def test_the_button_closes_first_then_opens_the_sheet_for_the_projects_wiring_wi
     assert got["pick"] is None                                                                      # the card follows the project
 
 
+def test_the_sheet_is_drawn_from_what_is_read_after_the_close(app):
+    """The state that says the project is closed can come while the sheet's own figures are on their way: the window then asks
+    for them again, and the sheet was drawn from those of the project just closed till that answer came, levels greyed
+    by a Generator level limit that no longer applies. Every answer here comes in the order given, none by the clock."""
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    c.new_project("One", dut="none")
+    figures = lambda: json.dumps(ctl.characterisation())          # noqa: E731
+    before, st = figures(), json.loads(json.dumps(ctl.state()))
+    leave(ctl)
+    after, shut = figures(), json.loads(json.dumps(ctl.state()))
+    assert [x["enabled"] for x in json.loads(before)["sheet"]["levels"]] == [True, False, False]
+    got = window_js_async(tmp, """
+      var before = %s, after = %s, shut = %s, asked = [], copy = function (x) { return JSON.parse(JSON.stringify(x)); };
+      QA.S.char = before; QA.renderNow = function () {};
+      QA.get = function (p) { return new Promise(function (res) { asked.push([p, res]); }); };
+      QA.post = function (p) {
+        if (p !== '/api/v1/analyzer/characterise/prepare') return Promise.resolve({ closed: true });
+        QA.applyState(copy(shut));                             // the close's state, while the sheet's figures are read
+        return Promise.resolve(copy(after));
+      };
+      var greyed = function () { return (QA.pages.sheet().match(/class="char-level[^>]*disabled/g) || []).length; };
+      await QA.actions['project-characterise']({ dataset: {} });
+      var out = { open: !!QA.S.ui.charSheet, greyed: greyed(), said: /Generator level limit/.test(QA.pages.sheet()) };
+      var later = asked.filter(function (a) { return a[0] === '/api/v1/analyzer/characterisation'; });
+      out.later = later.length; var last = copy(after); last.unit.label = 'read last'; later[later.length - 1][1](last);
+      for (var k = 0; k < 50; k++) await Promise.resolve();
+      out.last = QA.S.char.unit.label; out.after = greyed(); done(out);""" % (before, after, json.dumps(shut)), st, c.schema())
+    assert got == {"open": True, "greyed": 0, "said": False, "later": 1, "last": "read last", "after": 0}
+
+
 def test_reopen_pressed_twice_asks_once_and_names_its_offer(app):
     c, ctl, tmp = app
     c.new_project("One", dut="none")
