@@ -93,13 +93,17 @@ TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noi
 
 class SettingsError(ValueError):
     """A setting refused. Where it is one that doesn't fit the others (check_consistency), `ties` names every setting the rule
-    looks at, (group, key), the first the one to give way first, and `bound` the most the refused setting may be under the
-    others, where the rule is a bound (settled)."""
+    looks at, (group, key), the first the one to give way first; `bound` the most the refused setting may be under the
+    others, where the rule is a bound; and `room`, where it is an order (a stop above its start), {(group, key): (above,
+    below)}: what each may lie strictly between with the others as they are, None for an open side (settled). `met`: every
+    refusal settled met on the way to this one."""
 
-    def __init__(self, group: str, key: str, message: str, ties: Sequence[Tuple[str, str]] = (), bound: Optional[float] = None):
+    def __init__(self, group: str, key: str, message: str, ties: Sequence[Tuple[str, str]] = (), bound: Optional[float] = None,
+                 room: Optional[Dict[Tuple[str, str], Tuple[Optional[float], Optional[float]]]] = None):
         super().__init__(f"{group}.{key}: {message}")
         self.group, self.key, self.message = group, key, message
-        self.ties, self.bound = tuple(ties), bound
+        self.ties, self.bound, self.room = tuple(ties), bound, dict(room or {})
+        self.met: Tuple["SettingsError", ...] = ()
 
 
 class Refused384(SettingsError):
@@ -1117,6 +1121,15 @@ LEVEL_SIDE[("wave", "outVpp")] = "output"
 LEVEL_SIDE[("noise", "snrRef")] = "output"           # the S/N is against the device's output level
 
 
+# Every setting that is a level, a power, a voltage or a gain played or reached at the device: its generator level or the
+# level at its output (LEVEL_SIDE, less the S/N's reference, which plays nothing), the tones' levels against each other, a
+# DAC's digital level, a test file's, the Generator level limit, and the attenuation entered, which the generator plays
+# that much louder for. A new project never starts one of them, given by nobody, louder than it was in force and louder
+# than its default (settled).
+PLAYED_LEVELS = (set(LEVEL_SIDE) - {("noise", "snrRef")}) | {
+    ("imd", "tl2"), ("imd", "tl3"), ("dac", "level"), ("tvf", "fileLevel"), ("session", "ceiling"), ("path", "pad")}
+
+
 def level_side(group: str, key: str) -> Optional[str]:
     """"output" or "input" for a setting a recipe level can be bound to; None for one it can't."""
     return LEVEL_SIDE.get((group, key))
@@ -1285,12 +1298,18 @@ SETTLE_LOOKS_MOST = 500         # the most states settled looks at (a few hundre
 
 
 def settled(s: dict, given: set) -> dict:
-    """`s` with every setting that doesn't fit the others put right, those of `given` ((group, key)) left as they are: a
-    setting over a bound goes to the highest three-figure value the bound allows, any other to its default, and where that
-    doesn't fit either (a start given above the default stop), a number to an end of its span and a choice to the nearest
-    one that fits. Every rule is check_consistency's, which says what each one looks at, so a rule added there is
-    followed here too. SettingsError where those given don't fit each other."""
-    seen, looks, stuck = set(), 0, None
+    """`s` with every setting that doesn't fit the others put right, those of `given` ((group, key)) left as they are, by the
+    smallest change that makes it fit (_gives_way): a setting over a bound goes to the highest three-figure value the bound
+    allows, an end of a span to the value just inside the other end, a number among choices to the nearest that fits, any
+    other choice to its default. One of PLAYED_LEVELS never goes louder than it was unless it stays at or under its
+    default. A rule about figures (a frequency and the sample rate, a start and its stop) is met by the figures alone, never
+    by another choice that takes the page out of the rule (Level control, a mode, a signal). Every rule is
+    check_consistency's, which says what each one looks at, so a rule added there is followed here too. SettingsError
+    where those given don't fit each other, or a level can't give way so."""
+    seen, looks, stuck, met = set(), 0, None, []
+
+    def loud(g: str, k: str, v: float) -> bool:
+        return (g, k) in PLAYED_LEVELS and v > max(s[g][k], SCHEMA[g][k].default)
 
     def rules(x: dict) -> None:
         check_consistency(x)
@@ -1306,13 +1325,16 @@ def settled(s: dict, given: set) -> dict:
             return x
         except SettingsError as e:
             err = e
+        if all((err.ties, err.message) != (m.ties, m.message) for m in met):
+            met.append(err)
+        figures = err.bound is not None or err.room    # (a rule about figures: see above)
         for g, k in err.ties:
-            if (g, k) in given:
+            if (g, k) in given or (figures and not _figure(SCHEMA[g][k])):
                 continue
             for v in _gives_way(x, g, k, err):
                 now = dict(moved, **{f"{g}.{k}": v})
                 state = frozenset(now.items())
-                if v == x[g][k] or state in seen or looks >= SETTLE_LOOKS_MOST:
+                if v == x[g][k] or loud(g, k, v) or state in seen or looks >= SETTLE_LOOKS_MOST:
                     continue
                 seen.add(state)
                 got = look(dict(x, **{g: dict(x[g], **{k: v})}), now)
@@ -1323,28 +1345,54 @@ def settled(s: dict, given: set) -> dict:
 
     out = look(s, {})
     if out is None:
+        stuck.met = tuple(met)
         raise stuck
+    return out
+
+
+def _figure(f: Field) -> bool:
+    """Whether a setting is a number, typed or chosen from a list of numbers (a rate, an FFT size)."""
+    return f.type == "number" or all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in f.choices or ("",))
+
+
+def _inside(f: Field, above: Optional[float], below: Optional[float], now: float) -> List[float]:
+    """The values of a number nearest to `now` that lie strictly between `above` and `below` (None: that side is open): in
+    round figures (a tenth of a decibel, three figures of anything else), then finer, where the gap holds no round one."""
+    up = above is not None and now <= above
+    if not up and (below is None or now < below):
+        return []                                      # (it lies there already)
+    edge, out = float(above if up else below), []
+    size = abs(edge) * (1.0 if up else 1.0 - 1e-9)     # (three figures of the value sought: 0.999 under 1)
+    for n in range(4):
+        step = (0.1 if f.unit.startswith("dB") else 10.0 ** (math.floor(math.log10(size)) - 2) if edge else 0.001) * 10.0 ** -n
+        v = (math.floor(edge / step + 1e-9) + 1 if up else math.ceil(edge / step - 1e-9) - 1) * step
+        v = min(max(round(v, 12) + 0.0, f.lo), f.hi)
+        if (above is None or v > above) and (below is None or v < below):
+            out.append(v)
     return out
 
 
 def _gives_way(s: dict, g: str, k: str, err: SettingsError) -> List[Any]:
     """The values a setting that gives way is tried at, the best first (settled)."""
-    f, out = SCHEMA[g][k], []
-    if err.bound is not None and (g, k) == (err.group, err.key):
-        if err.bound > 0:
-            step = 10.0 ** (math.floor(math.log10(err.bound)) - 2)
-            v = math.floor(err.bound / step + 1e-9) * step
-            out += [round(v, 6), round(v - step, 6)]   # (the second where the bound itself is out)
-        else:
-            out.append(err.bound)                      # (a level)
-    out.append(f.default)
+    f, now, out = SCHEMA[g][k], s[g][k], []
+    if (g, k) in err.room:
+        out += _inside(f, *err.room[(g, k)], now)
+    elif err.bound is not None and (g, k) in PLAYED_LEVELS:
+        out.append(err.bound if (g, k) == (err.group, err.key) else s[err.group][err.key])      # (two levels that may be equal)
+    elif err.bound is not None and (g, k) == (err.group, err.key):
+        step = 10.0 ** (math.floor(math.log10(err.bound)) - 2)
+        v = math.floor(err.bound / step + 1e-9) * step
+        out += [round(v, 6), round(v - step, 6)]       # (the second where the bound itself is out)
+    elif f.type == "number":
+        out.append(float(round(now)))                  # (a number of tones that isn't whole)
     if f.type == "number":
-        out += [f.hi, f.lo]
+        out.append(f.default)
+        if (g, k) not in PLAYED_LEVELS:
+            out += [f.hi, f.lo]
     else:
         # 384 kHz is never put on unasked: whether it is offered is the controller's to say
         rest = [c for c in f.choices if c != 384000]
-        num = lambda c: isinstance(c, (int, float)) and not isinstance(c, bool)       # noqa: E731
-        out += sorted(rest, key=lambda c: abs(c - s[g][k])) if all(map(num, rest + [s[g][k]])) else rest
+        out += sorted(rest, key=lambda c: abs(c - now)) if _figure(f) else [f.default] + rest
     return [v for v in out if v is not None]
 
 
@@ -1370,6 +1418,21 @@ def ccir_rms_detector(out: dict, patch: dict) -> Optional[str]:
 
 
 LEAKY_WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Flat top")   # their skirts read a tone between bins as noise
+
+
+def _span(g: str, lo: str, hi: str, s: dict) -> Dict[Tuple[str, str], Tuple[Optional[float], Optional[float]]]:
+    """SettingsError.room of a rule that wants g.lo under g.hi."""
+    return {(g, hi): (s[g][lo], None), (g, lo): (None, s[g][hi])}
+
+
+def _band_room(g: str, s: dict, fs: float) -> Dict[Tuple[str, str], Tuple[Optional[float], Optional[float]]]:
+    """SettingsError.room of a custom band's edges: each far enough from the other for the band to hold an FFT bin, where
+    the page has a rule for it (empty_band_words)."""
+    lo, hi = float(s[g]["lo"]), min(float(s[g]["hi"]), fs / 2)
+    step = fs / s[g]["fft"] if g in ("thd", "noise") else 0.0
+    if not step:
+        return _span(g, "lo", "hi", s)
+    return {(g, "hi"): (math.ceil(lo / step - 1e-9) * step, None), (g, "lo"): (None, math.floor(hi / step + 1e-9) * step)}
 
 
 def empty_band_words(g: dict, fs: float, n: Optional[int] = None) -> Optional[str]:
@@ -1420,7 +1483,8 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     nyq = (rate or s["analyzer"]["rate"]) / 2
     for g in ("thd", "noise", "tvf", "tvl"):
         if s[g]["band"] == "Custom" and not s[g]["lo"] < s[g]["hi"]:
-            raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge", ((g, "hi"), (g, "lo"), (g, "band")))
+            raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge", ((g, "hi"), (g, "lo"), (g, "band")),
+                                room=_band_room(g, s, 2 * nyq))
     for g in ("noise",):
         if s[g]["avgType"] == "Cross-correlation" and dac_digital(s):
             # (never taken and left dormant: a converter project's runs read no averaging type)
@@ -1438,13 +1502,13 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     for g in ("thd", "noise"):
         words = empty_band_words(s[g], 2 * nyq)
         if words:
-            raise SettingsError(g, "lo", words, ((g, "band"), (g, "fft"), (g, "hi"), (g, "lo"), rate_))
+            raise SettingsError(g, "lo", words, ((g, "band"), (g, "fft"), (g, "hi"), (g, "lo"), rate_), room=_band_room(g, s, 2 * nyq))
     gn = s["gen"]
     if gn["signal"] not in ("White noise", "Pink noise", "File") and gn["freq"] >= nyq * 0.9:
         raise SettingsError("gen", "freq", f"below {nyq * 0.9:g} Hz at this sample rate", (("gen", "freq"), rate_, ("gen", "signal")), nyq * 0.9)
     if gn["signal"] == "Burst" and not gn["on"] < gn["period"]:
         raise SettingsError("gen", "period", "more cycles in the period than the burst is on for",
-                            (("gen", "period"), ("gen", "on"), ("gen", "signal")))
+                            (("gen", "period"), ("gen", "on"), ("gen", "signal")), room=_span("gen", "on", "period", s))
     if s["trend"]["signal"] == "Tone" and s["trend"]["freq"] >= nyq * 0.95:
         raise SettingsError("trend", "freq", f"below {nyq * 0.95:g} Hz at this sample rate", (("trend", "freq"), rate_, ("trend", "signal")),
                             nyq * 0.95)
@@ -1458,7 +1522,8 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     for g in ("fr", "tvf", "zout", "xtalk", "imp", "cmrr") + (("maxout",) if mo["mode"] == "Across frequency" else ()):
         if not s[g]["start"] < s[g]["stop"]:
             raise SettingsError(g, "stop", "'Stop frequency' must be above 'Start frequency'",
-                                ((g, "start"), (g, "stop")) + ((("maxout", "mode"),) if g == "maxout" else ()))
+                                ((g, "start"), (g, "stop")) + ((("maxout", "mode"),) if g == "maxout" else ()),
+                                room=_span(g, "start", "stop", s))
         if g in DAC_GROUP_READS and dac_digital(s):
             # a digital run's sweep plays at the DAC's rate, under 0.49 of it (app.dacsource._points), and is captured
             # at dac.capture, read to DAC_READ_SHARE of it [design 2.3, 12.8]: the analyzer's own rate is no part of it
@@ -1477,13 +1542,13 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     t = s["tvl"]
     if by_gen(t) and not t["from"] < t["to"]:
         raise SettingsError("tvl", "to", "'Stop generator level' must be above 'Start generator level'",
-                            (("tvl", "from"), ("tvl", "to"), ("tvl", "drive")))
+                            (("tvl", "from"), ("tvl", "to"), ("tvl", "drive")), room=_span("tvl", "from", "to", s))
     if by_v(t) and not t["fromV"] < t["toV"]:
         raise SettingsError("tvl", "toV", "'Stop DUT output level' must be above 'Start DUT output level'",
-                            (("tvl", "fromV"), ("tvl", "toV"), ("tvl", "drive")))
+                            (("tvl", "fromV"), ("tvl", "toV"), ("tvl", "drive")), room=_span("tvl", "fromV", "toV", s))
     if by_w(t) and not t["fromW"] < t["toW"]:
         raise SettingsError("tvl", "toW", "'Stop DUT output level' must be above 'Start DUT output level'",
-                            (("tvl", "fromW"), ("tvl", "toW"), ("tvl", "drive")))
+                            (("tvl", "fromW"), ("tvl", "toW"), ("tvl", "drive")), room=_span("tvl", "fromW", "toW", s))
     m = s["imd"]
     of_std = (("imd", "mode"), ("imd", "std"))
     if m["mode"] == "Frequency":
@@ -1495,26 +1560,31 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
             raise SettingsError("imd", "mode", "Three tones have no rule for moving together across the band: at one level, or against level", of_std)
         if not m["fStart"] < m["fStop"]:
             raise SettingsError("imd", "fStop", "'Stop frequency' must be above 'Start frequency'",
-                                (("imd", "fStart"), ("imd", "fStop"), ("imd", "mode")))
+                                (("imd", "fStart"), ("imd", "fStop"), ("imd", "mode")), room=_span("imd", "fStart", "fStop", s))
     if m["std"] == "Custom":
         if not m["f1"] < m["f2"]:
-            raise SettingsError("imd", "f2", "the upper tone must be above the lower one", (("imd", "f1"), ("imd", "f2"), ("imd", "std")))
+            raise SettingsError("imd", "f2", "the upper tone must be above the lower one", (("imd", "f1"), ("imd", "f2"), ("imd", "std")),
+                                room=_span("imd", "f1", "f2", s))
         if m["f2"] >= nyq * 0.9:
             raise SettingsError("imd", "f2", f"below {nyq * 0.9:g} Hz at this sample rate", (("imd", "f2"), rate_, ("imd", "std")), nyq * 0.9)
     if m["std"] == "Multitone" and m.get("mtSpacing") == "Number of tones" and float(m["mtCount"]) != int(m["mtCount"]):
         raise SettingsError("imd", "mtCount", "a whole number of tones", (("imd", "mtCount"), ("imd", "mtSpacing"), ("imd", "std")))
     if m["std"] == "Three-tone":
+        # the middle tone lies between the other two, where they leave it a place
+        between = {("imd", "tf2"): (m["tf1"], m["tf3"])} if m["tf1"] < m["tf3"] else {}
         if not m["tf1"] < m["tf2"]:
-            raise SettingsError("imd", "tf2", "the middle tone must be above the lower one", (("imd", "tf1"), ("imd", "tf2"), ("imd", "std")))
+            raise SettingsError("imd", "tf2", "the middle tone must be above the lower one", (("imd", "tf1"), ("imd", "tf2"), ("imd", "std")),
+                                room={**_span("imd", "tf1", "tf2", s), **between})
         if not m["tf2"] < m["tf3"]:
-            raise SettingsError("imd", "tf3", "the upper tone must be above the middle one", (("imd", "tf2"), ("imd", "tf3"), ("imd", "std")))
+            raise SettingsError("imd", "tf3", "the upper tone must be above the middle one", (("imd", "tf2"), ("imd", "tf3"), ("imd", "std")),
+                                room={**_span("imd", "tf2", "tf3", s), **between})
         if m["tf3"] >= nyq * 0.9:
             raise SettingsError("imd", "tf3", f"below {nyq * 0.9:g} Hz at this sample rate", (("imd", "tf3"), rate_, ("imd", "std")), nyq * 0.9)
     if m["mode"] == "Sweep":
         for a, b in (("from", "to"), ("fromV", "toV"), ("fromW", "toW")):
             if not m[a] < m[b]:
                 raise SettingsError("imd", b, "'Stop generator level' must be above 'Start generator level'" if b == "to" else "'Stop DUT output level' must be above 'Start DUT output level'",
-                                    (("imd", a), ("imd", b), ("imd", "mode")))
+                                    (("imd", a), ("imd", b), ("imd", "mode")), room=_span("imd", a, b, s))
     if s["wave"]["freq"] > WAVE_MAX * 2 * nyq * 1.0001:
         raise SettingsError("wave", "freq", f"at most {WAVE_MAX * 2 * nyq:g} Hz at this sample rate: a square wave needs its 9th harmonic",
                             (("wave", "freq"), rate_), WAVE_MAX * 2 * nyq)

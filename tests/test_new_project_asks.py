@@ -185,7 +185,7 @@ def test_a_dacs_sweep_is_cut_to_what_the_analyzers_rate_plays(ctl):
         ctl.new_project("Analogue " + kind, {"kind": kind} if kind else {}, path={"mode": "Balanced"})
         s = ctl.settings
         assert (s["analyzer"]["rate"], s["xtalk"]["stop"], s["dac"]["source"]) == (48000, 23500.0, "Analyzer outputs")
-        assert s["tvf"]["start"] == 20.0 and 20000.0 <= s["tvf"]["stop"] <= 23500.0      # (a start above the bound too)
+        assert (s["tvf"]["start"], s["tvf"]["stop"]) == (23400.0, 23500.0)      # (a start above the bound: just under the stop)
         ST.check_consistency(s)
 
 
@@ -247,10 +247,12 @@ def test_what_is_given_is_never_changed_and_a_contradiction_among_it_is_refused(
 DIGITAL = {"dac.source": "Test files"}
 FAST = {"analyzer.rate": 192000}
 RULES = [
-    ({"analyzer.rate": 384000}, {"analyzer.capture384": "Off"}, {"analyzer.rate": 48000}),
+    ({"analyzer.rate": 384000}, {"analyzer.capture384": "Off"}, {"analyzer.rate": 192000}),
     (dict(FAST, **{"dac.bandEdge": 90000.0, "dac.capture": 384000}), {"dac.capture": 192000}, {"dac.bandEdge": 86400.0}),
     (dict(DIGITAL, **{"dac.bandEdge": 40000.0, "dac.rate": 96000}), {"dac.rate": 48000}, {"dac.bandEdge": 24000.0}),
-    ({"thd.band": "Custom", "thd.lo": 100.0, "thd.hi": 200.0}, {"thd.lo": 300.0}, {"thd.hi": 20000.0}),
+    ({"thd.band": "Custom", "thd.lo": 100.0, "thd.hi": 200.0}, {"thd.lo": 300.0}, {"thd.hi": 301.0}),
+    ({"noise.band": "Custom", "noise.lo": 100.0, "noise.hi": 200.0, "noise.fft": 32768}, {"noise.lo": 302.0}, {"noise.hi": 304.0}),
+    ({"tvf.band": "Custom", "tvf.lo": 100.0, "tvf.hi": 200.0}, {"tvf.hi": 50.0}, {"tvf.lo": 49.9}),
     ({"noise.avgType": "Cross-correlation"}, DIGITAL, {"noise.avgType": "Power"}),
     (DIGITAL, {"noise.avgType": "Cross-correlation"}, {"dac.source": "Analyzer outputs"}),
     ({"thd.avgType": "Synchronous"}, {"thd.round": "Off"}, {"thd.avgType": "Power"}),
@@ -258,33 +260,40 @@ RULES = [
     (dict(FAST, **{"thd.freq": 40000.0}), {"analyzer.rate": 48000}, {"thd.freq": 22700.0}),
     ({}, {"thd.freq": 40000.0}, {"analyzer.rate": 96000}),
     (dict(FAST, **{"thd.fund": "Typed", "thd.fundHz": 40000.0}), {"analyzer.rate": 48000}, {"thd.fundHz": 22700.0}),
-    ({"noise.band": "Custom", "noise.lo": 1000.0, "noise.hi": 1001.0, "noise.fft": 65536}, {"analyzer.rate": 192000}, {"noise.band": "20-20k"}),
+    ({"noise.band": "Custom", "noise.lo": 1000.0, "noise.hi": 1001.0, "noise.fft": 65536}, {"analyzer.rate": 192000}, {"noise.fft": 131072}),
     ({"noise.fft": 1024}, {"noise.band": "Custom", "noise.lo": 1000.0, "noise.hi": 1001.0}, {"noise.fft": 32768}),
     (dict(FAST, **{"gen.freq": 40000.0}), {"analyzer.rate": 48000}, {"gen.freq": 21500.0}),
-    ({"gen.period": 20.0}, {"gen.signal": "Burst", "gen.on": 50.0}, {"gen.period": 1000.0}),
+    ({"gen.period": 20.0}, {"gen.signal": "Burst", "gen.on": 50.0}, {"gen.period": 50.1}),
     (dict(FAST, **{"trend.freq": 40000.0}), {"analyzer.rate": 48000}, {"trend.freq": 22700.0}),
     ({"maxout.startLevel": -10.0}, {"maxout.top": -20.0}, {"maxout.startLevel": -20.0}),
+    ({"maxout.startLevel": -30.0, "maxout.top": -25.0}, {"maxout.startLevel": -10.0}, {"maxout.top": -10.0}),
     (dict(FAST, **{"maxout.freq": 20000.0}), {"analyzer.rate": 48000}, {"maxout.freq": 10700.0}),
-    ({}, {"fr.start": 30000.0, "analyzer.rate": 192000}, {"fr.stop": 94000.0}),
-    ({"cmrr.start": 500.0}, {"cmrr.stop": 200.0}, {"cmrr.start": 20.0}),
-    ({"cmrr.start": 500.0}, {"cmrr.stop": 15.0}, {"cmrr.start": 1.0}),
+    ({}, {"fr.start": 30000.0, "analyzer.rate": 192000}, {"fr.stop": 30100.0}),
+    ({"cmrr.start": 500.0}, {"cmrr.stop": 200.0}, {"cmrr.start": 199.0}),
+    ({"cmrr.start": 500.0}, {"cmrr.stop": 15.0}, {"cmrr.start": 14.9}),
     (dict(FAST, **{"maxout.mode": "Across frequency", "maxout.stop": 40000.0}), {"analyzer.rate": 48000}, {"maxout.stop": 23500.0}),
     (dict(DIGITAL, **{"dac.rate": 96000, "tvf.stop": 40000.0}), {"dac.rate": 48000}, {"tvf.stop": 23500.0}),
     (dict(FAST, **{"xtalk.stop": 40000.0}), {"analyzer.rate": 48000}, {"xtalk.stop": 23500.0}),
-    ({"tvl.from": -50.0}, {"tvl.to": -60.0}, {"tvl.from": -120.0}),
-    ({"tvl.drive": "Output volts", "tvl.fromV": 2.0, "tvl.toV": 5.0}, {"tvl.toV": 1.0}, {"tvl.fromV": 0.01}),
-    ({"tvl.drive": "Output watts", "tvl.toW": 5.0}, {"tvl.fromW": 20.0}, {"tvl.toW": 1000.0}),
+    ({"tvl.from": -50.0}, {"tvl.to": -60.0}, {"tvl.from": -60.1}),
+    ({"tvl.from": -40.0, "tvl.to": -30.0}, {"tvl.from": -20.0}, {"tvl.to": -19.9}),
+    ({"tvl.to": -30.0}, {"tvl.from": -0.05}, {"tvl.to": 0.0}),
+    ({"tvl.drive": "Output volts", "tvl.fromV": 2.0, "tvl.toV": 5.0}, {"tvl.toV": 1.0}, {"tvl.fromV": 0.999}),
+    ({"tvl.drive": "Output volts", "tvl.toV": 0.1}, {"tvl.fromV": 0.5}, {"tvl.toV": 0.501}),
+    ({"tvl.drive": "Output watts", "tvl.toW": 5.0}, {"tvl.fromW": 7.0}, {"tvl.toW": 7.01}),
     ({"imd.mode": "Frequency"}, {"imd.std": "Multitone"}, {"imd.mode": "Single"}),
     ({"imd.mode": "Frequency"}, {"imd.std": "DIM30"}, {"imd.mode": "Single"}),
     ({"imd.std": "Three-tone"}, {"imd.mode": "Frequency"}, {"imd.std": "SMPTE"}),
-    ({"imd.fStart": 5000.0}, {"imd.mode": "Frequency", "imd.fStop": 2000.0}, {"imd.fStart": 1000.0}),
-    ({"imd.std": "Custom", "imd.f1": 900.0}, {"imd.f2": 500.0}, {"imd.f1": 60.0}),
+    ({"imd.fStart": 5000.0}, {"imd.mode": "Frequency", "imd.fStop": 2000.0}, {"imd.fStart": 1990.0}),
+    ({"imd.std": "Custom", "imd.f1": 900.0}, {"imd.f2": 500.0}, {"imd.f1": 499.0}),
     (dict(FAST, **{"imd.std": "Custom", "imd.f2": 40000.0}), {"analyzer.rate": 48000}, {"imd.f2": 21500.0}),
-    ({"imd.mtCount": 20.5}, {"imd.std": "Multitone", "imd.mtSpacing": "Number of tones"}, {"imd.mtCount": 31.0}),
-    ({"imd.std": "Three-tone"}, {"imd.tf2": 5000.0}, {"imd.tf1": 0}),
-    ({"imd.std": "Three-tone", "imd.tf2": 11000.0}, {"imd.tf3": 10500.0}, {"imd.tf2": 10050.0}),
+    ({"imd.mtCount": 20.5}, {"imd.std": "Multitone", "imd.mtSpacing": "Number of tones"}, {"imd.mtCount": 20.0}),
+    ({"imd.std": "Three-tone"}, {"imd.tf2": 5000.0}, {"imd.tf1": 4990.0}),
+    ({"imd.std": "Three-tone"}, {"imd.tf1": 11000.0, "imd.tf3": 15000.0}, {"imd.tf2": 11100.0}),
+    ({"imd.std": "Three-tone", "imd.tf2": 16000.0}, {"imd.tf1": 11000.0, "imd.tf3": 11005.0}, {"imd.tf2": 11004.0}),
+    ({"imd.std": "Three-tone", "imd.tf2": 11000.0}, {"imd.tf3": 10500.0}, {"imd.tf2": 10400.0}),
     (dict(FAST, **{"imd.std": "Three-tone", "imd.tf3": 40000.0}), {"analyzer.rate": 48000}, {"imd.tf3": 21500.0}),
-    ({"imd.fromV": 2.0, "imd.toV": 5.0}, {"imd.mode": "Sweep", "imd.toV": 1.0}, {"imd.fromV": 0.01}),
+    ({"imd.fromV": 2.0, "imd.toV": 5.0}, {"imd.mode": "Sweep", "imd.toV": 1.0}, {"imd.fromV": 0.999}),
+    ({"imd.mode": "Sweep", "imd.from": -50.0, "imd.to": -45.0}, {"imd.from": -35.0}, {"imd.to": -34.9}),
     (dict(FAST, **{"wave.freq": 9000.0}), {"analyzer.rate": 48000}, {"wave.freq": 2400.0}),
     (dict(FAST, **{"tvl.freq": 40000.0}), {"analyzer.rate": 48000}, {"tvl.freq": 22700.0}),
     ({"noise.detector": "Average"}, {"noise.weight": "CCIR-RMS"}, {"noise.detector": "RMS"}),
@@ -301,20 +310,90 @@ def _dotted(s, kv):
     return out
 
 
+def _never_louder(was, got, given):
+    """No level, power or voltage that gave way is louder than it was, unless it is no louder than its default."""
+    for g, k in ST.PLAYED_LEVELS - given:
+        assert got[g][k] <= max(was[g][k], ST.SCHEMA[g][k].default), (g, k)
+
+
 @pytest.mark.parametrize("force,given,yields", RULES, ids=lambda x: "+".join(x) or "defaults")
 def test_what_is_taken_over_gives_way_to_what_is_given_by_every_rule(force, given, yields):
     was = _dotted(ST.defaults(), force)
     got = ST.settled(_dotted(was, given), {tuple(x.split(".")) for x in given})
     ST.check_consistency(got)
-    want = _dotted(_dotted(was, given), {k: v for k, v in yields.items() if v != 0})
-    for x, v in yields.items():
-        if v == 0:                                     # (its default doesn't fit either: the end of its span)
-            g, k = x.split(".")
-            want[g][k] = ST.SCHEMA[g][k].lo
+    want = _dotted(_dotted(was, given), yields)
     assert {f"{g}.{k}": (v, got[g][k]) for g in want for k, v in want[g].items() if got[g][k] != v} == {}
+    _never_louder(was, got, {tuple(x.split(".")) for x in given})
     # with every one of them given: refused, as a change of settings is
     with pytest.raises(ST.SettingsError):
         ST.settled(_dotted(was, given), {(g, k) for g, kv in was.items() for k in kv})
+
+
+# (Level control, start, stop) of every span of levels a page steps through, and values at which it may be given and be in force
+SPANS = [(g, lo, hi, drive) for g in ("tvl", "imd") for lo, hi, drive in (("from", "to", "Generator"), ("fromV", "toV", "Output volts"),
+                                                                         ("fromW", "toW", "Output watts"))]
+
+
+@pytest.mark.parametrize("g,lo,hi,drive", SPANS + [("maxout", "startLevel", "top", None)])
+def test_a_level_taken_over_never_starts_louder_than_it_was_and_than_its_default(g, lo, hi, drive):
+    """One end of a span of levels given against the other in force, over the whole of each: the other end lands beside it, or
+    the change is refused, naming both. Level control and the mode stay as they are."""
+    a, b = ST.SCHEMA[g][lo], ST.SCHEMA[g][hi]
+    values = (-119.0, -60.0, -30.0, -20.0, -0.5, 0.0) if a.unit == "dBV" else (0.0002, 0.05, 0.5, 5.0, 9.99, 20.0, 99.0)
+    values = [v for v in values if v >= a.lo]
+    base = _dotted(ST.defaults(), {k: v for k, v in ((f"{g}.drive", drive), ("imd.mode", "Sweep" if g == "imd" else "Single")) if v})
+    done = refused = 0
+    for x in values:
+        for y in [v for v in values if v > x]:
+            for z in values:
+                for key, other in ((lo, hi), (hi, lo)):
+                    was = _dotted(base, {f"{g}.{lo}": x, f"{g}.{hi}": y})
+                    new = _dotted(was, {f"{g}.{key}": z})
+                    try:
+                        got = ST.settled(new, {(g, key)})
+                    except ST.SettingsError as e:
+                        refused += 1                   # only a stop that would have to go over what it was and over its default
+                        assert key == lo and z >= max(y, b.default) and e.ties[:2] == ((g, lo), (g, hi)) and a.label in str(e) and b.label in str(e)
+                        continue
+                    done += 1
+                    ST.check_consistency(got)
+                    _never_louder(was, got, {(g, key)})
+                    assert got[g][key] == z and {k: v for k, v in got[g].items() if k not in (lo, hi)} == {
+                        k: v for k, v in was[g].items() if k not in (lo, hi)}
+                    v, near = got[g][other], 0.11 if a.unit == "dBV" else 0.011 * z
+                    assert v == was[g][other] or abs(v - z) <= near, (was[g][other], z, v)
+    assert done > 50 and (refused > 0) == (g != "maxout")
+
+
+def test_every_level_played_is_known_as_one():
+    """ST.PLAYED_LEVELS against the schema: every number in dB, dBV, dBFS, V, Vpp or W is one of them or plays nothing."""
+    plays_nothing = {("session", "loadWatts"), ("path", "extL"), ("path", "extR"), ("path", "extMaxV"), ("path", "genRef"),
+                     ("noise", "snrRef"), ("tvf", "silence"), ("dac", "fullScaleV"), ("dac", "mainsV"), ("dac", "gateMarginDb")}
+    plays_nothing |= {(g, k) for g in ST.SCHEMA for k in ("extGain", "dbrVal", "trigV", "sgTopLevel", "settleFloor", "step") if k in ST.SCHEMA[g]}
+    levels = {(g, k) for g, fields in ST.SCHEMA.items() for k, f in fields.items()
+              if g != "limits" and f.type == "number" and f.unit in ("dB", "dBV", "dBu", "dBFS", "V", "Vpp", "W")}
+    assert levels - plays_nothing == ST.PLAYED_LEVELS and not plays_nothing & ST.PLAYED_LEVELS
+
+
+def test_a_projects_sweep_never_reaches_louder_than_the_last_ones(ctl):
+    """Steps from −40 to −30 dBV in force, a template that only starts them at −20: they end a tenth of a decibel over it, not
+    at 0 dBV. In watts, a start over the default stop has no such end: refused, and nothing is made."""
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    ctl.patch_settings({"tvl": {"from": -40.0, "to": -30.0}})
+    ctl.new_project("There", path={"mode": "Balanced"}, template=_tpl(ctl, "Start", {"tvl": {"from": -20.0}}))
+    assert (ctl.settings["tvl"]["from"], ctl.settings["tvl"]["to"], ctl.settings["tvl"]["drive"]) == (-20.0, -19.9, "Generator")
+    ctl.patch_settings({"tvl": {"drive": "Output watts", "fromW": 0.1, "toW": 5.0}})
+    with pytest.raises(ApiError) as e:
+        ctl.new_project("Loud", path={"mode": "Balanced"}, template=_tpl(ctl, "Start", {"tvl": {"fromW": 20.0}}))
+    assert (e.value.status, e.value.code) == (400, "invalid_setting")
+    assert "Start DUT output level" in e.value.message and "Stop DUT output level" in e.value.message and ctl.session.name == "There"
+
+
+def test_the_middle_of_three_tones_lands_between_the_two_given(ctl):
+    ctl.new_project("Here", path={"mode": "Balanced"})
+    ctl.new_project("There", path={"mode": "Balanced"},
+                    template=_tpl(ctl, "Three", {"imd": {"std": "Three-tone", "tf1": 11000.0, "tf3": 15000.0}}))
+    assert [ctl.settings["imd"][k] for k in ("tf1", "tf2", "tf3")] == [11000.0, 11100.0, 15000.0]
 
 
 def test_the_rules_above_are_all_there_are_and_each_names_what_it_ties(monkeypatch):
