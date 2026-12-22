@@ -2827,7 +2827,9 @@ step or another round, 409 `step_changed`, nothing done, and the step is saved a
 409 `not_running`. A Stop (`POST /jobs/{id}/cancel`) still ends the whole sequence; a lost hookup, a stop at the
 analyzer's input limit, a DAC part refused for its peak, test files of an older set played (`dac_older_test_files`) or a
 lost analyzer still end it, Abort or not, and so does any
-other fault that comes with an Abort, as it would without one. After a stop at the analyzer's input limit no later step
+other fault that comes with an Abort, as it would without one: the analyzer's refusal to play counts as Abort's own only
+where Abort of that step and round was asked before the refusal was seen and the refusal is of outputs found disarmed
+(one for an output the hookup doesn't name, or for wiring changed while it waited, ends the sequence). After a stop at the analyzer's input limit no later step
 runs, and the sequence never ends `done`. Keep playing (`analyzer.idle`) follows a sequence only where its last step ran
 to its end and nothing was aborted.
 

@@ -329,6 +329,9 @@ class Job:
         self.bench_unknown: Optional[dict] = None
         self.hand_player = False
         self.abort_prompt: Optional[dict] = None       # the stop Abort this step put away, as it stood
+        # (N10) Abort this step's marker, (round, step), set by the request before it disarms anything: a NotArmed is
+        # Abort's own only where this was set for the step that saw it when it was first seen
+        self.abort_for: Optional[Tuple[int, int]] = None
 
     def halted(self) -> bool:
         """Whether the step now running is to end: a Stop (the whole job) or Abort this step (this step alone)."""
@@ -858,6 +861,11 @@ def _peak_refused(e: BaseException) -> bool:
     """Whether e is a DAC part refused for the peak it would put on the analyzer's inputs (app.dacsource.CODE_PEAK):
     it ends the whole job, never one failed step of it."""
     return getattr(e, "code", None) == "dac_peak_over_limit"
+
+
+# (N10) the driver's refusals to play that no disarm causes (qa403.analyzer: an output the confirmed hookup doesn't name,
+# the wiring or attenuator changed while it waited): never taken for Abort's own
+_NOT_ABORTS_OWN = ("not among the outputs the confirmed hookup", "wiring or attenuator changed")
 
 
 def _ends_sequence(e: BaseException) -> bool:
@@ -8454,6 +8462,7 @@ class Controller:
                       with self.lock:
                           job.step = {"measurement": m, "index": i, "of": of, "k": 0, "n": 1, "message": "Starting"}
                           job.abort.clear()              # (an Abort this step asked for the step before ends with it)
+                          job.abort_for = None
                           job.step_open, job.hand_player = True, False
                           self._new_series(job, m)
                           if job.show:
@@ -8601,6 +8610,11 @@ class Controller:
                               if split:
                                   raw.meta["xcorrSplit"] = split
                           except Exception as e:
+                              if isinstance(e, NotArmed) and rstep is not None:
+                                  # (N10) where the exception is first seen: whether Abort of this step, in this round, was
+                                  # already asked (its marker set before it disarms), so the disarm may be its cause
+                                  with self.lock:
+                                      e.abort_seen = job.abort.is_set() and job.abort_for == (pi, i)
                               if m == "dac":
                                   # [design 12.6]: a fresh DAC check that could not be made stands against its key: the
                                   # steps after it never pass on an older check for the same DAC and format
@@ -9192,6 +9206,7 @@ class Controller:
                 raise ApiError(409, "step_changed", f"Step {step + 1} is no longer measuring or waiting (it was aborted already, "
                                                     "or its result is being saved): nothing was done.")
             job.abort.set()
+            job.abort_for = (job.pass_index, int(step))   # (N10) the marker: Abort of this step and round, set before it disarms
             job.abort_prompt = dict(job.prompt or {}) if job.state == "waiting" else None   # the stop it was aborted at
             self._silence_job(job)
             if job.state == "waiting":
@@ -9255,8 +9270,14 @@ class Controller:
             return False
         if isinstance(e, E.Cancelled):
             return True
-        # the outputs disarmed by Abort while a tone played: the driver's refusal is Abort's own, while the hookup holds
-        return isinstance(e, NotArmed) and hookup_held
+        # the outputs disarmed by Abort while a tone played: the driver's refusal is Abort's own, while the hookup holds,
+        # and only where Abort of this step was asked before the refusal was first seen (N10: its marker, stamped on the
+        # exception as the step caught it); a refusal for another cause (an output the hookup doesn't name, the wiring
+        # or the attenuator changed, the inputs' limit) ends as it would without Abort
+        if not isinstance(e, NotArmed) or not hookup_held or getattr(e, "abort_seen", False) is not True:
+            return False
+        said = str(e)
+        return not any(w in said for w in _NOT_ABORTS_OWN)
 
     def _end_aborted(self, job: Job, qa, pi: int, i: int, rstep: Optional[dict], kept: bool = True) -> None:
         """A step Abort this step ended (kept False: one that couldn't run as Abort came, kept so): the prompt it waited
@@ -9269,6 +9290,7 @@ class Controller:
         with self.lock:
             job.abort_prompt = None
             job.abort.clear()
+            job.abort_for = None
             job.note_due = None
             job.capture = None
             job.step_open = False

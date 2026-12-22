@@ -1098,3 +1098,42 @@ def test_n2_after_an_abort_the_load_and_the_wiring_are_each_asked_for(tmp_path):
     assert any(e[1] in ("bench", "load") and "8 Ω load" in e[3] for e in before), before
     assert ("arm", 1) in ev[mark + 1:], ev[mark:]
     c.shutdown()
+
+
+@pytest.mark.parametrize("how", ["other cause, abort before", "disarm words, abort after", "abort's own"])
+def test_n10_only_abort_s_own_disarming_counts_as_aborted(tmp_path, monkeypatch, how):
+    """NotArmed is raised for an output the hookup doesn't name and for changed wiring as well as for Abort's disarm. A
+    step counts as aborted only where the abort, marked for its step and round, came before the refusal was seen and
+    the refusal is one a disarm causes; any other ends the sequence as it would without Abort."""
+    from qa403.errors import NotArmed
+    c = device(tmp_path)
+    rid = seq(c, "Refused", [{"meas": "thd", "name": "Tone"}, {"meas": "noise", "name": "Noise after"}])
+    jid = None
+    late = []
+
+    def thd(ctx):
+        if how == "other cause, abort before":
+            c.abort_step(jid, 0)
+            raise NotArmed("OUT R is not among the outputs the confirmed hookup names: nothing played.")
+        if how == "abort's own":
+            c.abort_step(jid, 0)
+            raise NotArmed("The output was disarmed while the analyzer waited to play: nothing played.")
+        late.append(1)                                 # Abort asked once the refusal is on its way (below)
+        raise NotArmed("The output was disarmed while the analyzer waited to play: nothing played.")
+    monkeypatch.setitem(E.ACQUIRE, "thd", thd)
+    real_hit = c._input_limit_hit
+
+    def hit(qa, what, job=None, _real=real_hit):       # (after the step caught the refusal, before the step ends)
+        if late and job is not None and not job.abort.is_set() and job.step_open:
+            c.abort_step(jid, 0)
+        return _real(qa, what, job)
+    monkeypatch.setattr(c, "_input_limit_hit", hit)
+    confirm(c)
+    jid = c.run_recipe(rid, show=False)["id"]
+    j = through(c, jid)
+    if how == "abort's own":
+        assert j["state"] == "done" and statuses(j)[0] == "aborted" and statuses(j)[1] != "skipped", (j["state"], statuses(j))
+    else:
+        assert j["state"] == "failed" and statuses(j)[0] != "aborted" and statuses(j)[1] == "skipped", (j["state"], statuses(j))
+        assert not [r for r in j["results"] if r.get("step") == 1]
+    c.shutdown()
