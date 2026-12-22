@@ -3,7 +3,7 @@
 input clipped and one near the floor. Nothing runs past the box that holds it (QA.unreadable) as opened, with its checks
 open, with every reading open and with a card's detail open; at 1280 by 800 the run's line, its cards and the top of
 the graph on the first screen; every card's name and every check's with its hover line (at most twelve words, reached
-by the keyboard) and its (i); the card chooser named "Cards…"; no old tile drawn. And on a converter project: each page
+by the keyboard) and its (i); the card chooser named "Cards"; no old tile drawn. And on a converter project: each page
 says in one line why it is not read there and where it is, the Frequency response page the latest sweep's response and
 one button to that page, its settings folded, its run line and the list saying nothing of an analogue device."""
 from __future__ import annotations
@@ -80,7 +80,7 @@ def test_each_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, t
     for g in [got[0]] + got[2:]:
         assert g["bad"] == [], (name, size, g["bad"][:5])
         assert all(n <= 2 for n in g["notices"]), (name, size, g["notices"])
-    assert look["chooser"] == "Cards…" and not look["tiles"], look
+    assert look["chooser"] == "Cards" and not look["tiles"], look
     assert look["line"].startswith("Run ") and "as measured" in look["line"], look["line"]
     if size == (1280, 800):
         assert look["graphTop"] is not None and look["graphTop"] < look["vh"] and look["cardsBottom"] <= look["vh"], (name, look)

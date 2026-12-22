@@ -3,7 +3,7 @@
 past the box that holds it (QA.unreadable) as opened, with a check's evidence open, with every reading open and with a
 card's detail open; at 1280 by 800 the verdict line, the summary table's head and the first cards on the first screen;
 every row's name and every card's with its hover line (at most twelve words, reached by the keyboard) and its (i); the
-card chooser named "Cards…"; and the settings column folding what the check does not read."""
+card chooser named "Cards"; and the settings column folding what the check does not read."""
 from __future__ import annotations
 
 import sys
@@ -90,5 +90,5 @@ def test_the_check_page_opened_and_each_of_its_tables_opened_is_read_whole(brows
         assert max(opened["line"], opened["head"], opened["firstCard"]) <= opened["vh"], (name, opened)
     for n in opened["names"]:
         assert n["tip"] and len(n["tip"].split()) <= 12 and n["keys"] >= 0 and n["info"], (name, n)
-    assert opened["chooser"] == "Cards…", opened["chooser"]
+    assert opened["chooser"] == "Cards", opened["chooser"]
     assert any(s.startswith("Not used by the DAC check: Sequence formats") for s in opened["folded"]), opened["folded"]

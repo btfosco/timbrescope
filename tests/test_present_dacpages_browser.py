@@ -3,7 +3,7 @@
 the box that holds it (QA.unreadable) as opened, with its checks open, with every reading open and with a card's
 detail open; a notice two lines at most; at 1280 by 800 the run's line, its notices, its cards and the checks line on
 the first screen; every card's name and every check's with its hover line (at most twelve words, reached by the
-keyboard) and its (i), the (i) on its name's last line; the card chooser named "Cards…"; and the settings column
+keyboard) and its (i), the (i) on its name's last line; the card chooser named "Cards"; and the settings column
 saying what a DAC run of the page reads, nothing of an analogue device."""
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def test_a_dac_only_page_opened_and_each_of_its_tables_opened_is_read_whole(brow
     for n in got[1]["names"]:
         assert n["tip"] and len(n["tip"].split()) <= 12 and n["keys"] >= 0 and n["info"], (name, n)
     look = got[4]
-    assert look["chooser"] == "Cards…" and not look["tiles"], look
+    assert look["chooser"] == "Cards" and not look["tiles"], look
     assert look["infoOnLine"], name
     # the settings column: what a DAC run of this page reads, and nothing of an analogue device
     assert "A DAC run takes" in look["panels"] and "from this page" in look["panels"], look["panels"][:400]

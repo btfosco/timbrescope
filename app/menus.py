@@ -21,7 +21,7 @@ from . import settings as ST
 Item = Optional[tuple]                               # (title, command, key, with Shift[, with Option]); None: a separator
 
 MEASURE: List[Item] = [("Run", "run", "r", False), ("Run Once", "once", "r", True), ("Stop", "stop", ".", False), None,
-                       ("Check the Hookup…", "check", "k", False), None,
+                       ("Check the Hookup", "check", "k", False), None,
                        ("Undo the Last Setting", "undo", "z", False, True), ("Redo the Setting", "redo", "z", True, True), None,
                        ("Older Run", "run-older", "[", False), ("Newer Run", "run-newer", "]", False)]
 GO: List[Item] = ([("Projects", "page-projects", "", False), None, ("Project", "page-session", "0", False), ("Test sequences", "page-recipes", "", False),

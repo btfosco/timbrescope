@@ -219,7 +219,7 @@ main { container: page / inline-size; }
 .table-scroll { max-height: 260px; margin-top: 8px; }
 .layout-pick { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 12px; padding: 0 6px; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: nowrap; }
-/* Limits and Report… in one place on every page and size: top right, beside the title */
+/* Limits and Report in one place on every page and size: top right, beside the title */
 .titlebar > .chips { flex: 0 1 auto; max-width: 42%; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .sub { font-size: 12px; color: var(--text-2); }
@@ -562,7 +562,7 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 /* the report dialog, taller than the window, scrolls with its buttons kept in view, as the hookup sheet does */
 .dialog.report-dialog { max-height: calc(100vh - 56px); overflow-y: auto; } .report-dialog > * { flex-shrink: 0; }
 .report-dialog .dialog-buttons { position: sticky; bottom: -18px; background: var(--panel); padding: 10px 0 18px; margin-bottom: -18px; border-top: 1px solid var(--line); }
-/* the characterisation's sheet and both results dialogs: Start, Cancel, Close and Export CSV… stay in view as they scroll */
+/* the characterisation's sheet and both results dialogs: Start, Cancel, Close and Export CSV stay in view as they scroll */
 .dialog.char-dialog { max-height: calc(100vh - 56px); overflow-y: auto; } .char-dialog > * { flex-shrink: 0; }
 .overlay:has(.char-dialog) { padding-top: 28px; padding-bottom: 28px; }
 .char-dialog .dialog-buttons { position: sticky; bottom: -18px; background: var(--panel); padding: 10px 0 18px; margin-bottom: -18px; border-top: 1px solid var(--line); z-index: 2; }
@@ -1269,7 +1269,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .compare-table .dg { overflow-wrap: anywhere; word-break: break-all; }
 
 /* -- the window at 1280 wide, a laptop's: room used before anything is hidden or made smaller --------------------------- */
-/* the page's title with Limits and Report… beside it on its own line; the run's line and its flags across the whole
+/* the page's title with Limits and Report beside it on its own line; the run's line and its flags across the whole
    width under them */
 .titlebar { display: grid; grid-template-columns: minmax(40%, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: start; }
 .titlebar > .tb-text { display: contents; }

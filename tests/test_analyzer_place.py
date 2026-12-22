@@ -410,7 +410,7 @@ def test_the_384_check_with_no_project_shows_its_prompt_in_both_places_and_its_f
 @need_browser
 def test_nothing_that_plays_starts_with_no_project_but_through_the_sheet(served):
     """Every control of the page pressed, in both places: the analyzer's outputs are never armed and no job starts but the
-    384 kHz check's silent part; Characterise… opens its sheet, whose Start waits for its own confirmation."""
+    384 kHz check's silent part; Characterise opens its sheet, whose Start waits for its own confirmation."""
     ctl, srv, b = served
     url = f"http://127.0.0.1:{srv.port}/"
     ctl.set_view({"page": "analyzer"})

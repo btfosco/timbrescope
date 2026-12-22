@@ -1,5 +1,5 @@
 """The analyzer is characterised at the project's own wiring (the owner and two outside engineers, 19 December 2026). In a
-project (0.54.0) there is no choice on the card: the sheet that "Close the project and characterise…" opens is for the
+project (0.54.0) there is no choice on the card: the sheet that "Close the project and characterise" opens is for the
 project's analyzer-input wiring (Signal path), which the button's list names. With no project open the choice of which
 inputs are measured (Unbalanced inputs / Balanced inputs) starts at Unbalanced, or at the wiring of the project closed
 that way; a choice the person makes is kept for that window session. The window's own code, in the window's script

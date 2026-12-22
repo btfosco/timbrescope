@@ -4,7 +4,7 @@ kind (analogue measurements, DAC measurements), one line per rate, each from tha
 <day>", "Not characterised", "Not supported in this version", or out of date or failed with its reason; the DAC kind's
 384 kHz line saying the capture check's state, with the one button that runs its part with a DAC; no rate standing
 for another ("speaks for 192 kHz" and "Characterised at 96 kHz, not at 48 kHz" are gone); one choice of wiring, a line
-naming per rate what would be written over, one Characterise… button; the sheet's whole time; the ending a line per
+naming per rate what would be written over, one Characterise button; the sheet's whole time; the ending a line per
 rate; the banner and a DAC result's notice naming the rate DAC measurements capture at; every day in the window's date
 style; never "kept"; the same on the Welcome page; the other analyzers' fold acting on nothing.
 
@@ -77,7 +77,7 @@ def test_with_nothing_saved_every_rate_says_not_characterised_on_its_own_line(ap
             for r in RATES:
                 assert it[f"{w}|dac|{r}"] == f"{r // 1000} kHz Not characterised", (where, it)
         assert "balanced|dac" not in it and "Not supported in this version" not in _text(h)
-        assert it["unbalanced|dac|384000"] == f"384 kHz Not checked Part 1 of 2 (nothing playing) is a tick in Characterise…, with the inputs shorted. Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page. {AT384}"
+        assert it["unbalanced|dac|384000"] == f"384 kHz Not checked Part 1 of 2 (nothing playing) is a tick in Characterise, with the inputs shorted. Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page. {AT384}"
         # one line per row, grouped by wiring and kind under real heads; no table, nothing hyphenated
         assert "<table" not in h and "hyphens" not in h
         assert [_text(x) for x in re.findall(r'<h3 class="char-wgroup-head">(.*?)</h3>', h, re.S)] == ["Unbalanced inputs", "Balanced inputs"]
@@ -85,7 +85,7 @@ def test_with_nothing_saved_every_rate_says_not_characterised_on_its_own_line(ap
             "For analogue measurements", "For DAC measurements"] * 2
         assert 'data-topic="char_balanced"' not in h
         assert len(re.findall(r'data-act="char-open"', h)) == 1
-        assert re.search(r'>Characterise…</button><span class="hint">Saves each step’s figures as soon as they are measured\.</span>', h)
+        assert re.search(r'>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured\.</span>', h)
         for gone in GONE:
             assert gone not in _text(h), (where, gone)
 
@@ -117,7 +117,7 @@ def test_every_rate_characterised_and_a_reason_the_same_at_each_said_once(app):
         assert it[f"unbalanced|analogue|{r}"] == f"{r // 1000} kHz Characterised {DAY}"
         assert it[f"unbalanced|dac|{r}"] == f"{r // 1000} kHz Characterised {MADE}"
     assert _text(h).count("channel polarity") == 1
-    assert "At 48, 96 and 192 kHz, not measured: channel polarity. In Characterise…, tick Polarity to measure it." in _text(h)
+    assert "At 48, 96 and 192 kHz, not measured: channel polarity. In Characterise, tick Polarity to measure it." in _text(h)
 
 
 def test_a_rate_out_of_date_or_flagged_says_so_with_its_reason_at_that_rate_only(app):
@@ -174,7 +174,7 @@ SELECT = """
            group: /role="radiogroup" aria-label="Characterise"/.test(h), live: /class="char-replaces[^"]*" role="status" aria-live="polite"/.test(h),
            go: go[1], disabled: /disabled/.test(go[2] || ''), title: ((go[2] || '').match(/title="([^"]*)"/) || [])[1] || '',
            dac: ((h.match(/<div class="hint warn char-dac-source">([^<]*)<\\/div>/) || [])[1]) || '',
-           note: /With balanced inputs, Characterise… makes only the baseline for analogue measurements\\./.test(h) };"""
+           note: /With balanced inputs, Characterise makes only the baseline for analogue measurements\\./.test(h) };"""
 
 
 def _select(tmp, ctl, char, pre=""):
@@ -204,18 +204,18 @@ def test_the_replace_line_names_per_rate_exactly_what_will_be_written_and_never_
     mine = "QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: '%s' };"
     s = _select(tmp, ctl, char, mine % "unbalanced")
     # a line per rate, each part with its own date (the polarity ticked: 96 and 192 kHz lack it)
-    assert s["line"] == ("As first ticked, Characterise… replaces:\n"
+    assert s["line"] == ("As first ticked, a characterisation replaces:\n"
                          f"At 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation with the polarity of {MADE}.\n"
                          f"At 96 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}.\n"
                          f"At 192 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}."), s["line"]
     assert s["live"] and s["welcomeLine"] == s["line"] and ";" not in s["line"]
     char = _connected(c, ctl, bases=[_base(96000, "balanced", at="2026-12-14T10:00:00Z")])
-    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "As first ticked, Characterise… replaces:\nAt 96 kHz: the balanced baseline of 14 Dec 2026."
+    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "As first ticked, a characterisation replaces:\nAt 96 kHz: the balanced baseline of 14 Dec 2026."
     # the same at every rate: one line
     for r in (48000, 192000):
         _put(ctl, ctl.qa.info.serial, [_base(r, "balanced", at="2026-12-14T10:00:00Z")])
     assert _select(tmp, ctl, _char(ctl), mine % "balanced")["line"] == (
-        "As first ticked, Characterise… replaces:\nAt 48, 96 and 192 kHz: the balanced baseline of 14 Dec 2026.")
+        "As first ticked, a characterisation replaces:\nAt 48, 96 and 192 kHz: the balanced baseline of 14 Dec 2026.")
 
 
 def test_characterise_opens_the_sheet_with_that_wiring_its_steps_ticked_and_the_line_follows_the_ticks(app):
@@ -305,7 +305,7 @@ def test_the_banner_names_the_rate_dac_measurements_capture_at(app):
         got = _text(window_js(tmp, JUDGED % json.dumps(ch), ctl.state(), c.schema()) or "")
         # (no button where nothing can be made: at 384 kHz)
         # (0.39.0: the button says where it takes the person)
-        assert got == (want + (" Characterise the analyzer…" if state != "notSupported" else "") if want else ""), (state, got)
+        assert got == (want + (" Characterise the analyzer" if state != "notSupported" else "") if want else ""), (state, got)
 
 
 def test_with_no_analyzer_the_card_says_so_and_the_other_analyzers_fold_stays_acting_on_nothing(app):

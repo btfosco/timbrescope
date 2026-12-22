@@ -701,7 +701,7 @@ def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path)
     """(0.37.0) The next run's notice reads the state at the rate the result on the page was captured at (its record's
     own capture, results.dac.record.capture.nominalHz), from that rate's own record; a result captured at 384 kHz is
     offered nothing to characterise (nothing is ever made there) and its own notice says why, without a
-    "Characterise the analyzer…" that leads nowhere."""
+    "Characterise the analyzer" that leads nowhere."""
     got = _at_capture(_got(load("dac_thd")), 96000)
     chars = "{ unbalanced: { dac: [{ kind: 'dac', wiring: 'unbalanced', rate: 96000, state: 'none' }] } }"
     js = (" QA.S.char = { connected: true, wirings: [], chars: %s,"
@@ -718,7 +718,7 @@ def test_a_saved_result_s_notice_speaks_of_the_rate_it_was_captured_at(tmp_path)
     # (the run's own notice: since 0.39.0 it offers no button where its characterisation was saved and used, fix 2 item 18)
     own = [x for x in got["present"]["notices"] if x.get("cause") == "characterisation"]
     assert own
-    assert "Characterise the analyzer…" not in page and "never characterised at" in page, page[:400]
+    assert "Characterise the analyzer" not in page and "never characterised at" in page, page[:400]
     js = (" QA.S.char = { connected: true, wirings: [], chars: {},"
           " dacJudged: { kind: 'dac', wiring: 'unbalanced', rate: 192000, state: 'current' } };"
           " return QA.present.notices('thd').map(function (x) { return [x.text, x.action]; });")

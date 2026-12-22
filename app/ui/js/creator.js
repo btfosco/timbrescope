@@ -155,7 +155,7 @@
     QA.render();
     return c;
   };
-  // A recipe from a file, not saved yet (From a file…, or an import whose name is taken): ask is the question to put
+  // A recipe from a file, not saved yet (From a file, or an import whose name is taken): ask is the question to put
   C.openImport = (recipe, ask, fileName) => {
     const c = fresh('import');
     Object.assign(c, { draft: asDraft(recipe), original: asDraft(recipe), fileName: fileName || '', ask: ask || null });
@@ -557,7 +557,7 @@
     // (a name typed over by hand is left as typed)
     const names = Object.keys(L);
     if (names.length === 1 && L[names[0]].label === 'Measurement level') L[names[0]].label = 'Measurement level 1';
-    L[n] = { label: names.length ? 'Measurement level ' + (names.length + 1) : 'Measurement level', default: '1v', side: 'output', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };     // no Your own… entry: custom is left out
+    L[n] = { label: names.length ? 'Measurement level ' + (names.length + 1) : 'Measurement level', default: '1v', side: 'output', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };     // no Your own entry: custom is left out
     c.picks[n] = '1v';
     if (!names.length) (c.draft.steps || []).forEach((st, i) => C.bindDefault(c, i));      // the first level: the steps take it as their default
     C.changed();
@@ -881,7 +881,7 @@
         const nameRow = names.length > 1 ? `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as this level">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The level’s name" aria-label="The level’s name" spellcheck="false"></span></div>` : '';
         return `<div class="cr-level">${nameRow}${sideRow(n, lv, c)}<label class="cr-f"><span>${names.length > 1 ? 'Its level' : esc(lv.label)}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
           + `<small class="cr-hint">Every step whose level setting is tagged The sequence’s level plays at it${u ? '; the card and the steps’ names say “' + esc(ch.label) + '”' : ': ' + esc(choiceWords(ch, L)) + ((worked[n] || {})[ch.id] ? ': ' + esc(/^needs/.test(worked[n][ch.id]) ? worked[n][ch.id] : worked[n][ch.id] + ' on this project') : '')}.</small></label>`
-          + `<div class="cr-row"><button type="button" class="linkish" data-act="creator-level-menu" data-l="${esc(n)}" title="Let the person running the sequence choose the level from a pulldown of entries on its card">Offer a pulldown of levels on the card…</button>`
+          + `<div class="cr-row"><button type="button" class="linkish" data-act="creator-level-menu" data-l="${esc(n)}" title="Let the person running the sequence choose the level from a pulldown of entries on its card">Offer a pulldown of levels on the card</button>`
           + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take the level away: each value that follows it keeps what it is, as a plain value" aria-label="Take the level ${esc(lv.label)} away">×</button></div></div>`;
       }
       const rows = entries.map((ch, j) => {
@@ -891,7 +891,7 @@
           + `<div class="cr-cfs"><label class="cr-cf${u ? '' : ' wide'}"><span>${u ? 'The level' : 'Worked out when it runs'}</span><span class="cr-cfv">${entryBox(n, ch, j)}</span></label><small class="cr-hint cr-cf-words">${esc(words)}</small></div>`
           + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${entries.length > 1 ? '' : 'disabled'} title="Take this entry out of the pulldown" aria-label="Take the entry ${esc(ch.label)} out">×</button></div>`;
       }).join('');
-      const preview = `<label class="cr-f cr-preview"><span>On the card</span><span class="cr-card"><span class="muted">${esc(lv.label)}</span><select disabled aria-label="The pulldown as the card shows it">${entries.map((ch) => opt(ch.id, QA.entryLabel('', n, ch, worked), ch.id === lv.default)).join('')}${lv.custom ? opt('*own', 'Your own…', false) : ''}</select></span></label>`;
+      const preview = `<label class="cr-f cr-preview"><span>On the card</span><span class="cr-card"><span class="muted">${esc(lv.label)}</span><select disabled aria-label="The pulldown as the card shows it">${entries.map((ch) => opt(ch.id, QA.entryLabel('', n, ch, worked), ch.id === lv.default)).join('')}${lv.custom ? opt('*own', 'Your own', false) : ''}</select></span></label>`;
       return `<div class="cr-level"><p class="cr-hint">This sequence offers a pulldown of levels: the person running it chooses an entry from it on its card, and every step whose level setting is tagged The sequence’s level plays at the entry chosen.</p>`
         + `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as the entry chosen">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The pulldown’s name on the card" aria-label="The pulldown’s name on the card" spellcheck="false"></span>`
         + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take the level away: each value that follows it keeps what it is at the entry shown, as a plain value, and {${esc(n)}} reads as that entry’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
@@ -901,7 +901,7 @@
         + `<div class="cr-choices">${rows}</div>`
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="One more entry in the pulldown">Add an entry</button></div>`
         + (entries.length > 1 ? `<label class="cr-f"><span>${esc(QA.everyWords(lv.label, entries.length))}</span><select data-cl="every" data-l="${esc(n)}" aria-label="${esc(QA.everyWords(lv.label, entries.length))}: whether the card starts with it ticked">${opt('no', 'No: one level, the entry chosen on the card', c.draft.every !== n)}${opt('yes', 'Yes: each entry in turn', c.draft.every === n)}</select><small class="cr-hint">No: the entry chosen from the card’s pulldown is the one level a run plays at. Yes: the card starts with ${esc(QA.everyWords(lv.label, entries.length))} ticked, and the sequence runs once at each entry above, from the lowest level to the highest, as one job, each round saved as a run of its own; steps that don’t follow the level run once. Two entries that come to the same level on a project are one round there, and the card counts them once. Unticked on the card, it stays unticked in that project until it is ticked again.</small></label>` : '')
-        + `<label class="cr-f"><span>Also a “Your own…” entry, where any level is typed when it is chosen</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${unitsFor(lv).map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
+        + `<label class="cr-f"><span>Also a “Your own” entry, where any level is typed when it is chosen</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${unitsFor(lv).map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
         + `<label class="cr-f"><span>Preview the steps at the entry</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, QA.entryLabel('', n, ch, worked), picks[n] === ch.id)).join('')}</select><small class="cr-hint">Changes what this window shows, not the sequence.</small></label></div>`;
     }).join('');
     const follow = names.length > 1 ? `<label class="cr-f"><span>Select the default sequence level</span><select data-creator="follow" aria-label="The default sequence level">${names.map((n) => { const d = (L[n].choices || []).find((ch) => ch.id === L[n].default) || (L[n].choices || [])[0]; return opt(n, (d ? d.label : '?') + ' · ' + L[n].label, (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n); }).join('')}</select><small class="cr-hint">The level a step’s Use the sequence’s level binds to; a step can be switched to another afterwards.</small></label>` : '';
@@ -946,8 +946,8 @@
   const sideHtml = (c) => {
     const d = c.draft, st = QA.S.server, chk = c.check, text = C.checked() && chk.text ? chk.text : null, hasLv = !!Object.keys(d.levels || {}).length;
     const topic = QA.S.ui.topic && QA.S.ui.topicIn === 'creator' && QA.topicBox ? QA.topicBox(QA.S.ui.topic) : '';
-    const copy = c.mode === 'edit' ? '' : `<section class="cr-sec"><label class="cr-f"><span>Copy from</span><select data-creator="copyFrom" aria-label="Copy from a sequence">${opt('', 'Nothing: start from the defaults', !c.copyFrom)}${recipeOpts(c.copyFrom)}${opt('*file', 'From a file…', false)}</select></label>`
-      + `<div class="cr-row"><button type="button" class="tool" data-act="creator-from-file" title="A sequence file (.json): opened here, saved only when you save">From a file…</button></div>`
+    const copy = c.mode === 'edit' ? '' : `<section class="cr-sec"><label class="cr-f"><span>Copy from</span><select data-creator="copyFrom" aria-label="Copy from a sequence">${opt('', 'Nothing: start from the defaults', !c.copyFrom)}${recipeOpts(c.copyFrom)}${opt('*file', 'From a file', false)}</select></label>`
+      + `<div class="cr-row"><button type="button" class="tool" data-act="creator-from-file" title="A sequence file (.json): opened here, saved only when you save">From a file</button></div>`
       + (c.originalName ? `<p class="cr-note">${c.mode === 'import' ? 'From the file ' + esc(c.fileName) : 'A copy of “' + esc(c.originalName) + '”'}: nothing is saved until you save it.</p>` : '') + '</section>';
     const clash = chk && chk.clash && c.mode !== 'edit' ? (chk.clash.builtin ? 'A built-in sequence has this name: choose another.' : 'A sequence of yours already has this name, or its file name: saving asks whether to overwrite it.') : '';
     const nameNote = (chk && chk.id && c.mode !== 'edit' ? 'Its file: ' + chk.file + '.' : '') + (clash ? ' ' + clash : '');

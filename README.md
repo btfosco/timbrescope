@@ -89,8 +89,8 @@ Nothing is at risk. The same steps are in the app's Guide, under "A first measur
    and click Confirm and run. Nothing plays before that.
 4. Within a minute or two, the sequence measures the analyzer's noise, level, distortion, response and crosstalk, and
    marks each step that has a limit as Pass or Fail. It saves the analyzer's own noise and distortion, against which
-   analogue readings are judged. Characterise… on the Analyzer page saves this baseline at every sample rate (48, 96
-   and 192 kHz).
+   analogue readings are judged. To save this baseline at every sample rate (48, 96 and 192 kHz), click
+   Characterise on the Analyzer page.
 5. Open Level & distortion, turn Continuous off and click Run. A sentence above the result cards describes the result,
    and the (i) button beside any item explains it.
 
@@ -159,9 +159,9 @@ The characterisation measures the analyzer's outputs into its own inputs (harmon
 96 and 192 kHz. It saves the analyzer's figures for DAC measurements and its baseline for analogue ones. It runs in
 loopback, with no device connected.
 
-- **Starting it**: with no project open, click Characterise… on the Analyzer characterisation card. The card is on the
+- **Starting it**: with no project open, click Characterise on the Analyzer characterisation card. The card is on the
   Projects page and the Analyzer page. The sheet "Characterise this analyzer" opens and the outputs turn off.
-- **From inside a project**: click Close the project and characterise… on the Analyzer page. This closes the project,
+- **From inside a project**: click Close the project and characterise on the Analyzer page. This closes the project,
   shows the Analyzer page and opens the sheet, set to the project's input wiring. The project's settings and saved runs
   are not affected. Its hookup confirmation, Undo and Redo history and graph overlays are cleared. Any unsaved
   continuous reading is lost. To return to the project, click Reopen on the Analyzer page. Reopen is available until you
@@ -205,9 +205,9 @@ mode, which has a USB identity of its own.
   Projects page. With no project open, the top bar has two pages: Projects and Analyzer.
 - You can use the Analyzer page without a project. It has the connection, the characterisation, the 384 kHz check, demo
   mode and diagnostics.
-- Export all project settings writes every setting of a project (all measurement pages, the signal path and the limits, but
-  not the details of the device) to a `.qa403setup.json` file, which any other project can import. A whole project exports as
-  a `.zip`.
+- Click Export all project settings to write every setting of a project to a `.qa403setup.json` file: all measurement pages,
+  the signal path and the limits, but not the details of the device. Any other project can import the file. A whole project
+  exports as a `.zip`.
 - Runs take names and notes, notes can be pinned to a graph, runs can be copied to another project, and deleted runs
   go to the project's trash.
 - PDF reports can hold any view, results graded against limits, harmonics, and runs overlaid or side by side; CSV

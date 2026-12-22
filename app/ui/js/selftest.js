@@ -833,7 +833,7 @@
       await until('settings', () => QA.settings().tvl.from === -20 && QA.settings().tvl.step === 5 && QA.settings().tvl.fft === 8192);
       const r = await runOnce('tvl', 120000);
       await choose('select[data-set="tvl.show"]', 'Noise modulation');
-      // (its figure in the presentation: a reading of every reading, its card offered by Cards…)
+      // (its figure in the presentation: a reading of every reading, its card offered by Cards)
       await until('the noise by band, a curve a step, and its figure', () => QA.graph.model() && QA.graph.model().kind === 'noisemod' && QA.graph.model().series.length >= 4 && ((QA.S.results.tvl || {}).present || { figures: [] }).figures.some((f) => f.id === 'noiseMod'));
       for (const v of ['Output level', 'Gain', 'THD+N']) { await choose('select[data-set="tvl.show"]', v); await until(v, () => QA.settings().tvl.show === v); }
       return r.results.summary;
@@ -2089,7 +2089,7 @@
     });
     def('tiles: one hidden, remembered, and all back', async () => {
       // (since 0.16.0 every measurement page with a run is drawn from its presentation: Square & triangle's card chooser,
-      // Cards…, hides a card, the page remembers it, and it comes back)
+      // Cards, hides a card, the page remembers it, and it comes back)
       await nav('wave');
       if (!QA.S.server.current.wave) await runOnce('wave');
       let n0 = -1, since = 0;
@@ -2367,7 +2367,7 @@
           const p = QA.present.of(pg);
           if (!p || p.kind !== 'tables' || p.source !== 'analogue') bad.push(pg + ': run ' + cur() + ' on show, not drawn from its presentation');
           else if ($('#tiles .tile')) bad.push(pg + ': the old tiles drawn beside the cards');
-          else if (!$('#tiles [data-act="tiles-edit"]') || !/Cards…/.test($('#tiles [data-act="tiles-edit"]').textContent)) bad.push(pg + ': no Cards… chooser');
+          else if (!$('#tiles [data-act="tiles-edit"]') || !/Cards/.test($('#tiles [data-act="tiles-edit"]').textContent)) bad.push(pg + ': no Cards chooser');
           else {
             try { await readAtSizes(pg); read2.push(pg); } catch (e) { bad.push(pg + ': ' + e.message); }
           }

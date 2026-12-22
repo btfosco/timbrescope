@@ -2782,7 +2782,7 @@ def _glitch_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> st
 
 
 # "not judged" said one way wherever it appears (0.39.0): its one reason; the next step is the notice's button,
-# "Characterise the analyzer…" (the Analyzer page's card)
+# "Characterise the analyzer" (the Analyzer page's card)
 NOT_JUDGED_WHY = "the analyzer's characterisation has no figure for them"
 NOT_JUDGED_WHY_ONE = "the analyzer's characterisation has no figure for it"           # (eight words: a card's reason)
 NOT_JUDGED_KINDS = "no figure for them in the saved characterisation, and characterising again gives none"

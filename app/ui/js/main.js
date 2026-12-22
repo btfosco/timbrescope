@@ -1367,7 +1367,7 @@
     }, 0);
   }, true);
   QA.on('hookup-cancel', () => { QA.S.ui.dropCond = false; QA.S.ui.cancelHeld = false; QA.S.ui.heldEdit = null; QA.closeSheet(); QA.render(); });
-  // (fix 2, items 1 and 4) a sheet dismissed (Cancel, Escape, Confirm, Change the wiring…): the drafts and errors of its
+  // (fix 2, items 1 and 4) a sheet dismissed (Cancel, Escape, Confirm, Change the wiring): the drafts and errors of its
   // Test conditions go with it (a later write's answer for them no longer decides anything), and its drawing is
   // forgotten, so a sheet opened again shows the stored values, never a dropped edit
   QA.closeSheet = () => {
@@ -1474,7 +1474,7 @@
     QA.render();
   };
   QA.on('char-open', (t) => openCharSheet(t.dataset.wiring));
-  // Close the project and characterise… (0.54.0), a project's own way to the sheet: the close first, by the route
+  // Close the project and characterise (0.54.0), a project's own way to the sheet: the close first, by the route
   // every close takes. Refused, nothing else is done (the outputs, the hookup and the project as they were) and the
   // refusal is shown. Closed, the program has put the Analyzer page on show and offers the project again (reopen: one step
   // with the close, so nothing after it can lose the offer); then the sheet, for the project's input wiring.

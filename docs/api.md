@@ -1232,7 +1232,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `words` say "failed its limit (or their limit) or a healthy analyzer's figures" (was "read worse than a healthy
   analyzer's figures"), and a flagged rate's `why` in `chars` says the same and adds "; analogue results are still
   set against it"; a standing's `short` (and the sheet's `beside` that
-  quotes it) reads "Not measured: levels above 0 dBV, and channel polarity. In Characterise…, choose a louder level
+  quotes it) reads "Not measured: levels above 0 dBV, and channel polarity. In Characterise, choose a louder level
   and tick Polarity to measure them." (was "…; channel polarity. Both are options in Characterise…."), with the
   sample-rate settling time named so where it said "the wait after a rate change"; `readout.notReadRows` names range
   steps above the level played "range steps, tried with a quieter tone instead", the generator's own limit's `fix` "Nothing: the generator
@@ -2490,7 +2490,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, use
   (`POST /hookup/revoke`) disarms the outputs and stops the job at once, saved `cancelled` with `cancelReason` "the
   hookup was withdrawn" (the sequence run's note says so); a series tries no further round.
   An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
-  The "Your own…" entry of a sequence's levels is not among the rounds. A level that is a switch is never stepped through (400 `bad_level`).
+  The "Your own" entry of a sequence's levels is not among the rounds. A level that is a switch is never stepped through (400 `bad_level`).
   A sequence with `everyFormat` (`true`, `"PCM"` or `"DSD"`, in its file) runs instead once for each format of the DAC
   page's list (`dac.formats`, as `GET /api/v1/settings` has it; `"PCM"` and `"DSD"` take only the entries of that kind),
   in the list's order, as a run at every level does: every step of a round plays its format (`dac.format` with
@@ -6407,6 +6407,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   that group, even if a file written by an earlier version holds it, and it never turns on `zout.openOk`. The hookup's confirmation
   lapses, so the hookup is confirmed again before anything plays, and the request is refused (409 `busy`) while a measurement
   runs. `GET /setup`, and `POST /setup` with `{setup}` or `{template}`, handle the `session` group as before.
+  Messages and the log say "project settings" where they said "template" (400 `not_a_setup`, for example), except those of the
+  `/templates` routes. A message that names a button of the window gives the name without an ellipsis ("Characterise", "Your
+  own").
   `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting
   checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. What it carries beside the settings
   (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
@@ -6835,7 +6838,7 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   Since 0.54.0, `project` is the folder of the project to close (the state's `project.path`). If another project is open,
   nothing is closed (409 `project_changed`). `reopen: true`, which needs `project` (else 400
   `bad_request`), shows the Analyzer page instead and has it offer the project again: the state's `reopen` then holds
-  it. It is what the window's Close the project and characterise… sends before it opens the characterisation sheet,
+  it. It is what the window's Close the project and characterise sends before it opens the characterisation sheet,
   since the window characterises the analyzer only with no project open. A script does not need to close the project.
   `POST /analyzer/characterise` still runs with a project open, never above the project's Generator level limit. Closing
   without `reopen` offers nothing.
@@ -6902,7 +6905,7 @@ Every measurement is started the same way and gives its data the same way:
 | A spectrum on a linear frequency axis | the setting `fscale` (`thd`, `noise`); the columns of `graph.spectrum` follow it (`lin`) |
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
 | Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |
-| Report… | `POST /api/v1/report` (every choice of the sheet is a field of the body) |
+| Report | `POST /api/v1/report` (every choice of the sheet is a field of the body) |
 | The warnings that stay up (clipped, lost data, a glitch, the input range raised, the inputs past their limit) | `alerts` in the state; `POST /api/v1/alerts/clear` |
 | The Guide's topics | `GET /api/v1/help` |
 

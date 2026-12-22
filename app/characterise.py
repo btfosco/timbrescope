@@ -2443,7 +2443,7 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
         missing.append("channel polarity")
     if missing:
         how = (["choose a louder level"] if levels else []) + (["tick Polarity"] if "channel polarity" in missing else [])
-        skipped.append("Not measured: " + ", and ".join(missing) + ". In Characterise…, " + " and ".join(how)
+        skipped.append("Not measured: " + ", and ".join(missing) + ". In Characterise, " + " and ".join(how)
                        + (" to measure them" if len(missing) > 1 or levels else " to measure it"))
     if inv:
         skipped.append("Polarity: " + " and ".join("IN " + c for c in inv) + " read inverted; check the cell's wiring and "
@@ -2705,7 +2705,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         rows.append({"cause": "The level this run played to" + (f", {_dbv_words(lvl)}" if lvl is not None else ""),
                      "what": "; ".join(f"{ABOVE_KIND_WORDS.get(k, k)}: {n} point{'s' if n != 1 else ''}" for k, n in kinds.items()),
                      "fix": _sheet_level_words(min(need, SHEET_LEVELS_DBV[-1])).replace(", chosen on the sheet, reads "
-                                                                                       "them", " in Characterise…")})
+                                                                                       "them", " in Characterise")})
     # the points that failed to read, each cause its own row: never "not asked for"
     fails: Dict[str, List[Dict[str, Any]]] = {}
     for k in STEP_KEYS:
@@ -2746,7 +2746,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         asked.append("the sample-rate settling time")
     elif "rate-wait" in ran and not fig.get("waitsS"):
         rows.append({"cause": "The sample-rate settling time couldn't be timed", "what": "the sample-rate settling time",
-                     "fix": "Tick Sample-rate settling time in Characterise… again"})
+                     "fix": "Tick Sample-rate settling time in Characterise again"})
     missing = list(fig.get("missingRates") or [])
     if missing and "shorted" in ran:
         rows.append({"cause": "This run couldn't change the analyzer's rate", "what": f"noise at {_rates_words(missing)}",
@@ -2756,7 +2756,7 @@ def not_read_rows(fig: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     asked += [{"shorted": "the shorted inputs' noise", "loopback": "the loopback", "swap": "the swap"}[k]
               for k in REQUIRED_STEPS if k not in ran]
     if asked:
-        rows.append({"cause": "Not asked for, or not run", "what": "; ".join(asked), "fix": "Tick it in Characterise…"})
+        rows.append({"cause": "Not asked for, or not run", "what": "; ".join(asked), "fix": "Tick it in Characterise"})
     return rows
 
 

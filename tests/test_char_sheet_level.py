@@ -1,4 +1,4 @@
-"""The Characterise… sheet asks the person how loud the run may play (0.54.0): no level is chosen when it opens and Start
+"""The Characterise sheet asks the person how loud the run may play (0.54.0): no level is chosen when it opens and Start
 waits for one; each level's ticks and key are the characterisation's own hookup at that level, and clear when it changes;
 each level says, for the wiring chosen, up to what DAC output voltage THD+N and harmonics are judged, worked out from the
 procedure's own points; the choice is off where nothing ticked plays above 0 dBV, with 0 dBV's confirmation; a script

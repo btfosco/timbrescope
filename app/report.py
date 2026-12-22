@@ -2648,7 +2648,7 @@ def _panel() -> tuple:
             o = opts.setdefault((g, k), {})
             for x in _PANEL_OPT.finditer(body):
                 v = x.group(1) if x.group(1) is not None else {"true": "True", "false": "False"}.get(x.group(2), x.group(2))
-                o.setdefault(v.replace("\\'", "'"), x.group(3).replace("\\'", "'").rstrip("…"))     # ("Custom…" opens a box: "Custom")
+                o.setdefault(v.replace("\\'", "'"), x.group(3).replace("\\'", "'").rstrip("…"))     # ("Custom" opens a box: "Custom")
     return labels, {gk: o for gk, o in opts.items() if o}
 
 

@@ -3,7 +3,7 @@
 half way: nothing runs past the box that holds it (QA.unreadable) as opened, with its checks open, with every reading
 open and with a card's detail open; a notice two lines at most; at 1280 by 800 the run's line, its notices, its cards
 and the checks line on the first screen; every card's name and every check's with its hover line (at most twelve
-words, reached by the keyboard) and its (i); the card chooser named "Cards…"; and on a converter's page the panels its
+words, reached by the keyboard) and its (i); the card chooser named "Cards"; and on a converter's page the panels its
 run does not use folded, with no word there of a device's input or a control the run ignores."""
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def test_a_page_opened_and_each_of_its_tables_opened_is_read_whole(browser, tmp_
     for n in got[1]["names"]:
         assert n["tip"] and len(n["tip"].split()) <= 12 and n["keys"] >= 0 and n["info"], (name, n)
     look = got[4]
-    assert look["chooser"] == "Cards…" and not look["tiles"], look
+    assert look["chooser"] == "Cards" and not look["tiles"], look
     if name.startswith(("dc_", "dx_")):
         # a converter's run: the panels it does not use folded, and nothing open speaks of a device's input or of the
         # analyzer's generator

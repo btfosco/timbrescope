@@ -492,9 +492,9 @@
     const first = needNow ? `<p class="nr-cond nr-first">${esc('Refused as set: ' + needNow)} ${QA.needsWay(QA.needsTo(page), page)}</p>` : unchecked ? `<p class="nr-cond nr-first">${esc(unchecked.charAt(0).toUpperCase() + unchecked.slice(1))}. <button type="button" class="linkish" data-act="nav" data-page="dac" title="The DAC check: Run on that page">Open DAC: device and path</button></p>` : '';
     // (fix 2, item 20: each way leads to where the ones not entered are set: de-emphasis under DUT specifications)
     const inSpec = miss.filter((x) => /de-emphasis/.test(x)), inCond = miss.filter((x) => !/de-emphasis/.test(x));
-    const ways = (inCond.length ? `<button type="button" class="linkish" data-act="open-conditions" data-panel="dac_power" data-fold="dac:Test conditions" title="The DAC page’s Test conditions panel">Test conditions…</button>` : '')
+    const ways = (inCond.length ? `<button type="button" class="linkish" data-act="open-conditions" data-panel="dac_power" data-fold="dac:Test conditions" title="The DAC page’s Test conditions panel">Test conditions</button>` : '')
       + (inCond.length && inSpec.length ? ' · ' : '')
-      + (inSpec.length ? `<button type="button" class="linkish" data-act="open-conditions" data-panel="dac_full_scale" data-fold="dac:DUT specifications" data-focus="dac.emphasis" title="The DAC page’s DUT specifications, where DUT de-emphasis is set">DUT specifications…</button>` : '');
+      + (inSpec.length ? `<button type="button" class="linkish" data-act="open-conditions" data-panel="dac_full_scale" data-fold="dac:DUT specifications" data-focus="dac.emphasis" title="The DAC page’s DUT specifications, where DUT de-emphasis is set">DUT specifications</button>` : '');
     const cond = miss.length ? `<p class="nr-cond">Not entered: ${esc(miss.map((x, i) => (i && !/^DUT\b/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', '))}. ${ways}</p>` : '';
     return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><h2 class="hd"><b>Next run</b></h2>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows.join('')}</ol>${first}${cond}</div>`;
   }
@@ -639,7 +639,7 @@
       const four = QA.present && (QA.present.ANALOGUE_ONLY || []).concat(QA.present.ANALOG2 || []).indexOf(page) >= 0;
       if ((QA.resultsOn(page) || {}).noResults && !four) notes.push(`<button type="button" class="toggle" data-act="present-mode" data-v="analysed again" title="This run saved no results: read its recording">Recalculate</button>`);
       if (!(four && QA.present.elsewhere(page))) notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
-      notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
+      notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report</button>`);
     } else if (page === 'session') {
       const s = st.settings.session;
       sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs' + (st.project.runs ? '' : ' · next: wire it as Signal path shows, then open a measurement on the left and press Run');
@@ -813,7 +813,7 @@
     if (!words) return '';
     // (nothing to make at 384 kHz: no button that leads to nothing)
     const go = (C.dacJudged || {}).state === 'notSupported' ? '' : (C.dacJudged || {}).state === 'notBuilt' ? '<button type="button" data-act="nav" data-page="signal" title="Signal path: the analyzer’s inputs, balanced or unbalanced">Open Signal path</button>'
-      : '<button type="button" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>';
+      : '<button type="button" data-act="nav" data-page="analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer</button>';
     return `<div class="banner warn char-wanted"><span class="grow">${esc(words)}</span>${go}</div>`;
   };
   QA.staleChecks = (r, live) => {
@@ -1116,7 +1116,7 @@
           // a step inside the curve's span with no THD+N figure wasn't graded: said, so a pass isn't read as covering it
           + (cg.ungraded && cg.ungraded.length ? ' · not judged at ' + cg.ungraded.map((h) => esc(QA.hzShort(h))).join(', ') + ': no THD+N result there' : '') : '');
       cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${cg ? (cg.pass === null ? '<span class="muted">not read in full</span>' : `<span class="verdict ${cg.pass ? 'pass' : 'fail'}">${cg.pass ? 'PASS' : 'FAIL'}</span>`) : notSaved}<span class="grow"></span>`
-        + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import…</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
+        + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
       const ed = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === page ? QA.S.ui.curveEdit : null;
       if (ed) {
         const tvfp = page === 'tvf', g2 = 'grid-template-columns: minmax(90px, 1fr) minmax(90px, 1fr) minmax(90px, 1fr) 34px';
@@ -1361,7 +1361,7 @@
     const emptyAsk = QA.S.ui.emptyAsk;
     return badge(7, 'top: -8px; left: -8px')
       + `<div class="film-head"><h2 class="hd"><b style="font-weight: 600">Run history</b></h2>${QA.infoBtn('film', 'About the run history')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}" title="List every measurement’s runs here, not only this page’s">All measurements</button></div>`
-      + `<div class="film-row"${cards.length ? ' role="list" aria-label="Run history"' : ''}>${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}${every.length > runs.length ? `<div class="film-more" role="listitem"><button type="button" class="tool" data-act="film-more" title="Show the ${Math.min(60, every.length - runs.length)} runs before these">Earlier runs (${every.length - runs.length})…</button></div>` : ''}</div>`
+      + `<div class="film-row"${cards.length ? ' role="list" aria-label="Run history"' : ''}>${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}${every.length > runs.length ? `<div class="film-more" role="listitem"><button type="button" class="tool" data-act="film-more" title="Show the ${Math.min(60, every.length - runs.length)} runs before these">Earlier runs (${every.length - runs.length})</button></div>` : ''}</div>`
       + (tOpen ? `<div class="film-head" style="margin-top: 12px"><b style="font-weight: 600">Trash</b><span class="muted" style="font-size: 12px">${trash.length} run${trash.length === 1 ? '' : 's'}: restore one to put it back with the others</span><span class="grow"></span><button type="button" class="toggle" data-act="trash-empty" style="${emptyAsk ? 'color: var(--danger); border-color: var(--danger)' : ''}" title="Delete these for good">${emptyAsk ? 'Delete ' + trash.length + ' for good?' : 'Empty the trash'}</button></div><div class="film-row">${tCards.join('')}</div>` : '');
   }
 
@@ -1503,7 +1503,7 @@
       + `<p class="muted" style="margin: 0 0 8px; font-size: 12.5px">${out ? 'The runs you tick go into one file, recordings and all, that another project can import.' : 'The runs you tick are copied into this project, each under its next number. Where they came from stays as it is.'}</p>`
       + `<div class="rs-pick" style="max-height: 320px">${rows || '<span class="muted">No runs there.</span>'}</div>`
       + `<div style="display: flex; gap: 8px"><button type="button" class="small-btn" data-act="xfer-all" data-v="1">Tick all</button><button type="button" class="small-btn" data-act="xfer-all" data-v="0">Untick all</button></div>`
-      + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export…' : 'Import ' + n}</button></div></div>`;
+      + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export' : 'Import ' + n}</button></div></div>`;
   }
   // The hookup, drawn from the app's own description of it (hookup.drawing, app/hookupdraw.py: made from the parts the
   // hookup's key and checks are made from, so nothing is drawn that the confirmation does not name). One drawing for the
@@ -1872,7 +1872,7 @@
       + (tone && !dacHk && sh.action !== 'recipe' && playLine() ? `<p class="muted" style="margin-top: -4px">${esc(playLine())}</p>` : '')
       + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing)
       + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own)}` : '')
-      + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
+      + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}${sh.committing ? ' disabled' : ''}><span>${esc(c)}</span></label>`).join('')
       // (while Confirm waits for the conditions' writes the sheet takes no input: fix 2, item 2)
       + (dacHk ? (sh.committing ? '<div inert aria-busy="true">' + condPart(sh) + '</div>' : condPart(sh)) : '')
@@ -2170,7 +2170,7 @@
       const sk = (lv.choices || []).length > 1 ? QA.seriesPreview(r, n).skipped : [];
       const words = (c) => { const s = sk.find((x) => x.id === c.id); return s ? QA.sameLabel(r, n, c, s) : follows(n, c) ? c.label : QA.entryLabel(r.id, n, c); };
       const opts = (lv.choices || []).map((c) => `<option value="${esc(c.id)}"${!own && v === c.id ? ' selected' : ''}>${esc(words(c))}</option>`).join('')
-        + (lv.custom ? `<option value="*own"${own ? ' selected' : ''}>Your own…</option>` : '');
+        + (lv.custom ? `<option value="*own"${own ? ' selected' : ''}>Your own</option>` : '');
       const everyNow = ev === n;
       // the entry chosen, from the rating, into another load than the rating's: both units, under the pulldown; one that
       // follows each round, what it is held to
@@ -2636,7 +2636,7 @@
       endBlock = `<div class="rr-summary">${whyEnd ? `<span class="rr-why">${esc(whyEnd)}</span>` : ''}<b class="rr-total">${esc(QA.totalsLine(steps))}</b>${rerun}</div>`;
     }
     // a report of what the table shows, or of the whole series
-    const report = !running && kept ? `<button type="button" class="small-btn" data-act="recipe-report" data-run="${esc(kept.id)}"${se ? ` data-series="${esc(se.jid)}"` : ''} title="${se ? 'A PDF of this round, or of the whole series' : 'A PDF of this sequence run'}: its steps’ runs, grouped under it">Report this run…</button>` : '';
+    const report = !running && kept ? `<button type="button" class="small-btn" data-act="recipe-report" data-run="${esc(kept.id)}"${se ? ` data-series="${esc(se.jid)}"` : ''} title="${se ? 'A PDF of this round, or of the whole series' : 'A PDF of this sequence run'}: its steps’ runs, grouped under it">Report this run</button>` : '';
     const abort = live ? QA.stepButtons(job) : '';
     const runIt = !running && R ? `<button type="button" class="small-btn" data-act="recipe-run" data-id="${esc(rid)}" ${QA.jobActive(st.job) || !(st.analyzer && st.analyzer.connected) ? 'disabled' : ''} title="Runs the ticked steps, through the Run sheet; the levels are those on its card">Run</button>` : '';
     const notes = [];
@@ -2706,10 +2706,10 @@
         // with the tick on, Run says the series it starts ("Run all 3 levels": the rounds that will run), so a run at
         // every level is never started by accident from a card showing one level (R4)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || (ev && evRounds > 1 ? 'Run its steps at each level of “' + ((r.levels || {})[ev] || {}).label + '” in turn, as one job, each round saved as a run of its own; it stops to ask whatever it needs' : ev ? 'Run its steps once: every level of “' + ((r.levels || {})[ev] || {}).label + '” comes to the same here; it stops to ask whatever it needs' : 'Run its steps in order; it stops to ask whatever it needs'))}">${esc(QA.runWords(ev ? evRounds : null))}</button>`}`
-        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-steps" data-id="${esc(r.id)}" title="Shows its steps in the table above, each with its tick: untick a step to leave it out of the next run">Steps…</button>`)
-        + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the sequence editor, to change and save as yours: nothing is saved until you do">Copy…</button>`)
-        + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the sequence editor">Edit…</button>` : '')
-        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-export" data-id="${esc(r.id)}" title="Write it to a .json file, to save, share or import elsewhere">Export…</button>`)
+        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-steps" data-id="${esc(r.id)}" title="Shows its steps in the table above, each with its tick: untick a step to leave it out of the next run">Steps</button>`)
+        + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the sequence editor, to change and save as yours: nothing is saved until you do">Copy</button>`)
+        + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the sequence editor">Edit</button>` : '')
+        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-export" data-id="${esc(r.id)}" title="Write it to a .json file, to save, share or import elsewhere">Export</button>`)
         + (own ? `<button type="button" class="tool${ui.recipeAsk === r.id ? ' danger' : ''}" data-act="recipe-delete" data-id="${esc(r.id)}">${ui.recipeAsk === r.id ? 'Click again to delete' : 'Delete'}</button>` : '')
         + (why && !planned ? `<span class="muted" style="font-size: 12px">${esc(why)}</span>` : '') + `</div></div>`;
     };
@@ -2717,8 +2717,8 @@
     const bad = st.recipeUnreadable || [];
     const unread = bad.length ? `<p class="hint warn rc-unread">Not read from the sequence folder: ${bad.map((x) => esc(x.file) + ' (' + esc(x.error) + ')').join('; ')}. ${QA.infoBtn('recipe_folder', 'About the sequence folder')}</p>` : '';
     return runCard + `<section class="card"><div class="card-head"><h2 class="hd"><b>Test sequences</b></h2>${QA.infoBtn('recipes', 'About sequences')}<span class="muted" style="font-size: 12px">A kind of device, measured whole: steps run in order as one job</span><span class="grow"></span>`
-      + `<button type="button" class="tool" data-act="creator-open" title="A sequence of your own, in the sequence editor: every setting starts at the app’s defaults">New sequence…</button>`
-      + `<button type="button" class="tool" data-act="recipe-import" title="A sequence file (.json): checked, then saved as yours">Import a sequence…</button>`
+      + `<button type="button" class="tool" data-act="creator-open" title="A sequence of your own, in the sequence editor: every setting starts at the app’s defaults">New sequence</button>`
+      + `<button type="button" class="tool" data-act="recipe-import" title="A sequence file (.json): checked, then saved as yours">Import a sequence</button>`
       + (st.recipeFolder ? `<button type="button" class="tool" data-act="recipe-folder" title="${esc(st.recipeFolder)}">Show the folder</button>` : '') + `</div>`
       + `<div style="padding: 4px 14px 14px">${unread}${group('Yours', all.filter((r) => r.kind === 'user'))}${group('Built in', all.filter((r) => r.kind === 'builtin'))}${group('To come', all.filter((r) => r.kind === 'planned'))}</div></section>`;
   }
@@ -2777,7 +2777,7 @@
     return `<div class="banner ${ok ? 'ok' : 'warn'} char-ending"><span class="grow"><b>${esc(QA.charSavedWords(r))}</b> ${esc(words)}${list}</span>${r.readout ? '<button type="button" data-act="char-view" data-job="' + esc(j.id) + '" aria-haspopup="dialog" title="' + esc(CH_VIEW_HOVER) + '">View characterisation results</button>' : ''}<button type="button" data-act="char-end-close">Close</button></div>`;
   };
   // The card says what is characterised and when, one item per row, grouped by input wiring, each for one sample rate
-  // and saying which; one choice of wiring, a line saying what would be replaced, one Characterise… button (the owner,
+  // and saying which; one choice of wiring, a line saying what would be replaced, one Characterise button (the owner,
   // 16 December 2026: "Maybe just show what is characterized and when ... warn if they will be overwriting an older
   // saved characterization. Then simply press a characterize button")
   const CH_WIRINGS = ['unbalanced', 'balanced'];
@@ -2831,10 +2831,10 @@
       lines.push(`Part 1 of 2 (nothing playing) passed ${QA.fmtDay(q.made, true)}. Part 2 needs a DAC attached and set up.`);
     } else if (q.state === 'none' && d.state === 'passed') {
       out = { cls: 'none', state: 'Part 1 not run' };
-      lines.push(`Part 2 of 2 (with a DAC) passed ${QA.fmtDay(d.made, true)}. Part 1 is a tick in Characterise…, with the inputs shorted.`);
+      lines.push(`Part 2 of 2 (with a DAC) passed ${QA.fmtDay(d.made, true)}. Part 1 is a tick in Characterise, with the inputs shorted.`);
     } else {
       out = { cls: 'none', state: 'Not checked' };
-      lines.push('Part 1 of 2 (nothing playing) is a tick in Characterise…, with the inputs shorted.', 'Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page.');
+      lines.push('Part 1 of 2 (nothing playing) is a tick in Characterise, with the inputs shorted.', 'Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page.');
     }
     // (once both parts have passed: what the check got the person; else the capture-only line)
     lines.push(c.available ? '384 kHz · capture only can be chosen ' + (QA.place() ? 'as a project’s sample rate' : 'in the sample-rate bar') + '. DAC results at 384 kHz are not judged. The analyzer does not play at 384 kHz, so it cannot be characterised at that rate.'
@@ -2952,11 +2952,11 @@
     const why = busy ? 'Wait for the job running now' : !any && blocked ? dacSays : '';
     return `<div class="char-choose"><div class="char-pick-row"><span class="char-pick-label">Characterise:</span>`
       + `<div class="seg char-pick" role="radiogroup" aria-label="Characterise">${CH_WIRINGS.map((w) => `<button type="button" data-act="char-pick" data-v="${w}" class="${pick === w ? 'on' : ''}" role="radio" aria-checked="${pick === w}">${chW(w)} inputs</button>`).join('')}</div>`
-      + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">Which wiring Characterise… measures.</div>`
+      + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">The wiring to characterise.</div>`
       + (dacSays ? `<div class="hint warn char-dac-source">${esc(dacSays)}</div>` : '')
-      + QA.charReplaceLine(sh ? QA.charReplaces(C, sh).replace(/^Replaces:/, 'As first ticked, Characterise… replaces:') : '')
+      + QA.charReplaceLine(sh ? QA.charReplaces(C, sh).replace(/^Replaces:/, 'As first ticked, a characterisation replaces:') : '')
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
-      + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise…</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
+      + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
   };
   // In a project (0.54.0): the analyzer is characterised with no project open (the owner, 29 November 2026), so one button
   // closes the project and opens the sheet, and says all it does beside it, in view: "it should be clear to the user
@@ -2969,7 +2969,7 @@
     const does = ['The outputs turn off and this project closes. ' + QA.CLOSE.stays, QA.CLOSE.clears + ' ' + QA.CLOSE.lost,
       `The sheet “Characterise this analyzer” opens with ${QA.charPick()} inputs selected, as in this project. The project’s Generator level limit does not apply. You choose the level on the sheet.`,
       `To return to this project, click “Reopen ${name}” on the Analyzer page. Each page then shows its latest run. You confirm the hookup again before anything plays.`];
-    return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" data-change="${st.projectChange}" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise…</button>`
+    return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" data-change="${st.projectChange}" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise</button>`
       + `${QA.infoBtn('char_in_project', 'About characterising from inside a project')}</div>` + (why ? `<div class="hint warn char-close-why">${esc(why)}</div>` : '')
       + `<div id="charCloseDoes"><div class="hint">When you click this button:</div><ol class="char-stages">${does.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div></div>`;
   };

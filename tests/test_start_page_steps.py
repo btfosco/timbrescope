@@ -4,6 +4,7 @@ window to open, delete and import projects; all project settings in one file, wi
 Demo mode only: a simulated analyzer. A deleted project goes to a folder of the test's own, never to this computer's Trash."""
 import json
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -595,3 +596,58 @@ def test_the_panel_has_two_buttons_and_no_page_says_template(app):  # noqa: F811
     root = Path(__file__).resolve().parent.parent
     for f in ("app/ui/help.json", "README.md"):
         assert "emplate" not in (root / f).read_text(encoding="utf-8"), f
+
+
+# -- part 4: no label ends in an ellipsis ----------------------------------------------------------------------------------------------
+
+DOTS = r"(?:…|\.\.\.)"
+# what a button, a link, a menu's or a pulldown's entry, a heading or a tab holds, tag to tag: its words end where a tag or a
+# string that a condition chose ends (${on ? 'Done' : 'Cards'}); its attributes (a name for a screen reader) are looked at too
+ELEMENT = re.compile(r"<(button|a|option|optgroup|summary|h[1-6]|label|th)\b(?:(?!</\1>)[\s\S]){0,2500}</\1>")
+# ... and the words handed to what draws one: a button's, an entry's label, a choice's
+CALLS = (re.compile(r"R\.button\((?:[^()]|\([^()]*\)){0,400}"), re.compile(r"\blabel: *(?:[^,}]*\? *)?(?:'[^'\n]*'|\"[^\"\n]*\"|`[^`\n]*`)(?: *: *'[^'\n]*')?"),
+         re.compile(r"\bpanel\('[^'\n]*'"), re.compile(r"(?:aria-label|placeholder-label)=\"[^\"\n]*\""), re.compile(r"\bopt\('[^'\n]*', *'[^'\n]*'"))
+# a value cut short is not a name: the count that a check is still to give
+CUT = ("'…' : n[k]",)
+
+
+def dotted(src):
+    """The labels in a source of the window that end in an ellipsis, each with what is around it."""
+    out = []
+    for rx in (ELEMENT,) + CALLS:
+        for m in rx.finditer(src):
+            for d in re.finditer(DOTS + r"(?=\s*(?:['\"`<]|\$\{))", m.group(0)):
+                near = m.group(0)[max(0, d.start() - 40):d.end() + 12]
+                if not any(c in near for c in CUT) and not re.search(r"[(,=\s]\.\.\.$", m.group(0)[:d.end()]):
+                    out.append(" ".join(near.split()))
+    return out
+
+
+@pytest.mark.parametrize("bad", ('<button type="button" class="tool">Export runs…</button>', "<button>${on ? 'Done' : 'Cards…'}</button>", "R.button('Open another...', 'x')",
+                                 "<option value=\"\">Choose one…</option>", "{ v: 'PPO', label: 'Points per octave…' }", "<h2>Export runs…</h2>",
+                                 '<button aria-label="Characterise the analyzer…">x</button>', "R.button(cv ? 'Another curve…' : 'Import', 'x')", "<button>Earlier runs (${n})…</button>"))
+def test_the_guard_finds_a_label_that_ends_in_an_ellipsis(bad):
+    assert dotted(bad), bad
+    assert dotted(bad.replace("…", "").replace("...", "")) == []
+
+
+def test_no_label_ends_in_an_ellipsis():
+    """The owner: "don't use "..." notation in the tool. It's too casual." Buttons, links, menus, headings and pulldowns, in the
+    window's sources, the menu bar, the Guide's titles and the list of names."""
+    root = Path(__file__).resolve().parent.parent
+    found = {}
+    for f in sorted((root / "app" / "ui" / "js").glob("*.js")) + [root / "app" / "ui" / "index.html"]:
+        if f.name != "selftest.js":
+            found[f.name] = dotted(re.sub(r"(?m)^\s*//.*$", "", f.read_text(encoding="utf-8")))
+    from app import menus
+    ends = re.compile(DOTS + r"\s*$")
+    found["menus.py"] = [t for t in list(menus.commands()) + [m[0] for m in menus.MENUS] if ends.search(t)]
+    topics = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    found["help.json"] = [t["title"] for t in topics.values() if ends.search(t.get("title", ""))]
+    terms = json.loads((root / "app" / "ui" / "terms.json").read_text(encoding="utf-8"))["terms"]
+    found["terms.json"] = [t["name"] for t in terms if ends.search(t["name"])]
+    assert {k: v for k, v in found.items() if v} == {}
+    # and no sentence names one with its former dots
+    names = r"Characterise|Close the project and characterise|Export runs|Import from a (?:file|project)|Import a sequence|New sequence|Create a sequence|Change the wiring|Cards|Custom list|Your own|Export CSV|Check the Hookup|Another folder|Open another"
+    for f in ("app/ui/help.json", "README.md", "app/characterise.py", "app/controller.py", "app/server.py", "app/report.py", "docs/measurements.md", "docs/api-reference.md"):
+        assert re.findall(rf"\b(?:{names}){DOTS}", (root / f).read_text(encoding="utf-8")) == [], f

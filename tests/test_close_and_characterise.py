@@ -1,4 +1,4 @@
-"""Characterising the analyzer from inside a project (0.54.0): one button, "Close the project and characterise…", with what
+"""Characterising the analyzer from inside a project (0.54.0): one button, "Close the project and characterise", with what
 it does listed under it, and Reopen afterwards.
 
 The analyzer is characterised with no project open. In a project the Analyzer page's section shows what is saved and that
@@ -27,7 +27,7 @@ from test_analyzer_place import READY, char, do, served, text  # noqa: F401  (se
 from test_window_js import app, window_js, window_js_async  # noqa: F401  (skips off macOS)
 
 ROOT = Path(__file__).resolve().parents[1]
-BUTTON = "Close the project and characterise…"
+BUTTON = "Close the project and characterise"
 STAYS = "Its settings and saved runs are not affected."
 CLEARS = "Its hookup confirmation, Undo and Redo history and graph overlays are cleared."
 LOST = "Any unsaved continuous reading is lost."
@@ -53,7 +53,7 @@ def start(ctl, **kw):
 
 
 def leave(ctl):
-    """The project closed as Close the project and characterise… closes it: the one that is open, named."""
+    """The project closed as Close the project and characterise closes it: the one that is open, named."""
     return ctl.close_project(reopen=True, project=ctl.state()["project"]["path"])
 
 

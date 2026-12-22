@@ -608,7 +608,7 @@
     const f = (p.figures || []).find((y) => y.id === x.id), t = f && (tiles || []).find((y) => y.key === f.tile);
     return !(t && /<div class="tfoot[^"]*">[^<]*\S/.test(t.html));
   });
-  // the run's lines in the history strip: the first two readings its page shows as cards (a card hidden with Cards… is
+  // the run's lines in the history strip: the first two readings its page shows as cards (a card hidden with Cards is
   // not named), a line each, each whole; one too long for its line has its name shortened, never its figure, and is
   // given whole in its hover; [{text, title}]
   P.STRIP_CHARS = 28;
@@ -637,7 +637,7 @@
       return { text: name + ': ' + fig, title: whole };
     });
   };
-  // (0.52.0) one choice of what shows, page by page, kept through a run: a card hidden with Cards… on the run's cards, or
+  // (0.52.0) one choice of what shows, page by page, kept through a run: a card hidden with Cards on the run's cards, or
   // its tile hidden on the live tiles (continuous mode), is hidden on both
   P.offsOf = (page, p) => {
     const own = ui('cardsOff', page) || [], toff = ((QA.S.ui.tilesOff || {})[page]) || [];
@@ -1028,7 +1028,7 @@
     // (a result captured at 384 kHz: nothing characterises the analyzer there, so nothing to offer, and said why)
     if (x.cause === 'characterisation' && resultRate(page) === 384000) x = Object.assign({}, x, { action: null, text: String(x.text).replace(/\.?$/, '.') + ' The analyzer is never characterised at 384 kHz: it does not play there.' });
     const act = x.action === 'signal' ? `<button type="button" class="small-btn" data-act="nav" data-page="signal" title="Signal path: the analyzer’s inputs, balanced or unbalanced">Open Signal path</button>`
-      : x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer…" title="The Analyzer page’s characterisation card">Characterise the analyzer…</button>`
+      : x.action === 'characterise' ? `<button type="button" class="small-btn" data-act="nav" data-page="analyzer" aria-label="Characterise the analyzer" title="The Analyzer page’s characterisation card">Characterise the analyzer</button>`
       : x.action === 'again' ? `<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again">Recalculate</button>`
       : x.action === 'steps' ? `<button type="button" class="small-btn" data-act="present-detail" data-fig="#steps" title="Sweep data: each step's margin over the analyzer's own in a column of its own: under 9.5 dB (three times) is not clear of it">Steps ▸</button>` : '';
     const open = noticeOpen(page, x);
@@ -1363,7 +1363,7 @@
       });
       if (over) { c.classList.remove('row4'); if (live) held[page] = true; }
     });
-    // (1240 to 1439 wide: the cards' buttons, Cards… to All results, in the room the last row of cards leaves, where
+    // (1240 to 1439 wide: the cards' buttons, Cards to All results, in the room the last row of cards leaves, where
     // there is a card's width of it; where the last row is full, and at every other width, a row of their own under
     // the cards. They stay in the cards' grid, where the markup puts them: only their span changes)
     const narrow = QA.band1280();
@@ -1422,7 +1422,7 @@
       : p.mode.analysis === 'analysed again'
       // (after a failure the figures are an earlier analysis: never said to be today's)
       ? `${failed ? '' : '<span class="mode-on">Recalculated under today’s settings</span>' + takenOut(r)}${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="as measured">Show as measured</button>`
-      : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording…</button>`
+      : (QA.S.ui.analysing || {})[page] === runOf(page) ? `<button type="button" class="small-btn" disabled aria-busy="true">Analysing its recording</button>`
       // (0.52.0) a run with nothing to read again (its readings saved, no recording): the button off, the cause beside it
       : p.mode.recalc === false ? `${failed}<button type="button" class="small-btn" disabled aria-disabled="true" aria-describedby="recalcWhy">Recalculate</button><span class="muted" id="recalcWhy">${esc(p.mode.recalcWhy || '')}</span>`
       : `${failed}<button type="button" class="small-btn" data-act="present-mode" data-v="analysed again" title="Analyse its recording again with today’s settings and limits">Recalculate</button>`;
@@ -1437,7 +1437,7 @@
     // (0.52.0) the band and weighting menus THD+N and SNR are read in, as the live THD+N tile has them: they stay after a
     // run, in the cards' bar
     const menus = page === 'thd' && p.source !== 'dac' && !editing && !QA.isDigital(QA.settings()) && QA.tileMenus ? QA.tileMenus('thd', QA.settings().thd) : '';
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards…'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}${regrade}${menus}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
+    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}${regrade}${menus}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
     // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to

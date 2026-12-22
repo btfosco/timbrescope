@@ -875,7 +875,7 @@ def test_the_guard_finds_each_class_and_passes_its_plain_form():
     good = ["THD+N by the method of AES17", "Saved by version 1.0.0 (1.0.0)", "version (0.17.1)", "the notch", "Signal modulation",
             "re the maximum input level", "−90.1 dBV", "PASS · Pop, peak ≤ 1.0 V", "None of these figures is AES17's.", "macOS 27.2",
             "at 1 kHz, 3 dBu", "ratio 3.5:1", "None", "the 12.5 kHz tone", "frequency in kHz", "None: every frequency counts the same", "ANSI S3.22-1996",
-            "Cards…", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min", "48 kHz, 24-bit integer", "the 20 Hz – 80 kHz band",
+            "Cards", "this run", "Tone steady", "BS.468-4 less 5.6 dB", "AES17: read over 2.5 min", "48 kHz, 24-bit integer", "the 20 Hz – 80 kHz band",
             "Play track 3 from /Volumes/X/dac files/03 t60.wav", "The open project: DAC (/tmp/p/DAC.qa403)", "Saved to reports/2026-12-09 report.pdf",
             "the signal modulation noise", "THD+N at the zero crossing", "A DAC run plays nothing from the analyzer",
             "Quit or Keep running", "the tone kept between runs", "a DAC may keep 16 or 20 bits", "Saved as r0004 in the run history."]

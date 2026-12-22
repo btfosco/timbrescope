@@ -308,7 +308,7 @@ def test_a_dac_page_before_its_dac_check_invites_no_run_and_its_ways_lead_where_
     assert isinstance(got, dict) and "focused" in got, got
     assert got["empty"].startswith("No run yet: the DAC check comes first."), got
     assert got["emptyWay"] and not got["pressRun"], got
-    assert got["ways"] == [["Test conditions…", "dac_power", ""], ["DUT specifications…", "dac_full_scale", "dac.emphasis"]], got
+    assert got["ways"] == [["Test conditions", "dac_power", ""], ["DUT specifications", "dac_full_scale", "dac.emphasis"]], got
     assert got["page"] == "dac" and got["focused"] == "dac.emphasis", got
     sheet_js = "await open(); return document.querySelector('#sheet .conds').textContent;"
     part, ctl = _run(browser, tmp_path / "s", sheet_js)

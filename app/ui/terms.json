@@ -35,6 +35,41 @@
  ],
  "allowed": [
   {
+   "file": "app/menus.py",
+   "text": "Check the Hookup",
+   "reason": "the menu item that opens the hookup check, not the row Jig wiring"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "Also a “Your own” entry",
+   "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
+  },
+  {
+   "file": "app/ui/help.json",
+   "text": "and the “Your own” entry",
+   "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
+  },
+  {
+   "file": "app/ui/js/creator.js",
+   "text": "'Your own', false)",
+   "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
+  },
+  {
+   "file": "app/ui/js/creator.js",
+   "text": "ends with Your own",
+   "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
+  },
+  {
+   "file": "app/ui/js/creator.js",
+   "text": "Also a “Your own” entry",
+   "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
+  },
+  {
+   "file": "docs/api.md",
+   "text": "The \"Your own\" entry of a sequence's levels",
+   "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
+  },
+  {
    "file": "docs/api.md",
    "text": "\"Each reading lasts\" before",
    "reason": "the history of the renamed key, for programs"
@@ -6311,7 +6346,7 @@
    "value": "Custom"
   },
   {
-   "name": "Custom list…",
+   "name": "Custom list",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
@@ -6332,7 +6367,7 @@
    ]
   },
   {
-   "name": "Custom list…",
+   "name": "Custom list",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
@@ -9377,7 +9412,7 @@
    "value": "31"
   },
   {
-   "name": "Points per octave…",
+   "name": "Points per octave",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
@@ -9398,7 +9433,7 @@
    ]
   },
   {
-   "name": "Number of points…",
+   "name": "Number of points",
    "kind": "choice",
    "hint": "",
    "basis": "the owner, 13 December 2026",
@@ -15910,7 +15945,7 @@
    "shownInPlace": true
   },
   {
-   "name": "Custom…",
+   "name": "Custom",
    "kind": "choice",
    "status": "not yet decided",
    "built": true,
@@ -16179,7 +16214,7 @@
    "shownInPlace": true
   },
   {
-   "name": "A WAVE file…",
+   "name": "A WAVE file",
    "kind": "choice",
    "status": "not yet decided",
    "built": true,
@@ -16582,7 +16617,7 @@
    ]
   },
   {
-   "name": "Choose one…",
+   "name": "Choose one",
    "kind": "choice",
    "status": "not yet decided",
    "built": true,
@@ -24280,7 +24315,7 @@
   },
   {
    "text": "Tiles…",
-   "now": "Cards…",
+   "now": "Cards",
    "reason": "a phrase of an earlier version's window, no longer used: a sentence that holds it says it was so called in earlier versions"
   },
   {

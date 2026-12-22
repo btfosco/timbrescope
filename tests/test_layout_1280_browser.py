@@ -846,7 +846,7 @@ def test_the_top_bar_with_the_hookup_confirmed_keeps_the_name_whole(browser, tmp
     assert not bad, "\n".join(bad)
 
 
-# the keyboard on the cards' "Cards…" button, a redraw and a resize of one point: it keeps the keyboard, where the bar
+# the keyboard on the cards' "Cards" button, a redraw and a resize of one point: it keeps the keyboard, where the bar
 # has a row of its own under the cards (imp, xtalk) and where it stands in the room the last row of cards leaves (thd)
 FOCUS = """(function () { var b = document.querySelector('#tiles .cards-bar [data-act=tiles-edit]'); b.focus();
   return { on: !!b.closest('.ck-line'), inRow: b.closest('.cards-bar').classList.contains('in-row'), focused: document.activeElement === b }; })()"""

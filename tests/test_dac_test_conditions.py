@@ -153,7 +153,7 @@ def test_next_run_names_the_conditions_not_entered_with_the_way_to_them(app):
     c.set(dac={"source": "Test files", "player": "This computer"})
     nr = _js(c, ctl, tmp, "return QA.pages.nextRun('thd');")
     assert "Not entered: DUT power supply, warm-up time, room temperature, DUT de-emphasis." in nr
-    assert 'data-act="open-conditions"' in nr and "Test conditions…" in nr
+    assert 'data-act="open-conditions"' in nr and "Test conditions" in nr
     assert "File playback, automatic" in nr and "This computer," not in nr
     c.set(dac={"warmupMin": 10, "temperatureC": 22.0, "supply": "USB bus", "emphasis": "No emphasis control"})
     assert "Not entered" not in _js(c, ctl, tmp, "return QA.pages.nextRun('thd');")

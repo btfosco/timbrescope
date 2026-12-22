@@ -897,7 +897,7 @@
     if (tl) tl.classList.toggle('stale', stale);
     const n = offList.length;
     // (the chooser first in the markup, where it stands over the cards' top; the bar of choosing after them)
-    const choose = `<button type="button" class="tiles-choose" data-act="tiles-edit" title="Choose which cards show" aria-label="Choose which cards show">${n ? n + ' hidden · ' : ''}Cards…</button>`;
+    const choose = `<button type="button" class="tiles-choose" data-act="tiles-edit" title="Choose which cards show" aria-label="Choose which cards show">${n ? n + ' hidden · ' : ''}Cards</button>`;
     return (tileEdit ? '' : choose) + html + (tileEdit
       ? `<div class="tiles-bar"><span class="muted">Click Shown or Hidden on a card. The window remembers, page by page.</span>${QA.infoBtn('tiles_choose', 'About choosing cards')}<span class="grow"></span><button type="button" class="small-btn" data-act="tiles-all" ${n ? '' : 'disabled'}>Show all</button><button type="button" class="small-btn on" data-act="tiles-edit">Done</button></div>`
       : '');

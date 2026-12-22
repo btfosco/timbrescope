@@ -815,11 +815,11 @@ def test_the_window_says_the_wait_in_force_in_the_sentences_given():
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
     assert "QA.rateWaitWords = " in js and js.count("QA.rateWaitWords(") == 1
     for words in ("', the minimum: this analyzer’s clock has not been timed at '",
-                  "'To time it, run Characterise… with Sample-rate settling time ticked.'",
+                  "'To time it, run Characterise with Sample-rate settling time ticked.'",
                   "': 1.5 times the ' + ck + ' that this analyzer’s clock took to settle at '",
                   "', the minimum: this analyzer’s clock took ' + ck + ' to settle at '", "', timed on '",
                   "', the minimum: on ' + QA.fmtDay(rw.gaveUpAt) + ' THD+N did not hold steady within 120 s at '",
-                  "', so the clock was not timed. Check the loopback, then run Characterise… with Sample-rate settling "
+                  "', so the clock was not timed. Check the loopback, then run Characterise with Sample-rate settling "
                   "time ticked again.'",
                   "' A timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used.'",
                   "' the analyzer captures only, so no tone can time its clock.'",

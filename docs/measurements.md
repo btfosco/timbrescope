@@ -56,7 +56,7 @@ Timbrescope names standards. The README has the summary.
     filter, low-level signals, noise modulation and the J-test.
   - **Against the analyzer**: every headline figure is compared with the analyzer's own and reported as verified, or
     as an interval or a bound.
-  - **The analyzer's own figures**: Characterise… on the Analyzer page measures the analyzer's own noise, harmonics,
+  - **The analyzer's own figures**: a characterisation (the button Characterise on the Analyzer page) measures the analyzer's own noise, harmonics,
     clip points, range steps, channel difference and polarity at 48, 96 and 192 kHz. Each input wiring has its own set.
     With balanced inputs the procedure measures every figure the unbalanced one does, by the same method, on the
     balanced loopback (OUT L+ to IN L+ and OUT L− to IN L−, the same for R), and it swaps both legs of each input for

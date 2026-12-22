@@ -223,7 +223,7 @@ def test_a_label_typed_for_a_point_by_hand_is_never_translated():
 def test_not_judged_offers_to_characterise_only_where_that_would_give_the_figures():
     """(fix 2, item 18) With a characterisation saved and used, the readings it has no figure for are of kinds it does not
     measure or levels beyond those it reads: characterising again gives the same figures, so the notice says so and
-    offers no button. With none usable for these inputs, Characterise the analyzer… stays the way."""
+    offers no button. With none usable for these inputs, Characterise the analyzer stays the way."""
     import gzip
     import json
     from app import present as PR

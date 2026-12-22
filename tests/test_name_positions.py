@@ -15,7 +15,8 @@ now "Level", the word its own lead and the line beside Start use; and the sequen
 set", the label of its pulldown for a screen reader, now the pulldown's own: "Settings this step does not set", the owner's
 word that the old one could not be understood.) (0.56.0: three names left the table, the owner
 of 22 December 2026 on the start page: the headings "Start a new project" and "Recent projects", now four numbered steps and
-Browse / Open Recent Project, and "Start from", the templates' pulldown, gone from the window.)"""
+Browse / Open Recent Project, and "Start from", the templates' pulldown, gone from the window;
+and the button "Characterise the analyzer…" lost its ellipsis, as every label did.)"""
 from __future__ import annotations
 
 import json

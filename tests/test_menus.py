@@ -27,7 +27,7 @@ def test_every_menu_command_is_one_the_window_knows():
 def test_keys_are_used_once_and_match_the_window_s_own():
     ks = MN.keys()
     assert len(set(ks.values())) == len(ks)                               # no key twice
-    assert ks["Run"] == ("r", False, False) and ks["Run Once"] == ("r", True, False) and ks["Stop"] == (".", False, False) and ks["Check the Hookup…"] == ("k", False, False)
+    assert ks["Run"] == ("r", False, False) and ks["Run Once"] == ("r", True, False) and ks["Stop"] == (".", False, False) and ks["Check the Hookup"] == ("k", False, False)
     assert ks["Undo the Last Setting"] == ("z", False, True) and ks["Redo the Setting"] == ("z", True, True)
     assert [ks[ST.TITLES[m]][0] for m in ST.MEASUREMENTS[:9]] == list("123456789") and ST.TITLES[ST.MEASUREMENTS[9]] not in ks
     # the same keys the page answers to by itself (QA.keyCommand), so a key does one thing whichever gets it first

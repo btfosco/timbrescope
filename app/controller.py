@@ -11474,7 +11474,7 @@ class Controller:
         return CK.csv_text(self.check_384_info())
 
     def check_384_export(self, path: Any) -> dict:
-        """The check's results as a CSV file (POST /analyzer/check384/export, the window's Export CSV…): {path, bytes}."""
+        """The check's results as a CSV file (POST /analyzer/check384/export, the window's Export CSV): {path, bytes}."""
         data = self.check_384_csv().encode("utf-8")
         p = self._full_path(path, "bad_path", "the file to write")
         if p.name and not p.suffix and not p.is_dir():
@@ -17241,7 +17241,7 @@ class Controller:
         return dict({k: r[k] for k in ("id", "name", "path", "wiring")}, refused=self._refused(self._opening()))
 
     def close_project(self, reopen: bool = False, project: Optional[str] = None) -> dict:
-        """Close the open project. `reopen` (the window's "Close the project and characterise…"): the Analyzer page is
+        """Close the open project. `reopen` (the window's "Close the project and characterise"): the Analyzer page is
         then shown, and the project is offered to be opened again (reopen_info). It goes with `project`, the folder of
         the project that is meant (GET /state's project.path), and closes no other: 409 project_changed, nothing done.
         One step with the close, under one lock: refused, nothing is recorded; closed, the offer stands whatever fails

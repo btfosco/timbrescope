@@ -1013,7 +1013,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"project": self.ctl.save_project_as(b.get("name", ""), b.get("location"),
                                                                bool(b.get("includeRuns", True)), b.get("folder"))})
 
-    @route("POST", r"/api/v1/project/close", "Close the open project and show the Projects page: {reopen?: false, project?: the folder of the project to close}. If another project is open, nothing is closed (409 project_changed). With reopen true, which needs project, as the window's Close the project and characterise… sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0). It answers when the outputs have stopped. If that takes more than a few seconds, the project stays open (409 still_playing).")
+    @route("POST", r"/api/v1/project/close", "Close the open project and show the Projects page: {reopen?: false, project?: the folder of the project to close}. If another project is open, nothing is closed (409 project_changed). With reopen true, which needs project, as the window's Close the project and characterise sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0). It answers when the outputs have stopped. If that takes more than a few seconds, the project stays open (409 still_playing).")
     def post_project_close(self):
         b = self._body()
         self._json(200, self.ctl.close_project(b.get("reopen", False), b.get("project")))

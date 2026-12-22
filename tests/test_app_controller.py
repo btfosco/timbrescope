@@ -1850,11 +1850,11 @@ def test_a_level_sweep_s_top_from_the_level_with_your_own_list_of_levels_is_refu
             c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
         assert (e.value.status, e.value.code) == (409, "step_unfit") and e.value.message == (
             "Step 1, Up to 0.5 V: tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the page stands "
-            "then: Sweep levels is “Custom list…” (it takes effect with anything but “Custom list…”). Set it in the sequence's step, or on the page.")
+            "then: Sweep levels is “Custom list” (it takes effect with anything but “Custom list”). Set it in the sequence's step, or on the page.")
         with pytest.raises(ApiError) as e:
             c.save_recipe(dict(rec, steps=[dict(rec["steps"][0], settings={"tvl": dict(sweep, plan="Custom")})]), None, "replace")
         assert e.value.code == "bad_recipe" and "tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the step " \
-                                                "sets it: Sweep levels is “Custom list…”" in e.value.message
+                                                "sets it: Sweep levels is “Custom list”" in e.value.message
         c.patch_settings({"tvl": {"plan": "Steps"}})
         confirm(c)
         j = finish(c, c.run_recipe(rid, show=False, levels={"level": "a"}, every=False))

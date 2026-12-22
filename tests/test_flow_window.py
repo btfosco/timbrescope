@@ -112,7 +112,7 @@ def test_a_dac_project_whose_wiring_has_no_characterisation_says_so_and_links_to
       QA.S.char = %s;
       var ok = QA.pages.banners();
       return { says: /The analyzer is not characterised for balanced inputs at 192 kHz, the rate DAC measurements capture at/.test(b)
-                     && /data-act="nav" data-page="analyzer"[^>]*>Characterise the analyzer…</.test(b),     // (where the cure is: 0.51.0)
+                     && /data-act="nav" data-page="analyzer"[^>]*>Characterise the analyzer</.test(b),     // (where the cure is: 0.51.0)
                none: ok.indexOf('data-page="analyzer"') < 0 };""" % (js(char), js(ok)), st, c.schema())
     assert ans == {"says": True, "none": True}, ans
 

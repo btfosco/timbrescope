@@ -131,7 +131,7 @@ def test_a_level_set_in_the_creator_is_one_the_app_takes_and_saves(app):
     c, ctl, tmp = app
     c.new_project("Creator", dut="device")
     body = run(tmp, c, ctl, "QA.creator.open({}); QA.creator.levelAdd(); var cr = QA.S.ui.creator; cr.draft.name = 'One level'; return QA.creator.body(cr);")
-    assert "custom" not in body["levels"]["level"]                      # no Your own… entry: the unit is left out, not ''
+    assert "custom" not in body["levels"]["level"]                      # no Your own entry: the unit is left out, not ''
     assert body["steps"][0]["settings"]["thd"]["outV"] == {"level": "V"}  # the step takes the level at once
     chk = c.check_recipe(body)
     assert chk["ok"] is True and chk["problem"] is None and chk["steps"][0]["preview"]["thd"]["outV"] == 1.0
@@ -407,7 +407,7 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     assert "Step 1 plays nothing (it listens): the first tone is step 2’s." in sheet
     assert "It stops to ask for a second load of 100 kΩ (ten times the first, 10 kΩ) at step 9." in sheet   # Output impedance's swap
     assert sheet.count("never above") == 1                              # the ceiling once, in the lead
-    assert 'data-act="hookup-wiring"' in sheet and "Change the wiring…" in sheet
+    assert 'data-act="hookup-wiring"' in sheet and "Change the wiring" in sheet
     assert "would not fit the box" in sheet and "…" not in sheet.split("hk-across")[1].split("</svg>")[0]   # the name wraps, whole
     # the loads a recipe stops for, worked out against the project's load; with none named, said against it
     c.set(session={"load": 8})
@@ -896,7 +896,7 @@ def test_report_this_run_opens_the_report_builder_on_the_round_or_its_series(app
     assert f"This round, {rounds[1]['id']}" in ans["sheet"] and "Its whole series: 2 rounds" in ans["sheet"] and "(2)" in ans["sheet"]
     assert ans["series"][0] == "/api/v1/report" and ans["series"][1]["series"] == job["id"] and "scope" not in ans["series"][1]
     assert ans["one"][1]["recipeRun"] == rounds[1]["id"]
-    assert ans["again"] == "shown"                                             # the title bar's Report… starts on the runs on show again
+    assert ans["again"] == "shown"                                             # the title bar's Report starts on the runs on show again
     assert "Every level, round 2 at 0.2 V, step 1" in ans["pick"]                # Runs I pick says which recipe step a run is
 
 
@@ -1445,7 +1445,7 @@ def test_the_sbaf_card_leads_each_33_ohm_entry_with_its_rule_and_shows_both_unit
 
     html = card()
     assert ">Level into 330 Ω<" in html and ">Level into 33 Ω<" in html
-    assert options(html, "level") == ["1 mW (0.574 V)", "Your own…"]
+    assert options(html, "level") == ["1 mW (0.574 V)", "Your own"]
     assert options(html, "level33") == ["Same power as 330 Ω — 1 mW (0.182 V)", "Same voltage as 330 Ω — 0.574 V (10 mW)"]
     assert "<li>1\u00a0kHz into 33\u00a0Ω at 1\u00a0mW (same power as 330\u00a0Ω)</li>" in html      # a number kept with its unit
     assert "<li>Clipping (1\u00a0% THD+N) into 330\u00a0Ω</li>" in html
