@@ -163,8 +163,8 @@ loopback, with no device connected.
   shows the Analyzer page and opens the sheet, set to the project's input wiring. The project's settings and saved runs
   stay saved. Its hookup confirmation, its Undo and Redo history and its graph overlays are cleared, and a continuous
   reading that was not saved is lost. A list under the button says all of this. Reopen, on the Analyzer page, opens the
-  project again. It stays there until you open a project or quit Timbrescope. After that, open the project from the
-  Projects page.
+  project again. It stays there until you open a project or quit Timbrescope. It also goes if the folder of the
+  project is moved, renamed or deleted. After that, open the project from the Projects page.
 - **Confirmation**: it needs no project. You confirm the hookup and the level on the sheet, and the confirmation
   applies only to the analyzer that is connected. Only the sheet's own confirmation starts it; the page's hookup
   confirmation never does.

@@ -590,6 +590,28 @@ def test_reopen_pressed_twice_asks_once_and_names_its_offer(app):
     assert got == [["/api/v1/projects/open", {"reopen": st["reopen"]["id"]}]]
 
 
+def test_reopen_and_the_button_drawn_for_something_gone_do_nothing(app):
+    """A button still on the screen for a moment after the state changed acts on what it was drawn for, or not at all."""
+    c, ctl, tmp = app
+    c.new_project("One", dut="none")
+    inside = json.loads(json.dumps(ctl.state()))
+    leave(ctl)
+    st = json.loads(json.dumps(ctl.state()))
+    row = window_js_async(tmp, "done(QA.reopenRow());", st, c.schema())
+    assert f'data-act="project-reopen" data-id="{st["reopen"]["id"]}"' in row
+    got = window_js_async(tmp, """
+      var posts = []; QA.put = function () { return Promise.resolve({ page: 'analyzer' }); };
+      QA.post = function (p, b) { posts.push([p, b]); return Promise.resolve({ project: { name: 'One' } }); };
+      await QA.actions['project-reopen']({ dataset: { id: 'an-older-offer' } });
+      done(posts);""", st, c.schema())
+    assert got == []
+    got = window_js_async(tmp, """
+      var posts = []; QA.post = function (p, b) { posts.push([p, b]); return Promise.resolve({ closed: true }); };
+      await QA.actions['project-characterise']({ dataset: { change: String(QA.S.server.projectChange - 1) } });
+      done(posts);""", inside, c.schema())
+    assert got == []
+
+
 def test_the_offer_is_looked_at_again_when_the_window_comes_to_the_front(app):
     c, ctl, tmp = app
     c.new_project("One", dut="none")

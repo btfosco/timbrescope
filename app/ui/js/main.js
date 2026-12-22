@@ -1474,8 +1474,10 @@
   // (the page then shown is another, from its top: the button stands far down the project's, and Reopen at the top)
   const toTop = () => { const el = $('main'); if (el) el.scrollTop = 0; };
   let closingFor = false;
-  QA.on('project-characterise', async () => {
+  QA.on('project-characterise', async (t) => {
     if (closingFor || !QA.S.server.project) return;
+    // (drawn for a project that has been closed or changed since, and not yet drawn again: nothing is done)
+    if (t && t.dataset && t.dataset.change !== undefined && +t.dataset.change !== QA.S.server.projectChange) { QA.render(); return; }
     closingFor = true;
     try {
       // (this project and no other: another window may open one while this waits, and the program then closes nothing)
@@ -1491,9 +1493,11 @@
   // the project closed that way, opened as the Projects page opens one, its Analyzer page shown: the offer pressed, named
   // (the program refuses one that has gone, or with a project open), once for a press
   let reopening = false;
-  QA.on('project-reopen', async () => {
+  QA.on('project-reopen', async (t) => {
     const x = QA.S.server.reopen;
     if (!x || reopening) return;
+    // (drawn for an offer that another has replaced since, and not yet drawn again: nothing is opened)
+    if (t && t.dataset && t.dataset.id !== undefined && t.dataset.id !== String(x.id)) { QA.render(); return; }
     reopening = true;
     try {
       const r = await call(() => QA.post('/api/v1/projects/open', { reopen: x.id }));
@@ -1517,7 +1521,17 @@
   QA.on('char-analyzer-source', async () => { if (await QA.set('dac', 'source', 'Analyzer outputs')) { const n = QA.charAsk(); const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {})); QA.charTake(n, C); QA.render(); } });
   QA.on('char-tick', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.ticks[t.dataset.key] = !sh.ticks[t.dataset.key]; QA.charSettle(sh); QA.render(); });
   QA.on('char-wiring', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.baselineWiring = t.dataset.v; QA.render(); });
-  QA.on('char-check', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.checks[+t.dataset.i] = !sh.checks[+t.dataset.i]; QA.render(); });
+  // (a box drawn for another level, pressed before the sheet was drawn again: its sentence is not the one in force, so
+  // the press is dropped and the sheet drawn; the box's own state is taken, never the opposite of what was stored)
+  QA.on('char-check', (t) => {
+    const sh = QA.S.ui.charSheet;
+    if (!sh) return;
+    QA.charSettle(sh);
+    const i = +t.dataset.i;
+    if ((t.dataset.key !== undefined && t.dataset.key !== String(sh.key)) || !(i >= 0 && i < sh.checks.length)) { QA.render(); return; }
+    sh.checks[i] = typeof t.checked === 'boolean' ? t.checked : !sh.checks[i];
+    QA.render();
+  });
   QA.on('char-cancel', () => { QA.S.ui.charSheet = null; QA.render(); });
   QA.on('char-start', async () => {
     const sh = QA.S.ui.charSheet;
@@ -2362,8 +2376,10 @@
     if (r) { ui.sName = undefined; QA.toast('Now in the copy: ' + r.project.name + '.'); }
   });
   QA.on('project-close', async () => {
+    // (this project and no other: another window may open one while this waits, and the program then closes nothing)
+    const p = (QA.S.server.project || {}).path;
     await QA.settled();                                             // (a setting still being saved: saved in its project)
-    await call(() => QA.post('/api/v1/project/close', {}));
+    await call(() => QA.post('/api/v1/project/close', p ? { project: p } : {}));
   });
   // the load a recipe's step left connected named as the one a rating in watts is into (the rating was into none)
   QA.on('rated-into', async () => { const s = QA.settings().session; await call(() => QA.api('PATCH', '/api/v1/settings', { session: { load: s.load } })); });

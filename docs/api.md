@@ -3927,6 +3927,8 @@ under the three levels, about what they leave out:
   harmonic was measured. The gap is as wide as the clip point is over the name, less 0.5 dB: 0.07 dB on the simulated
   analyzer, and at most 0.26 dB with the corrections of the unit in [protocol.md](protocol.md).
 - A tone below 1.58 mV RMS (−56 dBV), such as a −90 dBFS step: its harmonics are `not judged` at any level.
+- Channels at different levels: the figures are for both channels at the same level. A DAC run takes one input range
+  for both channels, by the louder one, so the quieter channel can be `not judged` below a level's figure.
 
 `levels[].vrms` (since 0.54.0) is the level in volts RMS.
 

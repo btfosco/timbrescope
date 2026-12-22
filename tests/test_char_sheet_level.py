@@ -153,7 +153,9 @@ def test_the_sentences_per_wiring_and_level(ctl):
         ("balanced", 16.5): up_to("6.30", ", which covers a DAC with a 4 V or 5 V output." + three)}
     notes = lambda where: ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the analyzer”.",      # noqa: E731
                            f"On some analyzers the same is true of a tone up to 0.3 dB above {where} RMS, where a DAC run changes input range.",
-                           "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level."]
+                           "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level.",
+                           "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for "
+                           "both, and the quieter channel can then be “not judged” below these figures."]
     assert _sheet(ctl)["levelNotes"] == {"unbalanced": notes("0.94 V or 1.88 V"), "balanced": notes("0.94 V, 1.88 V or 3.76 V")}
     # the width said holds every correction docs/protocol.md gives for the unit tested, and the simulated unit's
     for cal in (9.38, 9.6, 9.77):
@@ -423,6 +425,26 @@ def test_the_sheet_opens_with_no_level_and_start_waits_saying_why(app, wiring): 
     assert [x.replace(" ", "") for x in said] == [lv["covers"][wiring]["words"].replace(" ", "") for lv in char["sheet"]["levels"]]
     assert "is first checked with a quiet tone" in _words(o["html"])
     assert ("across each balanced pair" in o["html"]) is (wiring == "balanced")
+
+
+def test_a_box_drawn_for_another_level_never_ticks_the_level_chosen_since(app):  # noqa: F811
+    """+10 dBV's boxes are still on the screen for a moment after +16.5 dBV is chosen: a press on one of them is
+    dropped, and a box gives its own state, never the opposite of what was stored."""
+    got, char = _window(app, """
+      act('char-level', { v: '10' }); var ten = look().key;
+      act('char-level', { v: '16.5' }); var k = QA.S.ui.charSheet.key;                 // chosen, not yet drawn again
+      act('char-check', { i: '0', key: ten }); out.stale = look(); out.keys = [ten, k];
+      act('char-check', { i: '99', key: k }); out.beyond = look();
+      act('char-check', { i: '0', key: k }); out.own = look();
+      QA.actions['char-check']({ dataset: { i: '0', key: k }, checked: true }); out.same = look();
+      QA.actions['char-check']({ dataset: { i: '1', key: k }, checked: false }); out.unticked = look();""")
+    ten, k = got["keys"]
+    assert ten and k and ten != k
+    assert got["stale"]["level"] == 16.5 and got["stale"]["key"] == k and not any(got["stale"]["ticks"])
+    assert not any(got["beyond"]["ticks"]) and len(got["beyond"]["ticks"]) == len(got["stale"]["ticks"])
+    assert got["own"]["ticks"][0] is True and not any(got["own"]["ticks"][1:])
+    assert got["same"]["ticks"] == got["own"]["ticks"] == got["unticked"]["ticks"]
+    assert f'data-act="char-check" data-i="0" data-key="{k}"' in got["own"]["html"].replace("&#39;", "'")
 
 
 def test_a_levels_ticks_and_key_are_its_own_and_clear_when_it_changes(app):  # noqa: F811

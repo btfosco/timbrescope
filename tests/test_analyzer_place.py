@@ -652,6 +652,23 @@ def test_projects_waits_for_the_settings_still_being_saved(app):
     assert got == ["pressed", "saved", "/api/v1/project/close"]
 
 
+def test_a_close_names_the_project_it_was_pressed_for_and_closes_no_other(app):
+    c, ctl, tmp = app
+    c.new_project("One", dut="none")
+    st = _state(ctl)
+    got = window_js_async(tmp, """
+      var sent = [], free; QA.post = function (p, b) { sent.push([p, b]); return Promise.resolve({ closed: true }); };
+      QA._pending.add(new Promise(function (r) { free = r; }).then(function () { QA._pending.clear(); }));
+      var p = QA.actions['project-close']({ dataset: {} });
+      QA.S.server.project = { name: 'Two', path: '/elsewhere/Two' };            // another window opens another meanwhile
+      free(); await p; done(sent);""", st, c.schema())
+    assert got == [["/api/v1/project/close", {"project": st["project"]["path"]}]]
+    with pytest.raises(ApiError) as e:                                              # and the program closes nothing then
+        ctl.close_project(project=st["project"]["path"] + " other")
+    assert e.value.status == 409 and e.value.code == "project_changed" and ctl.state()["project"]["name"] == "One"
+    assert ctl.close_project(project=st["project"]["path"]) == {"closed": True} and ctl.state()["project"] is None
+
+
 def test_the_card_never_points_at_the_sample_rate_bar_with_no_project_open(app):
     c, ctl, tmp = app
     c.connect(demo=True)

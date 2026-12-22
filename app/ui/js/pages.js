@@ -2899,7 +2899,7 @@
     const does = ['The outputs go silent and this project closes. ' + QA.CLOSE.stays, QA.CLOSE.clears + ' ' + QA.CLOSE.lost,
       `The sheet “Characterise this analyzer” opens, set to this project’s input wiring: ${QA.charPick()} inputs. The project’s Generator level limit does not apply to it: the sheet asks how loud the analyzer may play.`,
       `Afterwards, “Reopen ${name}” on the Analyzer page opens the project again. Each page then shows its latest run. You confirm its hookup again before anything plays.`];
-    return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise…</button>`
+    return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" data-change="${st.projectChange}" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise…</button>`
       + `${QA.infoBtn('char_in_project', 'About characterising from inside a project')}</div>` + (why ? `<div class="hint warn char-close-why">${esc(why)}</div>` : '')
       + `<div id="charCloseDoes"><div class="hint">This one button does all of this, in order:</div><ol class="char-stages">${does.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div></div>`;
   };
@@ -2908,7 +2908,7 @@
   QA.reopenRow = () => {
     const r = (QA.S.server || {}).reopen, why = r && r.refused ? r.refused.say : '';
     if (!r) return '';
-    return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again, as the Projects page does. You confirm its hookup again before anything plays. Reopen stays until you open a project or quit Timbrescope. After that, open the project from the Projects page.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(why)}</span>` : ''}</div>`;
+    return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen" data-id="${esc(r.id)}"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again, as the Projects page does. You confirm its hookup again before anything plays. Reopen stays until you open a project or quit Timbrescope. It also goes if the folder of the project is moved, renamed or deleted. After that, open the project from the Projects page.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(why)}</span>` : ''}</div>`;
   };
   const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
   const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, which results are compared with. A project can be made without it, but DAC results are judged only against it.</div>';
@@ -3048,7 +3048,7 @@
       + (stages.length ? `<ol class="char-stages">${stages.map((x) => `<li>${esc(x.words)}</li>`).join('')}</ol>` : `<p class="muted">Nothing is ticked.</p>`) + (cabling ? `<p class="muted char-cabling">${QA.keepUnits(esc(cabling.words))}</p>` : '') + time
       + firstDrawing
       + `<h3 class="char-h">Before Start</h3><p>${hk ? esc(hk.lead) : 'The checks to confirm depend on the level: they appear here once you have chosen one.'}</p>`
-      + (hk ? hk.checks : []).map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
+      + (hk ? hk.checks : []).map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}" data-key="${esc(sh.key)}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
       // what the ticked parts would replace, as the card says it, before Start
       + QA.charReplaceLine(QA.charReplaces(C, sh))
       + `<div class="dialog-buttons">${startWhy ? `<span class="char-start-why" id="charStartWhy">${esc(startWhy)}</span>` : ''}<button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}${startWhy ? ` title="${esc(startWhy)}" aria-describedby="charStartWhy"` : ''}>Start</button></div></div>`;

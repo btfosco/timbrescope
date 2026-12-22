@@ -678,7 +678,9 @@ def covers_notes(wiring: str) -> List[str]:
             f"On some analyzers the same is true of a tone up to {RANGE_CHANGE_GAP_DB:g} dB above {where} RMS, where a DAC run "
             "changes input range.",
             f"The harmonics of a tone below {math.floor(quiet * 1e5 + 1e-6) / 100.0:.2f} mV RMS, such as a DAC's −90 dBFS step, are "
-            "“not judged” at any level."]
+            "“not judged” at any level.",
+            "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for "
+            "both, and the quieter channel can then be “not judged” below these figures."]
 
 
 def cabling_words() -> List[Dict[str, Any]]:
