@@ -3216,6 +3216,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # the steps read below the noise: each is under its own bound, so all of them under the largest (not the last
         # step's, which is the loudest's and the lowest: a sweep from -50 dBV stated '< 0.0005 % at worst' where its
         # quietest step's bound was 0.05 %); null when none, or when one of them has no bound
+        # (N7) a step measured that gave nothing to know its IMD by: no figure (or one without its level, which the worst
+        # leaves out) and no bound or floor either. The worst and the best are then not known, only the steps read's
+        lost = sum(1 for st in every if not st[c].get("imdNotGiven")
+                   and ((st[c]["imd"] is None and step_top(st[c]) is None) or (st[c]["imd"] is not None and st[c]["level"] is None)))
+        if lost:
+            chans[c]["missingSteps"] = lost
         under = [st[c].get("bound") if st[c].get("bound") is not None else st[c].get("floor") for st in every if st[c]["imd"] is None]
         chans[c]["unseenBound"] = max(under) if under and all(b is not None for b in under) else None
         # each step lies under its top: the most its products can add (imdMax: those under the noise at their gates), or

@@ -601,3 +601,42 @@ def test_n6_a_thd_bound_is_graded_unrounded():
     # a limit the unrounded bound settles: settled
     assert LM.grade_rules("thd", r, [rule("thd", "THD", mx=-79.99)])[0]["state"] == "pass"
     assert LM.grade_rules("thd", r, [rule("thd", "THD", mn=-79.99)])[0]["state"] == "fail"
+
+
+def test_n7_a_range_narrower_than_half_a_db_is_still_graded_as_a_range():
+    """−80.2 to −79.9 dB: printed as its seen sum (under 0.5 dB apart), it went to the rules as the figure −80.2 and
+    passed "at most −80" and failed "at least −80": neither is justified. Every range is graded as a range."""
+    narrow = {"imd": -80.2, "imdMax": -79.9, "productsRead": 10, "productsSeen": 9}
+    r = ccif(L=dict(narrow), R=dict(narrow))
+    assert row_of("imd", r, "IMD")[1].startswith("-80.2 dB")              # (the cell as before)
+    for lim in ({"mx": -80.0}, {"mn": -80.0}):
+        g = LM.grade_rules("imd", r, [rule("imd", "IMD", **lim)])[0]
+        assert g["ok"] is None and "−80.2 to −79.9 dB" in g["unsure"]["L"], (lim, g)
+    assert LM.grade_rules("imd", r, [rule("imd", "IMD", mx=-79.8)])[0]["state"] == "pass"
+    assert LM.grade_rules("imd", r, [rule("imd", "IMD", mn=-79.8)])[0]["state"] == "fail"
+    # a sweep's worst likewise
+    s = sweep(L={"worst": -80.2, "worstMax": -79.9}, R={"worst": -80.2, "worstMax": -79.9})
+    for lim in ({"mx": -80.0}, {"mn": -80.0}):
+        assert LM.grade_rules("imd", s, [rule("imd", "Worst IMD", **lim)])[0]["ok"] is None, lim
+
+
+def test_n7_a_worst_or_best_with_a_measured_step_missing_is_not_judged_unless_a_step_read_fails():
+    """A sweep whose third step gave nothing to know its IMD by (no figure, no bound): the worst of the two steps read,
+    −90 dB, passed "at most −80 dB". Now not judged, with the cause, on the rules and the page's own limit alike; failed
+    where a step read is already over the limit. The best likewise, from the other side."""
+    from app import engine as E
+    gone = {"worst": -90.0, "worstMax": None, "unseenBound": None, "worstSeen": -90.0, "best": -95.0, "bestUnder": None,
+            "missingSteps": 1}
+    s = sweep(L=dict(gone), R=dict(gone))
+    g = LM.grade_rules("imd", s, [rule("imd", "Worst IMD", mx=-80.0)])[0]
+    assert g["ok"] is None and "1 of 12 steps of the sweep gave no reading of the device" in g["unsure"]["L"], g
+    assert LM.grade_rules("imd", s, [rule("imd", "Worst IMD", mx=-95.0)])[0]["state"] == "fail"
+    assert LM.grade_rules("imd", s, [rule("imd", "Worst IMD", mn=-100.0)])[0]["ok"] is None       # (a pass: not judged)
+    assert LM.grade_rules("imd", s, [rule("imd", "Best IMD", mx=-80.0)])[0]["ok"] is None
+    assert LM.grade_rules("imd", s, [rule("imd", "Best IMD", mn=-90.0)])[0]["state"] == "fail"
+    v, why = E.imd_judged(s, "L", -80.0)
+    assert v is None and "1 of 12 steps gave no reading" in why, (v, why)
+    assert E.imd_judged(s, "L", -95.0) == (-90.0, None)
+    # steps with none of the signal on the input go the same way on the rules (as the page's own limit had them)
+    blank = sweep(L={"noSignalSteps": 2, "worst": -90.0}, R={"noSignalSteps": 2, "worst": -90.0})
+    assert LM.grade_rules("imd", blank, [rule("imd", "Worst IMD", mx=-80.0)])[0]["ok"] is None

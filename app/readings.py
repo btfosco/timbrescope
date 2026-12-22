@@ -212,6 +212,27 @@ def _keep_range(rows: list, c: str, lo, hi) -> None:
         rows.raw_range[(len(rows), c)] = (float(lo), float(hi))
 
 
+def _keep_partial(rows: list, c: str, lo, hi, words: str) -> None:
+    """(N7) A sweep's worst (lo: at least the largest figure read) or best (hi: at most the least) where a step measured
+    on channel c gave no reading of the device (`words` say so): a limit fails it only where the steps read already fail
+    it, and otherwise does not judge it."""
+    fin = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None  # noqa: E731
+    if isinstance(rows, _Rows):
+        rows.raw_range[(len(rows), c)] = (fin(lo), fin(hi), str(words))
+
+
+def _steps_unread(r: dict, x: dict, c: str) -> Optional[str]:
+    """(N7) Where an IMD sweep's channel has steps measured that gave no reading of the device (none of the signal on the
+    input, noSignalSteps; or nothing to know its IMD by, missingSteps), words saying how many of how many; else None."""
+    if r.get("mode") == "Single":
+        return None
+    k = int(x.get("noSignalSteps") or 0) + int(x.get("missingSteps") or 0)
+    if k <= 0:
+        return None
+    n = sum(1 for st in r.get("steps") or [] if isinstance(st, dict) and st.get(c) is not None)
+    return f"{k} of {max(n, k)} steps of the sweep gave no reading of the device, so it isn't known"
+
+
 def _ends(r: dict) -> tuple:
     """Output impedance's readings at the ends of its series: ((key, label) low, (key, label) high), named for the tones
     actually played (|Z| at 25 Hz and at 16 kHz for ISO's 2/3 octaves); a run from before the ends were kept, at 20 Hz
@@ -970,9 +991,18 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 if v is not None and x.get("worstAtMost"):
                     # NPR: a hum line fills the worst step's notch: at most that (a bound, graded only where it settles)
                     cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", " + _npr_line_words(r, c))
+                    gap = _steps_unread(r, x, c)
+                    if gap:                            # (N7) and a measured step gave no reading: as below
+                        _keep_partial(rows, c, x.get("worstSeen"), None, gap)
                     continue
-                if v is not None and top is not None and top - v >= 0.5:
-                    _keep_range(rows, c, v, top)       # (0.52.0) graded by the whole range, as Three-tone's totals (G2)
+                gap = _steps_unread(r, x, c)
+                if gap:
+                    # (N7) a measured step gave no reading: at least the largest figure read, judged only where that fails
+                    _keep_partial(rows, c, x.get("worstSeen") if x.get("worstAtMost") else v, None, gap)
+                elif v is not None and top is not None and top > v:
+                    # (0.52.0, N7) graded by the whole range, as Three-tone's totals (G2), however narrow: the cell gives it
+                    # where it reaches 0.5 dB, the rule grades it always
+                    _keep_range(rows, c, v, top)
                 elif v is None and top is not None:
                     _keep(rows, "Worst IMD", c, top)   # (0.52.0) the bound graded unrounded
                 cells.append(_fmt(v, 1, "dB") + (f" (< {_fmt(_outward(top, 1, True), 1, 'dB')} with what is under the noise)" if top is not None and top - v >= 0.5 else "")
@@ -985,6 +1015,9 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             for c in "LR":
                 x = ch.get(c) or {}
                 _keep(rows, "Best IMD", c, x.get("best") if x.get("best") is not None else x.get("bestUnder"))
+                gap = None if x.get("notGivenSteps") else _steps_unread(r, x, c)
+                if gap:                                # (N7) at most what the steps read give, judged only where that fails
+                    _keep_partial(rows, c, None, x.get("best") if x.get("best") is not None else x.get("bestUnder"), gap)
                 if x.get("notGivenSteps"):
                     cells.append(_not_given_sweep(x, best=True))
                     continue
@@ -1114,7 +1147,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         else:
             # a reading below the noise is "<" the bound it is under, as the tiles show it: the IMD under its bound, and
             # each order under its own (one "<" an order), never a bare dash
-            def under(label, v, bound, dp, top=None, tot=None):
+            def under(label, v, bound, dp, top=None, tot=None, span=None):
                 rows_c = []
                 for c in "LR":
                     x = ch.get(c) or {}
@@ -1142,6 +1175,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                         rows_c.append("< " + _fmt(_outward(bound(x), 1, True), 1, "dB"))
                         continue
                     _keep(rows, label, c, v(x))
+                    # (N7) a range under 0.5 dB is printed as its seen sum, and graded as the range it is all the same
+                    lo_hi = span(x) if span is not None and v(x) is not None else None
+                    if lo_hi is not None and lo_hi[1] is not None and lo_hi[0] is not None and lo_hi[1] > lo_hi[0]:
+                        _keep_range(rows, c, lo_hi[0], lo_hi[1])
                     rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else "—")
                 rows.append([label] + rows_c)
             if std == "Three-tone" and r.get("mode") in ("Single", "Sweep"):
@@ -1153,7 +1190,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     t = lambda x, k=k: (x.get("totals") or {}).get(k) or {}              # noqa: E731
                     under(label, lambda x, t=t: t(x).get("imd"), lambda x, t=t: t(x).get("bound"), 1,
                           lambda x, t=t: t(x).get("imd") is not None and t(x).get("imdMax") is not None and t(x).get("productsRead") is not None
-                          and t(x).get("productsSeen") is not None and t(x)["imdMax"] - t(x)["imd"] >= 0.5, tot=t)
+                          and t(x).get("productsSeen") is not None and t(x)["imdMax"] - t(x)["imd"] >= 0.5, tot=t,
+                          span=lambda x, t=t: (t(x).get("imd"), t(x).get("imdMax")))
                 both("  the noise in the products' lobes", "floor", 1, "dB")
                 if r.get("reference"):
                     rows.append(["  read against", str(r["reference"]), ""])
@@ -1169,7 +1207,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 under("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), lambda x: x.get("imd"),
                       lambda x: x.get("bound") if x.get("bound") is not None else x.get("floor"), 1,
                       lambda x: x.get("imd") is not None and x.get("imdMax") is not None and x.get("productsRead") is not None
-                      and x.get("productsSeen") is not None and x["imdMax"] - x["imd"] >= 0.5)
+                      and x.get("productsSeen") is not None and x["imdMax"] - x["imd"] >= 0.5,
+                      span=lambda x: (x.get("imd"), x.get("imdMax")))
                 both("  the noise in the products' lobes", "floor", 1, "dB")
                 both("  below this when nothing is seen (a bound)", "bound", 1, "dB")
                 # every order read (the tile's Higher orders too); DIM's are its nine products, which the tile lists instead

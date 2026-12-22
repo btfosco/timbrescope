@@ -689,7 +689,15 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
             # the whole span passes, fail only where the whole of it fails, else not judged, with the cause
             lo_open = hi_open = bound = at_least = False
             shown = None                                # the figure the rule's value gives (else the deciding end)
-            if cell[:1] == "—" and least is not None:
+            partial = rng[2] if rng is not None and len(rng) > 2 else None
+            if partial is not None:
+                # (N7) a sweep's worst or best with a measured step that gave no reading: only known to be at least (the
+                # worst) or at most (the best) what the steps read give; it fails where those already fail, and is
+                # otherwise not judged, a pass included
+                lo, hi = rng[0], rng[1]
+                u, bound, at_least = u or "dB", True, lo is not None
+                cause = f"{nm} on {c}: {partial}"
+            elif cell[:1] == "—" and least is not None:
                 # a dash with a lower bound beside it ('— (not given at 8 steps: …; at least -60.4 dB)', a Multitone
                 # sweep's worst): it is at least the bound
                 lo, hi, u, bound, at_least = least, None, "dB", True, True
@@ -732,6 +740,8 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
                 cause = (f"{nm} on {c} is saved only to the digits shown, {W.minus(cell.split(' (')[0])}, and the limit "
                          f"({_limit_words(r, u)}) lies within their rounding")
             ok, end = E.span_judged(lo, hi, r["min"], r["max"], lo_open, hi_open)
+            if ok is True and partial is not None:
+                ok = None                               # (N7) a pass that leaves a measured step out is no pass
             if ok is None:
                 if not cause.endswith("rounding"):
                     cause += f": whether it is {_limit_words(r, u)} can't be told"

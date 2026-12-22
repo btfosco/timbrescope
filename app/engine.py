@@ -8970,13 +8970,18 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
     blank = 0 if single else int(r.get("noSignalSteps") or 0)
-    if blank:
+    lost = 0 if single else int(r.get("missingSteps") or 0)
+    if blank or lost:
         n = sum(1 for st in (results.get("steps") or []) if st.get(c) is not None)
         if blank >= n:
             return None, f"{c}: nothing came back on it, so {c} is not judged."
-        v = imd_judged({**results, "channels": {**results["channels"], c: {**r, "noSignalSteps": 0}}}, c, lim)[0]
+        v = imd_judged({**results, "channels": {**results["channels"], c: {**r, "noSignalSteps": 0, "missingSteps": 0}}}, c, lim)[0]
         if v is not None and v > lim:
             return v, None                                # the steps read are over the limit already
+        if not blank:
+            # (N7) a step measured that gave nothing to know its IMD by (no figure, no bound): the worst isn't known
+            return None, (f"{c}: {lost} of {max(n, lost)} steps gave no reading on this input, so the sweep's worst isn't "
+                          f"known and {c} is not judged.")
         return None, (f"{c}: none of the signal played was on this input at {blank} of {n} steps, so the sweep's worst "
                       f"isn't known and {c} is not judged.")
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
@@ -9040,7 +9045,7 @@ def imd_at_least(results: dict, c: str, v: float) -> bool:
     if (results or {}).get("mode") == "Single":
         return False
     r = ((results or {}).get("channels") or {}).get(c) or {}
-    if r.get("noSignalSteps"):
+    if r.get("noSignalSteps") or r.get("missingSteps"):
         return True                                       # a fail on the steps read: the steps with no signal are unknown
     return bool((r.get("notGivenSteps") or (r.get("worstAtMost") and r.get("worst") != v))
                 and r.get("worstSeen") is not None and v == r["worstSeen"])
