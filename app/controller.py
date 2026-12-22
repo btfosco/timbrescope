@@ -8620,7 +8620,9 @@ class Controller:
                           failed_any = failed_any or (LM.in_force(verdict) and not verdict["pass"])
                           if held:                   # not passed: a sequence that stops on a failure stops here too
                               ungraded = ungraded or _idle.held_why(results.get("stopped"))
-                          elif not cut and verdict is None:
+                          elif not cut and (verdict is None or results.get("noSignal")):
+                              # (N5) no signal found stops a sequence that stops on a fail as on 0.51.0, whatever the
+                              # limits on its readings made of what was left
                               ungraded = ungraded or self._ungraded_why(m, results, snap["limits"], snap.get("moreLimits"))
                           with self.lock:
                               extra = {"analyzer": raw.meta["analyzer"]}

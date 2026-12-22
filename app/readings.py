@@ -418,7 +418,9 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         for c in "LR":
             # (0.52.0, G3) the figure as measured where the run keeps it beside its rounding (Level & distortion's)
             x = ch.get(c) or {}
-            _keep(rows, label, c, (x.get("exact") or {}).get(key, x.get(key)) if isinstance(x.get("exact"), dict) else x.get(key))
+            # (N5) a figure the stored reading withholds (a dash) is never graded, whatever `exact` holds
+            _keep(rows, label, c, None if x.get(key) is None else
+                  (x.get("exact") or {}).get(key, x.get(key)) if isinstance(x.get("exact"), dict) else x.get(key))
         rows.append([label] + [_cell((ch.get(c) or {}).get(key), dp, unit) for c in "LR"])
     d = r.get("drive")
     if d:
@@ -439,7 +441,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         both("Fundamental", "fundamental", 1, "dBV"); both("Gain", "gain", 3, "dB")
         for c in "LR":                                 # (0.52.0) a limit grades the figure, or the bound, unrounded
             x = ch.get(c) or {}
-            _keep(rows, "THD", c, (x.get("exact") or {}).get("thd", x["thd"]) if x.get("thd") is not None else x.get("thdBound"))
+            # (N6) the bound as worked out where the run keeps it ("< −79.996", never its rounding "< −80.00")
+            ex = x.get("exact") if isinstance(x.get("exact"), dict) else {}
+            _keep(rows, "THD", c, ex.get("thd", x["thd"]) if x.get("thd") is not None else
+                  ex.get("thdBound", x.get("thdBound")) if x.get("thdBound") is not None else None)
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")

@@ -115,6 +115,20 @@ def exact(v) -> Optional[float]:
     return v if math.isfinite(v) else None
 
 
+def exact_agree(chans: dict) -> None:
+    """(N5, N6) Each channel's `exact` (the figures a limit grades, unrounded) made to hold what its stored readings hold,
+    in place: a figure withheld (None: no signal found, a channel that did not play, a reading left out) has none there
+    either, so a limit never grades a figure the readings show as a dash; THD given as a bound keeps the bound itself
+    (`thdBound`) unrounded beside its rounding."""
+    for ch in (chans or {}).values():
+        ex = ch.get("exact") if isinstance(ch, dict) else None
+        if not isinstance(ex, dict):
+            continue
+        for k in list(ex):
+            if ch.get(k) is None:
+                del ex[k]
+
+
 def span_judged(lo: Optional[float], hi: Optional[float], least: Optional[float] = None, most: Optional[float] = None,
                 lo_open: bool = False, hi_open: bool = False) -> Tuple[Optional[bool], Optional[float]]:
     """(0.52.0) The one rule a figure that is a range or a bound is graded by, for every limit (the page's own, a limit on
@@ -3289,6 +3303,7 @@ def blank_unplayed(chans: dict, played: str, fr: bool = False) -> None:
         ch["harmonics"] = []
         ch["leakageOver"] = False
         ch["playing"] = False
+        exact_agree({c: ch})                           # (N5) nothing graded that the channel's readings withhold
         # the leakage message on the readings that stand: the density, not THD+N or a harmonic [design F4/F5 4]
         if "leakLimited" in ch:
             ch["leakLimited"] = leak_kept(ch["leakLimited"], lambda k: k != "thdn" and not k.startswith("H"))
@@ -3489,7 +3504,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     # for the cards and the record, and −79.9996 dB, rounded to −80.000, passed at most −80 dB
                     "exact": {k: x for k, x in (("thd", exact(r.thd_db)), ("thdn", exact(rn.thdn_db)), ("snr", exact(rn.snr_db)),
                                                 ("sinad", exact(-rn.thdn_db) if rn.thdn_db is not None else None),
-                                                ("enob", exact((-rn.thdn_db - 1.76) / 6.02) if rn.thdn_db is not None else None))
+                                                ("enob", exact((-rn.thdn_db - 1.76) / 6.02) if rn.thdn_db is not None else None),
+                                                # (N6) THD under a bound: the bound graded as worked out, never its rounding
+                                                # ("< −79.996" rounded to "< −80.00" settled −80 dB both ways)
+                                                ("thdBound", exact(r.thd_bound_db)))
                               if x is not None},
                     "leakageDbc": num(rn.leakage_dbc, 2),
                     "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
@@ -3580,6 +3598,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             chans[c].update(harmonics=[], leakageOver=False, harmonicsUnread=False, noSignal=True, leakLimited=None,
                             # the spurs as found with no tone (none left out as its harmonics, none against it in dBc)
                             spurs=spurs(mains_seen[c][1], None, mains_seen[c][0] or float(s["noise"]["mains"])))
+    # (N5) a figure withheld above (no signal found) or as read (THD+N or SNR that read nothing) has no `exact` either
+    exact_agree(chans)
     xl, xr = dft_at(raw.arrays["L"][newest].astype(float), f0, fs), dft_at(raw.arrays["R"][newest].astype(float), f0, fs)
     # R against L: only where both channels carry the signal (with the generator on one channel the other input holds noise)
     match = ({"db": num(20 * math.log10(abs(xr) / abs(xl)) if abs(xl) > 0 and abs(xr) > 0 else None, 4),
@@ -3833,6 +3853,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "id": "thd.sync_off_bin", "outcome": "cannot tell", "reason": "off-bin", "affects": ["thdn"], "text": "Synchronous averaging needs the tone on an FFT bin (Round to FFT bin On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
     first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][newest].astype(float)) for c in "LR"}
+    exact_agree(chans)                                 # (N5) as the readings stand at the end, whatever withheld them
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": None if no_signal else num(f0, 4), "noSignal": no_signal, "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "weightingUserName": user_curve_name(g, s), "window": g["win"],
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],

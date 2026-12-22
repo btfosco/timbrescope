@@ -1014,3 +1014,27 @@ def test_p7_p8_the_status_words_and_the_sentences(tmp_path):
     j = through(c, c.run_recipe(rid, show=False, only=[1])["id"])
     assert j["recipe"]["steps"][0]["why"] == "This step was not part of the run."
     c.shutdown()
+
+
+# -- the closing read's cures (N1 to N4, N8 to N11) ----------------------------------------------------------------------
+def test_n5_no_signal_found_stops_the_sequence_whatever_the_limits_on_its_readings_say(tmp_path, monkeypatch):
+    """As on 0.51.0: a step that stops on a fail and finds no signal stops the sequence, though a limit on a reading
+    that stands (its RMS level) passes."""
+    c = device(tmp_path, gain=0.0)
+    c.patch_settings({"limits": {"on": True}})
+    c.set_limit_rules([{"meas": "thd", "reading": "RMS level", "channel": "LR", "max": 50.0}])
+    rid = seq(c, "Nothing found", [{"meas": "thd", "name": "Tone", "onFail": "stop"}, {"meas": "noise", "name": "Noise after"}])
+    real = E.ANALYSE["thd"]
+
+    def none_found(raw, s, _real=real):
+        out = _real(raw, s)
+        out["noSignal"] = True
+        for ch in out["channels"].values():
+            ch.update(noSignal=True, thd=None, thdn=None, snr=None, sinad=None, enob=None, gain=None, fundamental=None)
+        return out
+    monkeypatch.setitem(E.ANALYSE, "thd", none_found)
+    confirm(c)
+    j = through(c, c.run_recipe(rid, show=False)["id"])
+    assert statuses(j)[1] == "skipped" and not [r for r in j["results"] if r.get("step") == 1], statuses(j)
+    assert "no signal was found" in (j["recipe"].get("note") or ""), j["recipe"]
+    c.shutdown()

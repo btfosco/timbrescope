@@ -520,3 +520,84 @@ def test_b_g4_one_run_one_account_in_the_window_the_api_the_report_and_the_csv(t
         assert c.results("thd")["verdict"] is None and "verdict,Not judged: " + cause in c.run_csv(rid)
     finally:
         c.shutdown()
+
+
+# == the closing read's cures (N5 to N8) ==================================================================================
+
+def _listened(x_l, x_r, n=8192, fs=48000):
+    """Level & distortion by the strongest peak on blocks x_l, x_r (the generator off), as engine.analyse_thd reads them."""
+    import numpy as np
+    from app import engine as E
+    from app import settings as ST
+    s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": n, "fund": "Strongest peak", "xtalk": "Off"}})
+    raw = E.Raw("thd", fs, {"L": np.asarray(x_l, np.float32)[None, :], "R": np.asarray(x_r, np.float32)[None, :]},
+                {"tone": False, "f": None, "dbv": None, "channels": "LR", "input_range": 6, "output_range": None, "fft": n,
+                 "avg": 1, "overloaded": False, "block_starts": [0], "phase0": 0.0, "out_wiring": None,
+                 "in_wiring": "balanced", "drive": None, "load_ohms": 0.0})
+    return E.analyse_thd(raw, s)
+
+
+def _no_exact_beside_a_dash(r):
+    """Every key of every channel's `exact`: a figure only where the stored reading gives one."""
+    for c, ch in (r.get("channels") or {}).items():
+        for k, v in ((ch or {}).get("exact") or {}).items():
+            assert ch.get(k) is not None, (c, k, v, ch.get(k))
+
+
+def test_n5_no_signal_found_leaves_no_exact_figure_and_a_dash_never_passes():
+    """Strongest-peak analysis that finds no signal blanks THD+N (and every reading against a tone); its `exact` kept the
+    figures, so "at most +20 dB" passed a hidden +10 dB on a dash. Now `exact` holds nothing the readings withhold, and a
+    dash is not judged, whatever a record kept behind it."""
+    import numpy as np
+    rng = np.random.default_rng(7)
+    r = _listened(1e-6 * rng.standard_normal(8192), 1e-6 * rng.standard_normal(8192))
+    assert r["noSignal"] and all(r["channels"][c]["thdn"] is None for c in "LR")
+    _no_exact_beside_a_dash(r)
+    assert all(not (r["channels"][c].get("exact") or {}).get("thdn") for c in "LR")
+    g = LM.grade_rules("thd", r, [rule("thd", "THD+N", mx=20.0)])[0]
+    assert g["ok"] is None and g["state"] == "not read", g
+    # a record saved before the cure, with the figure kept behind its dash: still not judged
+    old = thd(L={"thdn": None, "noSignal": True, "exact": {"thdn": 10.0}}, R={"thdn": None, "noSignal": True, "exact": {"thdn": 10.0}})
+    assert row_of("thd", old, "THD+N")[1].startswith("—")
+    g = LM.grade_rules("thd", old, [rule("thd", "THD+N", mx=20.0)])[0]
+    assert g["ok"] is None, g
+
+
+def test_n5_a_channel_that_did_not_play_keeps_no_exact_figure():
+    """engine.blank_unplayed withholds the tone's readings of a channel the generator did not play: its `exact` too."""
+    from app import engine as E
+    chans = {c: {"thd": -90.0, "thdn": -80.0, "snr": 90.0, "sinad": 80.0, "enob": 13.0, "thdBound": -100.0,
+                 "exact": {"thd": -90.01, "thdn": -80.004, "snr": 90.1, "sinad": 80.004, "enob": 13.001, "thdBound": -100.004}}
+             for c in "LR"}
+    E.blank_unplayed(chans, "L")
+    assert chans["R"]["exact"] == {} and chans["L"]["exact"]["thdn"] == -80.004
+    _no_exact_beside_a_dash({"channels": chans})
+
+
+def test_n5_a_tone_s_run_keeps_exact_for_its_figures_alone():
+    """A tone well clear of the noise: every figure `exact` holds is one the stored readings give (THD under its bound:
+    the bound, not THD)."""
+    import numpy as np
+    n, fs = 8192, 48000
+    f = round(1000 * n / fs) * fs / n
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(3)
+    x = 0.5 * np.sin(2 * np.pi * f * t) + 1e-6 * rng.standard_normal(n)
+    r = _listened(x, 1e-6 * rng.standard_normal(n))
+    assert not r["noSignal"] and r["channels"]["L"]["thdn"] is not None
+    _no_exact_beside_a_dash(r)
+    ch = r["channels"]["L"]
+    if ch["thd"] is None and ch.get("thdBound") is not None:
+        assert "thd" not in ch["exact"] and round(ch["exact"]["thdBound"], 2) == ch["thdBound"]
+
+
+def test_n6_a_thd_bound_is_graded_unrounded():
+    """"< −79.996" was kept as "< −80.00" and settled a −80 dB limit both ways: the bound as worked out settles neither."""
+    r = thd(L={"thd": None, "thdBound": -80.0, "exact": {"thdBound": -79.996}},
+            R={"thd": None, "thdBound": -80.0, "exact": {"thdBound": -79.996}})
+    at_most = LM.grade_rules("thd", r, [rule("thd", "THD", mx=-80.0)])[0]
+    at_least = LM.grade_rules("thd", r, [rule("thd", "THD", mn=-80.0)])[0]
+    assert at_most["ok"] is None and at_least["ok"] is None, (at_most, at_least)
+    # a limit the unrounded bound settles: settled
+    assert LM.grade_rules("thd", r, [rule("thd", "THD", mx=-79.99)])[0]["state"] == "pass"
+    assert LM.grade_rules("thd", r, [rule("thd", "THD", mn=-79.99)])[0]["state"] == "fail"

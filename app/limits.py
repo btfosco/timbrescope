@@ -716,6 +716,9 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
                 lo, hi = (None, b) if under else (b, None)
                 hi_open, lo_open, bound = under, not under, True
                 cause = f"{nm} on {c} is only known to be {'under' if under else 'over'} {_num_words(b, u)}"
+            elif cell[:1] == "—":
+                blank.append(c)                         # (N5) a dash is no figure, whatever value is kept behind it
+                continue
             elif rawv is not None:
                 lo = hi = rawv                          # the value itself, not its printed rounding
                 cause = ""
