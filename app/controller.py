@@ -560,7 +560,7 @@ class Job:
         if self.state == "cancelled" and self.cancel_why:
             out["cancelReason"] = self.cancel_why       # stopped by something other than a Stop: the hookup withdrawn, the app quitting
         if self.state == "failed" and self.error_code:
-            out["errorCode"] = self.error_code          # (N4) the refusal it ended on: dac_older_test_files, dac_peak_over_limit, …
+            out["errorCode"] = self.error_code          # (N4) the refusal it ended on (dac_older_test_files, …)
         return out
 
 
@@ -8835,8 +8835,8 @@ class Controller:
         except E.Cancelled:
             # (N1) a Stop silenced every output at once (_silence_job), which never says a failure: made sure of here, by
             # each output's state read back; one that could not be stopped ends the sequence failed, saying which
-            bad = (self._confirm_silent(job, qa, analyzer=bool(getattr(qa, "connected", True))) if job.kind == "recipe" and qa is not None
-                   else [])
+            bad = (self._confirm_silent(job, qa, analyzer=bool(getattr(qa, "connected", True)))
+                   if job.kind == "recipe" and qa is not None else [])
             with self.lock:
                 if not held_over:
                     self.lock.acquire()
