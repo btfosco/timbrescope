@@ -157,19 +157,19 @@ The characterisation measures the analyzer's outputs into its own inputs (harmon
 96 and 192 kHz. It saves the analyzer's figures for DAC measurements and its baseline for analogue ones. It runs in
 loopback, with no device connected.
 
-- **Starting it**: with no project open, Characterise…, on the Analyzer characterisation card (the Projects page or the
-  Analyzer page), opens the sheet "Characterise this analyzer". Opening it silences the outputs.
-- **From inside a project**: the Analyzer page has Close the project and characterise…. The button closes the project,
+- **Starting it**: with no project open, click Characterise… on the Analyzer characterisation card. The card is on the
+  Projects page and the Analyzer page. The sheet "Characterise this analyzer" opens and the outputs turn off.
+- **From inside a project**: click Close the project and characterise… on the Analyzer page. This closes the project,
   shows the Analyzer page and opens the sheet, set to the project's input wiring. The project's settings and saved runs
-  stay saved. Its hookup confirmation, its Undo and Redo history and its graph overlays are cleared, and a continuous
-  reading that was not saved is lost. A list under the button says all of this. Reopen, on the Analyzer page, opens the
-  project again. It stays there until you open a project or quit Timbrescope. It also goes if the folder of the
-  project is moved, renamed or deleted. After that, open the project from the Projects page.
+  are not affected. Its hookup confirmation, Undo and Redo history and graph overlays are cleared. Any unsaved
+  continuous reading is lost. To return to the project, click Reopen on the Analyzer page. Reopen is available until you
+  open a project, quit Timbrescope, or move, rename or delete the project's folder. You can also open the project from
+  the Projects page.
 - **Confirmation**: it needs no project. You confirm the hookup and the level on the sheet, and the confirmation
   applies only to the analyzer that is connected. Only the sheet's own confirmation starts it; the page's hookup
   confirmation never does.
-- **Level**: 0, +10 or +16.5 dBV, chosen on the sheet. When a script starts it with a project open, it never plays above
-  the project's Generator level limit, and it never changes that limit.
+- **Level**: 0, +10 or +16.5 dBV, chosen on the sheet. A script can start the characterisation with a project open. The
+  characterisation then never plays above the project's Generator level limit. It never changes that limit.
 - **Tones above the level**: no tone exceeds the chosen level. A point that would need a louder tone is skipped. Its
   reading shows a dash, with a note that says the level that would let it play. A range step above the level is
   measured with the tone at that level instead.
@@ -191,15 +191,16 @@ mode, which has a USB identity of its own.
 - It holds the device's settings and limits, every run's settings, results and raw recordings, the reports and the
   log, saved as they happen. A continuous reading is saved only when you press Save. Saved recordings let you analyse any run again with other settings.
 - On the Projects page you can make a new project, open a recent one, or open any project in the projects folder.
-- A new project asks for a name, a Test sequence and how the signal path is wired: Unbalanced, Balanced, or Mixed with a
-  choice for each end. No wiring is chosen for you.
-- A project for a DAC starts with Signal source on File playback, played by this computer, and with no playback device
-  chosen. Every other project starts with Signal source on Generator.
-- A new project's measurement settings start as the last project's. External attenuation, Probe / preamp gain, DUT gain and
-  the DAC settings start at their defaults.
-- The top bar always shows where you are: the open project's name, with Projects beside it, which closes the project and
-  shows the Projects page; or, with no project open, Projects or Analyzer. The Analyzer page opens without a project, for the
-  connection, the characterisation, the 384 kHz check, demo mode and diagnostics.
+- When you make a project, you enter its name, select a Test sequence and choose the Signal path configuration:
+  Unbalanced, Balanced or Mixed. For Mixed, you choose the wiring of each end. No wiring is chosen for you.
+- In a new project for a DAC, Signal source is File playback, Playback mode is Automatic and no Playback device is chosen.
+  In every other new project, Signal source is Generator.
+- A new project starts with the last project's measurement settings. External attenuation, Probe / preamp gain, DUT gain
+  and the DAC settings start at their defaults.
+- With a project open, the top bar shows its name. Click Projects beside it to close the project and return to the
+  Projects page. With no project open, the top bar has two pages: Projects and Analyzer.
+- You can use the Analyzer page without a project. It has the connection, the characterisation, the 384 kHz check, demo
+  mode and diagnostics.
 - You can save a project's setup (every setting and the device's design, but not the unit's identity) as a template
   for new projects, or export it as a `.qa403setup.json` file. A whole project exports as a `.zip`.
 - Runs take names and notes, notes can be pinned to a graph, runs can be copied to another project, and deleted runs

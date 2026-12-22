@@ -640,12 +640,12 @@ def covers_notes(wiring: str) -> List[str]:
     instead; and the quiet tones whose harmonics no level covers (further under the lowest range than any point:
     dac.capture.Characterisation.loopback)."""
     quiet = 10.0 ** ((_C.RANGES_DBV[0] - max(_harmonic_unders(_C.RANGES_DBV[0]))) / 20.0)
-    return ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the "
-            "analyzer”.",
-            f"The harmonics of a tone below {math.floor(quiet * 1e5 + 1e-6) / 100.0:.2f} mV RMS, such as a DAC's −90 dBFS step, are "
-            "“not judged” at any level.",
-            "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for "
-            "both, and the quieter channel can then be “not judged” below these figures."]
+    return ["Above the highest DAC output shown for a level, harmonics are shown as “not judged”, and THD+N is shown as “not "
+            "judged” or “limited by the analyzer”.",
+            f"Harmonics of a tone below {math.floor(quiet * 1e5 + 1e-6) / 100.0:.2f} mV RMS, such as a −90 dBFS tone from a DAC, are "
+            "“not judged”, whichever level you choose on the sheet.",
+            "The highest DAC outputs shown on the sheet assume equal levels on both channels. If one channel is louder, it sets "
+            "the input range for both, and the quieter channel may be “not judged”."]
 
 
 def cabling_words() -> List[Dict[str, Any]]:
@@ -653,7 +653,7 @@ def cabling_words() -> List[Dict[str, Any]]:
     part is ticked said. (The baseline alone is not checked: it plays nothing above 0 dBV.)"""
     tone = _dbv_words(_C.RANGES_DBV[0] - SWAP_UNDER_DB).replace(".0 dBV", " dBV")
     return [{"for": list(WIRINGS),
-             "words": f"Each cabling used for DAC measurements is first checked with a quiet tone ({tone}): nothing plays "
+             "words": f"Each cabling for the DAC characterisation is first checked with a quiet tone ({tone}). Nothing plays "
                       "above 0 dBV until the check has passed."},
             {"for": ["rate-wait"],
              "words": f"Before the settling time is measured, the cabling is checked with a quiet tone ({tone})."}]
@@ -1158,8 +1158,8 @@ def _cabling_check(job: _Job, swapped: bool) -> Optional[str]:
     tone = rng - SWAP_UNDER_DB
     if not _fits(job, tone):
         # (0.54.0) never passed unmade: nothing plays on a cabling that was not checked
-        raise E.MeasureError(f"The cabling could not be checked: the check plays {_dbv_words(tone)}, and the outputs may play "
-                             f"no more than {_dbv_words(ceiling_dbv(qa))} now. Nothing was measured on it.")
+        raise E.MeasureError(f"The cabling could not be checked. The check plays {_dbv_words(tone)}, but the outputs are now "
+                             f"limited to {_dbv_words(ceiling_dbv(qa))}. Nothing was measured with this cabling.")
     gen = _gen_range(tone, qa.out_scale)
     heard = {}
     for out in "LR":

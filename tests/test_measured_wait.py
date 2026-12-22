@@ -1065,7 +1065,7 @@ def test_the_baseline_is_not_deleted_during_the_api_timing(ctl, monkeypatch):
     ctl._baselines = None
     _script(ctl, monkeypatch, vt)
     ctl.measure_relock(by=BY)
-    assert refused == [(409, "busy", "The sample-rate settling time is being measured: wait for it, or turn the outputs off to "
+    assert refused == [(409, "busy", "The sample-rate settling time is being measured. Wait for it to finish, or turn the outputs off to "
                                      "stop it, before you forget the baseline.")]
     assert _kept(ctl)["48000|balanced"]["relock"] == 60.0
 

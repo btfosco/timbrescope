@@ -145,10 +145,12 @@ def test_the_sentences_per_wiring_and_level(ctl):
         ("unbalanced", 0.0): "DAC outputs up to 0.94 V RMS.", ("unbalanced", 10.0): "DAC outputs up to 3.16 V RMS.",
         ("unbalanced", 16.5): "DAC outputs up to 3.16 V RMS.", ("balanced", 0.0): "DAC outputs up to 0.94 V RMS.",
         ("balanced", 10.0): "DAC outputs up to 3.16 V RMS.", ("balanced", 16.5): "DAC outputs up to 6.30 V RMS."}
-    notes = ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the analyzer”.",
-             "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level.",
-             "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for "
-             "both, and the quieter channel can then be “not judged” below these figures."]
+    notes = ["Above the highest DAC output shown for a level, harmonics are shown as “not judged”, and THD+N is shown as “not judged” "
+             "or “limited by the analyzer”.",
+             "Harmonics of a tone below 1.58 mV RMS, such as a −90 dBFS tone from a DAC, are “not judged”, whichever level you "
+             "choose on the sheet.",
+             "The highest DAC outputs shown on the sheet assume equal levels on both channels. If one channel is louder, it sets "
+             "the input range for both, and the quieter channel may be “not judged”."]
     assert _sheet(ctl)["levelNotes"] == {"unbalanced": notes, "balanced": notes}
 
 
@@ -298,7 +300,7 @@ def test_a_check_that_cannot_be_made_fails_the_step_and_nothing_is_measured(monk
     seen = _spy(monkeypatch)
     ctx = G._Ctx(qa, fake, lambda r: qa, "unbalanced")
     ctx.set_rate = None
-    with pytest.raises(Exception, match="The cabling could not be checked: the check plays −8.0 dBV, and the outputs may play no more than −12.0 dBV now"):
+    with pytest.raises(Exception, match="The cabling could not be checked. The check plays −8.0 dBV, but the outputs are now limited to −12.0 dBV"):
         CH.run(ctx, steps=["loopback"])
     assert [k for k, _ in seen] == []
     qa.close()
@@ -391,7 +393,7 @@ def test_the_parts_that_need_a_level_are_those_that_play_above_0_dbv(ctl):
     assert Controller.RELOCK_TONE_DBV <= 0.0 and ST.CEILING_DBV == 0.0       # the clock's tone, the baseline's own ceiling
     words = {k: x["words"] for x in sheet["cablingCheck"] for k in x["for"]}
     assert words["unbalanced"] == words["balanced"] == (
-        "Each cabling used for DAC measurements is first checked with a quiet tone (−8 dBV): nothing plays above 0 dBV until "
+        "Each cabling for the DAC characterisation is first checked with a quiet tone (−8 dBV). Nothing plays above 0 dBV until "
         "the check has passed.")
     assert words["rate-wait"] == "Before the settling time is measured, the cabling is checked with a quiet tone (−8 dBV)."
 
@@ -438,7 +440,7 @@ def test_the_sheet_opens_with_no_level_and_start_waits_saying_why(app, wiring): 
     got, char = _window(app, "out.open = look(); await act('char-start'); out.posts = posts;", wiring)
     o = got["open"]
     assert o["level"] is None and o["key"] is None and o["ticks"] == [] and o["on"] == 0
-    assert not o["start"] and o["why"] == "Choose how loud it may play first." and not o["off"]
+    assert not o["start"] and o["why"] == "Choose a level first." and not o["off"]
     assert 'aria-checked="true"' not in re.search(r'class="char-levels".*?</div>', o["html"], re.S).group(0)
     assert 'data-act="char-check"' not in o["html"]                    # no hookup to confirm before a level is chosen
     assert got["posts"] == []                                           # nor is anything sent
@@ -538,7 +540,7 @@ def test_where_nothing_plays_above_0_dbv_the_choice_is_off_with_0_dbvs_confirmat
     assert "loopback" not in body["steps"] and body["baseline"] == wiring
     assert got["zeroOff"]["ticks"] == [False, False]                       # confirmed for the DAC part, which has gone: asked again
     a = got["again"]
-    assert a["level"] is None and a["ticks"] == [] and not a["start"] and a["why"] == "Choose how loud it may play first."
+    assert a["level"] is None and a["ticks"] == [] and not a["start"] and a["why"] == "Choose a level first."
     assert got["none"]["off"] == "Nothing is ticked." and not got["none"]["start"]
     assert "Before the settling time is measured, the cabling is checked" in _words(got["wait"]["html"])
     assert "first checked with a quiet tone" not in _words(got["off"]["html"])

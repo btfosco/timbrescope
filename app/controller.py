@@ -2156,8 +2156,8 @@ class Controller:
         if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
         if self._relocking is not None:
-            raise ApiError(409, "busy", "The sample-rate settling time is being measured: wait for it, or turn the outputs off to stop "
-                                        f"it, before you {what}.")
+            raise ApiError(409, "busy", "The sample-rate settling time is being measured. Wait for it to finish, or turn the outputs off "
+                                        f"to stop it, before you {what}.")
 
     def _need_no_report(self, what: str) -> None:
         """Refused while a report of the open project is being written: the report and its log line are that project's."""
@@ -11143,9 +11143,8 @@ class Controller:
             return (f"The Signal source is now a DAC ({TM.choice_label('dac', 'source', s['dac']['source'])}): the analyzer's outputs are not to "
                     "play, so the characterisation stopped, nothing more played.")
         if self.session is not None and float(ST.ceiling(s)) + 1e-9 < float(job.char_level or 0.0):
-            return (f"The project's Generator level limit is now {self.char_level_words(ST.ceiling(s))}, under the "
-                    f"{self.char_level_words(job.char_level)} the characterisation plays to: it stopped, nothing more "
-                    "played.")
+            return (f"The project's Generator level limit is now {self.char_level_words(ST.ceiling(s))}, below the "
+                    f"{self.char_level_words(job.char_level)} chosen for this run, so the characterisation stopped.")
         return None
 
     def _char_level_of(self, job: "Job", s: Optional[dict] = None) -> float:
@@ -11185,12 +11184,12 @@ class Controller:
         while self._still_sounding(readers):
             if time.monotonic() > end:
                 with self.lock:
-                    self._log("hookup", "The characterisation's sheet wasn't opened: what was playing could not be "
-                                        f"confirmed stopped within {self.CHAR_PREPARE_WAIT_S:g} s.")
-                raise ApiError(409, "still_playing", "What was playing could not be confirmed stopped within "
-                                                     f"{self.CHAR_PREPARE_WAIT_S:g} s, so the sheet that asks for the "
-                                                     "analyzer to be rewired is not opened. Turn the outputs off, wait, "
-                                                     "and try again.")
+                    self._log("hookup", "The characterisation sheet was not opened. The app could not confirm within "
+                                        f"{self.CHAR_PREPARE_WAIT_S:g} s that the outputs had stopped.")
+                raise ApiError(409, "still_playing",
+                               f"The app could not confirm within {self.CHAR_PREPARE_WAIT_S:g} s that the outputs had stopped, "
+                               "so the characterisation sheet was not opened. Leave the cables connected. Turn the outputs "
+                               "off, wait, then try again.")
             time.sleep(0.02)
         return self.characterisation()
 
@@ -16400,8 +16399,8 @@ class Controller:
                                                 "with no project open, projects (the Projects page) or analyzer")
             if self.session is not None:
                 if page == "projects":
-                    raise ApiError(409, "project_open", "A project is open, and the Projects page is shown only when none is: "
-                                                        "close the project first (POST /api/v1/project/close).")
+                    raise ApiError(409, "project_open", "The Projects page is shown only when no project is open. "
+                                                        "Close the project first (POST /api/v1/project/close).")
                 self.view = {"page": page}
             elif page in self.PLACES:
                 self.place = page
@@ -16901,8 +16900,8 @@ class Controller:
         """POST /projects' path as a change of settings: {mode, out?, in?}, both ends given where they differ."""
         keys = ("mode", "out", "in")
         if not isinstance(path, dict) or set(path) - set(keys) or path.get("mode") is None:
-            raise ApiError(400, "bad_request", "path is how the project is wired: {mode: Unbalanced, Balanced or Mixed}, with out "
-                                               "and in beside it for Mixed.")
+            raise ApiError(400, "bad_request", "path is the project's wiring: {mode: Unbalanced, Balanced or Mixed}. Mixed also needs "
+                                               "out and in.")
         d = ST.defaults()["path"]
         out = {k: ST.check_value("path", k, path[k]) if path.get(k) is not None else d[k] for k in keys}
         if out["mode"] == "Mixed" and (path.get("out") is None or path.get("in") is None):
@@ -17002,8 +17001,9 @@ class Controller:
                 offer = self.reopen_info()
                 if offer is None or isinstance(reopen, bool) or offer["id"] != reopen:
                     self._bump()                       # (a window that still shows it hears that it is gone)
-                    raise ApiError(409, "offer_gone", "The project that Reopen named is no longer where it was, or another was "
-                                                      "closed since. Open it from the Projects page.")
+                    raise ApiError(409, "offer_gone", "Reopen is no longer available. "
+                                                      "The project's folder was moved, changed or deleted, or a project "
+                                                      "has been opened since. Open the project from the Projects page.")
                 path = offer["path"]
             path = str(path or "")
             self._need_idle_analyzer(self._opening())
@@ -17096,8 +17096,7 @@ class Controller:
             raise ApiError(400, "bad_request", "project: the folder of the project to close, as GET /state's project.path "
                                                "gives it, or left out.")
         if reopen and project is None:
-            raise ApiError(400, "bad_request", "reopen goes with project: the folder of the project to close, as GET /state's "
-                                               "project.path gives it.")
+            raise ApiError(400, "bad_request", "reopen needs project, the folder of the project to close (project.path in GET /state).")
         threads: List[Any] = []                        # of what was stopped here: any may still be playing its last block
         end = None
         while True:
@@ -17122,9 +17121,10 @@ class Controller:
             if end is None:
                 end = time.monotonic() + self.CHAR_PREPARE_WAIT_S
             if time.monotonic() > end:
-                raise ApiError(409, "still_playing", "What was playing could not be confirmed stopped within "
-                                                     f"{self.CHAR_PREPARE_WAIT_S:g} s, so the project is still open. Leave the "
-                                                     "cables as they are, turn the outputs off, wait, and close it again.")
+                raise ApiError(409, "still_playing",
+                               f"The app could not confirm within {self.CHAR_PREPARE_WAIT_S:g} s that the outputs had stopped, "
+                               "so the project is still open. Leave the cables connected. Turn the outputs off, wait, then "
+                               "close the project again.")
             time.sleep(0.02)
 
     def _close_now(self, reopen: bool) -> None:

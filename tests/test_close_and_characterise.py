@@ -28,18 +28,18 @@ from test_window_js import app, window_js, window_js_async  # noqa: F401  (skips
 
 ROOT = Path(__file__).resolve().parents[1]
 BUTTON = "Close the project and characterise…"
-STAYS = "Its settings and its saved runs stay saved."
-CLEARS = "Its hookup confirmation, its Undo and Redo history and its graph overlays are cleared."
-LOST = "A continuous reading that was not saved is lost."
+STAYS = "Its settings and saved runs are not affected."
+CLEARS = "Its hookup confirmation, Undo and Redo history and graph overlays are cleared."
+LOST = "Any unsaved continuous reading is lost."
 CONNECT = "Connect the analyzer first."
 
 
 def listed(name, wiring):
-    return ["The outputs go silent and this project closes. " + STAYS, CLEARS + " " + LOST,
-            f"The sheet “Characterise this analyzer” opens, set to this project’s input wiring: {wiring} inputs. The project’s "
-            "Generator level limit does not apply to it: the sheet asks how loud the analyzer may play.",
-            f"Afterwards, “Reopen {name}” on the Analyzer page opens the project again. Each page then shows its "
-            "latest run. You confirm its hookup again before anything plays."]
+    return ["The outputs turn off and this project closes. " + STAYS, CLEARS + " " + LOST,
+            f"The sheet “Characterise this analyzer” opens, set to {wiring} inputs as in this project. The project’s "
+            "Generator level limit does not apply. You choose the level on the sheet.",
+            f"To return to this project, click “Reopen {name}” on the Analyzer page. Each page then shows its "
+            "latest run. You confirm the hookup again before anything plays."]
 
 
 def confirm(ctl):
@@ -500,7 +500,7 @@ def test_in_a_project_one_button_with_all_it_does_in_view(app, path, wiring):
     h = got["html"]
     assert got["words"] == BUTTON and "disabled" not in got["attrs"] and 'aria-describedby="charCloseDoes"' in got["attrs"]
     assert items(h) == listed("EL84 & friends", wiring)
-    assert "This one button does all of this, in order:" in text(h) and "<details" not in h.split('id="charCloseDoes"')[1]
+    assert "When you click this button:" in text(h) and "<details" not in h.split('id="charCloseDoes"')[1]
     # the saved states as before, and no other way to the sheet: neither its button nor the choice of wiring
     assert h.count('class="char-kind-head"') == 4 and 'data-topic="char_in_project"' in h
     assert 'data-act="char-open"' not in got["page"] and 'data-act="char-pick"' not in got["page"] and "Reopen" not in text(got["page"].replace(h, ""))
@@ -744,7 +744,7 @@ def test_the_whole_way_there_and_back(served):  # noqa: F811
         do("var r = document.querySelector('.place-reopen').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight;")])
     offer = {"project": None, "page": "analyzer", "sheet": False, "offer": "Reopen EL84, unit 2", "off": False}
     assert got[0] == {"at": dict(offer, sheet=True), "wiring": "unbalanced", "level": None, "greyed": 0, "on": 0, "start": True,
-                      "why": "Choose how loud it may play first."}
+                      "why": "Choose a level first."}
     assert got[1] == offer and got[2] is True and ctl.session is None and ctl.hookup is None
     # after a reload; and while a characterisation runs, off, with the cause
     job = start(ctl, steps=["shorted"])

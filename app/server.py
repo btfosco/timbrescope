@@ -946,12 +946,12 @@ class Handler(BaseHTTPRequestHandler):
     def put_overlays(self, m):
         self._json(200, self.ctl.set_overlays(m, self._body().get("runIds") or []))
 
-    @route("GET", r"/api/v1/view", "What the window shows: {page}. With no project open, page is the place on show: projects (the Projects page) or analyzer (the Analyzer page).")
+    @route("GET", r"/api/v1/view", "What the window shows: {page}. With no project open, page is projects (the Projects page) or analyzer (the Analyzer page).")
     def get_view(self):
         with self.ctl.lock:
             self._json(200, self.ctl._view())
 
-    @route("PUT", r"/api/v1/view", "Show a page in the window: {page: " + M_LIST + "|project|recipes|analyzer|signal|projects}. With no project open: projects or analyzer, shown at once; another page is the one the next project opened shows, and the answer says the place still on show. With one open, projects is refused, 409 project_open: POST /project/close closes the project and shows the Projects page.")
+    @route("PUT", r"/api/v1/view", "Show a page in the window: {page: " + M_LIST + "|project|recipes|analyzer|signal|projects}. With no project open, projects and analyzer are shown at once. Any other page is shown when a project is next opened; the answer gives the page shown now. With a project open, projects is refused (409 project_open): use POST /project/close.")
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 
@@ -974,7 +974,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, {"window": True, "front": bool(self.app.front())})
 
-    @route("GET", r"/api/v1/project", "The open project ({id, name, path, created, fields, runs}), or null with none open.")
+    @route("GET", r"/api/v1/project", "The open project ({id, name, path, created, fields, runs}), or null if no project is open.")
     def get_project(self):
         with self.ctl.lock:
             self._json(200, {"project": self.ctl.project_info()})
@@ -990,13 +990,13 @@ class Handler(BaseHTTPRequestHandler):
     def get_projects(self):
         self._json(200, self.ctl.projects())
 
-    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: how it is wired, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}.")
+    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}.")
     def post_projects(self):
         b = self._body()
         self._json(200, {"project": self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"),
                                                          b.get("folder"), b.get("template"), b.get("path"))})
 
-    @route("POST", r"/api/v1/projects/open", "Open a project: {path}, its folder; or {reopen: the id of GET /state's reopen} in place of it, as the window's Reopen sends it (since 0.54.0): that project and no other, 409 project_open where a project is open, 409 offer_gone where that offer no longer stands.")
+    @route("POST", r"/api/v1/projects/open", "Open a project: {path}, its folder; or, since 0.54.0, {reopen: id}, with the id from reopen in GET /state, to open the project that Reopen offers. 409 project_open if a project is open; 409 offer_gone if the offer is no longer valid.")
     def post_project_open(self):
         b = self._body()
         self._json(200, {"project": self.ctl.open_project(str(b.get("path") or ""), b.get("reopen"))})
@@ -1007,7 +1007,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"project": self.ctl.save_project_as(b.get("name", ""), b.get("location"),
                                                                bool(b.get("includeRuns", True)), b.get("folder"))})
 
-    @route("POST", r"/api/v1/project/close", "Close the open project and show the Projects page: {reopen?: false, project?: the folder of the project that is meant}. Another project open: 409 project_changed, nothing closed. With reopen true, which needs project, as the window's Close the project and characterise… sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0). It answers once nothing plays; 409 still_playing, the project still open, if that takes longer than a few seconds.")
+    @route("POST", r"/api/v1/project/close", "Close the open project and show the Projects page: {reopen?: false, project?: the folder of the project to close}. If another project is open, nothing is closed (409 project_changed). With reopen true, which needs project, as the window's Close the project and characterise… sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0). It answers when the outputs have stopped. If that takes more than a few seconds, the project stays open (409 still_playing).")
     def post_project_close(self):
         b = self._body()
         self._json(200, self.ctl.close_project(b.get("reopen", False), b.get("project")))

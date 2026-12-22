@@ -1002,7 +1002,7 @@ class Client:
         return self.request("PUT", "/api/v1/view", {"page": page})
 
     def project(self):
-        """The open project, or None with none open."""
+        """The open project, or None if no project is open."""
         return self.get("/api/v1/project")["project"]
 
     def projects(self):
@@ -1013,7 +1013,7 @@ class Client:
                     template: Optional[str] = None, path: Optional[dict] = None, **fields):
         """Make a new project and open it: {name, fields?: the Project page's settings (dut: none|device|jig, kind,
         device, model, serial, tubes, load, loadWatts, loadTol, rated, ratedUnit, ceiling, rs, operator, notes),
-        path?: how it is wired, {mode: Unbalanced|Balanced|Mixed, out?, in?} (left out: as the settings in force),
+        path?: its wiring, {mode: Unbalanced|Balanced|Mixed, out?, in?} (if left out, the wiring in force),
         location?: the project's own folder (.qa403 added), or folder?: the folder to put it in (named after the
         project), template?: a template's name}. A relative location or folder is taken from this program's working
         folder."""
@@ -1029,8 +1029,8 @@ class Client:
         return self.request("POST", "/api/v1/projects", body)["project"]
 
     def open_project(self, path: Optional[str] = None, reopen: Optional[int] = None):
-        """Open a project: {path}. A relative path is taken from this program's working folder. reopen, in place of the
-        path: the id of the project that GET /state's reopen offers."""
+        """Open a project: {path}. A relative path is taken from this program's working folder. reopen, instead of
+        path: the id from reopen in GET /state."""
         return self.request("POST", "/api/v1/projects/open", {"path": self._whole(str(path or ""))} if reopen is None else {"reopen": reopen})["project"]
 
     def save_project_as(self, name: str = "", location: Optional[str] = None, include_runs: bool = True,
@@ -1050,8 +1050,8 @@ class Client:
         return self.request("DELETE", "/api/v1/project", {"confirm": confirm})
 
     def close_project(self, reopen: bool = False, project: Optional[str] = None):
-        """Close the open project and show the Projects page. project: the folder of the project that is meant, as GET
-        /state's project.path gives it; another one is then not closed. reopen, which needs project: show the Analyzer
+        """Close the open project and show the Projects page. project: the folder of the project to close
+        (project.path in GET /state). If another project is open, nothing is closed. reopen, which needs project: show the Analyzer
         page instead, with a button that opens the project again (GET /state's reopen), as the window does to
         characterise the analyzer."""
         body: Dict[str, Any] = {"reopen": True} if reopen else {}

@@ -279,7 +279,7 @@ def test_the_form_opens_with_no_wiring_chosen_and_makes_nothing_without_one(app)
     assert "Signal path configuration" in o["text"] and "How the analyzer’s outputs and inputs are wired." in o["text"]
     assert "Unbalanced (RCA) Balanced (XLR) Mixed" in o["text"] and "Signal source: Generator." in o["text"]
     assert "External attenuation, Probe / preamp gain and the DAC settings start at their defaults." in o["text"]
-    assert got["missing"]["err"] == "Choose how the signal path is wired first." and got["missing"]["invalid"] == 1
+    assert got["missing"]["err"] == "Choose a signal path configuration first." and got["missing"]["invalid"] == 1
     assert got["both"]["name"] and got["both"]["err"]                                    # each said beside its own field
     assert got["chosen"]["on"] == ["mode:Unbalanced"] and got["chosen"]["err"] is None
     assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Unbalanced"}}]]
@@ -311,7 +311,7 @@ def test_a_dacs_form_asks_about_its_own_outputs_and_says_the_source(app):  # noq
       act('new-wiring', { key: 'mode', v: 'Mixed' }); out.mixed = look();
       act('new-wiring', { key: 'out', v: 'Unbalanced' }); act('new-wiring', { key: 'in', v: 'Balanced' }); await act('project-new');""" % DACS[0])
     d = got["dac"]
-    assert d["on"] == [] and "How the DAC’s outputs reach the analyzer’s inputs." in d["text"]      # another question: asked again
+    assert d["on"] == [] and "How the DAC’s outputs are connected to the analyzer’s inputs." in d["text"]      # another question: asked again
     assert "Signal source: File playback. Playback mode: Automatic. Playback device: not chosen." in d["text"]
     assert "DUT output configuration" in got["mixed"]["text"] and "Generator output configuration" not in got["mixed"]["text"]
     assert len(got["posts"]) == 1 and got["posts"][0][1]["path"] == {"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}
@@ -336,7 +336,7 @@ def test_with_a_template_its_wiring_is_shown_and_not_asked(app):  # noqa: F811
     t = got["tpl"]
     assert t["offered"] == 0 and "Mixed, from the template" in t["text"]
     assert "DUT output configuration: Unbalanced Analyzer input configuration: Balanced" in t["text"]
-    assert "Signal source: File playback, from the template." in t["text"] and "The project’s settings start as the template’s." in t["text"]
+    assert "Signal source: File playback, from the template." in t["text"] and "The project starts with the template’s settings." in t["text"]
     assert got["posts"] == [["/api/v1/projects", {"name": "Next", "template": "Mine"}]]
     assert got["part"]["offered"] == 3 and got["asked"]["err"]                         # a template that holds no wiring: asked
 
@@ -346,7 +346,7 @@ def test_the_documents_say_it(app):  # noqa: F811
     api = " ".join((root / "docs" / "api.md").read_text(encoding="utf-8").split())
     at = api.index("- `POST /api/v1/projects` `{name, fields?, path?,")
     said = api[at:api.index("- `POST /api/v1/projects/open`", at)]
-    for w in ("Since 0.55.0", "`path`", "`dac.source`", "`path.pad`", "`path.extL`", "`zout.openOk`", "`frCorrection`", "takes the wiring over"):
+    for w in ("Since 0.55.0", "`path`", "`dac.source`", "`path.pad`", "`path.extL`", "`zout.openOk`", "`frCorrection`", "starts with the wiring in force"):
         assert w in said, w
     for g, ks in Controller.NEW_PROJECT_CLEAN.items():
         if g != "dac":

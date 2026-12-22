@@ -24,10 +24,10 @@ SHOWN = ["Analyzer characterisation", "Connection", "384 kHz check", "Demo mode"
          "Front panel"]
 LEFT_OUT = ["Analyzer sample rate", "Generator safety", "Analyzer settling"]
 LINE = ("The sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device "
-        "belong to a project. Open a project to set them.")
-PART2 = "Part 2 plays through a DAC. It needs a project with the DAC’s hookup confirmed and a DAC check. Open a project to run it."
-CLOSES = ("Closes this project and shows the Projects page. Its settings and its saved runs stay saved. Its hookup confirmation, its "
-          "Undo and Redo history and its graph overlays are cleared. A continuous reading that was not saved is lost.")
+        "are saved in each project. Open a project to change them.")
+PART2 = "Part 2 plays through a DAC. To run it, open a project, confirm the DAC’s hookup and run a DAC check."
+CLOSES = ("Closes this project and shows the Projects page. Its settings and saved runs are not affected. Its hookup confirmation, "
+          "Undo and Redo history and graph overlays are cleared. Any unsaved continuous reading is lost.")
 SERIAL = "A7F3C2E19B40"
 
 
@@ -550,7 +550,7 @@ def test_a_hookup_sheet_never_stays_up_over_a_project_it_was_not_opened_for(app,
 def test_a_hookup_sheets_ticks_are_cleared_when_its_project_was_closed_and_opened_again(app):
     got = _under(app, HOOKUP_UP, _again, start="One")
     assert got["sheet"] and got["ticks"] and not any(got["ticks"]) and got["before"] is False
-    assert got["toast"] == "The checks were cleared because the project was opened again. Confirm the hookup as it is now."
+    assert got["toast"] == "The checks were cleared because the project was opened again. Confirm the hookup again."
 
 
 @need_browser

@@ -788,8 +788,8 @@ window.QA = (() => {
   QA.place = () => (!QA.S.server || QA.S.server.project ? null : QA.page() === 'analyzer' ? 'analyzer' : 'projects');
   // (0.54.0) what closing a project does to it, said one way wherever a control closes one (Controller._switch): what
   // stays saved, what goes with the close, and what is lost if it was not saved
-  QA.CLOSE = { stays: 'Its settings and its saved runs stay saved.', clears: 'Its hookup confirmation, its Undo and Redo history and its graph overlays are cleared.',
-    lost: 'A continuous reading that was not saved is lost.' };
+  QA.CLOSE = { stays: 'Its settings and saved runs are not affected.', clears: 'Its hookup confirmation, Undo and Redo history and graph overlays are cleared.',
+    lost: 'Any unsaved continuous reading is lost.' };
   QA.closeWords = (lead) => [lead, QA.CLOSE.stays, QA.CLOSE.clears, QA.CLOSE.lost].join(' ');
   // what the two ways to the Projects page with a project open say, and why they are off (the program's own refusal)
   QA.closeTip = (lead) => ((QA.S.server || {}).closeRefused ? QA.S.server.closeRefused.say : QA.closeWords(lead));

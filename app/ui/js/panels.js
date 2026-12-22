@@ -289,14 +289,14 @@
     return secs(rw.seconds) + ', the minimum: this analyzer’s clock has not been timed at ' + khz(rw.rate) + '. ' + RW_HOW;
   };
   // the Analyzer page's settings that a project saves, as the page with no project open names them
-  const NEEDS_PROJECT = 'The sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device belong to a project. Open a project to set them.';
+  const NEEDS_PROJECT = 'The sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device are saved in each project. Open a project to change them.';
   const C384_CHOICE = '384 kHz · capture only';
   const C384_WHEN = 'It becomes selectable once both parts of this analyzer’s 384 kHz check have passed.';
   const C384_STATE = { passed: 'Passed', failed: 'Failed', otherFirmware: 'Made with other firmware: not counted', none: 'Not run' };
   const c384Unit = (u) => (u === 'ppm' ? 0 : u === 'Hz' ? 3 : u ? 2 : 0);
   const c384Num = (v, u, signed) => (v === null || v === undefined || !isFinite(+v) ? '—' : (signed && Math.round(+v * Math.pow(10, c384Unit(u))) > 0 ? '+' : '') + m(Math.round(+v * Math.pow(10, c384Unit(u))) === 0 ? 0 : +v, c384Unit(u)) + (u ? ' ' + u : ''));
   // (0.54.0) with no project open the part with a DAC cannot run: said in place of its button, wherever that stands
-  QA.C384_NEEDS_PROJECT = 'Part 2 plays through a DAC. It needs a project with the DAC’s hookup confirmed and a DAC check. Open a project to run it.';
+  QA.C384_NEEDS_PROJECT = 'Part 2 plays through a DAC. To run it, open a project, confirm the DAC’s hookup and run a DAC check.';
   // the check's one line of what stands: the sample-rate bar it speaks of is a project's, so not named with none open
   const c384Head = (V) => C384_CHOICE + (QA.place() ? (V.available ? ' can be chosen as a project’s sample rate' : ' cannot be chosen as a project’s sample rate yet')
     : V.available ? ' can be chosen in the sample-rate bar' : ' is greyed out in the sample-rate bar');
@@ -1633,7 +1633,7 @@
         panel('Templates and sharing', 'project_setup', [
           R.txt('Template', 'Every setting, the device’s design and its load; not its name, serial, operator or notes.', 'var(--text-2)', 'project_setup'),
           `<div class="row"><label class="rl" for="tName">Template name</label><div class="field"><input type="text" id="tName" data-ui="tName" value="${esc(ui.tName === undefined ? (s.device || info.name || '') : ui.tName)}" placeholder="for example, EL84 push-pull" autocomplete="off" spellcheck="false"></div></div>`,
-          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save template', 'template-save', 'title="New projects can start from it, on the Projects page"')}${R.button('Export template…', 'setup-export', 'title="This project’s settings as a template file, to share or save"')}${R.button('Import template…', 'setup-import', 'title="Apply a template file to this project"')}</div></div>`]
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save template', 'template-save', 'title="Saves this project’s settings as a template. You can start a new project from it on the Projects page."')}${R.button('Export template…', 'setup-export', 'title="This project’s settings as a template file, to share or save"')}${R.button('Import template…', 'setup-import', 'title="Apply a template file to this project"')}</div></div>`]
           .concat((QA.S.server.templates || []).map((x) => `<div class="row"><div class="trow2"><span class="grow"><b>${esc(x.name)}</b> <small class="muted">from ${esc(x.from || '—')} · ${esc((x.made || '').slice(0, 10))}</small></span><button type="button" class="tool" data-act="template-apply" data-name="${esc(x.name)}" title="Apply it to this project">Apply</button><button type="button" class="tool" data-act="template-delete" data-name="${esc(x.name)}" title="Delete the template" aria-label="Delete ${esc(x.name)}">✕</button></div></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Export the project (.zip)…', 'project-export', 'title="Everything, runs and reports, in one file: to share or back up"')}</div></div>`])),
         panel('Other projects', 'project', [R.txt('On startup', '', 'var(--text-2)', 'project'),

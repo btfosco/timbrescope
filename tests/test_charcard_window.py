@@ -152,7 +152,7 @@ def test_the_384_khz_line_says_the_capture_checks_state_and_offers_its_part_with
     assert line(_with384(char, quiet="passed")) == f"384 kHz Part 2 not run Part 1 of 2 (nothing playing) passed 16 Dec 2026. Part 2 needs a DAC attached and set up. {AT384} Run part 2 (with a DAC) {V384}"
     h = _draw(tmp, ctl, _with384(char, quiet="passed"))["page"]
     assert re.search(r'data-act="c384-run" data-part="dac"', h)
-    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Check passed 16 Dec 2026 384 kHz · capture only can be chosen in the sample-rate bar. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there. {V384}"
+    assert line(_with384(char, quiet="passed", dac="passed", available=True)) == f"384 kHz Check passed 16 Dec 2026 384 kHz · capture only can be chosen in the sample-rate bar. DAC results at 384 kHz are not judged. The analyzer does not play at 384 kHz, so it cannot be characterised at that rate. {V384}"
     failed = {"part": "quiet", "words": "Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB"}
     assert line(_with384(char, quiet="failed", failed=failed)) == (
         f"384 kHz Failed 16 Dec 2026 Part 1 of 2 (nothing playing): Noise, 20 Hz to 80 kHz, +6 dBV range, IN L: +2.31 dB, limit ±1 dB. {AT384} {V384}")
@@ -346,7 +346,7 @@ OPEN = """
     await QA.actions['char-open']({ dataset: { wiring: wiring } });
     var sh = QA.S.ui.charSheet, t = QA.charTicks(sh), sheet = QA.pages.sheet();
     out[w] = { wiring: sh.baselineWiring, ticked: Object.keys(t).filter(function (k) { return t[k]; }).sort(), line: line(),
-               kept: /\\bkept\\b/i.test(sheet.replace(/<[^>]+>/g, ' ')), auto: /each part is saved for this analyzer automatically the moment it is completed/.test(sheet) };
+               kept: /\\bkept\\b/i.test(sheet.replace(/<[^>]+>/g, ' ')), auto: /Each part is saved automatically as it finishes/.test(sheet) };
     if (w === 'unbalanced') {
       QA.actions['char-tick']({ dataset: { key: 'unbalanced' } });           // the DAC part taken off: the line follows
       out.untick = line();
@@ -520,7 +520,7 @@ def test_the_384_khz_line_says_capture_only_in_every_state_and_nothing_about_the
         assert _text(re.search(r'<span class="char-item-state">(.*?)</span>', line, re.S).group(1)) == state, (name, line)
         # the one line, last under the state, in every state; nothing about a loopback or a reading "read"
         # (once both parts have passed, what the check got the person in its place: the closing round, D1)
-        last = "384 kHz · capture only can be chosen in the sample-rate bar. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there." if name == "verified" else AT384
+        last = "384 kHz · capture only can be chosen in the sample-rate bar. DAC results at 384 kHz are not judged. The analyzer does not play at 384 kHz, so it cannot be characterised at that rate." if name == "verified" else AT384
         assert subs[-1] == last and subs.count(last) == 1, (name, subs)
         t = _text(line)
         assert "loopback" not in t and "read “not judged”" not in t and "Capture checked" not in t, (name, t)

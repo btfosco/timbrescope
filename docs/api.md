@@ -401,15 +401,15 @@ The app enforces these; a script must also respect them in what it asks for.
 | `app` | `{version, dataDir, projectsFolder}` |
 | `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS, unitLabel, rateWait` |
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` with no project open |
-| `closeRefused` | Since 0.54.0: why `POST /project/close` would be refused now, `{code, say}` in the refusal's own words (a measurement runs, a report is being written), or `null`. `null` with no project open. The window's Projects button is off while it is set. It is worked out by the refusal's own checks, and closing is still checked again when it is asked for |
-| `reopen` | Since 0.54.0: the project closed to characterise the analyzer (`POST /project/close` with `reopen`), which the Analyzer page offers to open again: `{id, name, path, wiring, refused}`, or `null`. `id` names this offer, for `POST /projects/open` `{reopen: id}`. `wiring` is the project's input wiring (`unbalanced` or `balanced`), which the characterisation's sheet starts at. `refused` is why opening it would be refused now, `{code, say}` in the refusal's own words (the characterisation runs, say), or `null`. The offer is checked against the project itself each time the state is read. It ends, for good, once any project is open and where the project's folder is gone, renamed or unreadable or holds another project; where only the project's name was changed, it is offered under its new name. It is in memory only: an app started again has none |
-| `projectChange` | Since 0.54.0: a number that goes up each time a project is opened, made, copied, closed or deleted, the same one opened again included. When it moves, the window closes the characterisation's sheet and any hookup sheet of another project, and clears the ticks of a hookup sheet whose project was opened again, with one line that says why |
+| `closeRefused` | Since 0.54.0: why `POST /project/close` would be refused now, as `{code, say}`, or `null`. `say` is the message that the refusal would give (a measurement runs, a report is being written). It is `null` with no project open. The window's Projects button is off while it is set. The same checks run again when you close the project |
+| `reopen` | Since 0.54.0: the project closed to characterise the analyzer (`POST /project/close` with `reopen`), which the Analyzer page offers to open again: `{id, name, path, wiring, refused}`, or `null`. `id` names this offer, for `POST /projects/open` `{reopen: id}`. `wiring` is the project's input wiring (`unbalanced` or `balanced`), which the characterisation sheet starts with. `refused` is why opening it would be refused now, as `{code, say}` (for example, the characterisation is running), or `null`. The offer is checked against the project itself each time the state is read. The offer ends when any project is opened, or when the project's folder is moved, renamed, unreadable or holds another project. If only the project's name was changed, the offer shows the new name. The offer is lost when the app quits |
+| `projectChange` | Since 0.54.0: a number that goes up each time a project is opened, made, copied, closed or deleted, including when the same project is opened again. When it moves, the window closes the characterisation's sheet and any hookup sheet of another project, and clears the ticks of a hookup sheet whose project was opened again, with one line that says why |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
 | `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was saved (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was saved with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`, whatever the measurement makes of them), so its `summary` and `verdict` there, worked out with the saved ones, may not be the page's. On a DAC-capable page (`thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`) the changes follow the route of the run on show and of the next run: a digital run reads only the `dac` group, the inputs' wiring and gain (`path.mode`, `path.in`, `path.extL`, `path.extR`), `analyzer.settle` and, of its own page, the sweep's tones and timings (and Noise & hum's mains); a setting neither reads is not listed, one only an analogue next run reads is under `run`, and the digital run on show is recalculated only for what it reads |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
-| `view` | `{page}`: the page the window shows. Since 0.54.0, with no project open, the place on show: `projects` (the Projects page) or `analyzer` (the Analyzer page); before, the page of the last project |
+| `view` | `{page}`: the page the window shows. Since 0.54.0, with no project open, it is `projects` (the Projects page) or `analyzer` (the Analyzer page); before, the page of the last project |
 | `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null`. Its `progress` counts the points of the sweep it is running |
 | `live` | Live mode's state while it runs, or `null` (also `null` while a stopped session's view is held: see `liveFrozen`). Its `id` numbers the session |
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
@@ -435,7 +435,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
 | `limitDefaults` | The defaults of the project's own limits by its Test sequence: `{kind, name, values: {thd: -46.0, ...}, fromSequence: [keys its sequence gives]}` (since 0.27.0) |
-| `presets`, `templates` | The presets by measurement, and the templates new projects can start from: `[{name, from, made, path, source, dacOutput}]`. Since 0.55.0 `path` is the template's wiring `{mode, out, in}`, or `null` where it holds no whole one, `source` its Signal source (`dac.source`), or `null`, and `dacOutput` the DAC's own output (`dac.output`) where that source is a DAC, else `null` |
+| `presets`, `templates` | The presets by measurement, and the templates new projects can start from: `[{name, from, made, path, source, dacOutput}]`. Since 0.55.0, `path` is the template's wiring `{mode, out, in}`, or `null` if the wiring in the template is missing or incomplete. `source` is its Signal source (`dac.source`), or `null`. `dacOutput` is the DAC's own output (`dac.output`) if that source is a DAC, or `null` |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
 | `capture384Available` | Whether the 384 kHz sample rate is offered for the analyzer connected: its own 384 kHz check passed in both parts with the firmware it runs now (since 0.34.0; before, always false) |
@@ -1564,8 +1564,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
 
   Since 0.39.0, what a program meets (every change a program can observe, by route and member):
   - Settings: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds every setting it was
-    made with, so an existing project keeps its 5. A new project starts at 0 since 0.55.0; before, it took the settings in
-    force when it was made (those of the project open or last closed). A DAC run made with it at 0 records
+    made with, so an existing project keeps its 5. Since 0.55.0, a new project starts at 0. In earlier versions it started
+    with the settings in force when it was made (those of the project open or last closed). A DAC run made with it at 0 records
     `warmUp.statedMin` 0 and carries the departure it carried for a 0 before (stored as "AES17 4.5: the DAC's warm-up
     before measuring is not stated"). The labels of `dac.inputBits`, `dac.fullScaleV`, `dac.mainsV`, `dac.warmupMin`
     and `dac.temperatureC` end "(0: not entered)" (they said "not stated", "not given" or "not known"); a refused
@@ -3907,8 +3907,8 @@ characterised", or "Not supported in this version") and the sheet show:
 
 **The level is the person's choice.** Since 0.54.0 the sheet opens with no level chosen: `sheet.level` is null, and
 `sheet.defaultLevel` (0) is what `POST /api/v1/analyzer/characterise` plays to when a request names no `level`, as
-before. In the window Start waits for a level, saying "Choose how loud it may play first.", and a level's checks
-appear once it is chosen. `sheet.levels[].covers` says, for each input wiring (`{unbalanced, balanced}`), what a DAC can
+before. In the window, Start is off until you choose a level. The checks for that level then
+appear. `sheet.levels[].covers` says, for each input wiring (`{unbalanced, balanced}`), what a DAC can
 be judged on after a run at that level: `judgedToDbv` and `judgedToV`, the level of the DAC's test tone (RMS; across the pair for
 balanced inputs) up to which its THD+N and harmonics are judged; `clipRanges`, the input ranges whose clip point is
 measured; `quieterSteps`, the range steps (`[lower, upper]`) measured with a tone quieter than usual; and `words`, the
@@ -3921,19 +3921,20 @@ the procedure plays and by the code that judges a DAC run, with each range's cli
 the levels do not cover. Since 0.54.1 the window no longer shows these sentences under the levels. The help covers the
 same points.
 
-- A tone louder than a level covers: its harmonics are `not judged`. Its THD+N is `not judged`, or `limited by the
+- A tone above the figure for a level: its harmonics are `not judged`. Its THD+N is `not judged`, or `limited by the
   analyzer`, with no bound, where it is less than 9.54 dB clear of the analyzer's own noise.
-- A tone below 1.58 mV RMS (−56 dBV), such as a −90 dBFS step: its harmonics are `not judged` at any level.
-- Channels at different levels: the figures are for both channels at the same level. A DAC run takes one input range
-  for both channels, by the louder one, so the quieter channel can be `not judged` below a level's figure.
+- A tone below 1.58 mV RMS (−56 dBV), such as a −90 dBFS tone from a DAC: its harmonics are `not judged` at any level.
+- Channels at different levels: the figures assume equal levels on both channels. If one channel is louder, it sets the
+  input range for both, and the quieter channel may be `not judged` below the figure for a level.
 
-A DAC run changes input range 1 dB under the range's clip point: the one measured on the unit where there is one, else
-the range's name plus 0.5 dB. Since 0.55.0 a clip point measured higher than that counts as the name plus 0.5 dB in this
-choice, so the ranges change at −0.5, 5.5 and 11.5 dBV (0.94, 1.88 and 3.76 V RMS), or earlier on a unit measured to clip
-lower. Before, a tone just above such a point stayed on the lower range, nearer its top than any harmonic was measured,
-and its harmonics were `not judged` although a level covered them; `sheet.levelNotes` had a sentence that said so. The
-highest input range is used up to 1 dB under its measured clip point, as before. The levels in volts, the stop at 40.46 V
-peak and the peak check use the measured figures, as before.
+A DAC run changes input range 1 dB below the range's clip point. This is the clip point measured on the unit or, if none
+was measured, the range's name plus 0.5 dB. Since 0.55.0, a measured clip point higher than the name plus 0.5 dB counts
+as the name plus 0.5 dB when the run chooses a range. The ranges therefore change at −0.5, 5.5 and 11.5 dBV (0.94, 1.88
+and 3.76 V RMS), or lower on a unit that clips lower. In earlier versions, a tone just above one of these points stayed on
+the lower range. No harmonic had been measured so near the top of that range, so the tone's harmonics were `not judged`,
+even below the figure for the level. `sheet.levelNotes` then had a sentence about this. The highest input range is still
+used up to 1 dB below its measured clip point. The levels in volts, the stop at 40.46 V peak and the peak check still use
+the measured figures.
 
 `levels[].vrms` (since 0.54.0) is the level in volts RMS.
 
@@ -3945,12 +3946,12 @@ peak and the peak check use the measured figures, as before.
 
 `sheet.levelFor` (since 0.54.0) lists the parts that need the choice, `unbalanced` and `balanced`: the loopback of the DAC
 characterisation is the only step that plays above 0 dBV. The baseline plays up to 0 dBV, the settling time −2 dBV, the
-swap −8 dBV, and the shorted inputs, the polarity and part 1 of the 384 kHz check nothing, whatever the level. With none
-of `levelFor` ticked the window turns the choice off, saying `sheet.levelOff` ("The ticked parts play nothing above 0
-dBV."), and starts the run at 0 dBV on that level's own confirmation. `sheet.cablingCheck` (since 0.54.0), `[{for,
-words}]`, is what the window says of the check of the cabling, the first entry whose part is ticked. In every run the
-check of the loopback's cabling passes before any tone above 0 dBV plays. The baseline alone is not preceded by the
-check: it plays nothing above 0 dBV.
+swap −8 dBV, and the shorted inputs, the polarity and part 1 of the 384 kHz check nothing, whatever the level. If none
+of the parts in `levelFor` is ticked, the window greys out the levels and shows `sheet.levelOff` ("The ticked parts play
+nothing above 0 dBV."). It then starts the run at 0 dBV, on that level's own confirmation. `sheet.cablingCheck` (since
+0.54.0), `[{for, words}]`, describes the check of the cabling. The window shows the first entry whose part is ticked. In
+every run, the check of the loopback's cabling passes before any tone above 0 dBV plays. If only the baseline is ticked,
+the cabling is not checked, because nothing plays above 0 dBV.
 
 The characterisation is made on the loopback of the wiring the job is for (`wiring`), whatever wiring the Project
 page names: the outputs are armed for it and the inputs taken as it for the whole job, and the figures are saved for
@@ -6723,37 +6724,38 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
   `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). Those left out start at a
-  new project's values. What the other settings start as is said below. `ratedUnit` is `W`, `mW` or
+  new project's values. The other settings are described below. `ratedUnit` is `W`, `mW` or
   `V`: here, unless sent, it follows `kind` (a rating sent without its unit is read in the kind's: `{kind:
   "line-solid", rated: 2}` is 2 V); later, while no rating is given (`rated` 0), it follows `kind` whenever that changes,
   unless sent with it: `W` for a power amplifier's sequence, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
   folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
   projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
-  Since 0.55.0, for a project made in the window and by a script alike:
-  - `path` is how the project is wired: `{mode: "Unbalanced"}`, `{mode: "Balanced"}`, or `{mode: "Mixed", out, in}` with each
+  Since 0.55.0, whether the window or a script makes the project:
+  - `path` is the project's wiring: `{mode: "Unbalanced"}`, `{mode: "Balanced"}`, or `{mode: "Mixed", out, in}` with each
     end `Unbalanced` or `Balanced`. It sets `path.mode`, `path.out` and `path.in`. In a project for a DAC, `out` is the DAC's
     own output, and `dac.output` is set to match. Anything else is refused (400 `bad_request` or `invalid_setting`) and
-    nothing is made. The window always asks for the wiring. Left out, a script's project takes the wiring over from the
-    settings in force, `dac.output` with it, as before.
-  - Signal source follows the device of the Test sequence (`fields.kind`). For a DAC, `dac.source` is `Test files`,
-    `dac.player` is `This computer` and `dac.device` is empty: no playback device is chosen. For every other sequence and
+    nothing is made. The window always asks for the wiring, unless the template has it. If a script leaves `path` out, the
+    project starts with the wiring in force, including `dac.output`, as before.
+  - Signal source depends on the device of the Test sequence (`fields.kind`). For a DAC, `dac.source` is `Test files`,
+    `dac.player` is `This computer` and `dac.device` is empty (no playback device is chosen). For every other sequence and
     for Manual mode, `dac.source` is `Analyzer outputs` and `tvf.source` is `The analyzer`. A later change of
-    `session.kind` leaves the source alone.
-  - What described the last project's device, or stood between it and the analyzer, starts at its default: External
+    `session.kind` does not change the source.
+  - The settings that describe the device, or its connection to the analyzer, start at their defaults: External
     attenuation (`path.pad`), Probe / preamp gain and the divider's rating (`path.extL`, `path.extR`, `path.extMaxV`), the
     dBrG reference (`path.genUnit`, `path.genRef`), every other setting of the `dac` group, the DUT gain and the typed
     dBr reference (`thd.extGain`, `thd.dbrRef`, `thd.dbrVal`, `gen.extGain`, `gen.dbrRef`, `gen.dbrVal`, `noise.extGain`),
     the SNR reference and the input termination of Noise & hum (`noise.snrRef`, `noise.input`, `noise.inputOhms`), the
     stored path calibration and the correction curve (`frCorrection`, with `fr.cal` and `fr.corr` Off), the loudspeaker
-    (`GET /speaker`) and the permission to measure with no load (`zout.openOk`). Before, all of these were taken over: an
-    attenuation taken over with no attenuator fitted plays that much louder at the device.
-  - Every other setting carries over from the settings in force, each page's generator level among them, with the
-    limits turned off (`limits.on` false, their figures kept).
-  - A `template` then puts its own settings over all of this, its wiring and its Signal source included.
+    (`GET /speaker`) and the permission to measure with no load (`zout.openOk`). In earlier versions, a new project started with
+    the last project's values. With an External attenuation set and no attenuator
+    fitted, the level at the device was then higher by that amount.
+  - Every other setting starts at its value in the settings in force, including the generator level of each page. The limits
+    are turned off (`limits.on` is false) and their figures do not change.
+  - The settings of a `template` replace all of these, including the wiring and Signal source.
 - `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`, 409
-  `project_in_use` when another running process holds the project). Since 0.54.0, `{reopen: id}` in place of `path` opens
-  the project that the state's `reopen` offers under that `id`, and no other: 409 `project_open` where a project is open
-  meanwhile, 409 `offer_gone` where that offer no longer stands (400 `bad_request` with both). The project's
+  `project_in_use` when another running process holds the project). Since 0.54.0, `{reopen: id}` instead of `path` opens
+  the project that the state's `reopen` offers. 409 `project_open` if a project is already open, 409 `offer_gone` if the
+  offer is no longer valid, 400 `bad_request` if both `path` and `reopen` are sent. The project's
   settings come with it, the `analyzer` group's included: while connected, the analyzer is connected again at the
   project's `analyzer.rate` (and, in demo mode, its `analyzer.demoDevice`) when that differs from the one in use, and
   otherwise takes the project's `analyzer.outRange`, `analyzer.settle` and `analyzer.relock` at once. If it can't be
@@ -6767,20 +6769,20 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   (`/references`, the design's simulations), their files with them.
 - `POST /api/v1/project/close` `{reopen?: false, project?}` → `{closed: true}`: close the project and show the Projects
   page (the window's Projects button, in the top bar and the Go menu, and Close project). Refused 409 `busy` while a
-  measurement runs or a report is written. Its settings and its saved runs stay saved. Its hookup confirmation, its Undo
-  and Redo history and its graph overlays are cleared, and a continuous reading that was not saved is lost. With no
-  project open it changes nothing.
+  measurement runs or a report is written. Its settings and saved runs are not affected. Its hookup confirmation, Undo and
+  Redo history and graph overlays are cleared. Any unsaved continuous reading is lost. With no project open, nothing
+  changes.
 
-  Since 0.54.0 it answers only once nothing plays: continuous mode and the tone between runs are stopped first, and a
-  block already handed to the analyzer ends before the project closes. If that takes longer than a few seconds it is 409
-  `still_playing`, and the project stays open.
+  Since 0.54.0, it answers when the outputs have stopped. Continuous mode and the tone between runs are stopped first, and
+  a block already sent to the analyzer plays to its end before the project closes. If that takes more than a few seconds,
+  the project stays open (409 `still_playing`).
 
-  Since 0.54.0, `project` names the project that is meant, by its folder (the state's `project.path`): with another one
-  open it is 409 `project_changed`, and nothing is closed. `reopen: true`, which needs `project` (else 400
+  Since 0.54.0, `project` is the folder of the project to close (the state's `project.path`). If another project is open,
+  nothing is closed (409 `project_changed`). `reopen: true`, which needs `project` (else 400
   `bad_request`), shows the Analyzer page instead and has it offer the project again: the state's `reopen` then holds
-  it. It is what the window's Close the project and characterise… sends before it opens the characterisation's sheet,
-  since the window characterises the analyzer only with no project open. A script need not: `POST
-  /analyzer/characterise` runs with a project open as before, never above the project's Generator level limit. Closing
+  it. It is what the window's Close the project and characterise… sends before it opens the characterisation sheet,
+  since the window characterises the analyzer only with no project open. A script does not need to close the project.
+  `POST /analyzer/characterise` still runs with a project open, never above the project's Generator level limit. Closing
   without `reopen` offers nothing.
 - `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
@@ -6956,14 +6958,14 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
 - `GET /api/v1/view`, `PUT /api/v1/view` `{page}`: show a page in the window, for example to show the person a
   result.
 
-  Since 0.54.0 the window has two places with no project open, and `view.page` says which is on show, here and in
+  Since 0.54.0, with no project open, the window shows one of two pages, given by `view.page` here and in
   `GET /state`: `projects`, the Projects page, or `analyzer`, the Analyzer page. The Analyzer page then leaves out what a project saves: the sample rate, the settling times, the generator's safety settings, automatic
   reconnection and the demo device. (The settings themselves can still be changed over the API, as before.) With no project open the
   simulated analyzer of demo mode is a bare loopback, whatever `analyzer.demoDevice` says; a project that is opened gets
   its own device back. `PUT` either
-  one to show it. The place stays when the window is loaded again, and an app start or a project closed or deleted shows
+  one to show it. The window shows the same page after a reload. When the app starts, or a project is closed or deleted, it shows
   `projects` (`analyzer` for a project closed with `reopen`, above). `PUT` of a project's own page with no project open is
-  accepted as before: it is the page shown when a project is next opened, and the answer says the place still on show. With a project open, `PUT` `projects` is refused, 409
+  accepted as before. That page is shown when a project is next opened, and the answer gives the page shown now. With a project open, `PUT` `projects` is refused, 409
   `project_open`: showing the Projects page means closing the project, `POST /project/close`.
 - `POST /api/v1/window/front` (no body) → `{window, front}`: bring the window to the front: the app shown again if it
   was hidden (Cmd-H), the window back from the Dock if it was minimised, put in front of other apps' windows, and the
@@ -7083,8 +7085,8 @@ shown to a person.
 | 409 | `level_above_ceiling` | characterising the analyzer at a level above the open project's Generator level limit |
 | 409 | `unit_unknown` | characterising an analyzer whose serial can't be read |
 | 409 | `still_playing` | the characterisation's sheet, or a project's close, asked for while something still plays after a few seconds |
-| 409 | `project_changed` | closing a project that was named while another one is open (since 0.54.0) |
-| 409 | `offer_gone` | opening the project that the state's `reopen` offered once that offer no longer stands (since 0.54.0) |
+| 409 | `project_changed` | the request names one project to close, but another is open (since 0.54.0) |
+| 409 | `offer_gone` | the offer in the state's `reopen` is no longer valid (since 0.54.0) |
 
 Every other code is named where its call is described, and all of them, with their statuses, are listed in
 [api-reference.md](api-reference.md#errors), generated from the code. The client adds two of its own, with status 0:

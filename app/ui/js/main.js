@@ -473,7 +473,7 @@
       QA.S.ui.charSheet = null; say = 'The sheet closed because ' + why + '.';
     }
     if (sh && switched) {
-      if (same) { sh.checks = sh.checks.map(() => false); sh.beforeOk = false; sh.hookupHeld = false; say = 'The checks were cleared because the project was opened again. Confirm the hookup as it is now.'; }
+      if (same) { sh.checks = sh.checks.map(() => false); sh.beforeOk = false; sh.hookupHeld = false; say = 'The checks were cleared because the project was opened again. Confirm the hookup again.'; }
       else { QA.closeSheet(); say = 'The sheet closed because ' + why + '.'; }
     }
     if (say) QA.toast(say, 9000);
@@ -1910,7 +1910,7 @@
     const el = $('tName'), name = (el ? el.value : QA.S.ui.tName || '').trim();
     if (!name) { QA.toast('Give the template a name first.'); return; }
     const r = await call(() => QA.post('/api/v1/templates', { name }));
-    if (r) QA.toast('Saved the template ' + name + ': a new project can start from it (Start from, under Start a new project, on the Projects page).');
+    if (r) QA.toast('Saved the template ' + name + '. To use it, select it under Start from when you make a new project.');
   });
   // A measurement's saved setups
   QA.on('preset-save', async () => {
