@@ -127,6 +127,28 @@ def test_pilots_are_lowered_to_what_the_choice_of_range_holds_and_never_raised(s
     assert part.grid.fit.ppm == pytest.approx(-47.1, abs=0.1)
 
 
+def test_pilots_are_never_louder_than_a_decibel_under_the_calibrated_full_scale(state_root):
+    """No clip point measured, a unit whose calibration puts full scale 0.37 dB over the names of its 0 and +6 dBV ranges, a
+    quiet signal and pilots at +0.45 dBV first captured on +6 dBV: the pilots go 2 dB down, to 1 dB and more under that
+    full scale. By the bound the range is chosen by alone (the name plus half a decibel) they went 1 dB down, with 0.92 dB
+    to spare."""
+    pilot = 0.45
+    b = Bench(state_root, full_scale_v=10 ** ((pilot - T.PILOT_DBFS) / 20), ppm=-47.1, range_dbv=6)
+    try:
+        cal = dataclasses.replace(b.qa.calibration, adc_db={r: (9.6 - 0.2197,) * 2 for r in b.qa.calibration.adc_db})
+        b.fake.cal = b.qa.calibration = cal
+        full = [_CP.peak_dbv(RUN.range_clip_v(b.qa, r)) for r in (0, 6)]
+        r = b.runner(first_on_top=False)
+        part = r.part(RUN.Plan("zero", spec("zero", RATE), seconds=0.5, ranges="one", pilots=True))
+    finally:
+        b.close()
+    assert full == pytest.approx([0.37, 6.37], abs=0.001)
+    m = part.capture.meta
+    assert m["ranges"] == [6, 0] and part.capture.input_range == 0 and m["overload"] is False
+    assert m["pilots"]["downDb"] == -2 and pilot + m["pilots"]["downDb"] <= full[0] - T.RANGE_SPARE_DB
+    assert "setRange" not in m["pilots"] and part.grid.fit.ppm == pytest.approx(-47.1, abs=0.1)
+
+
 def test_pilots_from_a_dac_that_starts_late_are_taken_again_longer(state_root, monkeypatch):
     """[design 8.5]: a DAC that starts 0.9 s late leaves the second pilot outside a record of the feed plus
     PILOT_TAIL_S; the record is taken once more, longer by how late the first pilot began, and the pilots time the

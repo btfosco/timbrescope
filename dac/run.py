@@ -1247,8 +1247,10 @@ class Runner:
             if self._range_for(pil_v) > want and not set_by_pilots:
                 # the pilots alone would hold the range up (or sit inside its spare): play them lower (they only time
                 # the clock), so the signal is read on the range its own peak needs [design 7.2 item 1]: to the loudest
-                # peak the choice of range reads there, by the same figure (never louder than they played)
-                need = min(-1, math.floor(_CP.held_dbv(want, self.characterisation) - _CP.peak_dbv(pil_v)))
+                # peak the choice of range reads there, or to the spare under full scale by the unit's calibration where
+                # that is lower (never louder than they played)
+                fits = min(_CP.held_dbv(want, self.characterisation), _CP.peak_dbv(self._full_scale_v(want)) - _T.RANGE_SPARE_DB)
+                need = min(-1, math.floor(fits - _CP.peak_dbv(pil_v)))
                 if down_db + need >= -PILOT_DOWN_MOST_DB:
                     down_db += need
                 else:
