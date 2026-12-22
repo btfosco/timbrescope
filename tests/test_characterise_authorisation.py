@@ -136,7 +136,7 @@ def test_a_dac_source_chosen_mid_run_stops_the_job_and_nothing_more_plays(ctl, m
         ctl.settings["dac"]["source"] = "Test files"
     ctl.continue_job(job["id"], by="test", prompt=ctl.job_info(job["id"])["prompt"]["n"])
     j = _wait(ctl, job["id"], ("done", "failed", "cancelled"))
-    assert j["state"] in ("cancelled", "failed") and "DAC" in ((j.get("cancelReason") or "") + (j.get("error") or "")), j
+    assert j["state"] in ("cancelled", "failed") and "Signal source is now File playback" in ((j.get("cancelReason") or "") + (j.get("error") or "")), j
     assert not armed and not ctl.qa.armed
 
 
