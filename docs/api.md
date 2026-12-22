@@ -472,8 +472,9 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
     doesn't average. `analyzer.relock` sets the wait (`Measured` by default: 1.5 times the unit's own relock at this
     rate as `POST /api/v1/analyzer/relock` or the characterisation's Sample-rate settling time timed it, the longest
     figure timed at this rate whatever the wiring, and never under 45 s; 45 s until it is timed, and at 384 kHz, where
-    nothing plays to time it; 0 in demo mode). `analyzer.settle` likewise: `Measured` takes the unit's attenuator release as the Analyzer baseline sequence timed it (half
-    again over, never under 0.3 s), 1.5 s until it has;
+    nothing plays to time it; 0 in demo mode). `analyzer.settle` likewise: `Measured` is 1.5 times the unit's
+    attenuator release time, and at least 0.3 s. The Analyzer baseline sequence measures the release time. Until then,
+    the wait is 1.5 s;
   - `settleS`: that wait after an input-range change as the driver now keeps it, seconds (the setting's figure, or the
     one `Measured` comes to); the window adds it to the time the signal generator plays;
   - `rateWait` (since 0.53.0): the wait after a change into the rate in use as it stands between runs, and where it comes
@@ -3951,7 +3952,7 @@ the measured figures.
 characterisation is the only step that plays above 0 dBV. The baseline plays up to 0 dBV, the settling time −2 dBV, the
 swap −8 dBV, and the shorted inputs, the polarity and part 1 of the 384 kHz check nothing, whatever the level. If none
 of the parts in `levelFor` is ticked, the window greys out the levels and shows `sheet.levelOff` ("The ticked parts play
-nothing above 0 dBV."). It then starts the run at 0 dBV, on that level's own confirmation. `sheet.cablingCheck` (since
+nothing above 0 dBV."). It then starts the run at 0 dBV, after you confirm the checks for that level. `sheet.cablingCheck` (since
 0.54.0), `[{for, words}]`, describes the check of the cabling. The window shows the first entry whose part is ticked. In
 every run, the check of the loopback's cabling passes before any tone above 0 dBV plays. If only the baseline is ticked,
 the cabling is not checked, because nothing plays above 0 dBV.
@@ -6736,7 +6737,7 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   Since 0.55.0, whether the window or a script makes the project:
   - `path` is the project's wiring: `{mode: "Unbalanced"}`, `{mode: "Balanced"}`, or `{mode: "Mixed", out, in}` with each
     end `Unbalanced` or `Balanced`. It sets `path.mode`, `path.out` and `path.in`. In a project for a DAC, `out` is the DAC's
-    own output, and `dac.output` is set to match. `out` and `in` go with `Mixed` only. Anything else is refused (400
+    own output, and `dac.output` is set to match. Use `out` and `in` only with `Mixed`. Anything else is refused (400
     `bad_request` or `invalid_setting`) and nothing is made. The window asks for the wiring, unless the template has it. If a script leaves `path` out, the
     project starts with the wiring in force, including `dac.output`, as before.
   - Signal source depends on the device of the Test sequence (`fields.kind`). For a DAC, `dac.source` is `Test files`,
@@ -6759,21 +6760,20 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     force, the limit figures do not change. If it has another one, each limit starts at the default for the new sequence.
     If Noise & hum was judged by the S/N and the new sequence has no S/N figure, it is judged by the level, with the
     level's default.
-  - The settings of a `template` replace all of these, including Signal source. A template with a whole wiring also
+  - The settings of a `template` replace all of these, including Signal source. A template with complete wiring also
     replaces `path`. If it has no `dac.output`, a DAC's own output follows the output end of that wiring. An
     `analyzer.demoDevice` in the template does not change the wiring or the Project page's fields. If the template
-    has only part of a wiring (`path.mode` `Mixed` without both ends, for example) and you send `path`, the wiring you
-    send is used whole, and `path.mode`, `path.out`, `path.in` and `dac.output` in the template are not used. An
+    has only part of a wiring (`path.mode` `Mixed` without both ends, for example) and you send `path`, only the wiring
+    you send is used. `path.mode`, `path.out`, `path.in` and `dac.output` in the template are ignored. An
     imported loudspeaker is not part of a template, so a `zout.spk` of `Imported` in a template is not used.
   - A setting of the template that cannot be used here is left out: 384 kHz on an analyzer that does not offer it, or a
-    setting or a choice that this version does not have. A setting of the template that does not fit without it is left out
-    too: with `dac.capture` at 192 kHz instead of 384 kHz, a `dac.bandEdge` of 90 kHz is. Both start as they would
-    without the template. With a `template`, the answer's `ignored` lists what was left out, `["group.key: why", ...]` as
-    `POST /setup` does (empty if nothing was), and so does the project's log.
-  - All these settings are checked together, once. A setting that only came from the settings in force starts at another
-    value if it does not fit the settings that the new project is given: those of this request, of the template and
-    of the lists above. The new value is the nearest that fits. This applies to every rule by which `PATCH /settings`
-    refuses one setting because of another:
+    setting or a choice that this version does not have. A setting of the template that depends on it is left out
+    too. For example, with `dac.capture` at 192 kHz instead of 384 kHz, a `dac.bandEdge` of 90 kHz is left out. Both
+    start as they would without the template. With a `template`, the answer's `ignored` lists what was left out,
+    `["group.key: why", ...]` as `POST /setup` does (empty if nothing was), and so does the project's log.
+  - All these settings are checked together, once. A setting taken from the settings in force changes if it
+    conflicts with a setting from this request, from the template or from the lists above. The new value is the
+    nearest that fits. This applies to every rule by which `PATCH /settings` refuses one setting because of another:
     - a frequency that the sample rate limits (`thd.freq`, `thd.fundHz`, `gen.freq`, `trend.freq`, `tvl.freq`,
       `maxout.freq`, `wave.freq`, `imd.f2`, `imd.tf3`, and `stop` of `fr`, `tvf`, `zout`, `xtalk`, `imp`, `cmrr` and
       `maxout`) starts at the highest value that the rate allows, rounded down to three figures. For a DAC, `tvf.stop` and
@@ -7127,7 +7127,7 @@ shown to a person.
 | 400 | `confirm_needed` | characterising the analyzer without its own sheet's confirmation |
 | 409 | `level_above_ceiling` | characterising the analyzer at a level above the open project's Generator level limit |
 | 409 | `unit_unknown` | characterising an analyzer whose serial can't be read |
-| 409 | `still_playing` | the characterisation sheet, or a project's close, asked for while something still plays after a few seconds |
+| 409 | `still_playing` | the characterisation sheet was not opened, or the project was not closed, because the outputs had not stopped within a few seconds |
 | 409 | `project_changed` | the request names one project to close, but another is open (since 0.54.0) |
 | 409 | `offer_gone` | the offer in the state's `reopen` is no longer valid (since 0.54.0) |
 

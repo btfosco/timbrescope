@@ -143,7 +143,7 @@ def test_a_confirmation_that_no_longer_holds_at_the_first_arming_stops_the_job_n
     monkeypatch.setattr(Controller, "_char_hookup", moved)
     ctl.continue_job(job["id"], by="test", prompt=p["n"])
     j = _wait(ctl, job["id"], ("done", "failed", "cancelled"))
-    assert j["state"] == "failed" and "not the one the characterisation sheet was confirmed for" in (j["error"] or ""), j
+    assert j["state"] == "failed" and "The analyzer in use when the characterisation started is no longer connected" in (j["error"] or ""), j
     assert not armed, armed                                   # checked before its first arming: never armed
 
 

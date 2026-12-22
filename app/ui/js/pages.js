@@ -1919,7 +1919,7 @@
     const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="Test sequence"><option value=""${kind ? '' : ' selected'}>Manual mode</option>`
       + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
     const about = chosen ? (chosen.about ? `<p class="muted wabout">${esc(chosen.about)}</p>` : '') + (chosen.needs ? `<p class="muted wabout"><b>Needs:</b> ${esc(chosen.needs)}</p>` : '') + (chosen.before ? `<p class="muted wabout"><b>Before it starts:</b> ${esc(chosen.before)}</p>` : '') : '';
-    // "for that kind of device, with limits that fit" holds for a built-in recipe that names a kind of device and grades
+    // "Its measurements and limits are for one kind of device" holds for a built-in recipe that names a kind of device and grades
     // a step against a limit of its own; not for one that names no kind, grades nothing, or is one's own
     const kindOf = !!chosen && chosen.kind === 'builtin' && !!chosen.device && (chosen.steps || []).some((s) => typeof s.limit === 'number');
     // recent: a pulldown, with Open
@@ -1942,7 +1942,7 @@
       + wiringAsk()
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
       + `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>`
-      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made. ' + (kindOf ? 'The sequence is a set of measurements for that kind of device, with limits that fit. ' : '') : ''}Enter the device’s details on the Project page afterwards. ${QA.newWiring().tpl ? 'The project starts with the template’s settings.' : 'The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.'}</p></div>`
+      + `<p class="muted wnote">${kind ? 'The test sequence opens when the project is made. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. ${QA.newWiring().tpl ? 'The project starts with the template’s settings.' : 'The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.'}</p></div>`
       + `<div class="wcol"><h3>${list.length ? 'Open a recent project' : 'Open a project'}</h3>${recentSel}`
       + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
       + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Remove from recent</button>` : '')
@@ -2937,7 +2937,7 @@
     const st = QA.S.server, name = st.project.name;
     const why = !C.connected || !C.sheet || !st.analyzer.connected ? 'Connect the analyzer first.' : st.closeRefused ? st.closeRefused.say : '';
     const does = ['The outputs turn off and this project closes. ' + QA.CLOSE.stays, QA.CLOSE.clears + ' ' + QA.CLOSE.lost,
-      `The sheet “Characterise this analyzer” opens, set to ${QA.charPick()} inputs as in this project. The project’s Generator level limit does not apply. You choose the level on the sheet.`,
+      `The sheet “Characterise this analyzer” opens with ${QA.charPick()} inputs selected, as in this project. The project’s Generator level limit does not apply. You choose the level on the sheet.`,
       `To return to this project, click “Reopen ${name}” on the Analyzer page. Each page then shows its latest run. You confirm the hookup again before anything plays.`];
     return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" data-change="${st.projectChange}" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise…</button>`
       + `${QA.infoBtn('char_in_project', 'About characterising from inside a project')}</div>` + (why ? `<div class="hint warn char-close-why">${esc(why)}</div>` : '')

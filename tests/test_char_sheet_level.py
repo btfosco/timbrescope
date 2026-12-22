@@ -427,8 +427,8 @@ def test_the_parts_that_need_a_level_are_those_that_play_above_0_dbv(ctl):
     assert Controller.RELOCK_TONE_DBV <= 0.0 and ST.CEILING_DBV == 0.0       # the clock's tone, the baseline's own ceiling
     words = {k: x["words"] for x in sheet["cablingCheck"] for k in x["for"]}
     assert words["unbalanced"] == words["balanced"] == (
-        "Each cabling for the DAC characterisation is first checked with a quiet tone (−8 dBV). Nothing plays above 0 dBV until "
-        "the check has passed.")
+        "Each time you connect cables for the DAC characterisation, they are first checked with a quiet tone (−8 dBV). Nothing "
+        "plays above 0 dBV until the check has passed.")
     assert words["rate-wait"] == "Before the settling time is measured, the cabling is checked with a quiet tone (−8 dBV)."
 
 

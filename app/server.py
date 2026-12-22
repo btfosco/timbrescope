@@ -1111,7 +1111,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_setup_export(self):
         self._json(200, self.ctl.export_setup(str(self._body().get("path") or "")))
 
-    @route("GET", r"/api/v1/templates", "The saved templates: [{name, from, made, path: the wiring a project made from it starts with, source: its Signal source, dacOutput: how the DAC's own outputs are wired where that is a DAC}].")
+    @route("GET", r"/api/v1/templates", "The saved templates: [{name, from, made, path: the wiring a project made from it starts with, source: its Signal source, dacOutput: how the DAC's outputs are wired, if the source is a DAC}].")
     def get_templates(self):
         self._json(200, {"templates": self.ctl.templates()})
 

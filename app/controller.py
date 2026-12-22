@@ -11131,8 +11131,8 @@ class Controller:
         the job) at the same level, the signal not from a DAC now, and the open project's ceiling still at or above
         the level."""
         if self._char_unit() != job.char_unit or self._char_hookup(job.char_level)["key"] != job.hookup_key:
-            raise _HookupLost("The analyzer connected is not the one the characterisation sheet was confirmed for, so the "
-                              "characterisation stopped. Confirm the sheet again, then start the characterisation again.")
+            raise _HookupLost("The analyzer in use when the characterisation started is no longer connected, so the "
+                              "characterisation stopped. Confirm the characterisation sheet again, then click Start.")
         why = self._char_unsafe(job) if arming else None      # (a silent step may read whatever the source)
         if why:
             raise _HookupLost(why)
@@ -16938,7 +16938,7 @@ class Controller:
         if out["mode"] == "Mixed" and len(ends) < 2:
             raise ApiError(400, "bad_request", "path: Mixed needs out and in, each Unbalanced or Balanced.")
         if out["mode"] != "Mixed" and ends:
-            raise ApiError(400, "bad_request", f"path: out and in go with Mixed only. {out['mode']} is the wiring at both ends.")
+            raise ApiError(400, "bad_request", f"path: use out and in only with Mixed. {out['mode']} applies to both ends.")
         return out
 
     def _new_project_start(self, dac: bool, path: Optional[dict]) -> Dict[str, Any]:
@@ -16979,10 +16979,10 @@ class Controller:
         out, given, gone = {g: dict(kv) for g, kv in start.items()}, set(), set()
         for g, k, v in self._setup_values(tpl, start["session"].get("kind"), ignored, gone):
             if wired is not None and whole is None and (g, k) in (("path", "mode"), ("path", "out"), ("path", "in"), ("dac", "output")):
-                ignored.append(f"{g}.{k}: the wiring chosen for the project stands")
+                ignored.append(f"{g}.{k}: not used, because you chose the wiring for this project")
                 continue
             if v in self.NEW_PROJECT_CLEAN_CHOICES.get((g, k), ()):
-                ignored.append(f"{g}.{k}: a template doesn't hold what {v!r} is about")
+                ignored.append(f"{g}.{k}: {v!r} needs data that a template does not include")
                 continue
             try:
                 v = ST.check_value(g, k, v)

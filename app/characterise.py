@@ -247,7 +247,7 @@ def bench_do(key: str, before: Optional[str], wiring: str = "unbalanced") -> Lis
 # The baseline for analogue readings (the Analyzer baseline sequence's readings), read in the same job where the bench is in its
 # loopback: what its prompt says is read next, and the balanced loopback's cabling (after the swap).
 BASELINE_READS = ("The analyzer's baseline for analogue readings is read next: its noise, distortion, response, low "
-                  "corner and crosstalk, as the Analyzer baseline sequence reads them.")
+                  "corner and crosstalk, as in the Analyzer baseline sequence.")
 BALANCED_DO = ["Take the loopback cables and the shorting caps off the inputs.",
                "Connect OUT L+ to IN L+ and OUT L− to IN L−.",
                "Connect OUT R+ to IN R+ and OUT R− to IN R−."]
@@ -660,8 +660,8 @@ def cabling_words() -> List[Dict[str, Any]]:
     part is ticked said. (The baseline alone is not checked: it plays nothing above 0 dBV.)"""
     tone = _dbv_words(_C.RANGES_DBV[0] - SWAP_UNDER_DB).replace(".0 dBV", " dBV")
     return [{"for": list(WIRINGS),
-             "words": f"Each cabling for the DAC characterisation is first checked with a quiet tone ({tone}). Nothing plays "
-                      "above 0 dBV until the check has passed."},
+             "words": f"Each time you connect cables for the DAC characterisation, they are first checked with a quiet tone ({tone}). "
+                      "Nothing plays above 0 dBV until the check has passed."},
             {"for": ["rate-wait"],
              "words": f"Before the settling time is measured, the cabling is checked with a quiet tone ({tone})."}]
 

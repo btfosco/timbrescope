@@ -3069,13 +3069,14 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
 # the card's own, above)
 CARD_TOPICS = {
     "card_noise": ("Noise", "The level at each input with nothing played, in the band, weighting and detector the run saved, "
-                   "which the card's name gives, in the units the Display panel chooses. With a DUT gain typed it is "
-                   "referred to the device's input, the figure beside it too; beside it, how far it stands above the "
-                   "analyzer's own noise where the Analyzer baseline sequence saved one for the same measurement."),
+                   "which the card's name gives, in the units the Display panel chooses. With a DUT gain typed, the "
+                   "level is referred to the device's input, and so is any RMS or quasi-peak figure beside it. The card also "
+                   "shows how far the noise is above the analyzer's own noise, if the Analyzer baseline sequence has saved it "
+                   "for the same measurement."),
     "card_noise_own": ("Above the analyzer's own", "How far the noise stands above the analyzer's own noise on the same "
                        "input range, as the Analyzer baseline sequence saved it. Under 9.5 dB (three times) part of what is "
-                       "read is the analyzer's; a figure is given only where the analyzer's own was read through the same weighting, "
-                       "detector and band."),
+                       "read is the analyzer's. A figure is given only if the analyzer's own noise was measured with the same "
+                       "weighting, detector and band."),
     "card_hum": ("Hum", "The mains and its multiples summed through the run's weighting, each line read where it stands "
                  "clear of the noise round it, the noise under it taken off, and its share of the noise. Mains hum, line "
                  "by line, under All results lists each line unweighted."),

@@ -36,7 +36,7 @@ CONNECT = "Connect the analyzer first."
 
 def listed(name, wiring):
     return ["The outputs turn off and this project closes. " + STAYS, CLEARS + " " + LOST,
-            f"The sheet “Characterise this analyzer” opens, set to {wiring} inputs as in this project. The project’s "
+            f"The sheet “Characterise this analyzer” opens with {wiring} inputs selected, as in this project. The project’s "
             "Generator level limit does not apply. You choose the level on the sheet.",
             f"To return to this project, click “Reopen {name}” on the Analyzer page. Each page then shows its "
             "latest run. You confirm the hookup again before anything plays."]

@@ -119,11 +119,11 @@ def test_the_choice_for_the_settings_a_step_does_not_set_names_the_page_and_what
     page, plain = got["noise page"], got["noise defaults"]
     assert page["options"] == ['<option value="defaults">Reset to the app’s defaults', '<option value="page" selected>Leave as set on the Noise &amp; hum page']
     assert got["thd page"]["options"][1].endswith("Leave as set on the Level &amp; distortion page") and page["named"]
-    assert "Choose what happens to the settings that this step does not set. Settings this step does not set" in page["text"]
-    assert "used as they are on the Noise & hum page when the step runs. Their current values are shown below." in page["text"]
-    assert "is reset to the app’s default. The step then measures the same way every time. The graph’s view and display options do not change." in plain["text"]
+    assert "The measurement’s settings Settings this step does not set" in page["text"]
+    assert "When the step runs, these settings are used as set on the Noise & hum page. Their current values are shown below." in page["text"]
+    assert "Before the step runs, these settings are reset to the app’s defaults. The step then measures the same way every time. The graph’s view and display options do not change." in plain["text"]
     # (the file a Signal generator step plays is the one thing left: app/recipes.py, defaults_patch)
-    assert "is reset to the app’s default, except the file chosen to play. The step" in got["gen defaults"]["text"]
+    assert "The file chosen to play, the graph’s view and the display options do not change." in got["gen defaults"]["text"]
     assert not any(w in x["text"] for x in got.values() for w in ("leaves alone", "page stands"))
 
 
