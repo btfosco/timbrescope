@@ -3917,8 +3917,9 @@ longer sentences). The voltage is the tone's:
 the −1 dBFS tone of a DAC with a 1.00 V output is 0.89 V, so 0 dBV covers it. The figures are worked out from the points
 the procedure plays and by the code that judges a DAC run, with each range's clip point taken as its name plus 0.5 dB.
 
-`sheet.levelNotes` (since 0.54.0), `{unbalanced, balanced}`, each a list of sentences, says what the
-levels leave out. Since 0.54.1 the window no longer shows these sentences under the levels: the help says them.
+`sheet.levelNotes` (since 0.54.0), `{unbalanced, balanced}`, each a list of sentences, describes what
+the levels do not cover. Since 0.54.1 the window no longer shows these sentences under the levels. The help covers the
+same points.
 
 - A tone louder than a level covers: its harmonics are `not judged`. Its THD+N is `not judged`, or `limited by the
   analyzer`, with no bound, where it is less than 9.54 dB clear of the analyzer's own noise.
