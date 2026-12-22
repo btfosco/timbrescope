@@ -2341,43 +2341,39 @@
   QA.on('topic-close', () => { QA.closeTopic(); });
   QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
   // -- projects
-  // the form's wiring, an answer at a time (QA.newWiring says for which question); another way of wiring clears its ends
+  // the form's step 2: Manual mode or a sequence; of a sequence, one of the list, or one to be made in the sequence editor
+  // (saved there, it is the one chosen here, creator.js; cancelled, what was chosen before stays). A step not reached takes no answer.
+  QA.on('new-how', (t) => { if (QA.newSteps().next < 2) return; QA.S.ui.wHow = t.dataset.v; QA.render(); });
+  QA.on('new-seq', (t) => {
+    if (QA.newSteps().next < 2 || QA.S.ui.wHow !== 'sequence') return;
+    if (t.dataset.v === 'custom') return QA.creator.open({});
+    QA.S.ui.wSeq = 'existing';
+    QA.render();
+  });
+  // its step 3, the wiring, an answer at a time (QA.newWiring says for which question); another way of wiring clears its ends
   QA.on('new-wiring', (t) => {
+    if (QA.newSteps().next < 3) return;
     const w = QA.newWiring(), k = t.dataset.key, v = t.dataset.v;
     QA.S.ui.wWired = k === 'mode' ? { dac: w.dac, mode: v, out: v === w.mode ? w.out : '', in: v === w.mode ? w.in : '' }
       : { dac: w.dac, mode: 'Mixed', out: k === 'out' ? v : w.out, in: k === 'in' ? v : w.in };
-    if (k === 'mode') QA.S.ui.wWiredErr = false;                    // (Mixed just chosen: its ends are not missing yet)
     QA.render();
   });
   let making = false;                                               // one press, one project: another while it is made does nothing
   QA.on('project-new', async () => {
-    if (making) return;
-    const name = (QA.S.ui.wName || '').trim();
-    const wired = QA.newWiring(), unwired = !wired.from && !wired.path;
-    if (!name || unwired) {                                          // each said beside its field, the first of them given the keyboard
-      if (!name) QA.S.ui.wNameErr = true;
-      if (unwired) QA.S.ui.wWiredErr = true;
-      QA.render(); QA.renderNow();
-      const at = !name ? $('wName') : document.querySelector('.wwiring .seg[aria-invalid] button');
-      if (at) at.focus();
-      return;
-    }
-    const body = { name };
-    if (!wired.from) body.path = wired.path;
-    const rcp = QA.recipeOf(QA.S.ui.wKind), kind = rcp ? rcp.id : '', dut = rcp && rcp.session ? rcp.session.dut : '';
+    if (making || QA.newSteps().next !== 4) return;                 // (however it was pressed: no project with a step unanswered)
+    const name = String(QA.S.ui.wName).trim(), body = { name, path: QA.newWiring().path };
+    const rcp = QA.newSequence(), kind = rcp ? rcp.id : '', dut = rcp && rcp.session ? rcp.session.dut : '';
     if (kind) body.fields = dut ? { kind, dut } : { kind };
-    if (QA.S.ui.wFolder) body.folder = QA.S.ui.wFolder;
-    if (QA.S.ui.wTemplate) body.template = QA.S.ui.wTemplate;
     making = true;
     let r = null;
     try { r = await call(() => QA.post('/api/v1/projects', body)); } finally { making = false; }
     if (r) {
-      QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = ''; QA.S.ui.wTemplate = ''; QA.S.ui.wWired = null; QA.S.ui.wNameErr = QA.S.ui.wWiredErr = false;
+      Object.assign(QA.S.ui, { wName: '', wHow: '', wSeq: '', wKind: '', wWired: null });
       if (kind) {                                                   // its recipe, opened and marked: the next thing to do
         QA.S.ui.recipeFocus = kind;
-        QA.toast('Made ' + r.project.name + '. The sequence “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);
+        QA.toast('Created ' + r.project.name + '. The sequence “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);
         setView({ page: 'recipes' });
-      } else QA.toast('Made ' + r.project.name + '.');
+      } else QA.toast('Created ' + r.project.name + '.');
     }
   });
   QA.on('project-open', async (t) => { const r = await call(() => QA.post('/api/v1/projects/open', { path: t.dataset.path })); if (r) QA.toast('Opened ' + r.project.name + '.'); });

@@ -82,8 +82,9 @@ Nothing is at risk. The same steps are in the app's Guide, under "A first measur
 
 1. Connect each output to its own input. Balanced: OUT L+ to IN L+ and OUT L− to IN L−, and the same for R.
    Unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, with a shorting cap on each IN−. Skip this in demo mode.
-2. On the Projects page, where the app starts, name a project and select Analyzer baseline under Test sequence. Under
-   Signal path configuration, choose Unbalanced or Balanced to match the cables. Click Make the project.
+2. On the Projects page, where the app starts, give the project a name. Choose Test sequence, then Use an existing
+   sequence, then Analyzer baseline from the list. Choose Unbalanced or Balanced to match the cables. Click Create the
+   project.
 3. Open Test sequences and click Run on Analyzer baseline. Compare the hookup sheet with your bench, tick each line,
    and click Confirm and run. Nothing plays before that.
 4. Within a minute or two, the sequence measures the analyzer's noise, level, distortion, response and crosstalk, and
@@ -192,8 +193,9 @@ mode, which has a USB identity of its own.
 - It holds the device's settings and limits, every run's settings, results and raw recordings, the reports and the
   log, saved as they happen. A continuous reading is saved only when you press Save. Saved recordings let you analyse any run again with other settings.
 - On the Projects page you can make a new project, open a recent one, or open any project in the projects folder.
-- When you make a project, you enter its name, select a Test sequence and choose the Signal path configuration:
-  Unbalanced, Balanced or Mixed. For Mixed, you choose the wiring of each end. No wiring is chosen for you.
+- A new project takes four steps: give it a name, choose Manual mode or a test sequence, choose how the signal path is
+  wired (Unbalanced, Balanced or Mixed), then click Create the project. A step is greyed until the steps before it are
+  complete. For Mixed, you choose the wiring of each end. No wiring is chosen for you.
 - In a new project for a DAC, Signal source is File playback, Playback mode is Automatic and no Playback device is chosen.
   In every other new project, Signal source is Generator.
 - A new project starts with the last project's measurement settings. External attenuation, Probe / preamp gain, DUT gain

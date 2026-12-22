@@ -159,28 +159,41 @@
       const sel = await until('the welcome screen', () => $('#welcome:not(.hidden) select#wKind'));
       const canned = (QA.S.server.recipes || []).filter((r) => r.kind === 'builtin').map((r) => r.id);
       const offered = $$('#wKind optgroup[label="Built in"] option').map((o) => o.value);
-      if (sel.value !== '' || !$('#wKind option[value=""]') || canned.length < 12 || offered.join() !== canned.join()) throw new Error('the pulldown: ' + offered.length + ' built in of ' + canned.length + ', chosen “' + sel.value + '”');
+      if (!sel.disabled || !$('[data-act="new-how"]').disabled || !$('[data-act="project-new"]').disabled) throw new Error('a step is open before the project has a name');
+      await nameIt(name);
+      await toSequences();
+      await click('#welcome [data-act="new-seq"][data-v="existing"]');
+      await until('its list open', () => !$('#wKind').disabled);
+      if ($('#wKind').value !== '' || !$('#wKind option[value=""]') || canned.length < 12 || offered.join() !== canned.join()) throw new Error('the pulldown: ' + offered.length + ' built in of ' + canned.length + ', chosen “' + sel.value + '”');
       await choose('#wKind', 'amp-valve');
       const amp = QA.recipeOf('amp-valve');
       await until('a valve power amplifier chosen, what it is about and what it needs under it', () => QA.S.ui.wKind === 'amp-valve' && $('#wKind').value === 'amp-valve' && /The test sequence opens/.test($('#welcome').textContent)
         && $$('#welcome .wabout').length === 3 && $('#welcome').textContent.indexOf(amp.needs) >= 0 && $('#welcome').textContent.indexOf(amp.before) >= 0);
       await choose('#wKind', '');
-      await until('something else again', () => !QA.S.ui.wKind && !/The test sequence opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
-      return canned.length + ' built-in sequences and Manual mode; choosing one shows what it is about and needs';
+      await until('no sequence again', () => !QA.S.ui.wKind && !/Its sequence opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
+      return canned.length + ' built-in sequences; choosing one shows what it is about and needs';
     });
     def('a new project from the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);
-      await type('#wName', name);
-      QA.S.ui.wName = name;
-      await click('[data-act="project-new"]');
-      await until('no project without its wiring, and why said', () => !QA.S.server.project && $('#wWiredErr') && !$('.wwiring button.on'));
-      await click('.wwiring [data-act="new-wiring"][data-v="Balanced"]');
-      await until('the wiring chosen', () => $('.wwiring button.on') && !$('#wWiredErr'));
+      await nameIt(name);
+      await until('step 2 is next', () => !$('[data-act="new-how"][data-v="manual"]').disabled);
+      await click('#welcome [data-act="new-how"][data-v="manual"]');
+      await until('step 3 is next, nothing chosen, and no project can be made yet', () => $('.wstep.now[data-step="3"]') && !$('#welcome [data-act="new-wiring"].on') && $('[data-act="project-new"]').disabled);
+      await click('#welcome [data-act="new-wiring"][data-v="Balanced"]');
+      await until('every step answered', () => $('.wstep.now[data-step="4"]') && !$('[data-act="project-new"]').disabled);
       await click('[data-act="project-new"]');
       await until('the project', () => QA.S.server.project && QA.S.server.project.name === name);
       await until('the navigator', () => $('#nav .nav-item'));
       return QA.S.server.project.path.split('/').pop();
     });
+  }
+
+  // The form's step 1; and its step 2, open at Test sequence
+  const nameIt = async (name) => { await type('#wName', name); QA.S.ui.wName = name; QA.render(); await frame(); };
+  async function toSequences() {
+    await until('step 2 open', () => $('#welcome [data-act="new-how"][data-v="sequence"]') && !$('#welcome [data-act="new-how"][data-v="sequence"]').disabled);
+    await click('#welcome [data-act="new-how"][data-v="sequence"]');
+    await until('its two ways', () => !$('#welcome [data-act="new-seq"][data-v="custom"]').disabled);
   }
 
   function pageSteps(def) {
@@ -205,7 +218,7 @@
     const DATA = () => QA.S.server.app.dataDir;
     const mineNamed = (name) => (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === name) || null;
     const openBlank = async () => {
-      await click('#welcome [data-act="creator-open"]');
+      await click('#welcome [data-act="new-seq"][data-v="custom"]');
       await until('a new sequence in the sequence editor', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.mode === 'new' && !QA.S.ui.creator.originalId && QA.S.ui.creator.draft.steps.length === 1);
     };
     const save = async () => {
@@ -219,7 +232,9 @@
       await nav('session');
       await click('#panels [data-act="project-close"]');
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
-      await click('#welcome [data-act="creator-open"]');
+      await nameIt('Self-test sequences');
+      await toSequences();
+      await click('#welcome [data-act="new-seq"][data-v="custom"]');
       await until('the sequence editor', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator);
       const src = QA.recipeOf('line-solid');
       await choose('#creator select[data-creator="copyFrom"]', 'line-solid');
@@ -247,7 +262,7 @@
       await type('#crName', 'Self-test line stage');
       await save();
       const mine = await until('saved as yours', () => !QA.S.ui.creator && mineNamed('Self-test line stage'));
-      await until('chosen in the welcome pulldown, under Yours', () => $('#wKind') && $('#wKind').value === mine.id && $(`#wKind optgroup[label="Yours"] option[value="${CSS.escape(mine.id)}"]`));
+      await until('chosen in the form’s list, under Yours', () => $('.wstep.now[data-step="3"]') && $('#wKind') && $('#wKind').value === mine.id && $(`#wKind optgroup[label="Yours"] option[value="${CSS.escape(mine.id)}"]`));
       return mine.id + ', ' + mine.steps.length + ' steps' + (lv ? ', its level at ' + lv.default : '');
     });
     def('the overwrite prompt: change the name, or overwrite it', async () => {

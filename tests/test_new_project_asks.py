@@ -702,22 +702,12 @@ WHOLE = [({"path": {"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}, "da
 
 
 @pytest.mark.parametrize("tpl,out,inn", WHOLE, ids=("mixed", "one word", "no source", "no source, its output"))
-def test_a_dacs_wiring_from_a_template_is_stored_as_the_form_shows_it(app, tpl, out, inn):  # noqa: F811
-    """A template with a whole wiring and no dac.output: the DAC's outputs are the wiring's first end, whatever the last
-    project's were."""
-    c, ctl_, tmp = app
-    ctl_.new_project("Last", {"kind": DACS[0]}, path={"mode": "Unbalanced" if out == "Balanced" else "Balanced"})
-    _tpl(ctl_, "Whole", tpl)
-    got = _form(app, "QA.S.ui.wKind = '%s'; QA.S.ui.wTemplate = 'Whole'; out.f = look(); await act('project-new');" % DACS[0])
-    said = got["f"]["text"]
-    assert got["f"]["offered"] == 0 and got["posts"][0][1].get("path") is None
-    if out == inn:
-        assert f"{out}, from the template" in said
-    else:
-        assert "Mixed, from the template" in said and f"DUT output configuration: {out} Analyzer input configuration: {inn}" in said
-    body = got["posts"][0][1]
-    ctl_.new_project(body["name"], body["fields"], template=body["template"])
-    s = ctl_.settings
+def test_a_dacs_wiring_from_a_template_is_the_templates_own(ctl, tpl, out, inn):
+    """A template with a whole wiring and no dac.output (a script's project: the window makes none from a template): the DAC's
+    outputs are the wiring's first end, whatever the last project's were."""
+    ctl.new_project("Last", {"kind": DACS[0]}, path={"mode": "Unbalanced" if out == "Balanced" else "Balanced"})
+    ctl.new_project("Next", {"kind": DACS[0]}, template=_tpl(ctl, "Whole", tpl))
+    s = ctl.settings
     assert s["dac"]["source"] == "Test files" and (s["dac"]["output"], ST.wiring(s["path"])["in"].capitalize()) == (out, inn)
 
 
@@ -856,10 +846,10 @@ FORM = """
     return { html: h, text: QA.unesc(h.replace(/<option[\\s\\S]*?<\\/option>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/[\\s\\u00a0]+/g, ' '),
              on: (h.match(/data-act="new-wiring" data-key="[a-z]+" data-v="[A-Za-z]+" class="on"/g) || []).map(function (x) { return x.match(/key="([a-z]+)" data-v="([A-Za-z]+)"/).slice(1).join(':'); }),
              offered: (h.match(/data-act="new-wiring" data-key="[a-z]+" data-v="[A-Za-z]+"/g) || []).length,
-             err: (h.match(/id="wWiredErr" role="alert">([^<]*)</) || [])[1] || null, name: /id="wNameErr"/.test(h),
-             invalid: (h.match(/role="radiogroup"[^>]*aria-invalid="true" aria-describedby="wWiredErr"/g) || []).length };
+             need: (h.match(/id="wNeed"[^>]*>([^<]*)</) || [])[1] || null };
   };
-  QA.S.ui.wName = 'Next';
+  var sequence = function (k) { QA.S.ui.wHow = k ? 'sequence' : 'manual'; QA.S.ui.wSeq = k ? 'existing' : ''; QA.S.ui.wKind = k; };
+  QA.S.ui.wName = 'Next'; sequence('');
   var out = {};
   %s
   out.posts = posts; done(out);"""
@@ -878,36 +868,31 @@ def _form(app_, script, setup=None):
 
 def test_the_form_opens_with_no_wiring_chosen_and_makes_nothing_without_one(app):  # noqa: F811
     got = _form(app, """
-      out.open = look(); await act('project-new'); out.missing = look();
-      QA.S.ui.wName = ''; await act('project-new'); out.both = look(); QA.S.ui.wName = 'Next';
-      act('new-wiring', { key: 'mode', v: 'Unbalanced' }); out.chosen = look(); await act('project-new'); out.made = look();""",
+      out.open = look(); await act('project-new'); out.missing = posts.length;
+      act('new-wiring', { key: 'mode', v: 'Unbalanced' }); out.chosen = look(); await act('project-new'); QA.S.ui.wName = 'Next'; sequence(''); out.made = look();""",
                 setup=lambda k: (k.new_project("Was unbalanced", path={"mode": "Unbalanced"})))
     o = got["open"]
-    assert o["on"] == [] and o["offered"] == 3 and o["err"] is None and not o["invalid"]
-    assert "Signal path configuration" in o["text"] and "How the analyzer’s outputs and inputs are wired." in o["text"]
+    assert o["on"] == [] and o["offered"] == 3 and o["need"] == "Choose a signal path configuration first." and got["missing"] == 0
+    assert "How is the signal path wired?" in o["text"] and "How the analyzer’s outputs and inputs are wired." in o["text"]
     assert "Unbalanced (RCA) Balanced (XLR) Mixed" in o["text"] and "Signal source: Generator." in o["text"]
     assert "External attenuation, Probe / preamp gain and the DAC settings start at their defaults." in o["text"]
-    assert got["missing"]["err"] == "Choose a signal path configuration first." and got["missing"]["invalid"] == 1
-    assert got["both"]["name"] and got["both"]["err"]                                    # each said beside its own field
-    assert got["chosen"]["on"] == ["mode:Unbalanced"] and got["chosen"]["err"] is None
+    assert got["chosen"]["on"] == ["mode:Unbalanced"]
     assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Unbalanced"}}]]
-    assert got["made"]["on"] == [] and got["made"]["err"] is None                       # the next one is asked again
+    assert got["made"]["on"] == []                                                      # the next one is asked again
 
 
 def test_mixed_asks_for_each_end(app):  # noqa: F811
     got = _form(app, """
-      await act('project-new'); act('new-wiring', { key: 'mode', v: 'Mixed' }); out.mixed = look();
-      await act('project-new'); out.none = look();
-      act('new-wiring', { key: 'in', v: 'Balanced' }); await act('project-new'); out.half = look();
+      act('new-wiring', { key: 'mode', v: 'Mixed' }); out.mixed = look(); await act('project-new');
+      act('new-wiring', { key: 'in', v: 'Balanced' }); await act('project-new'); out.half = look(); out.none = posts.length;
       act('new-wiring', { key: 'out', v: 'Unbalanced' }); out.whole = look();
       act('new-wiring', { key: 'mode', v: 'Balanced' }); out.other = look();
       act('new-wiring', { key: 'mode', v: 'Mixed' }); out.again = look();
       act('new-wiring', { key: 'in', v: 'Balanced' }); act('new-wiring', { key: 'out', v: 'Unbalanced' }); await act('project-new');""")
-    assert got["mixed"]["on"] == ["mode:Mixed"] and got["mixed"]["offered"] == 7 and got["mixed"]["err"] is None
+    assert got["mixed"]["on"] == ["mode:Mixed"] and got["mixed"]["offered"] == 7
     assert "Generator output configuration" in got["mixed"]["text"] and "Analyzer input configuration" in got["mixed"]["text"]
-    assert got["none"]["err"] == got["half"]["err"] == "Choose Unbalanced or Balanced for each end first."
-    assert (got["none"]["invalid"], got["half"]["invalid"]) == (2, 1)
-    assert got["whole"]["on"] == ["mode:Mixed", "out:Unbalanced", "in:Balanced"] and got["whole"]["err"] is None
+    assert got["mixed"]["need"] == got["half"]["need"] == "Choose Unbalanced or Balanced for each end first." and got["none"] == 0
+    assert got["whole"]["on"] == ["mode:Mixed", "out:Unbalanced", "in:Balanced"]
     assert got["other"]["on"] == ["mode:Balanced"] and got["again"]["on"] == ["mode:Mixed"]     # the ends are asked again
     assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}}]]
 
@@ -915,7 +900,7 @@ def test_mixed_asks_for_each_end(app):  # noqa: F811
 def test_a_dacs_form_asks_about_its_own_outputs_and_says_the_source(app):  # noqa: F811
     got = _form(app, """
       act('new-wiring', { key: 'mode', v: 'Unbalanced' });                     // answered for an analogue device
-      QA.S.ui.wKind = '%s'; out.dac = look(); await act('project-new');
+      sequence('%s'); out.dac = look(); await act('project-new');
       act('new-wiring', { key: 'mode', v: 'Mixed' }); out.mixed = look();
       act('new-wiring', { key: 'out', v: 'Unbalanced' }); act('new-wiring', { key: 'in', v: 'Balanced' }); await act('project-new');""" % DACS[0])
     d = got["dac"]
@@ -926,48 +911,20 @@ def test_a_dacs_form_asks_about_its_own_outputs_and_says_the_source(app):  # noq
     assert got["posts"][0][1]["fields"]["kind"] == DACS[0]
 
 
-def test_with_a_template_its_wiring_is_shown_and_not_asked(app):  # noqa: F811
-    def setup(k):
-        k.new_project("DAC", {"kind": DACS[0]}, path={"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"})
-        k.save_template("Mine")
-        k.store.save_template("Part", {"format": "qa403-setup", "settings": {"thd": {"level": -3.0}}})
-        k.new_project("Amplifier", path={"mode": "Mixed", "out": "Balanced", "in": "Unbalanced"})
-        k.save_template("Amplifier")
-        k.patch_settings({"path": {"mode": "Balanced"}})
-        k.save_template("Balanced amplifier")
-    got = _form(app, """
-      QA.S.ui.wTemplate = 'Mine'; out.tpl = look(); await act('project-new');
-      QA.S.ui.wName = 'Next'; QA.S.ui.wTemplate = 'Part'; out.part = look(); await act('project-new'); out.asked = look();
-      QA.S.ui.wTemplate = 'Amplifier'; out.amp = look().text; QA.S.ui.wTemplate = 'Balanced amplifier'; out.bal = look().text;""", setup)
-    assert "Mixed, from the template Generator output configuration: Balanced Analyzer input configuration: Unbalanced" in got["amp"]
-    assert "Balanced, from the template" in got["bal"] and "Analyzer input configuration" not in got["bal"]
-    t = got["tpl"]
-    assert t["offered"] == 0 and "Mixed, from the template" in t["text"]
-    assert "DUT output configuration: Unbalanced Analyzer input configuration: Balanced" in t["text"]
-    assert "Signal source: File playback, from the template." in t["text"] and "The project starts with the template’s settings." in t["text"]
-    assert got["posts"] == [["/api/v1/projects", {"name": "Next", "template": "Mine"}]]
-    assert got["part"]["offered"] == 3 and got["asked"]["err"]                         # a template that holds no wiring: asked
-
-
 def test_one_press_makes_one_project_and_the_form_is_then_empty(app):  # noqa: F811
     """A second press while the first is on its way does nothing; refused, the form is as it was and can be pressed again."""
-    def setup(k):
-        k.new_project("Whole", path={"mode": "Balanced"})
-        k.save_template("Whole")
-        k.store.save_template("Part", {"format": "qa403-setup", "settings": {"thd": {"level": -3.0}}})
     got = _form(app, """
       var gates = [], made = function (p, b) { posts.push([p, JSON.parse(JSON.stringify(b))]); return new Promise(function (ok, no) { gates.push([ok, no]); }); };
       QA.post = made; QA.fail = function () {};
-      QA.S.ui.wTemplate = 'Part'; act('new-wiring', { key: 'mode', v: 'Balanced' });
+      act('new-wiring', { key: 'mode', v: 'Balanced' });
       var a = act('project-new'), b = act('project-new'); await b; out.pressed = posts.length;
-      gates[0][1](Object.assign(new Error('no'), { code: 'project_exists' })); await a; out.refused = [look().on, QA.S.ui.wTemplate, QA.S.ui.wName];
+      gates[0][1](Object.assign(new Error('no'), { code: 'project_exists' })); await a; out.refused = [look().on, QA.S.ui.wName];
       var c = act('project-new'); act('project-new'); out.again = posts.length;
       gates[1][0]({ project: { name: 'Next' } }); await c;
-      out.after = look(); out.left = [QA.S.ui.wName, QA.S.ui.wTemplate, QA.S.ui.wWired, QA.S.ui.wKind];""", setup)
-    assert got["pressed"] == 1 and got["refused"] == [["mode:Balanced"], "Part", "Next"] and got["again"] == 2
-    assert got["posts"][1][1] == {"name": "Next", "path": {"mode": "Balanced"}, "template": "Part"}
-    assert got["left"] == ["", "", None, ""] and got["after"]["on"] == [] and got["after"]["offered"] == 3
-    assert 'selected>The template' not in got["after"]["html"] and not got["after"]["name"] and got["after"]["err"] is None
+      out.after = look(); out.left = [QA.S.ui.wName, QA.S.ui.wHow, QA.S.ui.wSeq, QA.S.ui.wWired, QA.S.ui.wKind];""")
+    assert got["pressed"] == 1 and got["refused"] == [["mode:Balanced"], "Next"] and got["again"] == 2
+    assert got["posts"][1][1] == {"name": "Next", "path": {"mode": "Balanced"}}
+    assert got["left"] == ["", "", "", None, ""] and got["after"]["on"] == [] and got["after"]["offered"] == 3
 
 
 def test_the_documents_say_it(app):  # noqa: F811

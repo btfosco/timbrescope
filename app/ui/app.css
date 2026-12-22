@@ -524,10 +524,29 @@ main.place-analyzer #panels > .place-note { column-span: all; margin: 0 0 12px; 
 main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-weak); font-size: 12.5px; }
 .place-reopen > * { min-width: 0; overflow-wrap: anywhere; }
 .place-reopen button { height: auto; min-height: 30px; padding: 5px 12px; text-align: left; font-weight: 600; color: var(--text); }
-.welcome .welcome-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; padding: 6px 18px 4px; }
-@media (max-width: 860px) { .welcome .welcome-grid { grid-template-columns: minmax(0, 1fr); } }
-.welcome h3 { font-size: 13px; font-weight: 600; margin: 10px 0 8px; color: var(--text-2); }
-.welcome .wfield { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 12px; color: var(--text-3); min-width: 0; }
+/* a new project, in four steps: the number of each in a circle; the one to do next stands out, those after it are greyed */
+.welcome .wsteps { list-style: none; margin: 0; padding: 8px 18px 0; }
+.welcome .wstep { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding: 9px 12px 9px 10px; border-radius: 10px; border: 1px solid transparent; }
+.welcome .wstep.now { background: var(--accent-weak); border-color: var(--accent); }
+.welcome .wnum { width: 26px; height: 26px; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; border: 1.5px solid var(--line-strong); color: var(--text-3); box-sizing: border-box; }
+.welcome .wstep.now .wnum { background: var(--accent-fill); border-color: var(--accent-fill); color: #FFF; }
+.welcome .wstep.done .wnum { border-color: var(--accent); color: var(--accent); }
+.welcome .whead { display: flex; align-items: center; gap: 4px; min-height: 26px; }
+.welcome h3 { font-size: 14px; font-weight: 600; margin: 0; color: var(--text); }
+.welcome .wstep.off .wbody > * { opacity: .5; } .welcome .wstep.off .wbody > * :disabled { opacity: 1; }
+.welcome .wneed { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--accent); } .welcome .wneed.bad { color: var(--warn); }
+.welcome .wlead { margin: 0 0 7px; font-size: 12.5px; color: var(--text-2); }
+.welcome .wname { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; } .welcome .wname .wfield { flex: 0 1 420px; flex-direction: row; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
+.welcome .wname .field { flex: 1 1 auto; min-width: 0; } .welcome .wname .tool { height: 34px; font-size: 13px; color: var(--text); border-color: var(--line-strong); }
+.welcome .wradios { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; }
+.welcome .wradio { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; min-height: 24px; } .welcome .wradio input { margin: 0; width: 15px; height: 15px; flex: none; accent-color: var(--accent); }
+.welcome .wradio b { font-weight: 600; } .welcome .wradio.off { cursor: not-allowed; }
+.welcome .wsub { margin: 6px 0 0 23px; } .welcome .wstep:not(.off) .wradio.off { opacity: .5; }
+.welcome .wpick { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; max-width: 100%; }
+.welcome .wpick select { height: 32px; font-size: 13px; width: 300px; max-width: 100%; } .welcome .wstep:not(.off) .wpick select:disabled { opacity: .5; }
+.welcome .wabouts { margin-left: 23px; max-width: 900px; }
+.welcome .wnotes { padding: 0 18px 0 71px; } .welcome .wstep.off .run { background: var(--text-3); }
+.welcome .wfield { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-3); min-width: 0; }
 .welcome .wfield .field input { font-size: 14px; }
 .welcome .wfield .field { background: var(--panel); border-color: var(--line-strong); }     /* a box to type in, never one that looks greyed */
 /* the report dialog, taller than the window, scrolls with its buttons kept in view, as the hookup sheet does */
@@ -541,11 +560,11 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 input::placeholder { color: var(--text-3); opacity: .7; }
 .welcome .wpath { color: var(--text-2); overflow-wrap: anywhere; font-size: 12px; }
 .welcome .wbuttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-.welcome .wseg { align-self: flex-start; max-width: 100%; flex-wrap: wrap; }
-.welcome .wseg[aria-invalid] { border-color: var(--warn); }
-.welcome .wend { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+.welcome .wseg { max-width: 100%; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: transparent; }
+.welcome .wseg button { height: 32px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; }
+.welcome .wseg button.on { border-color: var(--accent-fill); background: var(--accent-fill); color: #FFF; }
+.welcome .wend { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; }
 .welcome .wend > span { flex: 0 0 15.5em; max-width: 100%; }
-.welcome .wwiring { margin-top: 10px; } .welcome .wwiring .hint { margin: 0; }
 .welcome .wnote { font-size: 12px; margin: 10px 0 0; }
 .welcome .wrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .welcome .wrow.missing { opacity: .5; padding: 8px; }
@@ -770,9 +789,7 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .cr-unset { flex: 0 0 auto; border: 0; background: transparent; color: var(--text-3); font-size: 14px; line-height: 1; padding: 0 4px; border-radius: 5px; }
 .cr-unset:hover { color: var(--danger); background: var(--danger-weak); }
 /* the welcome screen's pulldowns */
-.welcome .wfield select { width: 100%; height: 34px; font-size: 13.5px; }
-.welcome .wlabel { display: flex; align-items: center; gap: 4px; }
-.welcome .wabout { margin: -4px 0 8px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.welcome .wabout { margin: 0 0 4px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .welcome p.wpath { margin: -4px 0 6px; }
 .quit-dialog { max-width: 460px; } .quit-dialog h2 { margin: 0; font-size: 16px; } .quit-dialog p { margin: 0; color: var(--text-2); }
 

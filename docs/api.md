@@ -6738,7 +6738,7 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   - `path` is the project's wiring: `{mode: "Unbalanced"}`, `{mode: "Balanced"}`, or `{mode: "Mixed", out, in}` with each
     end `Unbalanced` or `Balanced`. It sets `path.mode`, `path.out` and `path.in`. In a project for a DAC, `out` is the DAC's
     own output, and `dac.output` is set to match. Use `out` and `in` only with `Mixed`. Anything else is refused (400
-    `bad_request` or `invalid_setting`) and nothing is made. The window asks for the wiring, unless the template has it. If a script leaves `path` out, the
+    `bad_request` or `invalid_setting`) and nothing is made. The window always asks for the wiring, and sends no `template`, `location` or `folder` (since 0.56.0). If a script leaves `path` out, the
     project starts with the wiring in force, including `dac.output`, as before.
   - Signal source depends on the device of the Test sequence (`fields.kind`). For a DAC, `dac.source` is `Test files`,
     `dac.player` is `This computer` and `dac.device` is empty (no playback device is chosen). For every other sequence and
