@@ -3,6 +3,36 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.54.1, 22 December 2026: the Characterise… sheet gives each level one line, the DAC output it covers
+
+The Characterise… sheet said too much beside each level. Each level now has one line:
+
+- 0 dBV: "DAC outputs up to 0.94 V RMS."
+- +10 dBV: "DAC outputs up to 3.16 V RMS."
+- +16.5 dBV: "DAC outputs up to 3.16 V RMS." with unbalanced inputs, and "DAC outputs up to 6.30 V RMS." with balanced
+  inputs.
+
+The text above the three levels explains the lines: "Choose a level. Each one shows the highest DAC output at which
+THD+N and harmonics are judged." With balanced inputs it adds: "Balanced outputs are measured across the pair."
+
+The sheet no longer shows the four notes under the levels. The help for the analyzer's characterisation now covers
+those points. It also lists the clip points measured at each level.
+
+**What does not change.** The three levels, their figures, the checks to confirm, and everything that the procedure
+plays and saves.
+
+**Why.** The longer sentences were hard to read.
+
+**How far readings move.** No reading moves.
+
+**What programs read now.** In `GET /api/v1/analyzer/characterisation`, each `words` under `sheet.levels[].covers` is
+the new line. `sheet.levelNotes` is unchanged.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used. The tests of the sheet, of the
+documents and of the window's words passed (189 tests, and 70 again after the last corrections), and the sanity suite
+passed (119 tests). The new text was proofread before release, and eight sentences were corrected. The whole check was
+not run again for this change of wording.
+
 ## Version 0.54.0, 22 December 2026: the analyzer has a place of its own; Characterise… asks how loud it may play
 
 This version does three things. The sheet of Characterise… no longer chooses a level for you. The analyzer has a page

@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 22 December 2026, at version 0.54.0.
+Last updated: 22 December 2026, at version 0.54.1.
 
 ## Next, in this order (decided 4 December)
 
@@ -1257,6 +1257,8 @@ and feedback are queued in issue #6.
       wiring asked when a project is made; the serial out of the top bar; "Check the analyzer" renamed
       - [x] (0.54.0) the analyzer's own place and the bar; the sheet's level and coverage in words (the quiet check
             is the existing one at −8 dBV); the serial out of the bar; Close the project and characterise…, Reopen
+      - [x] (0.54.1) the sheet gives each level one line, the DAC output it covers; its notes are in the help
+      - [ ] the other sentences of 0.54.0 that the proofreading marked (about 115), reworded
       - [ ] the band just above a change of input range where a tone is "not judged" (see "Left from 0.54.0")
       - [ ] a new project asks for its wiring and the kind of signal source; "Signal from" by kind of device
       - [ ] "Check the analyzer" renamed "Analyzer baseline"
