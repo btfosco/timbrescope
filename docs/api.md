@@ -2817,12 +2817,16 @@ result (in the round that measured it) is `skipped`, `why` saying so. A step of 
 is `aborted` with no verdict, unless an earlier level failed: it stays `failed`, and its `onFail` `stop` still stops the
 sequence. A stop at the bench it was aborted at stays owed: the bench put back, an instruction that undoes the step
 before (or its own, which may have been done) is asked again before the next step plays; aborted at its load or wiring
-stop, the steps after it name that load and wiring themselves, and the next step asks for its bench before it plays.
+stop, the steps after it name that load and wiring themselves, and the load and the wiring are each unknown until the
+person confirms that one: the next step asks for each that its own stops don't name (`prompt.step` `bench`) before it
+plays, and a stop for one never confirms the other. Aborted at the splitter's stop, the splitter's removal is owed as
+though it had been continued: the next step that is not cross-correlated asks for it.
 Taken only while the step measures or waits at its prompt (the prompt is put away at once, and a Continue for it is 409
 `not_waiting`): once its acquisition has ended and its result is being saved, a second time for the same step, another
 step or another round, 409 `step_changed`, nothing done, and the step is saved as it is; no step of a sequence running:
 409 `not_running`. A Stop (`POST /jobs/{id}/cancel`) still ends the whole sequence; a lost hookup, a stop at the
-analyzer's input limit, a DAC part refused for its peak or a lost analyzer still end it, Abort or not, and so does any
+analyzer's input limit, a DAC part refused for its peak, test files of an older set played (`dac_older_test_files`) or a
+lost analyzer still end it, Abort or not, and so does any
 other fault that comes with an Abort, as it would without one. After a stop at the analyzer's input limit no later step
 runs, and the sequence never ends `done`. Keep playing (`analyzer.idle`) follows a sequence only where its last step ran
 to its end and nothing was aborted.
