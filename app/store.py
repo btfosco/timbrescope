@@ -1198,6 +1198,7 @@ class Store:
         # the recipe folder: the user's recipes, one file each, beside read-only copies of the built-in ones (None: in memory)
         self.recipe_dir: Optional[Path] = self.config_dir / RECIPE_FOLDER if self.config_dir else None
         self._recipe_cache: Dict[str, tuple] = {}       # file name -> (_recipe_seen, what it was read as)
+        self._seen_at: Optional[tuple] = None           # who_is_at's last look: (what the files were, what it read)
         self._mem_rev = 0                               # in memory: counts the changes to the user's recipes
         self.recipe_sync = self.sync_recipes()
 
@@ -1774,6 +1775,25 @@ class Store:
         """Whether a project's folder is there, with its project file in it."""
         p = Path(path)
         return (p / PROJECT_FILE).exists() or (p / LEGACY_FILE).exists()
+
+    def who_is_at(self, path) -> Optional[dict]:
+        """Which project is at `path`: {who (when it was made and the folder itself: the same for as long as it is that
+        project in that folder, whatever is saved in it), name}; None where there is none, or it can't be read. The file is
+        read again only where it has changed since the last look, so this may be asked at every state."""
+        p = Path(path)
+        f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
+        try:
+            d, st = p.stat(), f.stat()
+            seen = (str(p), d.st_dev, d.st_ino, st.st_ino, st.st_mtime_ns, st.st_size)
+            if self._seen_at is not None and self._seen_at[0] == seen:
+                return dict(self._seen_at[1])
+            with open(f, encoding="utf-8") as fh:
+                data = json.load(fh)
+            got = {"who": [data.get("created"), data.get("createdUtc"), d.st_dev, d.st_ino], "name": _project_name(data, p.stem)}
+        except (OSError, ValueError, AttributeError):
+            return None
+        self._seen_at = (seen, got)
+        return dict(got)
 
     def remember(self, sess: Session) -> None:
         lst = [e for e in (self._read("recent") or []) if e.get("path") != str(sess.path)]

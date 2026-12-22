@@ -572,7 +572,7 @@ def loudest_tone_dbv(step: str, wiring: str = "unbalanced", level: Optional[floa
 
 def level_covers(wiring: str, level: float) -> Dict[str, Any]:
     """What a characterisation for `wiring` played up to `level` lets a DAC be judged on: {judgedToDbv, judgedToV (the
-    DAC output, RMS, up to which THD+N and harmonics are judged), clipRanges (the input ranges whose clip point is
+    level of a DAC's test tone, RMS, up to which THD+N and harmonics are judged), clipRanges (the input ranges whose clip point is
     measured), quieterSteps ([lower, upper]: the range steps measured with a tone quieter than usual), words}.
 
     Worked out from the procedure's own points and by the judging's own code, so that it can't drift from either: the
@@ -631,20 +631,21 @@ def _volts_down(v: float) -> str:
 
 
 def _covers_words(wiring: str, level: float, c: Dict[str, Any]) -> str:
-    """level_covers' figures as the sheet says them, in two sentences: what is judged and what stays not judged, in the
-    DAC's output volts; then what else is measured at that level."""
+    """level_covers' figures as the sheet says them, in two sentences: up to what test tone a DAC is judged, in volts,
+    and which common outputs that covers; then what else is measured at that level. (What a louder tone gets instead is
+    said once under the levels: covers_notes.)"""
     volts = lambda vs: " or ".join(f"{v:g} V" for v in vs)                 # noqa: E731
     under = [x for x in SHEET_LEVELS_DBV if x < level - 1e-9]
     before = level_covers(wiring, under[-1]) if under else None
     yes = [v for v in COMMON_DAC_V[wiring] if v <= c["judgedToV"]]
     no = [v for v in COMMON_DAC_V[wiring] if v > c["judgedToV"]]
-    first = f"A DAC's THD+N and harmonics are judged up to {_volts_down(c['judgedToV'])}"
+    first = f"THD+N and harmonics are judged for tones up to {_volts_down(c['judgedToV'])} RMS"
     if before is not None and before["judgedToDbv"] >= c["judgedToDbv"]:
-        first += f", the same as at {_dbv_words(under[-1])}; above that they stay “not judged”."
+        first += f", the same as at {_dbv_words(under[-1])}."
     elif no:
-        first += f"; near the full scale of a DAC with a {volts(no)} output they stay “not judged”."
+        first += f"; near the full scale of a DAC with a {volts(no)} output they are not."
     else:
-        first += f", which covers a DAC with a {volts(yes)} output; above that they stay “not judged”."
+        first += f", which covers a DAC with a {volts(yes)} output."
     if not c["clipRanges"]:
         return first + " No clip points are measured."
     names = [_W.num(r, "dBV", signed=True).replace(" dBV", "") for r in c["clipRanges"]]
@@ -653,6 +654,31 @@ def _covers_words(wiring: str, level: float, c: Dict[str, Any]) -> str:
     if before is not None and not c["quieterSteps"] and before["quieterSteps"]:
         more += ", and, with a louder tone, the gain steps between the upper ranges"
     return first + more + "."
+
+
+# How far over the place where a DAC run would change input range by the starting value of a range's clip point (its
+# name plus RANGE_CLIP_ABOVE_NAME_DB, less RANGE_SPARE_DB) a unit whose clip point is measured can still read a tone on
+# that range, where no harmonic point lies as near its top: the clip point less name and starting value. A range clips
+# at the converter's full scale, the unit's ADC correction less 9.01 dB over the range's name (docs/protocol.md gives
+# corrections of +9.38 to +9.77 dB on the unit tested: none to 0.26 dB; the simulated unit's +9.6 dB, 0.07 dB).
+RANGE_CHANGE_GAP_DB = 0.3
+
+
+def covers_notes(wiring: str) -> List[str]:
+    """What the sheet says once under the three levels, for `wiring`: what a tone louder than a level covers shows
+    instead; where a tone under a level's figure shows the same (RANGE_CHANGE_GAP_DB); and the quiet tones whose
+    harmonics no level covers (further under the lowest range than any point: dac.capture.Characterisation.loopback)."""
+    top = max(level_covers(wiring, lv)["judgedToDbv"] for lv in SHEET_LEVELS_DBV)
+    at = [r + _T.RANGE_CLIP_ABOVE_NAME_DB - _T.RANGE_SPARE_DB for r in _C.RANGES_DBV]
+    volts = [f"{10.0 ** (x / 20.0):.2f} V" for x in at if x < top - CEILING_EPS_DB]
+    where = volts[0] if len(volts) == 1 else ", ".join(volts[:-1]) + " or " + volts[-1]
+    quiet = 10.0 ** ((_C.RANGES_DBV[0] - max(_harmonic_unders(_C.RANGES_DBV[0]))) / 20.0)
+    return ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the "
+            "analyzer”.",
+            f"On some analyzers the same is true of a tone up to {RANGE_CHANGE_GAP_DB:g} dB above {where} RMS, where a DAC run "
+            "changes input range.",
+            f"The harmonics of a tone below {math.floor(quiet * 1e5 + 1e-6) / 100.0:.2f} mV RMS, such as a DAC's −90 dBFS step, are "
+            "“not judged” at any level."]
 
 
 def cabling_words() -> List[Dict[str, Any]]:
@@ -1139,12 +1165,9 @@ def _clip_points(job: _Job) -> None:
 
 # The check of the cabling (the program's own), with the same tones, tolerances and words for both procedures, before
 # the loopback's figures and again before the swap's (0.52.0: the unbalanced procedure's too, so a wrong cabling is found
-# before minutes of tones are played into it): each output (pair) driven alone at the swap's level (−8 dBV, on the 0 dBV
+# before minutes of tones are played into it; 0.54.0: with no way round it, a switch that only tests used among them): each output (pair) driven alone at the swap's level (−8 dBV, on the 0 dBV
 # range), and each input read for where the tone arrives, at what level and in which polarity. A record read on a wrong
-# cabling is never saved. CABLING_UNBALANCED, for tests alone: False leaves the unbalanced procedure's check out, so its
-# records can be set beside a stored record made before it (the simulated analyzer draws each record's noise by its
-# place in the run, so the check's own records move every figure after them within the noise).
-CABLING_UNBALANCED = True
+# cabling is never saved.
 CABLING_TOL_DB = 1.5            # the input that should take the tone reads it within this of the level sent
 CABLING_QUIET_DB = 30.0         # the other input stays at least this far under it
 CABLING_LEG_DB = (4.5, 7.5)     # a reading this far low: one leg of the pair (6.02 dB) missing
@@ -1167,7 +1190,9 @@ def _cabling_check(job: _Job, swapped: bool) -> Optional[str]:
     rng = _C.RANGES_DBV[0]
     tone = rng - SWAP_UNDER_DB
     if not _fits(job, tone):
-        return None
+        # (0.54.0) never passed unmade: nothing plays on a cabling that was not checked
+        raise E.MeasureError(f"The cabling could not be checked: the check plays {_dbv_words(tone)}, and the outputs may play "
+                             f"no more than {_dbv_words(ceiling_dbv(qa))} now. Nothing was measured on it.")
     gen = _gen_range(tone, qa.out_scale)
     heard = {}
     for out in "LR":
@@ -1225,12 +1250,6 @@ def _cabling_words(job: _Job, swapped: bool, heard: Dict[str, Tuple[Any, int, in
     if not found:
         return None
     return ". ".join(f[:1].upper() + f[1:] for f in found) + ". " + CABLING_AGAIN_WORDS
-
-
-def _checks(wiring: str) -> bool:
-    """Whether this procedure checks its cabling before its readings: the balanced one always, the unbalanced one too
-    (0.52.0) unless a test turns CABLING_UNBALANCED off."""
-    return wiring == "balanced" or CABLING_UNBALANCED
 
 
 def _cabled(ctx, job: _Job, key: str, reads: Optional[str], wiring: str, swapped: bool,
@@ -1699,7 +1718,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     pol: Dict[str, Any] = {"v": None}
     back: Dict[str, Any] = {"ok": True}
     straight_s: Dict[int, float] = {}
-    cabled = {"loopback": False, "swap": False}   # the balanced cabling checked at its first rate (_cabled)
+    cabled = {"loopback": False, "swap": False}   # the cabling checked at its first rate (_cabled)
 
     def outs(partial: bool, only: Optional[Sequence[int]] = None) -> Dict[int, Dict[str, Any]]:
         got = {}
@@ -1822,7 +1841,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                         continue
                     if "loopback" in keys or "swap" in keys:
                         arm()
-                        if _checks(wiring) and not cabled["loopback"]:
+                        if not cabled["loopback"]:
                             # the loopback's cabling, checked before any of its figures is read (the unbalanced
                             # procedure's too, since 0.52.0)
                             _cabled(ctx, own, "loopback", None if "loopback" in keys else
@@ -1850,7 +1869,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     job.begin("rate-wait")
                     if plays:
                         _ask(ctx, "rate-wait", None, wiring)
-                    if _checks(wiring) and not cabled["loopback"]:
+                    if not cabled["loopback"]:
                         # the loopback's own check did not run in this run: the cabling checked before the waits, its
                         # prompt returned where it is wrong (the unbalanced procedure's too, since 0.52.0)
                         arm()
@@ -1882,7 +1901,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     if not at(r):
                         continue
                     arm()
-                    if _checks(wiring) and not cabled["swap"]:
+                    if not cabled["swap"]:
                         _cabled(ctx, own, "swap", None, wiring, True, arm, disarm)     # the swap's, before it
                         cabled["swap"] = True
                     swapped[r] = _swap_reading(own)

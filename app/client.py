@@ -1025,9 +1025,10 @@ class Client:
             body["template"] = template
         return self.request("POST", "/api/v1/projects", body)["project"]
 
-    def open_project(self, path: str):
-        """Open a project: {path}. A relative path is taken from this program's working folder."""
-        return self.request("POST", "/api/v1/projects/open", {"path": self._whole(str(path))})["project"]
+    def open_project(self, path: Optional[str] = None, reopen: Optional[int] = None):
+        """Open a project: {path}. A relative path is taken from this program's working folder. reopen, in place of the
+        path: the id of the project that GET /state's reopen offers."""
+        return self.request("POST", "/api/v1/projects/open", {"path": self._whole(str(path or ""))} if reopen is None else {"reopen": reopen})["project"]
 
     def save_project_as(self, name: str = "", location: Optional[str] = None, include_runs: bool = True,
                         folder: Optional[str] = None):
@@ -1045,10 +1046,15 @@ class Client:
         """Delete the open project's folder and everything in it. confirm: the project's name, as a guard."""
         return self.request("DELETE", "/api/v1/project", {"confirm": confirm})
 
-    def close_project(self, reopen: bool = False):
-        """Close the open project and show the list of projects. reopen: show the Analyzer page instead, with a button
-        that opens the project again (GET /state's reopen), as the window does to characterise the analyzer."""
-        return self.request("POST", "/api/v1/project/close", {"reopen": True} if reopen else {})
+    def close_project(self, reopen: bool = False, project: Optional[str] = None):
+        """Close the open project and show the Projects page. project: the folder of the project that is meant, as GET
+        /state's project.path gives it; another one is then not closed. reopen, which needs project: show the Analyzer
+        page instead, with a button that opens the project again (GET /state's reopen), as the window does to
+        characterise the analyzer."""
+        body: Dict[str, Any] = {"reopen": True} if reopen else {}
+        if project is not None:
+            body["project"] = str(project)
+        return self.request("POST", "/api/v1/project/close", body)
 
     def edit_project(self, **fields):
         """Edit the open project's fields, any of the Project page's settings: {name?, dut?, kind?, device?, model?,
@@ -1340,7 +1346,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--location", help="the folder to make it in, as Name.qa403 (the projects folder unless given)")
     p = sub.add_parser("open-project", help="open a project folder")
     p.add_argument("path", help="the project's folder (Name.qa403)")
-    sub.add_parser("close-project", help="close the open project and show the list of projects")
+    sub.add_parser("close-project", help="close the open project and show the Projects page")
     sub.add_parser("selftest", help="the window's last self-test: its steps and how each ended")
     sub.add_parser("quit", help="quit the app (the analyzer is left at rest)")
     # the DAC [design 12.6]: a DAC fed digital codes, from the computer's audio output or from test files played at

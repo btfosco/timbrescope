@@ -946,12 +946,12 @@ class Handler(BaseHTTPRequestHandler):
     def put_overlays(self, m):
         self._json(200, self.ctl.set_overlays(m, self._body().get("runIds") or []))
 
-    @route("GET", r"/api/v1/view", "What the window shows: {page}. With no project open, page is the place on show: projects (the list of projects) or analyzer (the Analyzer page).")
+    @route("GET", r"/api/v1/view", "What the window shows: {page}. With no project open, page is the place on show: projects (the Projects page) or analyzer (the Analyzer page).")
     def get_view(self):
         with self.ctl.lock:
             self._json(200, self.ctl._view())
 
-    @route("PUT", r"/api/v1/view", "Show a page in the window: {page: " + M_LIST + "|project|recipes|analyzer|signal|projects}. With no project open: projects or analyzer, shown at once; another page is the one the next project opened shows, and the answer says the place still on show. With one open, projects is refused, 409 project_open: POST /project/close closes the project and shows the list.")
+    @route("PUT", r"/api/v1/view", "Show a page in the window: {page: " + M_LIST + "|project|recipes|analyzer|signal|projects}. With no project open: projects or analyzer, shown at once; another page is the one the next project opened shows, and the answer says the place still on show. With one open, projects is refused, 409 project_open: POST /project/close closes the project and shows the Projects page.")
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 
@@ -996,9 +996,10 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"project": self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"),
                                                          b.get("folder"), b.get("template"))})
 
-    @route("POST", r"/api/v1/projects/open", "Open a project: {path}.")
+    @route("POST", r"/api/v1/projects/open", "Open a project: {path}, its folder; or {reopen: the id of GET /state's reopen} in place of it, as the window's Reopen sends it (since 0.54.0): that project and no other, 409 project_open where a project is open, 409 offer_gone where that offer no longer stands.")
     def post_project_open(self):
-        self._json(200, {"project": self.ctl.open_project(str(self._body().get("path", "")))})
+        b = self._body()
+        self._json(200, {"project": self.ctl.open_project(str(b.get("path") or ""), b.get("reopen"))})
 
     @route("POST", r"/api/v1/project/save-as", "Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}.")
     def post_project_save_as(self):
@@ -1006,9 +1007,10 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"project": self.ctl.save_project_as(b.get("name", ""), b.get("location"),
                                                                bool(b.get("includeRuns", True)), b.get("folder"))})
 
-    @route("POST", r"/api/v1/project/close", "Close the open project and show the list of projects: {reopen?: false}. With reopen true, as the window's Close the project and characterise… sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0).")
+    @route("POST", r"/api/v1/project/close", "Close the open project and show the Projects page: {reopen?: false, project?: the folder of the project that is meant}. Another project open: 409 project_changed, nothing closed. With reopen true, which needs project, as the window's Close the project and characterise… sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0). It answers once nothing plays; 409 still_playing, the project still open, if that takes longer than a few seconds.")
     def post_project_close(self):
-        self._json(200, self.ctl.close_project(self._body().get("reopen", False)))
+        b = self._body()
+        self._json(200, self.ctl.close_project(b.get("reopen", False), b.get("project")))
 
     @route("DELETE", r"/api/v1/project", "Delete the open project's folder and everything in it: {confirm: its name}.")
     def delete_project(self):
@@ -1383,9 +1385,9 @@ BODY: Dict[str, tuple] = {
     "post_window": ("command", "args", "timeout", "done", "ok", "looks"),
     "patch_project": Family(ST.SCHEMA["session"], "a session setting (the Project page's fields)"),
     "post_projects": ("name", "fields", "location", "folder", "template"),
-    "post_project_open": ("path",),
+    "post_project_open": ("path", "reopen"),
     "post_project_save_as": ("name", "location", "folder", "includeRuns"),
-    "post_project_close": ("reopen",),
+    "post_project_close": ("reopen", "project"),
     "delete_project": ("confirm",),
     "delete_recent": ("path",),
     "patch_prefs": Family(DEFAULT_PREFS, "a preference"),

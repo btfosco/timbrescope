@@ -26,8 +26,8 @@ LEFT_OUT = ["Analyzer sample rate", "Generator safety", "Analyzer settling"]
 LINE = ("The sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device "
         "belong to a project. Open a project to set them.")
 PART2 = "Part 2 plays through a DAC. It needs a project with the DAC’s hookup confirmed and a DAC check. Open a project to run it."
-CLOSES = ("Closes this project and shows the list of projects. Its settings and its saved runs stay saved. Its hookup confirmation, its "
-          "Undo history and its graph overlays are cleared. A continuous reading that was not saved is lost.")
+CLOSES = ("Closes this project and shows the Projects page. Its settings and its saved runs stay saved. Its hookup confirmation, its "
+          "Undo and Redo history and its graph overlays are cleared. A continuous reading that was not saved is lost.")
 SERIAL = "A7F3C2E19B40"
 
 
@@ -466,6 +466,216 @@ def test_nothing_in_the_bar_is_cut_or_wraps(served, width):
         out += b.run(url, width, 900, READY, [look])
     for o in out:
         assert o["over"] <= 1 and o["h"] <= 60 and o["cut"] == [] and o["side"] <= 0, out
+
+
+# -- a project opened, closed or changed under a sheet --------------------------------------------------------------------------
+
+UNDER = """
+  var S0 = %s, S1 = %s, C = %s; QA.S.server = null; QA.get = function () { return new Promise(function () {}); };
+  QA.post = function (p) { return Promise.resolve(JSON.parse(JSON.stringify(C))); };
+  QA.S.char = C; QA.applyState(S0);
+  %s
+  QA.applyState(S1);
+  var sh = QA.S.ui.sheet || null;
+  done({ charSheet: !!QA.S.ui.charSheet, sheet: !!sh, ticks: sh && sh.checks, before: sh && sh.beforeOk, toast: (QA.S.ui.toast || {}).text || null });"""
+CHAR_UP = """await QA.actions['char-open']({ dataset: {} }); QA.actions['char-level']({ dataset: { v: '10' } }); QA.pages.sheet();
+  QA.S.ui.charSheet.checks.forEach(function (x, i) { QA.actions['char-check']({ dataset: { i: String(i) } }); });
+  if (!QA.S.ui.charSheet.checks.length || !QA.S.ui.charSheet.checks.every(Boolean)) throw new Error('not ticked');"""
+HOOKUP_UP = """QA.actions.check(); QA.S.ui.sheet.before = 'Warm it up.'; QA.S.ui.sheet.beforeOk = true;
+  QA.S.ui.sheet.checks.forEach(function (x, i) { QA.actions['hookup-check']({ dataset: { i: String(i) }, checked: true }); });
+  if (!QA.S.ui.sheet.checks.length || !QA.S.ui.sheet.checks.every(Boolean)) throw new Error('not ticked');"""
+
+
+def _state(ctl):
+    return json.loads(json.dumps(ctl.state()))
+
+
+def _under(app_, up, change, start=None):
+    c, ctl, tmp = app_
+    c.connect(demo=True)
+    if start:
+        c.new_project(start, dut="none")
+    s0, ch = _state(ctl), json.dumps(json.loads(json.dumps(ctl.characterisation())))
+    change(c, ctl)
+    return window_js_async(tmp, UNDER % (json.dumps(s0), json.dumps(_state(ctl)), ch, up), s0, c.schema())
+
+
+def _again(c, ctl):
+    path = ctl.state()["project"]["path"]
+    ctl.close_project()
+    ctl.open_project(path)
+
+
+def test_the_characterisation_sheet_closes_whenever_a_project_is_opened_and_says_why(app):
+    got = _under(app, CHAR_UP, lambda c, ctl: c.new_project("One", dut="none"))
+    assert not got["charSheet"] and got["toast"] == "The sheet closed because a project was opened."
+
+
+def test_the_characterisation_sheet_closes_though_the_project_was_closed_again_before_the_window_heard(app):
+    def there_and_back(c, ctl):
+        c.new_project("One", dut="none")
+        ctl.close_project()
+    got = _under(app, CHAR_UP, there_and_back)
+    assert not got["charSheet"] and got["toast"] == "The sheet closed because a project was opened and closed."
+
+
+def test_a_state_older_than_the_close_leaves_the_sheet_the_close_opened(app):
+    """The button's own way: the sheet is up before the window hears that its project closed. A state from before the close,
+    and the one that says it, leave it; the next project opened closes it."""
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    c.new_project("One", dut="none")
+    s0 = _state(ctl)
+    ctl.close_project()
+    s1, ch = _state(ctl), json.dumps(json.loads(json.dumps(ctl.characterisation())))
+    c.new_project("Two", dut="none")
+    s2 = _state(ctl)
+    got = window_js_async(tmp, """
+      var C = %s, out = []; QA.S.server = null; QA.get = function () { return new Promise(function () {}); };
+      QA.post = function () { return Promise.resolve(JSON.parse(JSON.stringify(C))); }; QA.S.char = C;
+      QA.applyState(%s); await QA.actions['char-open']({ dataset: {} });
+      [%s, %s, %s].forEach(function (s) { QA.applyState(s); out.push(!!QA.S.ui.charSheet); }); done(out);"""
+                          % (ch, json.dumps(s0), json.dumps(s0), json.dumps(s1), json.dumps(s2)), s0, c.schema())
+    assert got == [True, True, False]
+
+
+@pytest.mark.parametrize("change, words", [
+    (lambda c, ctl: ctl.close_project(), "The sheet closed because the project was closed."),
+    (lambda c, ctl: c.new_project("Two", dut="none"), "The sheet closed because another project was opened.")])
+def test_a_hookup_sheet_never_stays_up_over_a_project_it_was_not_opened_for(app, change, words):
+    got = _under(app, HOOKUP_UP, change, start="One")
+    assert not got["sheet"] and got["toast"] == words
+
+
+def test_a_hookup_sheets_ticks_are_cleared_when_its_project_was_closed_and_opened_again(app):
+    got = _under(app, HOOKUP_UP, _again, start="One")
+    assert got["sheet"] and got["ticks"] and not any(got["ticks"]) and got["before"] is False
+    assert got["toast"] == "The checks were cleared because the project was opened again. Confirm the hookup as it is now."
+
+
+@need_browser
+def test_a_project_opened_by_a_second_window_or_by_a_script_closes_a_sheet_with_a_level_ticked(served):
+    ctl, srv, b = served
+    url = f"http://127.0.0.1:{srv.port}/"
+    ctl.new_project("A DAC", {"dut": "device", "device": "A DAC"})
+    ctl.patch_settings({"dac": {"source": "Test files"}, "session": {"ceiling": 16.5}})
+    path = ctl.state()["project"]["path"]
+    ctl.close_project()
+    ctl.set_view({"page": "analyzer"})
+    armed = []
+    arm = ctl.qa.arm
+    ctl.qa.arm = lambda *a, **k: armed.append(a) or arm(*a, **k)
+    up = ("await until(function () { return !QA.S.server.project && document.querySelector('[data-act=char-open]'); }); click('[data-act=char-open]');"
+          " await until(function () { return QA.S.ui.charSheet && document.querySelector('#sheet:not(.hidden) .char-level:not(.on)') && !document.querySelector('#sheet .char-level.on'); });"
+          " click('[data-act=char-level][data-v=\"10\"]');"
+          " var tick = function (i) { return document.querySelector('#sheet [data-act=char-check][data-i=\"' + i + '\"]'); }; await until(function () { return tick(2); });"
+          " for (var i = 0; i < 3; i++) { tick(i).click(); await until(function () { return tick(i).checked; }); }"
+          " await until(function () { return !document.querySelector('#sheet [data-act=char-start]').disabled; });")
+    after = (" await until(function () { return QA.S.server.project; }); QA.renderNow(); QA.actions['char-start'](); await new Promise(function (x) { setTimeout(x, 300); });"
+             " return { sheet: !!QA.S.ui.charSheet, shown: !document.getElementById('sheet').classList.contains('hidden'), source: !!document.querySelector('[data-act=char-analyzer-source]'),"
+             " toast: document.getElementById('toast').textContent, job: !!QA.S.server.job };")
+    got = b.run(url, 1280, 900, READY, [
+        # (a script's request, as POST /projects/open is sent by any: the window's own code has no part in it)
+        do(up + " await QA.post('/api/v1/projects/open', { path: %s });" % json.dumps(path) + after),
+        do("await QA.post('/api/v1/project/close', {}); await until(function () { return !QA.S.server.project; }); await QA.put('/api/v1/view', { page: 'analyzer' }); " + up
+           + " var f = document.createElement('iframe'); f.src = location.href; document.body.appendChild(f); await until(function () { var q = f.contentWindow.QA; return q && q.S && q.S.server && q.S.server.recent; });"
+             " f.contentWindow.QA.actions['project-open']({ dataset: { path: %s } });" % json.dumps(path) + after)])
+    want = {"sheet": False, "shown": False, "source": False, "toast": "The sheet closed because a project was opened.", "job": False}
+    assert got == [want, want]
+    assert armed == [] and ctl.job is None and ctl.settings["dac"]["source"] == "Test files"
+
+
+# -- what plays is always shown ----------------------------------------------------------------------------------------------------
+
+def test_with_no_project_the_bar_shows_the_generator_while_the_analyzer_plays(app):
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    pill = lambda h: re.search(r'<(?:button|span)[^>]*class="pill num[^"]*".*?</(?:button|span)>(?:\s*</button>)?', h, re.S)      # noqa: E731
+    assert pill(bar(tmp, c, ctl.state())) is None                      # nothing plays and nothing runs
+    job = c.request("POST", "/api/v1/analyzer/check384", {"part": "quiet"})
+    try:
+        st = _state(ctl)
+        assert "Generator off" in text(bar(tmp, c, st)) and "outputs-off" not in bar(tmp, c, st)
+        st["analyzer"]["outputOn"] = "measuring"
+        h = bar(tmp, c, st)
+        assert 'data-act="outputs-off"' in h and "Generator on · measuring · Stop" in text(h) and 'data-act="stop"' in h
+        # the same words and controls as inside a project
+        inside = dict(st, project={"name": "One", "path": "/x/One.qa403", "runs": 0}, view={"page": "analyzer"})
+        assert re.search(r'<button[^>]*data-act="outputs-off".*?Stop</span></button>', h, re.S).group(0) in bar(tmp, c, inside)
+    finally:
+        c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
+        ctl.wait_job(job["id"], 30)
+
+
+def test_a_running_characterisations_output_is_named_without_an_empty_part(app, monkeypatch):
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    seen = []
+    from qa403.analyzer import QA403
+    real = QA403.record
+    monkeypatch.setattr(QA403, "record", lambda self, *a, **k: seen.append(ctl._output_on()) or real(self, *a, **k))
+    hk = ctl.characterisation()["sheet"]["levels"][0]["hookup"]
+    job = ctl.characterise(by="t", steps=["swap"], level=0, confirm={"key": hk["key"], "checks": [True] * len(hk["checks"])})["id"]
+    for _ in range(3000):
+        j = ctl.wait_job(job, 0.02)
+        if j["state"] == "waiting":
+            try:
+                ctl.continue_job(job, by="t", prompt=j["prompt"]["n"])
+            except ApiError:
+                pass
+        if j["state"] in ("done", "failed", "cancelled"):
+            break
+    assert j["state"] == "done" and "measuring" in seen and not any(x and x.rstrip().endswith("·") for x in seen), seen
+
+
+# -- the smaller points ------------------------------------------------------------------------------------------------------------
+
+def test_close_project_and_new_project_are_off_with_the_refusals_words(app):
+    c, ctl, tmp = app
+    c.new_project("One", dut="none")
+    say = "A report of this project is being written: wait for it before you close the project."
+    for shut in (None, {"code": "busy", "say": say}):
+        h = draw(tmp, c, dict(ctl.state(), closeRefused=shut), "return QA.panels('session');")
+        tags = re.findall(r'<button[^>]*data-act="project-close"[^>]*>', h)
+        assert len(tags) == 2
+        for t in tags:
+            assert (" disabled" in t) is bool(shut) and (f'title="{say}"' in t) is bool(shut), t
+
+
+def test_projects_waits_for_the_settings_still_being_saved(app):
+    c, ctl, tmp = app
+    c.new_project("One", dut="none")
+    got = window_js_async(tmp, """
+      var log = [], free; QA.post = function (p) { log.push(p); return Promise.resolve({ closed: true }); };
+      QA._pending.add(new Promise(function (r) { free = r; }).then(function () { log.push('saved'); QA._pending.clear(); }));
+      var p = QA.actions['project-close']({ dataset: {} }); log.push('pressed'); free(); await p; done(log);""", _state(ctl), c.schema())
+    assert got == ["pressed", "saved", "/api/v1/project/close"]
+
+
+def test_the_card_never_points_at_the_sample_rate_bar_with_no_project_open(app):
+    c, ctl, tmp = app
+    c.connect(demo=True)
+    item = "return QA.char384Item({ available: true, checkedAt: '2026-12-01T10:00:00', parts: [] }).lines.join(' ');"
+    for place in ("projects", "analyzer"):
+        ctl.set_view({"page": place})
+        said = draw(tmp, c, ctl.state(), item)
+        assert "sample-rate bar" not in said and "can be chosen as a project’s sample rate" in said, place
+    c.new_project("One", dut="none")
+    assert "can be chosen in the sample-rate bar" in draw(tmp, c, ctl.state(), item)
+
+
+@pytest.mark.parametrize("asked", ["projects", "analyzer"])
+def test_a_late_answer_for_a_place_is_dropped_once_a_project_is_open(app, asked):
+    c, ctl, tmp = app
+    ctl.set_view({"page": "analyzer" if asked == "projects" else "projects"})
+    s0 = _state(ctl)
+    c.new_project("One", dut="none")
+    got = window_js_async(tmp, """
+      var answer; QA.S.server = null; QA.get = function () { return new Promise(function () {}); }; QA.applyState(%s);
+      QA.put = function () { return new Promise(function (r) { answer = r; }); };
+      var p = QA.actions.nav({ dataset: { page: '%s' } }); QA.applyState(%s); answer({ page: '%s' }); await p; done(QA.page());"""
+                          % (json.dumps(s0), asked, json.dumps(_state(ctl)), asked), s0, c.schema())
+    assert got == "thd"
 
 
 def test_the_words_of_both_places_pass_the_window_words_guard(app):

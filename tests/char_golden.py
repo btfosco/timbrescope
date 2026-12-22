@@ -61,8 +61,8 @@ class _Ctx:
 def record(rate=RATE, wiring="unbalanced", check=False):
     """The procedure's record for `wiring` at `rate` (its noise read at every rate) on a fixed simulated unit, at the
     level +16.5 dBV, the polarity left for another time. check (the unbalanced procedure's cabling check, made before its
-    readings since 0.52.0): False leaves it out (app.characterise.CABLING_UNBALANCED, a switch for tests alone), so the
-    record is set beside the one 0.50.0 stored, figure for figure; the balanced procedure's is always made."""
+    readings since 0.52.0): False leaves it out (the check itself stood in for here: the program has no way round it), so
+    the record is set beside the one 0.50.0 stored, figure for figure; the balanced procedure's is always made."""
     from app import characterise as CH
     from qa403.analyzer import QA403
     from qa403.fake import FakeAnalyzer
@@ -76,12 +76,13 @@ def record(rate=RATE, wiring="unbalanced", check=False):
     qa = make(rate)
     qa.arm(16.5, output=wiring, channels="LR")
     ctx = _Ctx(qa, fake, make, wiring)
-    was = CH.CABLING_UNBALANCED
-    CH.CABLING_UNBALANCED = bool(check)
+    was = CH._cabling_check
+    if wiring == "unbalanced" and not check:
+        CH._cabling_check = lambda job, swapped: None
     try:
         out = CH.run(ctx, steps=["shorted", "loopback", "swap", "polarity"], rates=[rate])
     finally:
-        CH.CABLING_UNBALANCED = was
+        CH._cabling_check = was
     firmware = getattr(ctx.qa, "firmware", None)
     ctx.qa.close()
     return out, firmware

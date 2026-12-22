@@ -658,15 +658,12 @@ def test_a_correct_cabling_passes_and_its_record_is_the_one_read_without_the_che
 
 def test_the_unbalanced_procedure_checks_its_cabling_before_each_steps_readings(monkeypatch):
     """(0.52.0, was: the unbalanced procedure has no cabling check) before the loopback's readings and again before the
-    swap's, as the balanced one's (tests/test_small_points_052.py has the rest); with the switch for tests off, none."""
+    swap's, as the balanced one's (tests/test_small_points_052.py has the rest); with no switch to leave it out (0.54.0)."""
     calls = []
     monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: calls.append(swapped))
     _run("unbalanced", ["loopback", "swap"])
     assert calls == [False, True]
-    calls.clear()
-    monkeypatch.setattr(CH, "CABLING_UNBALANCED", False)
-    _run("unbalanced", ["loopback", "swap"])
-    assert calls == []
+    assert not hasattr(CH, "CABLING_UNBALANCED")
 
 
 # -- the rate waits alone: the cabling checked first, and a wait timed only on a tone that is there ------------------------

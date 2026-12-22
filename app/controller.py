@@ -1601,9 +1601,14 @@ class Controller:
         self._set_seq = 0
         self.view = {"page": "thd"}                    # the open project's page, and the page the next one opened shows
         self.place = "projects"                        # with none open, the place on show: "projects" (the list) or "analyzer"
-        # the project closed to characterise the analyzer, offered to be opened again ({name, path, wiring}: reopen_info);
-        # in memory only: after a relaunch it is the first of the recent projects
+        # the project closed to characterise the analyzer, offered to be opened again ({id, name, path, wiring, who}:
+        # reopen_info); in memory only: after a relaunch it is the first of the recent projects
         self._reopen: Optional[dict] = None
+        # goes up each time a project is opened, made, copied, closed or deleted (GET /state's projectChange), the same one
+        # opened again included: what a window holds for one project is dropped when it moves. It starts at the clock's
+        # seconds, so a window left open over a relaunch never takes one count for another
+        self.project_change = int(time.time())
+        self._demo_in: Optional[str] = None            # the demo device in the simulated analyzer connected (_demo_device)
         self.hookup: Optional[dict] = None
         # Sticky warnings, until cleared: "clipped" (a run's or a live block's input overloaded) and "dropped" (live mode
         # lost data: the Mac fell behind, or the output queue ran dry). Each {count, first, last, where}.
@@ -1937,11 +1942,11 @@ class Controller:
             a = self.settings["analyzer"]
             try:
                 if a["demo"]:
-                    self._demo_stage = None
+                    self._demo_stage, self._demo_in = None, self._demo_device()
                     if self.fake_factory:
                         fake = self.fake_factory()
                     else:
-                        kw, self._demo_stage = demo_fake_kwargs(a.get("demoDevice", "Loopback"))
+                        kw, self._demo_stage = demo_fake_kwargs(self._demo_device())
                         fake = FakeAnalyzer(realtime=self.fake_realtime, **kw)
                     qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=BL.settle_wait(a["settle"], None), relock_s=0.0,
                                keepalive_s=P.KEEPALIVE_S, capture_384=False)
@@ -1985,6 +1990,12 @@ class Controller:
                 self.error = f"Connected, but the project file couldn't be written ({self._os_words(e)})."
             self._bump()
             return self.status()
+
+    def _demo_device(self) -> str:
+        """(the lock held) The device on the simulated analyzer's outputs: the open project's (analyzer.demoDevice); with
+        none open, none: a bare loopback (0.54.0). The last project's device stayed there after the project was closed,
+        with no control to take it off, and the analyzer was then characterised through it."""
+        return str(self.settings["analyzer"].get("demoDevice", "Loopback")) if self.session is not None else "Loopback"
 
     def _demo_withdraw(self, old: dict, new: dict) -> None:
         """(the lock held) Demo mode turned on or off: the analyzer the hookup was confirmed on is let go of, so the
@@ -2145,7 +2156,8 @@ class Controller:
         if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
         if self._relocking is not None:
-            raise ApiError(409, "busy", f"The relock is being measured: wait for it, or turn the outputs off to stop it, before you {what}.")
+            raise ApiError(409, "busy", "The sample-rate settling time is being measured: wait for it, or turn the outputs off to stop "
+                                        f"it, before you {what}.")
 
     def _need_no_report(self, what: str) -> None:
         """Refused while a report of the open project is being written: the report and its log line are that project's."""
@@ -2230,15 +2242,22 @@ class Controller:
         running = job is not None and job.state in ("running", "waiting")
         if qa is not None and getattr(qa, "playing", False):
             if running:
-                return f"measuring · {ST.TITLES.get(job.step.get('measurement') or '', '')}"
+                return self._measuring_words(job)
             if self._relocking is not None:
                 return "relock · 1000 Hz · -10.0 dBV"     # the tone measure_relock plays
             return "playing"
         if running and qa is not None and qa.armed:     # between the blocks of a running job
-            return f"measuring · {ST.TITLES.get(job.step.get('measurement') or '', '')}"
+            return self._measuring_words(job)
         if self._relocking is not None and qa is not None and qa.armed:
             return "relock · 1000 Hz · -10.0 dBV"         # the tone measure_relock plays
         return None
+
+    @staticmethod
+    def _measuring_words(job: "Job") -> str:
+        """What a running job plays, as _output_on says it: its measurement named where it has a name (the characterisation
+        has none among the measurements)."""
+        title = ST.TITLES.get(job.step.get("measurement") or "", "")
+        return f"measuring · {title}" if title else "measuring"
 
     def calibration(self) -> dict:
         with self.lock:
@@ -11124,7 +11143,7 @@ class Controller:
             return (f"The Signal source is now a DAC ({TM.choice_label('dac', 'source', s['dac']['source'])}): the analyzer's outputs are not to "
                     "play, so the characterisation stopped, nothing more played.")
         if self.session is not None and float(ST.ceiling(s)) + 1e-9 < float(job.char_level or 0.0):
-            return (f"The project's ceiling is now {self.char_level_words(ST.ceiling(s))}, under the "
+            return (f"The project's Generator level limit is now {self.char_level_words(ST.ceiling(s))}, under the "
                     f"{self.char_level_words(job.char_level)} the characterisation plays to: it stopped, nothing more "
                     "played.")
         return None
@@ -11239,9 +11258,9 @@ class Controller:
             level = float(level)
             if level > self._char_ceiling() + 1e-9:
                 raise ApiError(409, "level_above_ceiling", f"{self.char_level_words(level)} is above the open project's "
-                                                     f"ceiling, {self.char_level_words(self._char_ceiling())}: choose a "
-                                                     "lower level, close the project, or raise its ceiling on its Project "
-                                                     "page.")
+                                                     f"Generator level limit, {self.char_level_words(self._char_ceiling())}: "
+                                                     "choose a lower level, close the project, or raise the limit on its "
+                                                     "Project page.")
             if not self._char_unit()[1]:
                 raise ApiError(409, "unit_unknown", "The analyzer's serial can't be read, so what it reads can't be saved "
                                                     "as its own: connect it again, then characterise it.")
@@ -12852,6 +12871,7 @@ class Controller:
             if not connected:
                 return {"rate": rate, "cardRate": crate, "wiring": wiring, "figures": None, "steps": steps,
                         "stepsBalanced": steps_bal, "connected": False,
+                        "projectChange": self.project_change,
                         "words": "No analyzer is connected: its own figures are saved for the unit. Connect it to see "
                                  "them, or to make them.",
                         "unit": None, "wirings": [], "readout": None, "baseline": None, "baselines": [], "others": others,
@@ -12861,7 +12881,9 @@ class Controller:
                         "readoutsByWiring": {}}
             figures = CH.kept(self.store, rate, wiring, unit=mine)
             out = {"rate": rate, "wiring": wiring, "figures": figures, "steps": steps, "stepsBalanced": steps_bal,
-                   "connected": True}
+                   # (since 0.54.0) the state's count, as these figures were read: a sheet opened on them stands for no
+                   # project opened after
+                   "connected": True, "projectChange": self.project_change}
             if figures is None:
                 # about the DAC characterisation alone (a baseline may be saved beside it)
                 out["words"] = ((f"No DAC characterisation is saved for this analyzer at {rate / 1000:g} kHz with "
@@ -12967,6 +12989,8 @@ class Controller:
                     # the check of the cabling
                     "levelFor": level_for, "levelOff": self.CHAR_LEVEL_OFF, "cablingCheck": CH.cabling_words(),
                     "levels": [level_of(lv, adds) for lv, adds in self.CHAR_LEVELS],
+                    # what is not judged whichever level is chosen, or above the one chosen, per input wiring
+                    "levelNotes": {w: CH.covers_notes(w) for w in CH.WIRINGS},
                     "playsBlocked": blocked,
                     # how long each part takes with its rewiring: this unit's own time where a run has kept one, else
                     # the program's plain estimate, said as one (CH.part_minutes)
@@ -16363,9 +16387,9 @@ class Controller:
     PLACES = ("projects", "analyzer")                  # what the window shows with no project open (PUT /view)
 
     def set_view(self, view: dict) -> dict:
-        """Show a page. With no project open the window has two places, the list of projects and the Analyzer page
+        """Show a page. With no project open the window has two places, the Projects page and the Analyzer page
         (PLACES): one of them is shown at once; a project's own page is the one the next project opened shows, and the
-        place on show stays. With one open the list is refused: showing it closes the project, which only
+        place on show stays. With one open the Projects page is refused: showing it closes the project, which only
         close_project does, with its own refusals."""
         with self.lock:
             page = view.get("page", self._view()["page"])
@@ -16373,10 +16397,10 @@ class Controller:
                 page = "session"                            # the Project page (its old name stays in the API)
             if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal", "recipes", "projects"):
                 raise ApiError(400, "bad_page", "page is " + ", ".join(ST.MEASUREMENTS) + ", project (or session), recipes, analyzer or signal; "
-                                                "with no project open, projects (the list of projects) or analyzer")
+                                                "with no project open, projects (the Projects page) or analyzer")
             if self.session is not None:
                 if page == "projects":
-                    raise ApiError(409, "project_open", "A project is open, and the list of projects is shown only when none is: "
+                    raise ApiError(409, "project_open", "A project is open, and the Projects page is shown only when none is: "
                                                         "close the project first (POST /api/v1/project/close).")
                 self.view = {"page": page}
             elif page in self.PLACES:
@@ -16397,16 +16421,16 @@ class Controller:
         self._need_no_report("change projects")
         self._stop_live_and_idle(None)
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
-        a_old = dict(self.settings["analyzer"])
         if sess is None and self.session is not None:
             # closed: the settings stay on, and with them what the noise limit was set as (a floor or a ceiling)
             self._noise_limit_as()
             self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
-            self.place = "projects"                    # a project closed or deleted: the list of projects is on show
+            self.place = "projects"                    # a project closed or deleted: the Projects page is on show
         if self.session is not None and self.session is not sess:
             # the project left is no longer in use here: let go now, not when the last job that refers to it goes
             self.session.release()
         self.session = sess
+        self.project_change += 1
         if sess is not None:
             self._reopen = None                        # a project is open: there is none to go back to
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
@@ -16441,7 +16465,7 @@ class Controller:
         self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
-        self._analyzer_follows(a_old)                  # first: connecting again at the project's rate clears the error
+        self._analyzer_follows()                       # first: connecting again at the project's rate clears the error
         self._left_said = self._left_out_said(left)
         if left and self.error is None:                # said in the window too, not only in the log
             self.error = self._left_said
@@ -16470,15 +16494,15 @@ class Controller:
             return False
         return self.error.startswith("The QA403 stopped answering") or self.error == self._connect_said
 
-    def _analyzer_follows(self, a_old: dict) -> None:
-        """A project opened (the lock held): the connected analyzer follows its Analyzer page. Another sample rate (or
-        demo device) connects again at the project's; failing that it is left disconnected, the error saying why. Else
-        the output range and the waits go to the driver."""
+    def _analyzer_follows(self) -> None:
+        """A project opened or closed (the lock held): the connected analyzer follows its Analyzer page. Another sample rate
+        (or demo device, a closed project's among them: _demo_device) connects again at the project's; failing that it is
+        left disconnected, the error saying why. Else the output range and the waits go to the driver."""
         qa = self.qa
         if qa is None or not qa.connected:
             return
         a = self.settings["analyzer"]
-        if qa.sample_rate != int(a["rate"]) or (a["demo"] and a_old.get("demoDevice") != a.get("demoDevice")):
+        if qa.sample_rate != int(a["rate"]) or (a["demo"] and self._demo_in != self._demo_device()):
             try:
                 self.connect()
             except ApiError:                           # connect let go of it and said why in self.error
@@ -16830,8 +16854,8 @@ class Controller:
 
     def import_project(self, path: str, folder: Optional[str] = None) -> dict:
         with self.lock:
-            self._need_idle_analyzer("open another project")     # checked before the archive is unpacked: a refusal leaves nothing
-            self._need_no_report("open another project")
+            self._need_idle_analyzer(self._opening())  # checked before the archive is unpacked: a refusal leaves nothing
+            self._need_no_report(self._opening())
             try:
                 dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
             except (OSError, ValueError) as e:
@@ -16888,16 +16912,36 @@ class Controller:
                 self.apply_setup(tpl)
             return self.project_info()
 
-    def open_project(self, path: str) -> dict:
+    def _opening(self) -> str:
+        """What opening a project is, as a refusal says it: "another" only where one is open."""
+        return "open another project" if self.session is not None else "open a project"
+
+    def open_project(self, path: Optional[str] = None, reopen: Any = None) -> dict:
+        """Open the project at `path`. `reopen` in place of it (the window's Reopen): the id of the offer the person was
+        shown (reopen_info). It opens that project and no other: 409 project_open where one is open meanwhile, 409
+        offer_gone where that offer no longer stands (its folder gone or renamed, another project in its place, another
+        project closed the same way since)."""
         with self.lock:
-            self._need_idle_analyzer("open another project")
-            self._need_no_report("open another project")
+            if reopen is not None:
+                if path:
+                    raise ApiError(400, "bad_request", "Send path (a project's folder) or reopen (the id of GET /state's reopen), "
+                                                       "not both.")
+                if self.session is not None:
+                    raise ApiError(409, "project_open", f"The project {self.session.name} is open now. Nothing was changed.")
+                offer = self.reopen_info()
+                if offer is None or isinstance(reopen, bool) or offer["id"] != reopen:
+                    self._bump()                       # (a window that still shows it hears that it is gone)
+                    raise ApiError(409, "offer_gone", "The project that Reopen named is no longer where it was, or another was "
+                                                      "closed since. Open it from the Projects page.")
+                path = offer["path"]
+            path = str(path or "")
+            self._need_idle_analyzer(self._opening())
+            self._need_no_report(self._opening())
             self._save_log_now()                       # the open project's waiting lines in its file before any is read (it may be this one)
             try:
                 sess = self.store.open_project(path)
             except KeyError:
-                if self._reopen is not None:
-                    self._bump()                       # the one offered may be the one that is gone (reopen_info)
+                self.reopen_info()                     # (the one offered may be the one that is gone)
                 raise ApiError(404, "no_such_project", f"No project at {path}.")
             except ProjectInUse as e:                  # held by another running process: readable, but not here
                 raise ApiError(409, "project_in_use", str(e))
@@ -16945,42 +16989,91 @@ class Controller:
         return None
 
     def reopen_info(self) -> Optional[dict]:
-        """The project closed to characterise the analyzer (close_project's reopen), offered to be opened again (GET
-        /state's reopen): {name, path, wiring (its input wiring, which the characterisation's sheet starts at),
-        refused}, or None: none was closed so, a project is open, or its folder is not there. `refused`: why open_project
-        would be refused now, by the checks it makes, or None."""
-        r = self._reopen
-        if r is None or self.session is not None or not self.store.is_project(r["path"]):
-            return None
-        return dict(r, refused=self._refused("open another project"))
+        """(the lock held) The project closed to characterise the analyzer (close_project's reopen), offered to be opened
+        again (GET /state's reopen): {id, name, path, wiring (its input wiring, which the characterisation's sheet starts
+        at), refused}, or None: none was closed so, or a project is open. `id` is what open_project's `reopen` names;
+        `refused`: why open_project would be refused now, by the checks it makes, or None.
 
-    def close_project(self, reopen: bool = False) -> dict:
+        Looked at against the project itself each time: where its folder is gone or renamed, holds another project or
+        can't be read, the offer ends for good (the project, wherever it now is, is opened from the Projects page); where
+        only the project's name was changed, by another program, it is offered under the name it has."""
+        r = self._reopen
+        if r is None or self.session is not None:
+            return None
+        now = self.store.who_is_at(r["path"])
+        if now is None or now["who"] != r["who"]:
+            self._reopen = None
+            self._bump()                               # every window hears that it is gone
+            return None
+        r["name"] = now["name"]
+        return dict({k: r[k] for k in ("id", "name", "path", "wiring")}, refused=self._refused(self._opening()))
+
+    def close_project(self, reopen: bool = False, project: Optional[str] = None) -> dict:
         """Close the open project. `reopen` (the window's "Close the project and characterise…"): the Analyzer page is
-        then shown, and the project is offered to be opened again (reopen_info). One step with the close, under one
-        lock: refused, nothing is recorded; closed, the offer stands whatever fails after it."""
+        then shown, and the project is offered to be opened again (reopen_info). It goes with `project`, the folder of
+        the project that is meant (GET /state's project.path), and closes no other: 409 project_changed, nothing done.
+        One step with the close, under one lock: refused, nothing is recorded; closed, the offer stands whatever fails
+        after it. With no project open nothing changes.
+
+        It answers only once nothing sounds: what plays is stopped first, and where a block already handed to the
+        analyzer still plays, the project is closed when it has ended, or not at all (409 still_playing after
+        CHAR_PREPARE_WAIT_S), so that nobody is told to touch the cables while a tone is on them."""
         if not isinstance(reopen, bool):
             raise ApiError(400, "bad_request", "reopen: true or false (offer the project to be opened again on the Analyzer "
                                                "page), or left out.")
-        with self.lock:
-            self._need_idle_analyzer("close the project")
-            self._need_no_report("close the project")
-            offer = None
-            if self.session is not None:
-                self._log("project", "Closed" + (" to characterise the analyzer" if reopen else ""))
-                self._save_settings()
-                if reopen:
-                    offer = {"name": self.session.name, "path": str(self.session.path),
-                             "wiring": ST.wiring(self.settings["path"])["in"]}
-            try:
-                self._switch(None)
-            finally:
-                if offer is not None and self.session is None:
-                    self._reopen = offer
-                if reopen and self.session is None:
-                    self.place = "analyzer"
-                    self.view = {"page": "analyzer"}   # the page the project shows when it is opened again
-                    self._bump()
-            return {"closed": True}
+        if project is not None and (not isinstance(project, str) or not project):
+            raise ApiError(400, "bad_request", "project: the folder of the project to close, as GET /state's project.path "
+                                               "gives it, or left out.")
+        if reopen and project is None:
+            raise ApiError(400, "bad_request", "reopen goes with project: the folder of the project to close, as GET /state's "
+                                               "project.path gives it.")
+        threads: List[Any] = []                        # of what was stopped here: any may still be playing its last block
+        end = None
+        while True:
+            with self.lock:
+                if self.session is not None and project is not None and str(self.session.path) != project:
+                    raise ApiError(409, "project_changed", f"Another project, {self.session.name}, is open now. Nothing was closed.")
+                self._need_idle_analyzer("close the project")
+                self._need_no_report("close the project")
+                if self.session is None:
+                    return {"closed": True}
+                if self.live is not None or self.idle is not None or self._still_sounding(threads):
+                    self._save_settings()              # (first: a project that can't be saved is not closed, nor stopped)
+                    threads += [getattr(self.live, "reader", None), getattr(getattr(self.live, "session", None), "_thread", None),
+                                getattr(self.idle, "_thread", None)]
+                    self._stop_live_and_idle("the project was being closed")
+                    if self.qa is not None and self.qa.connected:
+                        self.qa.disarm()
+                if not self._still_sounding(threads):
+                    self._close_now(reopen)
+                    return {"closed": True}
+                self._bump()
+            if end is None:
+                end = time.monotonic() + self.CHAR_PREPARE_WAIT_S
+            if time.monotonic() > end:
+                raise ApiError(409, "still_playing", "What was playing could not be confirmed stopped within "
+                                                     f"{self.CHAR_PREPARE_WAIT_S:g} s, so the project is still open. Leave the "
+                                                     "cables as they are, turn the outputs off, wait, and close it again.")
+            time.sleep(0.02)
+
+    def _close_now(self, reopen: bool) -> None:
+        """(the lock held, close_project's checks made, nothing playing) The open project closed; with `reopen`, offered."""
+        offer = None
+        self._log("project", "Closed" + (" to characterise the analyzer" if reopen else ""))
+        self._save_settings()
+        if reopen:
+            sess = self.session
+            offer = {"id": self.project_change, "name": sess.name, "path": str(sess.path),
+                     "wiring": ST.wiring(self.settings["path"])["in"],
+                     "who": (self.store.who_is_at(sess.path) or {}).get("who")}
+        try:
+            self._switch(None)
+        finally:
+            if offer is not None and self.session is None:
+                self._reopen = offer
+                self.place = "analyzer"
+                self.view = {"page": "analyzer"}       # the page the project shows when it is opened again
+                self._bump()
 
     def delete_project(self, confirm: str) -> dict:
         with self._files_still():
@@ -17034,11 +17127,12 @@ class Controller:
     def state(self) -> dict:
         with self.lock:
             info = self.project_info()
+            offer = self.reopen_info()                 # (first: an offer that has gone moves the revision)
             recipes, unreadable = self._recipe_listing()
             return {"rev": self.rev, "app": {"version": APP_VERSION, "build": app_build(), "dataDir": str(self.store.root),
                                              "projectsFolder": str(self.store.root)},
                     "analyzer": self.status(), "project": info, "session": info, "closeRefused": self.close_refused(),
-                    "reopen": self.reopen_info(),
+                    "reopen": offer, "projectChange": self.project_change,
                     "settings": copy.deepcopy(self.settings),
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
                     "view": self._view(), "job": self.job.public() if self.job else None,

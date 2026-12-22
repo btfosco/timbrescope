@@ -261,7 +261,7 @@ def test_a_step_s_name_clicked_while_the_relock_is_measured_still_opens_its_run_
         with pytest.raises(Exception) as refused:
             c.request("POST", f"/api/v1/runs/{step_run}/open", {"settings": "run"})
         err = {"status": 409, "code": "busy", "message": str(refused.value).split("busy: ", 1)[-1]}
-        assert "relock" in err["message"]
+        assert "sample-rate settling time" in err["message"]
         out = tmp / "step-open.json"
         body = ("var sent = []; QA.post = function (p, b) { sent.push({ path: p, body: b }); return b && b.settings === 'run' ? Promise.reject("
                 + json.dumps(err) + ") : Promise.resolve({}); };"
@@ -272,7 +272,7 @@ def test_a_step_s_name_clicked_while_the_relock_is_measured_still_opens_its_run_
         ans = json.loads(out.read_text(encoding="utf-8"))
         assert [x["body"] for x in ans["sent"]] == [{"settings": "run", "wait": False}, {"wait": False}]     # (answered at once)
         assert all(x["path"] == f"/api/v1/runs/{step_run}/open" for x in ans["sent"])
-        assert ans["toasts"] and ans["toasts"][-1].startswith("Shown with the page’s analysis settings: ") and "relock" in ans["toasts"][-1]
+        assert ans["toasts"] and ans["toasts"][-1].startswith("Shown with the page’s analysis settings: ") and "sample-rate settling time" in ans["toasts"][-1]
         c.request("POST", f"/api/v1/runs/{step_run}/open", ans["sent"][-1]["body"])     # what the window sent last, the app takes
         assert ctl.current["thd"] == step_run
     finally:

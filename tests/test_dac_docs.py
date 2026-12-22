@@ -162,7 +162,7 @@ def test_the_readme_no_longer_says_flatly_that_nothing_goes_through_core_audio()
     # would let them play, range steps read at that level
     assert "raise the ceiling for it" not in flat
     assert "Only the sheet's own confirmation starts it; the page's hookup confirmation never does." in flat
-    assert "When a script starts it with a project open, it never plays above the project's ceiling, and it never changes that ceiling." in flat
+    assert "When a script starts it with a project open, it never plays above the project's Generator level limit, and it never changes that limit." in flat
     assert "says the level that would let it play" in flat
     assert "A range step above the level is measured with the tone at that level instead." in flat
 

@@ -437,9 +437,11 @@
     QA.newRunClears(prev, st);
     const page = st.view.page;
     const pid = (x) => (x && x.project ? x.project.path : null);
-    const switched = prev && pid(prev) !== pid(st);
+    // (the same project closed and opened again between two states is a change too: the program counts them)
+    const switched = prev && (pid(prev) !== pid(st) || prev.projectChange !== st.projectChange);
     if (prev && (prev.view.page !== page || switched)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
     if (switched) { QA.S.ui.refused = null; QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; QA.S.ui.emptyAsk = false; QA.S.ui.recipeAsk = null; if (QA.S.ui.creator) QA.S.ui.creator.cancelArm = false; }
+    sheetsFollow(prev, st, switched);
     levelsKept(st, switched);
     charFollows(prev, st);
     if (!prev || switched || !QA.S.projects || JSON.stringify(prev.recent) !== JSON.stringify(st.recent)) fetchProjects();
@@ -455,6 +457,26 @@
     if (page === 'session') fetchLog();
     QA.render();
     if (QA.bannerDue(prev, st)) setTimeout(() => { const b = $('banners'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }, 120);
+  }
+  // No sheet stays up over a project it was not opened for (0.54.0). The characterisation's sheet is for the analyzer with
+  // no project open: a project opened or closed since it was opened closes it (its own count, QA.S.ui.charSheet.change:
+  // the state that says of the close that opened it, or one from before, leaves it). A measurement's hookup sheet closes
+  // with its project; where that project is open again, its ticks go, since the bench may have been rewired meanwhile.
+  // One line says why.
+  function sheetsFollow(prev, st, switched) {
+    const was = prev && prev.project, now = st.project, same = !!(was && now && was.path === now.path);
+    const why = now ? (same ? 'the project was opened again' : was ? 'another project was opened' : 'a project was opened')
+      : was ? 'the project was closed' : 'a project was opened and closed';
+    const cs = QA.S.ui.charSheet, sh = QA.S.ui.sheet;
+    let say = '';
+    if (cs && (cs.change === undefined || st.projectChange === undefined ? switched : st.projectChange > cs.change || (now && st.projectChange === cs.change))) {
+      QA.S.ui.charSheet = null; say = 'The sheet closed because ' + why + '.';
+    }
+    if (sh && switched) {
+      if (same) { sh.checks = sh.checks.map(() => false); sh.beforeOk = false; sh.hookupHeld = false; say = 'The checks were cleared because the project was opened again. Confirm the hookup as it is now.'; }
+      else { QA.closeSheet(); say = 'The sheet closed because ' + why + '.'; }
+    }
+    if (say) QA.toast(say, 9000);
   }
   // A dialog over the window (a sheet, the sequence editor and its question): as it opens the keyboard goes into it, to
   // its first control (the one it asks about first); while it is open Tab goes round within it (QA.trapKey); as it
@@ -873,7 +895,8 @@
   // each answer taken only if no later one was asked for meanwhile: a late one never puts back a state that has passed
   let charSeq = 0;
   QA.charAsk = () => ++charSeq;
-  QA.charTake = (n, C) => { if (n === charSeq && C) QA.S.char = C; return n === charSeq; };
+  // (the open sheet's level and its ticks are held to it at once: QA.charSettle)
+  QA.charTake = (n, C) => { if (n === charSeq && C) { QA.S.char = C; if (QA.S.ui.charSheet) QA.charSettle(QA.S.ui.charSheet); } return n === charSeq; };
   async function fetchChar() {
     const n = QA.charAsk();
     try { QA.charTake(n, await QA.get('/api/v1/analyzer/characterisation')); } catch (e) { if (n === charSeq) QA.report('characterisation', e); }
@@ -1016,7 +1039,7 @@
     // the recipe creator: a sheet over the welcome screen or the project
     const cr = QA.S.ui.creator;
     if (show('creator', !!cr) && cr) QA.setHTML($('creator'), QA.creator.view());
-    // no project open: the list of projects (the welcome screen), or the Analyzer page less what a project saves
+    // no project open: the Projects page, or the Analyzer page less what a project saves
     const place = QA.place(), welcome = place === 'projects', bare = place === 'analyzer';
     $('main').classList.toggle('place-analyzer', bare);
     show('welcome', welcome);
@@ -1154,8 +1177,11 @@
   async function setView(v) {
     viewAsked = v.page === 'project' ? 'session' : v.page;
     viewAskedAt = Date.now();
+    const at = projectNow();
     const r = await call(() => QA.put('/api/v1/view', v));
     if (!r) viewAsked = null;                                    // (refused: the states say the page again)
+    // (a project opened or closed meanwhile: the answer is for the window as it was, and the state has said its page)
+    else if (projectNow() !== at) { viewAsked = null; return; }
     else if (viewAsked !== null && typeof r.page === 'string') viewAsked = r.page;   // (the page as the program names it)
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
@@ -1433,9 +1459,11 @@
     if (!C) return;                                                 // refused (a job running, still playing): said by call
     QA.charTake(n, C);
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
+    // (another window or a script opened a project while this was asked for: the state has said so already)
+    if (QA.S.server.project && QA.S.server.projectChange > C.projectChange) { QA.toast('The sheet did not open because a project was opened.', 7000); return; }
     const w = ['unbalanced', 'balanced'].indexOf(wiring) >= 0 ? wiring : QA.charPick(C);
     // no level is chosen for the person (0.54.0): the sheet asks for one where a ticked part needs it (QA.charLevel)
-    QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, wiring: w, level: null, checks: [], key: null };
+    QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, wiring: w, level: null, checks: [], key: null, change: C.projectChange };
     QA.render();
   };
   QA.on('char-open', (t) => openCharSheet(t.dataset.wiring));
@@ -1450,21 +1478,33 @@
     if (closingFor || !QA.S.server.project) return;
     closingFor = true;
     try {
+      // (this project and no other: another window may open one while this waits, and the program then closes nothing)
+      const p = QA.S.server.project.path;
       await QA.settled();                                           // (a setting still being saved: saved in its project)
       const w = QA.charPick();
-      if (!(await call(() => QA.post('/api/v1/project/close', { reopen: true })))) return;
+      if (!(await call(() => QA.post('/api/v1/project/close', { reopen: true, project: p })))) return;
       QA.S.ui.charPick = null;                                      // (an older choice on the card: the project's wiring now)
       toTop();
       await openCharSheet(w);
     } finally { closingFor = false; }
   });
-  // the project closed that way, opened as the list of projects opens one, its Analyzer page shown
+  // the project closed that way, opened as the Projects page opens one, its Analyzer page shown: the offer pressed, named
+  // (the program refuses one that has gone, or with a project open), once for a press
+  let reopening = false;
   QA.on('project-reopen', async () => {
     const x = QA.S.server.reopen;
-    if (!x) return;
-    const r = await call(() => QA.post('/api/v1/projects/open', { path: x.path }));
-    if (r) { await setView({ page: 'analyzer' }); toTop(); QA.toast('Opened ' + r.project.name + '.'); }
+    if (!x || reopening) return;
+    reopening = true;
+    try {
+      const r = await call(() => QA.post('/api/v1/projects/open', { reopen: x.id }));
+      if (r) { await setView({ page: 'analyzer' }); toTop(); QA.toast('Opened ' + r.project.name + '.'); }
+    } finally { reopening = false; }
   });
+  // the window coming to the front with a project offered: the state read again, since its folder may have been moved,
+  // renamed or deleted in the Finder meanwhile (nothing else tells the program)
+  const inFront = () => { if (document.visibilityState !== 'hidden' && (QA.S.server || {}).reopen) QA.onCountdownEnd(); };
+  window.addEventListener('focus', inFront);
+  document.addEventListener('visibilitychange', inFront);
   // the choice is the person's, kept for this window session (QA.charPick)
   QA.on('char-pick', (t) => { QA.S.ui.charPick = { unit: ((QA.S.char || {}).unit || {}).label || '', v: t.dataset.v }; QA.render(); });
   QA.on('char-level', (t) => {
@@ -1472,17 +1512,19 @@
     const x = C && C.sheet && C.sheet.levels.find((y) => y.dbv === +t.dataset.v);
     // above the open project's ceiling, or not needed by what is ticked: greyed, said why
     if (!sh || !x || x.enabled === false || !QA.charLevel(sh).needed) return;
-    sh.level = x.dbv; QA.render();
+    sh.level = x.dbv; QA.charSettle(sh); QA.render();
   });
   QA.on('char-analyzer-source', async () => { if (await QA.set('dac', 'source', 'Analyzer outputs')) { const n = QA.charAsk(); const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {})); QA.charTake(n, C); QA.render(); } });
-  QA.on('char-tick', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.ticks[t.dataset.key] = !sh.ticks[t.dataset.key]; QA.render(); });
+  QA.on('char-tick', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.ticks[t.dataset.key] = !sh.ticks[t.dataset.key]; QA.charSettle(sh); QA.render(); });
   QA.on('char-wiring', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.baselineWiring = t.dataset.v; QA.render(); });
   QA.on('char-check', (t) => { const sh = QA.S.ui.charSheet; if (!sh) return; sh.checks[+t.dataset.i] = !sh.checks[+t.dataset.i]; QA.render(); });
   QA.on('char-cancel', () => { QA.S.ui.charSheet = null; QA.render(); });
   QA.on('char-start', async () => {
     const sh = QA.S.ui.charSheet;
-    // only on the level that stands (the one chosen, or 0 dBV where none is needed), its own hookup's ticks all made
-    const lv = sh ? QA.charLevel(sh).lv : null;
+    // only on the level that stands now (the one chosen, or 0 dBV where none is needed), its own hookup's ticks all made
+    // for it, and never inside a project, which the sheet is not for
+    const lv = sh && !QA.S.server.project ? QA.charSettle(sh).lv : null;
+    if (sh && !lv) QA.render();
     if (!lv || sh.key !== lv.hookup.key || sh.checks.length !== lv.hookup.checks.length || !sh.checks.every(Boolean)) return;
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
     const req = Object.assign(QA.charBody(sh), { level: lv.dbv, confirm: { key: sh.key, checks: sh.checks.slice() } }, op ? { by: op } : {});
@@ -1854,7 +1896,7 @@
     const el = $('tName'), name = (el ? el.value : QA.S.ui.tName || '').trim();
     if (!name) { QA.toast('Give the template a name first.'); return; }
     const r = await call(() => QA.post('/api/v1/templates', { name }));
-    if (r) QA.toast('Saved the template ' + name + ': a new project can start from it (Start from, under Start a new project, in Projects).');
+    if (r) QA.toast('Saved the template ' + name + ': a new project can start from it (Start from, under Start a new project, on the Projects page).');
   });
   // A measurement's saved setups
   QA.on('preset-save', async () => {
@@ -2199,7 +2241,7 @@
     if (name === 'theme-toggle' || name === 'theme-dark' || name === 'theme-light' || name === 'theme-auto') { QA.S.ui.theme = name === 'theme-toggle' ? (QA.theme() === 'dark' ? 'light' : 'dark') : name.slice(6); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (/^page-/.test(name)) {
       const k = name.slice(5), place = QA.place();
-      // the list of projects: with a project open it is closed, by the bar's own button (off while that would be refused)
+      // the Projects page: with a project open it is closed, by the bar's own button (off while that would be refused)
       if (k === 'projects') return place === 'projects' ? false : press('.bar [data-act="project-close"]') || press('.bar .place [data-page="projects"]');
       if (place) return k === 'analyzer' && place === 'projects' ? press('.bar .place [data-page="analyzer"]') : false;
       const pg = /^[0-9]$/.test(k) ? (k === '0' ? 'session' : QA.MEAS[+k - 1]) : k;
@@ -2308,7 +2350,7 @@
     const d = await call(() => QA.post('/api/v1/dialog', { start: QA.S.ui[key] || QA.S.server.app.dataDir }));
     if (d && d.path) { QA.S.ui[key] = d.path; QA.render(); }
   });
-  // the project chosen in the Recent pulldown of the list of projects
+  // the project chosen in the Recent pulldown of the Projects page
   QA.on('recent-open', async () => { const x = QA.recentPick(); if (!x) return; const r = await call(() => QA.post('/api/v1/projects/open', { path: x.path })); if (r) { QA.S.ui.wRecent = null; QA.toast('Opened ' + r.project.name + '.'); } });
   QA.on('recent-forget', async (t) => { const x = t.dataset.path ? { path: t.dataset.path } : QA.recentPick(); if (!x) return; await call(() => QA.del('/api/v1/projects/recent', { path: x.path })); QA.S.ui.wRecent = null; fetchProjects(); });
   QA.on('project-saveas', async () => {
@@ -2319,7 +2361,10 @@
     const r = await call(() => QA.post('/api/v1/project/save-as', body));
     if (r) { ui.sName = undefined; QA.toast('Now in the copy: ' + r.project.name + '.'); }
   });
-  QA.on('project-close', async () => { await call(() => QA.post('/api/v1/project/close', {})); });
+  QA.on('project-close', async () => {
+    await QA.settled();                                             // (a setting still being saved: saved in its project)
+    await call(() => QA.post('/api/v1/project/close', {}));
+  });
   // the load a recipe's step left connected named as the one a rating in watts is into (the rating was into none)
   QA.on('rated-into', async () => { const s = QA.settings().session; await call(() => QA.api('PATCH', '/api/v1/settings', { session: { load: s.load } })); });
   QA.on('project-delete', async () => {

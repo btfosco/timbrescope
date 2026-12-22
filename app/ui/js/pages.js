@@ -205,15 +205,17 @@
     // where the window is (0.54.0), said once: the open project's name, with Projects before it, which closes it as Close
     // project does (off while the program would refuse that, its hover the refusal's own words); with none open, which of
     // the two places is on show, the other one a click away
-    const shut = proj && st.closeRefused ? st.closeRefused.say : '';
-    const toList = proj ? `<button type="button" class="tool" data-act="project-close"${shut ? ' disabled' : ''} title="${esc(shut || QA.closeWords('Closes this project and shows the list of projects.'))}">Projects</button>` : '';
+    const toList = proj ? `<button type="button" class="tool" data-act="project-close"${st.closeRefused ? ' disabled' : ''} title="${esc(QA.closeTip('Closes this project and shows the Projects page.'))}">Projects</button>` : '';
     const place = QA.place(), placeBtn = (id, name, tip) => `<button type="button" data-act="nav" data-page="${id}"${place === id ? ' class="on" aria-current="page"' : ''} title="${esc(place === id ? tip[0] : tip[1])}">${name}</button>`;
     const projChip = proj ? `<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ${esc(proj.name)} (${esc(proj.path)})">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
-      : `<div class="seg place" role="group" aria-label="Where you are">${placeBtn('projects', 'Projects', ['The list of projects is shown now', 'Show the list of projects'])}${placeBtn('analyzer', 'Analyzer', ['The Analyzer page is shown now', 'Show the Analyzer page'])}</div>`;
+      : `<div class="seg place" role="group" aria-label="Where you are">${placeBtn('projects', 'Projects', ['The Projects page is shown now', 'Show the Projects page'])}${placeBtn('analyzer', 'Analyzer', ['The Analyzer page is shown now', 'Show the Analyzer page'])}</div>`;
     const anaChip = `<button type="button" class="chip num" data-act="nav" data-page="analyzer" title="The analyzer this window uses (${esc(conn[1] + ' · ' + conn[2])}): open its page"><span class="dot ${conn[0]}"></span><b style="font-weight: 500">${esc(conn[1])}</b><span class="muted chip-more">${esc(conn[2])}</span></button>`;
     const themeBtn = `<button type="button" class="tool" data-act="theme" title="${{ dark: 'Dark now: click for light', light: 'Light now: click to follow the Mac’s appearance', auto: 'Following the Mac’s appearance: click for dark' }[QA.S.ui.theme] || 'Appearance'}" aria-label="Switch appearance">${{ dark: '☀', light: '◐', auto: '☾' }[QA.S.ui.theme] || '☀'}</button>`;
-    // no project open: nothing to run from here; a job that needs none (the characterisation, the 384 kHz check) has its Stop
-    if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn + (job ? runBtn : '');
+    // what the outputs do, in one place, whether or not a project is open
+    const pill = out ? `<button type="button" class="pill num on" data-act="outputs-off" title="The outputs are playing (${esc(out)}): press to stop whatever plays and turn them off">` + '<span class="dot"></span><span class="pill-text">Generator on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span></button>' : '<span class="pill num" title="The analyzer’s outputs are silent"><span class="dot"></span>Generator off</span>';
+    // no project open: nothing to run from here; a job that needs none (the characterisation, the 384 kHz check) has its
+    // Stop, beside what the outputs do meanwhile
+    if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn + (job || out ? `<div class="bar-run" style="display: flex; align-items: center; gap: 8px; margin-left: 4px">${pill}${job ? runBtn : ''}</div>` : '');
     // (0.52.0) a test sequence running: which step of how many and its status, the step's name in its title; a click
     // opens the Test sequences page
     const seqChip = job && job.kind === 'recipe' && job.recipe ? (() => {
@@ -231,7 +233,7 @@
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide: this page’s steps, its hookup, every topic">Guide</button>`
       + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${ARRANGEMENTS.map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''} title="${esc(o[2])}">${o[1]}</option>`).join('')}</select>`
       + themeBtn
-      + `<div class="bar-run" style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}${out ? `<button type="button" class="pill num on" data-act="outputs-off" title="The outputs are playing (${esc(out)}): press to stop whatever plays and turn them off">` + '<span class="dot"></span><span class="pill-text">Generator on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span></button>' : '<span class="pill num" title="The analyzer’s outputs are silent"><span class="dot"></span>Generator off</span>'}${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
+      + `<div class="bar-run" style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}${pill}${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
   }
 
   // At the usual width the bar keeps to one line (app.css), and what doesn't fit was cut short mid-word. Instead it says
@@ -643,8 +645,9 @@
       sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs' + (st.project.runs ? '' : ' · next: wire it as Signal path shows, then open a measurement on the left and press Run');
     } else if (page === 'analyzer') {
       const a = st.analyzer;
-      const dd = st.settings.analyzer.demoDevice || 'Loopback';
-      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? (QA.isDigital(st.settings) ? ', with a simulated DAC on its inputs' : st.project && st.settings.session.dut !== 'none' ? ', simulating cables only, not the project’s device' : ', wired as a balanced stereo loopback') : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection', 'Loudspeaker driver': 'loudspeaker driver on the impedance jig' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
+      // (with no project open the simulated analyzer is a bare loopback, whatever the last project's device or source)
+      const dd = (st.project && st.settings.analyzer.demoDevice) || 'Loopback';
+      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? (st.project && QA.isDigital(st.settings) ? ', with a simulated DAC on its inputs' : st.project && st.settings.session.dut !== 'none' ? ', simulating cables only, not the project’s device' : ', wired as a balanced stereo loopback') : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection', 'Loudspeaker driver': 'loudspeaker driver on the impedance jig' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
     } else if (page === 'recipes') {
       // the recipe runs the project keeps, truly counted (the state carries the newest 12: from 12 on the whole list is asked for)
       const n = (st.recipes || []).filter((r) => r.kind !== 'planned').length, all = QA.recipeRunsAll(st), k = all.list.length, last = all.list[k - 1];
@@ -825,7 +828,7 @@
     const p = job.progress, frac = QA.progressFrac(p);
     return `<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(QA.progressHead(job))}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 && p.measurement !== 'rest' && !new RegExp(' of ' + p.n + '\\b').test(p.message || '') ? ' · ' + QA.progressCount(p) + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span>${QA.seqButtons(job, false)}${QA.infoBtn('job', 'About running')}</div>`;
   };
-  // The 384 kHz check's prompt or progress above the list of projects: it runs with no project open, from the Analyzer
+  // The 384 kHz check's prompt or progress above the Projects page: it runs with no project open, from the Analyzer
   // page, and what it asks for must not go out of sight (the characterisation's are in its own card there)
   const jobOverList = () => {
     const j = (QA.S.server || {}).job;
@@ -1854,7 +1857,7 @@
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all && !sh.committing ? '' : 'disabled'}>${sh.action === 'check' ? 'Confirm' : sh.action === 'live' ? 'Confirm and run continuously' : 'Confirm and run'}</button></div></div>`;
   }
 
-  // -- Projects, the list of projects: no project open ------------------------------------------------------------------------------------------
+  // -- the Projects page: no project open ------------------------------------------------------------------------------------------
   // The projects the Recent pulldown offers: those opened lately (one not found is listed, greyed out), then the others in
   // the projects folder. The one chosen, or else the first recent project that exists.
   QA.recentList = () => {
@@ -1904,7 +1907,7 @@
       + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
       + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Remove from recent</button>` : '')
       + `<button type="button" class="tool" data-act="project-open-other" title="Choose a project folder (Name.qa403) anywhere">Open another…</button><button type="button" class="tool" data-act="project-import" title="A project exported as a .zip: it is unpacked into the projects folder and opened">Import a project (.zip)…</button></div></div></div>`
-      + `<div class="wfoot"><span class="muted">On startup</span><div class="seg" role="radiogroup" aria-label="On startup">${[[false, 'This screen'], [true, 'The last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" role="radio" aria-checked="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
+      + `<div class="wfoot"><span class="muted">On startup</span><div class="seg" role="radiogroup" aria-label="On startup">${[[false, 'Projects'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" role="radio" aria-checked="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
       + `</section>` + QA.charCard('welcome');
   }
 
@@ -2764,7 +2767,7 @@
       lines.push('Part 1 of 2 (nothing playing) is a tick in Characterise…, with the inputs shorted.', 'Part 2 of 2 (with a DAC) runs from the 384 kHz check on the Analyzer page.');
     }
     // (once both parts have passed: what the check got the person; else the capture-only line)
-    lines.push(c.available ? '384 kHz · capture only can be chosen ' + (QA.place() === 'analyzer' ? 'as a project’s sample rate' : 'in the sample-rate bar') + '. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there.'
+    lines.push(c.available ? '384 kHz · capture only can be chosen ' + (QA.place() ? 'as a project’s sample rate' : 'in the sample-rate bar') + '. DAC results captured there are not judged: the analyzer does not play at 384 kHz, so it cannot be characterised there.'
       : c.notJudged || 'Capture only: the analyzer does not play at 384 kHz, so it cannot be characterised at this rate.');
     return Object.assign(out, { lines, topic: 'char_384', figures: (c.parts || []).some((p) => p.state !== 'none') });
   };
@@ -2895,7 +2898,7 @@
     const why = !C.connected || !C.sheet || !st.analyzer.connected ? 'Connect the analyzer first.' : st.closeRefused ? st.closeRefused.say : '';
     const does = ['The outputs go silent and this project closes. ' + QA.CLOSE.stays, QA.CLOSE.clears + ' ' + QA.CLOSE.lost,
       `The sheet “Characterise this analyzer” opens, set to this project’s input wiring: ${QA.charPick()} inputs. The project’s Generator level limit does not apply to it: the sheet asks how loud the analyzer may play.`,
-      `Afterwards, “Reopen ${name}” on the Analyzer page opens the project again. Its hookup is then confirmed again before anything plays.`];
+      `Afterwards, “Reopen ${name}” on the Analyzer page opens the project again. Each page then shows its latest run. You confirm its hookup again before anything plays.`];
     return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise…</button>`
       + `${QA.infoBtn('char_in_project', 'About characterising from inside a project')}</div>` + (why ? `<div class="hint warn char-close-why">${esc(why)}</div>` : '')
       + `<div id="charCloseDoes"><div class="hint">This one button does all of this, in order:</div><ol class="char-stages">${does.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div></div>`;
@@ -2905,7 +2908,7 @@
   QA.reopenRow = () => {
     const r = (QA.S.server || {}).reopen, why = r && r.refused ? r.refused.say : '';
     if (!r) return '';
-    return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again, as the list of projects does. Its hookup is confirmed again before anything plays.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(why)}</span>` : ''}</div>`;
+    return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again, as the Projects page does. You confirm its hookup again before anything plays. Reopen stays until you open a project or quit Timbrescope. After that, open the project from the Projects page.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(why)}</span>` : ''}</div>`;
   };
   const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
   const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, which results are compared with. A project can be made without it, but DAC results are judged only against it.</div>';
@@ -2972,11 +2975,15 @@
     return { needed, lv };
   };
   // the sheet's level and its ticks brought to what stands: the ticks are one level's (and one analyzer's), so they
-  // clear whenever the hookup they were made for is no longer the one in force
-  const chLevelNow = (sh) => {
+  // clear whenever the hookup they were made for is no longer the one in force, and where the choice of a level stops or
+  // starts being needed (0 dBV's own ticks too: they were made for other parts). Asked for in the very step that changes
+  // it (a part ticked, a level chosen, the figures read again), at Start and at each drawing, so that a confirmation
+  // never outlives the choice it was given for (0.54.0).
+  QA.charSettle = (sh) => {
     const L = QA.charLevel(sh), hk = L.lv ? L.lv.hookup : null, key = hk ? hk.key : null;
     sh.level = L.needed && L.lv ? L.lv.dbv : null;
-    if (sh.key !== key) { sh.key = key; sh.checks = hk ? hk.checks.map(() => false) : []; }
+    if (sh.key !== key || (sh.needed !== undefined && sh.needed !== L.needed)) { sh.key = key; sh.checks = hk ? hk.checks.map(() => false) : []; }
+    sh.needed = L.needed;
     return L;
   };
   function charSheet() {
@@ -2985,7 +2992,7 @@
     const blocked = C.sheet.playsBlocked, eff = QA.charTicks(sh);
     if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = QA.charTickedFor(p, QA.charSheetWiring(sh)); }
     // the level this run may play up to, chosen here: its own checks, confirmed again whenever it (or the analyzer) changes
-    const L = chLevelNow(sh), lv = L.lv, hk = lv && lv.hookup, off = !L.needed;
+    const L = QA.charSettle(sh), lv = L.lv, hk = lv && lv.hookup, off = !L.needed;
     const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]) && (p.key !== 'check384' || !!(eff.unbalanced || eff.balanced || eff.shorted));
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
     // beside the 384 kHz check's tick: its part with nothing playing as saved (the tick reads that part again)
@@ -3021,15 +3028,17 @@
     // off, saying why, where nothing ticked plays above 0 dBV
     const w = QA.charSheetWiring(sh), chosen = (x) => !off && !!lv && x.dbv === lv.dbv;
     const offWhy = !any ? 'Nothing is ticked.' : C.sheet.levelOff;
-    const levels = (off ? `<p class="muted char-level-off">${esc(offWhy)}</p>` : `<p class="muted">Choose a level. The output voltages below are a DAC’s RMS output at full scale${w === 'balanced' ? ', across each balanced pair' : ''}.</p>`)
+    const levels = (off ? `<p class="muted char-level-off">${esc(offWhy)}</p>` : `<p class="muted">Choose a level. The voltages in the descriptions are the RMS level of a DAC’s test tone${w === 'balanced' ? ', across each balanced pair' : ''}.</p>`)
       + `<div class="char-levels" role="radiogroup" aria-label="How loud it may play">${C.sheet.levels.map((x) => { const why = off ? offWhy : x.enabled === false ? x.why || '' : null; return `<button type="button" data-act="char-level" data-v="${x.dbv}" class="char-level${chosen(x) ? ' on' : ''}" role="radio" aria-checked="${chosen(x)}"${why !== null ? ' disabled title="' + esc(why) + '"' : ''}><span class="char-level-dot" aria-hidden="true"></span><span class="char-level-name num"><b>${esc(x.label)}</b><span class="muted">${x.vrms.toFixed(2)} V RMS</span></span><span class="char-level-words">${QA.keepUnits(esc(x.covers[w].words))}</span></button>`; }).join('')}</div>`
-      + (greyed ? `<p class="muted char-level-why">${esc(greyedWords())}</p>` : '');
+      + (greyed ? `<p class="muted char-level-why">${esc(greyedWords())}</p>` : '')
+      // what no level, or none but a louder one, lets a DAC be judged on: the program's own words, once under the three
+      + (off ? '' : ((C.sheet.levelNotes || {})[w] || []).map((x) => `<p class="muted char-level-note">${QA.keepUnits(esc(x))}</p>`).join(''));
     // what the sheet says of the check of the cabling: the first line whose part is ticked
     const cabling = (C.sheet.cablingCheck || []).find((x) => x.for.some((k) => eff[k]));
     // Start waits for a level where one is needed: said beside it (its ticks appear with the level)
     const startWhy = L.needed && !lv ? 'Choose how loud it may play first.' : '';
     return `<div class="dialog char-dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>`
-      + `<p>QA403 <b>${esc((C.unit || {}).label || '')}</b>. Ticked: what the wiring chosen on the card needs; untick what is not wanted.</p><p class="char-saved-note">There is nothing to save by hand: each part is saved for this analyzer automatically the moment it is completed, and stopping part way loses only the part in progress.</p>`
+      + `<p>QA403 <b>${esc((C.unit || {}).label || '')}</b>. The parts that this wiring needs are ticked. Untick any that you do not want.</p><p class="char-saved-note">There is nothing to save by hand: each part is saved for this analyzer automatically the moment it is completed, and stopping part way loses only the part in progress.</p>`
       + (blocked ? `<div class="banner warn"><span class="grow">${esc(blocked)}</span><button type="button" data-act="char-analyzer-source">Use the analyzer’s outputs</button></div>` : '')
       // (the DAC characterisation of the wiring chosen on the card: the other wiring's is a run of its own)
       + `<div class="char-ticks">${C.sheet.parts.filter((p) => p.key !== (QA.charSheetWiring(sh) === 'balanced' ? 'unbalanced' : 'balanced')).map(tick).join('')}</div>`

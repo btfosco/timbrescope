@@ -9,7 +9,7 @@
                               sequence in one window, as it was; --smoke-shard NAME: one shard)
   python -m app --smoke-hw    the same on the QA403 with the outputs off, in one window: no tone plays, so no hookup is needed
 
-The window opens on Projects, the list of projects (New, Open), unless a project is given or the preference to
+The window opens on the Projects page (New, Open), unless a project is given or the preference to
 reopen the last one is on. Options: --port N (default 8403, or a free one if a program other than Timbrescope holds
 it), --project PATH (open that project), --projects-dir PATH (the projects folder, default ~/Documents/Timbrescope),
 --rate 48000|96000|192000, --no-connect (don't connect at start), --standard-title-bar (the window keeps its own title

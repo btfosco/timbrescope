@@ -20,7 +20,9 @@ from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
 from dac import capture as C
+from qa403 import protocol as P
 from qa403.analyzer import QA403
+from qa403.fake import FakeAnalyzer
 from test_window_js import app, window_js, window_js_async  # noqa: F401  (skips off macOS)
 
 LEVELS = (0.0, 10.0, 16.5)
@@ -98,7 +100,6 @@ def _through(c, job, timeout=300.0):
 
 def _record(wiring, level):
     """The procedure's own record at `level` on the fixed simulated unit, at 48 kHz."""
-    from qa403.fake import FakeAnalyzer
     fake = FakeAnalyzer(realtime=False, distortion=G.DISTORTION, seed=G.SEED)
 
     def make(r):
@@ -139,19 +140,25 @@ def test_what_a_level_covers_is_what_the_procedures_record_judges(wiring, level)
 
 def test_the_sentences_per_wiring_and_level(ctl):
     said = {(w, x["dbv"]): x["covers"][w]["words"] for x in _sheet(ctl)["levels"] for w in WIRINGS}
-    up_to = lambda v, rest: f"A DAC's THD+N and harmonics are judged up to {v} V{rest}"      # noqa: E731
-    full = " output they stay “not judged”."
+    up_to = lambda v, rest: f"THD+N and harmonics are judged for tones up to {v} V RMS{rest}"      # noqa: E731
     two = " Also measured: the clip points of the 0 and +6 dBV input ranges."
     three = (" Also measured: the clip points of the 0, +6 and +12 dBV input ranges, and, with a louder tone, the gain "
              "steps between the upper ranges.")
-    above = "; above that they stay “not judged”."
     assert said == {
-        ("unbalanced", 0.0): up_to("0.94", "; near the full scale of a DAC with a 2 V or 2.5 V" + full + " No clip points are measured."),
-        ("unbalanced", 10.0): up_to("3.16", ", which covers a DAC with a 2 V or 2.5 V output" + above + two),
-        ("unbalanced", 16.5): up_to("3.16", ", the same as at +10.0 dBV" + above + three),
-        ("balanced", 0.0): up_to("0.94", "; near the full scale of a DAC with a 4 V or 5 V" + full + " No clip points are measured."),
-        ("balanced", 10.0): up_to("3.16", "; near the full scale of a DAC with a 4 V or 5 V" + full + two),
-        ("balanced", 16.5): up_to("6.30", ", which covers a DAC with a 4 V or 5 V output" + above + three)}
+        ("unbalanced", 0.0): up_to("0.94", "; near the full scale of a DAC with a 2 V or 2.5 V output they are not. No clip points are measured."),
+        ("unbalanced", 10.0): up_to("3.16", ", which covers a DAC with a 2 V or 2.5 V output." + two),
+        ("unbalanced", 16.5): up_to("3.16", ", the same as at +10.0 dBV." + three),
+        ("balanced", 0.0): up_to("0.94", "; near the full scale of a DAC with a 4 V or 5 V output they are not. No clip points are measured."),
+        ("balanced", 10.0): up_to("3.16", "; near the full scale of a DAC with a 4 V or 5 V output they are not." + two),
+        ("balanced", 16.5): up_to("6.30", ", which covers a DAC with a 4 V or 5 V output." + three)}
+    notes = lambda where: ["For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the analyzer”.",      # noqa: E731
+                           f"On some analyzers the same is true of a tone up to 0.3 dB above {where} RMS, where a DAC run changes input range.",
+                           "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level."]
+    assert _sheet(ctl)["levelNotes"] == {"unbalanced": notes("0.94 V or 1.88 V"), "balanced": notes("0.94 V, 1.88 V or 3.76 V")}
+    # the width said holds every correction docs/protocol.md gives for the unit tested, and the simulated unit's
+    for cal in (9.38, 9.6, 9.77):
+        clip = cal - 6.0 - 20 * math.log10(math.sqrt(2.0))                               # over the range's name, dB
+        assert clip - 0.5 < CH.RANGE_CHANGE_GAP_DB
 
 
 def test_the_covers_follow_the_procedures_points(monkeypatch):
@@ -164,28 +171,26 @@ def test_the_covers_follow_the_procedures_points(monkeypatch):
 # -- which parts play above 0 dBV, and the check of the cabling before them ------------------------------------------------
 
 def _spy(monkeypatch):
-    """Every tone played and every check of the cabling, in order: ("tone", dBV of its peak as a sine) and ("check",
-    passed), with the prompts answered ("prompt", its step)."""
+    """What the simulated analyzer plays, block by block, taken from the converter codes it is handed (nothing of the
+    program's own say about it), and every check of the cabling, in order: ("tone", dBV of a sine with the block's peak,
+    across a pair of outputs where the bench is wired in pairs) and ("check", passed), with the prompts answered ("prompt", its step)."""
     seen = []
-    rec, wav, check = QA403.record, QA403.record_waveform, CH._cabling_check
+    process, check = FakeAnalyzer._process, CH._cabling_check
 
-    def record(self, n, *a, **k):
-        if k.get("tone_hz"):
-            seen.append(("tone", float(k["tone_dbv"])))
-        return rec(self, n, *a, **k)
-
-    def record_waveform(self, n, left=None, right=None, *a, **k):
-        pk = max([float(np.max(np.abs(x))) for x in (left, right) if x is not None and len(x)] or [0.0])
+    def played(self, out, *a, **k):
+        rng = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
+        left, right = P.deinterleave_out(out)
+        slot0, slot1 = self.cal.dac_db[rng]
+        pk = max(float(np.max(np.abs(P.dac_to_volts(left, rng, slot1)))), float(np.max(np.abs(P.dac_to_volts(right, rng, slot0)))))
         if pk > 0:
-            seen.append(("tone", 20 * math.log10(pk / math.sqrt(2))))
-        return wav(self, n, left, right, *a, **k)
+            seen.append(("tone", 20 * math.log10(pk * (2.0 if any(str(x).endswith("±") for x in self.wiring.values()) else 1.0) / math.sqrt(2))))
+        return process(self, out, *a, **k)
 
     def checked(job, swapped):
         found = check(job, swapped)
         seen.append(("check", not found))
         return found
-    monkeypatch.setattr(QA403, "record", record)
-    monkeypatch.setattr(QA403, "record_waveform", record_waveform)
+    monkeypatch.setattr(FakeAnalyzer, "_process", played)
     monkeypatch.setattr(CH, "_cabling_check", checked)
     return seen
 
@@ -198,7 +203,7 @@ def _loud_only_after_a_check(seen):
             good = v
         elif kind == "prompt" and not v.startswith("rate-wait"):       # (the settling time leaves the loopback as it is)
             good = False
-        elif kind == "tone" and v > 0.01:
+        elif kind == "tone" and v > 0.02:
             assert good, (v, seen[:20])
 
 
@@ -213,8 +218,12 @@ def test_no_tone_above_0_dbv_plays_before_the_cabling_has_been_checked(ctl, monk
     above 0 dBV, and what plays above it plays only on a cabling checked in that run."""
     monkeypatch.setattr(CH, "RATE_WAIT_S", 1.2)
     monkeypatch.setattr(CH, "CHAR_RATES", (48000, 96000))
-    monkeypatch.setattr(Controller, "_char_relock", lambda self, *a, **k: None)     # (its own tone: RELOCK_TONE_DBV, below)
-    monkeypatch.setattr(Controller, "_char_away", lambda self, job: None)
+    # (the clock's own timing runs, its tone among those seen; only the seconds it counts are fewer)
+    timed = []
+    timing = Controller._time_relock
+    monkeypatch.setattr(Controller, "_time_relock", lambda self, *a, **k: timed.append(1) or timing(self, *a, **k))
+    for name, secs in (("RELOCK_POLL_S", 0.02), ("RELOCK_STEADY_S", 0.1), ("RELOCK_AWAY_S", 0.02)):
+        monkeypatch.setattr(Controller, name, secs)
     seen = _spy(monkeypatch)
     pause = Controller._pause
 
@@ -229,32 +238,123 @@ def test_no_tone_above_0_dbv_plays_before_the_cabling_has_been_checked(ctl, monk
     tones = [v for k, v in seen if k == "tone"]
     assert tones
     _loud_only_after_a_check(seen)
-    assert (max(tones) > 0.01) is ("loopback" in steps), max(tones)
+    assert (max(tones) > 0.02) is ("loopback" in steps), max(tones)
+    assert bool(timed) is ("rate-wait" in steps)
     if set(steps) & {"loopback", "swap", "rate-wait"}:
         assert ("check", True) in seen
 
 
-def test_a_cabling_put_right_after_a_returned_prompt_is_checked_again_before_it_plays_loud(ctl, monkeypatch):
+@pytest.mark.parametrize("wiring", WIRINGS)
+def test_a_cabling_put_right_after_a_returned_prompt_is_checked_again_before_it_plays_loud(ctl, monkeypatch, wiring):
     """The loopback connected crossed at first: the check fails, its prompt returns, and nothing above 0 dBV plays until
     the check made after the second answer has passed."""
     monkeypatch.setattr(CH, "CHAR_RATES", (48000,))
     seen = _spy(monkeypatch)
-    right = Controller._CHAR_DEMO_WIRING["loopback"]
+    step, legs = ("loopback", "") if wiring == "unbalanced" else ("loopback-balanced", "±")
+    right = Controller._CHAR_DEMO_WIRING[step]
     asked = []
 
     class Bench(dict):                                       # the bench as the person leaves it: crossed the first time
         def __getitem__(self, k):
-            if k == "loopback":
+            if k == step:
                 asked.append(k)
                 seen.append(("prompt", k))
-                return {"IN L": "OUT R", "IN R": "OUT L"} if len(asked) == 1 else dict(right)
+                return {"IN L": "OUT R" + legs, "IN R": "OUT L" + legs} if len(asked) == 1 else dict(right)
             return dict.__getitem__(self, k)
     monkeypatch.setattr(Controller, "_CHAR_DEMO_WIRING", Bench(Controller._CHAR_DEMO_WIRING))
-    j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], level=16.5, confirm=_confirm(ctl, 16.5)))
+    j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], wiring=wiring, level=16.5, confirm=_confirm(ctl, 16.5)))
     assert j["state"] == "done" and len(asked) == 2, (j, asked)
     assert [v for k, v in seen if k == "check"] == [False, True]
     _loud_only_after_a_check(seen)
     assert max(v for k, v in seen if k == "tone") > 16.0
+
+
+def test_a_check_that_cannot_be_made_fails_the_step_and_nothing_is_measured(monkeypatch):
+    """The outputs held under the check's own tone (no level the sheet offers does that): the step fails and says so. It
+    was passed over, and the loopback then went on unchecked."""
+    fake = FakeAnalyzer(realtime=False, seed=G.SEED)
+    qa = QA403(fake, sample_rate=48000, settle_s=0.0, relock_s=0.0)
+    qa.connect()
+    qa.arm(-12.0, output="unbalanced", channels="LR")
+    seen = _spy(monkeypatch)
+    ctx = G._Ctx(qa, fake, lambda r: qa, "unbalanced")
+    ctx.set_rate = None
+    with pytest.raises(Exception, match="The cabling could not be checked: the check plays −8.0 dBV, and the outputs may play no more than −12.0 dBV now"):
+        CH.run(ctx, steps=["loopback"])
+    assert [k for k, _ in seen] == []
+    qa.close()
+
+
+# -- a DAC's run judged against the record, beside what the sheet says ---------------------------------------------------------
+
+def _dac(monkeypatch, volts, noise_v):
+    """The first simulated DAC with this full-scale output, its own noise this many volts."""
+    from dac.sim import presets as PR
+    (dev, _), rest = PR.DEMO_DACS[0], PR.DEMO_DACS[1:]
+    monkeypatch.setattr(PR, "DEMO_DACS", ((dev, lambda: PR.SimulatedDac(
+        name="Sharp-filter DAC", full_scale_v=volts, ppm=12.3, drift_ppm_per_s=0.002, wander_ppm=0.001, wander_hz=0.05, seed=11,
+        filter="sharp", noise_v=noise_v)),) + rest)
+
+
+def _standings(o, out):
+    """Every reading's standing under its key and channel, wherever it sits in a run's results."""
+    if isinstance(o, dict):
+        st = o.get("standing")
+        if "key" in o and isinstance(st, dict):
+            out[(o["key"], o.get("channel"))] = st["word"]
+        for v in o.values():
+            _standings(v, out)
+    elif isinstance(o, list):
+        for v in o:
+            _standings(v, out)
+    return out
+
+
+QUIET, NOISY = 2e-6, 2e-4
+# the loudest tone (t0, −0.5 dBFS) half a decibel over the level's limit and the next (t1, 1 dB under it) as far under, for
+# each limit there is; and the ordinary 2 V DAC, whose −0.5 dBFS tone sits in the gap the sheet's second note is about
+EDGE = lambda dbv: 10 ** ((dbv + 1.0) / 20)          # noqa: E731
+RUNS = [("unbalanced", 0.0, EDGE(-0.5), NOISY), ("unbalanced", 10.0, EDGE(10.0), QUIET), ("unbalanced", 16.5, EDGE(10.0), NOISY),
+        ("balanced", 0.0, EDGE(-0.5), QUIET), ("balanced", 10.0, EDGE(10.0), NOISY), ("balanced", 16.5, EDGE(16.0), QUIET),
+        ("unbalanced", 10.0, 2.0, QUIET)]
+
+
+@pytest.mark.parametrize("wiring,level,volts,noise", RUNS, ids=lambda x: f"{x:g}" if isinstance(x, float) else x)
+def test_a_dac_run_is_judged_as_the_sheet_says(monkeypatch, wiring, level, volts, noise):
+    """A simulated DAC's Level & distortion, end to end, against the record a characterisation at this level saves: at each
+    tone level its harmonics are judged exactly where level_covers and the sheet's notes say they are."""
+    arm = QA403.arm
+    with monkeypatch.context() as m:
+        m.setattr(QA403, "arm", lambda self, dbv=0.0, *a, **k: arm(self, min(dbv, level), *a, **k))
+        rec, firmware = G.record(G.RATE, wiring, check=True)
+    covers = CH.level_covers(wiring, level)
+    assert rec["ceilingDbv"] == level and covers["clipRanges"] == sorted(int(k) for k in rec["clipDbv"])
+    _dac(monkeypatch, volts, noise)
+    res = G.dac_result(rec, firmware, "thd", wiring, dac_rate=48000)["results"]
+    tones = {k: v["channels"]["L"]["toneDbv"] for k, v in res["dac"]["record"]["twoRanges"].items()}
+    assert {"t0", "t1", "t20", "t60", "t90"} <= set(tones)
+    got, gaps, seen = _standings(res, {}), {}, set()
+    for tone, dbv in tones.items():
+        # the gap: past the last point under a range's top, and still on that range by its measured clip point
+        gaps[tone] = any(r - 0.5 < dbv <= clip - 1.0 for r, clip in ((int(k), float(v)) for k, v in rec["clipDbv"].items()))
+        judged = -56.0 <= dbv <= covers["judgedToDbv"] and not gaps[tone]
+        for c in "LR":
+            words = {got[(f"k1H{h}:{tone}", c)] for h in range(2, 11)}
+            assert ("not judged" not in words) if judged else (words == {"not judged"}), (tone, dbv, words, judged)
+            seen.add((tone, judged))
+            if dbv > covers["judgedToDbv"] or gaps[tone]:
+                # what a louder tone shows instead: "not judged", or "limited by the analyzer" near its own noise
+                assert got[(f"k1Thdn:{tone}", c)] == ("not judged" if noise == NOISY else "limited by the analyzer"), tone
+    if volts == 2.0:
+        # known, and left as it is: under the level's figure, and not judged all the same
+        assert gaps == {k: k == "t0" for k in gaps} and tones["t0"] < covers["judgedToDbv"]
+        assert 0.0 < max(rec["clipDbv"][k] - int(k) - 0.5 for k in rec["clipDbv"]) < 0.1 < CH.RANGE_CHANGE_GAP_DB
+        assert "a tone up to 0.3 dB above 0.94 V or 1.88 V RMS" in CH.covers_notes(wiring)[1]
+        assert 1.88 < 10 ** (tones["t0"] / 20) < 1.90
+    else:
+        assert not any(gaps.values()) and (("t1", True) in seen and ("t0", False) in seen), tones
+        assert -0.6 < tones["t1"] - covers["judgedToDbv"] < -0.4 and 0.4 < tones["t0"] - covers["judgedToDbv"] < 0.6
+    assert ("t90", False) in seen                                   # (a −90 dBFS step: under 1.58 mV with every one of these DACs)
 
 
 def test_the_parts_that_need_a_level_are_those_that_play_above_0_dbv(ctl):
@@ -389,9 +489,38 @@ def test_where_nothing_plays_above_0_dbv_the_choice_is_off_with_0_dbvs_confirmat
     (_, body), = got["posts"]
     assert body["level"] == 0 and body["confirm"] == {"key": hk["key"], "checks": [True, True]}
     assert "loopback" not in body["steps"] and body["baseline"] == wiring
-    assert got["zeroOff"]["ticks"] == [True, True]                         # the same level's confirmation, as before 0.54.0
+    assert got["zeroOff"]["ticks"] == [False, False]                       # confirmed for the DAC part, which has gone: asked again
     a = got["again"]
     assert a["level"] is None and a["ticks"] == [] and not a["start"] and a["why"] == "Choose how loud it may play first."
     assert got["none"]["off"] == "Nothing is ticked." and not got["none"]["start"]
     assert "Before the settling time is measured, the cabling is checked" in _words(got["wait"]["html"])
     assert "first checked with a quiet tone" not in _words(got["off"]["html"])
+
+
+# -- a confirmation never outlives the choice it was given for ----------------------------------------------------------------
+
+LIMITED = """
+  var low = JSON.parse(JSON.stringify(QA.S.char)), whole = QA.S.char;
+  low.sheet.levels.forEach(function (x) { if (x.dbv > 0) x.enabled = false; });"""
+
+
+@pytest.mark.parametrize("wiring", WIRINGS)
+def test_a_confirmation_ends_in_the_step_that_ends_its_choice_not_at_the_next_drawing(app, wiring):  # noqa: F811
+    """No drawing between the presses: the part unticked and ticked again, or the level greyed and offered again, leaves
+    neither the level nor its ticks, and Start sends nothing."""
+    got, char = _window(app, """
+      var bare = function () { var sh = QA.S.ui.charSheet; return [sh.level, sh.key, sh.checks.length]; };
+      act('char-level', { v: '16.5' }); tickAll(); out.ready = look();
+      act('char-tick', { key: W }); act('char-tick', { key: W });
+      out.unticked = bare(); await act('char-start');
+      act('char-level', { v: '10' }); tickAll();
+      %s
+      QA.charTake(QA.charAsk(), low); QA.charTake(QA.charAsk(), whole);                // the limit lowered and raised meanwhile
+      out.greyed = bare(); await act('char-start'); out.posts = posts;
+      act('char-level', { v: '0' }); tickAll(); act('char-tick', { key: W }); out.off = QA.S.ui.charSheet.checks.slice();
+      act('char-tick', { key: W }); out.again = look();""" % LIMITED, wiring)
+    assert got["ready"]["start"]
+    assert got["unticked"] == [None, None, 0] and got["greyed"] == [None, None, 0] and got["posts"] == []
+    # 0 dBV too: chosen for the DAC part, its ticks are not those of a run without that part
+    assert got["off"] == [False, False]
+    assert got["again"]["level"] is None and got["again"]["ticks"] == [] and not got["again"]["start"]

@@ -153,7 +153,7 @@ def test_a_project_ceiling_lowered_below_the_level_mid_run_stops_the_job(ctl, mo
         ctl.settings["session"]["ceiling"] = 0.0
     ctl.continue_job(job["id"], by="test", prompt=ctl.job_info(job["id"])["prompt"]["n"])
     j = _wait(ctl, job["id"], ("done", "failed", "cancelled"))
-    assert j["state"] in ("cancelled", "failed") and "ceiling" in ((j.get("cancelReason") or "") + (j.get("error") or "")), j
+    assert j["state"] in ("cancelled", "failed") and "Generator level limit is now 0 dBV" in ((j.get("cancelReason") or "") + (j.get("error") or "")), j
     assert not armed
 
 
