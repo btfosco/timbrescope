@@ -472,13 +472,14 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   - `settleS`: that wait after an input-range change as the driver now keeps it, seconds (the setting's figure, or the
     one `Measured` comes to); the window adds it to the time the signal generator plays;
   - `rateWait` (since 0.53.0): the wait after a change into the rate in use as it stands between runs, and where it comes
-    from: `{seconds, setting, rate, source, relockS, relockAt, gaveUpAt}`. `source`: `demo` (no wait in demo mode),
+    from: `{seconds, setting, rate, source, relockS, relockAt, gaveUpAt, notUsedAt, notUsedS}`. `source`: `demo` (no wait in demo mode),
     `fixed` (the seconds `analyzer.relock` names), `none` (`analyzer.relock` 0), or on `Measured`: `timed` (this unit's
     relock at this rate, `relockS` seconds, the longest figure timed there, at `relockAt` (null for a figure saved
     undated by an earlier version); `seconds` is 1.5 times it and never under 45), `gaveUp` (no figure, and the latest
     timing, at `gaveUpAt`, never held steady: 45 s), `capture` (384 kHz, where the analyzer captures only, so no tone can
     time its clock: 45 s) or `untimed` (45 s). `gaveUpAt` beside `timed`: a later timing that never held steady, which
-    was not used. The window's line under Sample-rate settling time says it;
+    was not used. `notUsedAt` and `notUsedS` beside `timed`: the latest timing at this rate found a shorter figure (on
+    either wiring), which was not used: the longest figure stands. The window's line under Sample-rate settling time says it;
   - `linkError`: set if the link check (the scratch register written and read back four times a second, which also
     keeps the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring;
@@ -2918,12 +2919,14 @@ Since 0.53.0:
   loopback (quieter than the step's own tone, on the generator's automatic output range whatever `analyzer.outRange`
   pins) is read on IN L, the readings starting a second apart and each timed from the change back to its record's end.
   A reading counts only where it shows the tone (its fundamental within 3 dB of -10 dBV, no overload). THD+N is steady
-  once every reading over at least 10 s lies within 0.5 dB and the mean of the span's later half is within 0.25 dB of
-  its earlier half's (a slow drift does not pass); the figure is the time of the span's first reading. It is given up
+  once every reading over at least 10 s lies within 0.5 dB. The means of the earlier and the later half of the span
+  must differ by less than 0.25 dB. The figure is the time of the span's first reading. It is given up
   120 s after the change. The figure is saved where that call saves it, with the analyzer's baseline for that rate and
   the wiring the run is for (`relock`, `relockReadings` `[{t, thdn, dbv, tone}]`, `relockAt`). A timing that gives up
   replaces and removes nothing: it is saved beside the figure as the latest attempt that gave up (`relockGaveUp`
-  `{at, readings}`). A timing in which the tone never arrives saves nothing. One figure serves a rate: the wait on
+  `{at, readings}`). A timing that finds less than the figure saved for that rate and wiring replaces nothing either:
+  the longer figure stays with its own readings and date, and the shorter is saved beside it as the latest attempt
+  (`relockNotUsed` `{at, relock, readings}`). A timing in which the tone never arrives saves nothing. One figure serves a rate: the wait on
   `analyzer.relock` `Measured` follows the longest figure timed at that rate, whatever the wiring and whenever it was
   timed (an undated figure of an earlier version counts), for the driver, `GET /state`'s `analyzer.rateWait`, the job's
   result and `POST /analyzer/relock`'s `waitS` alike, and it follows at once. After the part's own changes of rate the
@@ -2942,8 +2945,10 @@ Since 0.53.0:
   the part (two more changes of rate at each rate, unwaited; about 9 minutes as an estimate), and the option's `beside`
   states its minutes once (its stages' words no longer say "a few minutes").
 - Inside the characterisation and the 384 kHz check, the wait after each change of rate is the one the job's own
-  settings gave when it started, never shorter than the settings in force would make it: `analyzer.relock` changed
-  during the run can lengthen the run's waits, never shorten them.
+  settings gave when it started, never shorter than the settings in force would make it. A change of Sample-rate
+  settling time is refused while a characterisation or the 384 kHz check runs. `POST /analyzer/relock` is not a job:
+  a change of `analyzer.relock` during it is allowed, puts no wait back while it reads, and takes effect when it ends;
+  a settings change that unconfirms the hookup, or a new confirmation, stops it (409 `relock_stopped`, nothing saved).
 - `POST /api/v1/analyzer/relock` times by the same rules: the clock held 10 s at the other rate with the outputs
   silent, readings a second apart timed from the change back, the tone checked, steady as above, on the automatic
   output range. `readings` carry `{t, thdn, dbv, tone}`. A timing that gives up keeps the figure saved before it (`waitS`
@@ -3164,7 +3169,9 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   analyzer. The state carries the summary as `baseline`. The unit's figures reach the driver and the measurements: the
   waits after a range or rate change (`analyzer.settle`, `analyzer.relock` on `Measured`), the pop listener's wait per
   range, each run's `analyzer.loopbackDelayFrames` (`loopbackDelayOwn` true when it is the unit's own).
-- `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none).
+- `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none; 409 `busy` while a run, a
+  characterisation or `POST /analyzer/relock` holds the analyzer: its relock figure is what the wait after a change of
+  sample rate follows).
 - `POST /api/v1/path/measure` `{what: "pad" | "divider", by?}` measures the attenuator after the outputs or the divider
   before the inputs instead of typing it: with that part alone in the loop (the device out, the hookup confirmed so), a
   1 kHz tone at −20 dBV plays on the outputs `path.chan` names (both, or the one; OUT L alone with the impedance jig, as its
@@ -3186,13 +3193,19 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   steady, readings [{t, thdn, dbv, tone}], waitS}`; `relockS` null (and `steady` false) when it hadn't held steady
   120 s after the change. It is saved with the analyzer's baseline for this rate and wiring (`relock`,
   `relockReadings`, `relockAt`; a stub with `relockOnly` where none is saved yet; a timing that never held steady is
-  saved beside them as `relockGaveUp` and replaces nothing), and the wait after a change of sample rate follows the
+  saved beside them as `relockGaveUp` and replaces nothing; a figure shorter than the one saved for this rate and
+  wiring is saved beside it as `relockNotUsed` `{at, relock, readings}` and replaces nothing), and the wait after a
+  change of sample rate follows the
   longest figure timed at the rate on `analyzer.relock` `Measured`: 1.5 times it, never under 45 s. 409 `no_tone` when
-  the tone never arrived, 409 `input_limit` when an input read past its limit (the hookup withdrawn), 409
+  the tone never arrived on the input read (the level expected there is -10 dBV less the attenuator `path.pad`
+  declares, plus that input's `path.extL` or `path.extR`, less 6 dB where balanced outputs feed unbalanced inputs; the
+  generator still plays -10 dBV), 409 `input_limit` when an input read past its limit (the hookup withdrawn), 409
   `not_connected` when the analyzer stopped answering: nothing is saved. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call takes a minute or
   two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
-  live, connecting, another project) are refused 409 `busy`, and `POST /outputs/off` or withdrawing the hookup (or a
-  path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing saved. While its
+  live, connecting, another project, `DELETE /baseline`) are refused 409 `busy`, and `POST /outputs/off` or withdrawing
+  the hookup (or a path setting that unconfirms it, or a new confirmation) stops it, the call then answering 409
+  `relock_stopped` with nothing saved: it runs under the confirmation it started with, checked again before the tone is
+  armed and under the lock its figure is saved under. While its
   tone plays (a reading under way when it is stopped plays to its end), `outputOn` says `relock · 1000 Hz · -10.0 dBV`. A settings change meanwhile (to
   `analyzer.relock` or anything else) never puts a wait after the rate change back while it reads: the readings time
   the clock with none, and the wait the settings ask for takes effect when it ends. Since 0.53.0 the characterisation's

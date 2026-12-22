@@ -1,6 +1,6 @@
 """The characterisation's ending [design 7.6]: its figures are kept beside the unit's baselines in one file, read,
-merged and written whole, under the lock that forgetting a baseline holds, so a baseline forgotten while the figures
-are being kept stays forgotten (docs/api.md, DELETE /api/v1/baseline); and the job ends only once its outputs are
+merged and written whole; a baseline can't be forgotten while the characterisation runs (since 0.53.0: 409 busy, its
+relock figure is what the wait in force follows; docs/api.md, DELETE /api/v1/baseline); and the job ends only once its outputs are
 disarmed and a prompted run's hookup withdrawn, so no other job starts on the old confirmation nor is disarmed by the
 old job (docs/api.md, the characterisation's completion).
 
@@ -64,7 +64,7 @@ def _characterise(c, started=None):
         _wait(c, job["id"], ("running", "done", "failed", "cancelled"))
 
 
-def test_a_baseline_forgotten_while_the_figures_are_kept_stays_forgotten(ctl, monkeypatch):
+def test_a_baseline_is_not_forgotten_while_the_figures_are_kept(ctl, monkeypatch):
     serial, rate = ctl.qa.info.serial, int(ctl.qa.sample_rate)
     wiring = ST.wiring(ctl.settings["path"])["in"]
     allb = ctl.store.baselines()
@@ -79,7 +79,12 @@ def test_a_baseline_forgotten_while_the_figures_are_kept_stays_forgotten(ctl, mo
     def write_all(store_or_path, allb):
         # the figures read and merged, about to be written: the baseline is forgotten now, from another thread
         if "t" not in seen:
-            seen["t"] = threading.Thread(target=lambda: seen.setdefault("forgot", ctl.forget_baseline()))
+            def forget():
+                try:
+                    seen["forgot"] = ctl.forget_baseline()
+                except ApiError as e:
+                    seen["forgot"] = (e.status, e.code)
+            seen["t"] = threading.Thread(target=forget)
             seen["t"].start()
             seen["t"].join(1.0)
         return real(store_or_path, allb)
@@ -87,9 +92,9 @@ def test_a_baseline_forgotten_while_the_figures_are_kept_stays_forgotten(ctl, mo
     j = _characterise(ctl)
     assert j["state"] == "done", j
     seen["t"].join(10.0)
-    assert seen.get("forgot") == {"forgotten": True}
+    assert seen.get("forgot") == (409, "busy")            # refused while the run holds the analyzer
     after = ctl.store.baselines()
-    assert BL.key(rate, wiring) not in (after.get(serial) or {}), "the forgotten baseline came back"
+    assert BL.key(rate, wiring) in (after.get(serial) or {}), "the baseline was removed during the run"
     assert CH.kept(ctl.store, rate, wiring, unit=serial) is not None      # the new figures are kept
 
 

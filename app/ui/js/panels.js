@@ -275,7 +275,8 @@
     }
     if (!rw) return 'Measured waits 1.5 times the time that this analyzer’s clock took to settle at the rate in use, and at least 45 s.';
     const on = (iso) => (iso ? ', timed on ' + QA.fmtDay(iso) : '');
-    const notUsed = rw.gaveUpAt ? ' A timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used.' : '';
+    const notUsed = rw.gaveUpAt ? ' A timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used.'
+      : rw.notUsedAt ? ' A timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used: the longest figure stands.' : '';
     if (rw.source === 'timed') {
       const rs = +rw.relockS, over = Math.round(+rw.seconds) > 45;
       // (the clock's time as the wait was worked out from it: whole seconds unless 1.5 times them would not be the wait)

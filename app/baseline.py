@@ -222,14 +222,19 @@ def relock_away(rate) -> int:
 
 def relock_of(kept: Dict[str, dict], rate) -> dict:
     """(0.53.0) The one selector of a unit's clock relock at `rate`, for the driver's wait (unit_of), the window's line
-    (rate_wait_info), a characterisation's result and the API alike: {relock, relockAt, wiring, gaveUpAt}. The clock does
-    not depend on the inputs' wiring, so every baseline entry of the unit at that rate counts, and the wait follows the
-    LONGEST figure timed there, whenever it was timed (an undated figure of an earlier version counts; equal figures:
-    the newer). A timing that never held steady never removes or replaces a figure: it is saved beside it
+    (rate_wait_info), a characterisation's result and the API alike: {relock, relockAt, wiring, gaveUpAt, notUsedAt,
+    notUsedS}. The clock does not depend on the inputs' wiring, so every baseline entry of the unit at that rate
+    counts, and the wait follows the LONGEST figure timed there, whenever it was timed (an undated figure of an earlier
+    version counts; equal figures: the newer). A timing that never held steady never removes or replaces a figure: it is saved beside it
     (`relockGaveUp`: {at, readings}; before 0.53.0 an entry with relockAt and relock null), and gaveUpAt is its date
-    where it is the latest attempt at this rate (newer than every figure's date, or no figure at all), else None."""
+    where it is the latest attempt at this rate (newer than every figure's date, or no figure at all), else None. A
+    later timing at a rate and wiring that found less than the figure saved there replaces nothing either: it is saved
+    beside it (`relockNotUsed`: {at, relock, readings}). notUsedAt and notUsedS: the date and figure of the latest
+    attempt at this rate where it found a figure other than the one in force (a shorter one, on either wiring), else
+    None."""
     rate = int(rate or 0)
     figs: List[Tuple[float, str, Optional[str]]] = []
+    tried: List[Tuple[float, str]] = []
     gave: List[str] = []
     for b in kept.values():
         if not isinstance(b, dict) or int(b.get("rate") or 0) != rate:
@@ -245,24 +250,35 @@ def relock_of(kept: Dict[str, dict], rate) -> dict:
         g = b.get("relockGaveUp")
         if isinstance(g, dict) and g.get("at"):
             gave.append(str(g["at"]))
+        u = b.get("relockNotUsed")
+        if isinstance(u, dict) and u.get("at") and u.get("relock") is not None:
+            try:
+                tried.append((float(u["relock"]), str(u["at"])))
+            except (TypeError, ValueError):
+                pass
     best = max(figs, key=lambda x: (x[0], x[1])) if figs else None
-    newest_fig = max((x[1] for x in figs), default=None)
+    found = [(x[0], x[1]) for x in figs if x[1]] + tried         # every dated attempt that found a figure
+    latest = max(found, key=lambda x: x[1]) if found else None
     last_gave = max(gave, default=None)
-    gave_up_at = last_gave if last_gave and (newest_fig is None or last_gave > newest_fig) else None
+    gave_up_at = last_gave if last_gave and (latest is None or last_gave > latest[1]) else None
+    not_used = (latest if latest is not None and gave_up_at is None and best is not None and latest[0] != best[0]
+                else None)
     return {"relock": None if best is None else best[0], "relockAt": None if best is None else (best[1] or None),
-            "wiring": None if best is None else best[2], "gaveUpAt": gave_up_at}
+            "wiring": None if best is None else best[2], "gaveUpAt": gave_up_at,
+            "notUsedAt": None if not_used is None else not_used[1], "notUsedS": None if not_used is None else not_used[0]}
 
 
 def rate_wait_info(setting, kept: Dict[str, dict], rate, demo: bool, seconds: Optional[float] = None) -> dict:
     """The wait after a change of sample rate in force at `rate`, and where it comes from, for the window: {seconds,
-    setting, rate, source, relockS, relockAt, gaveUpAt}. source: "demo" (the simulated analyzer does not wait), "fixed" (a
+    setting, rate, source, relockS, relockAt, gaveUpAt, notUsedAt, notUsedS}. source: "demo" (the simulated analyzer does not wait), "fixed" (a
     number of seconds chosen; "none" for 0), or on Measured "timed" (this unit's clock timed at this rate: relock_of's
     figure, relockS, timed on relockAt), "gaveUp" (no figure, and the latest timing never held steady: gaveUpAt),
     "capture" (384 kHz, capture only: no tone can time the clock there) or "untimed" (the least wait until it is timed).
-    gaveUpAt beside "timed": a later timing that never held steady, not used. seconds: what the driver waits, where
-    known; else what relock_wait gives."""
+    gaveUpAt beside "timed": a later timing that never held steady, not used. notUsedAt, notUsedS beside "timed": a
+    later timing that found a shorter figure, not used (the longest figure stands). seconds: what the driver waits,
+    where known; else what relock_wait gives."""
     rate = int(rate or 0)
-    none = {"relockS": None, "relockAt": None, "gaveUpAt": None}
+    none = {"relockS": None, "relockAt": None, "gaveUpAt": None, "notUsedAt": None, "notUsedS": None}
     if demo:
         return dict(none, seconds=0.0, setting=setting, rate=rate, source="demo")
     if setting != "Measured":
@@ -273,7 +289,7 @@ def rate_wait_info(setting, kept: Dict[str, dict], rate, demo: bool, seconds: Op
     src = ("timed" if t["relock"] is not None else "gaveUp" if t["gaveUpAt"] else
            "capture" if rate == CAPTURE_ONLY_RATE else "untimed")
     return {"seconds": round(s, 1), "setting": setting, "rate": rate, "source": src, "relockS": t["relock"],
-            "relockAt": t["relockAt"], "gaveUpAt": t["gaveUpAt"]}
+            "relockAt": t["relockAt"], "gaveUpAt": t["gaveUpAt"], "notUsedAt": t["notUsedAt"], "notUsedS": t["notUsedS"]}
 
 
 CAPTURE_ONLY_RATE = 384000      # the analyzer captures only at this rate: nothing plays, so no tone can time its clock

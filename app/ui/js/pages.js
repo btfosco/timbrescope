@@ -2574,7 +2574,7 @@
     const baselineLine = (st) => {
       const b = st.baseline, lr = (o) => ['L', 'R'].map((c) => (o && o[c] !== null && o[c] !== undefined ? m(o[c], 1) : '—')).join(' / ');
       if (!b) return `<p class="muted rc-baseline"><b style="font-weight: 600">Baseline:</b> none saved at this sample rate and wiring. Run this once on the loopback and later results say how far above the analyzer’s own they stand. ${QA.infoBtn('baseline', 'About the baseline')}</p>`;
-      return `<p class="rc-baseline"><b style="font-weight: 600">Baseline</b> saved ${esc(QA.fmtDay(b.at, true))}${b.demo ? ' (simulated)' : ''}: noise <span class="num">${lr(b.noise)}</span> dBV on the 0 dBV range, THD+N <span class="num">${lr(b.thdn)}</span> dB at 0 dBV · ${b.rate / 1000} kHz, ${esc(b.wiring)} ${QA.infoBtn('baseline', 'About the baseline')} <button type="button" class="link" data-act="baseline-forget" title="Forget this baseline: results stop being set against it">Forget</button></p>`;
+      return `<p class="rc-baseline"><b style="font-weight: 600">Baseline</b> saved ${esc(QA.fmtDay(b.at, true))}${b.demo ? ' (simulated)' : ''}: noise <span class="num">${lr(b.noise)}</span> dBV on the 0 dBV range, THD+N <span class="num">${lr(b.thdn)}</span> dB at 0 dBV · ${b.rate / 1000} kHz, ${esc(b.wiring)} ${QA.infoBtn('baseline', 'About the baseline')} <button type="button" class="link" data-act="baseline-forget"${QA.jobActive(st.job) ? ' disabled title="Wait for the job running now"' : ' title="Forget this baseline: results stop being set against it"'}>Forget</button></p>`;
     };
     const everyOf = QA.everyOf;
     // a template's {level} as "every level" for the level run at every entry, the others at their picks

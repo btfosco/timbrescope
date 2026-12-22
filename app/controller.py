@@ -2500,9 +2500,15 @@ class Controller:
                 # back (by hand, by Undo) doesn't bring it back; only a new confirmation does. A recipe's load change
                 # confirms its own straight after (by Continue); a running measurement's own check stands as it is
                 self.hookup = None
+                relock = self._relocking
+                if relock is not None:                 # the relock's timing ran under that confirmation: it stops, nothing saved
+                    relock.set()
+                    if self.qa is not None:
+                        self.qa.disarm()
                 if not by_recipe:
                     self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
-                                        "Confirm it again before anything plays.")
+                                        "Confirm it again before anything plays."
+                              + (" The relock measurement stopped." if relock is not None else ""))
                     job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
                     # (the characterisation plays on its own sheet's confirmation only, never this one;
                     # what stops it is below, _char_unsafe)
@@ -3876,6 +3882,12 @@ class Controller:
             now = getattr(self.qa, "input_over", None) if self.qa is not None else None
             if isinstance(now, dict) and now is not over:
                 self._refuse_over_untold(now)
+            relock = self._relocking
+            if relock is not None:                     # the relock's timing ran under the confirmation this replaces: it
+                relock.set()                           # stops, nothing saved
+                if self.qa is not None:
+                    self.qa.disarm()
+                self._log("hookup", "The hookup was confirmed again: the relock measurement stopped.")
             self.hookup = {"key": info["key"], "at": _now(), "by": who}
             if src is not None:                        # (the output's source the run is then held to)
                 self.hookup["source"] = src
@@ -8116,7 +8128,7 @@ class Controller:
         # the sample-rate settling wait timed at this rate and wiring (measure_relock) is carried over, never lost when
         # the entry is written anew (the one change to what is stored in 0.35.0)
         old = (allb.get(base["serial"]) or {}).get(BL.key(base["rate"], wiring)) or {}
-        for k in ("relock", "relockReadings", "relockAt", "relockGaveUp"):
+        for k in ("relock", "relockReadings", "relockAt", "relockGaveUp", "relockNotUsed"):
             if k in old and k not in base:
                 base[k] = old[k]
         allb.setdefault(base["serial"], {})[BL.key(base["rate"], wiring)] = base
@@ -8148,8 +8160,11 @@ class Controller:
         saved beside the figure and replaces none; one in which the tone never arrives saves nothing (409 no_tone). The
         loopback, hookup confirmed (a tone plays); not in demo mode. A minute or two: the lock is held only to start and
         to save the figure, so the rest of the app answers meanwhile; other uses of the analyzer are refused (busy), and
-        Outputs off or withdrawing the hookup stops it (409 relock_stopped, nothing saved); an input past its limit
-        stops it as it stops any run (409 input_limit, the hookup withdrawn, nothing saved)."""
+        Outputs off, withdrawing the hookup, or the confirmation it started under lapsing or being replaced stops it
+        (409 relock_stopped, nothing saved; the confirmation's identity is checked before the tone is armed and under the
+        lock the figure is saved under); an input past its limit stops it as it stops any run (409 input_limit, the
+        hookup withdrawn, nothing saved). The tone is expected on the input read at -10 dBV less the attenuator the
+        hookup declares, plus that input's Probe / preamp gain. The driver's wait is put back however it ends."""
         with self.lock:
             self._need_idle_analyzer("measure the relock")
             a = self.settings["analyzer"]
@@ -8163,6 +8178,8 @@ class Controller:
             self._stop_live_and_idle(None)             # a measurement: live stops and a view held from it goes, as for a run
             wiring = ST.wiring(self.settings["path"])
             chans = self.hookup_outputs(self.settings)               # only the outputs the hookup confirmed names play
+            pad, ext = E.pad_db(self.settings), E.ext_db(self.settings)     # and what that hookup declares around them
+            conf = self.hookup                         # the confirmation it runs under: lapsed or replaced, the timing stops
             self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz for "
                                   f"{self.RELOCK_AWAY_S:g} s with the outputs silent, and back, then THD+N read until it holds steady.")
             self.connect(rate=other)
@@ -8187,70 +8204,90 @@ class Controller:
             with self.lock:
                 back()
             raise
-        with self.lock:
-            back()
-            if stop.is_set():
-                raise ApiError(409, "relock_stopped", "The relock measurement was stopped (the outputs turned off, or the hookup "
-                                                      "withdrawn) before its first reading: nothing was saved. The wait after "
-                                                      "a rate change is as it was.")
-            qa = self.qa
-            qa.relock_s = 0.0                              # the readings are what time it
-            if not self.hookup_info()["confirmed"]:
-                raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
-            self._bench_bare(qa)                           # the loopback: -10 dBV played as asked, read as heard
-            qa.arm(self.RELOCK_TONE_DBV, output=wiring["out"], channels=chans)     # the tone: -10 dBV, as the hookup allows
-            self._relocking = stop
-            self._bump()
-        # what reaches the input read: the level played, less one leg's 6 dB where a balanced output feeds unbalanced inputs
-        expect = self.RELOCK_TONE_DBV - (6.0206 if wiring["out"] == "balanced" and wiring["in"] == "unbalanced" else 0.0)
+        qa = self.qa
+        # what reaches the input read: the level played, less the attenuator the hookup declares after the outputs and one
+        # leg's 6 dB where a balanced output feeds unbalanced inputs, plus that input's Probe / preamp gain
+        heard_on = "L" if "L" in chans else "R"
+        expect = (self.RELOCK_TONE_DBV - pad + ext[0 if heard_on == "L" else 1]
+                  - (6.0206 if wiring["out"] == "balanced" and wiring["in"] == "unbalanced" else 0.0))
 
         def holds() -> bool:
-            with self.lock:                                # a hookup no longer confirmed (a path setting changed) ends it too,
-                return bool(self.qa is qa and qa.connected and self.hookup_info()["confirmed"])     # and a lost analyzer
+            with self.lock:                                # the confirmation it started under no longer standing (lapsed or
+                return bool(self.qa is qa and qa.connected and self.hookup is conf     # replaced) ends it too, and a lost
+                            and self.hookup_info()["confirmed"])                     # analyzer
         tripped = None
         reads: List[dict] = []
-        try:                                               # the readings without the lock: the rest of the app answers meanwhile
-            reads, steady_from, outcome = self._time_relock(qa, chans, stop, holds, expect)
-        except NotArmed as e:
-            if getattr(qa, "input_over", None) is None:
-                raise
-            tripped, steady_from, outcome = str(e), None, "tripped"
+        out = None
+        try:                                               # everything that changes the driver's wait, put back however it ends
+            with self.lock:                                # (one lock from the change back to the arming)
+                back()
+                if stop.is_set() or self.hookup is not conf or not self.hookup_info()["confirmed"]:     # (before arming)
+                    raise ApiError(409, "relock_stopped", "The relock measurement was stopped (the outputs turned off, or the "
+                                                          "hookup withdrawn, changed or confirmed again) before its first "
+                                                          "reading: nothing was saved. The wait after a rate change is as it "
+                                                          "was.")
+                qa = self.qa
+                qa.relock_s = 0.0                          # the readings are what time it
+                self._bench_bare(qa)                       # the loopback: -10 dBV played as asked, read as heard
+                qa.arm(self.RELOCK_TONE_DBV, output=wiring["out"], channels=chans)     # the tone: -10 dBV, as the hookup allows
+                self._relocking = stop
+                self._bump()
+            try:                                           # the readings without the lock: the rest of the app answers meanwhile
+                reads, steady_from, outcome = self._time_relock(qa, chans, stop, holds, expect)
+            except NotArmed as e:
+                if getattr(qa, "input_over", None) is None:
+                    raise
+                tripped, steady_from, outcome = str(e), None, "tripped"
+            with self.lock:
+                # (one lock, the timing still the owner (Outputs off and a withdrawal reach `stop` up to here): nothing is
+                # saved after a stop, a trip, a lost analyzer or a confirmation no longer its own)
+                qa.disarm()                                # nothing left playing
+                if tripped is not None or getattr(qa, "input_over", None) is not None:
+                    words = self._input_limit_hit(qa, "Measuring the relock") or tripped
+                    raise ApiError(409, "input_limit", f"{str(words).rstrip('.')}: the relock measurement stopped, and nothing "
+                                                       "was saved. The hookup is withdrawn.")
+                if not (self.qa is qa and qa.connected):
+                    raise ApiError(409, "not_connected", "The analyzer stopped answering during the relock measurement: nothing "
+                                                         "was saved.")
+                if stop.is_set() or self.hookup is not conf:
+                    raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the "
+                                                          f"hookup withdrawn, changed or confirmed again) after {len(reads)} "
+                                                          f"reading{'s' if len(reads) != 1 else ''}: nothing was saved. The wait "
+                                                          "after a rate change is as it was.")
+                if outcome == "noTone":
+                    raise ApiError(409, "no_tone", f"The tone did not arrive on IN {heard_on}, so the clock was not timed."
+                                                   " Nothing was saved. Check the loopback.", readings=reads)
+                self._save_relock(qa, qa.info.serial if qa.info else "", rate0, wiring["in"], reads, steady_from)
+                self._relocking = None                     # (the figure saved: the timing is over)
+                self._driver_from(qa)
+                setting = self.settings["analyzer"].get("relock", "Measured")
+                if setting == "Measured":
+                    then = f"Measured now waits {qa.relock_s:.0f} s."
+                else:                                      # a number of seconds chosen: that is what waits
+                    fig = BL.relock_of(self._baselines.get(qa.info.serial if qa.info else "") or {}, rate0)["relock"]
+                    then = (f"The wait you chose is {float(setting):.0f} s. Measured would wait "
+                            f"{BL.relock_wait('Measured', {'relock': fig}):.0f} s.")
+                if steady_from is None:
+                    self._log("analyzer", f"THD+N did not hold steady within {self.RELOCK_MAX_S:g} s after a change to "
+                                          f"{rate0 / 1000:g} kHz, so the clock was not timed. "
+                                          + then.replace("Measured now waits", "Measured waits"))
+                else:
+                    self._log("analyzer", f"The clock took {steady_from:.0f} s to settle after a change to {rate0 / 1000:g} kHz. "
+                                          + then)
+                out = {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads,
+                       "waitS": qa.relock_s, "by": by}
         finally:
             with self.lock:
-                self._relocking = None
-                qa.disarm()                                # nothing left playing, whatever ended it
-                if self.qa is qa and qa.connected:         # the output range and the waits as the settings now say (a
-                    self._driver_from(qa)                  # change meanwhile included), until the figure below is in
-                else:
+                if self._relocking is stop:
+                    self._relocking = None
+                if qa is not None:
+                    qa.disarm()                            # nothing left playing, whatever ended it
+                if qa is not None and self.qa is qa and qa.connected:     # the output range and the waits as the settings
+                    self._driver_from(qa)                  # now say (a change meanwhile included), the figure saved included
+                elif qa is not None:
                     self._apply_unit(qa)
                 self._bump()
-        with self.lock:
-            # (under the lock the figure is saved under: nothing is saved after a stop, a trip or a lost analyzer)
-            if tripped is not None or getattr(qa, "input_over", None) is not None:
-                words = self._input_limit_hit(qa, "Measuring the relock") or tripped
-                raise ApiError(409, "input_limit", f"{str(words).rstrip('.')}: the relock measurement stopped, and nothing was "
-                                                   "saved. The hookup is withdrawn.")
-            if not (self.qa is qa and qa.connected):
-                raise ApiError(409, "not_connected", "The analyzer stopped answering during the relock measurement: nothing was "
-                                                     "saved.")
-            if stop.is_set():
-                raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the hookup "
-                                                      f"withdrawn) after {len(reads)} reading{'s' if len(reads) != 1 else ''}: "
-                                                      "nothing was saved. The wait after a rate change is as it was.")
-            if outcome == "noTone":
-                heard_on = "L" if "L" in chans else "R"
-                raise ApiError(409, "no_tone", f"The tone did not arrive on IN {heard_on}, so the clock was not timed."
-                                               " Nothing was saved. Check the loopback.", readings=reads)
-            self._save_relock(qa, qa.info.serial if qa.info else "", rate0, wiring["in"], reads, steady_from)
-            self._apply_unit(qa)
-            if steady_from is None:
-                self._log("analyzer", f"THD+N did not hold steady within {self.RELOCK_MAX_S:g} s after a change to {rate0 / 1000:g} kHz, "
-                                      f"so the clock was not timed. Measured waits {qa.relock_s:.0f} s.")
-            else:
-                self._log("analyzer", f"The clock took {steady_from:.0f} s to settle after a change to {rate0 / 1000:g} kHz. "
-                                      f"Measured now waits {qa.relock_s:.0f} s.")
-            self._bump()
-            return {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads, "waitS": qa.relock_s, "by": by}
+        return out
 
     RELOCK_TONE_HZ = 1000.0        # the tone the relock is timed with (measure_relock's and the characterisation's) ...
     RELOCK_TONE_DBV = -10.0        # ... at this level, read on the 0 dBV range
@@ -8334,14 +8371,23 @@ class Controller:
         """(the lock held) A timed relock saved with the analyzer's baseline for that rate and wiring (a stub where no
         baseline is saved yet), where BL.relock_of finds it: `relock` (seconds), `relockReadings`, `relockAt`. A timing
         that never held steady (steady_from None) replaces and removes nothing: it is saved beside them as the latest
-        attempt that gave up, `relockGaveUp` {at, readings} (0.53.0). The driver's wait follows at its next _apply_unit.
-        Raises what the store raises when the file can't be written (the caller says it in the folder's words)."""
+        attempt that gave up, `relockGaveUp` {at, readings} (0.53.0). A figure shorter than the one saved for that rate
+        and wiring replaces nothing either: the longer figure stays with its own readings and date, and the shorter is
+        saved beside it as the latest attempt, `relockNotUsed` {at, relock, readings}. The driver's wait follows at its
+        next _apply_unit. Raises what the store raises when the file can't be written (the caller says it in the
+        folder's words)."""
         allb = self.store.baselines()
         mine = allb.setdefault(serial or "", {})
         k = BL.key(rate, wiring)
         entry = mine.get(k) or {"relockOnly": True, "serial": serial, "firmware": qa.firmware, "rate": rate, "wiring": wiring,
                                 "demo": False, "at": _now()}
-        if steady_from is not None:
+        try:
+            before = None if entry.get("relock") is None else float(entry["relock"])
+        except (TypeError, ValueError):
+            before = None
+        if steady_from is not None and before is not None and float(steady_from) < before:
+            entry["relockNotUsed"] = {"at": _now(), "relock": steady_from, "readings": reads}
+        elif steady_from is not None:
             entry["relock"] = steady_from
             entry["relockReadings"] = reads
             entry["relockAt"] = _now()
@@ -8496,8 +8542,11 @@ class Controller:
                     "kept": [BL.summary(b) for b in mine.values()]}
 
     def forget_baseline(self) -> dict:
-        """Forget the connected analyzer's baseline at the sample rate and wiring in use."""
+        """Forget the connected analyzer's baseline at the sample rate and wiring in use. Refused (409 busy) while the
+        analyzer is busy (a run, a characterisation or the relock being timed): its relock figure is what the wait in
+        force follows, and a deletion then would shorten the wait mid-run or put one back in the middle of a timing."""
         with self.lock:
+            self._need_idle_analyzer("forget the baseline")
             now = self.baseline()
             if now["baseline"] is None:
                 raise ApiError(404, "no_baseline", "No baseline is saved for this analyzer at this sample rate and wiring.")

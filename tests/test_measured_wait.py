@@ -439,7 +439,9 @@ def test_the_longest_figure_serves_the_rate_whatever_the_wiring_and_the_dates(tm
     assert BL.relock_of(kept, 96000)["relock"] == 60.0
     # an undated figure of an earlier version counts
     kept["96000|unbalanced"] = dict(_entry(96000, "unbalanced", u_at), relock=70.0)
-    assert BL.relock_of(kept, 96000) == {"relock": 70.0, "relockAt": None, "wiring": "unbalanced", "gaveUpAt": None}
+    # (the latest dated timing, the balanced 60 s, is said as not used: the longest figure stands)
+    assert BL.relock_of(kept, 96000) == {"relock": 70.0, "relockAt": None, "wiring": "unbalanced", "gaveUpAt": None,
+                                         "notUsedAt": "2026-12-21T10:00:00", "notUsedS": 60.0}
     # through the driver, the status line and a reload
     c = _make(tmp_path)
     try:
@@ -788,7 +790,8 @@ def test_the_wait_in_force_and_its_source_in_each_state():
                                  "relockGaveUp": {"at": "2026-12-21T10:00:00", "readings": []}}}
     f = BL.rate_wait_info
     assert f("Measured", kept, 96000, False) == {"seconds": 63.0, "setting": "Measured", "rate": 96000, "source": "timed",
-                                                 "relockS": 42.0, "relockAt": "2026-12-21T10:00:00", "gaveUpAt": None}
+                                                 "relockS": 42.0, "relockAt": "2026-12-21T10:00:00", "gaveUpAt": None,
+                                                 "notUsedAt": None, "notUsedS": None}
     assert f("Measured", kept, 48000, False)["source"] == "gaveUp"
     assert f("Measured", kept, 48000, False)["seconds"] == 45.0
     assert f("Measured", kept, 192000, False)["source"] == "untimed"
@@ -828,3 +831,318 @@ def test_the_window_says_the_wait_in_force_in_the_sentences_given():
         assert words in js, words
     for gone in ("half again", "1.5 times over", "rate change", "Once a script has timed", "ticked times it"):
         assert gone not in js[js.index("QA.rateWaitWords = "):js.index("const C384_CHOICE")], gone
+
+
+# ---- N1: a repeat on the same wiring never replaces a longer figure ------------------------------------------------
+
+def _reload_info(tmp_path, serial, rate):
+    c2 = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    try:
+        return BL.rate_wait_info("Measured", c2.store.baselines()[serial], rate, False)
+    finally:
+        c2.shutdown()
+
+
+def test_a_shorter_repeat_on_the_same_wiring_by_the_procedure_keeps_the_longer_figure(ctl, monkeypatch, tmp_path):
+    serial = ctl.qa.info.serial
+    old = {r: dict(_entry(r, "balanced", "2026-12-01T10:00:00", 60.0, "2026-12-01T10:00:00"), serial=serial,
+                   relockReadings=[{"t": 60.0, "thdn": -107.0, "dbv": -10.0, "tone": True}]) for r in RATES}
+    ctl.store.save_baselines({serial: {BL.key(r, "balanced"): e for r, e in old.items()}})
+    ctl._baselines = None
+    _real(ctl, monkeypatch, clock=12.0)
+    ctl.qa.transport.wiring = {"IN L": "OUT L±", "IN R": "OUT R±"}
+    j = _run(ctl, ["rate-wait"], wiring="balanced")
+    assert j["state"] == "done", j
+    for r in RATES:
+        e = _kept(ctl)[BL.key(r, "balanced")]
+        # the longer figure stays with its own readings and date; the shorter one beside it as the latest attempt
+        assert e["relock"] == 60.0 and e["relockAt"] == "2026-12-01T10:00:00"
+        assert e["relockReadings"] == old[r]["relockReadings"]
+        nu = e["relockNotUsed"]
+        assert nu["relock"] == pytest.approx(12.0 + _d(r), abs=0.01) and nu["at"] > "2026-12-01" and nu["readings"]
+        info = _reload_info(tmp_path, serial, r)
+        assert info["seconds"] == 90.0 and info["relockS"] == 60.0 and info["source"] == "timed"
+        assert info["notUsedAt"] == nu["at"] and info["notUsedS"] == nu["relock"] and info["gaveUpAt"] is None
+    assert ctl.qa.relock_s == 90.0
+
+
+def test_a_shorter_repeat_on_the_same_wiring_by_the_api_keeps_the_longer_figure(ctl, monkeypatch, tmp_path):
+    clock = {48000: 12.0}
+    vt = _real(ctl, monkeypatch, clock=clock)
+    serial = ctl.qa.info.serial
+    reads0 = [{"t": 60.0, "thdn": -107.0, "dbv": -10.0, "tone": True}]
+    ctl.store.save_baselines({serial: {"48000|balanced": dict(_entry(48000, "balanced", "2026-12-01T10:00:00", 60.0,
+                                                                     "2026-12-01T10:00:00"), serial=serial,
+                                                              relockReadings=reads0)}})
+    ctl._baselines = None
+    _script(ctl, monkeypatch, vt)
+    out = ctl.measure_relock(by=BY)
+    assert out["steady"] is True and out["relockS"] == pytest.approx(12.0 + _d(48000), abs=0.01)
+    assert out["waitS"] == 90.0 and ctl.qa.relock_s == 90.0
+    e = _kept(ctl)["48000|balanced"]
+    assert e["relock"] == 60.0 and e["relockAt"] == "2026-12-01T10:00:00" and e["relockReadings"] == reads0
+    assert e["relockNotUsed"]["relock"] == out["relockS"] and e["relockNotUsed"]["readings"] == out["readings"]
+    info = _reload_info(tmp_path, serial, 48000)
+    assert info["seconds"] == 90.0 and info["notUsedS"] == out["relockS"] and info["notUsedAt"] == e["relockNotUsed"]["at"]
+    # a longer repeat replaces it, and the shorter attempt is no longer the latest
+    clock[48000] = 80.0
+    vt.t += 5.0
+    out = ctl.measure_relock(by=BY)
+    e = _kept(ctl)["48000|balanced"]
+    assert e["relock"] == out["relockS"] and out["relockS"] > 80.0 and e["relockReadings"] == out["readings"]
+    info = BL.rate_wait_info("Measured", _kept(ctl), 48000, False)
+    assert info["relockS"] == out["relockS"] and info["notUsedAt"] is None
+
+
+def test_the_latest_attempt_that_was_not_used_is_said():
+    kept = {"96000|balanced": dict(_entry(96000, "balanced", "2026-12-01T10:00:00", 60.0, "2026-12-01T10:00:00"),
+                                   relockNotUsed={"at": "2026-12-05T10:00:00", "relock": 12.0, "readings": []})}
+    t = BL.relock_of(kept, 96000)
+    assert t["relock"] == 60.0 and t["notUsedAt"] == "2026-12-05T10:00:00" and t["notUsedS"] == 12.0
+    # a later timing that gave up is the latest attempt: that is said instead
+    kept["96000|balanced"]["relockGaveUp"] = {"at": "2026-12-06T10:00:00", "readings": []}
+    t = BL.relock_of(kept, 96000)
+    assert t["gaveUpAt"] == "2026-12-06T10:00:00" and t["notUsedAt"] is None
+    # a gave-up older than the shorter figure is not the latest
+    kept["96000|balanced"]["relockGaveUp"]["at"] = "2026-12-03T10:00:00"
+    t = BL.relock_of(kept, 96000)
+    assert t["gaveUpAt"] is None and t["notUsedAt"] == "2026-12-05T10:00:00"
+    # a shorter figure on the other wiring, timed later, is the latest attempt too
+    kept = {"96000|balanced": _entry(96000, "balanced", "x", 60.0, "2026-12-01T10:00:00"),
+            "96000|unbalanced": _entry(96000, "unbalanced", "x", 20.0, "2026-12-04T10:00:00")}
+    t = BL.relock_of(kept, 96000)
+    assert t["relock"] == 60.0 and t["notUsedAt"] == "2026-12-04T10:00:00" and t["notUsedS"] == 20.0
+    info = BL.rate_wait_info("Measured", kept, 96000, False)
+    assert info["notUsedAt"] == "2026-12-04T10:00:00" and info["notUsedS"] == 20.0
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
+    assert ("' A timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used: the longest "
+            "figure stands.'") in js
+
+
+# ---- N2: the API route's timing holds its hookup and its wait ------------------------------------------------------
+
+def _during_away(c, fn):
+    """fn() run once, during the API route's 10 s at the other rate."""
+    sleep0 = c._relock_sleep
+    done = []
+
+    def sleep(stop, s):
+        if not done and s == c.RELOCK_AWAY_S:
+            done.append(1)
+            fn()
+        return sleep0(stop, s)
+    c._relock_sleep = sleep
+
+
+def _spy_arm(c, monkeypatch):
+    arms = []
+    arm0 = QA403.arm
+
+    def arm(self, *a, **kw):
+        arms.append(kw.get("channels"))
+        return arm0(self, *a, **kw)
+    monkeypatch.setattr(QA403, "arm", arm)
+    return arms
+
+
+@pytest.mark.parametrize("how", ["rechannelled", "lapsed", "confirmed_again"])
+def test_the_api_timing_is_cancelled_when_its_hookup_confirmation_lapses_or_is_replaced(ctl, monkeypatch, how):
+    vt = _real(ctl, monkeypatch)
+    _script(ctl, monkeypatch, vt)
+    ctl._apply_unit(ctl.qa)
+    assert ctl.qa.relock_s == 45.0
+    arms = _spy_arm(ctl, monkeypatch)
+
+    def change():
+        if how in ("rechannelled", "lapsed"):
+            ctl.patch_settings({"path": {"chan": "Right"}})
+        if how in ("rechannelled", "confirmed_again"):
+            hk = ctl.hookup_info()
+            ctl.confirm_hookup([True] * len(hk["checks"]), by=BY, key=hk["key"])
+    _during_away(ctl, change)
+    with pytest.raises(ApiError) as e:
+        ctl.measure_relock(by=BY)
+    assert e.value.code == "relock_stopped", e.value.message
+    assert arms == [] and not _kept(ctl)
+    assert ctl.qa.relock_s == 45.0 and ctl._relocking is None and not ctl.qa.armed
+
+
+def test_the_api_timing_is_cancelled_when_its_confirmation_is_replaced_during_the_readings(ctl, monkeypatch):
+    def on_read(qa, k):
+        if k == 3:
+            hk = ctl.hookup_info()
+            ctl.confirm_hookup([True] * len(hk["checks"]), by=BY, key=hk["key"])
+    vt = _real(ctl, monkeypatch, on_read=on_read)
+    _script(ctl, monkeypatch, vt)
+    ctl._apply_unit(ctl.qa)
+    with pytest.raises(ApiError) as e:
+        ctl.measure_relock(by=BY)
+    assert e.value.code == "relock_stopped" and not _kept(ctl) and ctl.qa.relock_s == 45.0
+
+
+def test_an_error_before_the_readings_puts_the_drivers_wait_back(ctl, monkeypatch):
+    vt = _real(ctl, monkeypatch)
+    _script(ctl, monkeypatch, vt)
+    ctl._apply_unit(ctl.qa)
+    assert ctl.qa.relock_s == 45.0
+
+    def arm(self, *a, **kw):
+        raise RuntimeError("the arming failed")
+    monkeypatch.setattr(QA403, "arm", arm)
+    with pytest.raises(RuntimeError):
+        ctl.measure_relock(by=BY)
+    assert ctl.qa.relock_s == 45.0 and ctl._relocking is None and not _kept(ctl)
+
+
+class _CountLock(_LockSpy):
+    """The controller's lock, with a callback run when it is taken for the n-th time from now (counted from `arm`)."""
+
+    def __init__(self, lock):
+        super().__init__(lock)
+        self.n = None
+
+    def arm(self, n, f):
+        self.n, self.f = n, f
+
+    def __enter__(self):
+        if self.n is not None:
+            self.n -= 1
+            if self.n == 0:
+                self.n = None
+                self.f()
+        return self.lock.__enter__()
+
+
+@pytest.mark.parametrize("k", [1, 2, 3])
+def test_outputs_off_after_the_readings_saves_nothing_unless_the_figure_is_already_saved(ctl, monkeypatch, k):
+    vt = _real(ctl, monkeypatch)
+    _script(ctl, monkeypatch, vt)
+    spy = _CountLock(ctl.lock)
+    seen = {}
+
+    def off():
+        seen["savedBefore"] = any("relockAt" in e for e in _kept(ctl).values())
+        seen["relocking"] = ctl._relocking is not None
+        ctl.outputs_off()
+    real = Controller._time_relock
+
+    def timed(self, *a):
+        out = real(self, *a)
+        spy.arm(k, off)
+        return out
+    monkeypatch.setattr(Controller, "_time_relock", timed)
+    monkeypatch.setattr(ctl, "lock", spy)
+    try:
+        out = ctl.measure_relock(by=BY)
+    except ApiError as e:
+        out = e
+    if "savedBefore" not in seen:
+        assert not isinstance(out, ApiError)
+        return
+    if not seen["savedBefore"]:
+        # Outputs off before the figure was saved: it reached the timing, and nothing was saved
+        assert seen["relocking"], "Outputs off could not reach the timing before its figure was saved"
+        assert isinstance(out, ApiError) and out.code == "relock_stopped" and not _kept(ctl)
+    assert ctl.qa.relock_s in (45.0, pytest.approx(1.5 * (42.0 + _d(48000)), abs=0.05))
+
+
+# ---- N3: no record of the analyzer is deleted while a characterisation or the timing runs -------------------------
+
+def test_the_baseline_is_not_deleted_during_the_api_timing(ctl, monkeypatch):
+    refused = []
+
+    def on_read(qa, k):
+        if k == 2:
+            try:
+                ctl.forget_baseline()
+            except ApiError as e:
+                refused.append((e.status, e.code, e.message))
+    vt = _real(ctl, monkeypatch, on_read=on_read)
+    serial = ctl.qa.info.serial
+    ctl.store.save_baselines({serial: {"48000|balanced": dict(_entry(48000, "balanced", "2026-12-01T10:00:00", 60.0,
+                                                                     "2026-12-01T10:00:00"), serial=serial)}})
+    ctl._baselines = None
+    _script(ctl, monkeypatch, vt)
+    ctl.measure_relock(by=BY)
+    assert refused == [(409, "busy", "The relock is being measured: wait for it, or turn the outputs off to stop it, "
+                                     "before you forget the baseline.")]
+    assert _kept(ctl)["48000|balanced"]["relock"] == 60.0
+
+
+def test_the_baseline_is_not_deleted_during_a_characterisation(ctl, monkeypatch):
+    refused = []
+
+    def on_read(qa, k):
+        if k == 2 and not refused:
+            try:
+                ctl.forget_baseline()
+            except ApiError as e:
+                refused.append((e.status, e.code, e.message))
+    _real(ctl, monkeypatch, on_read=on_read)
+    serial = ctl.qa.info.serial
+    ctl.store.save_baselines({serial: {BL.key(r, "unbalanced"): dict(_entry(r, "unbalanced", "2026-12-01T10:00:00", 60.0,
+                                                                           "2026-12-01T10:00:00"), serial=serial)
+                                       for r in RATES}})
+    ctl._baselines = None
+    j = _run(ctl, ["rate-wait"])
+    assert j["state"] == "done", j
+    assert len(refused) == 1 and refused[0][:2] == (409, "busy")
+    assert refused[0][2].startswith("A measurement is running (job ") and refused[0][2].endswith(
+        "): wait for it or cancel it before you forget the baseline.")
+    assert all(_kept(ctl)[BL.key(r, "unbalanced")]["relock"] == 60.0 for r in RATES)
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
+    assert "data-act=\"baseline-forget\"${QA.jobActive(st.job) ? ' disabled title=\"Wait for the job running now\"' : " in js
+
+
+# ---- N4: the API route's tone check allows for what the hookup declares ---------------------------------------------
+
+@pytest.mark.parametrize("ext", [0.0, 6.0])
+def test_the_api_timing_allows_for_a_declared_attenuator_and_input_gain(ctl, monkeypatch, ext):
+    vt = _real(ctl, monkeypatch)
+    ctl.patch_settings({"path": {"pad": 10.0, "extL": ext, "extR": ext}})
+    ctl.qa.transport.dut_gain = 10 ** (ext / 20)          # the preamp before the inputs, as fitted
+    _script(ctl, monkeypatch, vt)
+    levels = []
+    arm0 = QA403.arm
+
+    def arm(self, dbv, *a, **kw):
+        levels.append(dbv)
+        return arm0(self, dbv, *a, **kw)
+    monkeypatch.setattr(QA403, "arm", arm)
+    out = ctl.measure_relock(by=BY)
+    assert levels == [-10.0]                               # the generator still plays -10 dBV
+    assert out["steady"] is True and out["relockS"] == pytest.approx(42.0 + _d(48000), abs=0.01)
+    assert all(abs(x["dbv"] - (-20.0 + ext)) < 1.0 for x in out["readings"] if x["tone"])
+    assert all(x["tone"] for x in out["readings"])
+
+
+# ---- N5: the sentences -----------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("fixed", [0, 20, 60])
+def test_the_api_timings_log_says_the_chosen_wait_and_what_measured_would_wait(ctl, monkeypatch, fixed):
+    vt = _real(ctl, monkeypatch)
+    ctl.patch_settings({"analyzer": {"relock": fixed}})
+    _script(ctl, monkeypatch, vt)
+    said = []
+    log0 = ctl._log
+    monkeypatch.setattr(ctl, "_log", lambda kind, text, *a, **kw: (said.append(text), log0(kind, text, *a, **kw))[1])
+    out = ctl.measure_relock(by=BY)
+    fig = out["relockS"]
+    assert (f"The clock took {fig:.0f} s to settle after a change to 48 kHz. The wait you chose is {fixed} s. "
+            f"Measured would wait {1.5 * fig:.0f} s.") in said, said
+    assert not any("Measured now waits" in x for x in said)
+
+
+def test_the_docs_and_the_help_say_it_in_the_sentences_given():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    api = (root / "docs" / "api.md").read_text(encoding="utf-8")
+    help_ = (root / "app" / "ui" / "help.json").read_text(encoding="utf-8")
+    api = " ".join(api.split())                           # (the reference wraps its lines)
+    assert "The means of the earlier and the later half of the span must differ by less than 0.25 dB." in api
+    assert "a slow drift does not pass" not in api
+    assert "A change of Sample-rate settling time is refused while a characterisation or the 384 kHz check runs." in api
+    assert "`analyzer.relock` changed during the run can lengthen" not in api
+    assert "At 384 kHz, Measured waits 45 s." in help_ and "the wait there is 45 s" not in help_
