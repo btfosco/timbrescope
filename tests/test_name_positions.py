@@ -10,7 +10,8 @@ two parts alone.) (0.43.0: three names left the table, decided by the owner: the
 mode is continuous mode wherever a person reads); "Setups, templates and sharing", now "Templates and sharing" (a template
 is the project-wide set of settings, a preset one page's); and "The two peaks", now "Peak asymmetry".) (0.48.0: one name left the table, the Guide's "What THD+N is made of",
 now "THD+N breakdown", one of the names the owner's advisers proposed and he took (19 December 2026); the new title
-holds its place in the table.)"""
+holds its place in the table.) (0.55.0: one name left the table, the characterisation sheet's "How loud it may play",
+now "Level", the word its own lead and the line beside Start use.)"""
 from __future__ import annotations
 
 import json

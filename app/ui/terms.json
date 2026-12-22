@@ -9833,9 +9833,12 @@
    "built": true,
    "hint": "",
    "basis": "",
-   "was": [],
+   "was": [
+    "How loud it may play"
+   ],
    "where": [
-    "app/ui/js/panels.js R.txt (a level sweep's level control, its error)"
+    "app/ui/js/panels.js R.txt (a level sweep's level control, its error)",
+    "app/ui/js/pages.js the characterisation sheet (found by the radiogroup collector, 0.35.0)"
    ]
   },
   {
@@ -24032,18 +24035,6 @@
    "built": true,
    "where": [
     "app/ui/js/pages.js the characterisation card"
-   ]
-  },
-  {
-   "name": "How loud it may play",
-   "kind": "setting",
-   "hint": "",
-   "basis": "",
-   "was": [],
-   "status": "not yet decided",
-   "built": true,
-   "where": [
-    "app/ui/js/pages.js the characterisation's sheet (found by the radiogroup collector, 0.35.0)"
    ]
   },
   {

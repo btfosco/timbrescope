@@ -563,7 +563,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(202, self.ctl.characterise(b.get("by"), b.get("steps"), b.get("baseline"), b.get("confirm"), b.get("level"),
                                                    b.get("check384"), b.get("wiring")))
 
-    @route("POST", r"/api/v1/analyzer/characterise/prepare", "Before the characterisation's sheet asks for anything to be disconnected: the outputs are disarmed and the page's hookup withdrawn at once (logged), live mode and the tone kept between runs stop, and it answers (as GET /analyzer/characterisation does) only once nothing plays any more; 409 still_playing if that takes longer than a few seconds (the sheet then doesn't open). 409 busy while a job runs.")
+    @route("POST", r"/api/v1/analyzer/characterise/prepare", "Before the characterisation sheet asks for anything to be disconnected: the outputs are disarmed and the page's hookup withdrawn at once (logged), live mode and the tone kept between runs stop, and it answers (as GET /analyzer/characterisation does) only once nothing plays any more; 409 still_playing if that takes longer than a few seconds (the sheet then doesn't open). 409 busy while a job runs.")
     def post_characterise_prepare(self):
         self._json(200, self.ctl.characterise_prepare())
 

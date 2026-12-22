@@ -11127,8 +11127,8 @@ class Controller:
         the job) at the same level, the signal not from a DAC now, and the open project's ceiling still at or above
         the level."""
         if self._char_unit() != job.char_unit or self._char_hookup(job.char_level)["key"] != job.hookup_key:
-            raise _HookupLost("The analyzer connected is not the one the characterisation's sheet was confirmed "
-                              "for: nothing more was played. Confirm the sheet again and start it again.")
+            raise _HookupLost("The analyzer connected is not the one the characterisation sheet was confirmed for, so the "
+                              "characterisation stopped. Confirm the sheet again, then start the characterisation again.")
         why = self._char_unsafe(job) if arming else None      # (a silent step may read whatever the source)
         if why:
             raise _HookupLost(why)
@@ -11140,8 +11140,8 @@ class Controller:
         if not getattr(job, "char_plays", True):      # nothing of it plays (the shorted inputs, the polarity)
             return None
         if self.session is not None and ST.dac_digital(s):
-            return (f"The Signal source is now a DAC ({TM.choice_label('dac', 'source', s['dac']['source'])}): the analyzer's outputs are not to "
-                    "play, so the characterisation stopped, nothing more played.")
+            return (f"The project's Signal source is now {TM.choice_label('dac', 'source', s['dac']['source'])}, which does not use the "
+                    "analyzer's outputs, so the characterisation stopped.")
         if self.session is not None and float(ST.ceiling(s)) + 1e-9 < float(job.char_level or 0.0):
             return (f"The project's Generator level limit is now {self.char_level_words(ST.ceiling(s))}, below the "
                     f"{self.char_level_words(job.char_level)} chosen for this run, so the characterisation stopped.")
@@ -11161,13 +11161,13 @@ class Controller:
         return bool(qa is not None and qa.connected and getattr(qa, "playing", False))
 
     def characterise_prepare(self) -> dict:
-        """Before the characterisation's sheet asks the person to disconnect anything (POST
+        """Before the characterisation sheet asks the person to disconnect anything (POST
         /analyzer/characterise/prepare): the outputs are disarmed and the page's hookup withdrawn at once, live mode and
         the tone kept between runs stop, and it answers only once nothing plays (a live probe's long record included),
         or 409 still_playing after CHAR_PREPARE_WAIT_S (the sheet is then not opened). Cancelling the sheet leaves
         nothing confirmed that wasn't. The sheet's figures, as GET /analyzer/characterisation gives them."""
         with self.lock:
-            self._need_idle_analyzer("open the characterisation's sheet")
+            self._need_idle_analyzer("open the characterisation sheet")
             was = self._output_on()
             if self.qa is not None and self.qa.connected:
                 self.qa.disarm()                       # first: a tone being handed over stops at its next chunk

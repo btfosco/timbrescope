@@ -1932,7 +1932,7 @@
       + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
       + `<div class="welcome-grid"><div class="wcol"><h3>Start a new project</h3>`
       + `<label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${ui.wNameErr && !(ui.wName || '').trim() ? ' aria-invalid="true" aria-describedby="wNameErr"' : ''}></div></label>`
-      + (ui.wNameErr && !(ui.wName || '').trim() ? '<p class="hint warn" id="wNameErr" role="alert">Give the project a name first: it is the project’s folder name.</p>' : '')
+      + (ui.wNameErr && !(ui.wName || '').trim() ? '<p class="hint warn" id="wNameErr" role="alert">Give the project a name first. Its folder gets the same name.</p>' : '')
       + `<div class="wfield"><span>Location</span><span class="num wpath">${esc(where)}/${esc((ui.wName || 'Project name').trim() || 'Project name')}.qa403</span></div>`
       + `<div class="wfield"><span class="wlabel">Test sequence${QA.infoBtn('session_kind', 'About what you are testing')}</span>${kinds}</div>`
       + about
@@ -1941,7 +1941,7 @@
       + wiringAsk()
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
       + `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>`
-      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}Enter the device’s details on the Project page afterwards. ${QA.newWiring().tpl ? 'The project starts with the template’s settings.' : 'The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.'}</p></div>`
+      + `<p class="muted wnote">${kind ? 'Its sequence opens when the project is made. ' + (kindOf ? 'The sequence is a set of measurements for that kind of device, with limits that fit. ' : '') : ''}Enter the device’s details on the Project page afterwards. ${QA.newWiring().tpl ? 'The project starts with the template’s settings.' : 'The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.'}</p></div>`
       + `<div class="wcol"><h3>${list.length ? 'Open a recent project' : 'Open a project'}</h3>${recentSel}`
       + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
       + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Remove from recent</button>` : '')
@@ -3068,7 +3068,7 @@
     const w = QA.charSheetWiring(sh), chosen = (x) => !off && !!lv && x.dbv === lv.dbv;
     const offWhy = !any ? 'Nothing is ticked.' : C.sheet.levelOff;
     const levels = (off ? `<p class="muted char-level-off">${esc(offWhy)}</p>` : `<p class="muted">Choose a level. Each one shows the highest DAC output at which THD+N and harmonics are judged.${w === 'balanced' ? ' Balanced outputs are measured across the pair.' : ''}</p>`)
-      + `<div class="char-levels" role="radiogroup" aria-label="How loud it may play">${C.sheet.levels.map((x) => { const why = off ? offWhy : x.enabled === false ? x.why || '' : null; return `<button type="button" data-act="char-level" data-v="${x.dbv}" class="char-level${chosen(x) ? ' on' : ''}" role="radio" aria-checked="${chosen(x)}"${why !== null ? ' disabled title="' + esc(why) + '"' : ''}><span class="char-level-dot" aria-hidden="true"></span><span class="char-level-name num"><b>${esc(x.label)}</b><span class="muted">${x.vrms.toFixed(2)} V RMS</span></span><span class="char-level-words">${QA.keepUnits(esc(x.covers[w].words))}</span></button>`; }).join('')}</div>`
+      + `<div class="char-levels" role="radiogroup" aria-label="Level">${C.sheet.levels.map((x) => { const why = off ? offWhy : x.enabled === false ? x.why || '' : null; return `<button type="button" data-act="char-level" data-v="${x.dbv}" class="char-level${chosen(x) ? ' on' : ''}" role="radio" aria-checked="${chosen(x)}"${why !== null ? ' disabled title="' + esc(why) + '"' : ''}><span class="char-level-dot" aria-hidden="true"></span><span class="char-level-name num"><b>${esc(x.label)}</b><span class="muted">${x.vrms.toFixed(2)} V RMS</span></span><span class="char-level-words">${QA.keepUnits(esc(x.covers[w].words))}</span></button>`; }).join('')}</div>`
       + (greyed ? `<p class="muted char-level-why">${esc(greyedWords())}</p>` : '');
     // (what a level leaves out is in the help, topic "characterise": the sheet gives the voltage and nothing more)
     // what the sheet says of the check of the cabling: the first line whose part is ticked
@@ -3081,7 +3081,7 @@
       // (the DAC characterisation of the wiring chosen on the card: the other wiring's is a run of its own)
       + `<div class="char-ticks">${C.sheet.parts.filter((p) => p.key !== (QA.charSheetWiring(sh) === 'balanced' ? 'unbalanced' : 'balanced')).map(tick).join('')}</div>`
       + `<h3 class="char-h">Options</h3><div class="char-ticks">${C.sheet.options.map(tick).join('')}</div>`
-      + `<h3 class="char-h">How loud it may play</h3>${levels}`
+      + `<h3 class="char-h">Level</h3>${levels}`
       + `<h3 class="char-h">What the ticked parts need, in the order they are asked for</h3>`
       + (stages.length ? `<ol class="char-stages">${stages.map((x) => `<li>${esc(x.words)}</li>`).join('')}</ol>` : `<p class="muted">Nothing is ticked.</p>`) + (cabling ? `<p class="muted char-cabling">${QA.keepUnits(esc(cabling.words))}</p>` : '') + time
       + firstDrawing

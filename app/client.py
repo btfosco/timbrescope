@@ -520,7 +520,7 @@ class Client:
         return self.request("POST", "/api/v1/analyzer/characterise", body)
 
     def characterise_prepare(self):
-        """Before the characterisation's sheet asks the person to disconnect anything: the outputs are disarmed and
+        """Before the characterisation sheet asks the person to disconnect anything: the outputs are disarmed and
         the page's hookup withdrawn at once, live mode and the tone kept between runs stop, and it answers (as
         characterisation()) only once nothing plays (409 still_playing if that takes too long)."""
         return self.request("POST", "/api/v1/analyzer/characterise/prepare", {})
@@ -1385,7 +1385,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                         "every part is read at 48, 96 and 192 kHz in the one job")
     p.add_argument("--confirm", action="store_true",
                    help="confirm the characterisation's own hookup (always needed): with --key, the key read out to the "
-                        "person at the bench earlier (characterisation's sheet.levels); without it, its checks are shown "
+                        "person at the bench earlier (sheet.levels in the characterisation); without it, its checks are shown "
                         "here and a typed yes confirms them. Nothing is ever ticked unseen")
     p.add_argument("--key", help="with --confirm: the hookup's key as it was read out (one changed since is refused)")
     p.add_argument("--level", type=float, default=None, choices=[0.0, 10.0, 16.5],
