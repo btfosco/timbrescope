@@ -105,6 +105,28 @@ def run(tmp_path, c, ctl, body, ui=None):
 
 
 # -- the recipe creator --------------------------------------------------------------------------------------------------------
+def test_the_choice_for_the_settings_a_step_does_not_set_names_the_page_and_what_each_choice_does(app):
+    """0.55.0: the owner could not tell what "Settings the step leaves alone" and "As the page stands" were about."""
+    c, ctl, tmp = app
+    c.new_project("Bench")
+    got = run(tmp, c, ctl, """
+      QA.creator.open({}); var cr = QA.S.ui.creator, st = cr.draft.steps[0], out = {};
+      [['noise', 'page'], ['noise', 'defaults'], ['gen', 'defaults'], ['thd', 'page']].forEach(function (x) {
+        st.meas = x[0]; st.base = x[1]; st.settings = {}; var h = QA.creator.view();
+        out[x.join(' ')] = { options: (h.match(/<select data-cs="base"[\\s\\S]*?<\\/select>/) || [''])[0].match(/<option value="\\w+"( selected)?>[^<]*/g),
+          named: /aria-label="Settings this step does not set"/.test(h), text: QA.unesc(h.replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ') };
+      }); return out;""")
+    page, plain = got["noise page"], got["noise defaults"]
+    assert page["options"] == ['<option value="defaults">Reset to the app’s defaults', '<option value="page" selected>Leave as set on the Noise &amp; hum page']
+    assert got["thd page"]["options"][1].endswith("Leave as set on the Level &amp; distortion page") and page["named"]
+    assert "Choose what happens to the settings that this step does not set. Settings this step does not set" in page["text"]
+    assert "used as they are on the Noise & hum page when the step runs. Their current values are shown below." in page["text"]
+    assert "is reset to the app’s default. The step then measures the same way every time. The graph’s view and display options do not change." in plain["text"]
+    # (the file a Signal generator step plays is the one thing left: app/recipes.py, defaults_patch)
+    assert "is reset to the app’s default, except the file chosen to play. The step" in got["gen defaults"]["text"]
+    assert not any(w in x["text"] for x in got.values() for w in ("leaves alone", "page stands"))
+
+
 def test_a_level_set_in_the_creator_is_one_the_app_takes_and_saves(app):
     c, ctl, tmp = app
     c.new_project("Creator", dut="device")

@@ -42,6 +42,8 @@
   const sch = (g) => (QA.S.schema && QA.S.schema.groups[g]) || {};
   const cur = () => QA.S.ui.creator || null;
   const title = (m) => (m === 'rest' ? 'Timed rest' : QA.titles[m] || m);
+  // the measurement's page as a choice and a sentence name it (a timed rest has none)
+  const pageOf = (m) => (QA.titles[m] ? 'the ' + QA.titles[m] + ' page' : 'the measurement’s page');
   const sentence = (t) => { const s = String(t || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?…]$/.test(s) ? '' : '.') : ''; };
   const show = (v) => (v === null || v === undefined ? 'nothing' : isTok(v) ? 'a value worked out when it runs' : typeof v === 'boolean' ? (v ? 'On' : 'Off') : String(v));
   const MAX_STEPS = 40;
@@ -321,7 +323,7 @@
     });
     return out;
   };
-  const unsetWords = (base) => (base === 'defaults' ? 'Leave it to the app’s default' : 'Leave it as the page stands');
+  const unsetWords = (base, m) => (base === 'defaults' ? 'Reset it to the app’s default' : 'Leave it as set on ' + pageOf(m));
   // What panels.js asks of the creator while it draws a step's panels
   C.ctx = (c, i) => {
     const step = c.draft.steps[i], m = step.meas, base = step.base || 'page', own = step.settings || {};
@@ -337,11 +339,11 @@
         const s = stated(g, k), v = s ? own[g][k] : undefined;
         if (s && isTok(v)) return { cls: 'tok', text: isLevelTok(v) ? 'The sequence’s level' : 'Worked out', title: isLevelTok(v) ? 'Played at the sequence’s measurement level' + (lvPick ? ', now ' + lvPick.label : '') + ': change the level and this follows' : 'Worked out when the step runs, from the project or a step before it' };
         const ws = !!orig && has((orig.settings || {})[g], k), was = ws ? orig.settings[g][k] : undefined;
-        if (orig && (s || ws) && !same(v, was)) return { cls: 'run', text: 'Changed', title: 'Not as in “' + c.originalName + '”: ' + (ws ? 'there it was ' + show(was) : 'there the step didn’t set it'), unset: s ? unsetWords(base) : '' };
-        if (s) return { cls: 'applied', text: 'Set here', title: base === 'defaults' ? 'The step sets it: not the app’s default' : 'The step sets it', unset: unsetWords(base) };
+        if (orig && (s || ws) && !same(v, was)) return { cls: 'run', text: 'Changed', title: 'Not as in “' + c.originalName + '”: ' + (ws ? 'there it was ' + show(was) : 'there the step didn’t set it'), unset: s ? unsetWords(base, m) : '' };
+        if (s) return { cls: 'applied', text: 'Set here', title: base === 'defaults' ? 'The step sets it: not the app’s default' : 'The step sets it', unset: unsetWords(base, m) };
         if (g === 'noise' && k === 'grade' && limitSetsGrade(step)) return { cls: 'page', text: 'With its limit', title: 'The step has a limit of its own, so it grades the noise level, in dBV: not the page’s grade, unless the step or its preset sets this' };
         if (g === m && has(aloneOf(step), k)) return { cls: 'page', text: 'With its level', title: 'The step sets its own level, so it plays that level alone, flat and from the analyzer: not the page’s, unless the step sets it' };
-        if (g === m && base === 'page') return { cls: 'page', text: 'The page’s', title: 'Not set by the step: as the page stands when it runs (shown as it stands now)' };
+        if (g === m && base === 'page') return { cls: 'page', text: 'The page’s', title: 'Not set by the step: used as set on ' + pageOf(m) + ' when the step runs (shown as set there now)' };
         return null;
       },
       token(g, k) {
@@ -569,7 +571,7 @@
     const st = c.draft.steps[i], f = sch(g)[k], S = C.merged(c, i), pre = presetOf(st);
     const v = S[g] && S[g][k] !== undefined && !isTok(S[g][k]) ? clone(S[g][k]) : f ? clone(f.default) : 0;
     const from = pre && g === st.meas && has(pre.settings, k) ? 'as the preset “' + pre.name + '” has it'
-      : (st.base || 'page') === 'defaults' || g !== st.meas ? 'the app’s default' : 'as the page stands now';
+      : (st.base || 'page') === 'defaults' || g !== st.meas ? 'the app’s default' : 'as set on ' + pageOf(st.meas) + ' now';
     return { v, missed: 'Step ' + (i + 1) + ', ' + ((f && f.label) || k) + ', couldn’t be worked out as the project stands: it is now ' + show(v) + (f && f.unit ? ' ' + f.unit : '') + ', ' + from };
   };
   // Where a value that follows level l sits inside another value worked out at run time (phono's S/N reference from the
@@ -727,7 +729,7 @@
     });
     if (Object.keys(keep).length) own[m] = keep; else delete own[m];
     st.preset = '';
-    QA.toast('Step ' + (+i + 1) + ' now sets ' + n + ' setting' + (n === 1 ? '' : 's') + ' of ' + title(m) + ' as that page stands'
+    QA.toast('Step ' + (+i + 1) + ' now sets ' + n + ' setting' + (n === 1 ? '' : 's') + ', as set on ' + pageOf(m) + ' now'
       + (held === 1 ? '; the one that follows the level or is worked out stays as it was' : held ? '; the ' + held + ' that follow the level or are worked out stay as they were' : '') + '.', 6000);
     C.changed();
   };
@@ -1014,13 +1016,13 @@
       + (lim ? `<div class="cr-grid"><label class="cr-f${s.limit === false ? ' cr-wide' : ''}"><span>Limit check</span><select data-cs="graded" data-i="${i}" aria-label="Limit check">${opt('yes', 'Limit checking enabled', s.limit !== false)}${opt('no', 'Limit checking disabled', s.limit === false)}</select>${hint(s.limit !== false ? 'Checked against an applicable limit when the reading can be judged: pass or fail.' : 'The reading is saved as it is: for a step that isn’t a pass or a fail, such as a sweep taken up to clipping.')}</label>`
         + (s.limit !== false ? `<label class="cr-f"><span>Limit</span><span class="field${fe('limit') ? ' bad' : ''}"><input class="num" data-cs="limit" data-i="${i}" value="${esc(fieldVal('limit', s.limit))}" placeholder="The project’s" aria-label="The step’s limit, ${esc(limitUnit)}" spellcheck="false"><span>${esc(limitUnit)}</span></span>${hint(m === 'noise' ? 'A number here is a level in dBV, and the step grades the noise level whatever grade the page has, unless the step’s settings or its preset set Noise limit metric to SNR: then it is an SNR floor in dB. Empty: the project’s limit when Limits is on as the run starts and as the step runs, as set on the Noise &amp; hum page, where it was set while that page graded the same (the S/N, or the level), whatever grade the page has been switched to since; where it graded the other, its limit is the other quantity, and the step has no limit. With Limits off then the step isn’t graded, so it never fails.' : (m === 'fr' ? 'A step passes while the response stays within ± this, in dB. ' : 'A step passes at or below this, in the measurement’s own unit. ') + 'Left empty, the step takes the project’s limit for this measurement, as set on its page, if Limits is on when the run starts and when the step runs. With Limits off, the step isn’t graded, so it never fails.')}</label>`
           + `<label class="cr-f"><span>On a fail</span><select data-cs="onFail" data-i="${i}" aria-label="What a fail does">${opt('continue', 'Carry on', s.onFail !== 'stop')}${opt('stop', 'Stop the sequence', s.onFail === 'stop')}</select>${hint('Whether the sequence goes on to the next step or stops here when this one fails, or couldn’t be graded (the input clipped, or no signal). A step that takes the project’s limit isn’t graded while Limits is off, so it never fails and never stops the sequence.')}</label>` : '') + `</div>` : '')
-      + group('The measurement’s settings', 'Where the settings below start from when the step runs.')
+      + group('The measurement’s settings', 'Choose what happens to the settings that this step does not set.')
       + `<div class="cr-grid">`
-      + `<label class="cr-f"><span>Settings the step leaves alone</span><select data-cs="base" data-i="${i}" aria-label="The settings the step doesn’t set">${opt('defaults', 'The app’s defaults', base === 'defaults')}${opt('page', 'As the page stands', base === 'page')}</select>${hint(base === 'defaults' ? 'Every run and analysis setting the step doesn’t set is put back to the app’s default before it runs, however the page was left, so the step measures the same every time; how the page shows it (the graph’s view, the display) stays as it was.' : 'Every setting the step doesn’t set stays as the measurement’s page is when the step runs; shown below as it stands now.')}</label>`
+      + `<label class="cr-f cr-wide"><span>Settings this step does not set</span><select data-cs="base" data-i="${i}" aria-label="Settings this step does not set">${opt('defaults', 'Reset to the app’s defaults', base === 'defaults')}${opt('page', 'Leave as set on ' + pageOf(m), base === 'page')}</select>${hint(base === 'defaults' ? 'Before the step runs, every measurement setting that this step does not set is reset to the app’s default' + (m === 'gen' ? ', except the file chosen to play' : '') + '. The step then measures the same way every time. The graph’s view and display options do not change.' : 'Settings that this step does not set are used as they are on ' + esc(pageOf(m)) + ' when the step runs. Their current values are shown below.')}</label>`
       + `<label class="cr-f"><span>Start from a preset</span><select data-cs="preset" data-i="${i}" aria-label="A preset the step puts on the page first">${opt('', 'None', !s.preset)}${presets.map((p) => opt(p, p, p === s.preset)).join('')}</select>${hint(presets.length ? 'A preset of the measurement’s page, put on first; the step’s own settings go on top of it.' : 'None saved yet: presets are made on a measurement’s page (Presets), and a step can put one on first.')}</label>`
       + `</div>${(fe('load') || fe('limit')) ? `<div class="hint bad">${esc((fe('load') || fe('limit')).text)}</div>` : ''}`
-      + `<div class="cr-row">${proj ? `<button type="button" class="tool" data-act="creator-take-page" data-i="${i}" title="The step sets ${esc(title(m))}’s settings as its page stands now">Take the page’s settings</button>` : ''}<button type="button" class="tool" data-act="creator-step-defaults" data-i="${i}" title="The step’s own plain values go, and what it doesn’t set is the app’s defaults; the ones that follow the level, or are worked out when it runs, stay">Back to defaults</button>${QA.infoBtn('recipe_step', 'About a sequence’s steps')}</div>`
-      + `<p class="cr-note">A setting tagged Set here is written into the sequence; one tagged The page’s, or not tagged, is not: it comes from the page or from the app’s defaults when the step runs. × takes a setting out of the step again.${others.length ? ' Also set by this step, saved as it came: ' + esc(others.join('; ')) + '.' : ''}</p></section>`;
+      + `<div class="cr-row">${proj ? `<button type="button" class="tool" data-act="creator-take-page" data-i="${i}" title="The step sets the measurement’s settings as set on ${esc(pageOf(m))} now">Take the page’s settings</button>` : ''}<button type="button" class="tool" data-act="creator-step-defaults" data-i="${i}" title="The step’s own plain values go. The settings that this step does not set are reset to the app’s defaults when it runs. The values that follow the level, or are worked out when it runs, stay">Back to defaults</button>${QA.infoBtn('recipe_step', 'About a sequence’s steps')}</div>`
+      + `<p class="cr-note">A setting tagged Set here is written into the sequence; one tagged The page’s, or not tagged, is not. When the step runs, it is ${base === 'defaults' ? 'reset to the app’s default' : 'used as set on ' + esc(pageOf(m))}. × takes a setting out of the step again.${others.length ? ' Also set by this step, saved as it came: ' + esc(others.join('; ')) + '.' : ''}</p></section>`;
     return `<div class="cr-main"><div class="cr-stephead"><b class="num">Step ${i + 1} of ${d.steps.length}</b>`
       + `<select data-cs="meas" data-i="${i}" aria-label="The step’s measurement">${QA.MEAS.filter((x) => x !== 'imp').map((x) => opt(x, title(x), x === m)).join('')}</select>`
       + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Earlier" aria-label="Move the step earlier">↑</button>`
@@ -1047,7 +1049,7 @@
     const clash = c.mode === 'edit' && now && chk.clash ? (chk.clash.builtin ? '“' + name + '” is a built-in sequence’s name, and built-in sequences are read-only: choose another name.' : 'Another sequence of yours (' + chk.clash.file + ') is called that: choose another name.') : '';
     const why = block || clash;
     const head = `<div class="cr-top"><h2>${esc(heading)}</h2>${QA.infoBtn('recipe_creator', 'About the sequence editor')}<span class="cr-where">${esc(where)}</span>`
-      + `<button type="button" class="plain${c.cancelArm ? ' danger' : ''}" data-act="creator-close">${c.cancelArm ? 'Click again to throw the changes away' : 'Cancel'}</button>`
+      + `<button type="button" class="plain${c.cancelArm ? ' danger' : ''}" data-act="creator-close">${c.cancelArm ? 'Click again to discard changes' : 'Cancel'}</button>`
       + (c.mode === 'edit' ? `<button type="button" class="plain" data-act="creator-save" data-as="new" ${block ? 'disabled' : ''} title="${esc(block || 'Save it as another sequence of yours, under its name; this one stays as it was')}">Save as a new sequence</button>` : '')
       + `<button type="button" class="primary" data-act="creator-save" ${why ? 'disabled' : ''} title="${esc(why || (c.mode === 'edit' ? 'Save it over ' + c.id + '.json' : 'Save it in the sequence folder: it is on Test sequences at once, and in the lists it fits'))}">Save the sequence</button></div>`;
     let ask = '';

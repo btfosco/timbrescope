@@ -11,7 +11,9 @@ mode is continuous mode wherever a person reads); "Setups, templates and sharing
 is the project-wide set of settings, a preset one page's); and "The two peaks", now "Peak asymmetry".) (0.48.0: one name left the table, the Guide's "What THD+N is made of",
 now "THD+N breakdown", one of the names the owner's advisers proposed and he took (19 December 2026); the new title
 holds its place in the table.) (0.55.0: one name left the table, the characterisation sheet's "How loud it may play",
-now "Level", the word its own lead and the line beside Start use.)"""
+now "Level", the word its own lead and the line beside Start use; and the sequence editor's "The settings the step doesn’t
+set", the label of its pulldown for a screen reader, now the pulldown's own: "Settings this step does not set", the owner's
+word that the old one could not be understood.)"""
 from __future__ import annotations
 
 import json

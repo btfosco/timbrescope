@@ -1557,8 +1557,8 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             away.append(dict(head, group=None, key="preset", label="Preset", unit="", default="", value=st["preset"], inEffect=True,
                              kind="preset", text=f"{where}: takes the preset “{st['preset']}” first, then these"))
         if (st.get("base") or "page") == "page" and settings:
-            away.append(dict(head, group=None, key="base", label="Settings the step leaves alone", unit="", default="page", value="page", inEffect=True,
-                             kind="page", text=f"{where}: the rest as the measurement’s page stands when it runs"))
+            away.append(dict(head, group=None, key="base", label="Settings this step does not set", unit="", default="page", value="page", inEffect=True,
+                             kind="page", text=f"{where}: the other settings are left as set on the measurement’s page when the step runs"))
     out = {"fromDefaults": away, "fromOriginal": None, "counts": {"fromDefaults": len(away), "fromOriginal": 0}}
     if isinstance(original, dict):
         rec = _recipe_changes(draft, original)
@@ -1653,7 +1653,7 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
     return out
 
 
-STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Preset first"),
+STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings this step does not set"), ("preset", "Preset first"),
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
                ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
                ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"),
@@ -1718,7 +1718,7 @@ def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
                 out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {lim(was, o)}, now {lim(now, d)}"})
                 continue
             words = {
-                     "base": lambda x: "the app’s defaults" if x == "defaults" else "as the page stands",
+                     "base": lambda x: "reset to the app’s defaults" if x == "defaults" else "left as set on the measurement’s page",
                      "marginal": lambda x: "on" if x else "off (pass or fail only)",
                      "series": lambda x: SERIES_WORDS.get(x, str(x)),
                      "switch": lambda x: f"the level “{x}”" if x else "none (it always runs)",
