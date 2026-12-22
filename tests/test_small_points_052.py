@@ -27,15 +27,21 @@ def _native_dir(monkeypatch, tmp_path_factory):
     N.reset()
 
 
-# -- T3: the unbalanced characterisation checks its cabling before it saves a record ---------------------------------------
+# -- C: the unbalanced characterisation checks its cabling before its readings (the fix round, part B) -------------------
 
-def _unbalanced_run(wrong=None, crossed=None, steps=("shorted", "loopback", "swap"), saved=None):
+def _unbalanced_run(wrong=None, crossed=None, steps=("shorted", "loopback", "swap"), saved=None, gain_db=None, read=None):
     ctx = _Cabled("unbalanced", wrong, crossed)
     if saved is not None:
         ctx.part_done = saved.append
+    if gain_db is not None:
+        ctx.fake.dut_gain = 10 ** (gain_db / 20)             # a gain stage left in the loopback
+    real = CH._harmonics
+    if read is not None:                                     # the first reading of the loopback, among the prompts
+        CH._harmonics = lambda job: read.append(len(ctx.asked)) or real(job)
     try:
         out = CH.run(ctx, steps=list(steps), rates=[48000])
     finally:
+        CH._harmonics = real
         ctx.qa.close()
         _Crossing.crossed = {}
     return ctx, out
@@ -45,12 +51,12 @@ def _again(ctx):
     return [(a["step"], a["caution"][0]) for a in ctx.asked if a.get("caution")]
 
 
-AGAIN = " Nothing was saved for this step: put the cables right, then continue."
+AGAIN = " Nothing was saved for this step. Put the cables right, then continue."
 
 
 @pytest.mark.parametrize("case, step, said", [
     # no cable on IN L
-    ({"wrong": {("loopback", 1): {"IN L": None, "IN R": "OUT R"}}}, "loopback", "IN L shows no tone: its cable is off."),
+    ({"wrong": {("loopback", 1): {"IN L": None, "IN R": "OUT R"}}}, "loopback", "No tone reached IN L. Check its cable."),
     # the cables swapped in the loopback
     ({"wrong": {("loopback", 1): {"IN L": "OUT R", "IN R": "OUT L"}}}, "loopback",
      "The left output arrives on IN R: the cables are swapped. The right output arrives on IN L: the cables are swapped."),
@@ -59,24 +65,26 @@ AGAIN = " Nothing was saved for this step: put the cables right, then continue."
      "The left output arrives on IN L: the cables are not swapped. The right output arrives on IN R: the cables are not "
      "swapped."),
     # one input quiet in the swap
-    ({"wrong": {("swap", 1): {"IN L": "OUT R", "IN R": None}}}, "swap", "IN R shows no tone: its cable is off."),
+    ({"wrong": {("swap", 1): {"IN L": "OUT R", "IN R": None}}}, "swap", "No tone reached IN R. Check its cable."),
     # an input inverted
-    ({"crossed": {("loopback", 1): ("IN R",)}}, "loopback", "IN R is inverted: check its cable and any adapter on it."),
+    ({"crossed": {("loopback", 1): ("IN R",)}}, "loopback", "IN R is inverted. Check its cable and any adapter on it."),
 ])
-def test_t3_a_wrong_unbalanced_cabling_is_found_and_its_prompt_returns_with_nothing_saved(case, step, said):
-    saved = []
-    ctx, out = _unbalanced_run(saved=saved, **case)
+def test_c1_c4_a_wrong_unbalanced_cabling_is_found_before_the_readings_and_its_prompt_returns(case, step, said):
+    saved, read = [], []
+    ctx, out = _unbalanced_run(saved=saved, read=read, **case)
     assert _again(ctx) == [(step, said + AGAIN)]
     assert [a["step"] for a in ctx.asked].count(step) == 2           # asked again once, right the second time
     assert out["stepsRun"] == ["shorted", "loopback", "swap"]
-    # what was read on the wrong cabling was put back: the figures are those of the right one
     assert abs(out["channelDiff"]["levelDb"]) < 0.05 and all(abs(v) < 5.0 for v in out["channelDiff"]["phaseDeg"].values())
-    # nothing of the step was saved before its cabling was right (each save after the prompt's last asking)
     again = next(a for a in ctx.asked if a.get("caution"))
     assert again["text"].startswith(said)
+    if step == "loopback":
+        # found before the first reading: the loopback's first tones are read only after the prompt was asked again
+        at = ctx.asked.index(again)
+        assert read and read[0] > at, (read, at)
 
 
-def test_t3_the_returned_prompt_keeps_every_thing_it_asks_to_be_done():
+def test_c1_the_returned_prompt_keeps_every_thing_it_asks_to_be_done():
     ctx, _ = _unbalanced_run(wrong={("loopback", 1): {"IN L": None, "IN R": "OUT R"}})
     first, again = [a for a in ctx.asked if a["step"] == "loopback"]
     assert again["head"] == first["head"] and again["continueLabel"] == first["continueLabel"]
@@ -85,7 +93,7 @@ def test_t3_the_returned_prompt_keeps_every_thing_it_asks_to_be_done():
                               "Connect OUT R+ to IN R+ with the other.", "Fit shorting caps on IN L− and IN R−."]
 
 
-def test_t3_with_no_one_to_ask_a_wrong_unbalanced_cabling_ends_the_run_saving_nothing_of_the_step():
+def test_c1_with_no_one_to_ask_a_wrong_unbalanced_cabling_ends_the_run_saving_nothing_of_the_step():
     ctx = _Cabled("unbalanced", wrong={("loopback", 1): {"IN L": "OUT R", "IN R": "OUT L"}})
     saved = []
     ctx.part_done = saved.append
@@ -99,39 +107,135 @@ def test_t3_with_no_one_to_ask_a_wrong_unbalanced_cabling_ends_the_run_saving_no
     assert str(e.value).startswith("The left output arrives on IN R: the cables are swapped") and saved == []
 
 
-def test_t3_the_settling_time_alone_checks_the_unbalanced_cabling_first(monkeypatch):
+def test_c1_the_settling_time_alone_checks_the_unbalanced_cabling_first(monkeypatch):
     monkeypatch.setattr(CH, "RATE_WAIT_S", 1.2)
     ctx = _with_rates(_Cabled("unbalanced", wrong={("loopback", 1): {"IN L": None, "IN R": "OUT R"}}), "unbalanced")
     try:
         out = CH.run(ctx, steps=["rate-wait"])
     finally:
         ctx.qa.close()
-    assert _again(ctx) == [("loopback", "IN L shows no tone: its cable is off." + AGAIN)]
+    assert _again(ctx) == [("loopback", "No tone reached IN L. Check its cable." + AGAIN)]
     assert set(out["waitsS"]) == {"48000", "96000", "192000"}
 
 
-def test_t3_a_correct_unbalanced_cabling_passes_and_its_record_is_the_one_read_without_the_check(monkeypatch):
-    """Cabled right, nothing is asked again, and the record is figure for figure the one a run without the check reads:
-    the loopback's cabling is judged on the tones its clip points' search plays on each output alone (no record of its
-    own), the swap's on two tones of its own after the swapped reading, the last record of the step."""
-    played, judged = [], []
-    real_check, real_words = CH._cabling_check, CH._cabling_words
-    monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: played.append(swapped) or real_check(job, swapped))
-    monkeypatch.setattr(CH, "_cabling_words", lambda job, swapped, h: judged.append(swapped) or real_words(job, swapped, h))
-    ctx, with_check = _unbalanced_run()
-    assert _again(ctx) == [] and played == [True] and judged == [False, True]
-    monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: None)
-    monkeypatch.setattr(CH, "_cabling_words", lambda job, swapped, h: None)
-    _, without = _unbalanced_run()
-    strip = lambda f: {k: v for k, v in f.items() if k not in ("made", "parts", "byRate")}   # noqa: E731
-    assert json.dumps(strip(with_check), sort_keys=True) == json.dumps(strip(without), sort_keys=True)
+@pytest.mark.parametrize("wiring", ["unbalanced", "balanced"])
+def test_c2_a_gain_stage_left_in_the_loopback_fails_the_check(wiring):
+    """+15 dB in the loop: the check's tone overloads the 0 dBV range, which passed before (its level and polarity were
+    not judged on an overloaded record); nothing is saved, and with no one to ask the run ends in those words."""
+    ctx = _Cabled(wiring)
+    ctx.fake.dut_gain = 10 ** (15 / 20)
+    saved = []
+    ctx.part_done = saved.append
+    ctx.pause = None
+    ctx.fake.wiring = dict(LOOP["loopback" if wiring == "unbalanced" else "loopback-balanced"])
+    try:
+        with pytest.raises(E.MeasureError) as e:
+            CH.run(ctx, steps=["loopback"], rates=[48000])
+    finally:
+        ctx.qa.close()
+    assert str(e.value) == ("IN L is overloaded by the check's tone: take out anything but the cable between the output "
+                            "and the input. IN R is overloaded by the check's tone: take out anything but the cable "
+                            "between the output and the input." + AGAIN), str(e.value)
+    assert saved == []
 
 
-def test_t3_the_stored_unbalanced_record_is_unchanged_by_the_check():
-    """The stored record of 0.50.0 (tests/data/char_golden_unbalanced.json) is read again with the check in place."""
+def test_c1_the_stored_unbalanced_record_is_unchanged_with_the_check_s_records_not_taken():
+    """The stored record of 0.50.0 (tests/data/char_golden_unbalanced.json), read again with the check left out (the
+    switch for tests): the procedure's own figures did not change, figure for figure."""
     want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))
-    rec, _ = G.unbalanced_record()
+    rec, _ = G.unbalanced_record(check=False)
     assert json.loads(json.dumps(G.normal(rec), sort_keys=True, ensure_ascii=False)) == want["record"]
+
+
+def _noise_tol(margin_db):
+    """How far a reading margin_db over the noise can move with the noise drawn again: ten times the noise's mean
+    amplitude beside it (a reading 28 dB over its block's noise moved 1.28 dB; the bound there is 2.9 dB, and 0.3 dB 60 dB
+    over it)."""
+    import math
+    return 20 * math.log10(1 + 10 * 10 ** (-margin_db / 20))
+
+
+def _noise_of(readings):
+    """A block's noise: the power mean of its readings that stand less than 20 dB over their median (those at the
+    noise), dB."""
+    import math
+    import statistics
+    med = statistics.median(readings)
+    low = [x for x in readings if x < med + 20.0]
+    return 10 * math.log10(sum(10 ** (x / 10) for x in low) / len(low))
+
+
+def test_c1_a_correct_unbalanced_cabling_passes_and_every_figure_is_within_the_noise_of_the_stored_one():
+    """With the check made first (its four records before the loopback's own move every later record's noise draw): a
+    correct cabling passes, nothing is asked again, and the record has every key the stored one has; each harmonic and IMD
+    product that stands 20 dB or more over its block's median (the noise) is within the noise's reach of the stored
+    one (ten times the noise's amplitude beside it: 1.28 dB the largest, H3 on the +12 dBV range 28 dB over its block's
+    noise), every other figure within 0.05 (the lowest-frequency gains, 0.025 dB the
+    largest); the readings at the noise are the noise drawn again (their block medians within 6 dB)."""
+    import statistics
+    want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))["record"]
+    ctx, _ = _unbalanced_run()
+    assert _again(ctx) == []
+    rec, _ = G.unbalanced_record(check=True)
+    got = json.loads(json.dumps(G.normal(rec), sort_keys=True, ensure_ascii=False))
+    worst = 0.0
+    for fam in ("harmonics", "imdBaseline"):
+        assert set(got[fam]) == set(want[fam])
+        for blk in want[fam]:
+            for c in ("L", "R"):
+                a, b = want[fam][blk][c], got[fam][blk][c]
+                assert set(a) == set(b)
+                med = statistics.median(list(a.values()))
+                if len(a) > 5:
+                    assert abs(med - statistics.median(list(b.values()))) < 6.0, (fam, blk, c)
+                noise = _noise_of(list(a.values()))
+                for h, x in a.items():
+                    if x >= med + 20.0:
+                        assert abs(x - b[h]) <= _noise_tol(x - noise), (fam, blk, c, h, x, b[h])
+                        worst = max(worst, abs(x - b[h]))
+    assert worst > 0.0
+
+    def walk(x, y, path):
+        if path in ("/harmonics", "/imdBaseline", "/byRate"):
+            return
+        if isinstance(x, dict):
+            assert set(x) == set(y), path
+            for k in x:
+                walk(x[k], y[k], path + "/" + k)
+        elif isinstance(x, list):
+            assert len(x) == len(y), path
+            for p, q in zip(x, y):
+                walk(p, q, path)
+        elif isinstance(x, (int, float)) and not isinstance(x, bool):
+            assert abs(x - y) <= 0.05, (path, x, y)
+        else:
+            assert x == y, (path, x, y)
+    walk(want, got, "")
+
+
+def test_c3_a_demo_characterisation_with_a_6_db_attenuator_declared_passes_its_correct_cabling(tmp_path):
+    """The simulated bench of a characterisation is bare (its sheet's first check is that nothing but the analyzer and its
+    cables is connected): a project that declares a 6 dB attenuator after the outputs is characterised on a correct
+    cabling with nothing asked again (it was refused as 6 dB low before)."""
+    from app.controller import Controller
+    from app.store import Store
+    from conftest import char_confirm
+    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Pad")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "path": {"mode": "Unbalanced", "pad": 6.0}})
+        c.connect()
+        c.qa.settle_s = 0.0
+        job = c.characterise(by="test at the bench", steps=["loopback"], confirm=char_confirm(c))
+        j = c.wait_job(job["id"], 120)
+        cautions = []
+        while j["state"] == "waiting":
+            cautions += j["prompt"].get("caution") or []
+            c.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
+            j = c.wait_job(job["id"], 300)
+        assert cautions == [] and j["state"] == "done", (cautions, j.get("error"))
+    finally:
+        c.shutdown()
 
 
 # -- T1: test files played by hand after a DAC setting was changed ----------------------------------------------------------

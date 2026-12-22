@@ -58,9 +58,11 @@ class _Ctx:
             self.qa.arm(ceiling, output=self.wiring, channels="LR")
 
 
-def record(rate=RATE, wiring="unbalanced"):
+def record(rate=RATE, wiring="unbalanced", check=False):
     """The procedure's record for `wiring` at `rate` (its noise read at every rate) on a fixed simulated unit, at the
-    level +16.5 dBV, the polarity left for another time."""
+    level +16.5 dBV, the polarity left for another time. check (the unbalanced procedure's cabling check, made before its
+    readings since 0.52.0): False leaves it out (app.characterise.CABLING_UNBALANCED, a switch for tests alone), so the
+    record is set beside the one 0.50.0 stored, figure for figure; the balanced procedure's is always made."""
     from app import characterise as CH
     from qa403.analyzer import QA403
     from qa403.fake import FakeAnalyzer
@@ -74,15 +76,21 @@ def record(rate=RATE, wiring="unbalanced"):
     qa = make(rate)
     qa.arm(16.5, output=wiring, channels="LR")
     ctx = _Ctx(qa, fake, make, wiring)
-    out = CH.run(ctx, steps=["shorted", "loopback", "swap", "polarity"], rates=[rate])
+    was = CH.CABLING_UNBALANCED
+    CH.CABLING_UNBALANCED = bool(check)
+    try:
+        out = CH.run(ctx, steps=["shorted", "loopback", "swap", "polarity"], rates=[rate])
+    finally:
+        CH.CABLING_UNBALANCED = was
     firmware = getattr(ctx.qa, "firmware", None)
     ctx.qa.close()
     return out, firmware
 
 
-def unbalanced_record():
-    """The unbalanced procedure's record at RATE (as 0.50.0 made it)."""
-    return record(RATE, "unbalanced")
+def unbalanced_record(check=False):
+    """The unbalanced procedure's record at RATE (as 0.50.0 made it; check True: with today's cabling check before its
+    readings, its figures within the simulated noise of those)."""
+    return record(RATE, "unbalanced", check)
 
 
 def dac_result(rec_in, firmware, meas="noise", wiring="unbalanced", dac_rate=None):

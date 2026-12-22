@@ -588,9 +588,6 @@ def _tone(job: _Job, rng: int, freq: float, dbv: float, *, pin: Optional[int] = 
     finally:
         qa.output_pin = was
     k = int(round(rec.tone_hz * blk / qa.sample_rate))
-    alone = job.__dict__.get("alone")
-    if alone is not None and channels in ("L", "R") and int(rng) == int(_C.RANGES_DBV[0]):
-        alone.append((channels, rec, blk, k, float(dbv)))     # (for the unbalanced loopback's cabling: _checked)
     return rec, blk, k
 
 
@@ -1017,18 +1014,20 @@ def _clip_points(job: _Job) -> None:
         job.note("Those ranges keep the starting value, their name plus " + _W.db(_T.RANGE_CLIP_ABOVE_NAME_DB) + ".")
 
 
-# The check of the cabling (the program's own), with the same tones, tolerances and words for both procedures. The
-# balanced one's runs before the balanced loopback's figures and again before the balanced swap's: each output pair
-# driven alone at the swap's level (−8 dBV across the pair, on the 0 dBV range), and each input read for where the tone
-# arrives, at what level and in which polarity. The four leads of each balanced connection can be wrong in ways a tone on
-# both pairs hides; a record read so is never saved. (0.52.0) The unbalanced procedure's check is the same, for one cable
-# a side, and is made after the step's own readings on that cabling and before anything of them is saved (_checked):
-# the simulated analyzer draws each record's noise by its place in the run, so a check made first would move every
-# figure after it; made last, a correct cabling's records are those of before, figure for figure.
+# The check of the cabling (the program's own), with the same tones, tolerances and words for both procedures, before
+# the loopback's figures and again before the swap's (0.52.0: the unbalanced procedure's too, so a wrong cabling is found
+# before minutes of tones are played into it): each output (pair) driven alone at the swap's level (−8 dBV, on the 0 dBV
+# range), and each input read for where the tone arrives, at what level and in which polarity. A record read on a wrong
+# cabling is never saved. CABLING_UNBALANCED, for tests alone: False leaves the unbalanced procedure's check out, so its
+# records can be set beside a stored record made before it (the simulated analyzer draws each record's noise by its
+# place in the run, so the check's own records move every figure after them within the noise).
+CABLING_UNBALANCED = True
 CABLING_TOL_DB = 1.5            # the input that should take the tone reads it within this of the level sent
 CABLING_QUIET_DB = 30.0         # the other input stays at least this far under it
 CABLING_LEG_DB = (4.5, 7.5)     # a reading this far low: one leg of the pair (6.02 dB) missing
-CABLING_AGAIN_WORDS = "Nothing was saved for this step: put the cables right, then continue."
+CABLING_AGAIN_WORDS = "Nothing was saved for this step. Put the cables right, then continue."
+# (0.52.0) a probe that overloaded the input it reached: something with gain is in the loop (a gain stage left in it)
+CABLING_OVER_WORDS = "IN {c} is overloaded by the check's tone: take out anything but the cable between the output and the input"
 
 
 def _cabling_check(job: _Job, swapped: bool) -> Optional[str]:
@@ -1046,29 +1045,15 @@ def _cabling_check(job: _Job, swapped: bool) -> Optional[str]:
     heard = {}
     for out in "LR":
         rec, blk, k = _tone(job, rng, HARMONIC_TONE_HZ, tone, pin=None if gen is None else gen[0], channels=out)
-        heard[out] = (rec, blk, k, tone, True)
+        heard[out] = (rec, blk, k, tone, not rec.overloaded)
     return _cabling_words(job, swapped, heard)
-
-
-def _cabling_alone(job: _Job) -> Optional[Dict[str, Tuple[Any, int, int, float, bool]]]:
-    """(0.52.0) Each output's tone played alone on the lowest range by the loopback's own readings (the clip points'
-    search, _tone's records kept in job.alone), for _cabling_words: the first that did not overload, else the first; None
-    where an output played none."""
-    got: Dict[str, Tuple[Any, int, int, float, bool]] = {}
-    for out in "LR":
-        mine = [t for t in job.__dict__.get("alone") or [] if t[0] == out]
-        clean = [t for t in mine if not t[1].overloaded]
-        if not mine:
-            return None
-        c, rec, blk, k, dbv = (clean or mine)[0]
-        got[out] = (rec, blk, k, dbv, bool(clean))
-    return got
 
 
 def _cabling_words(job: _Job, swapped: bool, heard: Dict[str, Tuple[Any, int, int, float, bool]]) -> Optional[str]:
     """_cabling_check's judgement of each output's record alone ({output: (record, block, the tone's bin, dBV sent,
-    whether the record overloaded none of the inputs)}): where an input overloaded, only where the tone arrives is
-    judged."""
+    whether the record overloaded none of the inputs)}). A record that overloaded fails the check (0.52.0): at −8 dBV on
+    the 0 dBV range the bare loop can't overload, so something with gain sits in it; the words name the input the tone
+    reached."""
     from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
     qa = job.qa
     fs = int(qa.sample_rate)
@@ -1083,35 +1068,43 @@ def _cabling_words(job: _Job, swapped: bool, heard: Dict[str, Tuple[Any, int, in
         x = {"L": np.asarray(rec.left, float), "R": np.asarray(rec.right, float)}
         lv = {c: 20.0 * math.log10(max(abs(_bins(x[c], blk)[k]), 1e-12)) for c in "LR"}
         heard_on = [c for c in "LR" if lv[c] > tone - CABLING_QUIET_DB]
+        if not clean:
+            # (C2) overloaded by the check's own tone: never passed for want of a level to judge
+            over = want if want in heard_on or not heard_on else max(heard_on, key=lambda c: lv[c])
+            said = CABLING_OVER_WORDS.format(c=over)
+            if said not in found:
+                found.append(said)
+            continue
         if want not in heard_on:
             if heard_on:
                 found.append(f"the {side} output arrives on IN {heard_on[0]}: the cables are "
                              + ("not swapped" if swapped else "swapped"))
-            elif bal:
-                found.append(f"the {side} output arrives on neither input: its cables are off")
             else:
-                found.append(f"IN {want} shows no tone: its cable is off")
+                found.append(f"no tone reached IN {want}. Check its cable")
             continue
         if other in heard_on:
             found.append(f"the {side} output arrives on IN {other} as well as on IN {want}: "
                          + (f"a cable of IN {other} is on the {side} output" if bal
                             else f"the cable of IN {other} is on the {side} output"))
-        if not clean:
-            continue
         d = lv[want] - tone
         if abs(d) > CABLING_TOL_DB:
+            # (C4) the same words for both wirings; balanced inputs about 6 dB low: one leg missing
             if bal and CABLING_LEG_DB[0] <= -d <= CABLING_LEG_DB[1]:
-                found.append(f"IN {want} reads 6 dB low: one of its two cables is off or on the wrong connector")
+                found.append(f"IN {want} is {abs(d):.1f} dB low. One of its two cables is off or on the wrong connector")
             else:
-                found.append(f"IN {want} reads {_W.db(abs(d))} {'low' if d < 0 else 'high'}: check its "
-                             + ("two cables" if bal else "cable"))
+                found.append(f"IN {want} is {abs(d):.1f} dB {'low' if d < 0 else 'high'}. Check its cable")
         ph = phase_against_generator(x[want], float(rec.tone_hz), fs, int(getattr(rec, "block_start", 0) or 0), delay)
         if ph is not None and abs(ph) > 90.0:
-            found.append(f"IN {want} is inverted: its + and − cables are crossed" if bal
-                         else f"IN {want} is inverted: check its cable and any adapter on it")
+            found.append(f"IN {want} is inverted. Check its cable and any adapter on it")
     if not found:
         return None
     return ". ".join(f[:1].upper() + f[1:] for f in found) + ". " + CABLING_AGAIN_WORDS
+
+
+def _checks(wiring: str) -> bool:
+    """Whether this procedure checks its cabling before its readings: the balanced one always, the unbalanced one too
+    (0.52.0) unless a test turns CABLING_UNBALANCED off."""
+    return wiring == "balanced" or CABLING_UNBALANCED
 
 
 def _cabled(ctx, job: _Job, key: str, reads: Optional[str], wiring: str, swapped: bool,
@@ -1124,33 +1117,6 @@ def _cabled(ctx, job: _Job, key: str, reads: Optional[str], wiring: str, swapped
         if not found:
             return
         disarm()
-        if getattr(ctx, "pause", None) is None:
-            raise E.MeasureError(found)
-        _ask(ctx, key, reads, wiring, found=found)
-        arm()
-
-
-def _checked(ctx, job: _Job, key: str, reads: Optional[str], wiring: str, swapped: bool,
-             arm: Callable[[], None], disarm: Callable[[], None], read: Callable[[], None]) -> None:
-    """(0.52.0) The unbalanced procedure's step on one cabling: its readings (`read`), then its cabling checked
-    (_cabling_check) before anything of them is saved. Where it is wrong, the job's figures are put back as they were
-    before the readings, the step's prompt returns saying what was found, and the step is read again and checked again
-    once it is answered, until it passes (or the run is stopped). With no one to ask, the run ends there in those
-    words. A correct cabling's records are those a run without the check reads: the check's own come after them."""
-    while True:
-        kept = {k: copy.deepcopy(v) for k, v in job.__dict__.items()
-                if k not in ("ctx", "parent", "set_rate", "keys", "alone")}
-        job.alone = []
-        read()
-        # each output alone as the step's own readings played it (the clip points' search on the lowest range), so the
-        # check adds no record at all; else (no such tone in the step) its own two tones, after every reading of it
-        alone = None if swapped else _cabling_alone(job)
-        job.alone = None
-        found = _cabling_words(job, swapped, alone) if alone is not None else _cabling_check(job, swapped)
-        if not found:
-            return
-        disarm()
-        job.__dict__.update(kept)
         if getattr(ctx, "pause", None) is None:
             raise E.MeasureError(found)
         _ask(ctx, key, reads, wiring, found=found)
@@ -1682,56 +1648,37 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                         continue
                     if "loopback" in keys or "swap" in keys:
                         arm()
-                        if wiring == "balanced" and not cabled["loopback"]:
-                            # the balanced loopback's cabling, checked before any of its figures is read
+                        if _checks(wiring) and not cabled["loopback"]:
+                            # the loopback's cabling, checked before any of its figures is read (the unbalanced
+                            # procedure's too, since 0.52.0)
                             _cabled(ctx, own, "loopback", None if "loopback" in keys else
                                     LOOPBACK_READS["swap" if "swap" in keys else "rate-wait"], wiring, False, arm, disarm)
                             cabled["loopback"] = True
                     own.ceiling = job.ceiling
-                    # (0.52.0) the unbalanced loopback's cabling, checked once, at the first rate, after everything read
-                    # on it there and before any of it is saved (_checked)
-                    later = (wiring != "balanced" and not cabled["loopback"]
-                             and ("loopback" in keys or "swap" in keys))
-
-                    def on_loopback(own=own, r=r, later=later) -> None:
-                        if "loopback" in keys:
-                            own.begin("loopback")
-                            _harmonics(own)
-                            _low_freq(own)
-                            _imd(own)
-                            _range_steps(own)
-                            _close_in(own)
-                            _clip_points(own)
-                            if later:
-                                own.finish("loopback")
-                                own.cur = None
-                                job.cur = None
-                            else:
-                                done("loopback", own, r)
-                        if "swap" in keys:
-                            own.begin("swap")
-                            t_sw = time.monotonic()
-                            straight[r] = _swap_reading(own)
-                            straight_s[r] = time.monotonic() - t_sw
-                            own.cur = None
-                    if later:
-                        _checked(ctx, own, "loopback", None if "loopback" in keys else
-                                 LOOPBACK_READS["swap"], wiring, False, arm, disarm, on_loopback)
-                        cabled["loopback"] = True
-                        if "loopback" in keys:
-                            saved([r], "loopback")         # (what done() saves, now that the cabling is right)
-                    else:
-                        on_loopback()
+                    if "loopback" in keys:
+                        own.begin("loopback")
+                        _harmonics(own)
+                        _low_freq(own)
+                        _imd(own)
+                        _range_steps(own)
+                        _close_in(own)
+                        _clip_points(own)
+                        done("loopback", own, r)
+                    if "swap" in keys:
+                        own.begin("swap")
+                        t_sw = time.monotonic()
+                        straight[r] = _swap_reading(own)
+                        straight_s[r] = time.monotonic() - t_sw
+                        own.cur = None
                     disarm()
                     _between(ctx, "loopback", wired, rate=r)   # the baseline at this rate, on the same loopback
                 if "rate-wait" in keys:
                     job.begin("rate-wait")
                     if plays:
                         _ask(ctx, "rate-wait", None, wiring)
-                    if not cabled["loopback"]:
+                    if _checks(wiring) and not cabled["loopback"]:
                         # the loopback's own check did not run in this run: the cabling checked before the waits, its
-                        # prompt returned where it is wrong (the unbalanced procedure's too, since 0.52.0: nothing read
-                        # before the waits, and no record of before to keep)
+                        # prompt returned where it is wrong (the unbalanced procedure's too, since 0.52.0)
                         arm()
                         _cabled(ctx, job, "loopback", LOOPBACK_READS["rate-wait"], wiring, False, arm, disarm)
                         cabled["loopback"] = True
@@ -1761,16 +1708,10 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
                     if not at(r):
                         continue
                     arm()
-                    if wiring == "balanced" and not cabled["swap"]:
-                        _cabled(ctx, own, "swap", None, wiring, True, arm, disarm)     # the balanced swap's, before it
+                    if _checks(wiring) and not cabled["swap"]:
+                        _cabled(ctx, own, "swap", None, wiring, True, arm, disarm)     # the swap's, before it
                         cabled["swap"] = True
-                    if not cabled["swap"]:
-                        # (0.52.0) the unbalanced swap's, after its reading and before it is saved (_checked)
-                        _checked(ctx, own, "swap", None, wiring, True, arm, disarm,
-                                 lambda own=own, r=r: swapped.__setitem__(r, _swap_reading(own)))
-                        cabled["swap"] = True
-                    else:
-                        swapped[r] = _swap_reading(own)
+                    swapped[r] = _swap_reading(own)
                     if straight[r] and swapped[r]:
                         own.__dict__.setdefault("extra_s", {})["swap"] = straight_s.get(r, 0.0)
                         done("swap", own, r)

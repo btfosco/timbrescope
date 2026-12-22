@@ -190,6 +190,9 @@ def _through(c, job, stop_at=None):
         if p["step"] == stop_at:
             c.cancel_job(job["id"])
             stop_at = "__done__"
+            # (a stopped job is ending its step: nothing more is answered, its end is waited for)
+            while c.job_info(job["id"])["state"] == "waiting":
+                time.sleep(0.01)
             continue
         kw = {"choice": "skip"} if p.get("needs") == "choice" else {}
         c.continue_job(job["id"], by="test", prompt=p["n"], **kw)

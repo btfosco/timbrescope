@@ -587,20 +587,20 @@ def _again(ctx):
 
 @pytest.mark.parametrize("case, step, said", [
     ({"wrong": {("loopback-balanced", 1): {"IN L": "OUT L", "IN R": "OUT R±"}}}, "loopback-balanced",
-     "IN L reads 6 dB low: one of its two cables is off or on the wrong connector."),
+     "IN L is 6.0 dB low. One of its two cables is off or on the wrong connector."),
     ({"crossed": {("loopback-balanced", 1): ("IN R",)}}, "loopback-balanced",
-     "IN R is inverted: its + and − cables are crossed."),
+     "IN R is inverted. Check its cable and any adapter on it."),
     ({"wrong": {("loopback-balanced", 1): {"IN L": "OUT R±", "IN R": "OUT L±"}}}, "loopback-balanced",
      "The left output arrives on IN R: the cables are swapped. The right output arrives on IN L: the cables are swapped."),
     ({"wrong": {("swap-balanced", 1): {"IN L": "OUT L±", "IN R": "OUT R±"}}}, "swap-balanced",
      "The left output arrives on IN L: the cables are not swapped. The right output arrives on IN R: the cables are not "
      "swapped."),
     ({"wrong": {("swap-balanced", 1): {"IN L": "OUT R±", "IN R": "OUT L"}}}, "swap-balanced",
-     "IN R reads 6 dB low: one of its two cables is off or on the wrong connector."),
+     "IN R is 6.0 dB low. One of its two cables is off or on the wrong connector."),
 ])
 def test_a_wrong_balanced_cabling_is_found_and_its_prompt_returns_before_anything_is_saved(case, step, said):
     ctx, out = _cabled_run(**case)
-    assert _again(ctx) == [(step, said + " Nothing was saved for this step: put the cables right, then continue.")]
+    assert _again(ctx) == [(step, said + " Nothing was saved for this step. Put the cables right, then continue.")]
     steps = [a["step"] for a in ctx.asked]
     assert steps.count(step) == 2                          # asked again once, and right the second time
     assert out["stepsRun"] == ["shorted", "loopback", "swap"]
@@ -612,7 +612,7 @@ def test_crossed_in_both_the_loopback_and_the_swap_is_found_at_each():
     swap where it is still crossed (the inputs' difference read only once both are right)."""
     ctx, out = _cabled_run(crossed={("loopback-balanced", 1): ("IN L",), ("swap-balanced", 1): ("IN R",)})
     assert [s for s, _ in _again(ctx)] == ["loopback-balanced", "swap-balanced"]
-    assert all("is inverted: its + and − cables are crossed" in w for _, w in _again(ctx))
+    assert all("is inverted. Check its cable and any adapter on it." in w for _, w in _again(ctx))
     assert all(abs(v) < 5.0 for v in out["channelDiff"]["phaseDeg"].values())
 
 
@@ -626,7 +626,7 @@ def test_with_no_one_to_ask_a_wrong_cabling_ends_the_run_saving_nothing_of_the_s
             CH.run(ctx, steps=["loopback"], rates=[48000])
     finally:
         ctx.qa.close()
-    assert str(e.value).startswith("IN L reads 6 dB low") and saved == []
+    assert str(e.value).startswith("IN L is 6.0 dB low") and saved == []
 
 
 def test_a_correct_cabling_passes_and_its_record_is_the_one_read_without_the_check(monkeypatch):
@@ -651,14 +651,17 @@ def test_a_correct_cabling_passes_and_its_record_is_the_one_read_without_the_che
     assert strip(with_check) == strip(without)
 
 
-def test_the_unbalanced_procedure_checks_its_cabling_after_each_steps_own_readings(monkeypatch):
-    """(0.52.0, was: the unbalanced procedure has no cabling check) its loopback judged on the tones the step itself
-    played on each output alone, its swap on two tones of its own after the swapped reading: no tone of its own before
-    any reading, so the record stays the one 0.50.0 made (tests/test_small_points_052.py has the rest)."""
+def test_the_unbalanced_procedure_checks_its_cabling_before_each_steps_readings(monkeypatch):
+    """(0.52.0, was: the unbalanced procedure has no cabling check) before the loopback's readings and again before the
+    swap's, as the balanced one's (tests/test_small_points_052.py has the rest); with the switch for tests off, none."""
     calls = []
     monkeypatch.setattr(CH, "_cabling_check", lambda job, swapped: calls.append(swapped))
     _run("unbalanced", ["loopback", "swap"])
-    assert calls == [True]
+    assert calls == [False, True]
+    calls.clear()
+    monkeypatch.setattr(CH, "CABLING_UNBALANCED", False)
+    _run("unbalanced", ["loopback", "swap"])
+    assert calls == []
 
 
 # -- the rate waits alone: the cabling checked first, and a wait timed only on a tone that is there ------------------------
@@ -688,8 +691,8 @@ def test_the_rate_waits_alone_with_balanced_inputs_check_the_cabling_first(monke
     finally:
         ctx.qa.close()
         _Crossing.crossed = {}
-    assert _again(ctx) == [("loopback-balanced", "The left output arrives on neither input: its cables are off. Nothing "
-                                                 "was saved for this step: put the cables right, then continue.")]
+    assert _again(ctx) == [("loopback-balanced", "No tone reached IN L. Check its cable. Nothing was saved for this "
+                                                 "step. Put the cables right, then continue.")]
     assert set(out["waitsS"]) == {"48000", "96000", "192000"}
 
 

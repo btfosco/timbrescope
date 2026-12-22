@@ -53,13 +53,6 @@ def test_a_part_the_project_page_names_is_never_applied_to_the_characterisation(
     job = ctl.characterise(by="test at the bench", steps=["loopback"], confirm=char_confirm(ctl))
     j = ctl.wait_job(job["id"], 60)
     while j["state"] == "waiting":
-        if j["prompt"].get("caution"):
-            # (0.52.0) the simulated bench keeps the part in the loop, so the unbalanced cabling check finds the level
-            # off and asks for the cabling again: nothing of the step is saved, and the test ends the run there
-            assert "Nothing was saved for this step" in j["prompt"]["caution"][0]
-            ctl.cancel_job(job["id"])
-            j = ctl.wait_job(job["id"], 120)
-            break
         ctl.continue_job(job["id"], by="test", prompt=j["prompt"]["n"])
         j = ctl.wait_job(job["id"], 120)
     assert seen and set(seen) == {(0.0, (0.0, 0.0))}, set(seen)

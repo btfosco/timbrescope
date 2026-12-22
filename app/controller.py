@@ -8146,16 +8146,17 @@ class Controller:
             self._bump()
             return {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads, "waitS": qa.relock_s, "by": by}
 
-    def _bench_bare(self, qa) -> None:
+    def _bench_bare(self, qa, loopback: bool = False) -> None:
         """(the lock held) Tell the driver nothing sits around the analyzer, no attenuator after its outputs and no gain
         before its inputs, for a probe whose level and reading are the analyzer's own (measuring the path, timing the
         relock): not whatever a run last set (E.set_bench), which would play the probe louder by that pad and divide its
         reading by that gain. The next run sets its own. A simulated analyzer keeps the attenuator the page names, as a
-        bench with it fitted would."""
+        bench with it fitted would; loopback (the characterisation, whose sheet's first check is that nothing but the
+        analyzer and its cables is connected): none, as the bench confirmed (0.52.0)."""
         qa.pad_db, qa.ext_db = 0.0, (0.0, 0.0)
         fake = getattr(qa, "transport", None)
         if hasattr(fake, "pad_db") and hasattr(fake, "dut_gain"):
-            fake.pad_db = E.pad_db(self.settings)
+            fake.pad_db = 0.0 if loopback else E.pad_db(self.settings)
 
     PATH_PROBE_HZ = 1000.0
     PATH_PROBE_DBV = -20.0
@@ -11530,7 +11531,7 @@ class Controller:
             ctx.char_wiring = job.char_wiring
             qa.input_wiring = job.char_wiring
             with self.lock:                            # bare loopback [design 7.6]: no attenuator or gain a run before set
-                self._bench_bare(qa)
+                self._bench_bare(qa, loopback=True)
                 # a last look at the stop and the hookup before the first prompt. Nothing is armed here: every step
                 # starts with a prompt, and the outputs are armed (never above the project's ceiling) only after the
                 # prompt of a step that plays (pause above, CH.TONE_PROMPTS), so a run of silent steps only never has
@@ -12027,7 +12028,7 @@ class Controller:
             range0 = getattr(self.qa, "input_range", None)     # handed to the way back, as the check's own job hands it
             if self.qa is not None:
                 self.qa.disarm()
-                self._bench_bare(self.qa)
+                self._bench_bare(self.qa, loopback=True)
             job.c384_now = True
         res: Dict[str, Any] = {"part": "quiet", "passed": None}
         step, wait0 = getattr(ctx, "char_step", None), getattr(ctx, "wait_when_full", False)
@@ -12097,7 +12098,7 @@ class Controller:
                     self._log("error", f"The capture rate couldn't be put back after the 384 kHz check: "
                                        f"{e or type(e).__name__}", job=job.id)
                 if self.qa is not None and self.qa.connected:
-                    self._bench_bare(self.qa)
+                    self._bench_bare(self.qa, loopback=True)
         if not (self.qa is not None and self.qa.connected):
             # its way back could not open the analyzer again: lost, and no later prompt asks for cables
             raise _AnalyzerGone("the analyzer could not be opened again at 192 kHz after the 384 kHz check")
@@ -12159,7 +12160,7 @@ class Controller:
             passed[m] = bool((v or {}).get("pass", True))
         qa.input_wiring = getattr(job, "char_wiring", "unbalanced")    # back to the characterisation's own wiring, bare
         with self.lock:
-            self._bench_bare(qa)
+            self._bench_bare(qa, loopback=True)
             r_now = int(qa.sample_rate)
             try:
                 kept = self._keep_baseline_of(results, passed, qa, wiring, job,
