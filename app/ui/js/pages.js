@@ -1932,13 +1932,12 @@
     return QA.newWiring().dac ? 'Signal source: ' + say('Test files') + '. Playback mode: ' + QA.termChoice('dac', 'player', 'This computer') + '. Playback device: not chosen.'
       : 'Signal source: ' + say('Analyzer outputs') + '.';
   };
-  // One step: its number in a circle, its heading, its controls. The one to do next is marked, with a line that says
+  // One step: its number in a circle, its heading (`info`: the heading's (i)), its controls. The one to do next is marked, with a line that says
   // what it needs; those after it are greyed, their controls disabled (`body` is given what their markup then carries).
-  const step = (at, n, head, topic, about, body) => {
+  const step = (at, n, head, info, body) => {
     const off = n > at.next, now = n === at.next, dis = off ? ' disabled' : '';
-    const info = topic ? QA.infoBtn(topic, about).replace('<button ', '<button' + dis + ' ') : '';
     return `<li class="wstep${off ? ' off' : now ? ' now' : ' done'}" data-step="${n}"${now ? ' aria-current="step"' : ''}${off ? ' aria-disabled="true"' : ''}><span class="wnum" aria-hidden="true">${n}</span><div class="wbody">`
-      + `<div class="${n === 4 ? 'sr' : 'whead'}"><h3 id="wStep${n}"><span class="sr">Step ${n}: </span>${head}${off ? '<span class="sr"> (not available yet)</span>' : ''}</h3>${info}</div>${body(dis)}`
+      + `<div class="${n === 4 ? 'sr' : 'whead'}"><h3 id="wStep${n}"><span class="sr">Step ${n}: </span>${head}${off ? '<span class="sr"> (not available yet)</span>' : ''}</h3>${info.replace('<button ', '<button' + dis + ' ')}</div>${body(dis)}`
       + (now ? `<p class="wneed${at.bad ? ' bad' : ''}" id="wNeed"${at.bad ? ' role="alert"' : ''}>${esc(at.need)}</p>` : '') + '</div></li>';
   };
   function welcome() {
@@ -1971,10 +1970,10 @@
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
       + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
       + `<ol class="wsteps">`
-      + step(at, 1, 'Project', '', '', project)
-      + step(at, 2, 'How do you want to measure?', 'session_kind', 'About test sequences', how)
-      + step(at, 3, 'How is the signal path wired?', 'wiring', 'About the signal path’s configuration', wiringAsk)
-      + step(at, 4, 'Create the project', '', '', (dis) => `<button type="button" class="run" data-act="project-new"${dis}${dis ? '' : ' aria-describedby="wNeed"'}>Create the project</button>`)
+      + step(at, 1, 'Project', '', project)
+      + step(at, 2, 'How do you want to measure?', QA.infoBtn('session_kind', 'About what you are testing'), how)
+      + step(at, 3, 'How is the signal path wired?', QA.infoBtn('wiring', 'About the signal path’s configuration'), wiringAsk)
+      + step(at, 4, 'Create the project', '', (dis) => `<button type="button" class="run" data-act="project-new"${dis}${dis ? '' : ' aria-describedby="wNeed"'}>Create the project</button>`)
       + '</ol>'
       + `<div class="wnotes">${at.next > 2 ? `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>` : ''}`
       + `<p class="muted wnote">${chosen ? 'The test sequence opens when the project is created. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.</p></div>`

@@ -1910,15 +1910,9 @@
     if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
   QA.on('reveal', (t) => call(() => QA.post('/api/v1/reveal', { path: t.dataset.path })));
-  // Setups, templates and project archives
+  // All project settings in one file, and project archives
   const setupResult = (r) => QA.toast('Applied ' + r.changed + ' change' + (r.changed === 1 ? '' : 's') + (r.ignored.length ? '; left out ' + r.ignored.length + ': ' + r.ignored.slice(0, 3).join(', ') + (r.ignored.length > 3 ? '…' : '') : '') + '.', 10000);
   const dialog = (kind, types, name) => call(() => QA.post('/api/v1/dialog', { kind, types, name, start: QA.S.server.app.dataDir }));
-  QA.on('template-save', async () => {
-    const el = $('tName'), name = (el ? el.value : QA.S.ui.tName || '').trim();
-    if (!name) { QA.toast('Give the template a name first.'); return; }
-    const r = await call(() => QA.post('/api/v1/templates', { name }));
-    if (r) QA.toast('Saved the template ' + name + '. To use it, select it under Start from when you make a new project.');
-  });
   // A measurement's saved setups
   QA.on('preset-save', async () => {
     const el = $('pName'), name = QA.nameAsKept(el ? el.value : QA.S.ui.pName || ''), pg = QA.page();
@@ -1931,13 +1925,8 @@
     if (r) QA.toast(t.dataset.name + ': ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + ' changed' + (r.ignored.length ? '; left out ' + r.ignored.slice(0, 3).join(', ') : '') + '.', 8000);
   });
   QA.on('preset-delete', (t) => call(() => QA.del('/api/v1/presets/' + QA.page() + '/' + encodeURIComponent(t.dataset.name))));
-  QA.on('template-delete', (t) => call(() => QA.del('/api/v1/templates/' + encodeURIComponent(t.dataset.name))));
-  QA.on('template-apply', async (t) => {
-    const r = await call(() => QA.post('/api/v1/setup', { template: t.dataset.name }));
-    if (r) setupResult(r);
-  });
   QA.on('setup-export', async () => {
-    const d = await dialog('save', ['QA403 templates (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'setup') + '.qa403setup.json').replace(/[\/:]/g, '-'));
+    const d = await dialog('save', ['Project settings (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'setup') + '.qa403setup.json').replace(/[\/:]/g, '-'));
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/setup/export', { path: d.path }));
     if (r) QA.toast('Saved ' + r.path.split('/').pop(), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
@@ -1951,7 +1940,7 @@
     if (r) QA.toast('Saved ' + r.path.split('/').pop() + ': ' + r.tones + ' tones, ' + QA.clock(r.seconds) + (r.short ? '. Each tone is shorter than the ' + r.needS + ' s this sweep needs to record one.' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
   QA.on('setup-import', async () => {
-    const d = await dialog('open', ['QA403 templates (*.json)']);
+    const d = await dialog('open', ['Project settings (*.json)']);
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/setup', { path: d.path }));
     if (r) setupResult(r);

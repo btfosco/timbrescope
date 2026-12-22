@@ -925,7 +925,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `no_window` | 409 | There is no window to show a dialog in (the app is headless): give the path. |
 | `not_a_pad` | 409 | The loop reads … dB of gain, not attenuation: is the attenuator in it? |
 | `not_a_self_test` | 409 | Only the self-test holds the reads of a recording (python -m app --smoke). |
-| `not_a_setup` | 400 | That isn't a QA403 template file (format qa403-setup). |
+| `not_a_setup` | 400 | That doesn't hold project settings (format qa403-setup). |
 | `not_available` | 409 | The 384 kHz sample rate is greyed out: |
 | `not_connected` | 409 | Not connected to an analyzer: connect first (POST /api/v1/connect). |
 | `not_deleted` | 500 | The project … is closed, but it couldn't be moved to the Trash |

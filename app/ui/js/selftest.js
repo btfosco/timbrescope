@@ -1473,18 +1473,17 @@
       await until('the Analyzer page: what is saved, one item per row, the DAC characterisation there', () => $('#panels .char-list') && /For analogue measurements/.test($('#panels .char-list').textContent) && /For DAC measurements/.test($('#panels .char-list').textContent) && [48000, 96000, 192000].every((r) => /^Characterised /.test(($(`#panels [data-item="unbalanced|dac|${r}"] .char-item-state`) || { textContent: '' }).textContent.trim())));
       return end;
     });
-    def('a template: save it, apply it, delete it', async () => {
+    def('all project settings: exported to a file, imported again, the device’s details left alone', async () => {
       await nav('session');
-      await type('#tName', 'Self-test design');
-      QA.S.ui.tName = 'Self-test design';
-      await click('[data-act="template-save"]');
-      await until('the template listed', () => (QA.S.server.templates || []).some((t) => t.name === 'Self-test design') && $('[data-act="template-apply"][data-name="Self-test design"]'));
-      QA.S.ui.toast = null;
-      await click('[data-act="template-apply"][data-name="Self-test design"]');
-      await until('applied', () => QA.S.ui.toast && /^Applied/.test(QA.S.ui.toast.text));
-      await click('[data-act="template-delete"][data-name="Self-test design"]');
-      await until('the template gone', () => !(QA.S.server.templates || []).some((t) => t.name === 'Self-test design'));
-      return 'saved, applied (' + QA.S.ui.toast.text + '), deleted';
+      await until('its two buttons', () => $('#panels [data-act="setup-export"]') && $('#panels [data-act="setup-import"]'));
+      const path = QA.S.server.app.dataDir + '/selftest.qa403setup.json', f0 = QA.settings().thd.freq, load = QA.settings().session.load;
+      await QA.post('/api/v1/setup/export', { path });               // the API's way, no native dialog (as the runs' export)
+      await QA.set('thd', 'freq', f0 === 3000 ? 2000 : 3000);
+      await QA.set('session', 'load', load === 33 ? 47 : 33);
+      const r = await QA.post('/api/v1/setup', { path });
+      await until('the page’s setting back, the load as it was left', () => QA.settings().thd.freq === f0 && QA.settings().session.load === (load === 33 ? 47 : 33));
+      await QA.set('session', 'load', load);
+      return r.applied + ' settings, ' + r.changed + ' changed';
     });
     def('a setup saved under a name, a setting changed, the setup applied, then deleted', async () => {
       await nav('thd');
@@ -2939,7 +2938,7 @@
         'a level chosen on the Test sequences page: the steps’ names follow it, and the project saves it',
         'the self-test’s sequences deleted: the lists no longer have them',
         'the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout',
-        'a template: save it, apply it, delete it',
+        'all project settings: exported to a file, imported again, the device’s details left alone',
         'a setup saved under a name, a setting changed, the setup applied, then deleted',
         'runs out to a file and back in as copies',
         'a run’s recording as a WAV file; a run with nothing to spare is marked suspect',

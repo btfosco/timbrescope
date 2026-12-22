@@ -210,9 +210,10 @@ STORED_LOG: List[tuple] = [
     (r'^(Cleared as .*? started: )Live stopped\b', '\\1Continuous mode stopped'),
     (r'^((?:Cleared as .*? started: )?(?:Continuous mode stopped: .*?)?)\bno live block within\b', '\\1no block from continuous mode within'),
     (r"^([^:]+: )the setup ('.*'|\".*\") applied(?![\s\S])", '\\1the preset \\2 applied'),
-    (r'^Setup applied from (?=.*: \d+ settings)', 'Template applied from '),
+    (r'^(?:Setup|Template) applied from (?=.*: \d+ settings)', 'Project settings applied from '),
+    (r'^Saved as the template ', 'Project settings saved as '),
 ]
-_LOG_HINT = ("ept", "eep", "ive", "setup", "Setup")
+_LOG_HINT = ("ept", "eep", "ive", "setup", "Setup", "emplate")
 
 
 def log_kind(kind: Any) -> Any:

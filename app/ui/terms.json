@@ -14040,10 +14040,21 @@
    ]
   },
   {
-   "name": "Template",
+   "name": "All project settings",
    "kind": "setting",
-   "hint": "What a template holds.",
-   "basis": "the owner, 19 December 2026",
+   "hint": "Every setting of the project, in one file.",
+   "basis": "the owner, 22 December 2026",
+   "was": [
+    "Template name"
+   ],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Whole project",
+   "kind": "setting",
+   "hint": "The project's folder in one file.",
+   "basis": "0.56.0: the row of the button Export the project (.zip)",
    "was": [],
    "status": "decided",
    "built": true
@@ -14799,11 +14810,12 @@
    ]
   },
   {
-   "name": "Templates and sharing",
+   "name": "Settings & sharing",
    "kind": "panel",
    "hint": "",
-   "basis": "the owner, 19 December 2026",
+   "basis": "the owner, 22 December 2026",
    "was": [
+    "Templates and sharing",
     "Setups and sharing",
     "Presets and sharing"
    ],

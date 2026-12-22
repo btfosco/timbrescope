@@ -525,7 +525,8 @@ def test_setups_templates_and_project_archives(ctl, tmp_path):
     assert setup["format"] == "qa403-setup" and setup["settings"]["thd"]["freq"] == 440.0
     assert "serial" not in setup["settings"]["session"] and "name" not in setup["settings"]["session"]   # not the unit's identity
     p = ctl.export_setup(str(tmp_path / "el84"))["path"]
-    assert p.endswith(".qa403setup.json") and json.loads(open(p).read())["settings"]["session"]["load"] == 8.0
+    held = json.loads(open(p).read())["settings"]                              # the file: every page, without the device's details
+    assert p.endswith(".qa403setup.json") and "session" not in held and held["thd"]["freq"] == 440.0 and setup["settings"]["session"]["load"] == 8.0
     # a template, then a new project from it: the design carries over, the identity doesn't
     assert [t["name"] for t in ctl.save_template("EL84 amp")["templates"]] == ["EL84 amp"]
     ctl.new_project("EL84 amp, unit 2", template="EL84 amp")
@@ -4246,7 +4247,7 @@ def test_a_setup_with_too_many_limits_on_readings_says_none_were_kept(ctl):
     su = ctl.setup()
     su["moreLimits"] = {"rules": [g3] * 61, "curves": {}}
     ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
-    assert ign == ["limits on readings: the template's limits on readings were not applied, as it holds 61, more than "
+    assert ign == ["limits on readings: the new limits on readings were not applied, as it holds 61, more than "
                    "the 60 a list can: the ones in force stay"]
     assert [(x["min"], x["max"]) for x in ctl.settings["moreLimits"]["rules"]] == [(None, -200.0), (-400.0, None)]
     # too many and one of them refused: both reasons, the refused one named

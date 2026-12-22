@@ -834,3 +834,18 @@ words a person typed (a by-hand log's sweep variable stands as "{typed}" in a na
 result for a figure a measurement gives, acquisition for one recording analysed, sample for one point of a log,
 measurement for "page" meaning one; "reading" stays in a name that holds it and for a meter's live reading. Not gone
 through: docs/api.md's prose (much of it the key `readings`) and the Python messages a run stores.
+
+## 0.56.0: the start page and all project settings (22 December 2026)
+
+Decided by the owner on 22 December 2026: "Template is ambiguous", and "don't use "..." notation in the tool. It's too
+casual". No button, link, menu item, heading or pulldown entry ends in an ellipsis since 0.56.0; the tables above give each
+name as it was at the time.
+
+| Before | Now | Where |
+|---|---|---|
+| Templates and sharing | Settings & sharing | the Project page |
+| Template; Export template…, Import template… | All project settings; Export all project settings, Import all project settings | the Project page, the Guide, the log |
+| Template name, Save template, Start from | gone | the Project page, the Projects page |
+| Make the project | Create the project | the Projects page |
+| Create a sequence… (on the Projects page) | Create a custom sequence | the Projects page |
+| Open, Remove from recent, Open another…, Import a project (.zip)… | Browse / Open Recent Project | the Projects page, the Project page |

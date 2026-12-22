@@ -364,9 +364,10 @@
     [/^(Cleared as .*? started: )Live stopped\b/, '$1Continuous mode stopped'],
     [/^((?:Cleared as .*? started: )?(?:Continuous mode stopped: .*?)?)\bno live block within\b/, '$1no block from continuous mode within'],
     [/^([^:]+: )the setup ('.*'|".*") applied(?![\s\S])/, '$1the preset $2 applied'],
-    [/^Setup applied from (?=.*: \d+ settings)/, 'Template applied from '],
+    [/^(?:Setup|Template) applied from (?=.*: \d+ settings)/, 'Project settings applied from '],
+    [/^Saved as the template /, 'Project settings saved as '],
   ];
-  const LOG_HINT = ['ept', 'eep', 'ive', 'setup', 'Setup'];
+  const LOG_HINT = ['ept', 'eep', 'ive', 'setup', 'Setup', 'emplate'];
   // (a log entry's kind as shown: "live", which programs read and earlier versions stored, said "continuous": app/shown.py log_kind)
   P.logKind = (k) => (k === 'live' ? 'continuous' : k);
   P.savedLog = (t) => (typeof t === 'string' && LOG_HINT.some((h) => t.indexOf(h) >= 0) ? STORED_LOG.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);

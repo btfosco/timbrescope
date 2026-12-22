@@ -16553,14 +16553,17 @@ class Controller:
         except ST.SettingsError:
             return False
 
-    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str]) -> List[Tuple[str, str, Any]]:
+    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str], file: bool = False) -> List[Tuple[str, str, Any]]:
         """(the lock held) The settings a setup holds that this app takes, [(group, key, value as written)]; the others are
-        added to `ignored` as apply_setup lists them. `holds`: the kind of device the project has."""
+        added to `ignored` as apply_setup lists them. `holds`: the kind of device the project has. `file`: they come from
+        a settings file, which never changes the device's details (import_setup)."""
         out = []
         st384 = self.capture_384_state()               # whether this analyzer's 384 kHz check lets a setup ask for it
         cap384, why384 = bool(st384["available"]), st384["words"]
         for g, grp in ST.renamed_keys(setup.get("settings") or {}).items():     # (keys renamed since: their new names)
             if g in ("sequence", "prompts"):            # groups of an earlier version (ticked measurements): gone, and no loss
+                continue
+            if file and g == "session":                # (files written before 0.56.0 hold the device's details too)
                 continue
             if g not in ST.SCHEMA or not isinstance(grp, dict):
                 ignored.append(str(g))
@@ -16571,6 +16574,10 @@ class Controller:
                     continue
                 if k not in ST.SCHEMA[g]:
                     ignored.append(f"{g}.{k}")
+                    continue
+                if file and (g, k) == ("zout", "openOk") and v and not self.settings[g][k]:
+                    # that the last device may be measured with no load says nothing of this one: a file never allows it
+                    ignored.append(f"{ST.SCHEMA[g][k].label} was not turned on: it depends on the device")
                     continue
                 if ST.retired_choice(g, k, v):            # (a choice taken out since it was kept: not applied, said so)
                     ignored.append(ST.retired_words(g, k, v))
@@ -16584,21 +16591,29 @@ class Controller:
                 out.append((g, k, v))
         return out
 
-    def apply_setup(self, setup, made: Optional[Tuple[dict, int, List[str]]] = None) -> dict:
+    def apply_setup(self, setup, made: Optional[Tuple[dict, int, List[str]]] = None, file: bool = False) -> dict:
         """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied. While a
         recipe runs, one that would change what its run was checked against (_project_held) is refused as a whole, 409
         busy, nothing of it applied. `made` (new_project): the settings already worked out with the setup's among them,
-        how many of them it gave, and what of it was left out."""
+        how many of them it gave, and what of it was left out. `file`: import_setup's, which says what that changes."""
         if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
-            raise ApiError(400, "not_a_setup", "That isn't a QA403 template file (format qa403-setup).")
+            raise ApiError(400, "not_a_setup", "That doesn't hold project settings (format qa403-setup).")
         with self.lock:
-            self._need_no_check384("apply a template")
+            self._need_no_check384("apply project settings")
+            if file:
+                self._need_idle_analyzer("import project settings")
+                if self.hookup is not None:
+                    # the levels in it were set for a device the file doesn't name: nothing plays them (continuous mode and
+                    # the tone between runs stop first) until the person has confirmed the hookup again
+                    self._stop_live_and_idle("project settings were imported")
+                    self.hookup = None
+                    self._log("hookup", "Hookup confirmation lapsed: project settings were imported. Confirm it again before anything plays.")
             if made is not None:
                 new, applied, ignored = made
             else:
                 new, applied, ignored = copy.deepcopy(self.settings), 0, []
                 st384 = self.capture_384_state()
-                for g, k, v in self._setup_values(setup, self.settings["session"].get("kind"), ignored):
+                for g, k, v in self._setup_values(setup, self.settings["session"].get("kind"), ignored, file):
                     try:
                         new = ST.validate_patch(new, {g: {k: v}}, capture_384=bool(st384["available"]), why_384=st384["words"])
                         applied += 1
@@ -16637,7 +16652,7 @@ class Controller:
                         why.append(f"it holds {n_in}, more than the {LM.MAX_RULES} a list can")
                     if n_ok < min(n_in, LM.MAX_RULES):  # one of those checked was refused (and is named above)
                         why.append("one couldn't be used")
-                    ignored.append("limits on readings: the template's limits on readings were not applied, as "
+                    ignored.append("limits on readings: the new limits on readings were not applied, as "
                                    + " and ".join(why) + ": the ones in force stay")
             for k, v in checked.items():
                 self.settings[k] = v
@@ -16669,7 +16684,7 @@ class Controller:
                     self._restamp_limits(extras.get("moreLimits"), self.settings.get("moreLimits"), skip=stamps0)
                 self._save_settings()
                 self._bump()
-            self._log("project", f"Template applied from {setup.get('from') or 'a file'}: {applied} settings"
+            self._log("project", f"Project settings applied from {setup.get('from') or 'a file'}: {applied} settings"
                                  + (f", {len(ignored)} left out" if ignored else "")
                                  + (": " + "; ".join(ignored) if ignored and made is not None else ""))
             return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
@@ -16683,10 +16698,13 @@ class Controller:
         return Path(text).expanduser()
 
     def export_setup(self, path: str) -> dict:
-        p = self._written_path(path, "the template")
+        """All project settings (setup) written to a file, for any other project: without the Project page's, which
+        describe this project's device."""
+        p = self._written_path(path, "the settings file")
         if not p.name.endswith(".json"):
             p = p.with_name(p.name + ".qa403setup.json")
         data = self.setup()
+        data["settings"].pop("session", None)
         try:
             p.write_text(json.dumps(data, indent=1), encoding="utf-8")
         except OSError as e:
@@ -16694,14 +16712,17 @@ class Controller:
         return {"path": str(p)}
 
     def import_setup(self, path: str) -> dict:
+        """A settings file applied to the open project, whose device's details stay as they are: every setting of the
+        Project page, whatever the file holds of them (Test sequence, load, rated output, Generator level limit). The
+        hookup is then confirmed again before anything plays."""
         p = Path(str(path)).expanduser()
         try:
             if p.stat().st_size > 2_000_000:
-                raise ApiError(400, "too_big", "That file is too big to be a template.")
+                raise ApiError(400, "too_big", "That file is too big to hold project settings.")
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
-            raise ApiError(400, "bad_file", f"Couldn't read a template from {p}: {e}")
-        return self.apply_setup(data)
+            raise ApiError(400, "bad_file", f"Couldn't read project settings from {p}: {e}")
+        return self.apply_setup(data, file=True)
 
     def apply_template(self, name: str) -> dict:
         t = self.store.templates().get(name)
@@ -16741,7 +16762,7 @@ class Controller:
         with self.lock:
             self._need_project("save a template")
             self.store.save_template(name, self.setup(local=True))
-            self._log("project", f"Saved as the template {name!r}")
+            self._log("project", f"Project settings saved as {name!r}")
             self._bump()
         return {"templates": self.templates()}
 

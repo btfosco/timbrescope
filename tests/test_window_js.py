@@ -1901,7 +1901,7 @@ SEQUENCE = [
     "a level chosen on the Test sequences page: the steps’ names follow it, and the project saves it",
     "the self-test’s sequences deleted: the lists no longer have them",
     "the analyzer’s own figures from the welcome screen: the card, the sheet, a choice at the prompt, the ending and its readout",
-    "a template: save it, apply it, delete it",
+    "all project settings: exported to a file, imported again, the device’s details left alone",
     "a setup saved under a name, a setting changed, the setup applied, then deleted",
     "runs out to a file and back in as copies",
     "a run’s recording as a WAV file; a run with nothing to spare is marked suspect",

@@ -1,5 +1,5 @@
 """The setups topic says what an exported setup leaves out: the unit's identity, and what belongs to this computer
-(the DAC's audio device, and the Generator's file where it is a path here; a template keeps the file)
+(the DAC's playback device, and the Generator's file where it is a path here)
 [design 12.2; Controller.setup, SETUP_SKIP]."""
 import copy
 import json
@@ -37,14 +37,13 @@ def test_an_exported_setup_leaves_out_the_dac_device_and_a_local_generator_file(
 
 def test_the_help_says_what_belongs_to_this_computer_is_left_out():
     text = _setup_text()
-    assert "audio device" in text, text
+    assert "playback device" in text, text
     assert "Generator’s file" in text, text
-    assert "template" in text and "holds the file" in text, text
 
 
-def test_the_help_still_names_the_unit_s_identity():
-    """Control: what was already said stays."""
+def test_the_help_says_the_device_s_details_are_not_in_the_file():
+    """(0.56.0) the whole Project page is left out, the unit's identity with it."""
     text = _setup_text()
-    assert "its name, serial, operator and notes" in text
+    assert "does not hold the details of the device: everything on the Project page" in text
     for k in ("name", "serial", "operator", "notes"):
         assert ("session", k) in Controller.SETUP_SKIP

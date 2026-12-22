@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from app import canned
+from app import settings as ST
 from app import store as SR
 from app.controller import ApiError, Controller
 from app.server import AppServer
@@ -461,3 +462,136 @@ def test_the_window_of_projects_by_the_keyboard(served):
         do("await until(function () { return QA.S.server.project; }); return QA.S.server.project.name;")])
     got = [x for x in got if x is not None and x is not True]
     assert got[0] == "projects-browse:" and got[1] == {"labels": ["Beta", "Alpha"], "at": True} and got[2] == "projects-browse:" and got[3] == "Beta", got
+
+
+# -- part 3: all project settings, without the device's details ----------------------------------------------------------------------
+
+def _other(f):
+    """A value of session field `f` that is not its default."""
+    if f.type == "enum" or f.choices:
+        return next(c for c in f.choices if c != f.default)
+    return f.default + 1 if isinstance(f.default, (int, float)) else "typed"
+
+
+def _amplifier(ctl):
+    """An open project whose every Project page field is set, and some settings of its pages, its path and its limits."""
+    ctl.new_project("Valve amp", {"kind": AMP, "dut": "device"}, path={"mode": "Balanced"})
+    ctl.patch_settings({"session": {"device": "EL84 amp", "model": "Mk 2", "tubes": "EL84", "load": 8.0, "loadWatts": 50.0, "loadTol": 1.0,
+                                    "rated": 10.0, "ratedUnit": "W", "ceiling": 12.0, "rs": 220.0},
+                        "thd": {"freq": 440.0, "drive": "Output watts", "outW": 5.0}, "noise": {"avg": 16}, "path": {"chan": "Left"}, "zout": {"openOk": True},
+                        "limits": {"on": True, "thd": -61.0}})
+
+
+def test_the_file_holds_every_setting_but_the_devices_details(ctl, tmp_path):
+    _amplifier(ctl)
+    f = Path(ctl.export_setup(str(tmp_path / "all"))["path"])
+    held = json.loads(f.read_text())
+    assert f.name == "all.qa403setup.json" and held["format"] == "qa403-setup"
+    assert set(held["settings"]) == set(ST.SCHEMA) - {"session"}
+    assert held["settings"]["thd"]["freq"] == 440.0 and held["settings"]["path"]["chan"] == "Left" and held["settings"]["limits"]["thd"] == -61.0
+    assert "EL84" not in f.read_text()
+    assert ctl.setup()["settings"]["session"]["load"] == 8.0                    # GET /setup, and a template, as before
+
+
+@pytest.mark.parametrize("older", (False, True), ids=("a file of this version", "a file of an earlier one"))
+def test_importing_leaves_the_devices_details_as_the_open_project_has_them(ctl, tmp_path, older):
+    _amplifier(ctl)
+    f = Path(ctl.export_setup(str(tmp_path / "all"))["path"])
+    if older:                                                                  # (it held the device's details)
+        f.write_text(json.dumps(ctl.setup()))
+    ctl.new_project("Line stage", {"kind": "line-valve", "dut": "device", "device": "Line stage", "load": 600.0}, path={"mode": "Unbalanced"})
+    was = dict(ctl.settings["session"])
+    r = ctl.import_setup(str(f))
+    s = ctl.settings
+    assert s["session"] == was and ctl.session.data["settings"]["session"] == was
+    assert (s["thd"]["freq"], s["thd"]["outW"], s["noise"]["avg"], s["path"]["chan"], s["path"]["mode"], s["limits"]["on"], s["limits"]["thd"]) == (440.0, 5.0, 16, "Left", "Balanced", True, -61.0)
+    assert s["zout"]["openOk"] is False and r["ignored"] == ["Open-circuit measurement was not turned on: it depends on the device"]
+    assert ctl.session.data["log"][-1]["text"].startswith("Project settings applied from Valve amp: ")
+    # the other way round it is as the file says: turned off
+    ctl.patch_settings({"zout": {"openOk": True}})
+    d = json.loads(f.read_text())
+    d["settings"]["zout"]["openOk"] = False
+    f.write_text(json.dumps(d))
+    assert ctl.import_setup(str(f))["ignored"] == [] and ctl.settings["zout"]["openOk"] is False
+
+
+def test_every_field_of_the_project_page_is_left_alone(ctl, tmp_path):
+    ctl.new_project("One", path={"mode": "Balanced"})
+    whole = ctl.setup()
+    whole["settings"]["session"] = {k: _other(f) for k, f in ST.SCHEMA["session"].items()}
+    whole["settings"]["session"]["kind"] = AMP
+    (tmp_path / "f.json").write_text(json.dumps(whole))
+    was = dict(ctl.settings["session"])
+    ctl.import_setup(str(tmp_path / "f.json"))
+    assert ctl.settings["session"] == was
+
+
+def test_after_an_import_the_hookup_is_confirmed_again_and_nothing_is_imported_during_a_run(ctl, tmp_path, monkeypatch):
+    """Importing a file with another load used to end the confirmation, its load being part of the hookup; the load left alone, a
+    file's levels still never play on a confirmation given before them."""
+    ctl.connect()
+    _amplifier(ctl)
+    f = ctl.export_setup(str(tmp_path / "all"))["path"]
+    ctl.new_project("Line stage", {"dut": "device", "load": 600.0}, path={"mode": "Balanced"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    assert ctl.hookup_info()["confirmed"]
+    ctl.import_setup(f)
+    assert not ctl.hookup_info()["confirmed"]
+    with pytest.raises(ApiError) as e:
+        ctl.run("thd")
+    assert e.value.code == "hookup_not_confirmed"
+    ctl.patch_settings({"thd": {"freq": 1000.0}})
+    monkeypatch.setattr(ctl, "_relocking", threading.Event())
+    with pytest.raises(ApiError) as e:
+        ctl.import_setup(f)
+    assert e.value.code == "busy" and ctl.settings["thd"]["freq"] == 1000.0
+
+
+def test_a_file_that_is_no_settings_file_changes_nothing(ctl, tmp_path):
+    ctl.connect()
+    ctl.new_project("One", {"dut": "none"}, path={"mode": "Balanced"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    (tmp_path / "x.json").write_text("{}")
+    (tmp_path / "y.json").write_text("not json")
+    for f, code in (("x.json", "not_a_setup"), ("y.json", "bad_file"), ("z.json", "bad_file")):
+        with pytest.raises(ApiError) as e:
+            ctl.import_setup(str(tmp_path / f))
+        assert e.value.code == code and "template" not in e.value.message
+    assert ctl.hookup_info()["confirmed"]
+
+
+def test_the_templates_routes_answer_as_before(app):  # noqa: F811
+    c, k, tmp = app
+    k.new_project("Valve amp", {"kind": AMP, "dut": "device"}, path={"mode": "Balanced"})
+    c.set(session={"device": "EL84 amp", "load": 8}, thd={"freq": 440})
+    c.save_template("Mine")
+    assert [t["name"] for t in c.templates()] == ["Mine"]
+    k.new_project("Other", path={"mode": "Balanced"})
+    c.request("POST", "/api/v1/setup", {"template": "Mine"})
+    s = c.settings()
+    assert (s["session"]["load"], s["session"]["device"], s["session"]["kind"], s["thd"]["freq"]) == (8.0, "EL84 amp", AMP, 440.0)      # its device with it
+    c.new_project("Third", template="Mine")
+    assert c.settings()["session"]["load"] == 8.0
+    c.apply_setup(setup={"format": "qa403-setup", "settings": {"session": {"load": 4}}})
+    assert c.settings()["session"]["load"] == 4.0
+    c.delete_template("Mine")
+    assert c.templates() == []
+
+
+def test_the_panel_has_two_buttons_and_no_page_says_template(app):  # noqa: F811
+    c, k, tmp = app
+    k.new_project("Valve amp", path={"mode": "Balanced"})
+    k.save_template("Mine")
+    got = window_js_async(tmp, """
+      var posts = [], h = QA.panels('session'), at = h.indexOf('>Settings &amp; sharing<'); QA.toast = function () {};
+      QA.post = function (p, b) { posts.push([p, b]); return Promise.resolve(p === '/api/v1/dialog' ? { path: '/x/a.qa403setup.json' } : { path: '/x/a', changed: 1, ignored: [] }); };
+      await QA.actions['setup-export'](); await QA.actions['setup-import']();
+      done({ panel: QA.unesc(h.slice(at, h.indexOf('Other projects', at)).replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' '), all: h, posts: posts });""", k.state(), c.schema())
+    p = got["panel"]
+    assert "Export all project settings" in p and "Import all project settings" in p and "Export the project (.zip)" in p
+    assert "all measurement pages, the signal path and the limits" in p and "are not included" in p and "Its own device details do not change." in p
+    assert "emplate" not in got["all"] and "Mine" not in got["all"]
+    assert [x[1].get("types") for x in got["posts"] if x[0].endswith("dialog")] == [["Project settings (*.json)"]] * 2
+    root = Path(__file__).resolve().parent.parent
+    for f in ("app/ui/help.json", "README.md"):
+        assert "emplate" not in (root / f).read_text(encoding="utf-8"), f

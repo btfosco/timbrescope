@@ -13,7 +13,9 @@ now "THD+N breakdown", one of the names the owner's advisers proposed and he too
 holds its place in the table.) (0.55.0: one name left the table, the characterisation sheet's "How loud it may play",
 now "Level", the word its own lead and the line beside Start use; and the sequence editor's "The settings the step doesn’t
 set", the label of its pulldown for a screen reader, now the pulldown's own: "Settings this step does not set", the owner's
-word that the old one could not be understood.)"""
+word that the old one could not be understood.) (0.56.0: three names left the table, the owner
+of 22 December 2026 on the start page: the headings "Start a new project" and "Recent projects", now four numbered steps and
+Browse / Open Recent Project, and "Start from", the templates' pulldown, gone from the window.)"""
 from __future__ import annotations
 
 import json

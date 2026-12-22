@@ -435,7 +435,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
 | `limitDefaults` | The defaults of the project's own limits by its Test sequence: `{kind, name, values: {thd: -46.0, ...}, fromSequence: [keys its sequence gives]}` (since 0.27.0) |
-| `presets`, `templates` | The presets by measurement, and the templates new projects can start from: `[{name, from, made, path, source, dacOutput}]`. Since 0.55.0, `path` is the template's wiring `{mode, out, in}`, or `null` if the wiring in the template is missing or incomplete. `source` is its Signal source (`dac.source`), or `null`. `dacOutput` is how the DAC's own outputs are wired in a project made from the template: its `dac.output`, or the output end of `path` if it has none. It is `null` if the template has neither, or if `source` is `Analyzer outputs` |
+| `presets`, `templates` | The presets by measurement, and the templates that `POST /projects` can start a project from (the window does not use them since 0.56.0): `[{name, from, made, path, source, dacOutput}]`. Since 0.55.0, `path` is the template's wiring `{mode, out, in}`, or `null` if the wiring in the template is missing or incomplete. `source` is its Signal source (`dac.source`), or `null`. `dacOutput` is how the DAC's own outputs are wired in a project made from the template: its `dac.output`, or the output end of `path` if it has none. It is `null` if the template has neither, or if `source` is `Analyzer outputs` |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
 | `capture384Available` | Whether the 384 kHz sample rate is offered for the analyzer connected: its own 384 kHz check passed in both parts with the firmware it runs now (since 0.34.0; before, always false) |
@@ -6401,6 +6401,12 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   settings}`: every setting but the unit's identity (`session.name`, `serial`, `operator`, `notes`; `analyzer.demo`)
   and what belongs to this computer (`dac.device`, and `gen.file` where it is a path on this computer; a template,
   saved on this computer, keeps `gen.file`).
+  Since 0.56.0, the file that `POST /setup/export` writes (the window's Export all project settings) also leaves out the whole
+  `session` group, the Project page's details of the device: `dut`, `kind`, `device`, `model`, `tubes`, `load`, `loadWatts`,
+  `loadTol`, `rated`, `ratedUnit`, `ratedLoad`, `ceiling` and `rs`. `POST /setup {path}` (the window's Import all project settings) never changes
+  that group, even if a file written by an earlier version holds it, and it never turns on `zout.openOk`. The hookup's confirmation
+  lapses, so the hookup is confirmed again before anything plays, and the request is refused (409 `busy`) while a measurement
+  runs. `GET /setup`, and `POST /setup` with `{setup}` or `{template}`, handle the `session` group as before.
   `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting
   checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. What it carries beside the settings
   (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
@@ -6424,7 +6430,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `POST /api/v1/setup/export {path}`
   writes the file (no `path`, or a blank one: 400 `bad_path`, nothing written). Templates (saved in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
   {name}` (from the open project), `DELETE /api/v1/templates/{name}`, and `POST /api/v1/projects` takes `template`
-  (checked before the project is made); `state.templates` lists them.
+  (checked before the project is made); `state.templates` lists them. The window does not use templates since 0.56.0. Those it
+  saved before are still stored, and these routes read, apply and delete them.
 - `POST /api/v1/project/export {path, serial?}` → `{path, bytes, serialIncluded}`: the open project, runs, trash and reports, as a zip whose one
   top folder is the project's, less any diagnostics bundle written into its reports (`/diagnostics/bundle`, made for
   one request for help); a saved capture whose raw header names the folder an earlier test-file run wrote its files to

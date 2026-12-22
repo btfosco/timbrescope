@@ -70,7 +70,7 @@
   "limits": {
    "title": "Limits",
    "paras": [
-    "Limits start off, in each new project too, and a sequence step with a limit of its own turns them on. Their defaults are the project’s Test sequence’s: the figures its steps judge by, for a valve line stage THD+N −46 dB and response ±0.5 dB. Noise & hum’s belongs to the metric its step grades by: graded by the noise level, the sequence’s level figure or −110 dBV; graded by the SNR, the sequence’s SNR figure, else none. In Manual mode, and where the sequence gives no figure, they are the analyzer’s own class (noise −110 dBV, THD+N −100 dB). A new project starts with its sequence’s defaults; one of the same Test sequence as the project open takes that project’s limits instead, and a template’s limits win. Changing the Test sequence changes no limit: where a measurement’s limit differs from its default, the line under it gives the default, and Defaults puts it there. A run’s Pass or Fail is the one saved when it was measured, against the limits then; a run saved with Limits off has none. Its page, its card in the run history and a report show that one. Limits set or changed later grade a run only when you press Regrade against current limits on its page, which then says Graded against today’s limits; the saved Pass or Fail stays as it is. A sequence step that takes the project’s limit while Limits are off as the run starts has no Pass or Fail either, even after an earlier step’s own limit turns them on: its card says No limit, the sequence run counts it neither way, and a stop at a failed step doesn’t stop there.",
+    "Limits start off, in each new project too, and a sequence step with a limit of its own turns them on. Their defaults are the project’s Test sequence’s: the figures its steps judge by, for a valve line stage THD+N −46 dB and response ±0.5 dB. Noise & hum’s belongs to the metric its step grades by: graded by the noise level, the sequence’s level figure or −110 dBV; graded by the SNR, the sequence’s SNR figure, else none. In Manual mode, and where the sequence gives no figure, they are the analyzer’s own class (noise −110 dBV, THD+N −100 dB). A new project starts with its sequence’s defaults; one of the same Test sequence as the project open takes that project’s limits instead. Changing the Test sequence changes no limit: where a measurement’s limit differs from its default, the line under it gives the default, and Defaults puts it there. A run’s Pass or Fail is the one saved when it was measured, against the limits then; a run saved with Limits off has none. Its page, its card in the run history and a report show that one. Limits set or changed later grade a run only when you press Regrade against current limits on its page, which then says Graded against today’s limits; the saved Pass or Fail stays as it is. A sequence step that takes the project’s limit while Limits are off as the run starts has no Pass or Fail either, even after an earlier step’s own limit turns them on: its card says No limit, the sequence run counts it neither way, and a stop at a failed step doesn’t stop there.",
     "A limit is the line a result must stay on the right side of, on both channels. With Limits on, type it in the Limits card under the graph, or drag its handle on the graph. It grades the next run; a run already saved shows the Pass or Fail saved with it until you regrade it. In Square & triangle response a channel that played and read no wave of its own (an input not connected) isn’t judged, so the run is Not judged, with the reason beside it. Level & distortion, Frequency response and THD vs frequency grade one unconnected input beside a connected one on what it read, which is its noise.",
     "Switching transients pass when the largest peak, either way, is no more than the limit in volts.",
     "How each figure is held against its limit, a rounded figure, a range, a bound under the noise and a channel with no figure among them, is in How a reading is graded."
@@ -975,7 +975,7 @@
    "hover": "Where a copy of this project is saved.",
    "title": "Save a copy",
    "paras": [
-    "Copies this project to a new one and carries on in the copy; this one is left exactly as it is. With its runs, everything goes. Without them, only the settings, limits and device details: a template for the next unit, or a variant of the settings to try."
+    "Copies this project to a new one and carries on in the copy; this one is left exactly as it is. With its runs, everything goes. Without them, only the settings, the limits and the device details are copied: for the next unit of the same design, or to try other settings."
    ]
   },
   "drive": {
@@ -1655,10 +1655,12 @@
   },
   "project_setup": {
    "hover": "Every setting, saved to reuse on another project.",
-   "title": "Templates and sharing",
+   "title": "Settings & sharing",
    "paras": [
-    "A template is every setting in the project, with the device’s design (what it is, its model, its valves, its load) but not this unit’s identity (its name, serial, operator and notes), nor what belongs to this computer: the DAC’s audio device, and the Generator’s file where it is a path here (a template saved on this computer holds the file). Click Save template. When you next make a project, the template is listed under Start from on the Projects page. The project for the next unit of the same amplifier then starts with the same levels, ranges, sweeps and limits. The template is also listed here, with Apply, for a project already made. If you choose no template, a new project starts with the last project’s measurement settings, and the settings that describe the device start at their defaults.",
-    "Export template writes it as a .qa403setup.json file, to save or to send; Import template applies one to this project. Settings that don’t fit this version of the app are left out and listed rather than guessed, and so is a weighting curve, response correction or limit that isn’t one the app can use: what was in force stays.",
+    "All project settings are every setting of this project in one file: all measurement pages, the signal path and the limits. Export all project settings writes the file (.qa403setup.json). Import all project settings loads one into the open project.",
+    "The file does not hold the details of the device: everything on the Project page, such as the DUT name, the load, the DUT rated output, the Test sequence and the Generator level limit. When you import a file, these stay as they are in the open project, even if the file was exported by an earlier version and holds them. A level in watts is worked out for the load of the open project.",
+    "The file also leaves out what belongs to this computer: the DAC’s playback device, and the Generator’s file if it is a path here. An import never turns on Open-circuit measurement, because it depends on the device.",
+    "After an import, you confirm the hookup again before anything plays. You cannot import settings while a measurement runs, because the run uses the settings it started with. Settings that this version does not have, or cannot use, are left out and listed. A weighting curve, response correction or limit that cannot be used is left out too, and the one in the project stays.",
     "Export the project writes the whole project, runs, trash and reports, as one .zip. To open such a file, click Browse / Open Recent Project, then Import. The project is unpacked into the projects folder, under another name if its own is taken."
    ]
   },
@@ -2113,7 +2115,7 @@
    "paras": [
     "A measurement’s settings, saved under a name: ‘1 W into 8 Ω’, ‘Full power, 80 kHz band’, ‘Production check’. Type a name and Save these settings; Apply puts them back, on this project or any other (they are saved with the app, not with a project). Saving under a name that exists replaces it.",
     "A preset holds this page’s own settings and its limits, nothing else: the wiring, the device and the other pages stay as they are. ‘In use’ marks the one the page matches now.",
-    "To carry a whole bench from project to project (every page, the signal path, the limits), use a template, saved or exported, on the Project page."
+    "To take the settings of every page, the signal path and the limits to another project, use Export all project settings on the Project page."
    ]
   },
   "run_name": {
@@ -2298,7 +2300,7 @@
    "paras": [
     "Each measurement has one limit of its own: THD+N limit, response tolerance, noise limit. Here any other result of this measurement can be given one too, and the run’s Pass or Fail then answers for all of them together.",
     "Choose the result by its name, the channels it holds for, and a minimum, a maximum or both, in the result’s own unit: gain at least 19.5 and at most 20.5 dB; output at 1 % THD+N at least 8 W; output impedance at 1 kHz at most 0.2 Ω. A margin is optional: a result that passes, but by less than the margin, shows as marginal, a warning that it is close.",
-    "A limit on a result this run doesn’t have (another mode of the measurement, a channel that didn’t play) says not read: it fails nothing and passes nothing, and a run with no limit of its own whose limits were none of them read is not judged. How each result is held against its limit is in How a reading is graded. The limits are the project’s: they are saved with each run, travel with a template file, and a sequence’s steps are graded by them too, unless a step has Limit checking disabled.",
+    "A limit on a result this run doesn’t have (another mode of the measurement, a channel that didn’t play) says not read: it fails nothing and passes nothing, and a run with no limit of its own whose limits were none of them read is not judged. How each result is held against its limit is in How a reading is graded. The limits are the project’s: they are saved with each run, go into a file of all project settings, and a sequence’s steps are graded by them too, unless a step has Limit checking disabled.",
     "The API has them at /api/v1/limits."
    ]
   },
@@ -2736,8 +2738,8 @@
      "The second- and third-order intermodulation products: asymmetry makes d2, symmetrical limiting d3."
     ],
     [
-     "Template, preset",
-     "A template is every setting of a project, under a name: new projects can start from it, and it can be exported as a file (QA403 templates, in the file dialogs). A preset is one measurement page’s settings under a name."
+     "All project settings, preset",
+     "All project settings are the settings of every page of a project, in one file that another project can import. The details of the device are not in it. A preset is one measurement page’s settings under a name."
     ],
     [
      "dBm",
@@ -3336,7 +3338,7 @@
    "paras": [
     "The output the DAC is on, as this computer names it. It is chosen by the device’s own identifier, never its name, because two DACs of one model share a name.",
     "With File playback played by this computer, the program plays the files to it, with sole use; with Audio device, it plays the codes to it. A device another program holds or is playing through is marked, and refused until that program lets go; an output this computer reports as its own loudspeakers is refused. If it is this computer’s default output, the computer’s other sound is silent while a run plays; the default output itself is never changed.",
-    "It belongs to this computer: it is saved in the project, but left out of an exported template, so a template taken to another Mac never names a device that isn’t there. The demo offers simulated DACs."
+    "It belongs to this computer: it is saved in the project, but left out of an exported settings file, so that a file taken to another Mac never names a device that isn’t there. The demo offers simulated DACs."
    ]
   },
   "dac_format": {
@@ -5748,7 +5750,7 @@
     "Name the project",
     "Say what it is and what is connected: Loopback, A device (with its details and its load) or the Impedance jig",
     "Wire it as Signal path lists, then run a measurement or a sequence",
-    "Save a copy for the next unit of the same design (without its runs, it’s a template)"
+    "Save a copy for the next unit of the same design (without its runs)"
    ],
    "reading": [
     "The app can’t see the cables: the labels come from here and from Signal path, and the hookup check confirms both.",
