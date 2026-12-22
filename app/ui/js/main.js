@@ -2349,7 +2349,9 @@
     if (k === 'mode') QA.S.ui.wWiredErr = false;                    // (Mixed just chosen: its ends are not missing yet)
     QA.render();
   });
+  let making = false;                                               // one press, one project: another while it is made does nothing
   QA.on('project-new', async () => {
+    if (making) return;
     const name = (QA.S.ui.wName || '').trim();
     const wired = QA.newWiring(), unwired = !wired.from && !wired.path;
     if (!name || unwired) {                                          // each said beside its field, the first of them given the keyboard
@@ -2366,9 +2368,11 @@
     if (kind) body.fields = dut ? { kind, dut } : { kind };
     if (QA.S.ui.wFolder) body.folder = QA.S.ui.wFolder;
     if (QA.S.ui.wTemplate) body.template = QA.S.ui.wTemplate;
-    const r = await call(() => QA.post('/api/v1/projects', body));
+    making = true;
+    let r = null;
+    try { r = await call(() => QA.post('/api/v1/projects', body)); } finally { making = false; }
     if (r) {
-      QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = ''; QA.S.ui.wWired = null; QA.S.ui.wNameErr = QA.S.ui.wWiredErr = false;
+      QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = ''; QA.S.ui.wTemplate = ''; QA.S.ui.wWired = null; QA.S.ui.wNameErr = QA.S.ui.wWiredErr = false;
       if (kind) {                                                   // its recipe, opened and marked: the next thing to do
         QA.S.ui.recipeFocus = kind;
         QA.toast('Made ' + r.project.name + '. The sequence “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);

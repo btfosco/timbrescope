@@ -155,7 +155,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/setup` |  | The open project's setup: every setting but the device's name, serial, operator and notes, the DAC's audio device (dac.device), and the Generator's file (gen.file) where it is a path on this computer. |
 | POST | `/api/v1/setup` | `setup`, `path`, `template` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
 | POST | `/api/v1/setup/export` | `path` | Write the open project's setup to a file: {path}. |
-| GET | `/api/v1/templates` |  | The saved templates: [{name, from, made, path: the wiring a project made from it starts with, source: its Signal source, dacOutput: the DAC's own output where that is a DAC}]. |
+| GET | `/api/v1/templates` |  | The saved templates: [{name, from, made, path: the wiring a project made from it starts with, source: its Signal source, dacOutput: how the DAC's own outputs are wired where that is a DAC}]. |
 | POST | `/api/v1/templates` | `name` | Save the open project's setup as a template: {name}. |
 | DELETE | `/api/v1/templates/{name}` | none | Delete a template by name. |
 | POST | `/api/v1/project/export` | `path`, `serial` | Write the open project, runs and all, to a zip: {path, serial?} (serial: true, the default, keeps the analyzer's serial number as the project records it; false leaves it out, with the reports and any file that still holds it). Returns {path, bytes, serialIncluded}. |

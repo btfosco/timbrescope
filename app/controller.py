@@ -16541,41 +16541,54 @@ class Controller:
                     "frCorrection": copy.deepcopy(self.settings.get("frCorrection")),
                     "moreLimits": copy.deepcopy(self.settings.get("moreLimits"))}
 
-    def apply_setup(self, setup) -> dict:
+    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str]) -> List[Tuple[str, str, Any]]:
+        """(the lock held) The settings a setup holds that this app takes, [(group, key, value as written)]; the others are
+        added to `ignored` as apply_setup lists them. `holds`: the kind of device the project has."""
+        out = []
+        st384 = self.capture_384_state()               # whether this analyzer's 384 kHz check lets a setup ask for it
+        cap384, why384 = bool(st384["available"]), st384["words"]
+        for g, grp in ST.renamed_keys(setup.get("settings") or {}).items():     # (keys renamed since: their new names)
+            if g in ("sequence", "prompts"):            # groups of an earlier version (ticked measurements): gone, and no loss
+                continue
+            if g not in ST.SCHEMA or not isinstance(grp, dict):
+                ignored.append(str(g))
+                continue
+            grp = ST.older_multitone(g, grp)            # (a multitone kept before Multitone spacing: Tones per octave)
+            for k, v in grp.items():
+                if (g, k) in self.SETUP_SKIP or (g, k) == ("session", "loadList"):
+                    continue
+                if k not in ST.SCHEMA[g]:
+                    ignored.append(f"{g}.{k}")
+                    continue
+                if ST.retired_choice(g, k, v):            # (a choice taken out since it was kept: not applied, said so)
+                    ignored.append(ST.retired_words(g, k, v))
+                    continue
+                if (g, k) == ("session", "kind") and not self._kind_ok(v, holds):
+                    ignored.append(f"session.kind: no sequence {v!r} here")
+                    continue
+                if not cap384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
+                    ignored.append(f"{g}.{k}: 384 kHz sample rate is greyed out ({why384})")
+                    continue
+                out.append((g, k, v))
+        return out
+
+    def apply_setup(self, setup, made: Optional[Tuple[dict, int, List[str]]] = None) -> dict:
         """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied. While a
         recipe runs, one that would change what its run was checked against (_project_held) is refused as a whole, 409
-        busy, nothing of it applied."""
+        busy, nothing of it applied. `made` (new_project): the settings already worked out with the setup's among them,
+        how many of them it gave, and what of it was left out."""
         if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
             raise ApiError(400, "not_a_setup", "That isn't a QA403 template file (format qa403-setup).")
         with self.lock:
             self._need_no_check384("apply a template")
-            new, applied, ignored = copy.deepcopy(self.settings), 0, []
-            st384 = self.capture_384_state()           # whether this analyzer's 384 kHz check lets a setup ask for it
-            cap384, why384 = bool(st384["available"]), st384["words"]
-            for g, grp in ST.renamed_keys(setup.get("settings") or {}).items():     # (keys renamed since: their new names)
-                if g in ("sequence", "prompts"):        # groups of an earlier version (ticked measurements): gone, and no loss
-                    continue
-                if g not in ST.SCHEMA or not isinstance(grp, dict):
-                    ignored.append(str(g))
-                    continue
-                grp = ST.older_multitone(g, grp)        # (a multitone kept before Multitone spacing: Tones per octave)
-                for k, v in grp.items():
-                    if (g, k) in self.SETUP_SKIP or (g, k) == ("session", "loadList"):
-                        continue
-                    if k not in ST.SCHEMA[g]:
-                        ignored.append(f"{g}.{k}")
-                        continue
-                    if ST.retired_choice(g, k, v):        # (a choice taken out since it was kept: not applied, said so)
-                        ignored.append(ST.retired_words(g, k, v))
-                        continue
-                    if (g, k) == ("session", "kind") and not self._kind_ok(v, self.settings["session"].get("kind")):
-                        ignored.append(f"session.kind: no sequence {v!r} here")
-                        continue
-                    if not cap384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
-                        ignored.append(f"{g}.{k}: 384 kHz sample rate is greyed out ({why384})")
-                        continue
+            if made is not None:
+                new, applied, ignored = made
+            else:
+                new, applied, ignored = copy.deepcopy(self.settings), 0, []
+                st384 = self.capture_384_state()
+                for g, k, v in self._setup_values(setup, self.settings["session"].get("kind"), ignored):
                     try:
-                        new = ST.validate_patch(new, {g: {k: v}}, capture_384=cap384, why_384=why384)
+                        new = ST.validate_patch(new, {g: {k: v}}, capture_384=bool(st384["available"]), why_384=st384["words"])
                         applied += 1
                     except ST.SettingsError as e:
                         ignored.append(f"{g}.{k}: {e}")
@@ -16687,8 +16700,9 @@ class Controller:
     @staticmethod
     def _template_starts(t: dict) -> Dict[str, Any]:
         """What a project made from template `t` starts with, as the Projects page says it: {path: {mode, out, in} or None (it
-        holds no whole wiring: a project then asks), source: its Signal source, or None, dacOutput: the DAC's own output where
-        that source is a DAC, else None}."""
+        holds no whole wiring: a project then asks), source: its Signal source, or None, dacOutput: how the DAC's own outputs
+        are wired, in a project whose source is a DAC: as the template says, else as its wiring's first end; None where it
+        says neither, or its source is the analyzer's outputs}."""
         s = ST.renamed_keys(t.get("settings"))
         s = s if isinstance(s, dict) else {}
 
@@ -16701,7 +16715,8 @@ class Controller:
         p = {k: of("path", k) for k in ("mode", "out", "in")}
         whole = p["mode"] is not None and (p["mode"] != "Mixed" or (p["out"] and p["in"]))
         source = of("dac", "source")
-        return {"path": p if whole else None, "source": source, "dacOutput": of("dac", "output") if source in ST.DAC_DIGITAL else None}
+        output = None if source == "Analyzer outputs" else of("dac", "output") or (Controller._dac_end(p) if whole else None)
+        return {"path": p if whole else None, "source": source, "dacOutput": output}
 
     def save_template(self, name: str) -> dict:
         name = str(name or "").strip()[:80]
@@ -16892,44 +16907,88 @@ class Controller:
         "noise": ("extGain", "snrRef", "input", "inputOhms"),
         "fr": ("cal", "corr"),                         # (their figures are among NEW_PROJECT_CLEAN_BESIDE)
         "tvf": ("source",),                            # an external source is a choice of Signal source too
-        "zout": ("openOk",)}                           # the last device could run with no load: never taken for the next one's
+        "zout": ("openOk", "cin"), "imp": ("cin",)}    # the last device could run with no load; the last cable's capacitance
+    # ... and these only at a choice that points at what is among NEW_PROJECT_CLEAN_BESIDE (a page's setting otherwise)
+    NEW_PROJECT_CLEAN_CHOICES: Dict[Tuple[str, str], Tuple[str, ...]] = {("zout", "spk"): ("Imported",)}
     NEW_PROJECT_CLEAN_BESIDE = ("frCorrection", "speaker")     # saved beside the settings: the path's calibration, a loudspeaker
 
     @staticmethod
     def _new_project_path(path: Any) -> Dict[str, Any]:
-        """POST /projects' path as a change of settings: {mode, out?, in?}, both ends given where they differ."""
+        """POST /projects' path as a change of settings: {mode, out?, in?}, both ends given where they differ and neither
+        where they don't."""
         keys = ("mode", "out", "in")
         if not isinstance(path, dict) or set(path) - set(keys) or path.get("mode") is None:
             raise ApiError(400, "bad_request", "path is the project's wiring: {mode: Unbalanced, Balanced or Mixed}. Mixed also needs "
                                                "out and in.")
         d = ST.defaults()["path"]
+        ends = [k for k in ("out", "in") if path.get(k) is not None]
         out = {k: ST.check_value("path", k, path[k]) if path.get(k) is not None else d[k] for k in keys}
-        if out["mode"] == "Mixed" and (path.get("out") is None or path.get("in") is None):
+        if out["mode"] == "Mixed" and len(ends) < 2:
             raise ApiError(400, "bad_request", "path: Mixed needs out and in, each Unbalanced or Balanced.")
+        if out["mode"] != "Mixed" and ends:
+            raise ApiError(400, "bad_request", f"path: out and in go with Mixed only. {out['mode']} is the wiring at both ends.")
         return out
 
-    def _new_project_start(self, sess: dict, path: Optional[dict]) -> Dict[str, Any]:
-        """The change of settings a new project starts with, its Project page's fields `sess` known: NEW_PROJECT_CLEAN at
-        its defaults; Signal source by the kind of device its Test sequence is for (a DAC: test files, played by this
-        computer, no playback device chosen; any other, and Manual mode: the analyzer's outputs); the wiring as
-        given. Without `path` the wiring stays as it is in force, the DAC's own output with it."""
+    def _new_project_start(self, dac: bool, path: Optional[dict]) -> Dict[str, Any]:
+        """The change of settings a new project starts with: NEW_PROJECT_CLEAN at its defaults; Signal source by the kind of
+        device its Test sequence is for (`dac`: test files, played by this computer, no playback device chosen; any
+        other, and Manual mode: the analyzer's outputs); the wiring `path` as given. Without it the wiring stays as it is
+        in force, the DAC's own output with it."""
         d = ST.defaults()
         out: Dict[str, Any] = {g: {k: copy.deepcopy(d[g][k]) for k in ks} for g, ks in self.NEW_PROJECT_CLEAN.items()}
-        dac = self._kind_device(sess.get("kind"))[0] == "dac"
+        for (g, k), vs in self.NEW_PROJECT_CLEAN_CHOICES.items():
+            if self.settings[g][k] in vs:
+                out[g][k] = d[g][k]
         out["dac"].update(source="Test files" if dac else "Analyzer outputs", player="This computer", device="")
         if path is None:
             del out["dac"]["output"]
         else:
             out["path"].update(path)
             if dac:                                    # its outputs are the end that `out` is about: the hookup check states them
-                out["dac"]["output"] = path["out"] if path["mode"] == "Mixed" else path["mode"]
+                out["dac"]["output"] = self._dac_end(path)
         return out
+
+    @staticmethod
+    def _dac_end(path: dict) -> str:
+        """How a DAC's own outputs are wired, by a whole wiring {mode, out, in}: its first end."""
+        return path["out"] if path["mode"] == "Mixed" else path["mode"]
+
+    def _with_template(self, start: Dict[str, Any], tpl: dict, dac: bool, wired: Optional[dict]) -> Tuple[Dict[str, Any], int, List[str]]:
+        """(the lock held) `start` (_new_project_start and the Project page's fields) with a template's settings over it:
+        (the change, how many of them the template gave, what of it was left out). A template that holds a whole wiring
+        decides it, the DAC's own output with it, as the Projects page shows it (_template_starts). Where it holds none
+        and the person was asked, the answer stands whole: half a wiring in the template never goes over part of it."""
+        ignored: List[str] = []
+        whole = self._template_starts(tpl)["path"]
+        out, given = {g: dict(kv) for g, kv in start.items()}, set()
+        for g, k, v in self._setup_values(tpl, start["session"].get("kind"), ignored):
+            if wired is not None and whole is None and (g, k) in (("path", "mode"), ("path", "out"), ("path", "in"), ("dac", "output")):
+                ignored.append(f"{g}.{k}: the wiring chosen for the project stands")
+                continue
+            if v in self.NEW_PROJECT_CLEAN_CHOICES.get((g, k), ()):
+                ignored.append(f"{g}.{k}: a template doesn't hold what {v!r} is about")
+                continue
+            try:
+                v = ST.check_value(g, k, v)
+                if (g, k, v) == ("dac", "capture", P.CAPTURE_RATE) and not self._capture_384():
+                    raise ST.SettingsError(g, k, self._refused_384())
+            except ST.SettingsError as e:
+                ignored.append(f"{g}.{k}: {e}")
+                continue
+            out.setdefault(g, {})[k] = v
+            given.add((g, k))
+        if whole is not None:
+            if ("dac", "output") not in given:
+                out["dac"]["output"] = self._dac_end(whole)
+        elif wired is not None and (dac or out["dac"]["source"] in ST.DAC_DIGITAL):
+            out["dac"]["output"] = self._dac_end(wired)
+        return out, len(given), ignored
 
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None) -> dict:
         """Make a project and open it. `path`: how it is wired, {mode, out?, in?} (the window always asks); without it the
         wiring in force is taken over. What else it takes over and what it doesn't: _new_project_start. A template's
-        settings go over all of it."""
+        settings go over all of it (_with_template)."""
         with self.lock:
             if name is not None and not isinstance(name, str):
                 raise ApiError(400, "bad_request", "name is the project's name, as text.")
@@ -16946,25 +17005,34 @@ class Controller:
                 if tpl is None:
                     raise ApiError(404, "no_template", f"No template {template!r}.")
             # Limits start off in a new project (their figures carry over); a template puts its own back below
-            patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name), "limits": {"on": False}}
+            start = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name), "limits": {"on": False}}
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)
+            dac = self._kind_device(start["session"].get("kind"))[0] == "dac"
             try:
+                # what is taken over gives way to what this project is given (ST.settled): two settings that don't fit
+                # together are refused only where both were given
                 wired = None if path is None else self._new_project_path(path)
-                settings = self._vp(self.settings, patch)
-                settings = self._vp(settings, self._new_project_start(settings["session"], wired))
-                for k in self.NEW_PROJECT_CLEAN_BESIDE:
-                    settings.pop(k, None)
+                start.update(self._new_project_start(dac, wired))
+                settings = self._vp(self.settings, start, yields=True)
                 unit = self._unit_for_kind(settings["session"], None, fields)     # the rating's unit follows the kind
                 if unit:
-                    settings = self._vp(settings, {"session": {"ratedUnit": unit}})
+                    start["session"]["ratedUnit"] = unit
                 # a new project starts with its kind's limits, but of the Test sequence of the project it is made from,
-                # with that one's (as 0.26.0 carried them); a template's, applied below, win
-                start = self._new_project_limits(self.settings, settings)
-                if start:
-                    settings = self._vp(settings, start)
+                # with that one's (as 0.26.0 carried them); a template's, below, win
+                limits = self._new_project_limits(self.settings, settings)
+                for g, kv in limits.items():
+                    start.setdefault(g, {}).update(kv)
+                settings = self._vp(self.settings, start, yields=True)
+                made = None
+                if tpl is not None:                    # its settings and the start's, checked together, once
+                    change, n, left = self._with_template(start, tpl, dac, wired)
+                    made = (self._vp(self.settings, change, yields=True), n, left)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
+            for s in [settings] + ([made[0]] if made else []):
+                for k in self.NEW_PROJECT_CLEAN_BESIDE:
+                    s.pop(k, None)
             try:
                 sess = self.store.new_project(name, settings, location)
             except ProjectExists as e:
@@ -16973,13 +17041,13 @@ class Controller:
                 raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
             self._noise_limit_as()                     # the limits carried over keep what the noise limit was set as
             carried = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
-            if "noise" in start:                       # (judged by the level from here: the limit set as a level)
+            if "noise" in limits:                      # (judged by the level from here: the limit set as a level)
                 carried = {"limit": settings["limits"].get("noise"), "level": True}
             self.settings = settings
             self._switch(sess, keep_settings=True)
             sess.data["noiseLimitAs"] = carried
             if tpl is not None:
-                self.apply_setup(tpl)
+                self.apply_setup(tpl, made)
             return self.project_info()
 
     def _opening(self) -> str:

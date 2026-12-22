@@ -435,7 +435,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
 | `limitDefaults` | The defaults of the project's own limits by its Test sequence: `{kind, name, values: {thd: -46.0, ...}, fromSequence: [keys its sequence gives]}` (since 0.27.0) |
-| `presets`, `templates` | The presets by measurement, and the templates new projects can start from: `[{name, from, made, path, source, dacOutput}]`. Since 0.55.0, `path` is the template's wiring `{mode, out, in}`, or `null` if the wiring in the template is missing or incomplete. `source` is its Signal source (`dac.source`), or `null`. `dacOutput` is the DAC's own output (`dac.output`) if that source is a DAC, or `null` |
+| `presets`, `templates` | The presets by measurement, and the templates new projects can start from: `[{name, from, made, path, source, dacOutput}]`. Since 0.55.0, `path` is the template's wiring `{mode, out, in}`, or `null` if the wiring in the template is missing or incomplete. `source` is its Signal source (`dac.source`), or `null`. `dacOutput` is how the DAC's own outputs are wired in a project made from the template: its `dac.output`, or the output end of `path` if it has none. It is `null` if the template has neither, or if `source` is `Analyzer outputs` |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
 | `capture384Available` | Whether the 384 kHz sample rate is offered for the analyzer connected: its own 384 kHz check passed in both parts with the firmware it runs now (since 0.34.0; before, always false) |
@@ -6736,8 +6736,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   Since 0.55.0, whether the window or a script makes the project:
   - `path` is the project's wiring: `{mode: "Unbalanced"}`, `{mode: "Balanced"}`, or `{mode: "Mixed", out, in}` with each
     end `Unbalanced` or `Balanced`. It sets `path.mode`, `path.out` and `path.in`. In a project for a DAC, `out` is the DAC's
-    own output, and `dac.output` is set to match. Anything else is refused (400 `bad_request` or `invalid_setting`) and
-    nothing is made. The window always asks for the wiring, unless the template has it. If a script leaves `path` out, the
+    own output, and `dac.output` is set to match. `out` and `in` go with `Mixed` only. Anything else is refused (400
+    `bad_request` or `invalid_setting`) and nothing is made. The window asks for the wiring, unless the template has it. If a script leaves `path` out, the
     project starts with the wiring in force, including `dac.output`, as before.
   - Signal source depends on the device of the Test sequence (`fields.kind`). For a DAC, `dac.source` is `Test files`,
     `dac.player` is `This computer` and `dac.device` is empty (no playback device is chosen). For every other sequence and
@@ -6749,12 +6749,37 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     dBr reference (`thd.extGain`, `thd.dbrRef`, `thd.dbrVal`, `gen.extGain`, `gen.dbrRef`, `gen.dbrVal`, `noise.extGain`),
     the SNR reference and the input termination of Noise & hum (`noise.snrRef`, `noise.input`, `noise.inputOhms`), the
     stored path calibration and the correction curve (`frCorrection`, with `fr.cal` and `fr.corr` Off), the loudspeaker
-    (`GET /speaker`) and the permission to measure with no load (`zout.openOk`). In earlier versions, a new project started with
+    (`GET /speaker`, with `zout.spk` Off if it was `Imported`), the shunt capacitance (`imp.cin`, `zout.cin`) and the
+    permission to measure with no load (`zout.openOk`). In earlier versions, a new project started with
     the last project's values. With an External attenuation set and no attenuator
     fitted, the level at the device was then higher by that amount.
-  - Every other setting starts at its value in the settings in force, including the generator level of each page. The limits
-    are turned off (`limits.on` is false) and their figures do not change.
-  - The settings of a `template` replace all of these, including the wiring and Signal source.
+  - Every other setting starts at its value in the settings in force, including the generator level of each page, with the
+    exceptions below.
+  - The limits are turned off (`limits.on` is false). If the new project has the same Test sequence as the settings in
+    force, the limit figures do not change. If it has another one, each limit starts at the default for the new sequence.
+    If Noise & hum was judged by the S/N and the new sequence has no S/N figure, it is judged by the level, with the
+    level's default.
+  - The settings of a `template` replace all of these, including Signal source. A template with a whole wiring also
+    replaces `path`. If it has no `dac.output`, a DAC's own output follows the output end of that wiring. If the template
+    has only part of a wiring (`path.mode` `Mixed` without both ends, for example) and you send `path`, the wiring you
+    send is used whole, and `path.mode`, `path.out`, `path.in` and `dac.output` in the template are not used. An
+    imported loudspeaker is not part of a template, so a `zout.spk` of `Imported` in a template is not used.
+  - All these settings are checked together, once. A setting that only came from the settings in force starts at another
+    value if it does not fit the settings that the new project is given: those of this request, of the template and
+    of the lists above. This applies to every rule by which `PATCH /settings` refuses one setting because of another:
+    - a frequency that the sample rate limits (`thd.freq`, `thd.fundHz`, `gen.freq`, `trend.freq`, `tvl.freq`,
+      `maxout.freq`, `wave.freq`, `imd.f2`, `imd.tf3`, and `stop` of `fr`, `tvf`, `zout`, `xtalk`, `imp`, `cmrr` and
+      `maxout`) starts at the highest value that the rate allows, rounded down to three figures. For a DAC, `tvf.stop` and
+      `xtalk.stop` depend on `dac.rate`, which starts at 48 kHz, so 40 kHz becomes 23.5 kHz. `maxout.startLevel` starts no
+      higher than `maxout.top`;
+    - `noise.avgType` `Cross-correlation` becomes `Power` in a project for a DAC, because a DAC run has its own averaging;
+    - `thd.avgType` and `thd.round`; the weighting `CCIR-RMS` and the detector of Noise & hum; the edges of a custom band
+      and the FFT size; the two ends of a sweep; `gen.on` and `gen.period`; and the signal, mode and tones of
+      Intermodulation start at their defaults if the template gives the other setting of the pair and the two do not fit;
+    - a sample rate from the settings in force is raised if the template has a frequency above what it allows.
+
+    Two settings that were both given are never changed. If they do not fit each other, the request is refused (400
+    `invalid_setting`) and nothing is made.
 - `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`, 409
   `project_in_use` when another running process holds the project). Since 0.54.0, `{reopen: id}` instead of `path` opens
   the project that the state's `reopen` offers. 409 `project_open` if a project is already open, 409 `offer_gone` if the

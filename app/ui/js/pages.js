@@ -1886,10 +1886,11 @@
     const w = QA.newWiring(), miss = !!QA.S.ui.wWiredErr && !w.path;
     const label = `<span class="wlabel">Signal path configuration${QA.infoBtn('wiring', 'About the signal path’s configuration')}</span>`;
     if (w.from) {
-      // (a template for a DAC: the output end is the DAC's own)
-      const t = w.from, p = t.path, mixed = p.mode === 'Mixed', out = t.dacOutput || (mixed ? p.out : p.mode), inn = mixed ? p.in : p.mode;
+      // (a project whose source is a DAC, by the template or else by its sequence: the output end is the DAC's own)
+      const t = w.from, p = t.path, mixed = p.mode === 'Mixed', dacs = t.source ? t.source !== 'Analyzer outputs' : w.dac;
+      const out = (dacs && t.dacOutput) || (mixed ? p.out : p.mode), inn = mixed ? p.in : p.mode;
       return `<div class="wfield wwiring">${label}<span class="wpath">${esc(out === inn ? out : 'Mixed')}, from the template</span>`
-        + (out === inn ? '' : `<span class="wpath">${t.dacOutput ? 'DUT output configuration' : 'Generator output configuration'}: ${esc(out)}</span><span class="wpath">Analyzer input configuration: ${esc(inn)}</span>`) + '</div>';
+        + (out === inn ? '' : `<span class="wpath">${dacs ? 'DUT output configuration' : 'Generator output configuration'}: ${esc(out)}</span><span class="wpath">Analyzer input configuration: ${esc(inn)}</span>`) + '</div>';
     }
     const ends = [['Unbalanced', 'Unbalanced (RCA)'], ['Balanced', 'Balanced (XLR)']];
     const seg = (key, name, v, opts) => `<div class="seg wseg" role="radiogroup" aria-required="true" aria-label="${esc(name)}"${miss && !v ? ' aria-invalid="true" aria-describedby="wWiredErr"' : ''}>`

@@ -92,9 +92,14 @@ TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noi
 
 
 class SettingsError(ValueError):
-    def __init__(self, group: str, key: str, message: str):
+    """A setting refused. Where it is one that doesn't fit the others (check_consistency), `ties` names every setting the rule
+    looks at, (group, key), the first the one to give way first, and `bound` the most the refused setting may be under the
+    others, where the rule is a bound (settled)."""
+
+    def __init__(self, group: str, key: str, message: str, ties: Sequence[Tuple[str, str]] = (), bound: Optional[float] = None):
         super().__init__(f"{group}.{key}: {message}")
         self.group, self.key, self.message = group, key, message
+        self.ties, self.bound = tuple(ties), bound
 
 
 class Refused384(SettingsError):
@@ -1218,8 +1223,10 @@ def refused_384_words(why: Optional[str] = None) -> str:
 
 
 def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capture_384: Optional[bool] = None,
-                   why_384: Optional[str] = None) -> dict:
+                   why_384: Optional[str] = None, yields: bool = False) -> dict:
     """A copy of `settings` with `patch` ({group: {key: value}}) applied, every value checked; raises SettingsError.
+    `yields` (a new project, Controller.new_project): what `patch` doesn't name gives way where it doesn't fit what it
+    names (settled); without it, settings that don't fit together are refused.
     `capture_384`: whether 384 kHz capture may be chosen (None: not; the controller passes whether the analyzer
     connected passed its own 384 kHz check, so one rule governs analyzer.capture384 and dac.capture alike), and
     `why_384` the case it is in when not, in a few words (CAPTURE_384_WHY unless given)."""
@@ -1267,9 +1274,82 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
     if (turned and "win" not in tp and out["tvf"]["source"] == "Outside source" and out["tvf"].get("fit") == "Window"
             and out["tvf"]["win"] in LEAKY_WINDOWS):
         out["tvf"]["win"] = "Kaiser 14"
+    if yields:
+        return settled(out, {(g, k) for g, kv in patch.items() for k in kv})
     ccir_rms_detector(out, patch)
     check_consistency(out, rate, patch)
     return out
+
+
+SETTLE_LOOKS_MOST = 500         # the most states settled looks at (a few hundredths of a second)
+
+
+def settled(s: dict, given: set) -> dict:
+    """`s` with every setting that doesn't fit the others put right, those of `given` ((group, key)) left as they are: a
+    setting over a bound goes to the highest three-figure value the bound allows, any other to its default, and where that
+    doesn't fit either (a start given above the default stop), a number to an end of its span and a choice to the nearest
+    one that fits. Every rule is check_consistency's, which says what each one looks at, so a rule added there is
+    followed here too. SettingsError where those given don't fit each other."""
+    seen, looks, stuck = set(), 0, None
+
+    def rules(x: dict) -> None:
+        check_consistency(x)
+        n = x["noise"]
+        if n["weight"] == "CCIR-RMS" and n["detector"] != "RMS":
+            raise SettingsError("noise", "detector", CCIR_RMS_WHY, (("noise", "detector"), ("noise", "weight")))
+
+    def look(x: dict, moved: dict) -> Optional[dict]:
+        nonlocal looks, stuck
+        looks += 1
+        try:
+            rules(x)
+            return x
+        except SettingsError as e:
+            err = e
+        for g, k in err.ties:
+            if (g, k) in given:
+                continue
+            for v in _gives_way(x, g, k, err):
+                now = dict(moved, **{f"{g}.{k}": v})
+                state = frozenset(now.items())
+                if v == x[g][k] or state in seen or looks >= SETTLE_LOOKS_MOST:
+                    continue
+                seen.add(state)
+                got = look(dict(x, **{g: dict(x[g], **{k: v})}), now)
+                if got is not None:
+                    return got
+        stuck = stuck or err                           # (the first way that led nowhere: the rule that can't be met)
+        return None
+
+    out = look(s, {})
+    if out is None:
+        raise stuck
+    return out
+
+
+def _gives_way(s: dict, g: str, k: str, err: SettingsError) -> List[Any]:
+    """The values a setting that gives way is tried at, the best first (settled)."""
+    f, out = SCHEMA[g][k], []
+    if err.bound is not None and (g, k) == (err.group, err.key):
+        if err.bound > 0:
+            step = 10.0 ** (math.floor(math.log10(err.bound)) - 2)
+            v = math.floor(err.bound / step + 1e-9) * step
+            out += [round(v, 6), round(v - step, 6)]   # (the second where the bound itself is out)
+        else:
+            out.append(err.bound)                      # (a level)
+    out.append(f.default)
+    if f.type == "number":
+        out += [f.hi, f.lo]
+    else:
+        # 384 kHz is never put on unasked: whether it is offered is the controller's to say
+        rest = [c for c in f.choices if c != 384000]
+        num = lambda c: isinstance(c, (int, float)) and not isinstance(c, bool)       # noqa: E731
+        out += sorted(rest, key=lambda c: abs(c - s[g][k])) if all(map(num, rest + [s[g][k]])) else rest
+    return [v for v in out if v is not None]
+
+
+CCIR_RMS_WHY = ("CCIR-RMS is read RMS (AES17-2020 5.2.7): for the quasi-peak meter choose the 468 weighting, for the "
+                "average-responding one ARM")
 
 
 def ccir_rms_detector(out: dict, patch: dict) -> Optional[str]:
@@ -1282,8 +1362,7 @@ def ccir_rms_detector(out: dict, patch: dict) -> Optional[str]:
     g = out.get("noise") or {}
     if ("weight" in npch or "detector" in npch) and g.get("weight") == "CCIR-RMS" and g.get("detector") != "RMS":
         if "detector" in npch:
-            raise SettingsError("noise", "detector", "CCIR-RMS is read RMS (AES17-2020 5.2.7): for the quasi-peak meter choose "
-                                                     "the 468 weighting, for the average-responding one ARM")
+            raise SettingsError("noise", "detector", CCIR_RMS_WHY)
         was = g.get("detector")
         out["noise"]["detector"] = "RMS"
         return was
@@ -1313,60 +1392,73 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     """Refuse settings that don't fit together (SettingsError). `patch`, the change being made: the limits a digital
     source sets (the PCM folding frequency, a digital sweep's stop) are checked only where it names the dac group or,
     for a stop, the sweep's own group, so a project saved before those limits still takes changes on its other pages
-    (the program's own rule, as for 384 kHz capture in validate_patch). None checks every limit."""
+    (the program's own rule, as for 384 kHz capture in validate_patch). None checks every limit.
+
+    Each refusal names every setting its rule looks at (SettingsError.ties), so that a new project, which takes most
+    settings over from the last one, can start with settings that fit together (settled)."""
+    rate_ = ("analyzer", "rate")
     named = (lambda *gs: True) if patch is None else (lambda *gs: any(g in patch for g in gs))
     if s["analyzer"]["rate"] == 384000 and s["analyzer"].get("capture384") != "On":
-        raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz sample rate is turned on (analyzer.capture384)")
+        raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz sample rate is turned on (analyzer.capture384)",
+                            (("analyzer", "capture384"), rate_))
     d = s.get("dac")
     if isinstance(d, dict):
         # (384 kHz itself is refused where it is asked for, in validate_patch: see there)
         reach = DAC_READ_SHARE * float(d.get("capture") or _DT.CAPTURE_RATE_DEFAULT)
         if float(d.get("bandEdge") or 0.0) > reach + 1e-6:
             raise SettingsError("dac", "bandEdge", f"at most {reach / 1000:g} kHz at a capture rate of {int(d['capture']) // 1000} kHz "
-                                                   "(the analyzer reads to 0.45 of its rate)")
+                                                   "(the analyzer reads to 0.45 of its rate)",
+                                (("dac", "bandEdge"), ("dac", "capture")), reach)
         # [AES17 3.2 NOTE, 3.3 NOTE 1]: the folding frequency, half the sampling rate, is the highest upper band-edge;
         # a PCM stream played to the DAC can carry nothing above it
         if dac_digital(s) and d.get("format", "PCM") == "PCM" and named("dac"):
             fold = float(d["rate"]) / 2.0
             if float(d.get("bandEdge") or 0.0) > fold + 1e-6:
                 raise SettingsError("dac", "bandEdge", f"at most {fold / 1000:g} kHz at a sample rate of {2 * fold / 1000:g} kHz "
-                                                       "(half the rate, the folding frequency)")
+                                                       "(half the rate, the folding frequency)",
+                                    (("dac", "bandEdge"), ("dac", "rate"), ("dac", "format"), ("dac", "source")), fold)
     nyq = (rate or s["analyzer"]["rate"]) / 2
     for g in ("thd", "noise", "tvf", "tvl"):
         if s[g]["band"] == "Custom" and not s[g]["lo"] < s[g]["hi"]:
-            raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
+            raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge", ((g, "hi"), (g, "lo"), (g, "band")))
     for g in ("noise",):
         if s[g]["avgType"] == "Cross-correlation" and dac_digital(s):
             # (never taken and left dormant: a converter project's runs read no averaging type)
             raise SettingsError(g, "avgType", "Cross-correlation is not offered with a DAC as the signal source: its runs read "
                                               "the converter measurements' own averaging. Choose Power, or the analyzer's generator "
-                                              "under Signal source")
+                                              "under Signal source", ((g, "avgType"), ("dac", "source")))
     if s["thd"]["avgType"] == "Synchronous" and s["thd"]["round"] == "Off" and s["thd"]["wave"] == "Sine":
         raise SettingsError("thd", "avgType", "Synchronous averaging needs Round to FFT bin On: a tone between bins has a different "
-                                              "phase in every block, and averaging the blocks in time would cancel it")
+                                              "phase in every block, and averaging the blocks in time would cancel it",
+                            (("thd", "avgType"), ("thd", "round"), ("thd", "wave")))
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
-        raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+        raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate", (("thd", "freq"), rate_, ("thd", "wave")), nyq * 0.95)
     if s["thd"]["fund"] == "Typed" and s["thd"]["fundHz"] >= nyq * 0.95:
-        raise SettingsError("thd", "fundHz", f"below {nyq * 0.95:g} Hz at this sample rate")
+        raise SettingsError("thd", "fundHz", f"below {nyq * 0.95:g} Hz at this sample rate", (("thd", "fundHz"), rate_, ("thd", "fund")), nyq * 0.95)
     for g in ("thd", "noise"):
         words = empty_band_words(s[g], 2 * nyq)
         if words:
-            raise SettingsError(g, "lo", words)
+            raise SettingsError(g, "lo", words, ((g, "band"), (g, "fft"), (g, "hi"), (g, "lo"), rate_))
     gn = s["gen"]
     if gn["signal"] not in ("White noise", "Pink noise", "File") and gn["freq"] >= nyq * 0.9:
-        raise SettingsError("gen", "freq", f"below {nyq * 0.9:g} Hz at this sample rate")
+        raise SettingsError("gen", "freq", f"below {nyq * 0.9:g} Hz at this sample rate", (("gen", "freq"), rate_, ("gen", "signal")), nyq * 0.9)
     if gn["signal"] == "Burst" and not gn["on"] < gn["period"]:
-        raise SettingsError("gen", "period", "more cycles in the period than the burst is on for")
+        raise SettingsError("gen", "period", "more cycles in the period than the burst is on for",
+                            (("gen", "period"), ("gen", "on"), ("gen", "signal")))
     if s["trend"]["signal"] == "Tone" and s["trend"]["freq"] >= nyq * 0.95:
-        raise SettingsError("trend", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+        raise SettingsError("trend", "freq", f"below {nyq * 0.95:g} Hz at this sample rate", (("trend", "freq"), rate_, ("trend", "signal")),
+                            nyq * 0.95)
     mo = s["maxout"]
     if mo["startLevel"] > mo["top"]:
-        raise SettingsError("maxout", "startLevel", "'Start generator level' can't be above 'Stop generator level'")
+        raise SettingsError("maxout", "startLevel", "'Start generator level' can't be above 'Stop generator level'",
+                            (("maxout", "startLevel"), ("maxout", "top")), mo["top"])
     if mo["mode"] != "Across frequency" and mo["freq"] >= nyq * 0.45:
-        raise SettingsError("maxout", "freq", f"below {nyq * 0.45:g} Hz at this sample rate, so its second harmonic is read")
+        raise SettingsError("maxout", "freq", f"below {nyq * 0.45:g} Hz at this sample rate, so its second harmonic is read",
+                            (("maxout", "freq"), rate_, ("maxout", "mode")), nyq * 0.45)
     for g in ("fr", "tvf", "zout", "xtalk", "imp", "cmrr") + (("maxout",) if mo["mode"] == "Across frequency" else ()):
         if not s[g]["start"] < s[g]["stop"]:
-            raise SettingsError(g, "stop", "'Stop frequency' must be above 'Start frequency'")
+            raise SettingsError(g, "stop", "'Stop frequency' must be above 'Start frequency'",
+                                ((g, "start"), (g, "stop")) + ((("maxout", "mode"),) if g == "maxout" else ()))
         if g in DAC_GROUP_READS and dac_digital(s):
             # a digital run's sweep plays at the DAC's rate, under 0.49 of it (app.dacsource._points), and is captured
             # at dac.capture, read to DAC_READ_SHARE of it [design 2.3, 12.8]: the analyzer's own rate is no part of it
@@ -1376,49 +1468,58 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
             if d.get("format", "PCM") == "PCM":
                 top = min(top, 0.49 * float(d["rate"]))
             if s[g]["stop"] >= top:
-                raise SettingsError(g, "stop", f"below {top:g} Hz at this DAC's sample rate and the analyzer sample rate")
+                raise SettingsError(g, "stop", f"below {top:g} Hz at this DAC's sample rate and the analyzer sample rate",
+                                    ((g, "stop"),) + tuple(("dac", k) for k in ("rate", "capture", "format", "source")), top)
             continue
         if s[g]["stop"] >= nyq * 0.98:
-            raise SettingsError(g, "stop", f"below {nyq * 0.98:g} Hz at this sample rate")
+            raise SettingsError(g, "stop", f"below {nyq * 0.98:g} Hz at this sample rate",
+                                ((g, "stop"), rate_) + ((("maxout", "mode"),) if g == "maxout" else ()), nyq * 0.98)
     t = s["tvl"]
     if by_gen(t) and not t["from"] < t["to"]:
-        raise SettingsError("tvl", "to", "'Stop generator level' must be above 'Start generator level'")
+        raise SettingsError("tvl", "to", "'Stop generator level' must be above 'Start generator level'",
+                            (("tvl", "from"), ("tvl", "to"), ("tvl", "drive")))
     if by_v(t) and not t["fromV"] < t["toV"]:
-        raise SettingsError("tvl", "toV", "'Stop DUT output level' must be above 'Start DUT output level'")
+        raise SettingsError("tvl", "toV", "'Stop DUT output level' must be above 'Start DUT output level'",
+                            (("tvl", "fromV"), ("tvl", "toV"), ("tvl", "drive")))
     if by_w(t) and not t["fromW"] < t["toW"]:
-        raise SettingsError("tvl", "toW", "'Stop DUT output level' must be above 'Start DUT output level'")
+        raise SettingsError("tvl", "toW", "'Stop DUT output level' must be above 'Start DUT output level'",
+                            (("tvl", "fromW"), ("tvl", "toW"), ("tvl", "drive")))
     m = s["imd"]
+    of_std = (("imd", "mode"), ("imd", "std"))
     if m["mode"] == "Frequency":
         if m["std"] in ("Multitone", "NPR"):
-            raise SettingsError("imd", "mode", "Multitone and NPR fill the band already: against frequency is for two tones")
+            raise SettingsError("imd", "mode", "Multitone and NPR fill the band already: against frequency is for two tones", of_std)
         if m["std"] in ("DIM30", "DIM100"):
-            raise SettingsError("imd", "mode", "DIM's two frequencies are fixed: at one level, or against level")
+            raise SettingsError("imd", "mode", "DIM's two frequencies are fixed: at one level, or against level", of_std)
         if m["std"] == "Three-tone":
-            raise SettingsError("imd", "mode", "Three tones have no rule for moving together across the band: at one level, or against level")
+            raise SettingsError("imd", "mode", "Three tones have no rule for moving together across the band: at one level, or against level", of_std)
         if not m["fStart"] < m["fStop"]:
-            raise SettingsError("imd", "fStop", "'Stop frequency' must be above 'Start frequency'")
+            raise SettingsError("imd", "fStop", "'Stop frequency' must be above 'Start frequency'",
+                                (("imd", "fStart"), ("imd", "fStop"), ("imd", "mode")))
     if m["std"] == "Custom":
         if not m["f1"] < m["f2"]:
-            raise SettingsError("imd", "f2", "the upper tone must be above the lower one")
+            raise SettingsError("imd", "f2", "the upper tone must be above the lower one", (("imd", "f1"), ("imd", "f2"), ("imd", "std")))
         if m["f2"] >= nyq * 0.9:
-            raise SettingsError("imd", "f2", f"below {nyq * 0.9:g} Hz at this sample rate")
+            raise SettingsError("imd", "f2", f"below {nyq * 0.9:g} Hz at this sample rate", (("imd", "f2"), rate_, ("imd", "std")), nyq * 0.9)
     if m["std"] == "Multitone" and m.get("mtSpacing") == "Number of tones" and float(m["mtCount"]) != int(m["mtCount"]):
-        raise SettingsError("imd", "mtCount", "a whole number of tones")
+        raise SettingsError("imd", "mtCount", "a whole number of tones", (("imd", "mtCount"), ("imd", "mtSpacing"), ("imd", "std")))
     if m["std"] == "Three-tone":
         if not m["tf1"] < m["tf2"]:
-            raise SettingsError("imd", "tf2", "the middle tone must be above the lower one")
+            raise SettingsError("imd", "tf2", "the middle tone must be above the lower one", (("imd", "tf1"), ("imd", "tf2"), ("imd", "std")))
         if not m["tf2"] < m["tf3"]:
-            raise SettingsError("imd", "tf3", "the upper tone must be above the middle one")
+            raise SettingsError("imd", "tf3", "the upper tone must be above the middle one", (("imd", "tf2"), ("imd", "tf3"), ("imd", "std")))
         if m["tf3"] >= nyq * 0.9:
-            raise SettingsError("imd", "tf3", f"below {nyq * 0.9:g} Hz at this sample rate")
+            raise SettingsError("imd", "tf3", f"below {nyq * 0.9:g} Hz at this sample rate", (("imd", "tf3"), rate_, ("imd", "std")), nyq * 0.9)
     if m["mode"] == "Sweep":
         for a, b in (("from", "to"), ("fromV", "toV"), ("fromW", "toW")):
             if not m[a] < m[b]:
-                raise SettingsError("imd", b, "'Stop generator level' must be above 'Start generator level'" if b == "to" else "'Stop DUT output level' must be above 'Start DUT output level'")
+                raise SettingsError("imd", b, "'Stop generator level' must be above 'Start generator level'" if b == "to" else "'Stop DUT output level' must be above 'Start DUT output level'",
+                                    (("imd", a), ("imd", b), ("imd", "mode")))
     if s["wave"]["freq"] > WAVE_MAX * 2 * nyq * 1.0001:
-        raise SettingsError("wave", "freq", f"at most {WAVE_MAX * 2 * nyq:g} Hz at this sample rate: a square wave needs its 9th harmonic")
+        raise SettingsError("wave", "freq", f"at most {WAVE_MAX * 2 * nyq:g} Hz at this sample rate: a square wave needs its 9th harmonic",
+                            (("wave", "freq"), rate_), WAVE_MAX * 2 * nyq)
     if s["tvl"]["freq"] >= nyq * 0.95:
-        raise SettingsError("tvl", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+        raise SettingsError("tvl", "freq", f"below {nyq * 0.95:g} Hz at this sample rate", (("tvl", "freq"), rate_), nyq * 0.95)
 
 
 def wiring(path: dict) -> dict:
