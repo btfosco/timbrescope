@@ -201,7 +201,6 @@
   },
   {
    "name": "Input overload, the volume turned down",
-   "usesPrevious": true,
    "meas": "maxout",
    "settings": {
     "maxout": {
@@ -222,7 +221,8 @@
    "ask": "Turn the volume down until the output is about a third of what it reached in the step before (10 dB under where it clipped, or where it stopped at the ceiling), so that the input stage meets its limit first. The steps after this one set their own level at the output: the volume can stay there.",
    "note": "",
    "limit": null,
-   "onFail": "continue"
+   "onFail": "continue",
+   "usesPrevious": true
   },
   {
    "name": "Crosstalk",

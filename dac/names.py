@@ -1340,9 +1340,9 @@ REASONS = {
                    "A part was left out of the run: it was never heard."),
     # (0.52.0) test files played by hand where the capture cannot tell the new set from an older one written with other
     # settings (app.dacanalyse; one found played from the older set stops the run: app.dacsource.older_found)
-    "older-files": _r("inconclusive", "can't tell which files", "The run cannot tell whether the new test files were played.",
+    "older-files": _r("inconclusive", "can't tell which files", "The capture does not show whether the new test files were played.",
                       "The test files written for your player hold this signal with other settings, and the capture "
-                      "cannot tell which set was played.",
+                      "does not show which set was played.",
                       "If you played an older set, write the test files again and play the new ones."),
     "not-measured": _r("missing", "not measured", "Nothing was measured for this check in this run.",
                        "Nothing was measured for this check."),

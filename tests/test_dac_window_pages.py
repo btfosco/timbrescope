@@ -669,15 +669,15 @@ def test_the_self_test_visits_the_new_pages_and_runs_each_from_a_simulated_dac(t
     for m in ST.DAC_ONLY:
         assert "page " + m in t["demo"]
     runs = [n for n in t["demo"] if "from the DAC" in n or n.startswith("DAC: device and path")]
-    # the last of the sequence: the six DAC runs, Level & distortion read at two widths among them
+    # the last of the sequence: the seven DAC runs (Intermodulation since 0.52.0), Level & distortion read at two widths among them
     # (since 0.12.0's fix round the step reads Noise & hum, Intermodulation and Readings over time from the DAC too)
-    assert len(runs) == 6 and runs == [n for n in SEQUENCE[-7:] if n in runs] and any(n.startswith("Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280") for n in SEQUENCE[-7:])
-    for title in ("DAC: device and path", "Level & distortion", "Noise modulation", "Out-of-band tests", "Low-level signals", "J-test & jitter"):
+    assert len(runs) == 7 and runs == [n for n in SEQUENCE[-8:] if n in runs] and any(n.startswith("Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280") for n in SEQUENCE[-8:])
+    for title in ("DAC: device and path", "Level & distortion", "Intermodulation played from the DAC", "Noise modulation", "Out-of-band tests", "Low-level signals", "J-test & jitter"):
         assert any(n.startswith(title) for n in runs), title
     shard = {n: s for s in t["shards"] for n in s["steps"]}
     assert {shard[n]["name"] for n in runs} == {"dac", "dacmore"}
-    assert "hookup confirmed" in shard[runs[0]]["setup"] and "the DAC checked" in shard[runs[2]]["setup"]
-    assert all(not n.startswith(("DAC:", "Level & distortion played")) for n in t["hw"])       # never on the real analyzer's sequence
+    assert "hookup confirmed" in shard[runs[0]]["setup"] and "the DAC checked" in shard[runs[3]]["setup"]
+    assert all(not n.startswith(("DAC:", "Level & distortion played", "Intermodulation played")) for n in t["hw"])       # never on the real analyzer's sequence
 
 
 # ---- what the analysis reports beside the headline [design 10.2 X12, 7.3, 8.5] -------------------

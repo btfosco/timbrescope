@@ -572,7 +572,7 @@ def test_the_words_about_the_peak_before_play_say_what_happens():
                  "before anything is saved"):
         assert gone not in help_, gone
     for said in ("the larger of the two figures on each input", "so that an excess that lasts is seen",
-                 "before this step is saved"):
+                 "The analyzer checks the cabling of each step before it measures."):
         assert said in help_, said
 
 

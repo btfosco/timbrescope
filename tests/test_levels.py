@@ -87,6 +87,7 @@ def test_each_canned_file_is_written_as_every_recipe_file_is():
                 + (["switch"] if "switch" in st else []) \
                 + (["bench"] if "bench" in st else [])                         # a step a switch turns on, its switch last as well; a bench change after it
             keys += ["seconds"] if st.get("meas") == "rest" else []        # (0.52.0) a timed rest's length, last
+            keys += ["usesPrevious"] if "usesPrevious" in st else []        # (0.52.0) a step that uses the step before it
             assert list(st) == keys, (p.name, st["name"])
         orders.append(d["order"])
     assert len(set(orders)) == len(orders) == 17

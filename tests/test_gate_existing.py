@@ -235,6 +235,11 @@ def _digest(case):
     # what each check bears on (its id, outcome, the figures and channel it affects) is said beside it, never a figure:
     # hashed as before it was given
     kept = dict(r, checks=[{k: v for k, v in c.items() if k not in CHECK_FIELDS} for c in r.get("checks") or []])
+    # (0.52.0) a channel's figures as measured, kept beside the stored ones for grading, are hashed as before they were
+    # given: the stored figures are the ones this test holds
+    if isinstance(kept.get("channels"), dict):
+        kept["channels"] = {c: ({k: v for k, v in ch.items() if k != "exact"} if isinstance(ch, dict) else ch)
+                            for c, ch in kept["channels"].items()}
     text = json.dumps(kept, sort_keys=True, default=_jd)
     return hashlib.sha256(text.encode()).hexdigest(), r
 
