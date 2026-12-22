@@ -356,6 +356,8 @@ class Job:
 
     # (0.52.0) a step's status on the Test sequences page, in its own words, the API's the same (STATUS_WORDS)
     def _off_why(self, st: dict) -> str:
+        if st.get("offBy") == "uses":                  # (N11) a step it uses is turned off (a switch's off among them)
+            return str(st.get("offUses") or "It uses the result of a step that is turned off.")
         if st.get("offBy") == "only":
             return "This step was not part of the run."
         if st.get("offBy"):
@@ -5210,7 +5212,11 @@ class Controller:
             passes = [self._format_pass(passes[0], f) for f in formats]
             every = FORMAT_EVERY
         for p in passes:                               # (0.52.0) rests and the steps turned off: out of the plan
-            self._mark_off(p, rests, off_you, "only" if run_only is not None else "you")
+            self._mark_off(p, rests, off_you, "only" if run_only is not None else "you", clean["steps"])
+        if all(st.get("off") for st in passes[0]["steps"]):
+            # (N11) a switch turned off a step the others use: nothing is left to run
+            raise ApiError(409, "all_steps_off", f"Every step of {clean['name']} is turned off, by its ticks, its switches or "
+                                                 "a step it uses being off: tick a step to run.")
         recipe = passes[0]
         shows = self._shows(show)
         with self.lock:
@@ -5321,16 +5327,32 @@ class Controller:
             return job.public()
 
     @staticmethod
-    def _mark_off(p: dict, rests: List[int], off: List[int], by: str) -> None:
+    def _mark_off(p: dict, rests: List[int], off: List[int], by: str, written: Optional[List[dict]] = None) -> None:
         """A bound recipe (one round) made ready to run (0.52.0): each timed rest marked off (it runs outside the plan,
         rest: its length) and each step turned off marked off, as a switch's off marks it (offBy: "you" for its tick,
-        "only" for a run of some steps again); then the bench those carry to the steps after them (_carry_bench)."""
+        "only" for a run of some steps again); (N11) then, the switches bound, every step that uses the result of a step
+        off by any of those (a switch's among them: `only` was widened before the switches were bound) is off too (offBy
+        "uses", offUses its words), worked out from the recipe as written; then the bench those carry to the steps after
+        them (_carry_bench)."""
         for k in rests:
             p["steps"][k]["off"], p["steps"][k]["rest"] = True, True
         for k in off:
             if not p["steps"][k].get("off"):
                 p["steps"][k]["off"], p["steps"][k]["offBy"] = True, by
-        if off:
+        added = []
+        if written is not None:
+            gone = [k for k, st in enumerate(p["steps"]) if st.get("off") and not st.get("rest")]
+            deps = RC.depends_on(written)
+            for k in RC.dependents(written, gone) if gone else []:
+                st = p["steps"][k]
+                if st.get("off") or st.get("rest"):
+                    continue
+                why = next((d for d in deps.get(k, []) if p["steps"][d["step"]].get("off")), None)
+                st["off"], st["offBy"] = True, "uses"
+                st["offUses"] = (f"It uses {why['uses']}, which is turned off." if why else
+                                 "It uses the result of a step that is turned off.")
+                added.append(k)
+        if off or added:
             Controller._carry_bench(p["steps"])
 
     @staticmethod

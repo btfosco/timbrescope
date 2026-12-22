@@ -2771,7 +2771,10 @@ run" is its spelling of `couldn't run`):
 - `aborted`: ended before its end by Abort this step or a Stop, with no verdict (`pass` null); `why` is `You aborted this
   step. Nothing was saved.` or `You aborted this step. The part of the sweep that was measured is saved without a
   verdict.` (a Stop's step: `The sequence was stopped during this step. …`).
-- `turned off`: it doesn't run in this run; `why` says why (`You turned it off.`, `This step was not part of the run.`).
+- `turned off`: it doesn't run in this run; `why` says why (`You turned it off.`, `This step was not part of the run.`,
+  or, where a step whose result it uses is turned off (by a tick, a run of some steps again or a sequence's switch,
+  worked out at every start once the switches are bound), `It uses the gain that step 1 measures, which is turned off.`).
+  A run whose every step ends up turned off so is refused, `409 all_steps_off`.
 
 Besides `status`: `headline` (the one or two figures the step is for, from its summary: the table shows that alone),
 `enabled` (false for a step turned off for this run), `aborted` (true: ended by Abort this step) and `incomplete` (true:

@@ -1137,3 +1137,31 @@ def test_n10_only_abort_s_own_disarming_counts_as_aborted(tmp_path, monkeypatch,
         assert j["state"] == "failed" and statuses(j)[0] != "aborted" and statuses(j)[1] == "skipped", (j["state"], statuses(j))
         assert not [r for r in j["results"] if r.get("step") == 1]
     c.shutdown()
+
+
+def test_n11_a_switch_that_turns_a_step_off_turns_off_the_steps_that_use_it_at_every_start(tmp_path):
+    """A sequence's switch turns step 1 off after a choice of steps (`only`) was widened to step 1, which step 2 uses:
+    step 2 ran without it. The steps turned off are closed over what uses them once the switches are bound, at every
+    start: with `only` and without."""
+    c = device(tmp_path)
+    c.save_recipe({"name": "Switched", "levels": {"first": {"label": "First step", "switch": True, "default": "run", "choices": [
+        {"id": "skip", "label": "Skip", "on": False}, {"id": "run", "label": "Run", "on": True}]}},
+        "steps": [{"meas": "thd", "name": "Gain", "switch": "first"},
+                  {"meas": "thd", "name": "Uses it", "usesPrevious": True},
+                  {"meas": "noise", "name": "Noise"}]})
+    rid = next(r["id"] for r in c.recipes() if r["name"] == "Switched")
+    from app import recipes as RC
+    steps = RC.check(c._stored_recipe(rid))["steps"]
+    assert RC.depends_on(steps).get(1) and RC.depends_on(steps)[1][0]["step"] == 0
+    confirm(c)
+    for only in ([1, 2], None):
+        j = through(c, c.run_recipe(rid, show=False, levels={"first": "skip"}, **({"only": only} if only else {}))["id"])
+        st = j["recipe"]["steps"]
+        assert st[0]["status"] == "turned off" and st[1]["status"] == "turned off", (only, statuses(j))
+        assert st[1]["why"].startswith("It uses ") and st[1]["why"].endswith("which is turned off."), st[1]
+        assert not [r for r in j["results"] if r.get("step") in (0, 1)], only
+        assert [r for r in j["results"] if r.get("step") == 2], only
+    with pytest.raises(ApiError) as e:                 # nothing left to run: refused, not an empty run
+        c.run_recipe(rid, show=False, levels={"first": "skip"}, only=[1])
+    assert e.value.code == "all_steps_off"
+    c.shutdown()
