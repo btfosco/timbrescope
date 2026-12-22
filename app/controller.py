@@ -11027,7 +11027,8 @@ class Controller:
     BASELINE_WIRINGS = ("unbalanced", "balanced")
 
     # The levels the characterisation's sheet offers to play up to, chosen by the person for this run (the owner's
-    # design): 0 dBV unless another is chosen. With no project open it is capped only by the
+    # design): none is chosen when the sheet opens (0.54.0), and a request that names none plays to 0 dBV. With no
+    # project open it is capped only by the
     # analyzer's own limit (char_arm_dbv); inside an open project its ceiling still holds, and a level above it is greyed
     # and refused. The program never changes a ceiling.
     CHAR_LEVELS = ((0.0, "The lower ranges only. Points that need a tone above 0 dBV (the clip points, and the harmonics "
@@ -11035,6 +11036,7 @@ class Controller:
                    (10.0, "The +6 dBV range in full (its harmonics and clip point), and the +12 dBV range's points up to "
                           "+10 dBV: its clip point, above that, is not read."),
                    (16.5, "Every point the procedure plays, up to +16.5 dBV."))
+    CHAR_LEVEL_OFF = "The ticked parts play nothing above 0 dBV."
     CHAR_PREPARE_WAIT_S = 15.0         # how long prepare waits for what was playing to stop before it says it couldn't
 
     @staticmethod
@@ -12895,7 +12897,13 @@ class Controller:
                 why = None if ok else (f"Above this project's Generator level limit, {self.char_level_words(top)}. To play "
                                        "it, close the project or raise the limit on its Project page.")
                 return {"dbv": lv, "label": self.char_level_words(lv), "adds": adds, "enabled": ok, "why": why,
+                        # (since 0.54.0) what it lets a DAC be judged on, per input wiring, from the procedure's points
+                        "covers": {w: CH.level_covers(w, lv) for w in CH.WIRINGS}, "vrms": round(10 ** (lv / 20.0), 4),
                         "hookup": self._char_hookup(lv)}
+            # (since 0.54.0) the parts and options that play above 0 dBV when a louder level is chosen: the level is
+            # chosen for these alone (the baseline's tones stay at or under its own 0 dBV ceiling whatever it is)
+            level_for = [w for w in CH.WIRINGS if any((CH.loudest_tone_dbv(k, w) or 0.0) > 1e-9 for k in CH.REQUIRED_STEPS)]
+            level_for += [k for k in ("rate-wait", "polarity", "shorted") if (CH.loudest_tone_dbv(k) or 0.0) > 1e-9]
             out.update({
                 "unit": {"label": label(mine)}, "wirings": wirings, "readout": CH.readout(unb), "baseline": base,
                 "baselines": [base_of(mine, crate, w) for w in self.BASELINE_WIRINGS],
@@ -12946,10 +12954,14 @@ class Controller:
                                    "(with a DAC) runs from the 384 kHz check on the Analyzer page."},
                         {"key": "rate-wait", "label": "Sample-rate settling time", "enabled": not blocked, "ticked": False,
                          "beside": self._rate_wait_beside((minutes_b if wiring == "balanced" else minutes).get("rate-wait"))}],
-                    # how loud this run may play, chosen here (0 dBV unless another is chosen): the louder points follow
-                    # from it; inside an open project its ceiling holds (a level above it greyed, with why), and no
-                    # ceiling is ever changed
-                    "level": self.CHAR_LEVELS[0][0],
+                    # how loud this run may play, chosen here by the person: none is chosen when the sheet opens
+                    # (since 0.54.0; null), and what a request that names none plays to is beside it (0 dBV). The
+                    # louder points follow from it; inside an open project its ceiling holds (a level above it greyed,
+                    # with why), and no ceiling is ever changed
+                    "level": None, "defaultLevel": self.CHAR_LEVELS[0][0],
+                    # the parts that need the choice, why it is off where none of them is ticked, and what is said of
+                    # the check of the cabling
+                    "levelFor": level_for, "levelOff": self.CHAR_LEVEL_OFF, "cablingCheck": CH.cabling_words(),
                     "levels": [level_of(lv, adds) for lv, adds in self.CHAR_LEVELS],
                     "playsBlocked": blocked,
                     # how long each part takes with its rewiring: this unit's own time where a run has kept one, else

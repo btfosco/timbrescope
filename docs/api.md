@@ -3754,8 +3754,9 @@ record, nor the other way round.
 without `confirm` is `400 confirm_needed`, saying to fetch `GET /api/v1/analyzer/characterisation`, read the checks of
 `sheet.levels`' entry for the level to the person at the bench, and send `confirm` with `level`. The page's hookup
 never starts one. The sheet offers how loud this run may play, `level` 0, 10 or 16.5 (dBV; 0 left out), chosen by the
-person, and `sheet.levels` gives each `{dbv, label, adds, enabled, why, hookup}`: `label` the level as said ("0 dBV",
-"+10.0 dBV"), `adds` what it reads that the level under it doesn't, and its own hookup `{key, checks, lead}`: nothing
+person, and `sheet.levels` gives each `{dbv, vrms, label, adds, covers, enabled, why, hookup}`: `label` the level as said ("0 dBV",
+"+10.0 dBV"), `adds` what it reads that the level under it doesn't, `covers` (since 0.54.0, below) what a DAC is judged
+on with it, and its own hookup `{key, checks, lead}`: nothing
 but the analyzer connected; it plays up to that level; and above 0 dBV, that level in V RMS and V peak, and that no
 shorting cap or terminator is on any output (OUT L+, OUT L−, OUT R+, OUT R−). The key names the level exactly and the
 analyzer connected (demo or real, which unit, by a digest, never the serial): `confirm: {key, checks: [true, ...]}`,
@@ -3896,7 +3897,37 @@ characterised", or "Not supported in this version") and the sheet show:
 | `readoutsByWiring` | since 0.51.0: `{unbalanced: {rate: readout}, balanced: {rate: readout}}`, each wiring's own records |
 | `stepsBalanced` | since 0.51.0: `steps` as the balanced procedure asks for them, each with its `prompt` id and drawing |
 | `hookup` | the characterisation's own hookup, for `confirm` |
-| `sheet` | `{parts, options, levels, level, playsBlocked, minutes, stages, stagesBalanced}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced (enabled since 0.51.0: the window offers the one of the wiring chosen on the card); and with a DAC as the source, `shorted`, the shorted inputs' noise alone, the parts that play greyed) and `options` (polarity; check384, the 384 kHz check with nothing playing; rate-wait) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `levels` as above; `minutes` each part's time (`balanced` since 0.51.0, from the balanced records); `stages`: the cabling each part needs, `{stage, for, words}` in the order an unbalanced run asks for it, and `stagesBalanced` in the order a balanced run asks for it |
+| `sheet` | `{parts, options, levels, level, defaultLevel, levelFor, levelOff, cablingCheck, playsBlocked, minutes, stages, stagesBalanced}`: `parts` (baseline, with its `wiring` and `wirings`; unbalanced; balanced (enabled since 0.51.0: the window offers the one of the wiring chosen on the card); and with a DAC as the source, `shorted`, the shorted inputs' noise alone, the parts that play greyed) and `options` (polarity; check384, the 384 kHz check with nothing playing; rate-wait) each `{key, label, enabled, ticked, beside}`, ticked where missing or out of date; `levels` as above; `level` null since 0.54.0 (it was 0): none is chosen when the sheet opens; `defaultLevel`, `levelFor`, `levelOff` and `cablingCheck` as below; `minutes` each part's time (`balanced` since 0.51.0, from the balanced records); `stages`: the cabling each part needs, `{stage, for, words}` in the order an unbalanced run asks for it, and `stagesBalanced` in the order a balanced run asks for it |
+
+**The level is the person's choice.** Since 0.54.0 the sheet opens with no level chosen: `sheet.level` is null, and
+`sheet.defaultLevel` (0) is what `POST /api/v1/analyzer/characterise` plays to when a request names no `level`, as
+before. In the window Start waits for a level, saying "Choose how loud it may play first.", and a level's checks
+appear once it is chosen. `sheet.levels[].covers` says, for each input wiring (`{unbalanced, balanced}`), what a DAC can
+be judged on after a run at that level: `judgedToDbv` and `judgedToV`, the DAC output (RMS, at full scale; across the
+pair for balanced inputs) up to which its THD+N and harmonics are judged, above which they stay `not judged`;
+`clipRanges`, the input ranges whose clip point is measured; `quieterSteps`, the range steps (`[lower, upper]`) measured
+with a tone quieter than usual; and `words`, the same in two sentences, as the window shows them. The figures are worked
+out from the points the procedure plays and by the code that judges a DAC run, with each range's clip point taken as its
+name plus 0.5 dB. Two limits of the figure: above it, a THD+N less than 9.54 dB clear of the analyzer's own noise says
+`limited by the analyzer`, with no bound, instead of `not judged`; and where a unit's measured clip point lies more than
+0.5 dB over the range's name, a tone nearer the range's top than 0.5 dB (a gap of a few hundredths of a decibel, such as
+5.50 to 5.57 dBV on the +6 dBV range) is `not judged` although it is under the figure. `levels[].vrms` (since 0.54.0) is
+the level in volts RMS.
+
+| Level | THD+N and harmonics judged up to, unbalanced | balanced | Clip points measured |
+|---|---|---|---|
+| 0 dBV | 0.94 V | 0.94 V | none |
+| +10 dBV | 3.16 V | 3.16 V | 0 and +6 dBV ranges |
+| +16.5 dBV | 3.16 V | 6.30 V | 0, +6 and +12 dBV ranges |
+
+`sheet.levelFor` (since 0.54.0) lists the parts that need the choice, `unbalanced` and `balanced`: the loopback of the DAC
+characterisation is the only step that plays above 0 dBV. The baseline plays up to 0 dBV, the settling time −2 dBV, the
+swap −8 dBV, and the shorted inputs, the polarity and part 1 of the 384 kHz check nothing, whatever the level. With none
+of `levelFor` ticked the window turns the choice off, saying `sheet.levelOff` ("The ticked parts play nothing above 0
+dBV."), and starts the run at 0 dBV on that level's own confirmation. `sheet.cablingCheck` (since 0.54.0), `[{for,
+words}]`, is what the window says of the check of the cabling, the first entry whose part is ticked. In every run the
+check of the loopback's cabling passes before any tone above 0 dBV plays. The baseline alone is not preceded by the
+check: it plays nothing above 0 dBV.
 
 The characterisation is made on the loopback of the wiring the job is for (`wiring`), whatever wiring the Project
 page names: the outputs are armed for it and the inputs taken as it for the whole job, and the figures are saved for

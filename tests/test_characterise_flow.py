@@ -87,7 +87,8 @@ def test_the_standing_per_wiring_names_the_unit_by_label_and_offers_the_sheet(ct
     opts = {o["key"]: o for o in got["sheet"]["options"]}
     # the louder points follow from the level chosen on the sheet (0, +10 or +16.5 dBV), not from a project's ceiling
     assert set(opts) == {"polarity", "rate-wait", "check384"}          # (the 384 kHz check with nothing playing: 0.37.0)
-    assert [x["dbv"] for x in got["sheet"]["levels"]] == [0.0, 10.0, 16.5] and got["sheet"]["level"] == 0.0
+    assert [x["dbv"] for x in got["sheet"]["levels"]] == [0.0, 10.0, 16.5]
+    assert got["sheet"]["level"] is None and got["sheet"]["defaultLevel"] == 0.0      # none chosen for the person (0.54.0)
     assert got["hookup"]["key"].startswith("char|") and got["hookup"]["checks"]
 
 

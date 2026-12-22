@@ -155,7 +155,8 @@ def test_with_no_project_the_last_projects_ceiling_is_not_inherited(ctl, monkeyp
     ctl.patch_settings({"session": {"ceiling": 16.5}})
     ctl.close_project()
     sheet = ctl.characterisation()["sheet"]
-    assert [x["dbv"] for x in sheet["levels"]] == [0.0, 10.0, 16.5] and sheet["level"] == 0.0
+    assert [x["dbv"] for x in sheet["levels"]] == [0.0, 10.0, 16.5]
+    assert sheet["level"] is None and sheet["defaultLevel"] == 0.0      # none chosen for the person (0.54.0)
     assert all(x["adds"] for x in sheet["levels"])
     j = _through(ctl, ctl.characterise(by="test", steps=["loopback"], confirm=_confirm(ctl, 0.0)))
     assert j["state"] == "done" and max(armed) <= 0.0, armed

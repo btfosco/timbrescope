@@ -2918,15 +2918,32 @@
     return Object.assign({ steps }, t.baseline ? { baseline: sh.baselineWiring } : {}, steps.indexOf('shorted') >= 0 ? { check384: !!t.check384 } : {},
       QA.charSheetWiring(sh) === 'balanced' ? { wiring: 'balanced' } : {});
   };
+  // the level this run may play up to (0.54.0): {needed, lv}. A level is needed only where a ticked part plays above
+  // 0 dBV (sheet.levelFor): lv is then the one the person chose on this sheet, or null: none is chosen for them. Where
+  // none is needed the run plays to the API's own default, 0 dBV, on that level's confirmation, and a level chosen
+  // before is dropped, so that it is asked for again when a part that needs it is ticked. A level the open project's
+  // limit has come under since is dropped too, never swapped for another.
+  QA.charLevel = (sh) => {
+    const S = (QA.S.char || {}).sheet || {}, levels = S.levels || [], t = QA.charTicks(sh);
+    const needed = (S.levelFor || []).some((k) => t[k]);
+    const lv = levels.find((x) => x.dbv === (needed ? sh.level : S.defaultLevel) && x.enabled !== false) || null;
+    return { needed, lv };
+  };
+  // the sheet's level and its ticks brought to what stands: the ticks are one level's (and one analyzer's), so they
+  // clear whenever the hookup they were made for is no longer the one in force
+  const chLevelNow = (sh) => {
+    const L = QA.charLevel(sh), hk = L.lv ? L.lv.hookup : null, key = hk ? hk.key : null;
+    sh.level = L.needed && L.lv ? L.lv.dbv : null;
+    if (sh.key !== key) { sh.key = key; sh.checks = hk ? hk.checks.map(() => false) : []; }
+    return L;
+  };
   function charSheet() {
     const C = QA.S.char, sh = QA.S.ui.charSheet;
     if (!C || !C.sheet || !(C.sheet.levels || []).length) return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer</h2><p>${esc((C && C.words) || 'Connect the analyzer first.')}</p><div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Close</button></div></div>`;
-    // the level this run may play up to, chosen here: its own checks, confirmed again whenever it (or the analyzer) changes
-    const lv = C.sheet.levels.find((x) => x.dbv === sh.level && x.enabled !== false) || C.sheet.levels.find((x) => x.enabled !== false) || C.sheet.levels[0], hk = lv.hookup;
-    sh.level = lv.dbv;
-    if (sh.key !== hk.key) { sh.key = hk.key; sh.checks = hk.checks.map(() => false); }
     const blocked = C.sheet.playsBlocked, eff = QA.charTicks(sh);
     if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = QA.charTickedFor(p, QA.charSheetWiring(sh)); }
+    // the level this run may play up to, chosen here: its own checks, confirmed again whenever it (or the analyzer) changes
+    const L = chLevelNow(sh), lv = L.lv, hk = lv && lv.hookup, off = !L.needed;
     const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]) && (p.key !== 'check384' || !!(eff.unbalanced || eff.balanced || eff.shorted));
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
     // beside the 384 kHz check's tick: its part with nothing playing as saved (the tick reads that part again)
@@ -2952,14 +2969,23 @@
     const noWait = QA.S.server && QA.S.server.analyzer && QA.S.server.analyzer.demo ? ': demo mode does not wait' : ((QA.settings() || {}).analyzer || {}).relock === 0 ? ': Sample-rate settling time is Don’t wait' : '';
     const waitWords = (x) => (x * 60 < 59.5 ? Math.round(x * 60) + ' s' : nm(x));
     const time = plan ? `<p class="char-time">${plan.everyRate ? `Every part but the 384 kHz check is saved for each of ${chRates(chRatesOf(C))}. ` : ''}The ticked parts take about <b>${nm(mins)}</b> in all, with the rewiring${plan.changes ? (waits > 0 ? `, ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate and ${waitWords(waits)} of waiting for the analyzer to settle after them` : ` and ${plan.changes} change${plan.changes === 1 ? '' : 's'} of rate. No wait follows a change of rate${noWait}`) : ''}.</p><p class="muted">${plan.measured ? 'From this unit’s last run.' : 'An estimate: this unit’s own times are used once it has run each part.'}</p>` : '';
-    const any = ticked.length > 0, all = sh.checks.every(Boolean);
+    const any = ticked.length > 0, all = !!hk && sh.checks.length === hk.checks.length && sh.checks.every(Boolean);
     // the cabling the first of them asks for, drawn as its prompt will draw it (each step's own wiring, the app's)
     const firstDrawing = stages.length && stages[0].drawing ? `<h3 class="char-h">The first cabling</h3>${QA.hookupDraw(stages[0].drawing)}` : '';
-    const greyed = C.sheet.levels.find((x) => x.enabled === false);
+    const greyed = !off && C.sheet.levels.find((x) => x.enabled === false);
     // (every level above the open project's Generator level limit, named, with the limit's figure)
     const greyedWords = () => { const gs = C.sheet.levels.filter((x) => x.enabled === false).map((x) => x.label); return `${chList(gs)} ${gs.length > 1 ? 'are' : 'is'} above this project’s Generator level limit, ${QA.ceilingText()}. To play ${gs.length > 1 ? 'them' : 'it'}, close the project or raise the limit on its Project page.`; };
-    const levels = `<div class="seg char-levels" role="radiogroup" aria-label="How loud it may play">${C.sheet.levels.map((x) => `<button type="button" data-act="char-level" data-v="${x.dbv}" class="${x.dbv === lv.dbv ? 'on' : ''}" role="radio" aria-checked="${x.dbv === lv.dbv}"${x.enabled === false ? ' disabled title="' + esc(x.why || '') + '"' : ''}>${esc(x.label)}</button>`).join('')}</div><p class="muted">${esc(lv.adds)}</p>`
+    // the three levels, each with what it lets a DAC be judged on, for the wiring the sheet is for, all in view at once;
+    // off, saying why, where nothing ticked plays above 0 dBV
+    const w = QA.charSheetWiring(sh), chosen = (x) => !off && !!lv && x.dbv === lv.dbv;
+    const offWhy = !any ? 'Nothing is ticked.' : C.sheet.levelOff;
+    const levels = (off ? `<p class="muted char-level-off">${esc(offWhy)}</p>` : `<p class="muted">Choose a level. The output voltages below are a DAC’s RMS output at full scale${w === 'balanced' ? ', across each balanced pair' : ''}.</p>`)
+      + `<div class="char-levels" role="radiogroup" aria-label="How loud it may play">${C.sheet.levels.map((x) => { const why = off ? offWhy : x.enabled === false ? x.why || '' : null; return `<button type="button" data-act="char-level" data-v="${x.dbv}" class="char-level${chosen(x) ? ' on' : ''}" role="radio" aria-checked="${chosen(x)}"${why !== null ? ' disabled title="' + esc(why) + '"' : ''}><span class="char-level-dot" aria-hidden="true"></span><span class="char-level-name num"><b>${esc(x.label)}</b><span class="muted">${x.vrms.toFixed(2)} V RMS</span></span><span class="char-level-words">${QA.keepUnits(esc(x.covers[w].words))}</span></button>`; }).join('')}</div>`
       + (greyed ? `<p class="muted char-level-why">${esc(greyedWords())}</p>` : '');
+    // what the sheet says of the check of the cabling: the first line whose part is ticked
+    const cabling = (C.sheet.cablingCheck || []).find((x) => x.for.some((k) => eff[k]));
+    // Start waits for a level where one is needed: said beside it (its ticks appear with the level)
+    const startWhy = L.needed && !lv ? 'Choose how loud it may play first.' : '';
     return `<div class="dialog char-dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>`
       + `<p>QA403 <b>${esc((C.unit || {}).label || '')}</b>. Ticked: what the wiring chosen on the card needs; untick what is not wanted.</p><p class="char-saved-note">There is nothing to save by hand: each part is saved for this analyzer automatically the moment it is completed, and stopping part way loses only the part in progress.</p>`
       + (blocked ? `<div class="banner warn"><span class="grow">${esc(blocked)}</span><button type="button" data-act="char-analyzer-source">Use the analyzer’s outputs</button></div>` : '')
@@ -2968,13 +2994,13 @@
       + `<h3 class="char-h">Options</h3><div class="char-ticks">${C.sheet.options.map(tick).join('')}</div>`
       + `<h3 class="char-h">How loud it may play</h3>${levels}`
       + `<h3 class="char-h">What the ticked parts need, in the order they are asked for</h3>`
-      + (stages.length ? `<ol class="char-stages">${stages.map((x) => `<li>${esc(x.words)}</li>`).join('')}</ol>` : `<p class="muted">Nothing is ticked.</p>`) + time
+      + (stages.length ? `<ol class="char-stages">${stages.map((x) => `<li>${esc(x.words)}</li>`).join('')}</ol>` : `<p class="muted">Nothing is ticked.</p>`) + (cabling ? `<p class="muted char-cabling">${QA.keepUnits(esc(cabling.words))}</p>` : '') + time
       + firstDrawing
-      + `<h3 class="char-h">Before Start</h3><p>${esc(hk.lead)}</p>`
-      + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
+      + `<h3 class="char-h">Before Start</h3><p>${hk ? esc(hk.lead) : 'The checks to confirm depend on the level: they appear here once you have chosen one.'}</p>`
+      + (hk ? hk.checks : []).map((c, i) => `<label class="check"><input type="checkbox" data-act="char-check" data-i="${i}"${sh.checks[i] ? ' checked' : ''}><span>${esc(c)}</span></label>`).join('')
       // what the ticked parts would replace, as the card says it, before Start
       + QA.charReplaceLine(QA.charReplaces(C, sh))
-      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}>Start</button></div></div>`;
+      + `<div class="dialog-buttons">${startWhy ? `<span class="char-start-why" id="charStartWhy">${esc(startWhy)}</span>` : ''}<button type="button" class="plain" data-act="char-cancel">Cancel</button><button type="button" class="primary" data-act="char-start"${any && all ? '' : ' disabled'}${startWhy ? ` title="${esc(startWhy)}" aria-describedby="charStartWhy"` : ''}>Start</button></div></div>`;
   }
   // The readout: figures in tables, L and R side by side; what was not read and why; what a higher ceiling adds.
   const dbv = (v) => (v === null || v === undefined || !isFinite(v) ? '—' : Math.abs(v) < 0.05 ? '0' : sg(v, 1));   // zero: "0 dBV"

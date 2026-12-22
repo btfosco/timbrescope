@@ -1419,8 +1419,8 @@
     QA.charTake(n, C);
     if (!C.sheet) { QA.toast(C.words || 'Connect the analyzer first.'); return; }
     const w = ['unbalanced', 'balanced'].indexOf(t.dataset.wiring) >= 0 ? t.dataset.wiring : QA.charPick(C);
-    const lv = C.sheet.levels.find((x) => x.dbv === C.sheet.level && x.enabled !== false) || C.sheet.levels.find((x) => x.enabled !== false) || C.sheet.levels[0];
-    QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, wiring: w, level: lv.dbv, checks: lv.hookup.checks.map(() => false), key: lv.hookup.key };
+    // no level is chosen for the person (0.54.0): the sheet asks for one where a ticked part needs it (QA.charLevel)
+    QA.S.ui.charSheet = { ticks: QA.charStartTicks(C, w), baselineWiring: w, wiring: w, level: null, checks: [], key: null };
     QA.render();
   });
   // the choice is the person's, kept for this window session (QA.charPick)
@@ -1428,7 +1428,8 @@
   QA.on('char-level', (t) => {
     const sh = QA.S.ui.charSheet, C = QA.S.char;
     const x = C && C.sheet && C.sheet.levels.find((y) => y.dbv === +t.dataset.v);
-    if (!sh || !x || x.enabled === false) return;                   // above the open project's ceiling: greyed, said why
+    // above the open project's ceiling, or not needed by what is ticked: greyed, said why
+    if (!sh || !x || x.enabled === false || !QA.charLevel(sh).needed) return;
     sh.level = x.dbv; QA.render();
   });
   QA.on('char-analyzer-source', async () => { if (await QA.set('dac', 'source', 'Analyzer outputs')) { const n = QA.charAsk(); const C = await call(() => QA.post('/api/v1/analyzer/characterise/prepare', {})); QA.charTake(n, C); QA.render(); } });
@@ -1438,9 +1439,11 @@
   QA.on('char-cancel', () => { QA.S.ui.charSheet = null; QA.render(); });
   QA.on('char-start', async () => {
     const sh = QA.S.ui.charSheet;
-    if (!sh || !sh.checks.every(Boolean)) return;
+    // only on the level that stands (the one chosen, or 0 dBV where none is needed), its own hookup's ticks all made
+    const lv = sh ? QA.charLevel(sh).lv : null;
+    if (!lv || sh.key !== lv.hookup.key || sh.checks.length !== lv.hookup.checks.length || !sh.checks.every(Boolean)) return;
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
-    const req = Object.assign(QA.charBody(sh), { level: sh.level, confirm: { key: sh.key, checks: sh.checks.slice() } }, op ? { by: op } : {});
+    const req = Object.assign(QA.charBody(sh), { level: lv.dbv, confirm: { key: sh.key, checks: sh.checks.slice() } }, op ? { by: op } : {});
     const r = await call(() => QA.post('/api/v1/analyzer/characterise', req));
     if (r) { QA.S.ui.charSheet = null; QA.render(); }
   });

@@ -1398,7 +1398,13 @@
       // the characterisation for unbalanced inputs and the polarity: the baseline and the wait after a rate change unticked
       for (const k of ['baseline', 'rate-wait']) if (QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);
       for (const k of ['unbalanced', 'polarity']) if (!QA.S.ui.charSheet.ticks[k]) await click(`#sheet [data-act="char-tick"][data-key="${k}"]`);
-      if (!$('#sheet .char-levels button.on[data-v="0"]')) throw new Error('the level it plays to isn’t 0 dBV unless chosen');
+      // no level is chosen for the person: Start waits, saying why, and no tick is offered until one is; then 0 dBV
+      if ($('#sheet .char-levels [aria-checked="true"]')) throw new Error('a level is chosen before the person chose one');
+      if (document.querySelectorAll('#sheet .char-levels .char-level-words').length !== 3) throw new Error('what each level covers isn’t in view');
+      if (!$('#sheet [data-act="char-start"]:disabled') || !/Choose how loud it may play first\./.test($('#sheet .dialog-buttons').textContent)) throw new Error('Start doesn’t wait for a level, saying why');
+      if ($('#sheet [data-act="char-check"]')) throw new Error('a hookup to confirm before a level is chosen');
+      await click('#sheet [data-act="char-level"][data-v="0"]');
+      await until('0 dBV chosen, its ticks there', () => $('#sheet .char-levels button.on[data-v="0"]') && document.querySelectorAll('#sheet [data-act="char-check"]').length === 2);
       await until('its cabling listed: the cell', () => /1\.5 V dry cell held on each/.test($('#sheet').textContent));
       if (!$('#sheet [data-act="char-start"]:disabled')) throw new Error('Start before its hookup was confirmed');
       // each tick redraws the sheet: the boxes are looked up afresh each time

@@ -543,6 +543,129 @@ def _sheet_level_words(need_dbv: float) -> str:
     return f"The level {_dbv_words(lv)}, chosen on the sheet, reads them"
 
 
+# --- What each level of the sheet lets a DAC be judged on (0.54.0) -----------------------------------------------------
+
+# The full-scale outputs a DAC commonly has, V RMS, for each input wiring: only named in the sheet's sentences, so a
+# person sees at once which level such a DAC needs. The figures themselves come from the procedure's own points.
+COMMON_DAC_V = {"unbalanced": (2.0, 2.5), "balanced": (4.0, 5.0)}
+_COVERS: Dict[Tuple[str, float], Dict[str, Any]] = {}
+
+
+def _wiring_scale(wiring: str) -> float:
+    """Volts on each output leg for one volt at the inputs, on the bare loopback of `wiring` (the driver's out_scale)."""
+    return 0.5 if wiring == "balanced" else 1.0
+
+
+def loudest_tone_dbv(step: str, wiring: str = "unbalanced", level: Optional[float] = None) -> Optional[float]:
+    """The loudest tone a step plays at the inputs, dBV, in a run at `level` (the loudest the sheet offers, left out);
+    None for a step that plays nothing. The loopback alone goes as loud as the level chosen lets it: the swap (and the
+    check of the cabling before it) and the wait after a change of rate play fixed tones under 0 dBV."""
+    top = min(SHEET_LEVELS_DBV[-1] if level is None else float(level), _gen_top_dbv(1.0))
+    if step == "loopback":
+        return min(top, max(_C.RANGES_DBV) - RANGE_STEP_UNDER_DB)
+    if step == "swap":
+        return min(top, _C.RANGES_DBV[0] - SWAP_UNDER_DB)
+    if step == "rate-wait":
+        return min(top, _C.RANGES_DBV[0] - RATE_WAIT_UNDER_DB)
+    return None
+
+
+def level_covers(wiring: str, level: float) -> Dict[str, Any]:
+    """What a characterisation for `wiring` played up to `level` lets a DAC be judged on: {judgedToDbv, judgedToV (the
+    DAC output, RMS, up to which THD+N and harmonics are judged), clipRanges (the input ranges whose clip point is
+    measured), quieterSteps ([lower, upper]: the range steps measured with a tone quieter than usual), words}.
+
+    Worked out from the procedure's own points and by the judging's own code, so that it can't drift from either: the
+    points of _harmonics and _low_freq that the generator plays cleanly and the level lets play are put in a record
+    (their figures are placeholders: only where they lie matters), and the figure is the loudest tone up to which every
+    tone, on the range a DAC run reads it on (dac.capture.lowest_range), finds a loopback figure measured at least as
+    near the range's top (dac.capture.Characterisation.loopback, never one held from a quieter tone). A range's clip
+    point counts as its name plus RANGE_CLIP_ABOVE_NAME_DB, the value a run starts from."""
+    if wiring not in WIRINGS:
+        raise ValueError(f"a characterisation is for unbalanced or balanced inputs, not {wiring!r}")
+    key = (wiring, float(level))
+    if key not in _COVERS:
+        _COVERS[key] = _level_covers(*key)
+    return copy.deepcopy(_COVERS[key])
+
+
+def _level_covers(wiring: str, level: float) -> Dict[str, Any]:
+    scale, top = _wiring_scale(wiring), min(_gen_top_dbv(1.0), level)
+
+    def plays(rng: int, under: float) -> bool:
+        return _gen_range(rng - under, scale) is not None and rng - under <= level + CEILING_EPS_DB
+
+    ranges = [r for r in _C.RANGES_DBV if not _C.is_attenuator(r)]
+    ch = _C.characterisation_from({
+        "harmonics": [{"range": r, "underDb": u, "channel": "L", "dbc": {str(h): -120.0 for h in HARMONICS}}
+                      for r in ranges for u in _harmonic_unders(r) if plays(r, u)],
+        "lowFreq": [{"range": r, "underDb": u, "freqHz": f, "L": -120.0}
+                    for r in ranges for u in LOW_FREQ_UNDERS_DB for f in LOW_FREQS_HZ if plays(r, u)]})
+
+    def judged(tone: float) -> bool:
+        rng = _C.lowest_range(tone)
+        for f, orders in ((HARMONIC_TONE_HZ, HARMONICS), (LOW_FREQS_HZ[0], (2,))):
+            for h in orders:
+                got = ch.loopback(rng, rng - tone, h, "L", f)
+                if got is None or got["heldNearerTop"]:
+                    return False
+        return True
+
+    step = 20                                          # (twentieths of a decibel: every point lies on a half)
+    n = int((_C.RANGES_DBV[0] - 20.0) * step)          # from a tone the lowest range holds well inside its points, up
+    while judged((n + 1) / step):
+        n += 1
+    to = n / step
+    clips = [r for r in _C.RANGES_DBV if min(r + CLIP_SEARCH_ABOVE_DB, top) > r + _T.RANGE_CLIP_ABOVE_NAME_DB]
+    quieter = [[lo, hi] for lo, hi in zip(_C.RANGES_DBV, _C.RANGES_DBV[1:])
+               if min(lo - RANGE_STEP_UNDER_DB, _gen_top_dbv(1.0)) > top + CEILING_EPS_DB]
+    out: Dict[str, Any] = {"judgedToDbv": to, "judgedToV": round(10.0 ** (to / 20.0), 4), "clipRanges": clips,
+                           "quieterSteps": quieter}
+    out["words"] = _covers_words(wiring, level, out)
+    return out
+
+
+def _volts_down(v: float) -> str:
+    """Volts to a hundredth, rounded down: a limit is never said higher than it is."""
+    return f"{math.floor(v * 100.0 + 1e-6) / 100.0:.2f} V"
+
+
+def _covers_words(wiring: str, level: float, c: Dict[str, Any]) -> str:
+    """level_covers' figures as the sheet says them, in two sentences: what is judged and what stays not judged, in the
+    DAC's output volts; then what else is measured at that level."""
+    volts = lambda vs: " or ".join(f"{v:g} V" for v in vs)                 # noqa: E731
+    under = [x for x in SHEET_LEVELS_DBV if x < level - 1e-9]
+    before = level_covers(wiring, under[-1]) if under else None
+    yes = [v for v in COMMON_DAC_V[wiring] if v <= c["judgedToV"]]
+    no = [v for v in COMMON_DAC_V[wiring] if v > c["judgedToV"]]
+    first = f"A DAC's THD+N and harmonics are judged up to {_volts_down(c['judgedToV'])}"
+    if before is not None and before["judgedToDbv"] >= c["judgedToDbv"]:
+        first += f", the same as at {_dbv_words(under[-1])}; above that they stay “not judged”."
+    elif no:
+        first += f"; near the full scale of a DAC with a {volts(no)} output they stay “not judged”."
+    else:
+        first += f", which covers a DAC with a {volts(yes)} output; above that they stay “not judged”."
+    if not c["clipRanges"]:
+        return first + " No clip points are measured."
+    names = [_W.num(r, "dBV", signed=True).replace(" dBV", "") for r in c["clipRanges"]]
+    said = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    more = f" Also measured: the clip point{'s' if len(names) > 1 else ''} of the {said} dBV input range{'s' if len(names) > 1 else ''}"
+    if before is not None and not c["quieterSteps"] and before["quieterSteps"]:
+        more += ", and, with a louder tone, the gain steps between the upper ranges"
+    return first + more + "."
+
+
+def cabling_words() -> List[Dict[str, Any]]:
+    """What the sheet says of the check of the cabling, for the parts it belongs to: [{for, words}], the first whose
+    part is ticked said. (The baseline alone is not checked: it plays nothing above 0 dBV.)"""
+    tone = _dbv_words(_C.RANGES_DBV[0] - SWAP_UNDER_DB).replace(".0 dBV", " dBV")
+    return [{"for": list(WIRINGS),
+             "words": f"Each cabling used for DAC measurements is first checked with a quiet tone ({tone}): nothing plays "
+                      "above 0 dBV until the check has passed."},
+            {"for": ["rate-wait"],
+             "words": f"Before the settling time is measured, the cabling is checked with a quiet tone ({tone})."}]
+
+
 def _ceiling_to(need_dbv: float) -> float:
     """The ceiling that lets a tone of need_dbv play: need_dbv rounded up to the setting's 0.1 dB."""
     return math.ceil(float(need_dbv) * 10.0 - 1e-6) / 10.0
