@@ -3,6 +3,175 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.54.0, 22 December 2026: the analyzer has a place of its own; Characterise… asks how loud it may play
+
+This version does three things. The sheet of Characterise… no longer chooses a level for you. The analyzer has a page
+that needs no project, and the top bar always says where you are. Inside a project, one button closes the project and
+opens the sheet, and says everything it does.
+
+**What changed: the Characterise… sheet.** Characterise… measures the analyzer on a loopback, up to 0, +10 or +16.5
+dBV. Until now 0 dBV was already chosen when the sheet opened. A person with an ordinary 2 V DAC could therefore run
+the whole procedure and then find the DAC's harmonics "not judged", because 0 dBV does not cover a 2 V output. Now no
+level is chosen, and Start waits, saying "Choose how loud it may play first." The checks to confirm appear when a
+level is chosen, and they clear when it changes, as before. They also clear, with the level, in the very step that
+ends the choice: when the part for DAC measurements is unticked, or when the level is no longer offered.
+
+Each level says what it covers. All three levels' sentences are in view at once, for the wiring that the sheet is for.
+The voltages are the RMS level of the DAC's test tone, not the DAC's full-scale output:
+
+- 0 dBV: THD+N and harmonics are judged for tones up to 0.94 V, with either wiring. No clip points are measured.
+- +10 dBV: up to 3.16 V, with either wiring. The clip points of the 0 and +6 dBV input ranges are measured too.
+- +16.5 dBV: up to 3.16 V with unbalanced inputs and 6.30 V with balanced inputs. The clip points of the 0, +6 and +12
+  dBV input ranges are measured too.
+
+For example: "THD+N and harmonics are judged for tones up to 3.16 V RMS, which covers a DAC with a 2 V or 2.5 V
+output. Also measured: the clip points of the 0 and +6 dBV input ranges." The program works the figures out from the
+points that the procedure plays, with the code that judges a DAC run. Four sentences under the levels say what they
+leave out:
+
+- "For a tone louder than a level covers, harmonics are “not judged” and THD+N is “not judged” or “limited by the
+  analyzer”."
+- "On some analyzers the same is true of a tone up to 0.3 dB above 0.94 V or 1.88 V RMS, where a DAC run changes input
+  range." With balanced inputs, 3.76 V too.
+- "The harmonics of a tone below 1.58 mV RMS, such as a DAC's −90 dBFS step, are “not judged” at any level."
+- "The figures are for both channels at the same level. Where one channel is louder, it sets the input range for both,
+  and the quieter channel can then be “not judged” below these figures."
+
+The level is asked for only where it matters. The part for DAC measurements is the only one that plays above 0 dBV.
+When it is not ticked, the choice is off ("The ticked parts play nothing above 0 dBV.") and the run needs the same
+confirmation as before at 0 dBV. When the part is ticked again, the level is asked for again.
+
+The sheet says that the cabling is checked: "Each cabling used for DAC measurements is first checked with a quiet tone
+(−8 dBV): nothing plays above 0 dBV until the check has passed." The check itself is that of versions 0.51.0 and
+0.52.0. Where the check cannot be made, the step now fails and says so; it used to go on unchecked.
+
+If the open project's Generator level limit drops below the level chosen, the sheet drops the choice and asks again.
+It used to go back to 0 dBV by itself.
+
+**What changed: the analyzer's own place.** Until now the window showed the welcome screen whenever no project was
+open, so a click on the analyzer chip did nothing that you could see. The only way back to the list of projects was a
+button on the Project page. The two places now have one name each, the Projects page and the Analyzer page; "welcome
+screen" is no longer said anywhere.
+
+- With a project open, the bar has Projects beside the project's name. It closes the project and shows the Projects
+  page, exactly as Close project does. While a measurement runs or a report is being written it is off, and pointing
+  at it says why, in the words of the refusal. Close project and New project…, on the Project page, are then off too.
+- With no project open, the bar shows two places, Projects and Analyzer, and marks the one that is shown. This
+  replaces "No project open" in the bar. The analyzer chip opens the Analyzer page whether or not a project is open.
+  The Go menu has Projects too.
+- With no project open, the Analyzer page shows Analyzer characterisation, Connection, the 384 kHz check, Demo mode,
+  Diagnostics, Scripts and the API, Appearance, Front panel and the calibration. The settings that a project saves are
+  left out, and one line says so: "The sample rate, the settling times, the generator's safety settings, automatic
+  reconnection and the demo device belong to a project. Open a project to set them."
+- Part 2 of the 384 kHz check plays through a DAC. With no project open a line stands in place of its Run button:
+  "Part 2 plays through a DAC. It needs a project with the DAC's hookup confirmed and a DAC check. Open a project to
+  run it." Part 1 plays nothing and runs without a project.
+- A job that runs with no project open (the characterisation, part 1 of the 384 kHz check) can be stopped from the bar
+  and with Stop in the Measure menu. Meanwhile the bar shows whether the generator is on, as it does inside a project.
+- The serial number is no longer in the bar or its hover. The chip shows the model, the state and the sample rate. The
+  serial number is on the Analyzer page, in Connection.
+- The place shown is still there after the window is loaded again.
+- In demo mode the simulated analyzer is a bare loopback while no project is open. The demo device of the last project
+  no longer stays on it. A project that you open gets its own device back.
+- No sheet stays up over a project that it was not opened for. If another window or a script opens or closes a
+  project, the characterisation's sheet and a hookup sheet close. A hookup sheet whose project was closed and opened
+  again stays, with its checks cleared. One line says why, for example "The sheet closed because a project was
+  opened."
+- Closing a project first waits for settings that are still being saved, and it ends only once nothing plays. If that
+  takes longer than 15 seconds, the project stays open and the window says so. A close from the window names the
+  project that it was pressed for: if another window has opened a different project meanwhile, nothing is closed.
+
+In a narrow window (1280 points) the bar makes room for Projects by dropping the app's name beside its mark.
+
+**What changed: characterising from inside a project.** Until now Characterise… opened its sheet inside a project too,
+so it was not clear whether the figures belonged to the project or to the analyzer. The analyzer is now characterised
+with no project open, and a project's Analyzer page takes you there with one button.
+
+- With a project open, the Analyzer characterisation section shows the saved states as before. In place of
+  Characterise… and its choice of wiring it has the button Close the project and characterise…. A numbered list under
+  the button is always in view. It says that the outputs go silent and the project closes, with its settings and saved
+  runs saved; that its hookup confirmation, its Undo and Redo history and its graph overlays are cleared, and a
+  continuous reading that was not saved is lost; that the sheet opens, set to the project's input wiring, and asks how
+  loud the analyzer may play; and that Reopen on the Analyzer page opens the project again afterwards.
+- The sheet is the one that Characterise… opens with no project open. It starts at the project's input wiring, with no
+  level chosen. In a project whose outputs and inputs are wired differently, the inputs' wiring counts.
+- The button is off, with the reason under it, when no analyzer is connected, and while a measurement runs or a report
+  is being written. If the close is refused, nothing else happens.
+- Afterwards the Analyzer page says, for a project named Line stage, "You closed Line stage to characterise the
+  analyzer." with the button Reopen Line stage. It stays there if you cancel the sheet, when the characterisation
+  ends, fails or is stopped, and after the window is loaded again. It is off while the characterisation runs, and says
+  why. It stays until you open a project or quit Timbrescope. It also goes if the folder of the project is moved,
+  renamed or deleted.
+- The button and Reopen act only on the project that they name. If another window has opened a different project
+  meanwhile, nothing is closed or opened, and the window says so.
+- Reopen opens the project as the Projects page does, on its Analyzer page. Each page then shows its latest run. The
+  hookup is confirmed again before anything plays.
+- The hovers of Projects in the top bar and of Close project now say what closing does, in the words of the list. They
+  said "Everything is saved.", or only named the screen that follows.
+
+**What does not change.** Every step of the characterisation, its prompts, its tones and what it saves. The three
+levels, the checks to confirm at each, and the greying of a level above an open project's Generator level limit. The
+hookup confirmations and every refusal. Closing a project still ends its hookup confirmation. The list of projects and
+the form for a new one. A script can still characterise the analyzer with a project open, never above that project's
+Generator level limit, and a script that names no level still plays to 0 dBV.
+
+**Why.** These were decided on 29 and 30 November 2026: characterising the analyzer is a task of its own, outside
+projects; the analyzer gets a place that is reached from the top bar, and the bar always shows where you are; the
+person chooses the level, and each level says what it covers. The condition set for the one button was that it "should
+be clear to the user that pressing one button will carry out multiple actions which include closing the current
+project, whose state can be restored afterwards."
+
+**How far readings move.** No reading moves.
+
+**What programs read now.** In `GET /api/v1/analyzer/characterisation`, `sheet.level` is null (it was 0). New beside
+it: `sheet.defaultLevel` (0, what a request without `level` plays to), `sheet.levelFor`, `sheet.levelOff`,
+`sheet.levelNotes` (the four sentences, for each input wiring), `sheet.cablingCheck` and, beside `sheet`,
+`projectChange`. Each of `sheet.levels` gains `vrms` and `covers` `{unbalanced, balanced}`, each `{judgedToDbv,
+judgedToV, clipRanges, quieterSteps, words}`. `POST /api/v1/analyzer/characterise` is unchanged.
+
+With no project open, `view.page` in `GET /api/v1/state` and `GET /api/v1/view` is `projects` or `analyzer` (it was
+the page of the last project). `PUT /api/v1/view` takes `projects`, and refuses it with a project open (409
+`project_open`). A project's own page is still accepted with none open: it is the page shown when a project is next
+opened. `POST /api/v1/window` takes `page-projects`; with a project open it closes the project. New in the state:
+`closeRefused`, why a project cannot be closed now (`{code, say}`), or null; `projectChange`, a number that goes up
+each time a project is opened, made, copied, closed or deleted; and `reopen`, the project offered (`{id, name, path,
+wiring, refused}`), or null. The revision now also moves when a report starts and ends.
+
+`POST /api/v1/project/close` takes an optional `project`, the folder of the project that is meant, and an optional
+`reopen`, which needs `project`. With another project open it answers 409 `project_changed`, and nothing is closed.
+With `reopen` true the Analyzer page is shown instead of the Projects page, and the project is offered to be opened
+again. The route answers once nothing plays, or 409 `still_playing` with the project still open. `POST
+/api/v1/projects/open` takes `{reopen: id}` in place of `path` (409 `project_open` or `offer_gone`). The Python
+client's `close_project()` takes `reopen` and `project`, and `open_project()` takes `reopen`. No key is renamed.
+`docs/api.md` lists every field.
+
+**Known limits.** On a unit whose clip point is measured more than 0.5 dB over a range's name, a tone just above the
+place where a DAC run would otherwise change range is still "not judged". The gap is as wide as the clip point is over
+the name, less 0.5 dB: 0.07 dB on the simulated analyzer (on the +6 dBV range, 5.50 to 5.57 dBV), and at most 0.26 dB
+with the converter corrections of the unit that `docs/protocol.md` describes. A 2 V DAC's −0.5 dBFS tone, 5.52 dBV,
+can fall there. It was so before this version; the sheet now says it, and the cure is a change of its own. The Reopen
+offer is not saved: it does not survive quitting the app.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used. The change was examined twice
+before release. The first examination led to these corrections: a confirmation ends in the very step that ends its
+choice; no sheet stays up over a project that it was not opened for; the button and Reopen act only on the project
+that they name; in demo mode a closed project's device no longer stays on the analyzer; the sentences about what a
+level covers give the test tone's level and say what stays "not judged"; a close ends only once nothing plays; and two
+ways past the check of the cabling were closed. The second examination led to these: a check box answers only for the
+level that it was drawn for; a button that was drawn for a project or an offer that has since changed does nothing;
+every close from the window names its project; the sheet says that the figures are for both channels at the same
+level. Four points were examined and left, all as they were before this version or in demo mode only: a request that
+was already on its way when another window changed the project is answered for the project then open; a project's
+folder replaced by another project at the very moment of a close or an open; a second close pressed while the first
+still waits for silence; a simulated DAC that plays through this computer stays attached after its project closes. A
+test reads what the simulated analyzer is given to play in each kind of run, with both wirings, and finds nothing
+above 0 dBV before the cabling has been checked in that run. Another judges a simulated DAC against the record of each
+level, with both wirings, at tones on both sides of each level's limit. The whole check then ran on the branch: 10,488
+tests passed and 2 failed, and all 13 parts of the window's self-test passed. One failure was a test of the 384 kHz
+choice: it drew the sample-rate bar with no project open, where this version no longer shows the bar, and it now opens
+a project first. The other depends on timing and passes when it is run alone. Both files then passed with their
+neighbours (63 tests).
+
 ## Version 0.53.0, 21 December 2026: Characterise… times the wait that Measured uses after a change of sample rate
 
 **What changed.** After a change of sample rate the analyzer's clock needs time to settle, and the program waits

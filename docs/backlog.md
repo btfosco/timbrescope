@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 21 December 2026, at version 0.53.0.
+Last updated: 22 December 2026, at version 0.54.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -39,7 +39,9 @@ Last updated: 21 December 2026, at version 0.53.0.
    inputs before a signal plays (0.51.0);
    the Test sequences page while a sequence runs, one rule for grading a reading against its limit, and the small
    faults carried from 0.48.0 to 0.51.0 (0.52.0);
-   Characterise… times the wait that Measured uses after a change of sample rate (0.53.0).
+   Characterise… times the wait that Measured uses after a change of sample rate (0.53.0);
+   the analyzer's own place, a top bar that says where you are, and a Characterise… sheet that asks how loud it
+   may play (0.54.0, the first half of item 6).
 2. **Then the input-settling time on the test-file route** (the Mac to the DAC, files played by this computer), so
    that the cure of 0.10.0 reaches a real analyzer. **Released in 0.22.0**, on the simulated analyzer only: its
    first bench run is the owner's. With it, the parts too weak to time themselves (Noise modulation's low levels
@@ -269,6 +271,8 @@ and feedback are queued in issue #6.
 - [x] 0.52.0 the Test sequences page while a sequence runs (status, ticks, Abort this step, a timed rest); one
       rule for grading a reading against its limit; small faults carried from 0.48.0 to 0.51.0
 - [x] 0.53.0 Characterise… times the wait that Measured uses after a change of sample rate
+- [x] 0.54.0 the analyzer's own place (the Projects page and the Analyzer page, the bar says which); the
+      Characterise… sheet chooses no level and says what each covers; Close the project and characterise…, Reopen
 
 ## 1. The plan of record (issue #5), in order
 
@@ -423,6 +427,37 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.54.0 (the analyzer's own place; Characterise… asks how loud it may play); for later, or the owner's:
+    - [ ] next build: a tone up to 0.3 dB above the place where a DAC run changes input range can be "not judged"
+          on a unit whose clip point is measured more than 0.5 dB over the range's name (a 2 V DAC's −0.5 dBFS
+          tone can fall there). The sheet says it. Cures: one more harmonic point at the clip point less 1 dB, or
+          a DAC run's range chosen with the clip point taken no higher than the name plus 0.5 dB
+    - [ ] open for the owner (issue #6): the sheet's second tick says "the level chosen on this sheet" also where
+          no level is asked for; the quiet check stays the existing one at −8 dBV, not a probe at −20 dBV; Projects
+          in the bar closes the project; Reopen does not survive quitting; what a new project takes over
+    - [ ] a request already on its way when another window changes the project is answered for the project then
+          open (a hookup confirmation, a Start of the characterisation): the window could send `projectChange`
+          with each and the program refuse a stale one
+    - [ ] a project's folder replaced by another project at the moment of a close or an open: the identity is
+          checked before, not held through the save and the switch
+    - [ ] a second close pressed while the first still waits for silence does not know the first one's stopping
+          threads; the 15 s count from the stop, not from the request
+    - [ ] opening another project, making one, Save a copy, Import and Delete stop what plays but do not confirm
+          silence as a close now does
+    - [ ] the report's sheet and the sheet that copies runs stay up over a project opened by another window
+          (neither plays anything)
+    - [ ] in demo mode a simulated DAC that plays through this computer stays attached after its project closes
+          until the rate changes
+    - [ ] "the project's ceiling" is still said in older words (Maximum output, the sequence editor, four help
+          topics, `docs/api.md` on sequences); "relock" in the replies and log of the route that times the clock
+    - [ ] the baseline alone plays up to 0 dBV with no check of the cabling (never above 0 dBV; the sheet claims
+          no check there)
+    - [ ] with a project open the characterisation card is long: at 1440 by 900 the button stands below the
+          first screen; in a narrow column the card's older wiring choice was wider than the card
+    - [ ] a refusal to open a project says "before you open another project" also for the project just closed;
+          Projects' own On startup choice says "This screen"; the self-test's log still says "the welcome screen"
+    - [ ] after a project is opened again each page shows its latest run, not the one that was on show
+    - [ ] for the bench: the first characterisation at +10 dBV from the new sheet, and a 2 V DAC judged against it
   - Left from 0.53.0 (Characterise… times the wait that Measured uses); for later, or the owner's:
     - [ ] open for the owner (issue #6): when a rate has been timed more than once, Measured follows the longest
           figure (built), not the newest. A figure can then only grow; deleting the analyzer's record starts afresh
@@ -1220,6 +1255,11 @@ and feedback are queued in issue #6.
       a top bar that always shows where you are (Q7); the characterisation sheet with no pre-selected level,
       coverage in words and a quiet probe first (Q4); "Signal from" defaults to the DAC route in a DAC project;
       wiring asked when a project is made; the serial out of the top bar; "Check the analyzer" renamed
+      - [x] (0.54.0) the analyzer's own place and the bar; the sheet's level and coverage in words (the quiet check
+            is the existing one at −8 dBV); the serial out of the bar; Close the project and characterise…, Reopen
+      - [ ] the band just above a change of input range where a tone is "not judged" (see "Left from 0.54.0")
+      - [ ] a new project asks for its wiring and the kind of signal source; "Signal from" by kind of device
+      - [ ] "Check the analyzer" renamed "Analyzer baseline"
 - [ ] **7. Tabled work**: the answers adopted for the 25 held questions (batches 38 and 39); the twelve changes an
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
 - [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
