@@ -442,7 +442,15 @@ class Job:
                 if True:
                     vs = [r["verdict"] for r in rs if LM.in_force(r.get("verdict"))]
                     nj = {c: w for r in rs for c, w in (r.get("notJudged") or {}).items()}
-                    if not vs and nj:
+                    # (N8) a step of several levels: any level failed is a fail; else any level not judged (or with no
+                    # verdict beside a level that has one) is not judged, with that level's cause; pass only where every
+                    # level passed
+                    unjudged = [r for r in rs if not LM.in_force(r.get("verdict"))]
+                    if vs and any(not v.get("pass") for v in vs):
+                        d["status"] = "failed"
+                    elif vs and unjudged:
+                        d["status"], d["why"] = "not judged", _levels_unjudged(unjudged)
+                    elif not vs and nj:
                         # (0.52.0) a limit in force that could not judge a channel: Not judged, with its words
                         d["status"], d["why"] = "not judged", " ".join(nj[c] for c in sorted(nj))
                     elif not vs:
@@ -644,6 +652,21 @@ def rid_here(sess: Any, rid: Any) -> bool:
         return (Path(sess.path) / "runs" / f"{rid}.json").exists()
     except (AttributeError, TypeError, OSError):
         return False
+
+
+def _levels_unjudged(rows: List[dict]) -> str:
+    """(N8) Why a step whose other levels have a verdict is not judged: each unjudged level's own words (notJudged), else
+    that the level, named by its summary, has no verdict."""
+    out: List[str] = []
+    for r in rows:
+        nj = r.get("notJudged") or {}
+        said = " ".join(str(nj[c]) for c in sorted(nj)) if nj else "It has no verdict."
+        # (a level's row's summary starts with the level's label: "-30 dBV: …")
+        lead = str(r.get("summary") or "").split(": ")[0].strip() if ": " in str(r.get("summary") or "") else ""
+        said = f"At {lead}: {said}" if lead else said
+        if said not in out:
+            out.append(said)
+    return " ".join(out)
 
 
 def _graded(m: str, results: dict, limits: dict, more: Any, marginal: bool = True, incomplete: Any = False) -> Optional[dict]:
@@ -7931,7 +7954,10 @@ class Controller:
         there is more than one; checks: its runs' warnings ({level: warn or bad, text}, each once)}."""
         # only a verdict in force counts (graded with limits on: LM.in_force); one graded with limits off is no verdict here
         vs = [r["verdict"] for r in rows if LM.in_force(r.get("verdict"))]
-        ok = None if not vs else all(bool(v.get("pass")) for v in vs)
+        # (N8) any run failed: a fail; else any run not judged (a level with no verdict beside one that has one): no
+        # verdict, with that level's cause; a pass only where every run passed
+        unjudged = [r for r in rows if not LM.in_force(r.get("verdict"))]
+        ok = (None if not vs else False if any(not v.get("pass") for v in vs) else None if unjudged else True)
         summary = "; ".join(r["summary"] for r in rows if r.get("summary")) if len(rows) > 1 else (rows[0].get("summary") if rows else None)
         checks: List[dict] = []
         for r in rows:

@@ -640,3 +640,28 @@ def test_n7_a_worst_or_best_with_a_measured_step_missing_is_not_judged_unless_a_
     # steps with none of the signal on the input go the same way on the rules (as the page's own limit had them)
     blank = sweep(L={"noSignalSteps": 2, "worst": -90.0}, R={"noSignalSteps": 2, "worst": -90.0})
     assert LM.grade_rules("imd", blank, [rule("imd", "Worst IMD", mx=-80.0)])[0]["ok"] is None
+
+
+def test_n8_a_step_of_several_levels_fails_then_is_not_judged_then_passes():
+    """One level passed and one not judged gave the step PASS. Any level failed is a fail; else any level not judged is
+    not judged, with that level's cause; pass only where every level passed: the page's status and the kept step alike."""
+    from app.controller import Controller, Job
+    ok = {"pass": True, "limitsOn": True, "marginal": False}
+    bad = {"pass": False, "limitsOn": True}
+    nj = {"step": 0, "summary": "-30 dBV: THD+N −40 dB", "verdict": None, "notJudged": {"R": "THD+N has no figure on R."}}
+    good = {"step": 0, "summary": "-20 dBV: THD+N −60 dB", "verdict": ok}
+    failed = {"step": 0, "summary": "-10 dBV: THD+N −20 dB", "verdict": bad}
+
+    def status(rows):
+        job = Job("j1", "recipe", ["tvf"])
+        job.recipe = {"id": "r", "name": "R", "steps": [{"name": "Two levels", "meas": "tvf", "load": None}]}
+        job.results, job.state = [dict(r) for r in rows], "done"
+        return job.step_statuses()[0]
+    for rows, want in (([good, nj], None), ([nj, good], None), ([good, nj, failed], False), ([good, good], True)):
+        out = Controller._step_outcome(rows)
+        assert out["pass"] is want, (rows, out)
+        st = status(rows)
+        assert st["status"] == {None: "not judged", False: "failed", True: "passed"}[want], (rows, st)
+        if want is None:
+            assert st["why"] == "At -30 dBV: THD+N has no figure on R.", st
+            assert out["ungraded"] == {"R": "THD+N has no figure on R."}, out
