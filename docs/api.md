@@ -877,7 +877,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   the system's own code); the hookup holds the run to the source read when it was confirmed (condition `source`
   otherwise); its key ends `|drives` where the extra check is shown, and is made from a fresh listing; a device with
   more than one output stream is refused (`dac_path_not_exact`, condition `format`); a device stream's status (a
-  direct run's `status` in each capture, `progress.playback`) has `faults`, `error` and `overloadsCounted: false`
+  direct run's `status` in each capture, `progress.playback`) has `faults`, `error`, `overloadsCounted: false` and
+  `stopFailed` (a stop whose callback could not be confirmed stopped, in words: kept, and tried again at the next stop)
   where they apply, and a fault after any reading refuses the run (`dac_path_not_exact`); `playedTo` has
   `overloadsCounted: false` where the system did not let the program count them; a test-file run so played saves `playedTo` `{device, readbacks: [{rate, bits, readback}]}` in its
   raw recording's meta, and its record's `playback` has `playedTo` (the device's name) and `readBack` (each read-back
@@ -2811,8 +2812,12 @@ they use, through the same checks as a whole run; the others read `turned off` f
 
 `POST /api/v1/jobs/{id}/abort-step {step, round?}` (the index of the step running, from 0, as `progress.index` names
 it; `round`, as `progress.recipe.round` names it, required in a run at every level) ends that step alone. The outputs
-are silenced at once and then made sure of: the generator disarmed and read as disarmed, a DAC's stream and this
-computer's player of the test files stopped; where any of those fails, the sequence ends there (`failed`), saying so.
+are silenced at once and then made sure of: the generator disarmed and read as disarmed, a DAC's stream (the step's,
+and the one held for the DAC once the step has let it go) and this computer's player of the test files stopped and read
+back as stopped, never taken as stopped for want of an error; where any of those fails, the sequence ends there
+(`failed`), saying which. The same is made sure of before every timed rest and step of a sequence and after its last
+step, and after a Stop (one whose outputs could not be made sure of ends `failed`, saying which): a rest never begins,
+and no later step runs, with an output that could not be stopped.
 With `dac.player` "I play them" the run then stops (`prompt.step` `player`: "Stop your player. Then continue.") before
 the next step or a rest. The step is saved as a Stop would save it (a sweep kept as far as it got, `incomplete`, no
 verdict; anything else not saved), `status` `aborted`, and the sequence goes on with the next step; a step that uses its

@@ -1165,3 +1165,90 @@ def test_n11_a_switch_that_turns_a_step_off_turns_off_the_steps_that_use_it_at_e
         c.run_recipe(rid, show=False, levels={"first": "skip"}, only=[1])
     assert e.value.code == "all_steps_off"
     c.shutdown()
+
+
+@pytest.mark.parametrize("how", ["abort", "stop"])
+def test_n1_abort_with_a_dac_stream_that_will_not_stop_ends_the_sequence_and_no_rest_begins(_native3, tmp_path, monkeypatch, how):
+    """A stream to the DAC whose stop fails: the failure became a note, the step's clean-up let the job's stream go, and
+    Abort went on into a rest and the next step with the output still playing. Now the held stream is read back after
+    its stop: the sequence ends there, saying which output, no rest is entered and no later step runs."""
+    from test_dac_three_tone import _controller as dac_controller
+    ctl = dac_controller(tmp_path)
+    ctl.patch_settings({"session": {"dut": "device"}})
+    rid = seq(ctl, "Stuck stream", [{"meas": "thd", "name": "To the DAC"}, {"meas": "rest", "name": "A rest", "seconds": 30},
+                                    {"meas": "thd", "name": "Again"}])
+    info = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(info["checks"]), by=BY, key=info.get("key"))
+    jid = None
+    real = E.ACQUIRE["thd"]
+
+    def thd(ctx):
+        if ctl.jobs[jid].step["index"] == 0:
+            st = ctl._dac_held["stream"]
+
+            def stuck():                               # the device's callback won't stop from here on
+                raise RuntimeError("the device's callback did not stop")
+            st.stop = stuck
+            if how == "abort":
+                ctl.abort_step(jid, 0)
+            else:                                      # a Stop: it ends the sequence, and says the stream would not stop
+                ctl.cancel_job(jid)
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "thd", thd)
+    jid = ctl.run_recipe(rid, show=False)["id"]
+    j = through(ctl, jid)
+    assert j["state"] == "failed" and "stream to the DAC" in (j["error"] or ""), (j["state"], j.get("error"))
+    assert statuses(j)[1] != "rested" and statuses(j)[2] == "skipped", statuses(j)
+    assert not [r for r in j["results"] if r.get("step") == 2]
+    ctl._dac_held["stream"].stop = lambda: None       # (let go of as the test ends)
+    ctl.shutdown()
+
+
+def test_n1_an_output_that_reads_armed_after_a_step_ends_the_sequence_before_its_rest(tmp_path, monkeypatch):
+    """The generator's disarm before a rest was not checked: a rest began with the outputs still armed. Every output is
+    confirmed stopped by its state read back before a rest or a later step."""
+    c = device(tmp_path)
+    rid = _rest_seq(c, 30)
+    real = E.ACQUIRE["noise"]
+    once = []
+
+    def noise(ctx):
+        raw = real(ctx)
+        if not once:                                   # from here the analyzer takes no disarm, and reads armed
+            once.append(1)
+            c.qa.disarm = lambda: None
+            c.qa.ceiling_dbv = 0.0
+        return raw
+    monkeypatch.setitem(E.ACQUIRE, "noise", noise)
+    confirm(c)
+    j = through(c, c.run_recipe(rid, show=False)["id"])
+    assert j["state"] == "failed" and "still read as armed" in (j["error"] or ""), (j["state"], j.get("error"))
+    assert statuses(j)[1] != "rested" and statuses(j)[2] == "skipped", statuses(j)
+    c.shutdown()
+
+
+def test_n1_the_program_s_player_is_stuck_until_its_stream_reads_stopped():
+    """The device player swallowed its stream's stop errors: a stop that fails, or one after which the stream reads as
+    playing, leaves it stuck (nothing else plays beside it, and the sequence's check says so) until a stop is confirmed."""
+    from types import SimpleNamespace
+    from app.dacplayer import DevicePlayer
+
+    class Stream:
+        fail, playing, stop_failed = True, False, None
+
+        def stop(self):
+            if self.fail:
+                raise RuntimeError("the device's callback did not stop")
+
+        def status(self):
+            return SimpleNamespace(playing=self.playing, stop_failed=self.stop_failed, underruns=0, overloads=0, changes=[])
+    p = DevicePlayer(None, "dac-1")
+    p.stream, p._started = Stream(), True
+    p.stop()
+    assert p.stuck() and not p._settled()
+    p.stream.fail, p.stream.playing = False, True      # stopped without an error, but it reads as playing
+    p.stop()
+    assert p.stuck()
+    p.stream.playing = False
+    p.stop()
+    assert not p.stuck()

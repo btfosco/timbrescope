@@ -510,6 +510,7 @@ class DevicePlayer(_Player):
         self._fmt: Optional[Tuple[int, int]] = None
         self._name = self.device_id
         self.closed_stream: Any = None
+        self._stop_failed: Optional[str] = None   # (N1) a stop not confirmed, in words: stuck() until a stop is
         self.overloads_uncounted = False       # a play whose overloads the system did not let the program count
         self.restored_ok: Optional[bool] = None
 
@@ -588,13 +589,27 @@ class DevicePlayer(_Player):
                 t.cancel()
             except Exception:                  # noqa: BLE001
                 pass
-        if self.stream is not None and self._started:
+        if self.stream is not None and (self._started or self._stop_failed):
+            # the device stays held, at its rate, for the next file. (N1) A stop is confirmed by the stream's state read
+            # back, not by the absence of an error: one that failed, or reads as playing still, is kept (stuck())
             try:
-                self.stream.stop()             # the device stays held, at its rate, for the next file
-            except Exception:                  # noqa: BLE001  a device gone: nothing plays
-                pass
+                self.stream.stop()
+                st = self.stream.status()
+                why = getattr(st, "stop_failed", None) or ("it still reads as playing" if st.playing else None)
+            except Exception as e:             # noqa: BLE001  said: never taken for silence
+                why = str(getattr(e, "words", None) or e)
+            self._stop_failed = (f"the stream to {self._name} could not be confirmed stopped ({why})" if why else None)
         self._started = False
         return None
+
+    def stuck(self) -> bool:
+        """(N1) A play whose stop could not be confirmed: its stream may still play (nothing else starts beside it)."""
+        with self._lock:
+            return bool(self._stop_failed)
+
+    def _settled(self) -> bool:
+        with self._lock:
+            return not self._stop_failed
 
     def status(self) -> Dict[str, Any]:
         """As the other players', and: a play that ran short (an underrun), overloaded, was handed another buffer layout

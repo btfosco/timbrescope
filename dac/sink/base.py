@@ -265,6 +265,8 @@ class StreamStatus:
             out["error"] = str(self.error)
         if getattr(self, "overloads_counted", True) is False:
             out["overloadsCounted"] = False
+        if getattr(self, "stop_failed", None):
+            out["stopFailed"] = str(self.stop_failed)     # (N1) a stop that could not be confirmed
         return out
 
 

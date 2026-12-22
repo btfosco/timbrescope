@@ -39,7 +39,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from dac.errors import OpenRefused
+from dac.errors import NotStopped, OpenRefused
 from dac.sink import restore
 from dac.sink.base import (Device, Feed, Feeder, OpenRequest, Readback, Sink, Stream, StreamStatus, conditions,
                            format_is_integer, format_width, refuse_unless, _rate_words)
@@ -669,6 +669,10 @@ class DeviceStream(Stream):
         self._kept_rings: list = []
         self._watched: List[str] = []         # changes the watcher saw (and stopped the play for)
         self.error: Optional[BaseException] = None
+        # (N1) a stop that could not be confirmed: what failed, in words (None once a stop is), and the callback's handle
+        # a stop could not end, kept (never dropped) so the next stop tries it again
+        self.stop_failed: Optional[str] = None
+        self._unstopped: Any = None
 
     # -- ownership and the record
     def _own(self) -> None:
@@ -941,6 +945,7 @@ class DeviceStream(Stream):
         st.faults = int(c.get("faults", 0))
         st.overloads_counted = bool(c.get("listening", 0)) if c else True
         st.error = self.error
+        st.stop_failed = self.stop_failed             # (N1) a stop not confirmed: the callback may still play
         return st
 
     def _changes(self) -> List[str]:
@@ -982,20 +987,32 @@ class DeviceStream(Stream):
         when all of that succeeded, else kept (said in `notes`), never freed under a callback that may still run."""
         with self._lock:
             h, self._handle = self._handle, None
+            retried = False
+            if h is None and self._unstopped is not None:
+                # (N1) a callback an earlier stop could not end: tried again, never forgotten
+                h, self._unstopped, retried = self._unstopped, None, True
             ring, feeder, pump = self._ring, self._feeder, self._pump
             self._stop.set()
             failed: List[str] = list(also or [])
+            now: List[str] = []                           # (N1) what failed of this stop itself
             if h is not None:
                 try:
-                    failed = list(self.hal.stop(h) or [])
+                    failed = now = list(self.hal.stop(h) or [])
                 except Exception as e:                    # noqa: BLE001  kept: the storage then stays
-                    failed = [f"the callback could not be stopped ({e})"]
+                    failed = now = [f"the callback could not be stopped ({e})"]
+                if now:
+                    self._unstopped = h                   # (N1) still the device's: kept for the next stop to try
             if feeder is not None:
                 feeder.stop()
             if pump is not None and pump is not threading.current_thread():
                 pump.join(2.0)
                 if pump.is_alive():
                     failed.append("the feeding thread did not end")
+                    now = now + ["the feeding thread did not end"]
+            if now:
+                self.stop_failed = "; ".join(now)
+            elif retried:
+                self.stop_failed = None                   # the callback that would not stop has stopped now
             if ring is not None:
                 if ring.ptr is not None:
                     self._last = ring.counts()
@@ -1008,7 +1025,11 @@ class DeviceStream(Stream):
             self._feeder, self._pump = None, None
 
     def stop(self) -> None:
+        """Stop the play. (N1) A stop that could not be confirmed (the callback not stopped, the feeding thread not ended)
+        raises NotStopped with what failed, and stays said (status().stop_failed) until a later stop confirms it."""
         self._teardown()
+        if self.stop_failed:
+            raise NotStopped(f"the stream to {self.device.name} could not be confirmed stopped ({self.stop_failed})")
 
     def close(self) -> None:
         """Stop, put the device back as found (sole use given up last) [design 4.1], remove the record and tell the
@@ -1016,7 +1037,7 @@ class DeviceStream(Stream):
         guard left to try; the computer's default and alert-sound outputs read again (`moved`)."""
         if self.closed:
             return
-        self.stop()
+        self._teardown()                               # (a stop not confirmed stays said: stop_failed, status)
         ok = False
         try:
             ok = restore.apply(self.record, within=restore.dac_folder_of(self.sink.state_dir),

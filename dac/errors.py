@@ -63,3 +63,11 @@ class NotBuilt(Refused):
     15.2]) or a procedure the program does not have."""
 
     default_code = "not_built"
+
+
+class NotStopped(DacError):
+    """(N1) A stream whose stop could not be confirmed: its callback may still play. `words` say what failed."""
+
+    def __init__(self, words: str):
+        super().__init__(words)
+        self.words = str(words)

@@ -870,11 +870,16 @@ def _peak_refused(e: BaseException) -> bool:
 _NOT_ABORTS_OWN = ("not among the outputs the confirmed hookup", "wiring or attenuator changed")
 
 
+class _NotSilent(E.MeasureError):
+    """(N1) An output a sequence plays from could not be confirmed stopped (the generator, a DAC's stream, the program's
+    player of test files): the whole sequence ends there, saying which, and no rest or later step runs."""
+
+
 def _ends_sequence(e: BaseException) -> bool:
     """Whether e ends a whole sequence, never one step of it that the next step may follow: a DAC part refused for the
     peak it would put on the inputs (_peak_refused), and (N4) a part found played from an older set of test files
     (app.dacsource.CODE_OLDER: with the person's own player it plays on, so nothing more may run)."""
-    return _peak_refused(e) or getattr(e, "code", None) == "dac_older_test_files"
+    return _peak_refused(e) or getattr(e, "code", None) == "dac_older_test_files" or isinstance(e, _NotSilent)
 
 
 def _reach_reset(qa) -> None:
@@ -8472,6 +8477,12 @@ class Controller:
                         why = self._after_aborted(job, pi, i)
                     if why:                            # (0.52.0) it uses the result of a step aborted before it: skipped
                         continue
+                    # (N1) every output the steps before played from confirmed stopped, by its state read back, before a
+                    # rest or this step: one that could not be ends the sequence here, saying which
+                    bad = self._confirm_silent(job, qa)
+                    if bad:
+                        raise _NotSilent(f"Before step {i + 1}, {job.recipe['steps'][i]['name']}, the outputs could not be "
+                                         "made sure to be silent: " + "; ".join(bad) + ". The sequence ended there.")
                     self._run_rests(job, qa, pi, i)    # (0.52.0) a timed rest before it, the outputs silent
                 rstep = None
                 try:
@@ -8808,6 +8819,12 @@ class Controller:
                 raise E.Cancelled("cancelled")
             if job.tripped:
                 raise _HookupLost(job.tripped)
+            if job.kind == "recipe":
+                # (N1) nor is it done with an output its last step played from not confirmed stopped
+                bad = self._confirm_silent(job, qa)
+                if bad:
+                    raise _NotSilent("After the last step, the outputs could not be made sure to be silent: " + "; ".join(bad)
+                                     + ". The sequence ended there.")
             with self.lock:
                 # taken over before the end is set: a failure from here on never lets the lock go with the job ended
                 self.lock.acquire()
@@ -8816,13 +8833,24 @@ class Controller:
                 if job.kind == "recipe":
                     self._end_notes(job)
         except E.Cancelled:
+            # (N1) a Stop silenced every output at once (_silence_job), which never says a failure: made sure of here, by
+            # each output's state read back; one that could not be stopped ends the sequence failed, saying which
+            bad = (self._confirm_silent(job, qa, analyzer=bool(getattr(qa, "connected", True))) if job.kind == "recipe" and qa is not None
+                   else [])
             with self.lock:
                 if not held_over:
                     self.lock.acquire()
                     held_over = True
-                job.state = "cancelled"
                 why = getattr(job, "cancel_why", None)
-                self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
+                if bad:
+                    job.state = "failed"
+                    job.error = ("The sequence was stopped, and the outputs could not be made sure to be silent: "
+                                 + "; ".join(bad) + ".")
+                    self.error = f"{job.recipe['name']} failed: {job.error}"
+                    self._log("error", self.error, job=job.id)
+                else:
+                    job.state = "cancelled"
+                    self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
         except Exception as e:                           # anything: the outputs are already silent and disarmed
             try:                                         # (and once more, before it is said to have ended)
                 qa.disarm()
@@ -9389,23 +9417,49 @@ class Controller:
             job.bench_unknown = None
 
     def _make_silent(self, job: Job, qa, i: int, name: str) -> None:
-        """(the fix round, S3) After Abort this step: the generator disarmed and read as disarmed, a DAC's stream stopped
-        and the program's player of test files known to have stopped. Where any can't be made sure of, the sequence ends
-        there (MeasureError), saying which."""
+        """(the fix round, S3) After Abort this step: the outputs made sure of (_confirm_silent). Where any can't be, the
+        sequence ends there (_NotSilent), saying which."""
+        bad = self._confirm_silent(job, qa)
+        if bad:
+            raise _NotSilent(f"Step {i + 1}, {name}, was aborted, and the outputs could not be made sure to be silent: "
+                             + "; ".join(bad) + ". The sequence ended there.")
+
+    def _confirm_silent(self, job: Job, qa, analyzer: bool = True) -> List[str]:
+        """(the fix round, S3; N1) Every output a sequence plays from stopped, each confirmed by its state read back, not by
+        the absence of an error: the generator disarmed and read as disarmed; a DAC's stream (the job's, and the one held
+        for it once a step's clean-up has let the job's go) stopped and read as neither playing nor holding a stop that
+        failed; the program's player of test files stopped and known to have stopped. What could not be made sure of, in
+        words naming the output ([] where all is silent)."""
         bad: List[str] = []
         try:
-            qa.disarm()
+            if analyzer:                                # (analyzer False: one that is gone plays nothing)
+                qa.disarm()
         except Exception as e:                          # noqa: BLE001  said, and the sequence ends
             bad.append(f"the analyzer's outputs couldn't be disarmed ({e})")
         else:
-            if getattr(qa, "ceiling_dbv", None) is not None:
+            if analyzer and getattr(qa, "ceiling_dbv", None) is not None:
                 bad.append("the analyzer's outputs still read as armed")
-        st = job.dac_stream
-        if st is not None:
+        with self.lock:
+            held = (self._dac_held or {}).get("stream") if getattr(self, "_dac_held", None) is not None else None
+            stuck = getattr(self, "_dac_stuck_player", None)
+        streams = [x for x in (job.dac_stream, held) if x is not None]
+        for st in ([streams[0]] + [x for x in streams[1:] if x is not streams[0]]) if streams else []:
+            if getattr(st, "closed", False) and not getattr(st, "stop_failed", None):
+                continue                                # given back, its stop confirmed: nothing of it plays
             try:
                 st.stop()
             except Exception as e:                      # noqa: BLE001
-                bad.append(f"the stream to the DAC couldn't be stopped ({e})")
+                bad.append(f"the stream to the DAC couldn't be stopped ({getattr(e, 'words', None) or e})")
+                continue
+            try:
+                s_ = st.status()
+            except Exception as e:                      # noqa: BLE001  not read back: not known to be silent
+                bad.append(f"the stream to the DAC couldn't be read back after its stop ({e})")
+                continue
+            if getattr(s_, "stop_failed", None):
+                bad.append(f"the stream to the DAC is not confirmed stopped ({s_.stop_failed})")
+            elif getattr(s_, "playing", False):
+                bad.append("the stream to the DAC still reads as playing")
         pl = job.dac_player
         if pl is not None:
             try:
@@ -9413,13 +9467,16 @@ class Controller:
                 pl.stop()
             except Exception as e:                      # noqa: BLE001
                 bad.append(f"this computer's player of the test files couldn't be stopped ({e})")
-        with self.lock:
-            stuck = getattr(self, "_dac_stuck_player", None)
+            else:
+                try:
+                    running = bool((pl.status() or {}).get("running"))
+                except Exception:                       # noqa: BLE001  not read back: not known to have stopped
+                    running = True
+                if running:
+                    bad.append("this computer's player of the test files still reads as playing")
         if (pl is not None and hasattr(pl, "stuck") and pl.stuck()) or (stuck is not None and stuck.stuck()):
             bad.append("this computer's player of the test files is not known to have stopped")
-        if bad:
-            raise E.MeasureError(f"Step {i + 1}, {name}, was aborted, and the outputs could not be made sure to be silent: "
-                                 + "; ".join(bad) + ". The sequence ended there.")
+        return list(dict.fromkeys(bad))
 
     def _after_aborted(self, job: Job, pi: int, i: int) -> Optional[str]:
         """(the lock held) Why a step is skipped for a step aborted before it whose result it uses (0.52.0), or for a step
@@ -9454,10 +9511,12 @@ class Controller:
         for k in reversed(due):
             secs = float(steps[k].get("seconds") or RC.REST_DEFAULT_S)
             wall = 0.0 if pace <= 0 else secs / pace       # the simulation unpaced: at once
-            try:
-                qa.disarm()                            # the outputs silent while it rests
-            except Exception:
-                pass
+            # (N1) the outputs silent while it rests, confirmed by their state read back: a rest is never entered with an
+            # output that could not be stopped, and the sequence ends there, saying which
+            bad = self._confirm_silent(job, qa)
+            if bad:
+                raise _NotSilent(f"Step {k + 1}, {steps[k]['name']}, a timed rest, couldn't begin: the outputs could not be "
+                                 "made sure to be silent: " + "; ".join(bad) + ". The sequence ended there.")
             with self.lock:
                 if job.cancel.is_set():
                     raise E.Cancelled("cancelled")

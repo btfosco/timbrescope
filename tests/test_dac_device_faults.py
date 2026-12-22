@@ -221,16 +221,25 @@ def test_c4_a_feed_that_fails_after_the_play_began_shows_in_status(tmp_path):
 # -- D: taking apart -----------------------------------------------------------------------------------------------
 
 def test_d1_a_callback_that_will_not_stop_keeps_its_buffer(tmp_path):
+    from dac.errors import NotStopped
     hal, sink = _sink(tmp_path)
     st = sink.open(OpenRequest(DAC, 48000, 24))
     st.play(array_feed(np.zeros((9600, 2), dtype=np.int64), 24, loop=True), loop=True)
     hal.plant(DAC, stop_fails=True)
     st._handle["stopFails"] = True
-    st.stop()
+    # (N1) the stop that failed is said, never taken for silence: it raises, its handle is kept, and the status reads it
+    with pytest.raises(NotStopped):
+        st.stop()
     assert st._kept_rings and "kept, not freed" in st.notes[0]
     st._kept_rings[0]                                  # (still there: never freed under a running callback)
-    st._handle = None
+    assert st._unstopped is not None and "did not stop" in st.status().stop_failed
+    assert "did not stop" in st.status().to_json()["stopFailed"]
+    with pytest.raises(NotStopped):                    # tried again, failing again: still said
+        st.stop()
     hal.plant(DAC, stop_fails=False)
+    st._unstopped["stopFails"] = False                 # the callback stops now: the next stop confirms it
+    st.stop()
+    assert st.stop_failed is None and st._unstopped is None and st.status().stop_failed is None
     st.close()
 
 
