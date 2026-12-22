@@ -481,7 +481,7 @@ def test_the_sheet_opens_with_no_level_and_start_waits_saying_why(app, wiring): 
     # every level's sentences in view, for the wiring chosen
     said = [_words(x) for x in re.findall(r'class="char-level-words">(.*?)</span></button>', o["html"], re.S)]
     assert [x.replace(" ", "") for x in said] == [lv["covers"][wiring]["words"].replace(" ", "") for lv in char["sheet"]["levels"]]
-    assert "is first checked with a quiet tone" in _words(o["html"])
+    assert "they are first checked with a quiet tone" in _words(o["html"])
     assert "Each one shows the highest DAC output at which THD+N and harmonics are judged." in _words(o["html"])
     assert ("Balanced outputs are measured across the pair." in o["html"]) is (wiring == "balanced")
     # nothing stands between the three levels and the next heading: what a level leaves out is in the help
