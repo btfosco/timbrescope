@@ -261,6 +261,24 @@
   // the check's rows on the Analyzer page: each part, how it stands, its button; the figures folded until asked for,
   // a table per figure with its limit, the failed rows first; what the check does not measure, at the end
   // the rate bar's fourth choice, and when it can be chosen (the same condition as the switch it replaced)
+  // The wait after a change of sample rate in force, and where it comes from, in one wording wherever it is shown
+  // (since 0.53.0): rw is GET /state's analyzer.rateWait (connected), A the Analyzer page's settings
+  const RW_HOW = 'Characterise… with Sample-rate settling time ticked times it.';
+  QA.rateWaitWords = (rw, A) => {
+    A = A || {};
+    const khz = (r) => (r / 1000) + ' kHz', secs = (x) => Math.round(+x) + ' s';
+    if (A.demo || (rw && rw.source === 'demo')) return 'Not used in demo mode: the simulated analyzer settles at once.';
+    if (A.relock !== 'Measured') {
+      const s = +A.relock;
+      if (!(s > 0)) return 'No wait: measurements start at once, and THD+N can read up to 15 dB high for the first ~40 s.';
+      return secs(s) + ': the time chosen here. ' + (s >= 45 ? 'Measurements wait until the analyzer’s clock has settled: THD+N reads up to 15 dB high before then.' : 'Shorter than the 36 s one QA403 took once: THD+N may still read high.');
+    }
+    if (!rw) return 'This analyzer’s own clock time at the rate in use, 1.5 times over and at least 45 s; 45 s until it is timed. ' + RW_HOW;
+    const day = rw.relockAt ? ', timed on ' + QA.fmtDay(rw.relockAt) : '';
+    if (rw.source === 'timed') return secs(rw.seconds) + ': this analyzer’s clock took ' + secs(rw.relockS) + ' to settle at ' + khz(rw.rate) + day + '.';
+    if (rw.source === 'gaveUp') return secs(rw.seconds) + ': this analyzer’s clock did not settle within 120 s at ' + khz(rw.rate) + day + ', so the wait is its least. ' + RW_HOW.replace('times it', 'times it again');
+    return secs(rw.seconds) + ': not timed on this analyzer yet. ' + RW_HOW;
+  };
   const C384_CHOICE = '384 kHz · capture only';
   const C384_WHEN = 'It becomes selectable once both parts of this analyzer’s 384 kHz check have passed.';
   const C384_STATE = { passed: 'Passed', failed: 'Failed', otherFirmware: 'Made with other firmware: not counted', none: 'Not run' };
@@ -1632,11 +1650,10 @@
           rateHint, A.rate === 384000 ? 'warn' : '', 'repeat(3, minmax(0, 1fr))',
           // (greyed: why, in view under the bar, one plain sentence, the way to the check beside it)
           c384.available ? '' : `<div class="c384-why"><span class="hint">${esc(C384_CHOICE + ' is greyed out: ' + QA.lowerFirst(QA.reDay(c384.words)) + '. ' + C384_WHEN)}</span>${c384.case === 'noAnalyzer' ? '' : R.button('Go to the 384 kHz check', 'c384-go', 'title="The check that makes 384 kHz selectable"')}</div>`),
-          // Measured (the default): this unit's own time, timed by Measure the relock; a number only for the fixed choices
+          // Measured (the default): this unit's own clock time at the rate in use, timed by Characterise…'s Sample-rate
+          // settling time (or a script); the line says the wait in force and where it comes from (QA.rateWaitWords)
           R.sel('analyzer', 'relock', 'Sample-rate settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
-            A.demo ? 'Not used in demo mode: the simulated analyzer settles at once.'
-              : A.relock === 'Measured' ? 'Waits 45 s. Once a script has timed this unit’s own settling, it waits 1.5 × that time at the rate in use, at least 45 s.'
-              : A.relock >= 45 ? 'Measurements wait until the analyzer’s clock has re-locked: THD+N reads up to 15 dB high before then.' : A.relock > 0 ? 'Shorter than the 36 s one QA403 took once: THD+N may still read high.' : 'Measures at once: THD+N can read up to 15 dB high for the first ~40 s.', A.demo || A.relock === 'Measured' || A.relock >= 45 ? '' : 'warn')]
+            QA.rateWaitWords(st.connected ? st.rateWait : null, A), A.demo || A.relock === 'Measured' || A.relock >= 45 ? '' : 'warn')]
           .concat(st.connected && QA.left(st.clockSettling) > 0 ? [R.txt('Sample clock', 'Settling after the rate change: ' + QA.leftSecs(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),
         panel('384 kHz check', 'check384', c384Rows()),
         panel('Generator safety', 'ceiling', [R.txt('Generator level limit', ceilLine(), QA.ceiling() > 0 ? 'var(--warn)' : 'var(--text)', 'ceiling'),

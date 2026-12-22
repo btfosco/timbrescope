@@ -548,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.measure_path(str(b.get("what") or "pad"), b.get("by")))
 
-    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Saved with the baseline; the wait after a rate change follows it on Measured.")
+    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Saved with the baseline; the wait after a rate change follows it on Measured. The characterisation's rate-wait step times the same figure.")
     def post_relock(self):
         self._json(200, self.ctl.measure_relock(self._body().get("by")))
 

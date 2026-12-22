@@ -143,14 +143,19 @@ def test_the_unbalanced_plans_of_every_set_of_ticks_are_those_0_50_0_made():
     of CH.plan_changes over every set of ticks, taken from 0.50.0)."""
     opts = [("shorted",), ("unbalanced",), ("baseline:unbalanced", "baseline:balanced"), ("rate-wait",), ("polarity",),
             ("check384",)]
-    out = {}
+    out, plain = {}, {}
     for start in (48000, 96000, 192000, 384000):
         for pick in itertools.product(*[[None] + list(o) for o in opts]):
             t = [k for k in pick if k]
             if t:
                 out[f"{start}:{','.join(t)}"] = CH.plan_changes(t, start)
-    digest = hashlib.sha1(json.dumps(out, sort_keys=True).encode()).hexdigest()
-    assert len(out) == 380 and digest == "875b345871a1696099ab9ca377f5b9f1ac3e9ad6"
+                if "rate-wait" not in t:
+                    plain[f"{start}:{','.join(t)}"] = CH.plan_changes(t, start)
+    digest = lambda o: hashlib.sha1(json.dumps(o, sort_keys=True).encode()).hexdigest()   # noqa: E731
+    # without Sample-rate settling time, as 0.50.0 made them (the digest of 0.52.0's own over these 188 sets); with it,
+    # since 0.53.0 two more changes at each rate, unwaited, for the clock's timing (tests/test_measured_wait.py)
+    assert len(plain) == 188 and digest(plain) == "bbf0bc6acfff33b4a4583179ee29067dadc85856"
+    assert len(out) == 380 and digest(out) == "82f0f9079da2605bc927b6de0bfdadf5cb42d4dc"
 
 
 def test_a_balanced_run_changes_rate_as_the_unbalanced_one_does_on_its_own_loopback():

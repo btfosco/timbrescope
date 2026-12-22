@@ -211,6 +211,45 @@ def relock_wait(setting, unit: Optional[dict]) -> float:
     return RELOCK_MIN_S if rl is None else max(RELOCK_MIN_S, RELOCK_FACTOR * float(rl))
 
 
+def relock_away(rate) -> int:
+    """The rate the relock's timing changes to and back from, to time a change into `rate`."""
+    return 96000 if int(rate) != 96000 else 48000
+
+
+def relocks_of(kept: Dict[str, dict], rate, wiring: str) -> Optional[dict]:
+    """The newest timing of the relock at this rate ({relock, relockAt, wiring}) among a unit's baselines, the one
+    unit_of gives the driver's wait from (a timing that never held steady included: it has relockAt and no relock)."""
+    mine = sorted(kept.values(), key=lambda b: b.get("at") or "", reverse=True)
+    for b in mine:
+        if int(b.get("rate") or 0) == int(rate or 0) and b.get("relock") is not None:
+            return {"relock": float(b["relock"]), "relockAt": b.get("relockAt"), "wiring": b.get("wiring")}
+    timed = [b for b in mine if int(b.get("rate") or 0) == int(rate or 0) and b.get("relockAt")]
+    if timed:
+        b = max(timed, key=lambda x: x.get("relockAt") or "")
+        return {"relock": None, "relockAt": b.get("relockAt"), "wiring": b.get("wiring")}
+    return None
+
+
+def rate_wait_info(setting, kept: Dict[str, dict], rate, wiring: str, demo: bool, seconds: Optional[float] = None) -> dict:
+    """The wait after a change of sample rate in force at `rate`, and where it comes from, for the window: {seconds,
+    setting, rate, source, relockS, relockAt}. source: "demo" (the simulated analyzer does not wait), "fixed" (a number
+    of seconds chosen; "none" for 0), or on Measured "timed" (this unit's clock timed at this rate), "gaveUp" (timed,
+    and it never held steady: the least wait) or "untimed" (the least wait until it is timed). seconds: what the driver
+    waits, where known; else what relock_wait gives."""
+    rate = int(rate or 0)
+    if demo:
+        return {"seconds": 0.0, "setting": setting, "rate": rate, "source": "demo", "relockS": None, "relockAt": None}
+    if setting != "Measured":
+        s = float(setting)
+        return {"seconds": s, "setting": setting, "rate": rate, "source": "fixed" if s > 0 else "none",
+                "relockS": None, "relockAt": None}
+    t = relocks_of(kept, rate, wiring)
+    s = relock_wait(setting, unit_of(kept, rate, wiring)) if seconds is None else float(seconds)
+    src = "untimed" if t is None else "timed" if t["relock"] is not None else "gaveUp"
+    return {"seconds": round(s, 1), "setting": setting, "rate": rate, "source": src,
+            "relockS": None if t is None else t["relock"], "relockAt": None if t is None else t["relockAt"]}
+
+
 def _interp_db(f: float, fs: List[float], vals: List[Optional[float]]) -> Optional[float]:
     """vals at f, interpolated in log frequency over the points that have a value."""
     pts = [(math.log(x), v) for x, v in zip(fs, vals) if v is not None and x > 0]

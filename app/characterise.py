@@ -1312,11 +1312,45 @@ def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> No
         if since is None:
             job.note(f"The change into {_W.num(fs / 1000, 'kHz')} has no time on this analyzer: the wait is counted "
                      "from the record's start.")
+        _clock_at(job, fs)
     _note_above(job, "rateWait", "The wait after a change of rate")
     if getattr(job.ctx, "char_arm", None) is not None and getattr(job.qa, "armed", False):
         job.qa.disarm()                 # (nothing armed across the change back)
     if job.qa.sample_rate != rate0:
         job.to_rate(rate0)
+
+
+def _clock_at(job: _Job, rate: int) -> None:
+    """(0.53.0) The same option also times the clock: how long THD+N takes to hold steady after a change into `rate`,
+    the figure the driver's wait follows on "Measured". The analyzer is changed away from the rate and back, read
+    straight after, then the controller's own timing (ctx.char_relock: one code path with POST /analyzer/relock) reads
+    its quieter tone on this loopback and saves the figure where the driver's wait finds it. Nothing of it goes into
+    the characterisation's figures. Without the controller's hook (a run with no analyzer behind it) it is not timed."""
+    hook = getattr(job.ctx, "char_relock", None)
+    if hook is None or job.set_rate is None:
+        return
+    tone = float(getattr(job.ctx, "char_relock_dbv", -10.0))
+    if not _fits(job, tone):
+        return
+    arm_hook = getattr(job.ctx, "char_arm", None)
+    if arm_hook is not None and getattr(job.qa, "armed", False):
+        job.qa.disarm()                 # (nothing armed across the changes)
+    try:
+        job.ctx.char_no_settle = True   # read straight after the change: its readings time it
+    except AttributeError:
+        pass
+    try:
+        if not (job.to_rate(BL.relock_away(rate)) and job.to_rate(rate)):
+            return
+    finally:
+        try:
+            job.ctx.char_no_settle = False
+        except AttributeError:
+            pass
+    if arm_hook is not None:
+        arm_hook()
+    job.progress(f"The clock after a change into {_W.num(rate / 1000, 'kHz')}: THD+N read until it holds steady")
+    hook()
 
 
 def _polarity(job: _Job) -> Optional[Dict[str, Optional[str]]]:
@@ -1518,6 +1552,8 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     unread: Dict[int, str] = {}
     job.n = _count(keys, len(_rates()) if job.set_rate is not None else 1, len(loop_rates)) \
         + int(getattr(ctx, "char_extra_steps", 0) or 0)
+    if "rate-wait" in keys and job.set_rate is not None and getattr(ctx, "char_relock", None) is not None:
+        job.n += len(CHAR_RATES)                       # (the clock timed at each rate too: _clock_at)
     try:
         ctx.char_step = job.progress                   # the controller's own readings in the run count on its counter
     except AttributeError:
@@ -2303,7 +2339,8 @@ def standing(fig: Optional[Dict[str, Any]], wiring: str, firmware: Any = None) -
 
 # Plain estimates of how long each part of the sheet takes with its rewiring, minutes (the program's own figures, said
 # as estimates): replaced by this unit's own once a run has kept the part's time (its `parts` record, seconds).
-PART_MINUTES = {"unbalanced": 6.0, "balanced": 6.0, "shorted": 2.0, "baseline": 3.0, "rate-wait": 5.0, "polarity": 1.0}
+# (0.53.0: "rate-wait" 8 minutes, the clock timed at each rate too: a minute or so a rate, with its two changes)
+PART_MINUTES = {"unbalanced": 6.0, "balanced": 6.0, "shorted": 2.0, "baseline": 3.0, "rate-wait": 8.0, "polarity": 1.0}
 PART_STEPS = {"unbalanced": ("shorted", "loopback", "swap"), "balanced": ("shorted", "loopback", "swap"),
               "shorted": ("shorted",), "rate-wait": ("rate-wait",), "polarity": ("polarity",)}
 
@@ -2326,7 +2363,7 @@ def part_minutes(fig: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
 # The whole run at every rate (the owner, 16 December 2026): plain estimates, minutes, of each part with its rewiring,
 # per rate where it is read at each rate (loopback, swap, baseline), else once (the program's own figures, said as
 # estimates); replaced by this unit's own once a run has saved the part's time at each rate.
-RUN_MINUTES = {"shorted": 2.0, "loopback": 3.0, "swap": 1.0, "baseline": 3.0, "rate-wait": 5.0, "polarity": 1.0,
+RUN_MINUTES = {"shorted": 2.0, "loopback": 3.0, "swap": 1.0, "baseline": 3.0, "rate-wait": 8.0, "polarity": 1.0,
                "check384": 1.5}
 PER_RATE_PARTS = ("loopback", "swap", "baseline")
 
@@ -2341,7 +2378,8 @@ def plan_changes(ticked: Sequence[str], start: int) -> List[Tuple[int, bool]]:
     """Every change of rate a run with these ticks makes from the rate the analyzer is at, in order (each a
     destination), as run() and the controller make them: the shorted inputs' noise (ending at 192 kHz before the
     384 kHz check's part, or that part first at 192 kHz), the 384 kHz part (to 384 kHz and back), the loopback stop
-    (the loopback, the swap's straight reading, the unbalanced baseline), the settling times, the swap, the balanced
+    (the loopback, the swap's straight reading, the unbalanced baseline), the settling times (each rate's change, then
+    the clock's away and back), the swap, the balanced
     baseline, the way back, and back to 384 kHz for a run started there. ticked: the sheet's keys ("unbalanced" or
     "balanced", "shorted", "baseline:<wiring>", "rate-wait", "polarity", "check384"). A balanced run's stops are the
     same, on its balanced loopback, with an unbalanced baseline read after its swap."""
@@ -2387,6 +2425,8 @@ def plan_changes(ticked: Sequence[str], start: int) -> List[Tuple[int, bool]]:
                 other = next((x for x in CHAR_RATES if x != r), None)
                 if cur == r and other is not None:     # (a change into r is what is timed: with one rate, none is made)
                     go(other, False)
+                go(r, False)
+                go(BL.relock_away(r), False)           # (0.53.0) the clock timed too: away and back, read straight after
                 go(r, False)
             go(back)
     if swap:
