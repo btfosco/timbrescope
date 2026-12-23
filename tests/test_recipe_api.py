@@ -870,7 +870,7 @@ def test_the_change_summary_gives_a_limit_in_its_own_unit_and_a_level_s_default_
     c, ctl, tmp = app
     snr = {"name": "S/N", "steps": [{"meas": "noise", "base": "defaults", "limit": 85, "settings": {"noise": {"grade": "S/N against the reference"}}}]}
     lim = next(e for e in c.check_recipe(snr)["changes"]["fromDefaults"] if e["key"] == "limit")
-    assert lim["unit"] == "dB" and lim["text"] == "Limit: 85 dB (Default: −110 dB)"
+    assert lim["unit"] == "dB" and lim["text"] == "Limit: 85 dB (Default: −110 dBV)"
     level = dict(snr, steps=[dict(snr["steps"][0], settings={})])
     assert next(e for e in c.check_recipe(level)["changes"]["fromDefaults"] if e["key"] == "limit")["unit"] == "dBV"
     mine = c.save_recipe(MINE)

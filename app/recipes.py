@@ -1757,8 +1757,10 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             entry = dict(head, group="limits", key="limit", label="Limit", unit=lu, default=D["limits"][meas], value=limit, inEffect=True)
             if limit is False:
                 away.append(dict(entry, kind="ungraded", **summary_row("Limit check: Off", "Default: On")))
-            elif limit is not None and not isinstance(limit, bool) and not _same(limit, D["limits"][meas]):
-                away.append(dict(entry, kind="value", **summary_row(f"Limit: {_shown('limits', meas, limit, lu)}", f"Default: {_shown('limits', meas, D['limits'][meas], lu)}")))
+            elif limit is not None and not isinstance(limit, bool) and (not _same(limit, D["limits"][meas]) or lu != ST.SCHEMA["limits"][meas].unit):
+                # (an SNR in dB is never the default, a noise level in dBV, whatever the figure)
+                away.append(dict(entry, kind="value", **summary_row(f"Limit: {_shown('limits', meas, limit, lu)}",
+                                                                    f"Default: {_shown('limits', meas, D['limits'][meas], ST.SCHEMA['limits'][meas].unit)}")))
         if st.get("marginal") is False:
             away.append(dict(head, group=None, key="marginal", label="Marginal grade", unit="", default=True, value=False, inEffect=True,
                              kind="passfail", **summary_row("Marginal grade: Off", "Default: On")))

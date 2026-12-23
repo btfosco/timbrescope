@@ -15,6 +15,7 @@ from app import levels as LV
 from app import recipes as RC
 from app import settings as ST
 from app.controller import ApiError
+from app.server import RECIPE_BODY
 
 ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "tests" / "fixtures"
@@ -1023,7 +1024,7 @@ def test_reset_all_takes_a_limit_that_the_list_counts_and_one_that_would_mean_an
     raw = {"name": "R", "steps": [{"meas": "thd", "limit": -80.0}, {"meas": "fr", "limit": False}, {"meas": "noise", "limit": -110.0, "settings": {"noise": {"grade": "S/N against the reference"}}}, {"meas": "thd", "marginal": False}]}
     got = drive("""const c = C.openImport(%s, null, 'a.json'); await still(); const n = c.check.changes.counts.fromDefaults; await C.resetAll(); await C.resetAll(); await still(); C.stepOpen(2);
       return [n, plain(C.body(c)).steps.map((s) => [s.limit, s.marginal === undefined, s.settings]), c.check.changes.counts.fromDefaults, words('#creator .cr-main')];""" % json.dumps(raw))
-    assert got[0] == 4 and got[1] == [[None, True, {}]] * 4 and got[2] == 0
+    assert got[0] == 5 and got[1] == [[None, True, {}]] * 4 and got[2] == 0
     assert "The step’s limit was removed, because it was an SNR in dB" in got[3]
 
 
@@ -1037,6 +1038,224 @@ def test_what_changed_from_the_sequence_copied_has_the_same_form(served):
     assert got[0] == [] and got[1] == ["No changes."]
     assert got[2] == [["The sequence", "Name: “Ours” (Was: “Mine”)"], ["Step 1 · Level & distortion · Reading", "Averages: 4 (Was: 2)"], ["Step 2 · Frequency response · Wide", "Removed (Was in “Mine”)"]]
 
+
+# -- the closing read's cures ------------------------------------------------------------------------------------------------------------------
+NOISE = {"meas": "noise", "settings": {}}
+SNR = "S/N against the reference"
+
+
+def test_a_page_that_gives_way_to_a_step_never_gets_a_louder_level(ctl):
+    """A project saved with a generator sweep from -40 down to -120 dBV: the stop went to -39.9 dBV, "up to the default"."""
+    ctl.patch_settings({"session": {"dut": "device", "device": "x"}})
+    for stop, want in ((-100.0, (-100.1, -100.0)), (-120.0, (-120.0, -120.0))):
+        s = copy.deepcopy(ctl.settings)
+        s["tvl"].update({"from": -40.0, "to": stop})
+        x, _ = RC.set_up(RC.check({"name": "N", "steps": [NOISE]})["steps"][0], s, ctl._vp)
+        assert (x["tvl"]["from"], x["tvl"]["to"]) == pytest.approx(want)
+    rid = ctl.save_recipe({"name": "N", "steps": [NOISE, NOISE]})["id"]
+    ctl.settings["tvl"].update({"from": -40.0, "to": -120.0})
+    job = ctl.wait_job(ctl.run_recipe(rid, show=False)["id"], timeout=120)
+    assert job["state"] == "done" and [r["measurement"] for r in job["results"]] == ["noise", "noise"], job.get("error")
+    assert ctl.settings["tvl"]["to"] <= -120.0 and ctl.settings["tvl"]["from"] <= -40.0
+
+
+def test_no_level_of_any_other_page_rises_when_a_step_is_set_up(shared):
+    """Every level that a page can hold, at random and mostly not fitting each other, before and after a step of another."""
+    start = MS.project(shared, {"id": "amp-solid", "device": "amp", "kind": "builtin"})
+    levels = [(g, k) for g, k in sorted(ST.PLAYED_LEVELS) if g in ST.MEASUREMENTS and ST.SCHEMA[g][k].type == "number"]
+    assert len(levels) > 35
+    steps = [RC.check({"name": "N", "steps": [st]})["steps"][0] for st in (NOISE, {"meas": "thd", "settings": {"thd": {"level": -60.0}}}, {"meas": "pop", "settings": {"dac": {"rate": 44100}}})]
+    moved = set()
+    for seed in range(120):
+        rnd, s = random.Random(seed), copy.deepcopy(start)
+        for g, k in levels:
+            f = ST.SCHEMA[g][k]
+            s[g][k] = rnd.choice([f.lo, f.hi, f.default, rnd.uniform(f.lo, f.hi), f.lo + (f.hi - f.lo) * 1e-4 * rnd.random()])
+        s["imd"].update(std="SMPTE", mode=rnd.choice(["Sweep", "Single"]))
+        s["tvl"].update(drive=rnd.choice(ST.DRIVES), plan="Steps" if "Steps" in ST.SCHEMA["tvl"]["plan"].choices else ST.SCHEMA["tvl"]["plan"].default)
+        s["noise"]["avgType"], s["analyzer"]["rate"] = rnd.choice(["Power", "Cross-correlation"]), rnd.choice([48000, 96000, 192000])
+        for st in steps:
+            x, _ = RC.set_up(st, s, shared._vp)
+            for g, k in levels:
+                if g not in (st["meas"], "dac"):
+                    assert ST.played(g, k, x[g][k]) <= ST.played(g, k, s[g][k]) + 1e-12, (seed, st["meas"], g, k, s[g][k], x[g][k])
+                    if x[g][k] != s[g][k]:
+                        moved.add((g, k))
+    assert {("tvl", "from"), ("tvl", "fromV"), ("tvl", "fromW"), ("imd", "from"), ("maxout", "startLevel")} <= moved
+
+
+def test_a_choice_in_another_spelling_is_the_program_s_own_after_the_check(ctl):
+    """The two cases of the closing read: a digital step that played the DAC page's level, and a limit under another unit."""
+    ctl.patch_settings({"dac": {"device": "sim-slow-filter", "level": -30.0}})
+    a, b = (RC.set_up(RC.check({"name": "I", "steps": [{"meas": "imd", "settings": {"dac": {"source": x}}}]})["steps"][0], ctl.settings, ctl._vp)[0] for x in ("Audio device", "audio device"))
+    assert a == b and b["dac"]["level"] == ST.SCHEMA["dac"]["level"].default
+    ctl.save_preset("noise", "SNR", {"grade": SNR})
+    got = ctl.load_step_preset({"meas": "noise", "limit": -100.0, "settings": {"noise": {"grade": "level"}}}, "SNR")
+    assert got["limitRemoved"] is True and got["step"]["limit"] is None
+    saved = ctl.save_recipe({"name": "L", "steps": [{"meas": "noise", "limit": -100.0, "settings": {"noise": {"grade": "level", "fft": "8192"}}}]})
+    assert saved["steps"][0]["settings"]["noise"] == {"grade": "Level", "fft": 8192} and RC.limit_unit("noise", saved["steps"][0]["settings"]) == "dBV"
+    draft = ctl.check_recipe({"name": "L", "steps": [{"meas": "noise", "limit": -100.0, "settings": {"noise": {"grade": "level"}}}, {"meas": "nothing"}]})
+    assert draft["problem"]["step"] == 1 and [e["key"] for e in draft["changes"]["fromDefaults"]] == ["limit"] and draft["changes"]["fromDefaults"][0]["unit"] == "dBV"
+
+
+def test_every_setting_with_a_list_of_choices_is_read_in_any_spelling_and_kept_in_the_program_s():
+    seen = 0
+    for m in ST.MEASUREMENTS:
+        if m == "imp":
+            continue
+        for g in dict.fromkeys((m, "path", "dac")):
+            for k, f in ST.SCHEMA[g].items():
+                if not (f.choices or f.type == "bool") or g == "dac" and k in RC.NOT_IN_STEPS["dac"] or g != m and m != "thd":
+                    continue
+                for c in f.choices or (True, False):
+                    for v in ("true", "on", 1) if c is True else ("false", "off", 0) if c is False else dict.fromkeys((str(c), str(c).upper(), str(c).lower(), str(c).title())):
+                        if f.choices and v.lower() != str(c).lower():
+                            continue                       # (the micro sign has no capital)
+                        got = RC.check({"name": "C", "steps": [{"meas": m, "settings": {g: {k: v}}}]}, idle=True)["steps"][0]["settings"][g][k]
+                        assert got == c and type(got) is type(c), (g, k, v, got)
+                        seen += 1
+                got = RC.check({"name": "C", "steps": [{"meas": m, "settings": {g: {k: "neither"}}}]}, idle=True)
+                assert got["steps"][0]["settings"][g][k] == "neither" and RC.problems(got), (g, k)       # (refused as before, in its words)
+    assert seen > 1500
+
+
+def test_a_stored_mains_frequency_in_words_is_the_project_s_number(ctl):
+    ctl.patch_settings({"session": {"dut": "device", "device": "x"}, "noise": {"mains": 50}})
+    rid = older_sequence.put(ctl, older([{"meas": "noise", "name": "Idle", "settings": {"noise": {"mains": "50"}}}]))
+    job = ctl.wait_job(ctl.run_recipe(rid, show=False)["id"], timeout=120)
+    assert job["state"] == "done", job.get("error")
+    ctl.patch_settings({"noise": {"mains": 60}})
+    assert "to 50 Hz, and the project has 60 Hz" in code(ctl.run_recipe, rid, show=False).message
+
+
+SWEEP = {"settings": {"mode": "Sweep", "drive": "Output volts", "stopAt": "1 %"}, "limit": -90.0}
+
+
+def test_an_older_step_with_a_value_worked_out_when_it_runs_is_compared_as_the_check_works_it_out(ctl, monkeypatch):
+    """The closing read's case: without its stop, 2 V to the preset's 1 V, the step was passed over in silence."""
+    stop = next(c for c in ST.SCHEMA["imd"]["stopAt"].choices if str(c).startswith("1"))
+    monkeypatch.setattr(ctl.store, "presets", lambda: {"imd": {"Sweep": {"settings": dict(SWEEP["settings"], stopAt=stop), "limit": -90.0}}})
+    ctl.new_project("Older", {"dut": "device"})
+    ctl.patch_settings({"limits": {"on": True, "imd": -70.0}})
+    st = {"meas": "imd", "name": "IMD", "preset": "Sweep", "load": 8.0, "settings": {"imd": {"fromV": 2.0, "toV": {"rated": 0, "else": 4}}}}
+    o = ctl.check_recipe(older([st]))["older"]
+    assert [i["text"] for x in o["changes"] for i in x["items"]] == ["IMD limit: the project’s, −70 dB (Was: −90 dB)"]
+    # the warning before a load that the step drives to its limit still sees the preset's sweep
+    assert ctl._to_the_limits(RC.check(older([st]))["steps"], ctl.settings) == [True]
+    # the level of the sequence, at the entry it starts on
+    lv = {"level": {"label": "L", "side": "output", "default": "a", "choices": [{"id": "a", "label": "4 V", "short": "4 V", "volts": 4.0}]}}
+    raw = older([dict(st, settings={"imd": {"fromV": 2.0, "toV": {"level": "V"}}})], levels=lv)
+    assert [i["text"] for x in ctl.check_recipe(raw)["older"]["changes"] for i in x["items"]] == ["IMD limit: the project’s, −70 dB (Was: −90 dB)"]
+    # no rating and nothing in its place: the rest is compared, and the step says that it was not compared whole
+    o = ctl.check_recipe(older([dict(st, settings={"imd": {"toV": {"rated": 0}}})]))["older"]
+    items = o["changes"][0]["items"]
+    assert [i["key"] for i in items] == [None, "imd"] and items[0]["main"] == "Could not be compared"
+    assert "needs the rated output" in items[0]["aside"] and items[1]["aside"] == "Was: −90 dB"
+    o = ctl.check_recipe(older([dict(st, settings={"imd": {"fromV": 2.0, "toV": {"rated": 0}}})]))["older"]
+    assert [i["key"] for i in o["changes"][0]["items"]] == [None, "imd"]
+    # a step that is the same after saving is not listed, whatever it needs
+    o = ctl.check_recipe(older([{"meas": "tvl", "settings": {"tvl": {"drive": "Output volts", "toV": {"rated": 0}}}}, {"meas": "imd", "preset": "Sweep", "limit": -80.0}]))["older"]
+    assert o["changes"] == []
+
+
+def test_saving_copying_and_importing_an_older_sequence_answers_with_what_it_changed(ctl, tmp_path):
+    ctl.new_project("Older", {"dut": "device"})
+    ctl.patch_settings({"limits": {"on": True, "thd": -70.0}})
+    ctl.save_preset("thd", "Strict", {"freq": 2000.0}, limit=-90.0)
+    raw = older([{"meas": "thd", "name": "Reading", "preset": "Strict"}])
+    want = ctl.check_recipe(raw)["older"]["changes"]
+    assert want[0]["items"][0]["text"] == "THD+N limit: the project’s, −70 dB (Was: −90 dB)"
+    rid = older_sequence.put(ctl, raw)
+    path = tmp_path / "a.json"
+    path.write_text(json.dumps(dict(raw, name="Read in")), encoding="utf-8")
+    for got in (ctl.save_recipe(dict(raw, name="New")), ctl.copy_recipe(rid), ctl.import_recipe(str(path)), ctl.save_recipe(raw, rid=rid)):
+        assert got["older"] == {"changes": want, "missing": []}, got["name"]
+        assert set(got) <= set(RECIPE_BODY)                # (the answer can be sent back as it is, as one of GET can)
+        assert got["steps"][0]["settings"]["thd"] == {"freq": 2000.0} and "older" not in ctl.recipe(got["id"], raw=True)
+    assert "older" not in ctl.save_recipe({"name": "Now", "steps": [NOISE]})
+
+
+HELD = """const real = QA.post; let go = null; QA.post = (p, b) => (p.endsWith(HOLD) && !go ? new Promise((ok, no) => { go = () => { QA.post = real; return real(p, b).then(ok, no); }; }) : real(p, b));
+"""
+
+
+@need_browser
+def test_a_preset_that_comes_after_the_step_was_changed_is_not_put_in(served):
+    ctl, drive = served
+    preset(ctl)
+    ctl.save_preset("thd", "Other", {"avg": 8})
+    got = drive("const HOLD = '/load-preset'; const c = await C.open({}), st = c.draft.steps[0], out = {}; await still(); " + HELD + """
+      const p = C.loadPreset(0, 'Two k'); await until(() => go); C.write(0, 'thd', 'level', '-60'); await go(); await p; await still(); QA.renderNow();
+      out.step = plain(st.settings); out.words = words('#creator .cr-main');
+      go = null; QA.post = (a, b) => (a.endsWith(HOLD) && !go ? new Promise((ok, no) => { go = () => real(a, b).then(ok, no); }) : real(a, b));
+      const first = C.loadPreset(0, 'Two k'); await until(() => go); await C.loadPreset(0, 'Other'); await go(); await first; await still(); QA.renderNow();
+      out.second = plain(st.settings); out.said = words('#creator .cr-main');
+      QA.post = real; C.write(0, 'thd', 'avg', '4'); C.stepAdd(); const q = C.loadPreset(0, 'Two k'); C.stepField(1, 'name', 'Another'); await q; out.third = plain(st.settings); return out;""")
+    assert got["step"] == {"thd": {"level": -60}}
+    assert "“Two k” was not loaded, because you changed the step in the meantime." in got["words"] and "Loaded “Two k”" not in got["words"]
+    assert got["second"] == {"thd": {"avg": 8}} and "Loaded “Other”." in got["said"] and "not loaded" not in got["said"]       # (the one chosen last)
+    assert got["third"] == {"thd": THD}                                                # (a change elsewhere in the sequence is none of this step)
+
+
+@need_browser
+def test_what_the_editor_writes_after_an_answer_is_never_over_a_newer_change(served, tmp_path):
+    ctl, drive = served
+    ctl.patch_settings({"limits": {"on": True, "thd": -70.0}})
+    ctl.save_preset("thd", "Two k", THD, limit=-90.0)
+    rid = ctl.save_recipe({"name": "Mine", "steps": [{"meas": "fr", "settings": {"fr": {"range": "Auto"}}}]})["id"]
+    lv = {"level": {"label": "L", "side": "output", "default": "a", "choices": [{"id": "a", "label": "50 mV", "short": "50 mV", "volts": 0.05}]}}
+    raw = older([{"meas": "thd", "name": "Reading", "preset": "Two k"}])
+    got = drive("const out = {}, real = QA.post, get = QA.get; let go = null, HOLD = '/check';" + """
+      const hold = () => { go = null; QA.post = (p, b) => (p.endsWith(HOLD) && !go ? new Promise((ok, no) => { go = () => { QA.post = real; return real(p, b).then(ok, no); }; }) : real(p, b)); };
+      hold(); let c = C.openImport(%s, null, 'a.json'); await until(() => go); C.stepField(0, 'name', 'Changed'); await go(); await c.settling; await still(); QA.renderNow();
+      out.settled = plain(C.body(c)).steps[0]; out.words = words('#creator'); out.orig = c.original.steps[0].name; out.dirty = C.dirty(c); C.close(true);
+      c = await C.open({}); await still(); let back = null; QA.get = (p, q) => (p.endsWith('/%s') ? new Promise((ok, no) => { back = () => { QA.get = get; return get(p, q).then(ok, no); }; }) : get(p, q));
+      const r = C.copyFrom('%s'); await until(() => back); C.field('name', 'Ours'); C.write(0, 'thd', 'level', '-60'); await back(); await r; out.copy = plain(C.body(c)); out.toast = document.body.innerText.includes('“Mine” was not copied, because you changed the sequence in the meantime.');
+      C.close(true); c = C.openImport({ name: 'P', levels: %s, steps: [{ meas: 'thd', settings: { thd: { drive: 'Output volts', outV: { level: 'V' } } } }] }, null, 'b.json'); await still();
+      C.write(0, 'thd', 'avg', '2'); hold(); const m = C.plain(0, 'thd', 'outV'); await until(() => go); C.write(0, 'thd', 'freq', '2k'); await go(); await m; out.plain = plain(c.draft.steps[0].settings.thd); return out;""" % (json.dumps(raw), rid, rid, json.dumps(lv)))
+    assert got["settled"]["name"] == "Changed" and got["settled"]["settings"]["thd"] == THD and "preset" not in got["settled"]
+    assert "no longer exists" not in got["words"] and "THD+N limit: the project’s, −70 dB" in got["words"] and got["orig"] == "Reading" and got["dirty"] is True
+    assert got["copy"]["name"] == "Ours" and [st["meas"] for st in got["copy"]["steps"]] == ["thd"] and got["copy"]["steps"][0]["settings"] == {"thd": {"level": -60}} and got["toast"] is True
+    assert got["plain"] == {"drive": "Output volts", "outV": 0.05, "avg": 2, "freq": 2000}
+
+
+@need_browser
+def test_a_limit_goes_whenever_what_it_is_checked_on_changes(served):
+    """An 80 dB SNR limit was +80 dBV after Back to defaults, and after the metric was changed by hand."""
+    ctl, drive = served
+    got = drive("""const c = await C.open({}); C.stepField(0, 'meas', 'noise'); const st = () => c.draft.steps[0], out = {};
+      const from = (grade, limit) => { st().settings = grade === 'Level' ? {} : { noise: { grade } }; st().limit = limit; c.said.delete(st()); C.changed(); };
+      const at = async (n) => { await still(); QA.renderNow(); out[n] = [st().limit, words('#creator .cr-main').match(/The step’s limit was removed[^.]*\\./g)]; };
+      from('%s', 80); C.stepDefaults(0); await at('defaults'); from('%s', 80); C.write(0, 'noise', 'grade', 'Level'); await at('hand'); from('Level', -100); C.write(0, 'noise', 'grade', '%s'); await at('back');
+      from('%s', 80); C.unset(0, 'noise', 'grade'); await at('x'); from('%s', 80); await still(); await C.resetAll(); await C.resetAll(); await at('all');
+      from('%s', 80); C.write(0, 'noise', 'fft', '8192'); await at('other'); from('Level', -100); C.write(0, 'noise', 'fft', '8192'); C.stepDefaults(0); await at('same'); return out;""" % ((SNR,) * 6))
+    level = ["The step’s limit was removed, because it was an SNR in dB and the step is now checked on its noise level in dBV."]
+    snr = ["The step’s limit was removed, because it was a noise level in dBV and the step is now checked on its SNR in dB."]
+    assert got == {"defaults": [None, level], "hand": [None, level], "back": [None, snr], "x": [None, level], "all": [None, level], "other": [80, None], "same": [-100, None]}
+
+
+@need_browser
+def test_reset_all_changes_only_what_the_list_shows(served):
+    """An SNR limit of -110 was not listed, as the noise level's default is the same figure; and an entry that isn't a value,
+    beside a setting not on the list, was cleared."""
+    ctl, drive = served
+    raw = {"name": "R", "steps": [{"meas": "noise", "limit": -110.0, "settings": {"noise": {"grade": SNR}}}, {"meas": "noise", "limit": -110.0}]}
+    assert ST.SCHEMA["limits"]["noise"].default == -110.0
+    got = drive("""const c = C.openImport(%s, null, 'a.json'); await still(); const list = plain(c.check.changes.fromDefaults).map((e) => [e.step, e.text]);
+      C.write(0, 'noise', 'snrRef', 'x'); C.write(1, 'noise', 'snrRef', 'y'); c.fieldErr['0:noise.grade'] = { text: 'z', typed: 'z' }; await still(); await C.resetAll(); await C.resetAll(); await still();
+      return [list, plain(C.body(c)).steps.map((s) => s.limit), Object.keys(c.fieldErr).sort(), plain(c.check.changes.counts.fromDefaults)];""" % json.dumps(raw))
+    assert got[0] == [[0, "Noise limit metric: SNR (Default: Noise level)"], [0, "Limit: −110 dB (Default: −110 dBV)"]]
+    assert got[1:] == [[None, -110], ["0:noise.snrRef", "1:noise.snrRef"], 0]
+
+
+@need_browser
+def test_an_older_file_that_could_not_be_compared_is_opened_and_not_saved_unseen(served, tmp_path):
+    ctl, drive = served
+    ctl.save_preset("tvl", "Volts", {"drive": "Output volts"})
+    (tmp_path / "a.json").write_text(json.dumps(older([{"meas": "tvl", "name": "Sweep", "preset": "Volts", "settings": {"tvl": {"toV": {"rated": 0}}}}])), encoding="utf-8")
+    got = drive("""const r = await C.importFile('%s/a.json'), c = QA.S.ui.creator; if (c) { await c.settling; await still(); } return [r, c ? words('#creator .cr-older') : ''];""" % tmp_path)
+    assert got[0] == {"asked": "older"} and not [r for r in ctl.state()["recipes"] if r["kind"] == "user"]
+    assert "Step 1 · Stepped level sweep · Sweep Could not be compared (" in got[1] and "needs the rated output" in got[1]
 
 # -- the words ----------------------------------------------------------------------------------------------------------------------------
 def test_no_text_says_that_a_sequence_takes_settings_from_a_page():

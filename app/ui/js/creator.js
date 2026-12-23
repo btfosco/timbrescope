@@ -63,12 +63,12 @@
   const fresh = (mode) => ({ mode, id: null, original: null, originalId: null, originalName: '', fileName: '', draft: C.blank(), open: 0, check: null, checkRev: -1, checkErr: null, rev: 0,
     ask: null, err: null, picks: {}, menuOpen: {}, origin: QA.S.server && QA.S.server.project ? 'project' : 'welcome', fieldErr: {}, summary: 'defaults', addMeas: 'thd', follow: '', copyFrom: '',
     nameTyped: false, cancelArm: false, initial: '', said: new Map(),         // said: the line under a step's presets, by step
-    older: [], olderOk: false, setups: new Map(), wants: [] });               // older: what saving it changes; setups: what each step ran with in the last answer
+    older: [], olderOk: false, setups: new Map(), wants: [], loading: new Map() });      // older: what saving it changes; setups: what each step ran with in the last answer; loading: the preset last asked for, by step
 
   // A recipe as the creator holds it: the file's form. Whatever the app adds for reading (its id and file, the words at a
   // level, the templates beside them) is taken off; a template, where one came, is put back in place of the words.
   const presetsOf = (m) => (QA.S.server && QA.S.server.presets && QA.S.server.presets[m]) || [];
-  const DROP = ['id', 'kind', 'file', 'order', 'made', 'changed', 'builtin', 'format', 'version', 'picks', 'levelText', 'aboutTpl', 'needsTpl', 'beforeTpl'];
+  const DROP = ['id', 'kind', 'file', 'order', 'made', 'changed', 'builtin', 'format', 'version', 'picks', 'levelText', 'aboutTpl', 'needsTpl', 'beforeTpl', 'older'];
   // (`base`, of a file from before 0.57.0, is not used; a preset that such a step names stays until the app has said what
   // becomes of it: C.settle)
   const asDraft = (raw) => {
@@ -177,9 +177,10 @@
   };
 
   // -- opening and closing ---------------------------------------------------------------------------------------------------
-  const load = async (c, id, copy) => {
+  const load = async (c, id, copy, unchanged) => {
     let raw, got;
     try { raw = await QA.get('/api/v1/recipes/' + id, { raw: 1 }); got = await settled(asDraft(raw)); } catch (e) { QA.fail(e); return false; }
+    if (unchanged && !unchanged()) { QA.toast('“' + raw.name + '” was not copied, because you changed the sequence in the meantime.', 9000); QA.render(); return false; }
     const d = got.draft, original = clone(d);
     if (copy) { d.name = c.nameTyped && String(c.draft.name || '').trim() ? c.draft.name : raw.name + ', copy'; d.from = raw.name; }
     Object.assign(c, { draft: d, original, originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, menuOpen: {}, ask: null, err: null, aside: {}, said: got.said, older: got.older, olderOk: false, wants: [] });
@@ -208,12 +209,19 @@
     QA.S.ui.creator = c;
     // (a file of an earlier version: the app says what becomes of it, then the draft is checked)
     if (isOlder(c.draft)) {
-      c.settling = settled(asDraft(recipe)).then((got) => {
-        if (cur() !== c || c.rev) return;              // (changed meanwhile: a preset still named stops Save)
-        Object.assign(c, { draft: got.draft, original: clone(got.draft), said: got.said, older: got.older });
+      // (changed meanwhile: the answer is for another draft, so the draft as it is now is asked about; what the file
+      // itself comes to stays the first answer's)
+      const settle = async (d, first) => {
+        const rev = c.rev, got = await settled(d);
+        if (cur() !== c) return null;
+        if (first) { c.original = clone(got.draft); c.initial = JSON.stringify(got.draft); }
+        if (c.rev !== rev) return settle(clone(c.draft), false);
+        Object.assign(c, { draft: got.draft, said: got.said, older: got.older });
         sortAside(c);
-        c.initial = JSON.stringify(c.draft);
-      }).catch((e) => QA.fail(e)).then(() => { if (cur() === c) { schedule(c, 0); QA.render(); } });
+        if (first) c.initial = JSON.stringify(c.draft);
+        return null;
+      };
+      c.settling = settle(asDraft(recipe), true).catch((e) => QA.fail(e)).then(() => { if (cur() === c) { schedule(c, 0); QA.render(); } });
     } else schedule(c, 0);
     QA.render();
     return c;
@@ -244,7 +252,9 @@
       C.changed();
       return;
     }
-    if (await load(c, v, true)) { if (c.mode === 'import') c.mode = 'new'; C.changed(); }
+    // (a name typed while the answer was on its way is used; anything else changed meanwhile is never written over)
+    const mark = () => JSON.stringify(Object.assign({}, c.draft, { name: '' })), at = mark();
+    if (await load(c, v, true, () => mark() === at)) { if (c.mode === 'import') c.mode = 'new'; C.changed(); }
   };
   C.fromFile = async () => {
     const st = QA.S.server;
@@ -311,11 +321,13 @@
   };
   // The app's answer is for the draft as it is now (not an older one, and the last check didn't fail)
   C.checked = () => { const c = cur(); return !!c && !!c.check && c.checkRev === c.rev && !c.checkErr; };
-  // fn with the app's answer for the draft as it is now: at once when it is there, else after checking now
+  // fn with the app's answer for the draft as it is now: at once when it is there, else after checking now (and again,
+  // where the draft was changed before the answer came)
   const withAnswer = (c, fn) => {
     if (C.checked()) return fn();
+    const rev = c.rev;
     clearTimeout(checkT);
-    return runCheck(c).then(() => (cur() === c ? fn() : null));
+    return runCheck(c).then(() => (cur() !== c ? null : c.rev !== rev ? withAnswer(c, fn) : fn()));
   };
 
   // -- what a step would run with, and where each value comes from --------------------------------------------------------
@@ -442,6 +454,20 @@
   // -- changing the draft ------------------------------------------------------------------------------------------------------
   const stepOf = (i) => { const c = cur(); return c ? c.draft.steps[+i] || null : null; };
   const tidy = (own, g) => { if (own[g] && !Object.keys(own[g]).length) delete own[g]; };
+  // A change of a step's settings, and the step's own limit with it: a Noise & hum step is checked on a noise level in dBV
+  // or on an SNR in dB, by its Noise limit metric, and a number set for one would mean something else for the other. It
+  // goes, whichever way the metric changed (by hand, ×, Back to defaults, Reset all), and the line under the presets says
+  // so; a preset's load is answered by the app the same way.
+  const LIMIT_OF = { dB: ['an SNR in dB', 'its SNR in dB'], dBV: ['a noise level in dBV', 'its noise level in dBV'] };
+  const limitOf = (st) => (st.meas === 'noise' && [undefined, null, 'Level'].indexOf(((st.settings || {}).noise || {}).grade) < 0 ? 'dB' : 'dBV');
+  const regraded = (c, st, change) => {
+    const was = limitOf(st);
+    change();
+    const now = limitOf(st);
+    if (was === now || typeof st.limit !== 'number') return;
+    st.limit = null;
+    c.said.set(st, { text: 'The step’s limit was removed, because it was ' + LIMIT_OF[was][0] + ' and the step is now checked on ' + LIMIT_OF[now][1] + '.' });
+  };
   // A value of the open step's measurement, from its panels: coerced as the app's schema has it. A step
   // states only what differs from the app's defaults, and what it sets of the project's own.
   C.write = (i, g, k, raw, el) => {
@@ -468,7 +494,7 @@
     delete c.fieldErr[key];
     const own = step.settings || (step.settings = {}), grp = own[g] || (own[g] = {});
     if (neverSet(g, k)) return;
-    if ((g === step.meas || g === 'dac') && same(v, f.default) && !projectOwn(g, k)) { delete grp[k]; c.wants.push({ st: step, meas: step.meas, g, k, v }); } else grp[k] = v;
+    regraded(c, step, () => { if ((g === step.meas || g === 'dac') && same(v, f.default) && !projectOwn(g, k)) { delete grp[k]; c.wants.push({ st: step, meas: step.meas, g, k, v }); } else grp[k] = v; });
     tidy(own, g);
     C.changed();
   };
@@ -772,45 +798,51 @@
     const c = cur(), st = stepOf(i);
     if (!st) return;
     const own = st.settings || (st.settings = {}), grp = own[st.meas] || {};
-    Object.keys(grp).forEach((k) => { if (!isTok(grp[k])) delete grp[k]; });
-    tidy(own, st.meas);
     c.said.delete(st);
+    regraded(c, st, () => Object.keys(grp).forEach((k) => { if (!isTok(grp[k])) delete grp[k]; }));
+    tidy(own, st.meas);
     C.changed();
   };
+  // (the presets' pulldown, drawn the same after a load as before it, would keep the name chosen)
+  const emptyPresets = () => { const el = document.querySelector('#creator select[data-cs="preset"]'); if (el) el.value = ''; };
   // A preset loaded into the step: its values in place of every setting the step had of its measurement, the ones that
   // follow the level included, worked out by the app (POST /recipes/load-preset). Nothing of the sequence names the
   // preset, so changing or deleting it later changes nothing here. The preset's limit is not loaded; the step's own is
-  // removed where it would mean another reading, and the line under the pulldown says so.
+  // removed where it would mean another reading, and the line under the pulldown says so. A step changed while the answer
+  // was on its way stays as it is, and the line says that; of two presets chosen one after the other, the last is loaded.
   C.loadPreset = async (i, name) => {
     const c = cur(), st = stepOf(i);
     if (!st || !name) return;
+    const sent = clone(st), mine = {};
+    c.loading.set(st, mine);
     let r;
-    try { r = await QA.post('/api/v1/recipes/load-preset', { step: clone(st), preset: name }); } catch (e) { QA.fail(e); QA.render(); return; }
-    if (cur() !== c || c.draft.steps.indexOf(st) < 0) return;
+    try { r = await QA.post('/api/v1/recipes/load-preset', { step: sent, preset: name }); } catch (e) { QA.fail(e); QA.render(); return; }
+    if (cur() !== c || c.draft.steps.indexOf(st) < 0 || c.loading.get(st) !== mine) return;
+    if (!same(st, sent)) {
+      c.said.set(st, { text: '“' + name + '” was not loaded, because you changed the step in the meantime.' });
+      emptyPresets();
+      QA.render();
+      return;
+    }
+    i = c.draft.steps.indexOf(st);
     st.settings = r.step.settings || {};
     if (r.limitRemoved) st.limit = null;
     delete st.preset;
     Object.keys(c.fieldErr).forEach((x) => { if (x.indexOf(i + ':' + st.meas + '.') === 0) delete c.fieldErr[x]; });
-    const el = document.querySelector('#creator select[data-cs="preset"]');      // (drawn the same after a second load, it would keep the name)
-    if (el) el.value = '';
+    emptyPresets();
     c.said.set(st, { text: r.text });
     C.changed();
   };
-  // One setting back to what the step has without it (its ×, and Reset all). A Noise & hum step's own limit goes with a
-  // Noise limit metric that changes by it: the number would mean the other reading.
+  // One setting back to what the step has without it (its ×, and Reset all)
   const unsetOne = (c, st, g, k) => {
     if (!st || !has((st.settings || {})[g], k)) return false;
-    const metric = g === 'noise' && k === 'grade' && st.settings[g][k] !== sch(g)[k].default;
-    delete st.settings[g][k];
+    regraded(c, st, () => { delete st.settings[g][k]; });
     tidy(st.settings, g);
-    if (metric && typeof st.limit === 'number') {
-      st.limit = null;
-      c.said.set(st, { text: 'The step’s limit was removed, because it was an SNR in dB and the step is now checked on its noise level in dBV.' });
-    }
     return true;
   };
   C.unset = (i, g, k) => { if (unsetOne(cur(), stepOf(i), g, k)) C.changed(); };
-  // Reset all: every setting that Modified settings lists, in every step, and nothing that it does not list. The editor has
+  // Reset all: every setting that Modified settings lists, in every step, and nothing that it does not list (an entry that
+  // wasn't taken goes with its own setting alone). The editor has
   // no Undo, so a first click arms it and a second one does it; anything changed meanwhile disarms it (C.changed).
   C.resetAll = () => {
     const c = cur();
@@ -830,8 +862,8 @@
         const st = steps[e.step];
         if (!st) return;
         if (e.key === 'marginal') delete st.marginal; else if (e.group === 'limits') st.limit = null; else unsetOne(c, st, e.group, e.key);
+        delete c.fieldErr[e.step + ':' + (e.group === 'limits' ? 'limit' : e.group + '.' + e.key)];
       });
-      c.fieldErr = {};
       C.changed();
     });
   };
