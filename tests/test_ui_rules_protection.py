@@ -102,6 +102,18 @@ def test_what_to_know_before_a_change_is_of_a_setting_the_topic_serves():
                 assert (t, k) in {("project_setup", "card"), ("hookup", "Hookup confirmation")}, (t, k)
 
 
+def test_the_guide_names_every_result_that_synchronous_averaging_lowers_the_noise_of():
+    """The waveform and the transfer characteristic are drawn from the time-averaged blocks too (app/engine.py, `first`)."""
+    text = next(x for v in T.HELP.values() for x in v.get("paras", []) if isinstance(x, str) and x.startswith("Synchronous averaging: "))
+    assert "the spectrum shown), the waveform and the transfer characteristic come from the time-averaged blocks" in text
+
+
+def test_the_stop_thresholds_explain_an_early_end():
+    hints = {e["name"]: e.get("hint") for e in T.TERMS["terms"]}
+    assert hints["THD+N stop threshold"] == "Ends the sweep early once THD+N has risen above this."
+    assert hints["IMD stop threshold"] == "Ends the sweep early once IMD has risen above this."
+
+
 # -- a choice already made ---------------------------------------------------------------------------------------------------------
 def test_a_press_on_the_choice_already_made_sends_nothing(served):
     """On a page: no request, for a choice that writes one setting and for one that writes two; a choice whose last write was
@@ -186,7 +198,7 @@ def test_a_pulldown_open_while_its_choices_change(served):
         put({"side": "Output"}), pop, put({"side": "Input"}), choose("Phase"), ev("JSON.stringify(__sent)"), FREE], timeout=300)
     held, shut, at, tabbed, gone, after, sent = got(out)
     assert held == "SELECT" and shut == "DIV" and at == ["zout.show", "BUTTON"] and tabbed == "DIV", (held, shut, at, tabbed)
-    assert gone[0] == 0 and "“Damping factor” is no longer available. Not changed." in gone[1] and after == "DIV", (gone, after)
+    assert gone[0] == 0 and "“Damping factor” is no longer available. The setting was not changed." in gone[1] and after == "DIV", (gone, after)
     assert json.loads(sent) == [{"zout": {"show": "Phase"}}]
 
 

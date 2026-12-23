@@ -844,7 +844,7 @@
     const avgHint = (meas) => {
       const n = +S[meas].avg || 1, t = QA.secs(n * S[meas].fft / rate), kind = n > 1 ? S[meas].avgType : '';
       if (kind === 'Cross-correlation') return { fact: n + ' blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls. ' + t + ' per reading.' };
-      if (kind === 'Synchronous' && meas === 'thd' && !syncOff()) return { fact: n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear. This applies to the spectrum, level, THD, harmonics, waveform and transfer characteristic. THD+N, SNR and the noise results use the power average, in which the noise does not fall. ' + t + ' per reading.' };
+      if (kind === 'Synchronous' && meas === 'thd' && !syncOff()) return { fact: n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear. Applies to the spectrum, level, THD, harmonics, waveform and transfer characteristic. THD+N, SNR and noise results use the power average, which does not lower the noise. ' + t + ' per reading.' };
       return { fact: t + ' per result' };
     };
     // Synchronous averaging as app/engine.py does it (sync_asked, sync): only while the generator plays its tone on a bin; the
@@ -1128,7 +1128,7 @@
       const dop = (r) => +r / 16;                    // DoP carries 16 one-bit samples of a channel in each 24-bit PCM frame [DoP 1.1 §2]
       const dopOk = (r) => !dev || (!!dev.dop && (dev.rates || []).indexOf(dop(r)) >= 0);
       rows.push(R.pick('dac', 'dsdRate', 'DSD rate', choicesOf('dac', 'dsdRate').map((r) => ({ v: r, label: QA.dsdName(+r) + ' · ' + String(+(r / 1e6).toFixed(4)) + ' MHz' + (dopOk(r) ? '' : ' (not offered)'), disabled: !dopOk(r) })), 'dac_dsd_rate',
-        { fact: 'In PCM frames at ' + kHz(dop(d.dsdRate)) }),
+        { fact: 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)) }),
       R.pick('dac', 'transport', 'DSD transport', choicesOf('dac', 'transport'), 'dac_transport'),
       ...(page === 'dac' && d.source !== 'Test files' ? [] : [R.pick('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file')]),
       R.pick('dac', 'profile', 'DSD modulator', choicesOf('dac', 'profile'), 'dac_profile', profileHint()),
@@ -1311,7 +1311,7 @@
       const noise = F.method === 'Noise', per = F.periodic !== 'Random', nLen = per ? 2 * F.nfft * F.navg : F.nfft * (F.navg + 1) / 2;
       const emphRow = (meas, g) => R.pick(meas, 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', c.shaped(g));
       const gen = [R.pick('fr', 'method', 'Method', [{ v: 'Chirp', label: 'Log sweep' }, { v: 'Stepped', label: 'Stepped sine' }, { v: 'Noise', label: 'Noise' }], 'fr_method',
-        { fact: stepped ? (np ? np + ' tones, about ' + QA.secs(QA.stepTime(np, 32768, F.dwell)) : '') : noise ? QA.secs(nLen / c.rate) + ' of noise · its peaks reach a sine’s at the level set, its RMS is about 10 dB lower' : QA.secs(F.len / c.rate) + ' for the sweep' }),
+        { fact: stepped ? (np ? np + ' tones, about ' + QA.secs(QA.stepTime(np, 32768, F.dwell)) : '') : noise ? QA.secs(nLen / c.rate) + ' of noise · same peak as a sine at the level set · RMS about 10 dB lower' : QA.secs(F.len / c.rate) + ' for the sweep' }),
         R.inp('fr', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('fr', 'stop', 'Stop frequency', 'Hz', 'fr_range'), ...c.driveRows('fr')];
       const dFr = QA.drive('fr');
       if (!dFr) gen.push(R.inp('fr', 'level', 'Generator level', 'dBV', 'gen_level', lh, (v) => m(v, 1)));
@@ -1329,7 +1329,7 @@
         c.inputPanel('fr', c.driveSig('fr', lv)),
         panel('Analysis', 'analysis', [R.pick('fr', 'ref', 'Reference signal', ['Generator', 'Right input'], 'fr_ref'),
           R.pick('fr', 'loop', 'Loop gain', ['Off', 'On'], 'fr_loop'),
-          R.pick('fr', 'bwRef', 'Bandwidth reference', [{ v: 'Passband median', label: 'Passband median' }, { v: '1 kHz', label: QA.hzShort(+F.normHz || 1000) }], 'fr_corners', { fact: F.bwRef === '1 kHz' ? 'Relative to the gain at ' + QA.hzShort(+F.normHz || 1000) : 'Relative to the median from ' + QA.hzShort((+F.normHz || 1000) / Math.sqrt(10)) + ' to ' + QA.hzShort((+F.normHz || 1000) * Math.sqrt(10)) }),
+          R.pick('fr', 'bwRef', 'Bandwidth reference', [{ v: 'Passband median', label: 'Passband median' }, { v: '1 kHz', label: QA.hzShort(+F.normHz || 1000) }], 'fr_corners', { fact: F.bwRef === '1 kHz' ? 'Relative to the gain at ' + QA.hzShort(+F.normHz || 1000) : 'Relative to the median gain from ' + QA.hzShort((+F.normHz || 1000) / Math.sqrt(10)) + ' to ' + QA.hzShort((+F.normHz || 1000) * Math.sqrt(10)) }),
           ...(() => {
             const fc = S.frCorrection || {}, cal = fc.cal, cv = fc.curve;
             return [R.pick('fr', 'cal', 'Path calibration', ['Off', 'On'], 'fr_cal', cal ? { fact: 'Stored from ' + cal.runId + ', ' + QA.fmtDay(cal.created) + ' ' + (cal.created || '').slice(11, 16) + ', at ' + (cal.rate / 1000) + ' kHz' + (F.cal === 'On' ? ' · taken out of every response' : '') }
@@ -1612,7 +1612,7 @@
           { fact: 'Plays ' + QA.hzShort(smpteLow) })] : []),
         ...(own ? [R.inp('imd', 'f1', 'Lower tone frequency', 'Hz', 'imd_std'), R.inp('imd', 'f2', 'Upper tone frequency', 'Hz', 'imd_std', I.f2 > I.f1 ? {} : { bad: OVER_LOWER }),
           R.inp('imd', 'ratio', 'Amplitude ratio', ':1', 'imd_std', { fact: I.ratio === 1 ? 'Equal to the upper tone' : m(Math.abs(20 * Math.log10(I.ratio)), 1) + ' dB ' + (I.ratio > 1 ? 'above' : 'below') + ' the upper tone' }),
-          R.pick('imd', 'kind', 'IMD products', [{ v: 'Sidebands', label: 'Sidebands' }, { v: 'Difference', label: 'Difference tones' }], 'imd_std', { fact: I.kind === 'Difference' ? 'At multiples of ' + QA.hzShort(I.f2 - I.f1) : QA.hzShort(I.f1) + ' apart around the upper tone' })] : []),
+          R.pick('imd', 'kind', 'IMD products', [{ v: 'Sidebands', label: 'Sidebands' }, { v: 'Difference', label: 'Difference tones' }], 'imd_std', { fact: I.kind === 'Difference' ? 'At multiples of ' + QA.hzShort(I.f2 - I.f1) : QA.hzShort(I.f1) + ' apart, on either side of the upper tone' })] : []),
         // (Three-tone: three tones have no rule for moving together across the band, so no frequency sweep)
         // (the hints quote the tones as played, each on its bin, and the refusal where a run would refuse them:
         // app/imd.py three_refusal)
@@ -1730,7 +1730,7 @@
           .concat(none ? [R.txt('Signal path configuration', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring'), ceilRow()]
             : s.dut === 'jig' ? [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'rs', 'Jig series resistance', 'Ω', 'imp_rs')]
             : [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial number', '', 'session_serial'), R.inp('session', 'tubes', 'Valve or op-amp types', '', 'session_tubes'),
-              held(R.inp('session', 'load', 'Load impedance', 'Ω', 'load_ohms', s.load > 0 ? { fact: 'Power is worked out across ' + s.load + ' Ω' } : { warn: 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.' }, (v) => (v > 0 ? String(v) : '0'))),
+              held(R.inp('session', 'load', 'Load impedance', 'Ω', 'load_ohms', s.load > 0 ? { fact: 'Power is calculated into ' + s.load + ' Ω' } : { warn: 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.' }, (v) => (v > 0 ? String(v) : '0'))),
               R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', !(s.load > 0) ? { warn: LOAD_FIRST } : s.loadWatts > 0 ? { fact: overRating(m(Math.sqrt(s.loadWatts * s.load), 2)) } : { warn: 'With a rating, the app checks the output against it and stops on an overload it finds; the load can still be overdriven.' }, (v) => (v > 0 ? String(v) : '0')),
               R.inp('session', 'loadTol', 'Load impedance tolerance', '%', 'load_ohms', !(s.load > 0) ? { warn: LOAD_FIRST } : +s.loadTol > 0 ? { fact: 'Power is uncertain by ±' + m(Math.abs(10 * Math.log10(1 + s.loadTol / 100)), 2) + ' dB' } : {}),
               // the device's rated output, as its maker states it: results are stated against it (SNR, maximum output, power bandwidth, headroom).

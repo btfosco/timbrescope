@@ -34,7 +34,7 @@
   "settings": {
    "title": "Settings",
    "paras": [
-    "The selected measurement’s settings, in panels: generator, input, band and weighting, analysis, display. Every setting has a short sentence under it that says what it does, while Show descriptions at the top of the settings is on. Under that stand the figures worked out for the present values, and any warning (⚠) or refusal (✗): these are always shown. The (i) beside a setting says more: a click opens it, and so does the pointer resting on it.",
+    "The selected measurement’s settings, in panels: generator, input, band and weighting, analysis, display. Every setting has a short sentence under it that says what it does, while Show descriptions at the top of the settings is on. Below it are the figures for the present values and any warning (⚠) or refusal (✗). These are always shown. For more, click the (i) beside a setting or rest the pointer on it.",
     "Some settings are worked out again from the recording shown the moment you change them: band, weighting, window, harmonics, units and views. Others need a new acquisition (FFT size, averages, levels, ranges, wiring). A setting changed since this run (the one whose results are on the page) is tinted in its panel, Next run (amber) or Applied (blue), with both values and an Undo of its own; the card after the Next run box, at the head of the settings, counts them, with Undo all."
    ]
   },
@@ -229,7 +229,7 @@
     "On the Signal generator, Data logging, Wow & flutter and Impedance pages, a quiet first reading 40 dB lower plays before the level itself. It predicts whether either input would get more than 40 V peak, and the run stops if one would (see Quiet first reading)."
    ],
    "settings": {
-    "imp.level": "The level at OUT L, before the series resistor. The line under the field gives the most current that can flow through the part: the current if the part is a short circuit.",
+    "imp.level": "The level at OUT L, before the series resistor. The line under the field gives the highest current that can flow through the part, as if the part were a short circuit.",
     "tvl.from": "A level sweep starts here and climbs to Stop generator level.",
     "tvl.to": "A level sweep ends here. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power.",
     "wf.level": "The level of the test tone when Signal source is Generator."
@@ -249,7 +249,7 @@
     "You choose the signal path configuration on the Projects page when you make a project. For a DAC, it describes the DAC’s outputs and the analyzer’s inputs, because nothing is connected to the analyzer’s outputs. RCA sockets are unbalanced. XLR sockets are balanced."
    ],
    "settings": {
-    "path.out": "Whether each output drives the device with one leg (OUT+) or with both (OUT+ and OUT−). It can be set apart from the inputs only when Signal path configuration is Mixed."
+    "path.out": "Whether each output drives the device with one leg (OUT+) or with both (OUT+ and OUT−). You can set it separately from the inputs only when Signal path configuration is Mixed."
    }
   },
   "channels": {
@@ -274,7 +274,7 @@
     "Above +7.5 dBV on a leg the analyzer switches to its +18 dBV output range, the noisiest of its four: measurements of a quiet device are better taken under it."
    ],
    "risks": {
-    "session.ceiling": "Raise it, to +17.5 dBV at most, only for a device that needs more than 1 V in to reach full output. Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it."
+    "session.ceiling": "Raise the limit only for a device that needs more than 1 V at its input to reach full output. The highest setting is +17.5 dBV. The app plays above 0 dBV only after it has measured the device’s gain: when the level is set at the device’s output, or in the Maximum output search. The hookup check asks about it."
    }
   },
   "input": {
@@ -305,7 +305,7 @@
     "An IN− left open in an unbalanced hookup picks up hum and noise, and what is recorded is then not the signal: terminate it. Taking IN− to the device’s own ground instead of terminating it can keep a hum loop out of the measurement."
    ],
    "settings": {
-    "path.in": "Whether each input reads IN+ against ground, with a terminator on IN−, or across IN+ and IN−. It can be set apart from the outputs only when Signal path configuration is Mixed."
+    "path.in": "Whether each input reads IN+ against ground, with a terminator on IN−, or across IN+ and IN−. You can set it separately from the outputs only when Signal path configuration is Mixed."
    }
   },
   "load": {
@@ -352,13 +352,13 @@
     "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); Inverse RIAA is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. Additional user weighting: your own curve applied on top of the standard one chosen, for example A-weighting through a filter you want the noise read behind. A figure read through your curve says so wherever its weighting is named: “A-weighted + your curve (its name)”, or “through your curve” with no standard one."
    ],
    "risks": {
-    "thd.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
-    "noise.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
-    "tvf.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
-    "tvl.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
-    "maxout.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
-    "trend.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
-    "gen.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so."
+    "thd.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
+    "noise.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
+    "tvf.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
+    "tvl.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
+    "maxout.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
+    "trend.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
+    "gen.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector."
    }
   },
   "analysis": {
@@ -392,17 +392,17 @@
     "Kaiser windows trade the two against each other with one number, β: Kaiser 5 is close to Hamming (a narrow peak, skirts 37 dB down), Kaiser 7 close to Hann’s width with skirts 51 dB down, and Kaiser 14 is like Blackman-Harris, a wide peak with skirts about 106 dB down, for small lines beside a big one.",
     "THD+N, SNR and the noise results need a window that leaks none of the tone past its main lobe when the tone sits on a bin: Hann, Hamming, Blackman-Harris, flat top, Kaiser 14 and Equiripple do. Kaiser 5, Kaiser 7 and Bartlett spread the tone across the whole band (Kaiser 5 reads a clean loopback’s THD+N at about −50 dB), and Bartlett’s skirt stands over a low tone’s harmonics, so with one of them chosen THD, the harmonics, THD+N, SNR and the noise results are all taken through Hann from the same blocks and the result says so; the spectrum shown keeps the window chosen. A tone between bins read with Resample to FFT bin Off spreads further: through Rectangular or Hamming too far to be taken off, so those are read through Hann as well; through the others the leakage is modelled and taken off, and where it stands too far over what it leaves for the model to be trusted (ten times through Hann, whose smooth skirt the model follows closely; under what it leaves through Blackman-Harris, the flat top and Kaiser 14, whose tiny sidelobes are harder to fit), or where the model misses the bins it was fitted to, or too few stand clear of the noise to check it by (a tone only a few bins up), THD+N or SNR shows a dash rather than the model’s error. A harmonic a few bins up the skirt can’t be read by taking the skirt off at all: the two add by their phases, so where the skirt could move a harmonic by more than 0.4 dB, or hide more than a tenth of what THD counts, THD and SNR show a dash, “a harmonic beside the tone’s skirt” (Round to FFT bin On, or Resample to FFT bin On, reads them; a tone already on a bin has such a skirt only through a Kaiser or the Equiripple window, and Hann or Blackman-Harris reads them). The sweeps read through the window chosen: through Kaiser 5, Kaiser 7 or Bartlett the tone’s leakage is taken off, and THD+N or SNR shows a dash where the scatter taking it off leaves is more than about a dB of the figure (most often a low tone, or a device whose noise is close to that leakage). That rule doesn’t see Bartlett’s skirt over a low tone’s harmonics: on a device with distortion a Bartlett sweep’s THD+N can read several dB high in the bass, and Hann reads it right.",
     "Equiripple (a Dolph-Chebyshev window) holds every sidelobe the same distance down, 170 dB, at every FFT size, as Audio Precision’s window of that name does (Cabot, Fundamentals of Modern Audio Measurement): the most a small line beside a big one can be resolved, at the price of a wide peak, about six and a half bins either side. For lines far under the tone that lie close to it: a low tone’s harmonics in a long block, a hum line beside a tone. Its level is true only for a tone on a bin.",
-    "A tone from outside (Level & distortion listening only, a sweep from an outside source) is resampled onto a bin by default and then read through the window as the analyzer’s own tones are: see Resample to FFT bin.",
+    "A tone from an external source is resampled onto an FFT bin by default. The window is then applied as it is for the analyzer’s own tones. See Resample to FFT bin.",
     "What no window does: the skirts around −110 dBc that reach about 120 Hz either side of a large tone on the analyzer’s own loopback come from its gain wandering slowly during the capture, not from leakage. They are in the recording before any window is applied, so no window, the Equiripple included, takes them away."
    ],
    "risks": {
-    "thd.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
-    "noise.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
-    "tvf.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
-    "tvl.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
-    "maxout.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
-    "trend.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
-    "gen.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N."
+    "thd.win": "Rectangular has no taper. It gives the narrowest peak for tones that fit the block exactly. Any other tone leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "noise.win": "Rectangular has no taper. It gives the narrowest peak for tones that fit the block exactly. Any other tone leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "tvf.win": "Rectangular has no taper. It gives the narrowest peak for tones that fit the block exactly. Any other tone leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "tvl.win": "Rectangular has no taper. It gives the narrowest peak for tones that fit the block exactly. Any other tone leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "maxout.win": "Rectangular has no taper. It gives the narrowest peak for tones that fit the block exactly. Any other tone leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "trend.win": "Rectangular has no taper. It gives the narrowest peak for tones that fit the block exactly. Any other tone leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "gen.win": "Rectangular has no taper. It gives the narrowest peak for tones that fit the block exactly. Any other tone leaks into the other results. Bartlett’s skirts spill the tone into THD+N."
    }
   },
   "avg": {
@@ -411,7 +411,7 @@
    "paras": [
     "Several acquisitions combined into one result, in one of four ways: power, synchronous, exponential or (Noise & hum) cross-correlation. Noise & hum has no synchronous averaging: with no generator there is nothing to lock to. On Square & triangle response the periods are averaged in time, as synchronous averaging does.",
     "Power averaging, the usual: the spectra are averaged bin by bin. Random noise doesn’t shrink, it stops jumping about: N averages make the grass about √N times steadier, so small lines are easier to see and results hold still. THD+N and the noise floor stay where they are. It works on any signal.",
-    "Synchronous averaging: the acquisitions are averaged in time, before the FFT. Whatever is locked to the generator (the tone and its harmonics) adds up; random noise partly cancels, falling by 10·log10(N) dB. 16 averages lower the floor 12 dB, and harmonics that were under the noise appear. It only works with the analyzer’s own generator and a tone on an FFT bin (Round to FFT bin On): each block is shifted into line with the first from where it started, so that in continuous mode, where the blocks overlap, the tone adds up instead of cancelling. Because the noise it removes is real, only the tone and its harmonics (level, THD, each harmonic and its phase, the spectrum shown) come from the time-averaged blocks: THD+N, SNR, the noise level and density, the spurs and the THD+N breakdown are read from a power average of the same blocks, as they would be with Power.",
+    "Synchronous averaging: the acquisitions are averaged in time, before the FFT. Whatever is locked to the generator (the tone and its harmonics) adds up; random noise partly cancels, falling by 10·log10(N) dB. 16 averages lower the floor 12 dB, and harmonics that were under the noise appear. It only works with the analyzer’s own generator and a tone on an FFT bin (Round to FFT bin On): each block is shifted into line with the first from where it started, so that in continuous mode, where the blocks overlap, the tone adds up instead of cancelling. Because the noise it removes is real, only the tone and its harmonics (level, THD, each harmonic and its phase, the spectrum shown), the waveform and the transfer characteristic come from the time-averaged blocks: THD+N, SNR, the noise level and density, the spurs and the THD+N breakdown are read from a power average of the same blocks, as they would be with Power.",
     "Either way a measurement takes N times as long: 16 averages of 128k take 44 s. In continuous mode the readings update as each acquisition arrives, the count shown as n/N; a range change starts the count again.",
     "Exponential: a running average in which each new block counts for 1/N and older ones fade, as an analogue meter’s needle does. In continuous mode the readings then follow a change smoothly instead of holding the last N blocks equally; it works on any signal, like power averaging.",
     "Cross-correlation, on Noise & hum: one device output is fed to both inputs by a splitter, which each run stops to have acknowledged, and the run is an ordinary one of both inputs with three figures added from what the two inputs share (the noise, read RMS, SNR and the density at 1 kHz), each with the larger side of its one-sigma as “±” or as an upper bound “<” (SNR “>”). Only the noise the two inputs do not share falls with the averages; what they share stays, the analyzer’s distortion, a common reference or supply, crosstalk between the inputs, the splitter’s and the cables’ own noise and hum both pick up among it. The spectrum adds the cross-spectrum’s magnitude as one more trace, with the residual of the inputs’ own noise as a dashed line it sits on where nothing is shared: no figure is read from that trace.",
@@ -419,7 +419,7 @@
     "With Cross-correlation chosen, each run stops first for you to connect the splitter. Connect the inputs as they were before you go back to another averaging type."
    ],
    "settings": {
-    "gen.avg": "The last blocks played, as many as this number, are saved, and the spectrum and the levels are read from them.",
+    "gen.avg": "The number of blocks saved, counted back from the end. The spectrum and the levels are calculated from them.",
     "wave.avg": "Every period in every block is averaged into the one shown, so noise and hum that are not locked to the generator drop out. More blocks lower them further."
    },
    "risks": {
@@ -548,9 +548,9 @@
    ],
    "settings": {
     "tvf.perOct": "How many tones the sweep plays in each octave: 24 for a fine curve.",
-    "tvf.count": "How many tones the sweep plays between Start frequency and Stop frequency: 200 across a narrow span follow a resonance.",
+    "tvf.count": "How many tones the sweep plays between Start frequency and Stop frequency. For example, 200 tones over a narrow span show a resonance in detail.",
     "tvf.list": "Type the frequencies with commas or spaces between them; k means thousands. They are played in the order typed: 20, 50, 100, 1k, 10k, 20k. A DAC playing PCM plays them sorted.",
-    "imd.fPts": "The frequencies that the pair of tones steps through. A step whose tones or products would leave the band is left out."
+    "imd.fPts": "The frequencies at which the pair of tones is measured. A step whose tones or products would leave the band is left out."
    }
   },
   "spacing": {
@@ -736,7 +736,7 @@
    "hover": "How long to wait after an input range change.",
    "title": "Range settling time",
    "paras": [
-    "How long the app waits after switching an input range before it measures. The inputs are AC-coupled: a range change disturbs their DC, which settles with a time constant of about half a second; and leaving the attenuated ranges (+24 dBV and up) takes the attenuator time to release, which differs from unit to unit (one QA403 read 24 dB low for about a second). From +24 dBV or above to 0 dBV the app always goes through +6 dBV and waits 100 ms there, against a burst.",
+    "How long the app waits after switching an input range before it measures. The inputs are AC-coupled: a range change disturbs their DC, which settles with a time constant of about half a second; and leaving the attenuated ranges (+24 dBV and up) takes the attenuator time to release, which differs from unit to unit (one QA403 read 24 dB low for about a second). From +24 dBV or above to 0 dBV the app always goes through +6 dBV and waits 100 ms there to avoid a burst.",
     "Measured: the wait is 1.5 times this unit’s release time, and at least 0.3 s. The Analyzer baseline sequence measures the release time. Until then, the wait is 1.5 s. The fixed choices set it by hand: 0.3 s is enough for audio-band results on a unit that releases promptly; noise results below 20 Hz want 2 s or more. With a wait of 0.1 s the DC is still settling, which shows below 20 Hz."
    ]
   },
@@ -824,7 +824,7 @@
     "THD+N notch: ±10 Hz (QA40x) notches the fundamental over ±10 Hz or the window’s main lobe, whichever is wider, as QuantAsylum’s software does. One octave (AES17-2015) takes everything within an octave round the fundamental as the signal, as QuantAsylum and REW describe the AES17-2015 method: on white noise it reads 0.16 dB lower at 1 kHz, 0.85 at 5 kHz and 1.9 dB at 10 kHz, and close sidebands (hum at ±100 or 120 Hz, jitter) are counted as the signal, not the residual, so the two can part by many dB on a device with them. AES17-2020, second-order removes the fundamental’s own lobe alone (its main lobe and a bin, not ±10 Hz) and weights every other bin of the residual by a second-order notch of Q 3, so a line a few hertz from a low tone, once past that lobe and bin, is weighted by that response, not removed (AES17-2020; the shape the standard leaves open, chosen for the program’s DAC work): a second harmonic reads 0.21 dB lower through it, noise close to the tone a good deal lower (2.6 dB at 1.2 kHz beside a 1 kHz tone), and the THD+N with it is the one to compare with an AES17 meter’s. Here its Q is always 3; the DAC measurements’ own Notch Q chooses 1.2, 1.41 or 3 for theirs. Like ±10 Hz, it widens the lobe it removes where a tone between bins leaks over the noise, and says so. A line inside that lobe and bin is removed with the tone, and the warning for a tone on the mains says so; one past it is weighted, and where the response takes 3 dB or more off it the warning gives by how many dB. The lobe removed is part of the notch’s response, and AES17-2020 judges a notch by its whole response (5.2.8: its Q no lower than 1.2): where the lobe and a bin is wider than that allows, for a tone only a few bins up (20 Hz at an FFT of 16,384 through Hann), the result says it departs from the standard’s notch, and a larger FFT narrows the lobe. The run and its results say which was used, with the second-order notch’s Q and shape."
    ],
    "settings": {
-    "thd.notch": "What is taken away as the tone before the rest is counted as distortion plus noise. ±10 Hz is QuantAsylum’s way, One octave that of AES17-2015. AES17-2020, second-order weights what lies near the tone instead of removing it."
+    "thd.notch": "How much around the tone is removed before the rest is measured as THD+N. ±10 Hz is the notch that QuantAsylum uses. One octave is the notch of AES17-2015. AES17-2020, second-order weights what lies near the tone instead of removing it."
    }
   },
   "snr": {
@@ -1075,7 +1075,7 @@
     "So measurements wait this long after a change of sample rate, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Sample clock row, and continuous mode starts its average only once the wait is over. Measured waits 1.5 times the time that this analyzer’s clock took to settle at the rate in use, and at least 45 s; until the clock is timed, 45 s, which covers everything seen so far. To time it, run Characterise with Sample-rate settling time ticked: it times the clock at 48, 96 and 192 kHz, and the wait follows at once (a script can time it too). Where timings differ, the longest is used. At 384 kHz the analyzer captures only, so no tone can time its clock. At 384 kHz, Measured waits 45 s. The line under the setting says the wait in force and where it comes from. In demo mode nothing waits: the simulated analyzer settles at once. A fixed wait shorter than 45 s can be too short: one QA403 needed 36 s. If your analyzer’s clock needs longer than the wait chosen, THD+N can read up to 15 dB high."
    ],
    "risks": {
-    "analyzer.relock": "If this analyzer’s clock needs longer than the wait chosen, 45 s and 60 s included, THD+N can read up to 15 dB high. One QA403 needed 36 s."
+    "analyzer.relock": "If this analyzer’s clock needs longer than the wait you choose, THD+N can be up to 15 dB too high. This applies to 45 s and 60 s too. One QA403 needed 36 s."
    }
   },
   "telemetry": {
@@ -1181,7 +1181,7 @@
     "Type the loads’ measured resistances (a four-wire reading, warm), not their nominal values: the formula is exact for the loads as typed, so their errors scale the result (loads of 8.4 and 3.8 Ω typed as 8 and 4 read a 2 Ω output as 2.4 Ω, 0.02 Ω as 0.023). Sense at the amplifier’s own terminals with separate wires to the load: 23 mΩ of speaker cable in the sensing path reads a 0.02 Ω output as 0.066 Ω. A level drift of 0.001 dB between the two passes also reads as impedance, so let the amplifier warm up first."
    ],
    "settings": {
-    "zout.load2": "The load for the second pass. After the first pass the run stops for you to replace the first load with it, on its own wires. The two must differ. A smaller load takes more power at the same level: use one that is rated for twice the power that goes into it. If Saved loads gives this load a rating, the run stops if it is passed. 0 means no load: the analyzer’s input alone."
+    "zout.load2": "The load for the second pass. After the first pass the run stops for you to replace the first load with it, on its own wires. The two must differ. A smaller load takes more power at the same level: use one that is rated for twice the power that goes into it. If this load has a rating under Saved loads, the run stops when the rating is exceeded. 0 means no load: the analyzer’s input alone."
    }
   },
   "zout_open": {
@@ -1204,7 +1204,7 @@
     "Damping factor method: Complex |Z| takes the nominal impedance over the measured complex output impedance, the physical form; Scalar levels (AP) takes it from the two levels alone, Z = R (|V open| / |V loaded| − 1) generalised to the two loads, as Audio Precision derives it from two RMS sweeps. They agree for a resistive output; where the output is inductive they part above a few kilohertz (0.01 + j0.126 Ω at 20 kHz, a microhenry: |Z| gives 63, the scalar form about 730), so published APx figures match the scalar one. The results hold both."
    ],
    "settings": {
-    "zout.dfForm": "Complex |Z| divides the nominal impedance by the measured output impedance. Scalar levels (AP) works from the two levels alone, as Audio Precision does. They agree for a resistive output and part above a few kilohertz for an inductive one."
+    "zout.dfForm": "Complex |Z| divides the nominal impedance by the measured output impedance. Scalar levels (AP) works from the two levels alone, as Audio Precision does. They agree for a resistive output. For an inductive one they differ above a few kilohertz."
    }
   },
   "zout_show": {
@@ -1289,7 +1289,7 @@
     "DUT output voltage: a sine probe reads the device’s gain first, and the generator is set from the highest gain it reads, so that the output with the most gain swings about the peak to peak typed in DUT output voltage (Vpp). For a square, the step between the flat tops comes near it; overshoot and sag come on top."
    ],
    "risks": {
-    "wave.drive": "Set at the output, a square’s step between its flat tops comes near the voltage entered. Overshoot and sag come on top of it."
+    "wave.drive": "If you set the level at the output, the step between the flat tops of a square wave is close to the voltage entered. Overshoot and sag add to it."
    }
   },
   "wave_level": {
@@ -1578,7 +1578,7 @@
     "A product counts only where it stands clear of the noise beside it: by a gate set for noise alone to make a product in no more than about 1 measurement in 1000 (measured on clean pairs, 1 to 8 in 10,000), every product, channel and step of a sweep counted together, with the floor estimate’s own scatter in. On both channels at one level that is about 8.9 dB for CCIF, 9.6 dB for the four pairs and 10.3 dB for SMPTE’s twelve; across a 21-step SMPTE sweep about 12 dB; higher for a product with fewer than 32 clean bins beside it, and never lower for one with more (the window widens to 63 for most of SMPTE’s products at 48 kHz on 65k, and a gate lowered for them let noise through nearly twice as often as set). Set for 1 run in 100 on each channel, a noise-made figure showed in a third to a half of clean default sweeps. The result gives the largest gate used, and each product its own."
    ],
    "settings": {
-    "imd.maxOrder": "How far up the orders of the products are counted. Each order is also reported by itself. Standard follows the IMD type; for Three-tone it is orders 2 and 3, the triple beats among them, and 2nd only leaves out the third order. An order that was set for another IMD type is read as Standard there."
+    "imd.maxOrder": "How far up the orders of the products are counted. Each order is also reported by itself. Standard follows the IMD type; for Three-tone it is orders 2 and 3, the triple beats among them, and 2nd only leaves out the third order. An order that was set for another IMD type is treated as Standard there."
    }
   },
   "plot_imdsweep": {
@@ -1660,7 +1660,7 @@
     "Spectral density draws the spectrum in dBV/√Hz, each column of the graph as the power mean of its bins (the loudest bin of a column rises with how many bins it holds, 7 dB at the top of the band on a 32k FFT): the noise floor then reads the same whatever the FFT size, though tones move. Runs laid on it are drawn the same way, each with its own FFT size’s bandwidth, so earlier runs at another FFT size lie on the same floor; a run saved without its bandwidth is left off, and its legend entry says so."
    ],
    "risks": {
-    "noise.density": "With Spectral density on, the noise floor reads the same whatever the FFT size, but tones do not: read the floor on it, not tones."
+    "noise.density": "With Spectral density on, the level of the noise floor does not depend on the FFT size, but the level of a tone does. Use it for the noise floor, not for tones."
    }
   },
   "spurs": {
@@ -1730,7 +1730,7 @@
    ],
    "settings": {
     "fr.nfft": "How many samples each noise block holds. The longer the block, the finer the frequency steps, which the bass needs: 64k gives steps of 0.7 Hz at 48 kHz.",
-    "fr.periodic": "Periodic plays each block of noise twice and reads the second whole, without a window, so the response is exact at every bin. Random never repeats and is read in overlapping blocks: it is the quicker look, and its coherence also shows distortion.",
+    "fr.periodic": "Periodic plays each block of noise twice and measures the whole of the second, without a window, so the response is exact at every bin. Random never repeats and is measured in overlapping blocks. It is quicker, and its coherence also shows distortion.",
     "fr.navg": "How many blocks of noise are averaged. More blocks steady the response and make the coherence trustworthy."
    }
   },
@@ -1872,7 +1872,7 @@
     "The figures are typical of such designs, from published measurements of them, not of any one unit."
    ],
    "risks": {
-    "analyzer.demoDevice": "The empty device details on the Project page follow the device chosen here, and so does the wiring where the device needs it."
+    "analyzer.demoDevice": "When you choose a device here, the app fills in the empty device details on the Project page. If the device needs different wiring, the app changes that too."
    }
   },
   "live_hop": {
@@ -2150,7 +2150,7 @@
   "trend": {
    "title": "Data logging",
    "paras": [
-    "A data logger. The analyzer streams without a break, playing its tone all the while (or nothing, with Off (listen only)), and every so often reads one block: the level, THD+N, THD, the exact frequency of the largest tone, and the DC at the input. The graph draws each against time.",
+    "A data logger. The analyzer streams without a break, playing its tone the whole time, or nothing if Off (listen only) is chosen. At each logging interval it measures one block: the level, THD+N, THD, the exact frequency of the largest tone, and the DC at the input. The graph draws each against time.",
     "Use it for what changes slowly or only now and then: an amplifier warming up, a bias point drifting, a level sagging as a supply heats, an oscillator settling, a joint that crackles once a minute. The cards give where each quantity started and ended, how far it wandered, and its biggest jump from one logged sample to the next, with the time it happened.",
     "Only the logged samples are saved, not the audio (an hour is a few thousand numbers), so the band, weighting and window are part of the run: they can’t be changed afterwards as in the other measurements. Stop it early and the logged samples so far are saved.",
     "The level is the band’s through the weighting, as Noise & hum reads it: with Off (listen only) and A chosen it is A-weighted noise. THD+N and SNR take the weighting too.",
@@ -2259,7 +2259,7 @@
    "hover": "The least time it plays; whole blocks make it a little longer.",
    "title": "Generator duration",
    "paras": [
-    "Generator duration is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Generator duration has been read and at least Averages blocks, after a short lead-in. The line under it gives the play time, the whole time the outputs play, and the summary the play time it took; while it plays, the progress line counts the seconds measured against Generator duration.",
+    "Generator duration is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Generator duration has been read and at least Averages blocks, after a short lead-in. The line under it gives the play time, which is the whole time the outputs play. The summary gives the actual play time. While it plays, the progress line counts the seconds measured against Generator duration.",
     "To play a steady signal for longer, type a longer Generator duration. Stop ends it early and saves the last blocks."
    ]
   },
@@ -2267,7 +2267,7 @@
    "hover": "What the generator plays: the signal and its frequency.",
    "title": "Signal generator",
    "paras": [
-    "Plays any signal for as long as you ask, without a break, and shows what comes back while it does: for driving a device you want to listen to or probe, and for looking at how it treats signals other than a sine. Press Run to play; Stop ends it early and saves the last blocks. Generator duration is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Generator duration has been read and at least Averages blocks, after a short lead-in, and on for a fifth of a second after the last block while the output queued ahead of the inputs drains (Generator duration 3 s with a 128k block at 48 kHz plays about 5.9 s). The line under Generator duration gives the time it will play, and the summary the time it played. When the time is up the graph and cards show the spectrum, waveform and levels of what returned, as Level & distortion shows a signal it listens to.",
+    "Plays any signal for as long as you ask, without a break, and shows what comes back while it does: for driving a device you want to listen to or probe, and for looking at how it treats signals other than a sine. Press Run to play; Stop ends it early and saves the last blocks. Generator duration is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Generator duration has been read and at least Averages blocks, after a short lead-in, and on for a fifth of a second after the last block while the output queued ahead of the inputs drains (Generator duration 3 s with a 128k block at 48 kHz plays about 5.9 s). The line under Generator duration gives the expected play time, and the summary gives the actual one. When the time is up the graph and cards show the spectrum, waveform and levels of what returned, as Level & distortion shows a signal it listens to.",
     "The signals: a sine, square, triangle or sawtooth (built from their harmonics below 0.45 of the sample rate, so they don’t alias); two tones at any ratio; white or pink noise (every frequency from 20 Hz up with random phases, the same each time round, so its spectrum is steady); a tone burst (so many cycles on in every so many, silent or a fixed amount down between); a tone amplitude- or frequency-modulated by another; or a WAVE file, looped, which must be at the analyzer’s sample rate. A file is scaled by the peak of the loop as it plays round and round, between the samples too: a square or a hard-limited master overshoots at the ends of its flat tops, and the step from the file’s end back to its start can overshoot too, so it plays at the level’s peak and never over it.",
     "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
     "What the cards read depends on the signal. A sine and the shaped waves (square, triangle, sawtooth) are one steady tone, and get every result Level & distortion gives. Two tones, AM, FM and a burst are not: the second tone would read as a harmonic, the modulation’s sidebands as hum, a burst’s quiet part as the noise, so THD, THD+N, SNR, SINAD, the noise and its make-up are a dash marked not one steady tone (and for a burst or AM Peak asymmetry, which is read from one middle cycle), and nothing is said of the mains frequency, since the signal’s own lines stand where hum would; the level, the wideband result, the true peak, the crest factor, the spectrum and the frequency stand, with a burst’s recovery. Noise and a file have no tone at all: they get the level, the wideband result, the crest factor and the spectrum, and no strongest line is named.",
@@ -2613,7 +2613,7 @@
     "Loads you use often can be saved under Saved loads below, with their ratings; choosing one sets both. When a sequence’s step has you connect another load, the rating follows from that list, or, for the load named here with its rating when the run began, from that rating (the smaller where both give one): it holds to it when a step connects it again after another, or the lower one you type here while the run goes on (a run that plays stops there and plays nothing more, as the hookup has changed). Any other load that isn’t in the list has no rating, and so no protection, until you give it one."
    ],
    "risks": {
-    "session.loadWatts": "A level set at the output above the voltage that puts this power into the load is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays. It shows in red after the run when it is over by more than 0.1 dB. The load can still be overdriven."
+    "session.loadWatts": "A level set at the output above the voltage that puts this power into the load is refused. A sweep stops before a step that would exceed the rating. If a step exceeds it, the sweep stops right after that step. A level set at the generator that exceeds it plays. It shows in red after the run when it is over by more than 0.1 dB. The load can still be overdriven."
    }
   },
   "ext_max": {
@@ -2624,7 +2624,7 @@
     "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, a level set at the output beyond it is refused, sweeps and searches stop before a step that would exceed it or right after one that does, and a level set at the generator that exceeds it is shown in red after the run, as for the load’s rating."
    ],
    "risks": {
-    "path.extMaxV": "A level set at the output above this voltage is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays. It shows in red after the run when it is over by more than 0.1 dB. It counts only while a gain before the inputs is negative."
+    "path.extMaxV": "A level set at the output above this voltage is refused. A sweep stops before a step that would exceed the rating. If a step exceeds it, the sweep stops right after that step. A level set at the generator that exceeds it plays. It shows in red after the run when it is over by more than 0.1 dB. The rating is used only while Probe / preamp gain is negative."
    }
   },
   "parts": {
@@ -3218,7 +3218,7 @@
     "Measure it rather than type it: with the attenuator alone in the loop (the analyzer’s outputs through it to the inputs, the device out), POST /api/v1/path/measure with what ‘pad’ plays 1 kHz at −20 dBV on the outputs selected under Generator channels, and no other, and puts what it read into this field; ‘divider’ does the same for the gain before each of those channels’ inputs, leaving the other as typed. The figures already set for the attenuator and the divider are left out while it plays and reads, so there is no need to clear them first. The result is saved in the project with the time."
    ],
    "risks": {
-    "path.pad": "Every level is the device’s, after the attenuator, so the analyzer plays that much more. Enter a figure only while the attenuator is fitted: without it, the device gets all of what the analyzer plays. The hookup check asks whether it is fitted."
+    "path.pad": "Levels are given at the device, after the attenuator. The analyzer raises its own output by the attenuation entered. Enter a figure only while the attenuator is fitted. Without the attenuator, the device receives the analyzer’s full output level. The hookup check asks whether it is fitted."
    }
   },
   "noise_input": {
@@ -3275,7 +3275,7 @@
     "noise.qpRead": "Mean is the average reading of the meter over the recording, where a needle settles on steady noise. Highest is the most that it reached, as some instruments report it: the longer the recording, the higher it reads."
    },
    "risks": {
-    "noise.detector": "Quasi-peak is for the ITU-R 468 weighting, and it needs a recording of 2 s or more. With a shorter one, RMS is read instead."
+    "noise.detector": "Use Quasi-peak with ITU-R 468 weighting. It needs a recording of at least 2 s. With a shorter recording, the result is RMS."
    }
   },
   "noise_blocks": {
@@ -3320,7 +3320,7 @@
     "What it costs: many more acquisitions, so a sweep takes much longer: about 20 for a first step 20 dB over its first acquisition, one for each dB from the probe to the level set at 1 kHz (40 to 80, as a rule), and about 20 for each later step played under its level first (a sweep of one point an octave near the limit has most of its steps so). What it can’t keep: a gain that jumps within one move by more than the room left after it (a gate opening 10 dB at once with 6 dB to the limit) can still pass the rating; so can a later step’s gain more than 20 dB over any read before it, or, at a step within 0.36 octave of a gain read, higher than that one by more than the room left (a sharp peak in the response). Nor does it reach the probe’s own acquisitions at 1 kHz, which climb 20 dB at a time from 80 dB under the level set while they can’t hear the device, and stop 40 dB under it as a rule. As with Adaptive, an acquisition past the limit is said in red, and in the sweep it ends the sweep after its step. Choose 1 dB maximum for an expander, a gate or a limiter; Adaptive for a device whose gain doesn’t change with the level."
    ],
    "risks": {
-    "tvf.approach": "Adaptive is for a device whose gain does not change with the level. For an expander, a gate or a limiter choose 1 dB maximum: with Adaptive one move can pass the load’s rating by several dB. 1 dB maximum takes many more acquisitions."
+    "tvf.approach": "Adaptive is for a device whose gain does not change with the level. For an expander, a gate or a limiter choose 1 dB maximum. With Adaptive, one step can exceed the load’s rating by several dB. 1 dB maximum takes many more acquisitions."
    }
   },
   "wf": {
@@ -3399,7 +3399,7 @@
     "tvf.quiet": "Once a tone has been recorded, this much silence ends the sweep.",
     "tvf.silence": "Set it above the hum and hiss between the tones and below the tones themselves. A record’s silent grooves have rumble and hum.",
     "tvf.ref": "Without the generator to compare with, the gain is each tone’s level relative to the tone nearest this frequency, so a flat source draws a line at 0 dB.",
-    "tvf.steadiness": "How closely three looks in a row must agree before a tone is recorded. Digital (CD, file): 0.2 % in frequency and 0.5 dB in level. Record: 0.5 % and 1 dB, for a turntable’s wow. Tape: 1 % and 2 dB."
+    "tvf.steadiness": "How closely three readings in a row must agree before a tone is recorded. Digital (CD, file): 0.2 % in frequency and 0.5 dB in level. Record: 0.5 % and 1 dB, for a turntable’s wow. Tape: 1 % and 2 dB."
    }
   },
   "st_testfile": {
@@ -3874,7 +3874,7 @@
     "The program does not ask for them: a field left empty is recorded as not entered."
    ],
    "settings": {
-    "dac.shownRate": "The sample rate that the DAC’s own display shows, as a second witness for the rate. If it differs from the rate played, something on the way converts it.",
+    "dac.shownRate": "The sample rate that the DAC’s own display shows, as an independent check of the rate. If it differs from the rate played, something on the way converts it.",
     "dac.shownFormat": "Whether the DAC’s own display shows PCM or DSD.",
     "dac.volume": "The volume setting of the DAC, as its display shows it."
    }
@@ -3928,7 +3928,7 @@
    ],
    "settings": {
     "dac.gateExcessNs": "The DAC runs on its own clock. If that clock wanders by more than this during a recording, the results that depend on it show a dash with the reason. 100 ns is the default.",
-    "dac.gateMarginDb": "How far above the error that the clock’s wander adds a result must stand. A result closer to it shows a dash with the reason. 10 dB is the default."
+    "dac.gateMarginDb": "The clock’s wander adds an error to some results. This margin is how far a result must be above that error. A result closer to it shows a dash with the reason. 10 dB is the default."
    }
   },
   "dac_formats": {
@@ -5782,7 +5782,7 @@
    "paras": [
     "Tab goes through the window in the order it shows things: the top bar, the list of pages, the page’s title, then the results and the settings in the order the arrangement shows them. On a measurement’s page the first Tab offers Skip to the results, which goes to the results’ column: the run’s notices, its cards and its graph, in the order the page shows them.",
     "A group of choices is one stop, and so are the graph’s views (where More stands between two rows of views, each row is one): the arrows move within it, Home and End go to its ends, and Return or Space chooses. Tab leaves it; coming back, the keyboard is on the choice made. A menu opens with Return or Space, the arrows go through its items, and Esc closes it.",
-    "An (i) pressed with Return or Space opens its words beside it and the keyboard goes there: Tab moves on to More, which opens the whole topic in the Guide, or, in a dialog, in the same box. A dialog keeps the keyboard until it is closed. Esc closes the innermost thing first (a menu, an (i)’s words, then the dialog), and the keyboard goes back to what opened it. After the page is drawn again the keyboard stays on the control it was on; where that control is gone (a note deleted, a panel’s Defaults done), it goes to the next one like it or to the heading of what held it.",
+    "Press Return or Space on an (i) to open its popover. The keyboard focus moves to the popover: Tab moves on to More, which opens the whole topic in the Guide, or, in a dialog, in the same box. A dialog keeps the keyboard until it is closed. Esc closes the innermost thing first (a menu, an (i)’s words, then the dialog), and the keyboard goes back to what opened it. After the page is drawn again the keyboard stays on the control it was on; where that control is gone (a note deleted, a panel’s Defaults done), it goes to the next one like it or to the heading of what held it.",
     "A screen reader says each control by the name the window shows, a channel’s L and R as Left and Right, and a setting’s unit, change and the lines under it after its name; a graph by its title and the lines under it, its results in the tables beside it. It is told when a run starts, ends (with the lines under the page’s title), stops or waits for you (all it asks), when continuous mode starts and stops, when an error comes up or a warning that stays (once a run), what the line at the foot says (Saved, Undone), and when the analyzer connects or is lost; one thing at a time, never each step of a run’s progress."
    ]
   },

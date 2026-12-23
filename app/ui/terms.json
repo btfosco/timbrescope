@@ -918,7 +918,7 @@
   {
    "name": "Output regulation",
    "kind": "setting",
-   "hint": "Moves the generator to hold the DUT output at its target.",
+   "hint": "Adjusts the generator to hold the DUT output at its target.",
    "basis": "close to the industry's wording: APx \"Regulate\" control, \"Regulated Frequency Sweep\" (APX ch. 83)",
    "was": [
     "Hold the output at every step"
@@ -935,7 +935,7 @@
   {
    "name": "Generator level limit",
    "kind": "setting",
-   "hint": "The highest level that the outputs may play at the device.",
+   "hint": "The highest generator level allowed at the device.",
    "basis": "close to the industry's wording: UPV \"Max Voltage\": \"Maximum value for the output voltage\" (UPV)",
    "was": [
     "Ceiling: the most the outputs may play",
@@ -1091,7 +1091,7 @@
   {
    "name": "High-pass",
    "kind": "setting",
-   "hint": "The lowest frequency that counts.",
+   "hint": "The lowest frequency included in the results.",
    "basis": "confirmed: APx Signal Path Filters \"High-pass\" (APX p. 825)",
    "was": [
     "Band from"
@@ -1114,7 +1114,7 @@
   {
    "name": "Low-pass",
    "kind": "setting",
-   "hint": "The highest frequency that counts.",
+   "hint": "The highest frequency included in the results.",
    "basis": "confirmed: APx Signal Path Filters \"Low-pass\" (APX p. 826)",
    "was": [
     "Band to"
@@ -1327,7 +1327,7 @@
   {
    "name": "Acquisition timeout",
    "kind": "setting",
-   "hint": "The longest time that the sweep listens.",
+   "hint": "The longest time that the sweep waits for tones.",
    "basis": "close to the industry's wording: APx \"Trigger Timeout\": \"maximum time to wait for the trigger\"",
    "was": [
     "Listen for at most"
@@ -2097,7 +2097,7 @@
   {
    "name": "Target metric",
    "kind": "setting",
-   "hint": "Whether the target includes noise.",
+   "hint": "Whether the target is THD or THD+N.",
    "basis": "close to the industry's wording: APx \"Regulate\" = \"RMS Level\" or \"THD+N Ratio\"",
    "was": [
     "Maximum is where"
@@ -2134,7 +2134,7 @@
   {
    "name": "Load impedance",
    "kind": "setting",
-   "hint": "The resistor across each output.",
+   "hint": "The load resistance across each DUT output.",
    "basis": "plain engineering wording",
    "was": [
     "Load on its output"
@@ -2366,7 +2366,7 @@
   {
    "name": "Modulation frequency",
    "kind": "setting",
-   "hint": "How fast the modulation runs.",
+   "hint": "The frequency of the modulation.",
    "basis": "plain engineering wording",
    "was": [
     "Modulated at"
@@ -2561,7 +2561,7 @@
   {
    "name": "Averages",
    "kind": "setting",
-   "hint": "How many blocks make one result.",
+   "hint": "How many blocks are averaged into one result.",
    "basis": "confirmed: APx \"Averages\" (APX p. 660)",
    "was": [
     "Blocks averaged",
@@ -3759,7 +3759,7 @@
   {
    "name": "Project name",
    "kind": "setting",
-   "hint": "The project’s name.",
+   "hint": "Shown at the top of the window and in the report.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Name"
@@ -3779,7 +3779,7 @@
   {
    "name": "Test configuration",
    "kind": "setting",
-   "hint": "What is between the outputs and the inputs.",
+   "hint": "What connects the analyzer’s outputs to its inputs.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "What's connected",
@@ -3930,7 +3930,7 @@
   {
    "name": "DUT rated output",
    "kind": "setting",
-   "hint": "The maker’s rated output, taken as at 1 % THD+N.",
+   "hint": "The maker’s rated output, assumed to be at 1 % THD+N.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Rated output"
@@ -5095,7 +5095,7 @@
   {
    "name": "Automatic reconnection",
    "kind": "setting",
-   "hint": "What happens when the analyzer comes back.",
+   "hint": "What the app does when the analyzer is reconnected.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "If the analyzer is unplugged"
@@ -9530,7 +9530,7 @@
   {
    "name": "Generator level increments",
    "kind": "setting",
-   "hint": "How the generator moves up to each level.",
+   "hint": "The size of the generator’s steps up to each level.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Coming up to the level limit"
@@ -9939,7 +9939,7 @@
   {
    "name": "THD+N stop threshold",
    "kind": "setting",
-   "hint": "Ends the sweep once THD+N is above this and not falling.",
+   "hint": "Ends the sweep early once THD+N has risen above this.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Stop when THD+N exceeds"
@@ -11157,7 +11157,7 @@
   {
    "name": "IMD stop threshold",
    "kind": "setting",
-   "hint": "Ends the sweep once IMD is above this and not falling.",
+   "hint": "Ends the sweep early once IMD has risen above this.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Stop when IMD exceeds"
@@ -11403,7 +11403,7 @@
   {
    "name": "Test flutter rate",
    "kind": "setting",
-   "hint": "How fast the added flutter swings.",
+   "hint": "The rate of the flutter added to the tone.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Flutter added, at"
@@ -13207,7 +13207,7 @@
    "kind": "setting",
    "status": "kept",
    "built": true,
-   "hint": "The temperature of the room.",
+   "hint": "The temperature during the measurement.",
    "basis": "the owner, 13 December 2026: kept as it is",
    "was": [],
    "where": [
@@ -15077,7 +15077,7 @@
    "kind": "panel",
    "status": "not yet decided",
    "built": true,
-   "hint": "How a script connects to the app, and what this window does meanwhile.",
+   "hint": "How a script connects to the app, and whether this window follows its runs.",
    "basis": "",
    "was": [],
    "where": [
@@ -24354,8 +24354,8 @@
    ],
    "lines": {
     "Analyzer outputs": "The analyzer’s outputs play the signal.",
-    "Audio device": "Streams straight to the DAC, with sole use of it.",
-    "Test files": "Plays files that this computer or you play."
+    "Audio device": "Streams directly to the DAC, with exclusive access.",
+    "Test files": "Test files, played by this computer or by you."
    }
   },
   {
@@ -24451,7 +24451,7 @@
    ],
    "lines": {
     "Auto": "Measures first, then picks the range.",
-    "24": "From this range up, the attenuator is in."
+    "24": "The analyzer’s attenuator is switched in on this range and above."
    }
   },
   {
@@ -24467,7 +24467,7 @@
    "lines": {
     "20-20k": "The audio band, usual in data sheets.",
     "22-22k": "The unweighted band of ITU-R 468 measurements.",
-    "10-24k": "Everything that 48 kHz captures.",
+    "10-24k": "The widest band at a 48 kHz sample rate.",
     "20-30k": "An older THD+N bandwidth.",
     "20-80k": "The 80 kHz bandwidth quoted in older data sheets."
    }
@@ -24507,7 +24507,7 @@
    "lines": {
     "Rectangle": "No taper. For tones that fit the block exactly, and nothing else.",
     "Bartlett": "A triangle. The tone spills into THD+N.",
-    "Hamming": "A slightly narrower peak than Hann. Its skirts stop falling.",
+    "Hamming": "A slightly narrower peak than Hann. Its skirts level off away from the tone.",
     "Hann": "For noise and THD+N.",
     "Blackman-Harris": "For small lines beside a big one.",
     "Flat top": "For a tone’s level.",
@@ -24619,7 +24619,7 @@
     "xtalk.method"
    ],
    "lines": {
-    "Stepped": "The same floor across the band.",
+    "Stepped": "The noise floor is the same across the band.",
     "Sweep": "Takes seconds. Its floor rises 3 dB an octave."
    }
   },
@@ -24646,10 +24646,10 @@
     "Impulse": "The response to a click.",
     "Step": "The response to a step.",
     "Harmonics": "H2 to H5 and THD at every frequency.",
-    "Spectrogram": "The sweep in time.",
+    "Spectrogram": "The spectrum of the sweep against time.",
     "Nyquist": "The response in the complex plane.",
     "Nichols": "Gain against phase.",
-    "Coherence": "How much of the output the noise explains."
+    "Coherence": "How much of the output comes linearly from the noise played."
    }
   },
   {
@@ -24705,8 +24705,8 @@
    ],
    "lines": {
     "Both, RMS": "Two tones at −3 dBV count as 0 dBV.",
-    "Both tones": "3 dB lower for equal tones.",
-    "One tone": "3 dB higher for equal tones."
+    "Both tones": "The result is 3 dB lower for equal tones.",
+    "One tone": "The result is 3 dB higher for equal tones."
    }
   },
   {
@@ -24715,8 +24715,8 @@
    ],
    "lines": {
     "Both, RMS": "Three tones at −4.8 dBV count as 0 dBV.",
-    "Both tones": "4.8 dB lower for equal tones.",
-    "One tone": "4.8 dB higher for equal tones."
+    "Both tones": "The result is 4.8 dB lower for equal tones.",
+    "One tone": "The result is 4.8 dB higher for equal tones."
    }
   },
   {
@@ -24746,13 +24746,13 @@
     "Sine": "One pure tone.",
     "Square": "Odd harmonics, up to 0.45 of the sample rate.",
     "Triangle": "Odd harmonics that fall fast, nearly a sine.",
-    "Sawtooth": "Every harmonic, 6 dB less with each octave.",
+    "Sawtooth": "Every harmonic, falling 6 dB per octave.",
     "Two tones": "Any two, at any ratio.",
     "White noise": "Equal power per hertz.",
     "Pink noise": "Equal power per octave, closer to music.",
-    "Burst": "Some cycles on in every so many.",
-    "AM": "A tone whose level another tone moves.",
-    "FM": "A tone whose frequency another tone moves.",
+    "Burst": "A tone switched on for some cycles, then off or attenuated.",
+    "AM": "A tone whose level is modulated by another tone.",
+    "FM": "A tone whose frequency is modulated by another tone.",
     "File": "A WAV file at the analyzer’s sample rate, in a loop."
    }
   },
@@ -24825,8 +24825,8 @@
     "Filter response": "Pass band, edge and stop band.",
     "One high tone": "Its images and harmonics.",
     "Peaks and headroom": "Peaks between samples, and the headroom for them.",
-    "Impulse and step": "The filter’s impulse and step.",
-    "Compression against frequency": "How far a full-scale tone falls short.",
+    "Impulse and step": "The filter’s impulse response and step response.",
+    "Compression against frequency": "How far the output of a full-scale tone falls short at each frequency.",
     "All": "All of these tests, one after another."
    }
   },
@@ -24836,7 +24836,7 @@
    ],
    "lines": {
     "Low-level tone": "A 1 kHz tone at −90.31 dBFS.",
-    "Staircase": "The smallest steps of the codes.",
+    "Staircase": "The output as the code rises one step at a time.",
     "Tone on an offset": "A low-level tone with a DC offset added.",
     "Idle tones": "Tones that the DAC makes by itself.",
     "Truncation": "Whether every bit is used.",
@@ -24849,7 +24849,7 @@
    ],
    "lines": {
     "Impedance": "Ohms, on a log scale.",
-    "Damping factor": "The nominal load over the impedance.",
+    "Damping factor": "The nominal load impedance divided by the output impedance.",
     "Phase": "Positive is inductive.",
     "R and X": "Resistance and reactance.",
     "Into a loudspeaker": "The response into the loudspeaker chosen."
@@ -24928,7 +24928,7 @@
   }
  ],
  "cards": {
-  "nextRun": "What the next run plays, from the outputs to the results.",
+  "nextRun": "What the next run plays and how it is measured.",
   "ownLimit": "The highest or lowest result that passes on this page.",
   "moreLimits": "Limits on any other result. The run fails if any result is outside its limit.",
   "limitCurve": "The upper and lower limits for the whole curve.",

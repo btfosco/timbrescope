@@ -2670,7 +2670,7 @@
     // (an entry chosen in a pulldown that stood open while its choices changed: one that is no longer offered is never sent)
     if (t.tagName === 'SELECT' && t.dataset && t.dataset.ck && !QA.stillOffered(t)) {
       const o = t.options && t.options[t.selectedIndex];
-      QA.toast((t.getAttribute('aria-label') || 'This setting') + ': “' + String((o || {}).textContent || t.value).trim() + '” is no longer available. Not changed.', 7000);
+      QA.toast((t.getAttribute('aria-label') || 'This setting') + ': “' + String((o || {}).textContent || t.value).trim() + '” is no longer available. The setting was not changed.', 7000);
       QA.forget(QA.regionId(t));
       QA.render();
       return;
