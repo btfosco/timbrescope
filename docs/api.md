@@ -6814,10 +6814,10 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     for Manual mode, `dac.source` is `Analyzer outputs` and `tvf.source` is `The analyzer`. A later change of
     `session.kind` does not change the source.
   - Since 0.59.0, every other setting starts at its default, the `default` that `GET /schema` gives (the limits: see
-    below), whatever project was open before and whatever the settings in force are. This includes the generator level of each page, External
-    attenuation (`path.pad`) and the settings of the `analyzer` group: a connected analyzer that runs at another sample
-    rate is connected again at 48 kHz, as when a project is opened. Nothing is saved beside the settings: no weighting
-    curve (`userWeighting`), path calibration or correction curve (`frCorrection`), limit curves or limits on other
+    below), whatever project was open before and whatever the settings in force are. This includes the generator level of
+    each page, External attenuation (`path.pad`) and the settings of the `analyzer` group: a connected analyzer that runs
+    at another sample rate is connected again at 48 kHz, as when a project is opened. Nothing is saved beside the
+    settings: no weighting curve (`userWeighting`), path calibration or correction curve (`frCorrection`), limit curves or limits on other
     readings (`moreLimits`), and no loudspeaker (`GET /speaker`). Only `analyzer.demo` stays as it is, because it says
     which analyzer the app uses. In earlier versions, most settings started at their values in force. Make the
     settings a script needs after the project is made, with `PATCH /settings`.

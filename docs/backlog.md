@@ -468,9 +468,9 @@ and feedback are queued in issue #6.
     - [ ] after a record that overloaded, the next capture of the same signal starts one range too high
     - [ ] a template applied to an open project is checked one setting after another, and a demo device in it
           can change the wiring there (a new project is cured; the import of settings follows in item 6a)
-    - [x] (0.59.0, the owner's answer of 23 December) a new project still copies each page's settings (its generator
+    - [x] (0.59.0, the owner's answer of 23 December) a new project copied each page's settings (its generator
           level, Level control and Generator EQ among them), the analyzer's idle setting, a pinned output range and the
-          user weighting: it starts with the default settings
+          user weighting: it now starts with the default settings
   - Left from 0.54.0 (the analyzer's own place; Characterise… asks how loud it may play); for later, or the owner's:
     - [x] (0.55.0) a tone up to 0.3 dB above the place where a DAC run changes input range can be "not judged"
           on a unit whose clip point is measured more than 0.5 dB over the range's name (a 2 V DAC's −0.5 dBFS
