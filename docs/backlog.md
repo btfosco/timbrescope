@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 23 December 2026, at version 0.57.0.
+Last updated: 23 December 2026, at version 0.58.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,22 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.58.0 (the shared code for the layout and the three kinds of text); for later, or the owner's:
+    - [ ] an Undo of Signal source does not count as a newer change, so a refusal that answers an earlier choice
+          can show again after it (as before 0.58.0)
+    - [ ] while a field of the DAC's settings is being typed in, a playback device that was just detached can
+          still be chosen; the run is then refused (as before)
+    - [ ] removing the first saved load while the list of loads is open makes the list apply the entry that took
+          its place (as before)
+    - [ ] an Undo message can stay above a confirmation sheet opened right after it (as before)
+    - [ ] with some copied projects the window records "graph: Cannot read properties of undefined" (seen in
+          tests on 0.57.0 too; cause not traced)
+    - [ ] seen in the pictures: Analyzer input and its chip wrap in a narrow card's head; long choices stack in
+          three lines (Settling tolerance, Runs with); "(dBV), dBV" on two labels of Other settings
+    - [ ] the path of a WAVE file on Signal generator is the field's own text; a few hover texts give a folder
+    - [ ] Reveal in Finder fails for a file saved outside the app's three folders (as Show in Finder did)
+    - [ ] two refusals that the sequence editor writes itself have no sign
+    - [ ] the popover for IMD type gives SMPTE's low tone as 60 Hz also when it is set away from the mains
   - Left from 0.57.0 (a sequence step is the app's defaults and its own settings); for later, or the owner's:
     - [ ] a step changes another page's settings if they no longer fit what the step sets (a sweep's upper
           frequency at a lower sample rate): cured by item 6d
@@ -1307,7 +1323,7 @@ and feedback are queued in issue #6.
       label left and control right in a wide card; two column stacks in place of the grid; a changed setting
       marked "Default … · Reset"; what a step takes from the project shown as "Project · value"; no folder path
       in the window. In this order:
-  - [ ] the shared code that every page draws with, and a test that walks every page against the rules
+  - [x] (0.58.0) the shared code that every page draws with, and a test that walks every page against the rules
   - [ ] the sequence editor and Level & distortion, complete, as the pattern
   - [ ] every other page, with its older text shortened in the same pass
   - [ ] the start page, the sheets and the Guide

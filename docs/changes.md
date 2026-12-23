@@ -3,6 +3,136 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.58.0, 23 December 2026: shorter text under every setting, Show descriptions, and one layout for every row
+
+**What changed.** The text under a setting now has three separate parts:
+
+- **An explanation**, one short sentence of at most 60 characters that says what the setting does.
+- **A figure worked out for the present values**, with the result first: "Plays 1000.12 Hz · THD counts H2 to H10".
+- **A warning (⚠) or a refusal (✗)**, with its cause. The sign is new: before, only the colour told them apart from
+  the rest.
+
+What a setting can do to the device, to the analyzer or to a reading is a warning while the value that does it is
+chosen: for example that the Rectangular window leaks, that Inverse RIAA plays 20 dB more at 20 kHz than the level
+set, or that the attenuator you entered must be fitted.
+
+The figures and the warnings are always shown whole. Before, a long text was folded behind More after its first
+sentence. Several warnings that stood in plain grey are now marked as warnings, for example that nothing over ±40 V
+may be connected to the inputs, that a load has no power rating, or that a setting is not used by the next run.
+
+**Show descriptions** is a new switch. It is above the settings on every measurement page, and at the right above the
+cards on Project, Signal path and Analyzer. Turn it off to hide the explanations. The figures and warnings stay. It is
+on by default, applies to every page and every project, and is remembered.
+
+**The (i) opens a popover beside itself.** It holds the name of the setting, its explanation, what to know before you
+change it, and a line for each choice where the choices need one. More opens the whole topic in the Guide, or in the
+same box while a dialog is open. Click the (i), or press Return or Space on it. Resting the pointer on an (i) for a
+moment opens it too. It closes with Esc, with a click elsewhere or with a second click on the (i), and the keyboard
+goes back to the (i). The popover closes when a dialog opens. The hookup sheet has none: an (i) there opens its text
+in the sheet, as before. Before, a click opened the topic at the side of the window or at the foot of the dialog, and
+the pointer showed one line.
+
+**Each card has one sentence under its title** that says what the card is for. Show descriptions hides it with the
+explanations.
+
+**The Guide** holds what the longer texts said. A topic that serves several settings has a paragraph for each of them,
+and several titles now carry the name of their setting (Analyzer input range, Playback device, Generator signal, Start
+and Stop frequency).
+
+Rows that held nothing but a fixed text are gone, because the card's sentence or the Guide says the same: Simulated
+harmonics, Simulated response, Sweep data, Both passes, Procedure, Stored, Driven channel, Runs, All project settings,
+Whole project, Result check, Range change to 0 dBV, Glitch detection, WAV recording and Panels. Signal path
+configuration is no longer repeated under Analyzer input where the same page has the setting itself.
+
+**Two to four choices are segmented buttons, five or more are a pulldown**, everywhere. The nine input ranges, the
+nine weightings, the IMD types, the views of Frequency response under Graph and the level units are pulldowns now.
+Settings with two to four choices that were pulldowns, such as Generator signal, Fundamental, Input termination and
+Settling tolerance, are segmented buttons, and so are the sequence editor's own choices, such as Limit check, On a
+fail and Runs with. Five settings have a number of choices that depends on other settings, so they can appear in
+either form: Second graph pane on Level & distortion and on Signal generator, Graph on Data logging and on Output &
+input impedance, and Maximum IMD order. Playback device, Test sequence and two choices of a sequence's level do too,
+with the number of devices, sequences, units and entries. The tabs over a graph stay.
+
+A click on the choice that is already selected does nothing, as before with a pulldown. In the sequence editor, if the
+step takes the value from the project, the click saves that value in the step, as before. A pulldown whose stored
+value is not among its choices any more, such as Coherence under Graph once the method is Stepped sine, shows that
+value greyed out until another is chosen. A choice that cannot be made says why under the control, for example 384 kHz
+before its check has passed.
+
+**The label is at the left of its control in a card that is at least 350 px wide**, and the lines under a control are
+under the control. In a narrower card the label is above the control, as before. The settings column of a measurement
+page is narrower than that, so its labels stay above their controls in this version. A control that needs more room
+takes the whole width of the card.
+
+**Number fields are at most 200 px wide**, with the unit inside the box. All figures in the window have digits of one
+width.
+
+**Files and folders are shown by their names, not by their paths.** Location, Copy saved to and Projects folder have a
+link, Reveal in Finder, in place of the path. The button Show in Finder on the Project page is gone, as the link does
+the same, and the messages after a save say Reveal in Finder too. The header of the sequence editor still shows a
+path.
+
+**Timbrescope.app asks for macOS 13.3 or later.** It said 12, but the window already needed the web view of macOS
+13.3.
+
+**The texts of four settings are corrected**, because what 0.57.0 said there was false. The text of Synchronous
+averaging said that THD+N comes out lower than the device's true figure. It does not: THD+N, SNR and the noise results
+use the power average. The text now says which results the time average is used for, and that with Round to FFT bin
+Off the spectra are averaged by power instead. Load power rating and Divider voltage rating now say that a level set
+at the generator shows in red after the run when it exceeds the rating by more than 0.1 dB. On Noise & hum, with the
+ITU-R 468 weighting and the Average detector, the warning under Weighting now says "as an average", where 0.57.0 said
+RMS.
+
+**What does not change.** The hookup confirmation: its sheets, down to each element's place and look, its tick
+sentences, which ticks show, and when it is asked for. Every warning and refusal under the settings and the ones that
+Check gives, in the words of 0.57.0 but for the corrections above. Every limit and every refusal of a run. The
+settings, their names and their choices. The sequence editor's own texts. A choice that is greyed out still says why.
+The cards of a step have the new texts and follow the switch, the Format and Acquisition cards of a step that runs
+with a DAC included.
+
+**Why.** The owner asked on 22 December 2026 for shorter texts, for help that opens where it is asked for, for one
+switch that hides the explanations, and for rows that look the same on every page. The rules are written down in
+`docs/ui-rules.md`, and tests check that the window follows them. This version is the shared code that every page
+draws with. The sequence editor and Level & distortion get their new arrangement in the next version, and the other
+pages after that.
+
+**How far readings move.** None moves.
+
+**What programs read now.** `POST /api/v1/window` takes the command `descriptions` with `{on?}`, and the window's
+`looks` include `descriptions`. The file `terms.json` has new parts: `choiceLines`, `cards` and `rows`. In `help.json`
+a topic can have `settings`: `{"group.key": paragraph}`, and `risks`, in the same form: what to know before the
+setting is changed. `POST /api/v1/reveal` without a path is refused (400 `bad_request`); before, it took the folder
+that the program runs in.
+
+**Known limits.** At 1440 px the cards of Project, Signal path and Analyzer are narrower than 350 px, so their labels
+are still above the controls until those pages have two columns. The path of a WAVE file on Signal generator is still
+the field's own text, and a few hover texts give a project's folder. The popover for IMD type gives SMPTE's low tone
+as 60 Hz, even when SMPTE low tone is set to Away from mains; the frequency played is shown under that setting. The
+sequence editor's left column and its step boxes still have no (i). Three faults that 0.57.0 has too are not cured:
+after an Undo of Signal source, a refusal that answers an earlier choice can show again; a playback device that was
+just detached can still be chosen while another field of the DAC's settings is being typed in (the run is then
+refused); and removing the first saved load while the list of loads is open makes the list apply the entry that took
+its place.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The change was examined twice before release. The first examination led to these corrections: a click on the
+choice that is already selected sends nothing; a late answer to an earlier choice cannot replace a later one; the
+keyboard stays on a setting that changes between buttons and a pulldown; every text that 0.57.0 can draw under a
+control was compared with this version's, and 99 that had been shortened or moved were put back as warnings in their
+rows; what can harm the device or the analyzer comes first in the popover; the hookup sheet is as it was, and any
+dialog closes an open popover; and the cause of a greyed-out choice is under the control in both forms. The second led
+to these: a click is judged against the choice last asked for, so a quick 48, 96, 48 kHz ends at 48 kHz; in the
+sequence editor a click on a value that the step takes from the project saves it in the step, as before; a pulldown
+whose stored value is no longer offered lets every other value be chosen; and the warnings and refusals are in
+0.57.0's words again. A test now compares each of 0.57.0's 171 warning and refusal texts with this version's, word for
+word but for the corrections named above. The window was also drawn in 9,042 states in both versions: for each of the
+3,384 warnings and refusals that 0.57.0 draws, this version draws one in the same row. The hookup sheet was drawn in
+314 states, and none differs from 0.57.0. The new text in the window, the Guide and the documents was proofread last,
+together with the other paragraphs of this entry, and 104 sentences were corrected. The whole check then ran on the
+branch: 11,037 tests passed and 3 failed, and all 13 parts of the window's self-test passed. The three that failed
+depend on timing and have failed now and then in the checks of earlier versions. Run alone afterwards, two of them
+passed both times, and the third passed 11 times of 12 here and 10 times of 10 on 0.57.0.
+
 ## Version 0.57.0, 23 December 2026: a sequence step uses the app's defaults and its own settings; presets fill a step
 
 **What changed.** Every step of every sequence runs with the app's default settings for its measurement, then the
