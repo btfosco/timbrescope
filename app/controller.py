@@ -6919,8 +6919,8 @@ class Controller:
         ("swap": the leads at the analyzer's inputs crossed left for right; "swapBack": put back), whose steps are then
         made from the drawing's own pins and the instruction's words kept beside them; an instruction before a Noise &
         hum step whose input is shorted or terminated (`page`: the settings the step runs with), drawn as that reading
-        has it; and one that undoes such a step (`prev`, the step before, and `prev_page`, the settings it ran with: an
-        input it took from the page as much as one of its own), the hookup again. A stop with no instruction (a reading
+        has it; and one that undoes such a step (`prev`, the step before, and `prev_page`, the settings it ran with), the
+        hookup again. A stop with no instruction (a reading
         to note alone) draws nothing. Where the steps are made from the pins, the instruction's own words come first,
         above them, in their order (`made` is then true)."""
         lines = [x.strip() for x in str(ask or "").split("\n") if x.strip()]

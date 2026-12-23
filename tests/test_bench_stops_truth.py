@@ -546,9 +546,11 @@ def test_an_ask_before_a_step_carries_that_step_s_settings_for_how_long_it_takes
     c.shutdown()
 
 
-def test_an_undo_after_a_noise_step_whose_short_came_from_the_page_draws_the_reconnect(tmp_path):
+def test_an_undo_after_a_noise_step_whose_input_was_shorted_draws_the_reconnect(tmp_path):
+    """(Until 0.57.0 the short could come from the Noise & hum page; a step now says it itself, and one that doesn't is
+    Not stated, whatever the page has: nothing is drawn for it.)"""
     c = device(tmp_path, noise={"input": "Shorted"})
-    steps = [{"name": "Shorted", "meas": "noise", "limit": False, "settings": {"noise": {"fft": 8192, "avg": 1}},
+    steps = [{"name": "Shorted", "meas": "noise", "limit": False, "settings": {"noise": {"fft": 8192, "avg": 1, "input": "Shorted"}},
               "ask": "Short the inputs:\nTake the analyzer's outputs off the device.\nShort each input."},
              dict(_thd("Again"), ask="Connect it again:\nTake the shorts out.\nConnect the analyzer's outputs again.",
                   askAfterPrevious=True)]
@@ -558,6 +560,12 @@ def test_an_undo_after_a_noise_step_whose_short_came_from_the_page_draws_the_rec
     labels = [a.get("continueLabel") for a in asked]
     assert labels == ["Done: inputs shorted", "Done: connected again"], asked
     assert any(x["changed"] and x["from"].startswith("OUT ") for x in asked[1]["drawing"]["leads"])
+    del steps[0]["settings"]["noise"]["input"]
+    c.patch_settings({"noise": {"input": "Shorted"}})
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+    rid = c.save_recipe({"name": "Short and back, not stated", "session": {"dut": "device"}, "steps": steps})["id"]
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done" and [a.get("continueLabel") for a in asked] == [None, None]
     c.shutdown()
 
 
