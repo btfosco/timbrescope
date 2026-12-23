@@ -1012,7 +1012,10 @@
     rows.push(R.inp('dac', 'seed', 'Random seed', '', 'dac_seed', 'The same seed makes the same codes: a run can be made again exactly.'));
     // (the DAC check page: what the check does not read, kept, folded under one line that says so: the level the other
     // pages play outside the AES17 set, and DSD's file kind off the test-file route)
-    const level = R.inp('dac', 'level', 'Generator level', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad');
+    // (in the Sequence editor a step that runs with a DAC also shows its measurement's Generator level, in dBV: a screen
+    // reader tells the two fields apart by the unit in this one's name; what is drawn is the same)
+    const level0 = R.inp('dac', 'level', 'Generator level', 'dBFS', 'dac_level', lw[0], lw[1], lw[1] === 'bad');
+    const level = cr ? level0.replace('aria-label="Generator level"', 'aria-label="Generator level, dBFS"') : level0;
     // (0.50.0) the three tones the Intermodulation set's Three-tone plays: a DAC run's setting, so it lives here, PCM only
     const THREE_SAID = { '9, 10.05 and 20 kHz': 'The default tones, Cordell’s in-band test (see the help); four low products lie on multiples of 50 Hz.',
       '8.6, 9.725 and 19.313 kHz': 'All three below 0.45 of 44.1 kHz; the low products clear of the multiples of 50 and 60 Hz.' };
