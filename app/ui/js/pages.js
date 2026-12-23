@@ -1713,8 +1713,9 @@
     if (cap) y += 26;
     return `<svg class="hk-down" viewBox="0 0 ${W} ${Math.ceil(y + 6)}" role="img" aria-label="${esc(d.label)}">${g}${cap}</svg>`;
   }
-  QA.hookupDraw = (d) => {
-    if (d && d.notDrawn) return `<div class="hk-fit hk-none"><p class="hint warn">${esc(QA.signed('warn', 'Not drawn for this wiring: ' + d.notDrawn + '.'))}</p></div>`;
+  // (sheet: on the hookup sheet, whose words stay as they were)
+  QA.hookupDraw = (d, sheet) => {
+    if (d && d.notDrawn) { const said = 'Not drawn for this wiring: ' + d.notDrawn + '.'; return `<div class="hk-fit hk-none"><p class="hint warn">${esc(sheet ? said : QA.signed('warn', said))}</p></div>`; }
     return d && Array.isArray(d.blocks) && d.blocks.length ? `<div class="hk-fit">${hkAcross(d)}${hkDown(d)}</div>` : '';
   };
   // Under the gate's lead, which states the ceiling itself: only what the lead does not say, the attenuator after the
@@ -1847,7 +1848,7 @@
     if (!QA.condList || !QA.condRows) return '';
     condOpenOf(sh);
     const warm = warmAsked(sh), keys = warm ? QA.condList().map((c) => c.key).filter((k) => k !== 'warmupMin') : null;
-    return `<div class="conds" role="group" aria-label="Test conditions"><h3 class="char-h">Test conditions${QA.infoBtn('dac_conditions', 'About the test conditions')}</h3>`
+    return `<div class="conds" role="group" aria-label="Test conditions"><h3 class="char-h">Test conditions${QA.sheetInfo('dac_conditions', 'About the test conditions')}</h3>`
       + `<p class="muted cond-lead">Optional. Each is saved as you enter it and recorded with the results. One left empty adds a note to the results that they depart from AES17 there. These ${warm ? 'three' : 'four'} are also on the DAC page (de-emphasis under DUT specifications).${warm ? ' The warm-up time is asked under Before it starts.' : ''}</p>`
       + QA.condRows(sh.condOpen, keys) + '</div>';
   }
@@ -1905,10 +1906,10 @@
     const said = listens ? QA.titles[sh.meas] + (own ? ' plays nothing: it listens. Confirm the hookup as it stands, drawn first; for this reading the device’s input is as drawn under it.'
       : ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.') : what;
     // (a DAC's sheet: the part under the ticks is said at its head, so that it is not missed below the fold)
-    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}${dacHk ? ' Under the checks: Test conditions, optional.' : ''}</p>`
+    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.sheetInfo('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}${dacHk ? ' Under the checks: Test conditions, optional.' : ''}</p>`
       + (tone && !dacHk && sh.action !== 'recipe' && playLine() ? `<p class="muted" style="margin-top: -4px">${esc(playLine())}</p>` : '')
-      + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing)
-      + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own)}` : '')
+      + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing, true)
+      + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own, true)}` : '')
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}${sh.committing ? ' disabled' : ''}><span>${esc(c)}</span></label>`).join('')
       // (while Confirm waits for the conditions' writes the sheet takes no input: fix 2, item 2)

@@ -47,32 +47,40 @@
   }
 
   // A topic whole: its paragraphs, its steps or its table, then what it says of each setting that has a paragraph of its own
-  // (settings: one topic may serve several), under the setting's name; a paragraph that several settings share is said once
+  // (settings: one topic may serve several), under the setting's name; a paragraph that several settings share is said once.
+  // What to know before a setting is changed (risks: what it can do to the device or to a reading) stands first of those
   const topicBody = (T) => {
-    const S = (QA.S.schema || {}).groups || {}, own = T.settings || {}, by = [];
-    Object.keys(own).forEach((gk) => {
-      const [g, k] = gk.split('.'), name = ((S[g] || {})[k] || {}).label || '', have = by.find((x) => x.text === own[gk]);
+    const S = (QA.S.schema || {}).groups || {}, by = [];
+    [T.risks || {}, T.settings || {}].forEach((own) => Object.keys(own).forEach((gk) => {
+      const [g, k] = gk.split('.'), name = k ? ((S[g] || {})[k] || {}).label || '' : gk === 'card' ? '' : gk, have = by.find((x) => x.text === own[gk]);
       if (have) { if (name && have.names.indexOf(name) < 0) have.names.push(name); } else by.push({ names: name ? [name] : [], text: own[gk] });
-    });
-    return (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')
-      + (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
-      + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '')
+    }));
+    return (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('') + listed(T)
       + by.map((x) => `<p>${x.names.length ? `<b>${esc(x.names.join(', '))}:</b> ` : ''}${esc(x.text)}</p>`).join('');
+  };
+  const listed = (T) => (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
+      + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
+  // On the hookup sheet, which stays as it was: its first paragraph, and the rest of its paragraphs folded under it
+  const sheetBody = (key, T) => {
+    const paras = T.paras || [], rest = paras.slice(1).map((p) => `<p>${esc(p)}</p>`).join('') + listed(T);
+    return (paras.length ? `<p>${esc(paras[0])}</p>` : '') + (rest ? QA.fold('topic:' + key, 'More in the Guide', rest, 'hint-fold') : '');
   };
   // A topic of the guide, as the guide shows it: opened by More in an (i)'s popover, a search result or a link of the Guide
   QA.topicBox = (key) => {
     const T = QA.S.help.topics[key];
     if (!T) return '';
-    const body = topicBody(T);
+    const body = QA.S.ui.topicIn === 'sheet' ? sheetBody(key, T) : topicBody(T);
     // (a region named by its title, which a screen reader is taken to when an (i) is pressed from the keyboard)
     return `<div class="topic" id="topicBox" role="region" aria-label="${esc(T.title)}" tabindex="-1"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="${esc('Close, ' + T.title)}" title="Close">✕</button></div>${body}</div>`;
   };
 
   // -- the popover of an (i) ------------------------------------------------------------------------------------------------
   // One box (index.html #infoPop, outside every part of the window that is drawn again), beside the (i) that opened it: by a
-  // click, Enter or Space, or 300 ms under the pointer. It holds the name of the thing, its explanation (the list of names'), a
-  // line for each choice where the choices need one, else the topic's paragraph about it, and More: the topic whole, in the
-  // Guide, or in this box while a dialog covers the Guide. Esc, a second click on the (i) or a click elsewhere closes it.
+  // click, Enter or Space, or 300 ms under the pointer. It holds the name of the thing, its explanation (the list of names'), what
+  // to know before it is changed (the topic's `risks`: whole, and before anything else of the topic), a line for each choice
+  // where the choices need one, else the topic's paragraph about it, and More: the topic whole, in the Guide, or in this box
+  // while a dialog covers the Guide. Esc, a second click on the (i) or a click elsewhere closes it. The hookup sheet, a safety
+  // check, has none: its (i)s open their topic in the sheet itself (main.js), and a dialog that opens closes it.
   const HOVER_MS = 300, LEAVE_MS = 200, PARA_MOST = 420;
   let pop = null, hoverT = 0, leaveT = 0;
   const box = () => document.getElementById('infoPop');
@@ -116,9 +124,10 @@
     const topic = b.dataset.topic, T = (QA.S.help.topics || {})[topic] || null, key = b.dataset.for || '', [g, k] = key.split('.');
     const name = b.dataset.name || (T ? T.title : String(b.getAttribute('aria-label') || '').replace(/^About /, ''));
     const why = b.dataset.card ? QA.cardSay(name, topic) : key ? QA.termHint(g, k) : '';
-    if (pop.full && T) return `<div class="pop-name" id="infoPopName">${esc(name)}</div><div class="pop-body">${why ? `<p>${esc(why)}</p>` : ''}${topicBody(T)}</div>`;
+    const risk = T ? (T.risks || {})[key || (b.dataset.card ? 'card' : name)] || '' : '';
+    if (pop.full && T) return `<div class="pop-name" id="infoPopName">${esc(name)}</div><div class="pop-body" id="infoPopBody">${why ? `<p>${esc(why)}</p>` : ''}${topicBody(T)}</div>`;
     const ch = key ? choiceLines(b, key) : { rows: [], most: false }, para = T ? (T.settings || {})[key] || (T.paras || [])[0] || '' : '';
-    return `<div class="pop-name" id="infoPopName">${esc(name)}</div><div class="pop-body">${why ? `<p>${esc(why)}</p>` : ''}`
+    return `<div class="pop-name" id="infoPopName">${esc(name)}</div><div class="pop-body" id="infoPopBody">${why ? `<p>${esc(why)}</p>` : ''}${risk ? `<p class="pop-risk">${QA.keepUnits(esc(risk))}</p>` : ''}`
       + (ch.most || !para ? '' : `<p>${QA.keepUnits(esc(opening(para)))}</p>`)
       + (ch.rows.length ? `<dl class="pop-choices">${ch.rows.map((r) => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>` : '') + '</div>'
       + (T ? `<button type="button" class="linkish pop-more" data-act="pop-more" aria-label="${esc('More about ' + QA.lowerFirst(name))}">More</button>` : '');
@@ -159,10 +168,13 @@
     }
     return true;
   };
+  // the hookup sheet's (i)s, and any (i) under a dialog that stands over it: never a popover
+  const NO_POP = '.hookup-dialog';
+  const under = (b) => { const box_ = QA.modalBox ? QA.modalBox() : null; return !!b.closest(NO_POP) || !!(box_ && !box_.contains(b)); };
   QA.popOpen = () => (pop ? { topic: pop.topic, how: pop.how } : null);
   QA.openPop = (b, how) => {
     const el = box();
-    if (!el || !b) return;
+    if (!el || !b || under(b)) return;
     QA.closePop(false);
     pop = { at: b, key: QA.focusKey(b), topic: b.dataset.topic, how, full: false };
     el.innerHTML = popHtml(b);
@@ -182,11 +194,11 @@
     if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
     return true;
   };
-  // after each draw, and as something scrolls: the popover follows its (i), and closes with it
+  // after each draw, and as something scrolls: the popover follows its (i), and closes with it, or as a dialog opens over it
   QA.popSync = () => {
     if (!pop) return;
     const a = anchor();
-    if (!a || !inView(a)) { QA.closePop(false); return; }
+    if (!a || under(a) || !inView(a)) { QA.closePop(false); return; }
     a.setAttribute('aria-expanded', 'true');
     place();
   };
@@ -229,7 +241,7 @@
     return at === el && (e.key === 'Enter' || e.key === ' ');
   };
   if (typeof document !== 'undefined' && document.addEventListener) {
-    const infoOf = (e) => (e.target && e.target.closest ? e.target.closest('.info[data-topic]') : null);
+    const infoOf = (e) => { const b = e.target && e.target.closest ? e.target.closest('.info[data-topic]') : null; return b && !b.closest(NO_POP) ? b : null; };
     const inPop = (x) => !!(x && x.closest && x.closest('#infoPop'));
     document.addEventListener('mouseover', (e) => {
       const b = infoOf(e);
@@ -259,7 +271,7 @@
     parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll}" title="Every topic, by title">All</button></div>`);
     if (q || ui.guideAll) {
       const keys = Object.keys(H.topics);
-      const text = (k) => { const T = H.topics[k]; return ((T.paras || []).join(' ') + ' ' + (T.items || []).join(' ') + ' ' + (T.table || []).map((r) => r.join(' ')).join(' ') + ' ' + Object.keys(T.settings || {}).map((s) => T.settings[s]).join(' ')).toLowerCase(); };
+      const text = (k) => { const T = H.topics[k]; return ((T.paras || []).join(' ') + ' ' + (T.items || []).join(' ') + ' ' + (T.table || []).map((r) => r.join(' ')).join(' ') + ' ' + [T.risks || {}, T.settings || {}].map((o) => Object.keys(o).map((s) => o[s]).join(' ')).join(' ')).toLowerCase(); };
       let hits = q ? keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) >= 0).concat(keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) < 0 && text(k).indexOf(q) >= 0)) : keys.slice().sort((a, b) => H.topics[a].title.localeCompare(H.topics[b].title));
       const n = hits.length;
       if (q) hits = hits.slice(0, 40);

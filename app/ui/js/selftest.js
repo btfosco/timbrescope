@@ -354,8 +354,11 @@
         await until(r.name + ' gone', () => !QA.recipeOf(r.id) && !$(`.recipe-card[data-recipe="${CSS.escape(r.id)}"]`));
       }
       await nav('session');
-      const left = $$('#panels select[data-set="session.kind"] option').filter((o) => mine.some((r) => r.id === o.value));
-      if (left.length) throw new Error('still offered on the Project page: ' + left.map((o) => o.value).join(', '));
+      // (a pulldown, or segmented buttons where there are four choices or fewer)
+      const offered = $$('#panels [data-ck="session.kind"] option, #panels [data-ck="session.kind"] button').map((o) => (o.tagName === 'OPTION' ? o.value : o.dataset.v));
+      if (!offered.length) throw new Error('no Test sequence on the Project page');
+      const left = offered.filter((v) => mine.some((r) => r.id === v));
+      if (left.length) throw new Error('still offered on the Project page: ' + left.join(', '));
       return mine.length + ' deleted';
     });
   }
@@ -1036,7 +1039,7 @@
     def('an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device', async () => {
       await nav('signal');
       await type('input[data-set="path.pad"]', '40');
-      await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /The analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /The device gets at most/.test($('#panels').textContent));
+      await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /The analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /gives the device [+−-]?[\d.]+ dBV at most/.test($('#panels').textContent));
       await nav('thd');
       const lv = QA.settings().thd.level;
       await until('the level’s note names what the analyzer plays', () => /· the analyzer plays [+−-]?[\d.]+ dBV/.test($('#panels').textContent));
@@ -1635,11 +1638,11 @@
       const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, start: QA.settings().maxout.startLevel };
       await nav('session');
       await type('input[data-set="session.ceiling"]', '6');
-      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /No higher than 2\.822 V peak · raised for this project/.test($('#panels').textContent));
+      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /No higher than 2\.822 V peak at the device, the peak of a \+6 dBV sine · raised for this project/.test($('#panels').textContent));
       await nav('maxout');
       await type('input[data-set="maxout.startLevel"]', '-6');
       await type('input[data-set="maxout.top"]', '12');
-      await until('At most says where the search will stop', () => /Above the \+6 dBV limit of this project/.test($('#panels').textContent));
+      await until('At most says where the search will stop', () => /Above this project’s Generator level limit, \+6 dBV/.test($('#panels').textContent));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="run"]');
       await until('the hookup sheet, asking about the ceiling', () => $('#sheet:not(.hidden) .dialog') && /raised to \+6 dBV/.test($('#sheet').textContent) && /never above \+6\.0 dBV/.test($('#sheet').textContent));
@@ -1757,7 +1760,7 @@
       await QA.set('session', 'load', 8);
       await QA.set('session', 'loadWatts', 2);
       await nav('session');
-      await until('the rating and what it means', () => /Levels above 4\.00 V RMS are refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
+      await until('the rating and what it means', () => /A level set at the output above 4\.00 V RMS is refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
       await click('[data-act="part-keep"][data-kind="loads"]');
       const kept = await until('saved in the parts', () => { const l = (QA.S.server.parts || {}).loads || []; return l.find((p) => p.ohms === 8 && p.watts === 2); });
       await QA.set('session', 'load', 4);

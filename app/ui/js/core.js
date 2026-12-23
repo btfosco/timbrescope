@@ -687,6 +687,16 @@ window.QA = (() => {
   QA.about = (label) => 'About ' + QA.lowerFirst(QA.present && QA.present.plain ? QA.present.plain(String(label)) : String(label));
   QA.infoBtn = (topic, label, of) => `<button type="button" class="info" data-topic="${QA.esc(topic)}"${of && of.key ? ` data-for="${QA.esc(of.key)}"` : ''}${of && of.name ? ` data-name="${QA.esc(of.name)}"` : ''}${of && of.card ? ' data-card="1"' : ''} aria-label="${QA.esc(label || 'More about this')}" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoPop">${QA.INFO}</button>`;
 
+  // The (i)s of the hookup sheet, which stays as it was: its hover line, and its topic opened in the sheet itself
+  QA.topicHover = (topic) => {
+    const T = ((QA.S.help || {}).topics || {})[topic];
+    if (!T) return '';
+    if (T.hover) return T.hover;
+    const first = String((T.paras || [])[0] || '').split(/(?<=[.!?])\s/)[0];
+    return first && first.split(/\s+/).length <= 12 ? first : '';
+  };
+  QA.sheetInfo = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}" aria-expanded="${!!(QA.S && QA.S.ui && QA.S.ui.topic === topic)}">${QA.INFO}</button>`;
+
   // -- the store ------------------------------------------------------------------------------------------------------------
   // panels renamed since a fold was kept: their earlier keys, read as the new ones (the interface's fold, saved folds)
   // (and, from the list of names, every panel renamed since: its former titles (`was`) read as its name today, on the page
@@ -789,7 +799,7 @@ window.QA = (() => {
   // stay at or under 0 whatever it says; only a level reached from a measured gain goes above.
   QA.ceiling = () => { const s = (QA.settings() || {}).session || {}; return s.dut === 'jig' ? 0 : Math.max(0, Math.min(17.5, +s.ceiling || 0)); };
   QA.ceilingText = () => (QA.ceiling() > 0 ? '+' + QA.ceiling() : '0') + ' dBV';
-  QA.over0 = () => 'Above 0 dBV, the highest level you can enter here.';      // (to go higher: the level set at the device's output)
+  QA.over0 = () => 'Above 0 dBV, the highest level you can enter here. ' + (QA.ceiling() > 0 ? 'Set the level at the device’s output to go higher, up to this project’s ' + QA.ceilingText() + ' limit.' : 'The app won’t play it.');
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
   // (0.54.0) the place on show with no project open: 'projects' (the Projects page) or 'analyzer' (the Analyzer page,
   // less what a project saves); null with a project open
@@ -1101,7 +1111,9 @@ window.QA = (() => {
     const words = !/\[/.test(sel) && el.tagName !== 'SUMMARY' ? String(el.textContent || '').trim() : null;
     const same = words !== null ? alike.filter((x) => String(x.textContent || '').trim() === words) : alike;
     const near = el.closest('[data-panel], [data-fig], [data-recipe], .fcard, section[aria-label]');
-    return { sel, nth: Math.max(0, same.indexOf(el)), of: same.length, words, region: region ? region.id : null, row: el.getAttribute('data-n') !== null || el.getAttribute('data-i') !== null,
+    // (one of a choice's controls: by what the choice is of too, since its form changes with the number of its choices)
+    const ck = el.closest('[data-ck]');
+    return { sel, ck: ck ? ck.getAttribute('data-ck') : null, nth: Math.max(0, same.indexOf(el)), of: same.length, words, region: region ? region.id : null, row: el.getAttribute('data-n') !== null || el.getAttribute('data-i') !== null,
       near: near ? (near.hasAttribute('data-panel') ? '[data-panel="' + CSS.escape(near.getAttribute('data-panel')) + '"]' : near.hasAttribute('data-fig') ? '[data-fig="' + CSS.escape(near.getAttribute('data-fig')) + '"]'
         : near.hasAttribute('data-recipe') ? '[data-recipe="' + CSS.escape(near.getAttribute('data-recipe')) + '"]' : null) : null };
   };
@@ -1123,6 +1135,12 @@ window.QA = (() => {
       return document.activeElement === to;
     });
   };
+  // (a choice drawn in its other form, or without the entry the keyboard was on: its pulldown, or the choice made of its buttons)
+  const choiceStop = (R, ck) => {
+    const box = Array.prototype.find.call(R.querySelectorAll('[data-ck]'), (x) => x.getAttribute('data-ck') === ck);
+    if (!box) return null;
+    return box.tagName === 'SELECT' ? box : box.querySelector('button[aria-checked="true"]:not(:disabled)') || box.querySelector('button:not(:disabled)');
+  };
   QA.focusAgain = (key, root) => {
     if (!key || !document.querySelectorAll) return false;
     if (typeof key === 'string') key = { sel: key, nth: 0, of: 1, words: null, region: null };
@@ -1134,6 +1152,7 @@ window.QA = (() => {
       const act = /\[data-act="([^"]+)"\]/.exec(key.sel), next = act && QA.SUCCESSOR[act[1]];
       if (next) el = Array.prototype.find.call(R.querySelectorAll('[data-act="' + next + '"]'), usable) || null;
     }
+    if (!el && key.ck) el = choiceStop(R, key.ck);
     if (el && usable(el)) { el.focus({ preventScroll: true }); if (document.activeElement === el) return true; }
     // (none of it, or nothing to put the keyboard on: the head of what held it, said by its words)
     const near = key.near && R.querySelector ? R.querySelector(key.near) : null;
@@ -1198,9 +1217,24 @@ window.QA = (() => {
   // A region drawn again at the next render whatever its HTML (a reply that put the program's own values back under
   // boxes that still show what was typed: the limits editor's, 0.31.0)
   QA.forget = (id) => { last[id] = null; };
+  // What a region left alone would hold if it were drawn now (a field of it typed into, or a pulldown's list open)
+  const waits = {};
+  QA.regionId = (el) => { const r = regionOf(el); return r ? r.id : null; };
+  // Whether what a pulldown was set to is among its setting's choices as they are now: its region may have waited to be drawn
+  // while its list was open, and the setting may have another list by then, segmented buttons, or no control at all
+  QA.stillOffered = (sel) => {
+    const html = waits[QA.regionId(sel)];
+    if (!html) return true;
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const now = Array.prototype.find.call(box.querySelectorAll('[data-ck]'), (x) => x.getAttribute('data-ck') === sel.dataset.ck);
+    if (!now) return false;
+    return Array.prototype.some.call(now.querySelectorAll('option, button[data-v]'), (o) => !o.disabled && (o.tagName === 'OPTION' ? o.value : o.dataset.v) === sel.value);
+  };
   QA.setHTML = (el, html) => {
     if (!el) return;
     if (last[el.id] === html) return;
+    if (waits[el.id]) waits[el.id] = null;
     const active = document.activeElement;
     // (being typed into: a field of words or figures, a select whose list is open, a word being composed; never a radio
     // button or a box ticked, whose change is drawn at once)
@@ -1213,7 +1247,7 @@ window.QA = (() => {
       // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
       if (!(active.dataset && active.dataset.live !== undefined && active.id) || QA.composing || (QA.S.typed !== active && !QA.writesOverNothing(el, html, active))) {
         // (the region now differs from any HTML drawn whole: the next state is compared afresh, so a mark put back is repaired)
-        followChanges(el, html, active); followHints(el, html, active); last[el.id] = null; return;
+        followChanges(el, html, active); followHints(el, html, active); last[el.id] = null; waits[el.id] = html; return;
       }
       const id = active.id, a = active.selectionStart, b = active.selectionEnd, dir = active.selectionDirection, sl = active.scrollLeft, st = active.scrollTop;
       last[el.id] = html;

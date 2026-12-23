@@ -918,7 +918,7 @@
   {
    "name": "Output regulation",
    "kind": "setting",
-   "hint": "Keeps the DUT output at the target level at every step.",
+   "hint": "Moves the generator to hold the DUT output at its target.",
    "basis": "close to the industry's wording: APx \"Regulate\" control, \"Regulated Frequency Sweep\" (APX ch. 83)",
    "was": [
     "Hold the output at every step"
@@ -9939,7 +9939,7 @@
   {
    "name": "THD+N stop threshold",
    "kind": "setting",
-   "hint": "Ends the sweep when THD+N exceeds this value.",
+   "hint": "Ends the sweep once THD+N is above this and not falling.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Stop when THD+N exceeds"
@@ -11157,7 +11157,7 @@
   {
    "name": "IMD stop threshold",
    "kind": "setting",
-   "hint": "Ends the sweep when IMD exceeds this value.",
+   "hint": "Ends the sweep once IMD is above this and not falling.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Stop when IMD exceeds"
@@ -24505,9 +24505,9 @@
     "gen.win"
    ],
    "lines": {
-    "Rectangle": "No taper. For tones that fit the block exactly.",
+    "Rectangle": "No taper. For tones that fit the block exactly, and nothing else.",
     "Bartlett": "A triangle. The tone spills into THD+N.",
-    "Hamming": "A slightly narrower peak than Hann.",
+    "Hamming": "A slightly narrower peak than Hann. Its skirts stop falling.",
     "Hann": "For noise and THD+N.",
     "Blackman-Harris": "For small lines beside a big one.",
     "Flat top": "For a tone’s level.",
@@ -24740,6 +24740,24 @@
   },
   {
    "of": [
+    "gen.signal"
+   ],
+   "lines": {
+    "Sine": "One pure tone.",
+    "Square": "Odd harmonics, up to 0.45 of the sample rate.",
+    "Triangle": "Odd harmonics that fall fast, nearly a sine.",
+    "Sawtooth": "Every harmonic, 6 dB less with each octave.",
+    "Two tones": "Any two, at any ratio.",
+    "White noise": "Equal power per hertz.",
+    "Pink noise": "Equal power per octave, closer to music.",
+    "Burst": "Some cycles on in every so many.",
+    "AM": "A tone whose level another tone moves.",
+    "FM": "A tone whose frequency another tone moves.",
+    "File": "A WAV file at the analyzer’s sample rate, in a loop."
+   }
+  },
+  {
+   "of": [
     "gen.timing"
    ],
    "lines": {
@@ -24767,6 +24785,15 @@
     "Dither alone (AES17)": "The idle noise that AES17 asks for.",
     "All-zero codes": "Shows a DAC that mutes on zero.",
     "Both": "Each kind, one after the other."
+   }
+  },
+  {
+   "of": [
+    "dac.threeTones"
+   ],
+   "lines": {
+    "9, 10.05 and 20 kHz": "Cordell’s in-band test. Four low products lie on multiples of 50 Hz.",
+    "8.6, 9.725 and 19.313 kHz": "All below 0.45 of 44.1 kHz. The low products are clear of the multiples of 50 and 60 Hz."
    }
   },
   {

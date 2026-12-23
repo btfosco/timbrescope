@@ -2520,7 +2520,7 @@
       if (fn) { Promise.resolve().then(() => fn(t, e)).catch((err) => QA.fail(err)); }
       return;
     }
-    if (t.dataset.topic && t.classList.contains('info')) { QA.pressInfo(t, Date.now() - (QA.lastPointer || 0) > 800); return; }      // (no pointer just before: the keyboard, or a screen reader)
+    if (t.dataset.topic && t.classList.contains('info') && !t.closest('.hookup-dialog')) { QA.pressInfo(t, Date.now() - (QA.lastPointer || 0) > 800); return; }      // (no pointer just before: the keyboard, or a screen reader)
     if (t.dataset.topic) {
       // (where it was pressed: in a dialog, its words open in that dialog; else in the Guide)
       QA.S.ui.topicIn = t.closest('#creator') ? 'creator' : t.closest('#sheet') ? 'sheet' : t.closest('.topic') ? QA.S.ui.topicIn : null;
@@ -2532,19 +2532,38 @@
       if (Date.now() - (QA.lastPointer || 0) > 800 && !t.closest('.topic')) { QA.renderNow(); const box = document.getElementById('topicBox'); if (box) box.focus({ preventScroll: true }); }
       return;
     }
+    pressChoice(t);
+  });
+  // A press of one of a choice's segmented buttons (panels.js QA.choice). The choice made already does nothing, as choosing a
+  // pulldown's own entry again does: nothing is sent, the sequence's draft is as it was. Two exceptions: one whose last write
+  // was refused is sent again (data-refused); and while a press is on its way, the choice made is the one pressed last
+  // (sentNow), so that pressing the one still drawn as chosen takes it back
+  const sentNow = new WeakMap();
+  const pressChoice = (t) => {
+    if (t.dataset.v === undefined) return;
+    const seg = t.closest('.segs[data-form]'), v = t.dataset.v;
+    if (seg && (sentNow.has(seg) ? sentNow.get(seg) === v : t.getAttribute('aria-checked') === 'true' && !seg.dataset.refused)) return;
+    let sent = null;
     if (t.dataset.patch !== undefined && !t.closest('[data-creator-step]')) {
       // one choice that writes more than one setting (the Stepped frequency sweep's Signal source): all at once, or none
       const p = JSON.parse(t.dataset.patch || '{}');
-      if (Object.keys(p).length) QA.setMany(p);
-      return;
-    }
-    if (!t.dataset.set && t.closest('.cr-f') && QA.S.ui.creator) { creatorWrite(t, t.dataset.v); return; }
-    if (t.dataset.set && t.dataset.v !== undefined) {
+      if (!Object.keys(p).length) return;
+      sent = QA.writeChoice(p);
+    } else if (QA.S.ui.creator && t.closest('.cr-f, [data-creator-step]')) { if (!creatorWrite(t, v)) return; } else if (t.dataset.set) {
       const [g, k] = t.dataset.set.split('.');
-      const cs = t.closest('[data-creator-step]');
-      if (cs) QA.creator.write(+cs.dataset.creatorStep, g, k, t.dataset.v, t); else QA.set(g, k, t.dataset.v);
-    }
-  });
+      sent = QA.writeChoice({ [g]: { [k]: v } }, g, k, v);
+    } else return;
+    if (!seg) return;
+    sentNow.set(seg, v);
+    const done = () => setTimeout(() => { if (sentNow.get(seg) === v) sentNow.delete(seg); }, 60);      // (drawn again by then, or as it was: refused)
+    if (sent) sent.then(done, done); else done();
+  };
+  // Every choice is written this way, whichever form it has, segmented buttons or a pulldown (fix 2, item 3): each is its
+  // setting's latest edit, so an earlier write's late answer, a refusal among them, never decides over it
+  QA.writeChoice = (patch, g, k, v) => {
+    Object.keys(patch).forEach((x) => Object.keys(patch[x]).forEach((y) => QA.bumpRev(x + '.' + y)));
+    return QA.setMany(patch, g, k, v);
+  };
   document.addEventListener('input', (e) => {             // fields that belong to the window, not to the settings
     const t = e.target;
     if (t.dataset && t.dataset.ui) { QA.S.ui[t.dataset.ui] = t.value; QA.render(); }
@@ -2627,8 +2646,9 @@
     if (t && t.dataset && (t.dataset.set || t.dataset.rule || t.dataset.part) && /^(INPUT|TEXTAREA)$/.test(t.tagName) && QA.S.server && QA.S.server.project && t._qaProject === undefined) t._qaProject = QA.S.server.project.path;
   }, true);
   document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.S.selectOpen = e.target; }, true);
-  document.addEventListener('keydown', (e) => { const t = e.target; if (t && t.tagName === 'SELECT') { if ([' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0 && !(e.key === 'Enter' && QA.S.selectOpen === t)) QA.S.selectOpen = t; else if (e.key === 'Escape' || e.key === 'Tab') QA.S.selectOpen = null; } }, true);
-  ['change', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => { if (QA.S.selectOpen && e.target === QA.S.selectOpen) QA.S.selectOpen = null; }, true));
+  document.addEventListener('keydown', (e) => { const t = e.target; if (t && t.tagName === 'SELECT') { if ([' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0 && !(e.key === 'Enter' && QA.S.selectOpen === t)) QA.S.selectOpen = t; else if ((e.key === 'Escape' || e.key === 'Tab') && QA.S.selectOpen) { QA.S.selectOpen = null; QA.render(); } } }, true);
+  // (a region is not drawn under an open list: it is as the list shuts, whichever way it does)
+  ['change', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => { if (QA.S.selectOpen && e.target === QA.S.selectOpen) { QA.S.selectOpen = null; QA.render(); } }, true));
   // A window select's list opened (pressed, or a key that opens it): only then are the other windows' costs asked
   // (panels.js QA.winSelectOpened); while it sits shut the app works out none but the chosen one's [design F4/F5 2]
   document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.winSelectOpened(e.target); });
@@ -2645,6 +2665,14 @@
   }
   QA.onFieldChange = (e) => {
     const t = e.target;
+    // (an entry chosen in a pulldown that stood open while its choices changed: one that is no longer offered is never sent)
+    if (t.tagName === 'SELECT' && t.dataset && t.dataset.ck && !QA.stillOffered(t)) {
+      const o = t.options && t.options[t.selectedIndex];
+      QA.toast((t.getAttribute('aria-label') || 'This setting') + ': “' + String((o || {}).textContent || t.value).trim() + '” is no longer available. Not changed.', 7000);
+      QA.forget(QA.regionId(t));
+      QA.render();
+      return;
+    }
     // (an edit begun in a project no longer open, a script having opened another meanwhile: dropped, never sent to this
     // one; its stamp gone either way, sent or dropped)
     if (t._qaProject !== undefined) {
@@ -2768,6 +2796,7 @@
         return;
       }
     }
+    if (t.tagName === 'SELECT') { QA.writeChoice({ [g]: { [k]: typed } }, g, k, typed); return; }
     QA.set(g, k, t.type === 'checkbox' ? t.checked : typed);
   };
   document.addEventListener('change', QA.onFieldChange);

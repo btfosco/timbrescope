@@ -83,7 +83,10 @@
     "The list follows Signal path and the Project page: change the wiring, what’s connected or the load’s rating and the check comes up again before the next tone. Putting the setting back, by hand or with Undo, doesn’t bring the confirmation back: tick the lines again. If the hookup changes while the check is open (a script changing a setting, say), its lines start again unticked as they now are, and a confirmation of lines that have since changed is refused.",
     "One line is about the inputs that carry no signal: wired unbalanced, IN L− and IN R− each want a 50 Ω terminator (or the device’s ground), or they pick up hum and noise that is read as the device’s. The drawing shows them.",
     "The drawing is made from the same description as the lines, so it shows nothing the lines don’t say. It is laid across where there is room and down the window where there is not, so its words stay readable at any width; for a DAC it shows the whole chain, from what plays the codes to the analyzer’s input pins, with the analyzer’s outputs apart and nothing on them. A prompt that asks you to change something at the bench shows the same drawing as it is to be, what changes drawn heavier."
-   ]
+   ],
+   "risks": {
+    "Hookup confirmation": "The analyzer can’t see the cables. The hookup check lists what this page and Signal path say is connected, for you to confirm."
+   }
   },
   "steps_table": {
    "hover": "Every step of the sweep, one row each, with every channel's results.",
@@ -230,6 +233,11 @@
     "tvl.from": "A level sweep starts here and climbs to Stop generator level.",
     "tvl.to": "A level sweep ends here. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power.",
     "wf.level": "The level of the test tone when Signal source is Generator."
+   },
+   "risks": {
+    "imp.level": "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would.",
+    "trend.level": "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would.",
+    "wf.level": "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would."
    }
   },
   "wiring": {
@@ -264,7 +272,10 @@
     "A level you type at the generator stays at or under 0 dBV whatever the project allows. The one exception is the analyzer’s own characterisation, played in loopback with nothing connected: on its own sheet it plays its fixed tones up to the level chosen there (0, +10 or +16.5 dBV: at most +16.5 dBV with no project open, never above an open project’s ceiling, which it never changes), and leaves out, saying so, the points whose tone would pass it. Only its own sheet starts it. Above 1 V the app only goes where it has measured the device’s gain first: a level set at the device’s output (volts or watts), a level sweep set that way, or the Maximum output search, which climbs a step at a time. So above 1 V it knows what the level will put on the analyzer’s inputs, and stops short of the 40 V peak it drives them to. A level typed at the generator plays before any gain is known: if a block of it reads past 40.46 V peak on an input (40 V and 0.1 dB for the reading), the outputs stop at once and the hookup is asked again, on an input range of +30 dBV and up: the lower ranges clip first, and the app then says only that the input clipped (see Analyzer input range). A run that finishes, and continuous mode, also say so in red past 40.46 V peak, naming the input and the largest peak they read.",
     "Raising it changes the hookup check: it asks you to confirm that the device’s input takes that voltage, that each output sees 200 Ω or more, and that no terminator or shorting cap is on an output. The outputs are 100 Ω a leg and meant for high-impedance inputs: a short on one costs the analyzer’s output stage eight times the current at +18 dBV that it does at 0 dBV.",
     "Above +7.5 dBV on a leg the analyzer switches to its +18 dBV output range, the noisiest of its four: measurements of a quiet device are better taken under it."
-   ]
+   ],
+   "risks": {
+    "session.ceiling": "Raise it, to +17.5 dBV at most, only for a device that needs more than 1 V in to reach full output. Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it."
+   }
   },
   "input": {
    "title": "Input",
@@ -283,7 +294,7 @@
     "On a noise measurement Auto starts on 0 dBV and moves up only if the input clips. A stepped sweep picks each step’s range from the step before, and measures a step that clips again one range up. If the level is set at the device’s output, the range follows from that level once the gain is known."
    ],
    "settings": {
-    "pop.range": "A pop cannot be tried twice, so the range is fixed for the run: start on +42 dBV and come down if the pop is small. Connect nothing over ±40 V (peak, DC included) to the inputs: the upper ranges read further than that.",
+    "pop.range": "A pop cannot be tried twice, so the range is fixed for the run: start on +42 dBV and come down if the pop is small. Connect nothing over ±40 V (peak, DC included) to the inputs: the upper ranges read further than that. For a larger pop, put a divider before the inputs.",
     "thd.release": "With Measure, the run times how long the input attenuator takes to release after a change from +24 dBV or above to a lower range. Range settling time uses this time."
    }
   },
@@ -339,7 +350,16 @@
     "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter: choose Quasi-peak under Detector to read it so; read RMS it is a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter: Detector, Average; read RMS it is about 1 dB higher on hiss than such a meter shows. CCIR-RMS is the same curve again, under AES17-2020’s name: the 468 curve less 5.63 dB, read RMS, as the standard’s noise and dynamic-range figures are (“dB CCIR-RMS”): choosing it turns Noise & hum’s Detector to RMS, and a quasi-peak or average detector is refused with it, since a figure read with another meter isn’t comparable and never shares its name (choose ITU-R 468 or CCIR-ARM for those). Where AES17-2020’s text and its table disagree (at 6.3 kHz the network is 0.012 dB under the table’s 6.6 dB, just outside its ±0.01 dB tolerance), the program follows the text, which is the response of ITU-R BS.468-4’s own network. On white noise from 20 Hz to 20 kHz it reads 1.67 dB over unweighted, 468 7.30 dB over and A 2.05 dB under.",
     "User: your own curve, imported from a text file of two columns, frequency in Hz and gain in dB (a filter you want the measurement through, the response of a probe or an attenuator in the path, an anti-RIAA network); straight lines between the points in log frequency, the end values beyond. Make it 0 dB at 1 kHz, as the standard ones are, so results stay comparable. A file written with decimal commas (31,5;−39,4) is read as such, and cells in double quotes are read too, except a quoted number with a comma inside it (\"−1,25\"), which is refused because a decimal comma and a thousands separator can’t be told apart there; a line with another count of numbers than the curve takes is refused, naming the line, and so is a line with a decimal comma among decimal points where it shows: beside a semicolon, a tab or a space, or giving the line another count of fields. In a file whose fields are separated by commas, a decimal comma that leaves the line with as many fields as the others can’t be told from a separator and is read as one (31,5 among lines such as 20,−1.25 is read as 31 Hz, +5 dB): write every number with a decimal point. A frequency written with kHz or a k after it (1 kHz, 1k) is read in Hz, and Hz, dB and degrees written after the numbers are passed over. A line led by a number but holding other words (48 kHz 24 bit, 1 kHz = 0 dB, 20 −50.5 lower limit) may be a title or a point with a note, which can’t be told apart: the file is refused, naming the line. Start a title or a note with # (a note after # on a point’s line is passed over). A curve with a point below 1 Hz or above 200 kHz, a gain beyond ±120 dB, or two gains at one frequency is refused, saying which (a column of line numbers or Hz read as dB give those). It belongs to the project and goes with each run, so a run is always worked out with the curve it was measured with.",
     "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); Inverse RIAA is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. Additional user weighting: your own curve applied on top of the standard one chosen, for example A-weighting through a filter you want the noise read behind. A figure read through your curve says so wherever its weighting is named: “A-weighted + your curve (its name)”, or “through your curve” with no standard one."
-   ]
+   ],
+   "risks": {
+    "thd.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
+    "noise.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
+    "tvf.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
+    "tvl.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
+    "maxout.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
+    "trend.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so.",
+    "gen.weight": "ITU-R 468 is read as RMS here, but the standard’s own meter is quasi-peak. On Noise & hum, choose Quasi-peak under Detector to read it so."
+   }
   },
   "analysis": {
    "title": "Analysis",
@@ -374,7 +394,16 @@
     "Equiripple (a Dolph-Chebyshev window) holds every sidelobe the same distance down, 170 dB, at every FFT size, as Audio Precision’s window of that name does (Cabot, Fundamentals of Modern Audio Measurement): the most a small line beside a big one can be resolved, at the price of a wide peak, about six and a half bins either side. For lines far under the tone that lie close to it: a low tone’s harmonics in a long block, a hum line beside a tone. Its level is true only for a tone on a bin.",
     "A tone from outside (Level & distortion listening only, a sweep from an outside source) is resampled onto a bin by default and then read through the window as the analyzer’s own tones are: see Resample to FFT bin.",
     "What no window does: the skirts around −110 dBc that reach about 120 Hz either side of a large tone on the analyzer’s own loopback come from its gain wandering slowly during the capture, not from leakage. They are in the recording before any window is applied, so no window, the Equiripple included, takes them away."
-   ]
+   ],
+   "risks": {
+    "thd.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "noise.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "tvf.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "tvl.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "maxout.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "trend.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N.",
+    "gen.win": "Rectangular has no taper: it is the sharpest for tones that fit the block and the worst for anything else, because a tone that does not fit leaks into the other results. Bartlett’s skirts spill the tone into THD+N."
+   }
   },
   "avg": {
    "hover": "How many acquisitions are combined into one result, and how.",
@@ -392,6 +421,9 @@
    "settings": {
     "gen.avg": "The last blocks played, as many as this number, are saved, and the spectrum and the levels are read from them.",
     "wave.avg": "Every period in every block is averaged into the one shown, so noise and hum that are not locked to the generator drop out. More blocks lower them further."
+   },
+   "risks": {
+    "thd.avgType": "Synchronous averaging takes random noise out of the spectrum alone. THD+N, SNR and the noise results are read from a power average of the same blocks, as with Power."
    }
   },
   "fund": {
@@ -404,7 +436,7 @@
   "harm": {
    "title": "Maximum harmonic order",
    "paras": [
-    "Which harmonics add up to THD. H2 – H10 (as it comes) or H2 – H5: as many datasheets have it; it reads lower when high harmonics matter, as with crossover distortion. All in band: every harmonic below the band’s upper edge, H2 to H19 at 1 kHz with a 20 kHz band.",
+    "Which harmonics add up to THD. H2 – H10 (as it comes) or H2 – H5: as many datasheets have it; it reads lower when high harmonics matter, as with crossover distortion. All in band: every harmonic below the band’s upper edge, H2 to H19 at 1 kHz with a 20 kHz band. The noise under each harmonic is subtracted from it.",
     "H2 – H5 and H2 – H10 count each harmonic wherever it falls, as far up as the analyzer captures at this sample rate (0.45 × the rate), whatever the band. THD+N and the signal to noise ratio count only what is in the band. So with a high tone, or at 96 or 192 kHz, THD can read higher than THD+N: the third harmonic of 10 kHz is at 30 kHz, in THD and outside a 20 kHz band. The result says so when it happens; choose All in band to keep both to the band."
    ]
   },
@@ -684,7 +716,10 @@
     "48, 96 or 192 kHz, and a fourth choice, 384 kHz · capture only. The analyzer captures up to half the rate (24, 48, 96 or 192 kHz), and measurements reach 0.45 of the rate: 21.6, 43.2, 86.4 or 172.8 kHz.",
     "48 kHz covers the audio band and the second harmonic of a 10 kHz tone. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
     "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. Changed while continuous mode runs, continuous mode stops and says so: start it again at the new rate. The choice 384 kHz · capture only is greyed out until this analyzer’s own 384 kHz check has passed: see 384 kHz sample rate."
-   ]
+   ],
+   "risks": {
+    "analyzer.rate": "A change of sample rate clicks the outputs, and the DC at the inputs settles for a few seconds."
+   }
   },
   "idle": {
    "hover": "Whether the outputs go silent or keep playing between runs.",
@@ -692,13 +727,16 @@
    "paras": [
     "Off: the outputs are silent whenever nothing is being measured; the safe choice. Generator on: after a Level & distortion run, its tone carries on at that run’s frequency and level, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). It doesn’t follow other measurements, doesn’t play on the impedance jig, and doesn’t play when the run showed that level to be more than the load’s rating, a divider’s limit or the analyzer’s inputs take; the log says why when it doesn’t start. It plays only while that measurement’s signal is a sine and the hookup stands, and not after a run that stopped to ask something: a change to that measurement’s signal, frequency or level, or to anything the hookup check covers, stops it until the next run. The output pill stays red while it plays.",
     "To silence it: press the pill beside Run, which reads Generator on · … · Stop while anything plays (Generator off when nothing does), or set this back to Generator off. Either stops the tone at once."
-   ]
+   ],
+   "risks": {
+    "analyzer.idle": "Generator off is the safe choice: the outputs are silent whenever nothing is measured. With Generator on, the Level & distortion tone keeps playing after a run, and the output pill stays red."
+   }
   },
   "settle": {
    "hover": "How long to wait after an input range change.",
    "title": "Range settling time",
    "paras": [
-    "How long the app waits after switching an input range before it measures. The inputs are AC-coupled: a range change disturbs their DC, which settles with a time constant of about half a second; and leaving the attenuated ranges (+24 dBV and up) takes the attenuator time to release, which differs from unit to unit (one QA403 read 24 dB low for about a second).",
+    "How long the app waits after switching an input range before it measures. The inputs are AC-coupled: a range change disturbs their DC, which settles with a time constant of about half a second; and leaving the attenuated ranges (+24 dBV and up) takes the attenuator time to release, which differs from unit to unit (one QA403 read 24 dB low for about a second). From +24 dBV or above to 0 dBV the app always goes through +6 dBV and waits 100 ms there, against a burst.",
     "Measured: the wait is 1.5 times this unit’s release time, and at least 0.3 s. The Analyzer baseline sequence measures the release time. Until then, the wait is 1.5 s. The fixed choices set it by hand: 0.3 s is enough for audio-band results on a unit that releases promptly; noise results below 20 Hz want 2 s or more. With a wait of 0.1 s the DC is still settling, which shows below 20 Hz."
    ]
   },
@@ -1035,7 +1073,10 @@
    "paras": [
     "After a change of sample rate the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N is high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
     "So measurements wait this long after a change of sample rate, with the time left counting down in the progress line, in continuous mode’s line and in the Analyzer page’s Sample clock row, and continuous mode starts its average only once the wait is over. Measured waits 1.5 times the time that this analyzer’s clock took to settle at the rate in use, and at least 45 s; until the clock is timed, 45 s, which covers everything seen so far. To time it, run Characterise with Sample-rate settling time ticked: it times the clock at 48, 96 and 192 kHz, and the wait follows at once (a script can time it too). Where timings differ, the longest is used. At 384 kHz the analyzer captures only, so no tone can time its clock. At 384 kHz, Measured waits 45 s. The line under the setting says the wait in force and where it comes from. In demo mode nothing waits: the simulated analyzer settles at once. A fixed wait shorter than 45 s can be too short: one QA403 needed 36 s. If your analyzer’s clock needs longer than the wait chosen, THD+N can read up to 15 dB high."
-   ]
+   ],
+   "risks": {
+    "analyzer.relock": "If this analyzer’s clock needs longer than the wait chosen, 45 s and 60 s included, THD+N can read up to 15 dB high. One QA403 needed 36 s."
+   }
   },
   "telemetry": {
    "hover": "The analyzer's own status, as it reports it.",
@@ -1071,7 +1112,7 @@
   "drive": {
    "title": "Setting the level at the device’s output",
    "paras": [
-    "Generator sets what the analyzer plays, in dBV at the device’s input. DUT output voltage and DUT output power set what the device puts out instead: “1 W into 8 Ω” for an amplifier, “2 V” for a line stage. Watts need the load named on the Project page.",
+    "Generator sets what the analyzer plays, in dBV at the device’s input. DUT output voltage and DUT output power set what the device puts out instead: “1 W into 8 Ω” for an amplifier, “2 V” for a line stage. Watts need the load named on the Project page. In a loopback, with no device, the generator level is the level that reaches the analyzer’s inputs through the cables.",
     "The app can’t know the device’s gain, so it measures it first, with quiet probe tones that climb from 80 dB under the target toward 40 dB under it (never above −20 dBV at the device), stopping as soon as the device’s output shows: a device with 60 dB of gain is probed 80 dB under. The gain it reads sets the generator. Short acquisitions at that level then trim it, each by at most +1 dB (3 dB down), reading again until the output is within 0.02 dB or four acquisitions are spent, for a device whose gain sags as the level rises. The run records what was reached: more than a quarter of a dB short (a limiter, a device compressing) is flagged, and so is an output already at 10 % THD+N there; a level the device gives only by clipping is refused before anything is measured. Frequency response and frequency sweeps probe at 1 kHz.",
     "The generator is never set above the project’s Generator level limit (0 dBV unless raised on the Project page): a target that would need more is refused after the probe, with the gain it read. A target of more than 40 V peak at the analyzer’s inputs is refused before anything plays: that is the app’s own limit, under the 40 V RMS the inputs take.",
     "A level sweep set at the output steps through output levels, dB apart, and plots THD+N against watts or volts out. Where the gain would take the generator over the Generator level limit, the sweep ends early and says so. A stop at 3 % or 10 % THD+N keeps an amplifier out of hard clipping. The output where THD+N first reaches 1, 3 and 10 % is refined by halving between the steps either side, to a tenth of a dB, in a few extra steps the sweep adds: read across a 2 dB step the figure ran up to 0.6 dB high. The extra steps sit in the table in level order. After a THD+N stop they lie between the last step under it and the one that stopped the sweep, so the worst THD+N short of the stop leaves out those over the stop limit. No mark is refined after the input overloads, nor between steps where it did."
@@ -1140,7 +1181,7 @@
     "Type the loads’ measured resistances (a four-wire reading, warm), not their nominal values: the formula is exact for the loads as typed, so their errors scale the result (loads of 8.4 and 3.8 Ω typed as 8 and 4 read a 2 Ω output as 2.4 Ω, 0.02 Ω as 0.023). Sense at the amplifier’s own terminals with separate wires to the load: 23 mΩ of speaker cable in the sensing path reads a 0.02 Ω output as 0.066 Ω. A level drift of 0.001 dB between the two passes also reads as impedance, so let the amplifier warm up first."
    ],
    "settings": {
-    "zout.load2": "The load for the second pass. After the first pass the run stops for you to replace the first load with it, on its own wires. The two must differ. Use a load that is rated for twice the power that goes into it. 0 means no load: the analyzer’s input alone."
+    "zout.load2": "The load for the second pass. After the first pass the run stops for you to replace the first load with it, on its own wires. The two must differ. A smaller load takes more power at the same level: use one that is rated for twice the power that goes into it. If Saved loads gives this load a rating, the run stops if it is passed. 0 means no load: the analyzer’s input alone."
    }
   },
   "zout_open": {
@@ -1149,7 +1190,10 @@
    "paras": [
     "Measuring into the analyzer’s input alone gives the biggest change in level, so the most precise result for a line stage or a preamp. A load in both passes is the safe choice for amplifiers.",
     "Never for a valve amplifier with an output transformer: unloaded, its plate swings can flash over the transformer and the valve sockets. It stays off unless you allow it here."
-   ]
+   ],
+   "risks": {
+    "zout.openOk": "Never allow it with a valve amplifier’s output transformer, which can flash over unloaded. A load on both passes is the safe choice for amplifiers."
+   }
   },
   "zout_df": {
    "hover": "The loudspeaker impedance the damping factor is worked against.",
@@ -1243,7 +1287,10 @@
    "paras": [
     "Generator: Generator level (Vpp) is the peak to peak the outputs play into the device’s input.",
     "DUT output voltage: a sine probe reads the device’s gain first, and the generator is set from the highest gain it reads, so that the output with the most gain swings about the peak to peak typed in DUT output voltage (Vpp). For a square, the step between the flat tops comes near it; overshoot and sag come on top."
-   ]
+   ],
+   "risks": {
+    "wave.drive": "Set at the output, a square’s step between its flat tops comes near the voltage entered. Overshoot and sag come on top of it."
+   }
   },
   "wave_level": {
    "hover": "How large the square or triangle is, peak to peak.",
@@ -1611,7 +1658,10 @@
     "How much noise there is in each hertz of bandwidth, in nanovolts per root hertz: the figure op-amp and valve datasheets give. A whole band’s noise grows with its width; its density doesn’t. At 1 kHz one QA403’s input read about 10 nV/√Hz on its 0 dBV range.",
     "Read at 100 Hz, 1 kHz and 10 kHz as the median over a third of an octave, with every mains line’s and harmonic’s skirt left out as far as it stands over the noise floor around (a strong line’s skirt lifted the 100 Hz figure before, and a tone between the bins, or through Kaiser 14’s sidelobes, its own third octave); with too few clean bins left the figure reads as a dash. A stray tone doesn’t lift a median. Type the device’s gain as DUT gain (input-referred) under Display and the 1 kHz figure is referred to the device’s input as well, where the typed gain holds (a stage’s gain at 100 Hz or 10 kHz may differ): a phono or line stage’s equivalent input noise. A 12AX7 stage runs about 10 to 20 nV/√Hz there, a quiet resistor of 1 kΩ 4 nV/√Hz. A median of a few bins scatters: at 1 kHz one spectrum at FFT 8192 is known to about ±30 % (95 % of runs), at 32k with 8 averages to about ±5 %, and 100 Hz, where a third of an octave holds fewer bins, scatters more. So each figure is printed no finer than it is known, rounded to the smallest power of ten at least a tenth of that spread (140 rather than 141.7 for ±40; 142 for ±6): a larger FFT and more averages give a finer figure.",
     "Spectral density draws the spectrum in dBV/√Hz, each column of the graph as the power mean of its bins (the loudest bin of a column rises with how many bins it holds, 7 dB at the top of the band on a 32k FFT): the noise floor then reads the same whatever the FFT size, though tones move. Runs laid on it are drawn the same way, each with its own FFT size’s bandwidth, so earlier runs at another FFT size lie on the same floor; a run saved without its bandwidth is left off, and its legend entry says so."
-   ]
+   ],
+   "risks": {
+    "noise.density": "With Spectral density on, the noise floor reads the same whatever the FFT size, but tones do not: read the floor on it, not tones."
+   }
   },
   "spurs": {
    "title": "Spurs",
@@ -1808,7 +1858,10 @@
     "The file also leaves out the demo device, the DAC’s Playback device, and the location of the Generator’s file on this computer. An import never turns on Open-circuit measurement, because it depends on the device.",
     "After an import, you must confirm the hookup again before anything plays. You cannot import settings while a measurement runs, continuous mode included, because the run uses the settings it started with. Settings that this version does not have or cannot use are not imported, and a list shows them. If a weighting curve, response correction or limit cannot be used, the one in the project is not replaced.",
     "Export the project writes the whole project, runs, trash and reports, as one .zip. To open such a file, click Browse / Open Recent Project, then Import. The project is unpacked into the projects folder. If a project with the same name is already there, it gets a different name."
-   ]
+   ],
+   "risks": {
+    "card": "After an import, you must confirm the hookup again before anything plays. The device details of this project, such as its name, load and Test sequence, do not change."
+   }
   },
   "demo_device": {
    "hover": "Which device the simulated analyzer pretends is connected.",
@@ -1817,7 +1870,10 @@
     "In demo mode the simulated analyzer’s outputs feed a simulated device, and its inputs read what comes out, with the analyzer’s own noise and calibration. Choose one to try the measurements on something that behaves like what you’ll test; it fills the Project page’s empty fields (its device, model, valves, load and the jig’s resistor) and never overwrites what you typed there, and the wiring follows where the device needs it.",
     "Loopback: cables only. Line stage: a valve stage at unity gain, a little second harmonic, a low hum and noise. Push-pull amp: an EL84 pair into 8 Ω, 20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, then clipping, an output impedance near 1.1 Ω (Output impedance swaps the simulated load when you press Continue), and ripple hum at twice the mains. Single-ended amp: a 300B into 8 Ω, second harmonic first, about 1 % at 1 W, softer clipping from about 3 W, about 3 Ω out and more hum. Feedback loop: an amplifier’s loop gain by injection, for the stability views. Loudspeaker driver: a 6.5-inch woofer in free air on the impedance jig through 100 Ω, for the Impedance page: its |Z| peaks at its resonance, 42 Hz, and rises with its voice coil’s inductance above. Feedback loop is for Loop gain on Frequency response, with IN R as the reference. Loudspeaker driver is a 6.5-inch woofer on the impedance jig, for the Impedance page: its impedance peaks at its resonance, 42 Hz.",
     "The figures are typical of such designs, from published measurements of them, not of any one unit."
-   ]
+   ],
+   "risks": {
+    "analyzer.demoDevice": "The empty device details on the Project page follow the device chosen here, and so does the wiring where the device needs it."
+   }
   },
   "live_hop": {
    "title": "FFT overlap",
@@ -2187,7 +2243,10 @@
    "paras": [
     "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
     "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would (see Quiet first reading)."
-   ]
+   ],
+   "risks": {
+    "gen.level": "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would."
+   }
   },
   "sig_gen_phase": {
    "hover": "How far the right channel leads the left, and whether it is inverted.",
@@ -2390,7 +2449,7 @@
    "title": "384 kHz sample rate",
    "hover": "Frequencies up to 192 kHz, offered once both check parts pass.",
    "paras": [
-    "Capture at 384 kHz reaches 192 kHz, for a DAC’s output above the audio band. It is the fourth choice of Analyzer sample rate, 384 kHz · capture only, and it is always shown. You can choose it only for an analyzer whose own 384 kHz check has passed in both parts, with the firmware it runs now. Until then it is greyed out, and its hover says why: not checked on this analyzer, its check failed, or the check was made with other firmware.",
+    "Capture at 384 kHz reaches 192 kHz, for a DAC’s output above the audio band. It is the fourth choice of Analyzer sample rate, 384 kHz · capture only, and it is always shown. You can choose it only for an analyzer whose own 384 kHz check has passed in both parts, with the firmware it runs now. Until then it is greyed out, and the line under it says why: not checked on this analyzer, its check failed, or the check was made with other firmware.",
     "Capture only: the analyzer’s outputs stay silent at 384 kHz, so only the measurements that listen run there (Noise & hum, Level & distortion with its signal off, Switching transients, and the DAC measurements, where this computer plays to the DAC). A measurement that plays is refused at that rate; to play again, choose another rate. A run made at 384 kHz is saved with the date of the check it rested on."
    ]
   },
@@ -2552,7 +2611,10 @@
     "With a rating, the app checks the output against it and stops when it finds an overload (the load can still be overdriven): the volts that put that power into the load are a limit of their own. A level set at the output (so many watts or volts, a square or triangle by its RMS, IMD’s Level (equivalent sine), by the RMS of what its tones play: a 1:1 pair is half the power its level says) beyond the rating is refused before anything plays. A sweep or a search for maximum output stops before a step it expects to pass the rating, or after the first step that does (its first step can, where the level is set at the generator and the device’s gain isn’t known yet), saying why. Every acquisition a stepped sweep takes counts, kept or not (a held step’s first acquisition, its settling tries, a step taken again): one past the rating ends the sweep after its step, and a Stepped frequency or level sweep shows it in red. A stepped sweep set at the output whose first step lies more than a third of an octave from the probe’s 1 kHz plays that step 20 dB under its level first, to read the gain there; where the output isn’t held at every step, it then comes up to the step’s level by half the room the last block left under the rating at most (less where the output was read rising faster than the generator), each block read before the next and none kept (a held sweep comes up in its own moves, as Output regulation says), and doesn’t play the step where those blocks show it would pass the rating. Its figure for the step is the gain read under it carried up to the step’s level, not an acquisition at it, and the refusal says so, with what the blocks played to read that gain put out: a device that compresses near its top reads more gain lower down, so one set within a few dB of the rating can be refused though it would come in under it. A lower level is the way round, or, in a Stepped frequency sweep that offers it, Output regulation, which reads its way up to the step. A gain that rises between two of those blocks more than twice as fast as read before them (an expander, a gate opening) can’t be foreseen: such a block can pass the rating, and the sweep then stops and says so. Generator level increments, set to 1 dB maximum on the sweep’s page, takes every move up 1 dB at most instead, from the probe’s acquisition at 1 kHz on (the level set there, a held step’s moves, a step’s way up from a block under it), each block read first, and plays a later step near the limit, far from every frequency read, under its level first: for a device whose gain changes with the level. That row’s help says what it costs and what it still leaves. Where a level set at the generator turns out to drive the load past its rating, the result says so in red, in every measurement and in continuous mode (and in the run saved from it): from the highest RMS over any fifth of a second (Hann-weighted, so a tone reads its own RMS; a multitone’s loudest reads up to 0.3 dB over its RMS for the whole run, NPR’s 0.6 dB; a block no longer than a fifth of a second, as Level & distortion reads with an FFT of 4096 or 8192 at 48 kHz, the whole block; a burst shorter than that, its power spread over it: Maximum output’s burst of 20 cycles at 1 kHz reads about 7 dB under the burst’s own level, which the search holds to the rating as it climbs) that either input read in any block of the run, a gain probe, a retake or a settling try included (IMD’s level card gives the level of the sine with the same peak, which isn’t the power the load takes; Output impedance reads its first load’s level, its second load having a rating of its own). Crosstalk by sweep stops after the first output’s sweep instead, and Output impedance, which reads the output once before its sweeps, stops there; each says why. Data logging with a tone takes one acquisition first and stops there if it reads past the rating or the inputs’ limit; while it logs, only the analyzer’s input limit stops it, so a rising output can pass the load’s rating with the tone still playing. At the generator’s level on an Auto input range, Crosstalk by sweep first plays a short 1 kHz tone on each output alone, and a Chirp or Noise response a short piece of its own, read on the +42 dBV range, to choose the range; each stops there, before the whole plays, where it passes the rating, read as the result reads it. A Chirp’s piece is a short sweep of the same band, level and shape, and a Noise response’s a stretch of the very noise the run plays, holding its loudest fifth of a second (with Periodic noise, one of its noises played round once more). A short sweep crosses each frequency too quickly to read what the whole will, which dwells on each (a sweep shaped as the inverse of RIAA reads about 4 dB under the whole, and a sharp peak in the device’s response rings up less in it), so for a Chirp or Periodic noise the device’s response is read from the piece and what the whole will put out is worked out from it: the run stops there, before the whole plays, where that passes the rating, and a device that undoes a shape (a phono stage on a Chirp shaped as the inverse of RIAA) is worked out as flat as it plays. A device driven into clipping is worked out less exactly (a dB or two high where it clips a shaped Chirp hard). Random noise has no response read from its piece: through a device with a sharp peak in its response, the whole can read a dB or two higher than the piece did, and a tone says nothing of other frequencies; such a run can still pass a rating its piece stayed under, plays through, and the result says so in red. An input that clipped reads less than the output put out, so the level isn’t known, and the result says so. A stepped sweep on an Auto input range plays a block that clipped again a range up, except where what it read, low as a clipped block reads, is past the rating already: it stops there, and says so. A sweep, noise or square that clipped is the last thing played at that level (Crosstalk by sweep stops before the other output’s sweep, a Chirp response before its next sweep to average), since whether it stayed within the rating can’t be told; on an Auto input range, where no rating or divider is tighter than the +29 dBV the analyzer’s inputs take, it is played once more on the +42 dBV range instead, which reads its level, and the run stops there if that passes the limit, or else goes on, on the range that level needs.",
     "A resistor well past its rating gets hot enough to burn skin, drift in value and, in the end, fail open: and a valve amplifier must never be left running into an open load. A rating typed here is the cheapest protection the bench has.",
     "Loads you use often can be saved under Saved loads below, with their ratings; choosing one sets both. When a sequence’s step has you connect another load, the rating follows from that list, or, for the load named here with its rating when the run began, from that rating (the smaller where both give one): it holds to it when a step connects it again after another, or the lower one you type here while the run goes on (a run that plays stops there and plays nothing more, as the hookup has changed). Any other load that isn’t in the list has no rating, and so no protection, until you give it one."
-   ]
+   ],
+   "risks": {
+    "session.loadWatts": "A level set at the output above the voltage that puts this power into the load is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays, and shows in red after the run. The load can still be overdriven."
+   }
   },
   "ext_max": {
    "hover": "The most voltage the divider before the inputs may take.",
@@ -2560,7 +2622,10 @@
    "paras": [
     "The largest voltage, RMS, that the divider or probe before the inputs may have across it: its resistors’ voltage and power ratings set it. Left empty, it is not entered; it only counts while a gain before the inputs is negative (something divides).",
     "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, a level set at the output beyond it is refused, sweeps and searches stop before a step that would exceed it or right after one that does, and a level set at the generator that exceeds it is shown in red after the run, as for the load’s rating."
-   ]
+   ],
+   "risks": {
+    "path.extMaxV": "A level set at the output above this voltage is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays, and shows in red after the run. It counts only while a gain before the inputs is negative."
+   }
   },
   "parts": {
    "hover": "Your bench's loads and dividers, saved for every project.",
@@ -3090,7 +3155,10 @@
     "Reconnect automatically (as it comes): the app tries to connect again every two seconds for a quarter of an hour, and connects by itself when the analyzer is back; Stop looking, in the banner, ends that. Notify only: it stays disconnected until you press Connect the QA403.",
     "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost.",
     "Disconnect withdraws the confirmation too, for the same reason: the cables may be changed before you connect again."
-   ]
+   ],
+   "risks": {
+    "analyzer.reconnect": "When the analyzer is back, you must confirm the hookup again before anything plays."
+   }
   },
   "fr_emph": {
    "hover": "Shape the tones as a record carries them, for phono stages.",
@@ -3104,6 +3172,10 @@
    "settings": {
     "fr.emphTop": "How the curve ends above the audio band. Unlimited lets it rise without end. 3.18 µs pole adds the 50 kHz corner of some cutting equipment. Flat above 20 kHz holds the value that the curve has at 20 kHz.",
     "tvf.emphTop": "How the curve ends above the audio band. Unlimited lets it rise without end. 3.18 µs pole adds the 50 kHz corner of some cutting equipment. Flat above 20 kHz holds the value that the curve has at 20 kHz."
+   },
+   "risks": {
+    "fr.emph": "Inverse RIAA plays 20 dB more at 20 kHz, and 19 dB less at 20 Hz, than the level set, which is the level at 1 kHz.",
+    "tvf.emph": "Inverse RIAA plays 20 dB more at 20 kHz, and 19 dB less at 20 Hz, than the level set, which is the level at 1 kHz."
    }
   },
   "fr_target": {
@@ -3144,7 +3216,10 @@
     "The most the device can be given falls by the pad: the outputs stop at +17.5 dBV a leg, so through 40 dB an unbalanced device gets −22.5 dBV at most. A level beyond that is refused before anything plays; the Maximum output search stops there and says “what the outputs can give”.",
     "Fitting it, changing it or taking it out changes what the device receives a hundredfold, so the hookup check asks again each time: with a figure typed and no pad in the lead, the device would get all of what the analyzer plays. The impedance jig takes no pad, and the input’s impedance (Output & input impedance) is read with it out.",
     "Measure it rather than type it: with the attenuator alone in the loop (the analyzer’s outputs through it to the inputs, the device out), POST /api/v1/path/measure with what ‘pad’ plays 1 kHz at −20 dBV on the outputs selected under Generator channels, and no other, and puts what it read into this field; ‘divider’ does the same for the gain before each of those channels’ inputs, leaving the other as typed. The figures already set for the attenuator and the divider are left out while it plays and reads, so there is no need to clear them first. The result is saved in the project with the time."
-   ]
+   ],
+   "risks": {
+    "path.pad": "Every level is the device’s, after the attenuator, so the analyzer plays that much more. Enter a figure only while the attenuator is fitted: without it, the device gets all of what the analyzer plays. The hookup check asks whether it is fitted."
+   }
   },
   "noise_input": {
    "hover": "What the device's input is closed with for this measurement.",
@@ -3198,6 +3273,9 @@
    ],
    "settings": {
     "noise.qpRead": "Mean is the average reading of the meter over the recording, where a needle settles on steady noise. Highest is the most that it reached, as some instruments report it: the longer the recording, the higher it reads."
+   },
+   "risks": {
+    "noise.detector": "Quasi-peak is for the ITU-R 468 weighting, and it needs a recording of 2 s or more. With a shorter one, RMS is read instead."
    }
   },
   "noise_blocks": {
@@ -3240,7 +3318,10 @@
     "Adaptive sizes each move by the acquisitions so far: half the room left under the limit at most, less where the output was read rising faster than the generator. That keeps the limit only where the output rises, over a move, no more than twice as fast as read. A device whose gain changes with the level (an expander, a gate, a limiter letting go) can rise far faster than that at a knee: a gain read under the knee says nothing of the gain above it, and one move can pass the rating by several dB. A bass expander shut 30 dB at the block 20 dB under the first step has the step played at its own level straight after that block.",
     "1 dB maximum bounds the generator’s moves: none of them up toward the limit is larger than 1 dB (less near it, as with Adaptive), each block read before the next. The level set at 1 kHz before the sweep comes up that way from the probe’s acquisition, rather than in one move from it, and is held short where the room under the limit runs out first (the result says so where it ends more than 0.25 dB short). It goes no further up than Normal’s level setting can, and not on into an output read clipping: a device that can’t give the level set (an amplifier clipping under it, a limiter holding its output) is refused or flagged as it is under Normal, at no higher a drive. A held step comes up the same way from where the step before ended and from its first acquisition, and is held short where 40 such moves don’t bring it to its target (the result says so). Where the output isn’t held, the first step comes up from the block 20 dB under it 1 dB at a time, never straight to its own level, and isn’t played where the moves run out short of it (the result says so); a later step the generator goes up to by more than 1 dB (a sweep shaped as the inverse of RIAA) comes up the same way from a block 1 dB over the step before’s level. A later step more than 0.36 octave from every frequency whose gain has been read (a little over a third, so the standard third-octave points count as near), where the gains read so far leave it less than 20 dB under the limit, is played first where the highest of those gains puts it 20 dB under the limit (20 dB under its own level at most), held or not, and comes up from there as a first step does: a device with more gain there than the steps before read is read before the step’s level plays, and a step those acquisitions show would pass the limit isn’t played (the sweep ends there, the steps before it saved). A gain that rises steeply is then read within a dB of where it starts to, and the moves after it go by that rise.",
     "What it costs: many more acquisitions, so a sweep takes much longer: about 20 for a first step 20 dB over its first acquisition, one for each dB from the probe to the level set at 1 kHz (40 to 80, as a rule), and about 20 for each later step played under its level first (a sweep of one point an octave near the limit has most of its steps so). What it can’t keep: a gain that jumps within one move by more than the room left after it (a gate opening 10 dB at once with 6 dB to the limit) can still pass the rating; so can a later step’s gain more than 20 dB over any read before it, or, at a step within 0.36 octave of a gain read, higher than that one by more than the room left (a sharp peak in the response). Nor does it reach the probe’s own acquisitions at 1 kHz, which climb 20 dB at a time from 80 dB under the level set while they can’t hear the device, and stop 40 dB under it as a rule. As with Adaptive, an acquisition past the limit is said in red, and in the sweep it ends the sweep after its step. Choose 1 dB maximum for an expander, a gate or a limiter; Adaptive for a device whose gain doesn’t change with the level."
-   ]
+   ],
+   "risks": {
+    "tvf.approach": "Adaptive is for a device whose gain does not change with the level. For an expander, a gate or a limiter choose 1 dB maximum: with Adaptive one move can pass the load’s rating by several dB. 1 dB maximum takes many more acquisitions."
+   }
   },
   "wf": {
    "title": "Wow & flutter: how steady a speed is",
@@ -3584,7 +3665,10 @@
     "Automatic: the program plays each test file itself, as its part of the measurement comes up, and nobody is asked anything: the progress line names the part being measured. Where the program can reach this computer’s audio devices, it plays to the Playback device chosen under this setting, with sole use of it: before each file it sets the device’s rate to the file’s and reads it back, unmutes it and sets its volume to full (0 dB), and afterwards puts back what it set and says at once anything it could not. Where it cannot (no Playback device is offered), the files play to this computer’s sound output as Audio MIDI Setup has it: you choose the DAC there, set its rate and word length to the DAC page’s and its volume to full, as the hookup sheet asks. PCM only: DSD needs a player that sends DoP untouched. The samples leave the program exactly; whether they reach the DAC bit for bit is not yet confirmed on a real DAC at the bench.",
     "A part that isn’t heard is played again at once, up to five times in all, each time after a longer lead-in (none, then 1.5 s and 3 s of very quiet noise, then a quiet 200 Hz tone), for a DAC that mutes or takes a while to lock when a stream starts. A play that ran short or was disturbed is played again the same way. A part still not heard, or not played cleanly, after five plays is left out, and the result says which and why in one line; the rest of the measurement stands. Every play’s timings are saved in the run’s record. If nothing at all is heard in the first two parts, the run stops and says so.",
     "Manual: for a source this computer can’t drive (a streamer, a disc player, a phone). The run stops at each file and asks you to play it by its number; you start the player, then press Continue. A file is known by its number alone. Test files you wrote for your player before a setting changed (Generator level, dither, word length) carry the same numbers as the new ones the run asks for, so the run checks each capture against both, by the level of its tone against the file’s own pilot tone. Where the old files were played, the run stops there: nothing of that signal is saved, nothing more is asked for, and it says so (“The test file played for … was written with other settings (−1 dBFS where the setting gives −7 dBFS). The run was stopped. Write the test files again and play the new ones. Stop your player now.”). Where the capture cannot tell (the two levels less than 3 dB apart, a tone far from the pilot’s frequency, a pilot that clipped, a DSD file, or only dither or word length changed, which a capture does not show), the checks say so with the cause, and the readings stand."
-   ]
+   ],
+   "risks": {
+    "dac.player": "Where the app offers no Playback device, each file plays through this computer’s sound output as Audio MIDI Setup has it. Choose the DAC there, as the hookup sheet asks."
+   }
   },
   "dac_device": {
    "title": "Playback device",
@@ -3592,7 +3676,10 @@
     "The output the DAC is on, as this computer names it. It is chosen by the device’s own identifier, never its name, because two DACs of one model share a name. Anything connected to that output plays the test signals at full level.",
     "With File playback played by this computer, the program plays the files to it, with sole use; with Audio device, it plays the codes to it. A device another program holds or is playing through is marked, and refused until that program lets go; an output this computer reports as its own loudspeakers is refused. If it is this computer’s default output, the computer’s other sound is silent while a run plays; the default output itself is never changed.",
     "It belongs to this computer: it is saved in the project, but left out of an exported settings file, so that a file taken to another Mac never names a device that isn’t there. In demo mode three simulated DACs are offered: one with a sharp linear-phase filter, 2 V RMS at full scale and PCM up to 384 kHz; one with a slow filter, a volume control and mute of its own, 2 V RMS and PCM up to 192 kHz; and one that takes DSD by DoP up to DSD128, with a minimum-phase filter, 3 V RMS and PCM up to 384 kHz."
-   ]
+   ],
+   "risks": {
+    "dac.device": "Anything connected to the output chosen plays the test signals at full level."
+   }
   },
   "dac_format": {
    "title": "Format",
@@ -3613,7 +3700,10 @@
    "paras": [
     "16 or 24 bits. AES17-2020 measures a DAC at its stated input word length; a 16-bit run of a 24-bit DAC mostly measures the signal’s own dither, and is labelled as supplementary.",
     "This route carries 24 bits at most: a DAC whose stated input is 32 bits is measured at 24, and the results print that departure."
-   ]
+   ],
+   "risks": {
+    "dac.bits": "This route carries 24 bits at most."
+   }
   },
   "dac_input_bits": {
    "hover": "The longest word the DAC takes, as its maker states.",
@@ -3768,10 +3858,13 @@
    "hover": "Whether the DAC's de-emphasis was on, recorded with the run.",
    "title": "DUT de-emphasis",
    "paras": [
-    "Whether the DAC’s de-emphasis (the 50/15 µs treble cut some recordings were made for) was on or off, recorded with every result, as AES17-2020 asks. The standard sets emphasis to the maker’s recommended position, and off where the maker recommends none. If it is not entered, the results that AES17 asks for at each de-emphasis setting are marked as departing from AES17.",
+    "Whether the DAC’s de-emphasis (the 50/15 µs treble cut some recordings were made for) was on or off, recorded with every result, as AES17-2020 asks. The standard sets emphasis to the maker’s recommended position, and off where the maker recommends none.",
     "Not entered: nothing is known, and the results say so. No emphasis control: the DAC has none. Off, or On, as the maker recommends: the standard’s own setting. Off (supplementary), or On (supplementary): a setting other than the recommended one; the standard allows such runs only as supplementary results, reported beside those made at the recommended position, and the results are labelled so.",
     "A player or a computer applying de-emphasis on the way is another matter: the path checks look for that."
-   ]
+   ],
+   "risks": {
+    "dac.emphasis": "If it is not entered, the results that AES17 asks for at each de-emphasis setting are marked as departing from AES17."
+   }
   },
   "dac_answers": {
    "hover": "What you read on the DAC itself, recorded with every run.",
