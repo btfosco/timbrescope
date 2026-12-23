@@ -2814,8 +2814,8 @@
     runs.push(await baseline());                                                     // Analyzer baseline
     await settings({ noise: { floors: 'Off' } });                                    // a noise reading against the baseline
     await run('noise');
-    const groups = QA.S.schema.groups.fr, fr = {};                                   // the recipe copy: its response takes the page's settings
-    Object.keys(QA.settings().fr).forEach((k) => { if (groups[k] && (groups[k].kind === 'run' || groups[k].kind === 'analysis')) fr[k] = QA.settings().fr[k]; });
+    const groups = QA.S.schema.groups.fr, never = QA.S.schema.steps.notInSteps.fr, fr = {};      // the recipe copy: its response takes the page's settings, but for what only the project states
+    Object.keys(QA.settings().fr).forEach((k) => { if (never.indexOf(k) < 0 && groups[k] && (groups[k].kind === 'run' || groups[k].kind === 'analysis')) fr[k] = QA.settings().fr[k]; });
     const mine = await QA.post('/api/v1/recipes', { name: 'Self-test sequence', about: 'Made by the self-test.', steps: [
       { meas: 'thd', name: 'Level and distortion', ask: 'Is the self-test ready?', note: 'Bias, mA', limit: -60 },
       { meas: 'fr', name: 'Response', settings: { fr } }] });
