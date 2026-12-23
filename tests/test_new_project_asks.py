@@ -511,7 +511,7 @@ def test_a_demo_device_in_a_template_leaves_the_wiring_shown_or_answered(tmp_pat
 # -- a template saved where more was available ------------------------------------------------------------------------------------------
 
 def _left(c):
-    return [e["text"] for e in c.log() if e["text"].startswith("Template applied from ")][-1]
+    return [e["text"] for e in c.log() if e["text"].startswith("Project settings applied from ")][-1]
 
 
 def test_a_templates_384_khz_capture_is_left_out_with_what_needs_it(app):  # noqa: F811

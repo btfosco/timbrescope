@@ -122,7 +122,7 @@ def test_an_existing_sequence_is_chosen_from_the_list(app):  # noqa: F811
     assert got["b"]["steps"]["2"]["need"] == "Choose a sequence from the list."
     assert '<select id="wKind" data-ui-select="wKind" aria-label="Test sequence" disabled>' in got["a"]["html"]
     assert '<select id="wKind" data-ui-select="wKind" aria-label="Test sequence">' in got["b"]["html"]
-    assert " ".join(amp["about"].split("{")[0].split()) in got["c"]["text"] and "Its sequence opens when the project is created." in got["c"]["text"]
+    assert " ".join(amp["about"].split("{")[0].split()) in got["c"]["text"] and "The test sequence opens when the project is created." in got["c"]["text"]
     assert got["posts"][0][1]["fields"]["kind"] == AMP and got["page"] == AMP
 
 
