@@ -126,8 +126,8 @@ def test_the_reference_hints_say_what_each_reference_is(app):
     assert 'data-lines="imd.ccifRef, three tones"' in h
     assert [v for v, _ in options(h, "ccifRef")] == ["Both, RMS", "One tone"]
     # (three equal tones' RMS sum is 4.77 dB over one of them, and their voltages added 4.77 dB over that)
-    assert lines("imd.ccifRef, three tones") == {"Both, RMS": "Three tones at −4.8 dBV count as 0 dBV.", "Both tones": "4.8 dB lower for equal tones.",
-                                                "One tone": "4.8 dB higher for equal tones."}
+    assert lines("imd.ccifRef, three tones") == {"Both, RMS": "Three tones at −4.8 dBV count as 0 dBV.", "Both tones": "The result is 4.8 dB lower for equal tones.",
+                                                "One tone": "The result is 4.8 dB higher for equal tones."}
     h = panel(c, ctl, tmp, ccifRef="Both tones")
     assert ("Both tones", "All three, summed: V1 + V2 + V3") in options(h, "ccifRef")
     assert "data-lines" not in panel(c, ctl, tmp, std="CCIF").split('data-set="imd.ccifRef"')[1][:200]
