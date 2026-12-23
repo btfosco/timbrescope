@@ -146,7 +146,7 @@ def convert(clean: dict, settings: dict, vp: Callable[[dict, dict], dict], prese
             label, unit = ST.label_now(g, k, x)
             was, now = said(g, k, x[g][k], unit, names), said(g, k, y[g][k], unit, names)
             if g == "limits" and m == "noise" and (y["noise"]["grade"] == "Level") != noise_level:
-                now = "none, because the project’s limit is for the " + ("noise level" if noise_level else "SNR")
+                now = "none, because the project’s limit is for " + ("noise level" if noise_level else "SNR")
             elif g == "limits" or k in RC.PROJECT_OWN.get(g, ()):      # (with no project open, its value is not one to name)
                 now = "the project’s" + (f", {now or 'none'}" if project else "")
             items.append({"group": g, "key": k, "was": copy.deepcopy(x[g][k]), "now": copy.deepcopy(y[g][k]), "label": label,

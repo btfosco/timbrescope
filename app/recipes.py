@@ -105,9 +105,9 @@ PROJECT_OWN = {"gen": ("file",),
                "noise": ("mains",), "fr": ("cal", "corr", "corrOn")}
 # The project's own that a step can't state either, with why (check): the audio device (never shared), the list
 # everyFormat reads as the run starts, and what is the bench's in every step
-_BENCH_S = "the project's setting is used in every step. Leave it out"
-NOT_IN_STEPS = {"dac": {"device": "the audio device is chosen on the DAC page, and left out of anything shared",
-                        "formats": "Sequence formats is read from the DAC page as the run starts"},
+_BENCH_S = "every step uses the project's setting. Leave it out"
+NOT_IN_STEPS = {"dac": {"device": "the audio device is chosen on the DAC page and is not saved in anything you share",
+                        "formats": "Sequence formats is read from the DAC page when the run starts"},
                 "noise": {"mains": _BENCH_S}, "fr": {"cal": _BENCH_S, "corr": _BENCH_S, "corrOn": _BENCH_S}}
 FORMAT_KINDS = (True, "PCM", "DSD")                    # everyFormat: every entry of dac.formats, or those of one kind
 FROM_L1_DB = (-140.0, 0.0)                             # fromL1's dB: the reach of dac.level, and never over L1
@@ -738,7 +738,7 @@ def check(recipe: Any, idle: bool = False, older: Optional[bool] = None) -> dict
                 if k not in ST.SCHEMA[g]:
                     raise RecipeError(f"{where}: no setting {g}.{k}", i, "settings")
                 if k in NOT_IN_STEPS.get(g, ()) and not ((idle if older is None else older) and g != "dac"):
-                    raise RecipeError(f"{where}: {g}.{k} is the project's own, never a sequence's: {NOT_IN_STEPS[g][k]}", i, "settings")
+                    raise RecipeError(f"{where}: {g}.{k} can't be set in a step, because {NOT_IN_STEPS[g][k]}", i, "settings")
                 if _holds_bound(v):
                     raise RecipeError(f"{where}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
                 if _bad_level_token(v):           # at the top, or nested ({"fromGain": {"mv": {"level": ...}}}, {"rated": {"else": ...}})
@@ -773,8 +773,8 @@ def check(recipe: Any, idle: bool = False, older: Optional[bool] = None) -> dict
         if on_fail not in FAIL_ACTIONS:
             raise RecipeError(f"{where}: onFail is \"continue\" or \"stop\"", i, "onFail")
         if (st.get("base") or "page") not in BASES:    # (read, and not used: every step starts from the app's defaults)
-            raise RecipeError(f"{where}: base is \"page\" or \"defaults\" in a file of an earlier version. It is not used "
-                              "since 0.57.0: leave it out", i, "base")
+            raise RecipeError(f"{where}: base can only be \"page\" or \"defaults\", in a file from an earlier version. It has not "
+                              "been used since 0.57.0. Leave it out", i, "base")
         said = {k: _text(st.get(k), {"name": "its name", "preset": "preset (a saved preset's name)", "ask": "ask (the instruction shown first)",
                                      "note": "note (the reading asked for)"}[k], i, k) for k in ("name", "preset", "ask", "note")}
         for k, what, filled in (("name", "its name", True), ("ask", "the instruction shown first", True), ("note", "the reading asked for", False)):
@@ -1758,9 +1758,11 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             if limit is False:
                 away.append(dict(entry, kind="ungraded", **summary_row("Limit check: Off", "Default: On")))
             elif limit is not None and not isinstance(limit, bool) and (not _same(limit, D["limits"][meas]) or lu != ST.SCHEMA["limits"][meas].unit):
-                # (an SNR in dB is never the default, a noise level in dBV, whatever the figure)
+                # (an SNR in dB is never the default, a noise level in dBV, whatever the figure: another reading's
+                # default is not shown beside it)
+                du = ST.SCHEMA["limits"][meas].unit
                 away.append(dict(entry, kind="value", **summary_row(f"Limit: {_shown('limits', meas, limit, lu)}",
-                                                                    f"Default: {_shown('limits', meas, D['limits'][meas], ST.SCHEMA['limits'][meas].unit)}")))
+                                                                    f"Default: {_shown('limits', meas, D['limits'][meas], du)}" if lu == du else "")))
         if st.get("marginal") is False:
             away.append(dict(head, group=None, key="marginal", label="Marginal grade", unit="", default=True, value=False, inEffect=True,
                              kind="passfail", **summary_row("Marginal grade: Off", "Default: On")))
@@ -1853,7 +1855,7 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
                             **summary_row(f"Level “{label}”: " + ("added" if a is None else "removed"))})
             continue
         label = b.get("label") or name
-        for k, words in (("label", "name"), ("default", "default entry"), ("custom", "a value of one’s own")):
+        for k, words in (("label", "name"), ("default", "default entry"), ("custom", "“Your own” entry")):
             if a.get(k) != b.get(k):
                 was, now = (_choice_words(a, a.get(k)), _choice_words(b, b.get(k))) if k == "default" else (_fmt(a.get(k)), _fmt(b.get(k)))
                 out.append({"field": "levels", "level": name, "key": k, "was": a.get(k), "now": b.get(k),

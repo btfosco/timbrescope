@@ -40,6 +40,11 @@
    "reason": "the menu item that opens the hookup check, not the row Jig wiring"
   },
   {
+   "file": "app/recipes.py",
+   "text": "“Your own” entry",
+   "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
+  },
+  {
    "file": "app/ui/help.json",
    "text": "Add a “Your own” entry",
    "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"

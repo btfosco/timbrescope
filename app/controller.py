@@ -4829,7 +4829,7 @@ class Controller:
         checked on the same reading; one that would mean something else (Noise & hum's, a noise level or an SNR:
         RC.limit_unit) is removed, and `text` says so. 404 no_preset for a preset that isn't there."""
         if not isinstance(step, dict) or step.get("meas") not in ST.MEASUREMENTS or not isinstance(step.get("settings") or {}, dict):
-            raise ApiError(400, "bad_request", "step is a step of a sequence: {meas, settings, limit, …}")
+            raise ApiError(400, "bad_request", "step must be a step of a sequence: {meas, settings, limit, …}")
         step = dict(step, settings=RC.as_kept(ST.renamed_keys(step.get("settings") or {})))
         m, name = step["meas"], str(name or "")
         kept = (self._presets_now().get(m) or {}).get(name)
@@ -4844,8 +4844,8 @@ class Controller:
             was, now = RC.limit_unit(m, step.get("settings")), RC.limit_unit(m, out["settings"])
             if was != now:                               # (only Noise & hum's limit has two meanings: engine.verdict)
                 out["limit"], removed = None, True
-                words = {"dB": ("an SNR in dB", "its SNR in dB"), "dBV": ("a noise level in dBV", "its noise level in dBV")}
-                text = f"The step’s limit was removed, because it was {words[was][0]} and the step is now checked on {words[now][1]}."
+                words = {"dB": ("an SNR in dB", "SNR, in dB"), "dBV": ("a noise level in dBV", "noise level, in dBV")}
+                text = f"The step’s limit was removed because it was {words[was][0]}. The step is now graded on {words[now][1]}."
         return {"step": out, "limitRemoved": removed, "text": f"Loaded “{name}”. {text}"}
 
     @staticmethod
@@ -5889,8 +5889,8 @@ class Controller:
                 if k in RC.NOT_IN_STEPS.get(g, ()) and not _same_value(v, s[g].get(k), False):
                     f = ST.SCHEMA[g][k]
                     said = lambda x, f=f: f"{x} {f.unit}".strip()
-                    return (f"the step's file sets {f.label} to {said(v)}, and the project has {said(s[g].get(k))}. Since version 0.57.0 every step uses "
-                            f"the project's {f.label}. Set it on the {ST.TITLES[g]} page, or open the sequence in the sequence editor and save it.")
+                    return (f"the sequence file sets {f.label} to {said(v)} for this step, but the project has {said(s[g].get(k))}. Since version 0.57.0 every step uses "
+                            f"the project's {f.label}. Change it on the {ST.TITLES[g]} page, or open the sequence in the sequence editor and save it.")
         return None
 
     @staticmethod
@@ -5901,8 +5901,8 @@ class Controller:
         why = RC.no_effect(g, k, given, page=page.get(g))
         if not why:
             return None
-        return (f"{g}.{k} ({ST.SCHEMA[g][k].label}) follows the sequence's level, but has no effect as the step is set up, "
-                f"so the step would play another level than its own: {why}. Set it in the sequence's step.")
+        return (f"{g}.{k} ({ST.SCHEMA[g][k].label}) follows the sequence's level, but has no effect with the step's other settings, "
+                f"so the step would play a different level: {why}. Change that setting in the step.")
 
     def _second_load_unfit(self, s: dict) -> Optional[str]:
         """Output impedance's second pass plays the level the first set into the second load, so a level set at the
@@ -7572,7 +7572,7 @@ class Controller:
             elif r0 in job.stopped_passes and i0 > job.stopped_at.get(r0, i0):
                 cause += f", and round {r0 + 1} stopped before it"
         else:
-            cause = "the project's settings are not as the run found them"
+            cause = "the project's settings changed during the run"
         return f"{what}: {cause}."
 
     def _wont_run(self, job: Job, i: int, st: dict) -> Optional[str]:

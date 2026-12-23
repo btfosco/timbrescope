@@ -192,7 +192,7 @@ def test_base_is_read_and_written_nowhere(ctl, tmp_path, base):
     put = ctl.save_recipe(raw, rid=saved["id"])
     for x in (saved, out, mine, listed, put, ctl.recipe(saved["id"]), ctl.recipe(saved["id"], raw=True), ctl.copy_recipe(saved["id"])):
         assert all(not set(st) & {"base", "preset"} for st in x["steps"])
-    with pytest.raises(RC.RecipeError, match="base is"):
+    with pytest.raises(RC.RecipeError, match="base can only be"):
         RC.check({"name": "x", "steps": [{"meas": "thd", "base": "other"}]})
 
 
@@ -564,7 +564,7 @@ def test_the_mains_frequency_is_the_project_s_in_every_step(ctl):
 @pytest.mark.parametrize("g,k,v", [("noise", "mains", 50), ("fr", "cal", "On"), ("fr", "corr", "On"), ("fr", "corrOn", "IN L"), ("dac", "device", "x"), ("dac", "formats", "PCM 48000/24")])
 def test_a_step_can_t_state_what_is_only_the_project_s(ctl, g, k, v):
     e = code(ctl.save_recipe, {"name": "P", "steps": [{"meas": g, "settings": {g: {k: v}}}]})
-    assert e.code == "bad_recipe" and e.extra["step"] == 0 and f"{g}.{k} is the project's own, never a sequence's" in e.message
+    assert e.code == "bad_recipe" and e.extra["step"] == 0 and f"{g}.{k} can't be set in a step, because " in e.message
     assert k not in RC.preset_values(g, {"settings": {x: f.default for x, f in ST.SCHEMA[g].items()} | {k: v}})
 
 
@@ -651,11 +651,11 @@ def test_loading_a_preset_gives_its_values_and_keeps_the_limit_only_while_it_mea
     got = ctl.load_step_preset(step, "SNR")
     assert got["step"]["settings"] == {"noise": {"grade": "S/N against the reference", "fft": 8192}, "path": {"chan": "Left"}} and got["step"]["limit"] is None
     assert got["limitRemoved"] is True
-    assert got["text"] == "Loaded “SNR”. The step’s limit was removed, because it was a noise level in dBV and the step is now checked on its SNR in dB."
+    assert got["text"] == "Loaded “SNR”. The step’s limit was removed because it was a noise level in dBV. The step is now graded on SNR, in dB."
     got = ctl.load_step_preset(step, "Level")
     assert got["step"]["limit"] == -100.0 and got["limitRemoved"] is False and got["text"] == "Loaded “Level”. The step’s limit did not change."
     back = ctl.load_step_preset(dict(step, limit=80.0, settings={"noise": {"grade": "S/N against the reference"}}), "Level")
-    assert back["step"]["limit"] is None and back["text"] == "Loaded “Level”. The step’s limit was removed, because it was an SNR in dB and the step is now checked on its noise level in dBV."
+    assert back["step"]["limit"] is None and back["text"] == "Loaded “Level”. The step’s limit was removed because it was an SNR in dB. The step is now graded on noise level, in dBV."
     assert ctl.load_step_preset(dict(step, limit=False), "SNR")["step"]["limit"] is False
     e = code(ctl.load_step_preset, step, "Gone")
     assert (e.status, e.code) == (404, "no_preset")
@@ -724,7 +724,7 @@ def test_the_editor_opens_a_step_at_the_defaults_and_marks_what_was_changed(ctl,
     assert all(got["S"][k] == D[k].default for k in THD)
     assert got["tag"] == ["Not the default", "Default: 1000 Hz", "Reset it to the app’s default"] and got["none"] is None
     assert got["own"] == {"thd": {"freq": 3000, "avg": 2}} and got["after"] == {"thd": {"avg": 2}} and got["last"] == {}
-    assert "The step runs with the settings shown here. Each one is the app’s default until you change it." in got["first"]
+    assert "The step runs with the settings shown here. Each one is the app’s default until you change it, except settings tagged “The project’s”, which come from the project." in got["first"]
     for gone in ("Settings this step does not set", "Take the page", "The page’s", "Start from a preset", "Set here", "as set on"):
         assert gone not in got["first"] and gone not in got["html"], gone
 
@@ -919,7 +919,7 @@ def test_choosing_a_preset_puts_its_values_in_the_step_as_the_program_does(serve
     kept = ctl.store.presets()
     assert got["dac"] == RC.preset_values("dac", kept["dac"]["44.1"]) and got["imd"] == RC.preset_values("imd", kept["imd"]["Multi"])
     assert got["noise"][0] == {"grade": "S/N against the reference"} and got["noise"][1] is None
-    assert "The step’s limit was removed, because it was a noise level in dBV and the step is now checked on its SNR in dB." in got["noise"][2]
+    assert "The step’s limit was removed because it was a noise level in dBV. The step is now graded on SNR, in dB." in got["noise"][2]
 
 
 @need_browser
@@ -942,11 +942,11 @@ def test_an_older_sequence_says_what_saving_it_changes_and_a_missing_preset_stop
     assert [st.get("preset") for st in got["steps"]] == [None, None, "Gone", None, None, "Lost"] and got["dirty"] is False and got["open"] == 0
     limit = "Step 2 · Level & distortion · Reading THD+N limit: the project’s, −70 dB (Was: −90 dB)"
     file = "Step 5 · Signal generator · Music File: the project’s, B.wav (Was: A.wav)"
-    assert got["first"][0] == ("Missing presets (2) Open each step. Load another preset, or continue without it. "
+    assert got["first"][0] == ("Missing presets (2) Open each step and load another preset, or choose Continue without the preset. "
                                "Step 3 · Frequency response · Wide Preset: Gone (Missing) Step 6 · Level & distortion · Low Preset: Lost (Missing)")
     assert got["first"][1] == f"Changes on saving (2) This sequence is from an earlier version. {limit} {file}"
     assert got["stopped"] == [True, "Missing presets: steps 3 and 6"] and got["stillOpen"] and got["after"] is True
-    assert "The preset “Gone” no longer exists. Load another preset, or continue without it." in got["third"] and "Continue without the preset" in got["third"]
+    assert "The preset “Gone” no longer exists. Load another preset, or choose Continue without the preset." in got["third"] and got["third"].count("Continue without the preset") == 2
     assert "The step has only its own settings, without the preset “Gone”." in got["dropped"] and got["one"] == [True, "Missing preset: step 6"]
     assert got["ask"] == f"Changes on saving (2) {limit} {file} Go back Save the sequence" and got["notYet"] and got["back"]
     kept = ctl.recipe(rid, raw=True)["steps"]
@@ -1025,7 +1025,7 @@ def test_reset_all_takes_a_limit_that_the_list_counts_and_one_that_would_mean_an
     got = drive("""const c = C.openImport(%s, null, 'a.json'); await still(); const n = c.check.changes.counts.fromDefaults; await C.resetAll(); await C.resetAll(); await still(); C.stepOpen(2);
       return [n, plain(C.body(c)).steps.map((s) => [s.limit, s.marginal === undefined, s.settings]), c.check.changes.counts.fromDefaults, words('#creator .cr-main')];""" % json.dumps(raw))
     assert got[0] == 5 and got[1] == [[None, True, {}]] * 4 and got[2] == 0
-    assert "The step’s limit was removed, because it was an SNR in dB" in got[3]
+    assert "The step’s limit was removed because it was an SNR in dB." in got[3]
 
 
 @need_browser
@@ -1125,7 +1125,7 @@ def test_a_stored_mains_frequency_in_words_is_the_project_s_number(ctl):
     job = ctl.wait_job(ctl.run_recipe(rid, show=False)["id"], timeout=120)
     assert job["state"] == "done", job.get("error")
     ctl.patch_settings({"noise": {"mains": 60}})
-    assert "to 50 Hz, and the project has 60 Hz" in code(ctl.run_recipe, rid, show=False).message
+    assert "to 50 Hz for this step, but the project has 60 Hz" in code(ctl.run_recipe, rid, show=False).message
 
 
 SWEEP = {"settings": {"mode": "Sweep", "drive": "Output volts", "stopAt": "1 %"}, "limit": -90.0}
@@ -1225,12 +1225,12 @@ def test_a_limit_goes_whenever_what_it_is_checked_on_changes(served):
     ctl, drive = served
     got = drive("""const c = await C.open({}); C.stepField(0, 'meas', 'noise'); const st = () => c.draft.steps[0], out = {};
       const from = (grade, limit) => { st().settings = grade === 'Level' ? {} : { noise: { grade } }; st().limit = limit; c.said.delete(st()); C.changed(); };
-      const at = async (n) => { await still(); QA.renderNow(); out[n] = [st().limit, words('#creator .cr-main').match(/The step’s limit was removed[^.]*\\./g)]; };
+      const at = async (n) => { await still(); QA.renderNow(); out[n] = [st().limit, words('#creator .cr-main').match(/The step’s limit was removed[^.]*\\. The step is now graded on [^.]*\\./g)]; };
       from('%s', 80); C.stepDefaults(0); await at('defaults'); from('%s', 80); C.write(0, 'noise', 'grade', 'Level'); await at('hand'); from('Level', -100); C.write(0, 'noise', 'grade', '%s'); await at('back');
       from('%s', 80); C.unset(0, 'noise', 'grade'); await at('x'); from('%s', 80); await still(); await C.resetAll(); await C.resetAll(); await at('all');
       from('%s', 80); C.write(0, 'noise', 'fft', '8192'); await at('other'); from('Level', -100); C.write(0, 'noise', 'fft', '8192'); C.stepDefaults(0); await at('same'); return out;""" % ((SNR,) * 6))
-    level = ["The step’s limit was removed, because it was an SNR in dB and the step is now checked on its noise level in dBV."]
-    snr = ["The step’s limit was removed, because it was a noise level in dBV and the step is now checked on its SNR in dB."]
+    level = ["The step’s limit was removed because it was an SNR in dB. The step is now graded on noise level, in dBV."]
+    snr = ["The step’s limit was removed because it was a noise level in dBV. The step is now graded on SNR, in dB."]
     assert got == {"defaults": [None, level], "hand": [None, level], "back": [None, snr], "x": [None, level], "all": [None, level], "other": [80, None], "same": [-100, None]}
 
 
@@ -1244,7 +1244,7 @@ def test_reset_all_changes_only_what_the_list_shows(served):
     got = drive("""const c = C.openImport(%s, null, 'a.json'); await still(); const list = plain(c.check.changes.fromDefaults).map((e) => [e.step, e.text]);
       C.write(0, 'noise', 'snrRef', 'x'); C.write(1, 'noise', 'snrRef', 'y'); c.fieldErr['0:noise.grade'] = { text: 'z', typed: 'z' }; await still(); await C.resetAll(); await C.resetAll(); await still();
       return [list, plain(C.body(c)).steps.map((s) => s.limit), Object.keys(c.fieldErr).sort(), plain(c.check.changes.counts.fromDefaults)];""" % json.dumps(raw))
-    assert got[0] == [[0, "Noise limit metric: SNR (Default: Noise level)"], [0, "Limit: −110 dB (Default: −110 dBV)"]]
+    assert got[0] == [[0, "Noise limit metric: SNR (Default: Noise level)"], [0, "Limit: −110 dB"]]
     assert got[1:] == [[None, -110], ["0:noise.snrRef", "1:noise.snrRef"], 0]
 
 

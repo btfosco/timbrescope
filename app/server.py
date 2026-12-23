@@ -482,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
                                                "message": unknown_fields_words("A sequence", unknown, RECIPE_BODY, "")})
         self._json(200, out)
 
-    @route("POST", r"/api/v1/recipes/load-preset", "A step of a sequence with a preset's values in place of its measurement's own settings: {step, preset: a name} -> {step, limitRemoved, text}. Saves nothing. The step's limit is removed where it would mean another reading (a noise level or an SNR). 404 no_preset.")
+    @route("POST", r"/api/v1/recipes/load-preset", "A step of a sequence with a preset's values in place of its measurement's own settings: {step, preset: a name} -> {step, limitRemoved, text}. Saves nothing. The step's limit is removed if the preset changes it from a noise level to an SNR, or back. 404 no_preset.")
     def post_recipe_load_preset(self):
         b = self._body()
         self._json(200, self.ctl.load_step_preset(b.get("step"), b.get("preset")))

@@ -728,7 +728,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     sequence keeps its name ("Sequence started: …");
   - the sequence creator is the **sequence editor** (its title, "About the sequence editor", the Guide, the log's
     "(in the sequence editor, …"); a sequence file that sets `dac.formats` is refused with "Sequence formats is read
-    from the DAC page as the run starts";
+    from the DAC page when the run starts";
   - a sweep's notice "Harmonics outside the band" names the setting Measurement bandwidth ("Widen Measurement
     bandwidth, at an Analyzer sample rate that offers it.", or "Raise Analyzer sample rate (Analyzer page) and
     Measurement bandwidth.");
@@ -2142,20 +2142,21 @@ of yours `made` and `changed`, a sequence that offers its level as a choice `lev
 A step runs with the app's defaults for every run and analysis setting of its measurement, then its own `settings`. Since
 0.57.0 nothing comes from the measurement's page. What describes the device, the hookup and the analyzer comes from the
 project: `session`, `path`, `analyzer`, `limits`, and the settings that `GET /api/v1/schema` lists as `steps.projectOwn`:
-`noise.mains` (most analyses read it), `fr.cal`, `fr.corr` and `fr.corrOn`, `gen.file` (chosen on this computer), and what the
-`dac` group says of the DAC and how it is fed (`source`, `device`, `player`, `format`, `rate`, `bits`, `inputBits`, `dsdRate`,
-`transport`, `dsdFile`, `formats` and `capture`). Every step that runs with a DAC, not a DAC check alone, starts the rest of
-the `dac` group (`level`, `dither`, `zero`, `profile`, `modDither`, `seed`, `threeTones`, `acquisitionS`, `settleS`, `checks`,
+`noise.mains` (most analyses read it), `fr.cal`, `fr.corr` and `fr.corrOn`, `gen.file` (chosen on this computer), and the
+settings of the `dac` group for the DAC and its connection (`source`, `device`, `player`, `format`, `rate`, `bits`, `inputBits`,
+`dsdRate`, `transport`, `dsdFile`, `formats` and `capture`). Every step that runs with a DAC, not only a DAC check, starts the
+rest of the `dac` group (`level`, `dither`, `zero`, `profile`, `modDither`, `seed`, `threeTones`, `acquisitionS`, `settleS`, `checks`,
 `bandEdge`, `notchQ`, `gateExcessNs`, `gateMarginDb`) from the defaults too, then sets its own `dac` settings. A setting of
-`steps.projectOwn` that a step states stays for the steps after it, so a DAC check that sets `dac.rate` sets it for the
-sequence. The settings of kind `view` and `label` stay as they are.
+`steps.projectOwn` that a step sets stays in force for the steps after it, so a DAC check that sets `dac.rate` sets it for
+the sequence. The settings of kind `view` and `label` stay as they are.
 
-A step is set up the same way whatever the pages hold: no other measurement's page is looked at, and an automatic choice (the
-window for an outside source read with `tvf.fit` `Window`) is made as on a page at its defaults. The check before a run, the
-run and `POST /recipes/check` use the same function. The pages are left as the last steps set them. A page that no longer
-fits what a step set of the project (a sweep's stop above what the DAC's rate allows) gives way: the setting changes to one
-that fits. No level on such a page goes up. A sweep on it whose start is above its stop gets a start below the stop, or both
-at the lower of the two if the lowest level leaves no room.
+What the pages hold does not affect how a step is set up. No other measurement's page is read. An automatic choice (the
+window for an outside source read with `tvf.fit` `Window`) is made as if every page were at its defaults. The check before a
+run, the run and `POST /recipes/check` use the same function. The pages are left as the last steps set them. If a step changes
+a project setting and another page's setting no longer fits it (for example, a sweep's stop is above what the DAC's rate
+allows), that page's setting changes to one that fits. No level on that page is raised. If the start of a sweep on that page
+is above its stop, the start is set below the stop. If the lowest level leaves no room for that, both are set to the lower of
+the two.
 
 A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious?, note?, limit?, marginal?, onFail?, series?, switch?}`:
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted. Since 0.52.0 a step may instead
@@ -2221,11 +2222,11 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
     was with the preset named, without its limit and without what only the project states (`steps.notInSteps`). A preset that
     isn't there is 400 `bad_recipe`, with the `step`. `POST /recipes/check` does the same,
     and gives a missing preset as its `problem` (`field` `preset`). Its `older` says what saving changes: ask it before you save.
-    Since 0.57.0, saving, copying or importing a sequence that names a preset is carried out, and the answer also has `older`:
+    Since 0.57.0, the answer to saving, copying or importing a sequence that names a preset also has `older`:
     `{changes, missing}`, as in the check's answer (`missing` empty: a preset that isn't there is refused).
   - A file in the sequence folder, written before 0.57.0, may still name one. `GET` then gives the step's `preset` as the
-    file has it. Its run looks the preset up by name as it did: the defaults, then the preset, whole, and its limit, then the
-    step's own settings. The check before the run does the same, so a step that can't be set up, or whose preset isn't there,
+    file has it. Its run looks the preset up by name, as before. It applies the defaults, then the whole preset with its
+    limit, then the step's own settings. The check before the run does the same, so a step that can't be set up, or whose preset isn't there,
     is 409 `step_unfit` before anything plays. An export of it holds the values, and its answer lists what differs (`changes`).
     `POST /recipes/import` with `save` false gives the name back, for the caller to deal with.
 - A step that sets its own level (a setting of its measurement a level can be bound to: `outV`, `outW`, `level`, a
@@ -2448,8 +2449,8 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   - A round that stops at a failed step (`onFail` `stop`) before a step it was to run once hands that step on to the
     next round, in the sequence's order (the stopped round's run reads `not run` for it); with no round after it, it
     isn't run. The check made before the run is made again for the order the run then takes (the steps the stopped
-    round skipped left out, as they connect no load and set no wiring): where the step no longer fits there as that
-    check worked it out, it is saved as couldn't run in that
+    round skipped left out, as they connect no load and set no wiring): where the step would then run differently
+    from what that check worked out, it is saved as couldn't run in that
     round, saying why ("round 1 stopped before it, and in round 2 it no longer fits as the check before the run worked
     it out: …"), with nothing asked or played, and the app log says so. A step run once after the last round still
     runs there when any round got to its place in the sequence (did not stop at a step before it), and the last round's note says so. A step that doesn't follow the level and fails
@@ -2576,8 +2577,8 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   the rounds)", "(… in round 1 of 3)"; "recorded once" for one recorded once and referred to each round) and carrying it as
   `step` (from 0). At run time each step's level tokens are checked again, before
   anything is asked for the step and once its settings are set: one with no effect there (the page changed by hand
-  after the step had set it up) is saved as couldn't run with the reason ("… has no effect as the step is set up, so the
-  step would play another level than its own: …"), and never plays another level than its own. The pages aren't held while a
+  after the step had set it up) is saved as couldn't run with the reason ("… has no effect with the step's other
+  settings, so the step would play a different level: …"), and never plays another level than its own. The pages aren't held while a
   sequence runs; in their place, at those same two moments, each step is worked out again as the check before the run
   worked it out (the project as it stands now, and for an older file the preset it names), and where what it would play differs from what the check worked out for it (the load it plays
   into, the drive, a level, a sweep's levels or its stop, the generator's shaping, the tones' source, Nested sweep
@@ -2778,7 +2779,7 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
     main, aside, text}]}]` (`"THD+N limit: the project’s, −70 dB (Was: −90 dB)"`). A value that a step works out when it
     runs is worked out as the check before a run does, at `levels`. If that isn't possible (`{"rated": 0}` with no rated
     output), the rest of the step is compared, and its first item has `group` and `key` `null`, `main` `"Could not be
-    compared"` and the reason as its `aside`: take it as a difference. `missing` is the steps whose preset
+    compared"` and the reason as its `aside`: treat it as a difference. `missing` is the steps whose preset
     isn't there, `[{step, name, meas, preset}]`, which keep its name in `steps`.
 - `POST /api/v1/recipes/load-preset` `{step, preset}` (since 0.57.0) gives a step of a sequence with a preset's values in place
   of its measurement's own settings: `{step, limitRemoved, text}`. Nothing is saved, and nothing in the answer names the
@@ -2797,7 +2798,7 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   refused with 400 `bad_file`; one that isn't sound with 400 `bad_recipe`. Its `builtin`, `order`, `made` and
   `changed` are left out. `save: false` only reads it: `{recipe, id, file, clash}`.
 - `POST /api/v1/recipes/{id}/export` `{path}` writes a sequence out as a file of its own (`.json` added when the path has
-  no suffix): `{path, bytes}` (with `changes`, as in the check's `older`, where a preset that a step names made any), or 400 `bad_path`, saying why in words: `path` not a full path as text (from `/` or
+  no suffix): `{path, bytes}` (with `changes`, as in the check's `older`, if saving a preset's values in a step changed anything), or 400 `bad_path`, saying why in words: `path` not a full path as text (from `/` or
   `~`), a folder (name the file to write in it), or a place that can't be written. A file already there is written
   over. A built-in one is written without its marker and place, with `from` its name, so the file is yours to post,
   import or drop into the folder. A step's Generator file (`settings.gen.file`) that is a path on this computer is left

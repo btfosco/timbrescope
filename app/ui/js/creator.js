@@ -159,7 +159,7 @@
     if (!o) return out;                                // (it isn't sound: the check of the draft says why)
     const was = d.steps;
     d.steps = asDraft({ steps: o.steps }).steps;
-    d.steps.forEach((st, i) => { if (was[i].preset && !st.preset) out.said.set(st, { text: 'Loaded “' + was[i].preset + '”, the preset that the file names.' }); });
+    d.steps.forEach((st, i) => { if (was[i].preset && !st.preset) out.said.set(st, { text: 'Loaded the step’s preset, “' + was[i].preset + '”.' }); });
     out.older = o.changes.map((x) => ({ st: d.steps[x.step], meas: d.steps[x.step].meas, items: x.items }));
     return out;
   };
@@ -418,9 +418,9 @@
         // (a setting not stated is the app's default, there as here; one that is the project's is not)
         const now = s ? v : mine ? null : f.default, was = ws ? os[g][k] : mine ? null : f.default;
         if (orig && (s || ws) && !same(now, was)) return { cls: 'run', text: 'Changed', title: 'Was: ' + (ws || !mine ? shownAs(g, k, was) : 'the project’s') + ', in “' + c.originalName + '”', unset };
-        if (mine && s) return { cls: 'applied', text: 'Set in this step', title: 'The step sets it in place of the project’s setting', unset };
+        if (mine && s) return { cls: 'applied', text: 'Set in this step', title: 'The step uses this value instead of the project’s setting', unset };
         if (mine && by) return { cls: 'page', text: 'Set by step ' + (by.step + 1), title: 'Step ' + (by.step + 1) + ', ' + by.name + ', sets it, and the steps after it use it' };
-        if (mine) return { cls: 'page', text: 'The project’s', title: g === 'gen' ? 'The file chosen on the ' + title(m) + ' page when the step runs, unless you choose one here' : neverSet(g, k) ? 'As ' + pageOf(g) + ' has it when the step runs. A sequence never changes it.' : 'As the DAC page has it when the step runs, unless you set it here' };
+        if (mine) return { cls: 'page', text: 'The project’s', title: g === 'gen' ? 'The file chosen on the ' + title(m) + ' page when the step runs, unless you choose one here' : neverSet(g, k) ? 'The setting on ' + pageOf(g) + ' when the step runs. A sequence never changes it.' : 'The setting on the DAC page when the step runs, unless you set it here' };
         if (s && !same(v, f.default)) return { cls: 'applied', text: 'Not the default', title: 'Default: ' + shownAs(g, k, f.default), unset };
         return null;
       },
@@ -458,7 +458,7 @@
   // or on an SNR in dB, by its Noise limit metric, and a number set for one would mean something else for the other. It
   // goes, whichever way the metric changed (by hand, ×, Back to defaults, Reset all), and the line under the presets says
   // so; a preset's load is answered by the app the same way.
-  const LIMIT_OF = { dB: ['an SNR in dB', 'its SNR in dB'], dBV: ['a noise level in dBV', 'its noise level in dBV'] };
+  const LIMIT_OF = { dB: ['an SNR in dB', 'SNR, in dB'], dBV: ['a noise level in dBV', 'noise level, in dBV'] };
   const limitOf = (st) => (st.meas === 'noise' && [undefined, null, 'Level'].indexOf(((st.settings || {}).noise || {}).grade) < 0 ? 'dB' : 'dBV');
   const regraded = (c, st, change) => {
     const was = limitOf(st);
@@ -466,7 +466,7 @@
     const now = limitOf(st);
     if (was === now || typeof st.limit !== 'number') return;
     st.limit = null;
-    c.said.set(st, { text: 'The step’s limit was removed, because it was ' + LIMIT_OF[was][0] + ' and the step is now checked on ' + LIMIT_OF[now][1] + '.' });
+    c.said.set(st, { text: 'The step’s limit was removed because it was ' + LIMIT_OF[was][0] + '. The step is now graded on ' + LIMIT_OF[now][1] + '.' });
   };
   // A value of the open step's measurement, from its panels: coerced as the app's schema has it. A step
   // states only what differs from the app's defaults, and what it sets of the project's own.
@@ -664,7 +664,7 @@
     if (typeof p === 'number' && isFinite(p)) return { v: p, missed: '' };
     const st = c.draft.steps[i], f = sch(g)[k], S = C.merged(c, i);
     const v = S[g] && S[g][k] !== undefined && !isTok(S[g][k]) ? clone(S[g][k]) : f ? clone(f.default) : 0;
-    return { v, missed: 'Step ' + (i + 1) + ', ' + ((f && f.label) || k) + ', couldn’t be worked out as the project stands: it is now ' + show(v) + (f && f.unit ? ' ' + f.unit : '') + ', the app’s default' };
+    return { v, missed: 'Step ' + (i + 1) + ', ' + ((f && f.label) || k) + ', couldn’t be worked out from the project’s settings. It is now ' + show(v) + (f && f.unit ? ' ' + f.unit : '') + ', the app’s default' };
   };
   // Where a value that follows level l sits inside another value worked out at run time (phono's S/N reference from the
   // gain): such a value can't be made plain piece by piece, so the level isn't taken away under it.
@@ -1151,12 +1151,12 @@
       + `</div>`
       + group('Pass or fail', lim ? 'How the step’s reading is judged.' : `${esc(title(m))} has no limit to grade against: the step is run and saved, not judged.`)
       + (lim ? `<div class="cr-grid"><label class="cr-f${s.limit === false ? ' cr-wide' : ''}"><span>Limit check</span><select data-cs="graded" data-i="${i}" aria-label="Limit check">${opt('yes', 'Limit checking enabled', s.limit !== false)}${opt('no', 'Limit checking disabled', s.limit === false)}</select>${hint(s.limit !== false ? 'Checked against an applicable limit when the reading can be judged: pass or fail.' : 'The reading is saved as it is: for a step that isn’t a pass or a fail, such as a sweep taken up to clipping.')}</label>`
-        + (s.limit !== false ? `<label class="cr-f"><span>Limit</span><span class="field${fe('limit') ? ' bad' : ''}"><input class="num" data-cs="limit" data-i="${i}" value="${esc(fieldVal('limit', s.limit))}" placeholder="The project’s" aria-label="The step’s limit, ${esc(limitUnit)}" spellcheck="false"><span>${esc(limitUnit)}</span></span>${hint(m === 'noise' ? 'If Noise limit metric is Noise level, a number here is a level in dBV. If it is SNR, the number is the lowest SNR that passes, in dB. Left empty, the step takes the project’s limit for Noise &amp; hum if Limits is on when the run starts and when the step runs. If that limit was set for the other metric, the step has no limit. With Limits off, the step isn’t graded, so it never fails.' : (m === 'fr' ? 'A step passes while the response stays within ± this, in dB. ' : 'A step passes at or below this, in the measurement’s own unit. ') + 'Left empty, the step takes the project’s limit for this measurement if Limits is on when the run starts and when the step runs. With Limits off, the step isn’t graded, so it never fails.')}</label>`
+        + (s.limit !== false ? `<label class="cr-f"><span>Limit</span><span class="field${fe('limit') ? ' bad' : ''}"><input class="num" data-cs="limit" data-i="${i}" value="${esc(fieldVal('limit', s.limit))}" placeholder="The project’s" aria-label="The step’s limit, ${esc(limitUnit)}" spellcheck="false"><span>${esc(limitUnit)}</span></span>${hint(m === 'noise' ? 'If Noise limit metric is Noise level, enter the highest noise level that passes, in dBV. If it is SNR, enter the lowest SNR that passes, in dB. If you leave this empty, the step uses the project’s limit for Noise &amp; hum if Limits is on when the run starts and when the step runs. If that limit was set for the other metric, the step has no limit. With Limits off, the step isn’t graded, so it never fails.' : (m === 'fr' ? 'A step passes while the response stays within ± this, in dB. ' : 'A step passes at or below this, in the measurement’s own unit. ') + 'If you leave this empty, the step uses the project’s limit for this measurement if Limits is on when the run starts and when the step runs. With Limits off, the step isn’t graded, so it never fails.')}</label>`
           + `<label class="cr-f"><span>On a fail</span><select data-cs="onFail" data-i="${i}" aria-label="What a fail does">${opt('continue', 'Carry on', s.onFail !== 'stop')}${opt('stop', 'Stop the sequence', s.onFail === 'stop')}</select>${hint('Whether the sequence goes on to the next step or stops here when this one fails, or couldn’t be graded (the input clipped, or no signal). A step that takes the project’s limit isn’t graded while Limits is off, so it never fails and never stops the sequence.')}</label>` : '') + `</div>` : '')
-      + group('The measurement’s settings', 'The step runs with the settings shown here. Each one is the app’s default until you change it. Settings tagged The project’s come from the project.')
+      + group('The measurement’s settings', 'The step runs with the settings shown here. Each one is the app’s default until you change it, except settings tagged “The project’s”, which come from the project.')
       + `<div class="cr-grid">`
       + `<label class="cr-f cr-wide"><span>${esc(loads)}</span><select data-cs="preset" data-i="${i}" aria-label="${esc(loads)}" ${presets.length ? '' : 'disabled'}>${opt('', presets.length ? 'Choose a preset' : 'No presets saved', true)}${presets.map((p) => opt(p, p, false)).join('')}</select>`
-      + (s.preset ? `<small class="cr-hint bad" role="status">${esc('The preset “' + s.preset + '” no longer exists. Load another preset, or continue without it.')}</small>` : said ? `<small class="cr-hint" role="status">${esc(said.text)}</small>` : '')
+      + (s.preset ? `<small class="cr-hint bad" role="status">${esc('The preset “' + s.preset + '” no longer exists. Load another preset, or choose Continue without the preset.')}</small>` : said ? `<small class="cr-hint" role="status">${esc(said.text)}</small>` : '')
       + (presets.length ? hint('The preset’s values replace the settings below. You can then change them.') : hint(`You can save presets in the Presets panel of the ${esc(title(m))} page.`)) + '</label>'
       + `</div>${s.preset ? `<div class="cr-row"><button type="button" class="tool" data-act="creator-preset-drop" data-i="${i}">Continue without the preset</button></div>` : ''}${(fe('load') || fe('limit')) ? `<div class="hint bad">${esc((fe('load') || fe('limit')).text)}</div>` : ''}`
       + `<div class="cr-row"><button type="button" class="tool" data-act="creator-step-defaults" data-i="${i}" title="Resets the step’s settings to the app’s defaults, except values that follow the level or are worked out when the step runs">Back to defaults</button>${QA.infoBtn('recipe_step', 'About a sequence’s steps')}</div>`
@@ -1208,7 +1208,7 @@
     }
     const msgs = [];
     if (c.err) msgs.push(`<div class="cr-msg bad">${esc(sentence(c.err))}</div>`);
-    if (gone.length) msgs.push(`<div class="cr-msg cr-gone"><div class="cr-msg-h bad">Missing presets <span class="num">(${gone.length})</span></div><p>Open each step. Load another preset, or continue without it.</p>${gone.map((x) => chgGroup(stepHead(c, x.i), [chgLine(x.i, { main: 'Preset: ' + x.name, aside: 'Missing' })])).join('')}</div>`);
+    if (gone.length) msgs.push(`<div class="cr-msg cr-gone"><div class="cr-msg-h bad">Missing presets <span class="num">(${gone.length})</span></div><p>Open each step and load another preset, or choose Continue without the preset.</p>${gone.map((x) => chgGroup(stepHead(c, x.i), [chgLine(x.i, { main: 'Preset: ' + x.name, aside: 'Missing' })])).join('')}</div>`);
     if (older.length && !(c.ask && c.ask.kind === 'older')) msgs.push(`<div class="cr-msg cr-older">${olderHead}<p>This sequence is from an earlier version.</p>${olderList}</div>`);
     const presetGone = !!(chk && chk.problem && chk.problem.field === 'preset' && gone.length);       // (said above, for every step)
     if (chk && ((chk.problem && !presetGone) || (chk.problems || []).length)) {

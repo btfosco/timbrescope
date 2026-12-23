@@ -870,9 +870,11 @@ def test_the_change_summary_gives_a_limit_in_its_own_unit_and_a_level_s_default_
     c, ctl, tmp = app
     snr = {"name": "S/N", "steps": [{"meas": "noise", "base": "defaults", "limit": 85, "settings": {"noise": {"grade": "S/N against the reference"}}}]}
     lim = next(e for e in c.check_recipe(snr)["changes"]["fromDefaults"] if e["key"] == "limit")
-    assert lim["unit"] == "dB" and lim["text"] == "Limit: 85 dB (Default: −110 dBV)"
-    level = dict(snr, steps=[dict(snr["steps"][0], settings={})])
-    assert next(e for e in c.check_recipe(level)["changes"]["fromDefaults"] if e["key"] == "limit")["unit"] == "dBV"
+    # an SNR's limit is another reading than the default limit's, a noise level: no default is shown beside it
+    assert lim["unit"] == "dB" and (lim["main"], lim["aside"], lim["text"]) == ("Limit: 85 dB", "", "Limit: 85 dB")
+    level = dict(snr, steps=[dict(snr["steps"][0], settings={}, limit=-100)])
+    lim = next(e for e in c.check_recipe(level)["changes"]["fromDefaults"] if e["key"] == "limit")
+    assert lim["unit"] == "dBV" and (lim["aside"], lim["text"]) == ("Default: −110 dBV", "Limit: −100 dBV (Default: −110 dBV)")
     mine = c.save_recipe(MINE)
     edited = copy.deepcopy(MINE)
     edited["levels"]["level"]["default"] = "third"
@@ -941,8 +943,8 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     follows = {"name": "Follows", "levels": HALF, "steps": [first, {"meas": "thd", "name": "At {level}", "preset": "Out", "settings": {"thd": {"outV": {"level": "V"}}}}]}
     c.save_preset("thd", "Out", {"drive": "Generator"})
     e = refused(c.run_recipe, older_sequence.put(ctl, follows), show=False)
-    assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as "
-                                                            "the step is set up, so the step would play another level than its own: Level control is “Generator”")
+    assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect with "
+                                                            "the step's other settings, so the step would play a different level: Level control is “Generator”")
     c.save_preset("thd", "Out", {"drive": "Output volts"})
     j = through(ctl, c.run_recipe(c.save_recipe(follows, if_exists="replace")["id"], show=False))
     assert j["state"] == "done", j.get("error")

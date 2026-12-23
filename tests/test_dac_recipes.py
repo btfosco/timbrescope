@@ -192,7 +192,7 @@ def test_from_l1_is_re_the_last_dac_check_s_l1_else_0_dbfs_and_re_0_db_sacd_in_d
         RC.check({"name": "x", "steps": [{"meas": "thd", "settings": {"thd": {"level": {"fromL1": -1}}}}]})
     with pytest.raises(RC.RecipeError, match="fromL1 is a number of dB from −140 to 0"):
         RC.check({"name": "x", "steps": [{"meas": "thd", "settings": {"dac": {"level": {"fromL1": 3}}}}]})
-    with pytest.raises(RC.RecipeError, match="dac.device is the project's own"):
+    with pytest.raises(RC.RecipeError, match="dac.device can't be set in a step, because the audio device"):
         RC.check({"name": "x", "steps": [{"meas": "thd", "settings": {"dac": {"device": SLOW}}}]})
 
 
