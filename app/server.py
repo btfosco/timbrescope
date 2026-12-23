@@ -1114,7 +1114,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.set_generator_reference(b.get("dbv"), b.get("runId"), str(b.get("measurement") or "thd")))
 
-    @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes, the DAC's audio device (dac.device), and the Generator's file (gen.file) where it is a path on this computer.")
+    @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes, the DAC's audio device (dac.device), and the Generator's file (gen.file) where it is a path on this computer. noiseLimitAs (since 0.59.0): {limit, level}, whether the noise limit was set as a level or an S/N.")
     def get_setup(self):
         self._json(200, self.ctl.setup())
 

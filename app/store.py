@@ -1346,13 +1346,14 @@ class Store:
             raise ProjectExists(f"There is already something at {path}: choose another name or place.")
         return path
 
-    def new_project(self, name: str, settings: dict, location=None) -> Session:
+    def new_project(self, name: str, settings: dict, location=None, beside: Optional[dict] = None) -> Session:
+        """A new project's folder and file. `beside`: what its file holds beside its settings from the start."""
         path = self._place(location, name, self.root)
         (path / "runs").mkdir(parents=True)
         settings = copy.deepcopy(settings)
         settings["session"]["name"] = name
         data = {"version": SESSION_VERSION, "created": _now(), "createdUtc": _now_utc(), "settings": settings, "runs": [],
-                "runCount": 0, "log": [], "logCount": 0}
+                "runCount": 0, "log": [], "logCount": 0, **copy.deepcopy(beside or {})}
         s = Session(path, data)
         s.hold()
         s.log("project", "Project created")

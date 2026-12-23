@@ -391,6 +391,7 @@ def test_a_project_keeps_a_recipe_of_its_own_as_its_kind_and_forgets_only_the_re
     f = Path(p["path"]) / "project.json"
     d = json.loads(f.read_text())
     d["settings"]["session"]["kind"] = "headphone"
+    del d["settings"]["session"]["ratedLoad"]                                              # (as a project of that time: it had none)
     c.close_project()
     f.write_text(json.dumps(d))
     c.open_project(p["path"])

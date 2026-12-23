@@ -1123,8 +1123,8 @@ LEVEL_SIDE[("noise", "snrRef")] = "output"           # the S/N is against the de
 # level at its output (LEVEL_SIDE, less the S/N's reference, which plays nothing), the tones' levels against each other, a
 # DAC's digital level and offset, a test file's level, the Generator level limit, the attenuation entered, which the
 # generator plays that much louder for, the ratio of two tones, a burst's attenuation, a modulation's depth, and the lists
-# of levels a sweep plays. A new project never starts one of them, given by nobody, louder than it was in force and louder
-# than its default (settled).
+# of levels a sweep plays. One that nobody gave, and that gives way to one that was given, is never louder than it was and
+# louder than its default (settled); in a new project the two are the same.
 PLAYED_LEVELS = (set(LEVEL_SIDE) - {("noise", "snrRef")}) | {
     ("imd", "tl2"), ("imd", "tl3"), ("dac", "level"), ("tvf", "fileLevel"), ("session", "ceiling"), ("path", "pad"),
     ("imd", "ratio"), ("gen", "ratio"), ("gen", "down"), ("gen", "depth"), ("lowlevel", "offset"), ("tvf", "nest"), ("tvl", "list")}
@@ -1482,8 +1482,8 @@ def check_consistency(s: dict, rate: Optional[int] = None, patch: Optional[dict]
     for a stop, the sweep's own group, so a project saved before those limits still takes changes on its other pages
     (the program's own rule, as for 384 kHz capture in validate_patch). None checks every limit.
 
-    Each refusal names every setting its rule looks at (SettingsError.ties), so that a new project, which takes most
-    settings over from the last one, can start with settings that fit together (settled)."""
+    Each refusal names every setting its rule looks at (SettingsError.ties), so that a new project, whose defaults give
+    way to what it is given, can start with settings that fit together (settled)."""
     rate_ = ("analyzer", "rate")
     named = (lambda *gs: True) if patch is None else (lambda *gs: any(g in patch for g in gs))
     if s["analyzer"]["rate"] == 384000 and s["analyzer"].get("capture384") != "On":

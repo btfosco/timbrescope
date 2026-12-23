@@ -554,6 +554,10 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 - `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
   `analyzer_not_found` (unplugged, or a virtual machine has it), `analyzer_busy` (another program has it),
   `analyzer_error`. The first two carry `demoAvailable: true`. A rate that isn't one of the three is `400 invalid_setting`.
+  Since 0.59.0, `demo` and `rate` are saved in the open project even if the analyzer can't be connected. If they can't be
+  saved either, the settings stay as they were and the error's message says so. A request for 384 kHz that comes with a
+  change of `demo`, here or in `PATCH /settings`, is saved only after the analyzer that answers is found to have passed its
+  own 384 kHz check. Otherwise the project has 192 kHz.
   A `demo` that turns demo mode on or off withdraws the hookup's confirmation (below), and, as the same switch in the
   settings does, gives back a held DAC and tries the restore records waiting for a device before the new connection
   is tried.
@@ -2355,7 +2359,7 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   when the run started, and still true when the step runs); with them off the step has no verdict, and so never fails
   (an `onFail: stop` doesn't stop there) (`graded` stays `true`, and its job row and saved step
   carry `limitsOff: true`; its run is saved with `limits.on` false in its settings, so the runs list gives it
-  `limitsOn: false`), even after an earlier step's own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or preset, in this run or an earlier one. The project saves what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step (Undo or Redo putting a limit back puts back what it was set as, and the settings that stay on when a project is closed keep it, into a new project made from them); a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a sequence next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
+  `limitsOn: false`), even after an earlier step's own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or preset, in this run or an earlier one. The project saves what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step (Undo or Redo putting a limit back puts back what it was set as, and the settings that stay on when a project is closed keep it. A new project does not take it: its limit is the default, a level, or that of its template); a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a sequence next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
   or fail only, never marginal (a production test's verdict); left out (or `true`), a pass close to its limit reads
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
@@ -3415,7 +3419,8 @@ While it plays, the job's `progress.playback` is `{device, seconds, underruns}`.
 /api/v1/jobs/{id}/cancel`), `POST /api/v1/outputs/off` or withdrawing the hookup stops the stream the job plays to the
 DAC at once (in demo mode, the simulated DAC's feed), not after the capture under way. `POST /api/v1/dac/release` gives the device back (stream stopped and closed, rate, format, volume,
 mute and sole use as they were found, the restore record removed): `{released, device, restored, dac}` (`released`
-false when nothing was held). Quitting gives it back too, and so does choosing another source or switching demo mode;
+false when nothing was held). Quitting gives it back too, and so does choosing another source, switching demo mode or, since 0.59.0, creating, opening,
+copying, closing or deleting a project;
 another device or format gives the held one back when the next run opens its own. A restore record left by a session that died is applied at the next start (the `dacRestored` alert says so); one
 for a device not attached is saved, in `restorePending` (each `{deviceId, deviceName, made, why}`), until it is, or
 until it is dismissed: `POST /api/v1/dac/dismiss` `{device?}` (the `deviceId`; left out, every one) removes the records
@@ -4030,7 +4035,8 @@ that it never stands for a real unit whose serial reads the same; the serial is 
 project: it reads the same in any project or none. Every connection opens the analyzer at 192 kHz or below; settings
 that ask for 384 kHz (a project opened, a launch, a reconnection) are kept aside meanwhile, nothing lost, and honoured
 once the analyzer is identified and its check found passed with the firmware it runs, else put at 192 kHz with a line
-in the log naming the case. Nothing takes the analyzer at 384 kHz where it is not offered: a job, live mode or a
+in the log naming the case. Since 0.59.0, this includes `analyzer.capture384` `On` at a lower sample rate, in a project whose
+`dac.capture` is 384 kHz. Nothing takes the analyzer at 384 kHz where it is not offered: a job, live mode or a
 characterisation started there is `409 not_available` and the analyzer is put back at 192 kHz.
 
 `POST /api/v1/analyzer/check384` `{part, by?}` → `202` with the job (kind `check384`); its first prompt says what to
@@ -6437,6 +6443,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   settings}`: every setting but the unit's identity (`session.name`, `serial`, `operator`, `notes`; `analyzer.demo`)
   and what belongs to this computer (`dac.device`, and `gen.file` where it is a path on this computer; a template,
   saved on this computer, keeps `gen.file`).
+  Since 0.59.0, a setup, an exported file and a template also hold `noiseLimitAs`, `{limit, level}`: what their noise limit was
+  set as, a level in dBV (`level` true) or an S/N in dB (`level` false). It can differ from their `noise.grade`. `POST /setup`
+  and a new project from the template use it with the limit. If it is missing, as in a file or template from an earlier
+  version, the limit is taken to be what their `noise.grade` says, as before.
   Since 0.56.0, the file that `POST /setup/export` writes (the window's Export all project settings) also leaves out the whole
   `session` group, the Project page's details of the device: `dut`, `kind`, `device`, `model`, `tubes`, `load`, `loadWatts`,
   `loadTol`, `rated`, `ratedUnit`, `ratedLoad`, `ceiling` and `rs`. It leaves out `analyzer.demoDevice` too, the simulated device
@@ -6792,7 +6802,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
-  `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). Those left out start at a
+  `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). The project's name is not one of
+  them: `name` in `fields` is refused (400 `bad_request`). Those left out start at a
   new project's values. The other settings are described below. `ratedUnit` is `W`, `mW` or
   `V`: here, unless sent, it follows `kind` (a rating sent without its unit is read in the kind's: `{kind:
   "line-solid", rated: 2}` is 2 V); later, while no rating is given (`rated` 0), it follows `kind` whenever that changes,
@@ -6815,8 +6826,16 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     `session.kind` does not change the source.
   - Since 0.59.0, every other setting starts at its default, the `default` that `GET /schema` gives (the limits: see
     below), whatever project was open before and whatever the settings in force are. This includes the generator level of
-    each page, External attenuation (`path.pad`) and the settings of the `analyzer` group: a connected analyzer that runs
-    at another sample rate is connected again at 48 kHz, as when a project is opened. Nothing is saved beside the
+    each page and the settings of the `analyzer` group: a connected analyzer that runs
+    at another sample rate is connected again at 48 kHz, as when a project is opened. It also includes the settings that
+    describe the device, or its connection to the analyzer, so a script has to make them for each project: External
+    attenuation (`path.pad`), Probe / preamp gain and the divider's rating (`path.extL`, `path.extR`, `path.extMaxV`), the
+    dBrG reference (`path.genUnit`, `path.genRef`), the DUT gain and the typed
+    dBr reference (`thd.extGain`, `thd.dbrRef`, `thd.dbrVal`, `gen.extGain`, `gen.dbrRef`, `gen.dbrVal`, `noise.extGain`),
+    the SNR reference and the input termination of Noise & hum (`noise.snrRef`, `noise.input`, `noise.inputOhms`),
+    `fr.cal` and `fr.corr`, the shunt capacitance (`imp.cin`, `zout.cin`) and the permission to measure with no load
+    (`zout.openOk`). With an attenuator fitted and no External attenuation set, the level at the device is lower by that
+    amount. Nothing is saved beside the
     settings: no weighting curve (`userWeighting`), path calibration or correction curve (`frCorrection`), limit curves or limits on other
     readings (`moreLimits`), and no loudspeaker (`GET /speaker`). Only `analyzer.demo` stays as it is, because it says
     which analyzer the app uses. In earlier versions, most settings started at their values in force. Make the
@@ -6828,7 +6847,11 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     `analyzer.demoDevice` in the template does not change the wiring or the Project page's fields. If the template
     has only part of a wiring (`path.mode` `Mixed` without both ends, for example) and you send `path`, only the wiring
     you send is used. `path.mode`, `path.out`, `path.in` and `dac.output` in the template are ignored. An
-    imported loudspeaker is not part of a template, so a `zout.spk` of `Imported` in a template is not used.
+    imported loudspeaker is not part of a template, so a `zout.spk` of `Imported` in a template is not used. Since 0.59.0, a
+    template never turns on `zout.openOk` (Open-circuit measurement) in a new project, as in an open one. `ignored` says so.
+  - Since 0.59.0, the project is saved with the template's settings before the analyzer follows it, and the analyzer is
+    connected again once at most. If it can't be connected, the project is still created and open, with every setting, and
+    `status.error` says why, as when a project is opened.
   - A setting of the template that cannot be used here is left out. This is the case for 384 kHz on an analyzer that does not
     offer it, and for a setting or a choice that this version does not have.
   - The other settings of the template are checked together with the rest of the new project. If they fit, all of them are
@@ -6838,8 +6861,11 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     without the template. A template never prevents a project from being made.
   - With a `template`, each setting that was left out is listed in `ignored` in the answer, `["group.key: why", ...]` as in
     `POST /setup`. The list is empty if every setting was used. The project's log has the same list.
-  - A default changes if it conflicts with a setting from this request or from the template. The new value is the nearest
-    that fits. This applies to every rule by which `PATCH /settings` refuses one setting because of another:
+  - A default changes if it conflicts with a setting from this request, or from a template whose settings fit together. The
+    new value is the nearest that fits. If the template's settings are tried one after another (see above), only its wiring,
+    Signal source and sample rates change a default. Its other settings do not: one that does not fit the defaults, or the
+    settings used before it, is left out. This applies to every rule by which `PATCH /settings` refuses one setting because
+    of another:
     - if the template gives one end of a sweep or of a custom band and the other end does not fit it, the other end starts just
       beside it: one step of its third figure away, or 0.1 dB for a level in dBV. With `tvl.to` at −60 dBV, `tvl.from`,
       −40 dBV by default, becomes −60.1 dBV. The tones of Intermodulation do the same. `gen.on` and `gen.period` do so in

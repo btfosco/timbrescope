@@ -65,7 +65,8 @@ from .store import NESTED_WORDS, NotDeletable, OutsideProject, ProjectExists, Pr
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
 # What earlier versions offered as "What it is" that is no recipe now (the headphone amplifier before it was two, the phono
-# stages before they were named valve and solid-state): forgotten when a project is opened, as before
+# stages before they were named valve and solid-state): forgotten when a project of that time is opened (_merge_defaults).
+# A sequence of the person's own may have such an id since (one named "Headphone"): a project keeps that one
 RETIRED_KINDS = ("headphone", "phono-mm", "phono-mc")
 IMPORT_MAX = 1_000_000          # a recipe file bigger than this isn't one
 
@@ -1727,9 +1728,26 @@ class Controller:
                 if asks[g]:
                     for k in ks:
                         w[f"{g}.{k}"] = copy.deepcopy((s.get(g) or {}).get(k))
+            if not asks["analyzer"] and a.get("capture384") == "On":
+                # left On at a lower rate beside a DAC's capture at 384 kHz: put Off below with it, and back On with it, only
+                # where that capture is honoured
+                w["analyzer.capture384"] = "On"
             self._384_wanted = w
             s = self._no_384(s, allowed=False)
         return s
+
+    def _without_384(self, s: dict, groups: Any) -> Tuple[dict, dict]:
+        """`s` with these key groups' request for 384 kHz put down to what stands without it, and that request as
+        _384_wanted holds one ({} where they ask for none): for a change that goes to the other analyzer (demo mode
+        switched) with it. The check it was allowed by is that of the analyzer being left, so it is neither in force nor
+        saved until the one that answers has been judged (connect, _honour_384)."""
+        low, out, asked = self._no_384(copy.deepcopy(s), allowed=False), copy.deepcopy(s), {}
+        for g in groups:
+            ks = self._384_GROUPS[g]
+            if any(low[g][k] != s[g][k] for k in ks):
+                asked.update({f"{g}.{k}": s[g][k] for k in ks})
+                out[g].update({k: low[g][k] for k in ks})
+        return out, asked
 
     def _drop_wanted(self, groups: Any) -> None:
         """What was kept aside for these key groups goes (a change the person made to them, saved)."""
@@ -1838,7 +1856,10 @@ class Controller:
                     if k in s[g] and not ST.retired_choice(g, k, v):     # (a choice no longer offered: its default)
                         s[g][k] = v
         kind = s["session"].get("kind")
-        if not isinstance(kind, str) or (kind and not RC.ID_RE.match(kind)) or kind in RETIRED_KINDS:
+        # (a file that holds session.ratedLoad was written after those names went, by a version that forgets them as it opens
+        # a project: such an id in it is a sequence of the person's own)
+        old_name = kind in RETIRED_KINDS and "ratedLoad" not in (saved.get("session") or {}) if isinstance(kind, str) else False
+        if not isinstance(kind, str) or (kind and not RC.ID_RE.match(kind)) or old_name:
             s["session"]["kind"] = ""                # a kind that is no longer one (the headphone amplifier before it was two): none put forward
         # any other recipe's id is kept, even one that isn't in the recipe folder here: it comes back when the file does
         imd = saved.get("imd")
@@ -1904,9 +1925,13 @@ class Controller:
             return self.rev
 
     # -- the analyzer ---------------------------------------------------------------------------------------------------
-    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None) -> dict:
+    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None, asked384: Optional[dict] = None) -> dict:
+        """Connect to the analyzer the settings name, `demo` and `rate` a change of them made with it: saved in the project
+        whether it connects or not. Where neither the connection nor the save succeeds, that change is not made. `asked384`
+        (patch_settings): a request for 384 kHz made with a switch to this analyzer (_without_384)."""
         with self.lock:
             self._need_idle_analyzer("connect")
+            old, wanted = self.settings, getattr(self, "_384_wanted", None)
             patch = {}
             if demo is not None and not isinstance(demo, bool):    # "false" is not false: only true or false is taken
                 raise ApiError(400, "bad_request", "demo is true (the simulated analyzer) or false (the real one).")
@@ -1932,19 +1957,39 @@ class Controller:
             # the owner's decision (16 December 2026): every connection opens at 192 kHz or below; settings that ask
             # for 384 kHz are kept aside meanwhile (nothing lost), and honoured once the analyzer that opened has been
             # identified and its own check found passed (_honour_384, below)
+            switched = bool(self.settings["analyzer"].get("demo")) != bool(new["analyzer"].get("demo"))
+            if switched and patch.get("rate") is not None:
+                new, asked384 = self._without_384(new, ("analyzer",))
             new = self._stash_384(copy.deepcopy(new))
             self._stop_live_and_idle("the analyzer was connected again")
             self._close_qa()
-            switched = bool(self.settings["analyzer"].get("demo")) != bool(new["analyzer"].get("demo"))
             self._demo_withdraw(self.settings, new)
             self.settings = new
             if switched:                               # as the same switch made by a settings patch (patch_settings),
                 if self._dac_held is not None:         # before the new connection is tried [design 4.1]: the held DAC
                     self._dac_settle_hold("demo mode was switched")     # let go of, the records waiting tried
                 self._dac_restore_at_start(bool(new["analyzer"].get("demo")))
+            unsaved = False
             if patch:                                  # a change asked with it is in force from here, connected or not: saved
-                with contextlib.suppress(OSError):     # (tried again below, and said there)
+                try:
                     self._save_settings()
+                except OSError:                        # (tried again once it is known whether it connects, and said there)
+                    unsaved = True
+
+            def refused(status: int, code: str, words: str, **more) -> ApiError:
+                """The connection that failed, said. A change that could not be saved, tried once more here, is not made."""
+                if unsaved:
+                    try:
+                        self._save_settings()
+                    except OSError as e:
+                        self._384_wanted = wanted
+                        self.settings = self._stash_384(copy.deepcopy(old))
+                        self.session.data["settings"] = self._kept_settings(self.settings)
+                        words = (f"{words.rstrip(' .')}. The change couldn't be saved in the project ({self._os_words(e)}): "
+                                 "the settings are as they were.")
+                self.error = self._connect_said = words
+                self._bump()
+                return ApiError(status, code, words, **more)
             a = self.settings["analyzer"]
             try:
                 if a["demo"]:
@@ -1963,25 +2008,13 @@ class Controller:
                 qa.on_lost = self._keepalive_lost(qa)
                 qa.connect()
             except AnalyzerNotFound as e:
-                self.error = str(e)
-                self._connect_said = self.error
-                self._bump()
-                raise ApiError(409, "analyzer_not_found", str(e), demoAvailable=True)
+                raise refused(409, "analyzer_not_found", str(e), demoAvailable=True)
             except AnalyzerBusy as e:
-                self.error = str(e)
-                self._connect_said = self.error
-                self._bump()
-                raise ApiError(409, "analyzer_busy", str(e), demoAvailable=True)
+                raise refused(409, "analyzer_busy", str(e), demoAvailable=True)
             except QA403Error as e:
-                self.error = str(e)
-                self._connect_said = self.error
-                self._bump()
-                raise ApiError(502, "analyzer_error", str(e))
+                raise refused(502, "analyzer_error", str(e))
             except Exception as e:                    # noqa: BLE001  anything else on the way (libusb's own, a missing library): said the same way
-                self.error = f"The analyzer couldn't be opened: {type(e).__name__}: {e}"
-                self._connect_said = self.error
-                self._bump()
-                raise ApiError(502, "analyzer_error", self.error) from None
+                raise refused(502, "analyzer_error", f"The analyzer couldn't be opened: {type(e).__name__}: {e}") from None
             self.qa = qa
             qa.on_capture = self._on_capture
             if self.error != self._left_said:          # what the project left out is the project's, not the analyzer's: it stays
@@ -1989,6 +2022,8 @@ class Controller:
             self._apply_unit(qa)
             self._unit_label_for(qa)                  # the unit gets its random label when the program first sees it [design F10 step 1, 5]
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
+            if asked384:                               # judged now, by the analyzer that answered
+                self._384_wanted = dict(self._384_wanted or {}, **asked384)
             self._honour_384()
             try:
                 self._save_settings()
@@ -2448,7 +2483,7 @@ class Controller:
                        whole: Optional[dict] = None, demo_fills: bool = True) -> dict:
         """Change settings. `person`: the route that answers a person's change (PATCH /settings): a reconnect that fails
         once the change is saved goes into the error line and the change is answered as made; every other caller (the
-        program's own: a DAC run's change of rate, Undo, a sequence's step) gets that failure raised. `whole` (new_project):
+        program's own: a DAC run's change of rate, Undo, a sequence's step) gets that failure raised. `whole` (a sequence's step):
         all the settings `patch` leads to, merged and checked already: they are put in force as they are, with nothing worked
         out again from what differs (no window, unit or rate that follows another setting, no demo device's fills). `demo_fills`
         False (apply_setup): another demo device among them fills in and rewires nothing either. Every change is
@@ -2503,6 +2538,10 @@ class Controller:
                                                  or (a1["demo"] and device_changed))
             if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
                 self._need_idle_analyzer("change the analyzer")
+            asked384 = None
+            if reconnect and a0["demo"] != a1["demo"] and named384:       # (384 kHz asked for with the other analyzer)
+                new, asked384 = self._without_384(new, named384)
+                a1 = new["analyzer"]
             # a person's change written into the project before anything of it is made, the driver and live among it:
             # one the file can't take is no change (0.31.0); with it saved, the change is made and said as made
             presaved = self.session is not None
@@ -2614,7 +2653,7 @@ class Controller:
                 self._stop_live_and_idle()
             if reconnect:
                 try:
-                    self.connect()                     # (it says what fails in the error line; the change stands, saved)
+                    self.connect(asked384=asked384)    # (it says what fails in the error line; the change stands, saved)
                 except ApiError as e:
                     if not person:                     # (the program's own change, a DAC run's rate: it stops on it)
                         raise
@@ -10375,8 +10414,8 @@ class Controller:
         """(the lock held) A `dac` run as read once: (when it was made, its results, (device id, format words, the rest
         of _dac_ident's key) it checked: the device and format its result names, else those of the settings it was
         made with; the rest from those settings, None where the record keeps none, so that it matches nothing)."""
-        if self._dac_last_cache is None or self._dac_last_cache[0] != str(sess.path):
-            self._dac_last_cache = (str(sess.path), {})
+        if self._dac_last_cache is None or self._dac_last_cache[0] is not sess:
+            self._dac_last_cache = (sess, {})          # (by the project itself: another at the same folder numbers its runs again)
         cache = self._dac_last_cache[1]
         if rid not in cache:
             try:
@@ -14332,14 +14371,13 @@ class Controller:
         info = next((x for x in reversed(self.session.runs) if x.get("id") == rid), None)
         if info is not None and "incomplete" in info:
             return info.get("incomplete") is True
-        seen = self.__dict__.setdefault("_incomplete_seen", {})
-        key = (id(self.session), rid)
-        if key not in seen:
+        seen = self.session.__dict__.setdefault("_incomplete_seen", {})      # (the project's own: it goes with it)
+        if rid not in seen:
             try:
-                seen[key] = self.session.run_record(rid).get("incomplete") is True
+                seen[rid] = self.session.run_record(rid).get("incomplete") is True
             except (KeyError, AttributeError, OSError, ValueError):
                 return False
-        return seen[key]
+        return seen[rid]
 
     # how long a request that waits for a read of a recording waits at most (a script's; the window never waits)
     READ_WAIT_S = 600.0
@@ -16386,15 +16424,20 @@ class Controller:
         return {"page": self.view["page"] if self.session is not None else self.place}
 
     # -- projects -----------------------------------------------------------------------------------------------------------
-    def _switch(self, sess: Optional[Session], keep_settings: bool = False) -> None:
-        """Make `sess` the open project (None: close it), with its settings, its runs on show and a fresh hookup check."""
+    def _switch(self, sess: Optional[Session], settings: Optional[dict] = None) -> None:
+        """Make `sess` the open project (None: close it), with its settings, its runs on show and a fresh hookup check.
+        `settings`: those of a project just made, worked out and checked already (else its file's are read)."""
         self._need_idle_analyzer("change projects")
         self._need_no_report("change projects")
         self._stop_live_and_idle(None)
+        # the DAC held for the project being left is given back, whatever the next one plays to: in demo it is the simulated
+        # analyzer's source, and nothing else in a project that names no playback device would let go of it
+        self._dac_let_go("its project is no longer open")
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
+        if self.session is not None:
+            self._noise_limit_as()                     # (what its noise limit was set as, known should it stay on: _none_open)
         if sess is None and self.session is not None:
             # closed: the settings stay on, and with them what the noise limit was set as (a floor or a ceiling)
-            self._noise_limit_as()
             self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
             self.place = "projects"                    # a project closed or deleted: the Projects page is on show
         left, was = self.session, self.settings
@@ -16402,7 +16445,7 @@ class Controller:
             # the project left is no longer in use here: let go now, not when the last job that refers to it goes
             left.release()
         try:
-            self._put_in(sess, keep_settings)
+            self._put_in(sess, settings)
         except BaseException:                          # whatever it was: never a project half in, nor its settings
             self._none_open(sess, was, left)
             raise
@@ -16418,7 +16461,7 @@ class Controller:
         if left is not None and isinstance(left.data.get("noiseLimitAs"), dict):
             self._no_project["noiseLimitAs"] = dict(left.data["noiseLimitAs"])
         with contextlib.suppress(Exception):           # (what failed may fail again: the failure to be told is the first)
-            self._put_in(None, True)
+            self._put_in(None)
         self._bump()
 
     def _end_hookup(self, why: str) -> None:
@@ -16430,8 +16473,9 @@ class Controller:
                 self._log("hookup", f"Hookup confirmation lapsed: {why}. Confirm it again before anything plays.")
             self._bump()
 
-    def _put_in(self, sess: Optional[Session], keep_settings: bool) -> None:
-        """(the lock held) _switch's own part: everything here that is of the open project, made `sess`'s (None: no project's)."""
+    def _put_in(self, sess: Optional[Session], settings: Optional[dict] = None) -> None:
+        """(the lock held) _switch's own part: everything here that is of the open project, made `sess`'s (None: no project's;
+        the settings in force stay)."""
         self.hookup = None                             # (first: whatever fails after it, nothing plays unconfirmed)
         self.session = sess
         self.project_change += 1
@@ -16443,7 +16487,10 @@ class Controller:
             sess.log_later = self._save_log_soon
             self.job_count = max(self.job_count, self._jobs_used(sess))      # a job's id goes on from the highest the project has used
         self._384_wanted = None                        # what was kept aside was the project's that is let go of
-        if sess is not None and not keep_settings:
+        self._dac_last_cache = None                    # and what was read of its DAC checks
+        if sess is not None and settings is not None:
+            self.settings = settings
+        elif sess is not None:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._stash_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
@@ -16465,7 +16512,9 @@ class Controller:
         self._own_who = {}
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
-        self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
+        # the last project's clipping and drops: its runs, not this one's. What a DAC given back left as it should not be is
+        # this computer's, and stays on show
+        self.alerts = {k: v for k, v in self.alerts.items() if k in ("dacNotPutBack", "dacOutputMoved")}
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
         self._analyzer_follows()                       # first: connecting again at the project's rate clears the error
@@ -16534,16 +16583,31 @@ class Controller:
 
     def setup(self, local: bool = False) -> dict:
         """Every setting but the device's identity and what belongs to this computer (SETUP_SKIP), to export or share;
-        the Generator's file too, where it is a path on this computer, unless `local` (a template, kept here)."""
+        the Generator's file too, where it is a path on this computer, unless `local` (a template, kept here). With them
+        what the noise limit among them was set as, a level or an S/N (_noise_limit_as), which the grade beside it need not
+        say (since 0.59.0)."""
         with self.lock:
+            level = self._noise_limit_as()
             return {"format": "qa403-setup", "version": 1, "app": APP_VERSION, "made": _now(),
                     "from": self.settings["session"].get("name", ""),
                     "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP
                                      and (local or (g, k) != ("gen", "file") or not self._local_file(v))}
                                  for g, grp in self.settings.items() if g in ST.SCHEMA},
+                    "noiseLimitAs": {"limit": self.settings["limits"].get("noise"), "level": level},
                     "userWeighting": copy.deepcopy(self.settings.get("userWeighting")),
                     "frCorrection": copy.deepcopy(self.settings.get("frCorrection")),
                     "moreLimits": copy.deepcopy(self.settings.get("moreLimits"))}
+
+    @staticmethod
+    def _setup_limit_as(setup: dict, limit: Any) -> Optional[dict]:
+        """What a setup says its noise limit was set as, {limit, level}, where that limit is `limit`, the one now in force;
+        None where it doesn't say (one saved before 0.59.0), or its limit was not taken."""
+        s = setup.get("settings")
+        given = (s.get("limits") if isinstance(s, dict) and isinstance(s.get("limits"), dict) else {}).get("noise")
+        rec = setup.get("noiseLimitAs")
+        if given is None or given != limit or not isinstance(rec, dict) or rec.get("limit") != limit or not isinstance(rec.get("level"), bool):
+            return None
+        return {"limit": limit, "level": rec["level"]}
 
     @staticmethod
     def _asks_384(g: str, k: str, v: Any) -> bool:
@@ -16558,7 +16622,7 @@ class Controller:
         """(the lock held) The settings a setup holds that this app takes, [(group, key, value as written)]; the others are
         added to `ignored` as apply_setup lists them. `holds`: the kind of device the project has. `file`: they come from
         a settings file, which never changes the device's details (import_setup), nor the demo device, which stands for them.
-        `into_open`: they go into the open project, whose device may not be the one they were set for."""
+        `into_open`: they go into the open project (else a new one). Neither's device need be the one they were set for."""
         out = []
         st384 = self.capture_384_state()               # whether this analyzer's 384 kHz check lets a setup ask for it
         cap384, why384 = bool(st384["available"]), st384["words"]
@@ -16577,7 +16641,7 @@ class Controller:
                 if k not in ST.SCHEMA[g]:
                     ignored.append(f"{g}.{k}")
                     continue
-                if into_open and (g, k) == ("zout", "openOk") and v and not self.settings[g][k]:
+                if (g, k) == ("zout", "openOk") and v and not (into_open and self.settings[g][k]):
                     # that the last device may be measured with no load says nothing of this one: only the person allows it
                     ignored.append(f"{ST.SCHEMA[g][k].label} was not turned on, because it depends on the device")
                     continue
@@ -16593,82 +16657,85 @@ class Controller:
                 out.append((g, k, v))
         return out
 
-    def apply_setup(self, setup, made: Optional[Tuple[dict, int, List[str]]] = None, file: bool = False,
-                    project: Optional[str] = None, who: Optional[str] = None) -> dict:
+    def _setup_extras(self, setup: dict, was: dict, ignored: List[str]) -> Dict[str, Any]:
+        """What a setup carries beside its settings, as it goes on beside those of a project that has `was` there: each passes
+        the same check as when it is PUT on its own (and as when a project is opened). What is refused is said in `ignored`,
+        and what was there stays."""
+        checked, refused = self._checked_extras(setup)
+        ignored += refused
+        ml_in, ml_new = setup.get("moreLimits"), checked.get("moreLimits")
+        if ml_new is not None:
+            # a limit curve refused leaves the one in force for that page; the limits on readings go as one list, so
+            # one of them refused leaves the list in force as it is (applying the rest would grade by a list nobody
+            # wrote, losing the one in force with the refused one)
+            had = was.get("moreLimits") or {}
+            for k in (ml_in.get("curves") or {}):
+                if k not in ml_new["curves"] and k in (had.get("curves") or {}):
+                    ml_new["curves"][k] = copy.deepcopy(had["curves"][k])
+            n_in, n_ok = len(ml_in.get("rules") or []), len(ml_new["rules"])
+            if n_ok != n_in:
+                ml_new["rules"] = copy.deepcopy(had.get("rules") or [])
+                why = []
+                if n_in > LM.MAX_RULES:
+                    # _checked_extras' "at most N are kept" holds where a project opens with its first N; here none
+                    # of the list is kept, so that line goes and this one says why
+                    cut = f"limits on readings: limits {LM.MAX_RULES + 1} to {n_in}: at most {LM.MAX_RULES} are saved"
+                    ignored[:] = [x for x in ignored if x != cut]
+                    why.append(f"there are {n_in}, more than the {LM.MAX_RULES} a list can hold")
+                if n_ok < min(n_in, LM.MAX_RULES):      # one of those checked was refused (and is named above)
+                    why.append("one couldn't be used")
+                ignored.append("limits on readings: the new limits were not applied because "
+                               + " and ".join(why) + ": the ones in force stay")
+        return checked
+
+    @staticmethod
+    def _setup_said(setup: dict, applied: int, ignored: List[str], whole: bool = False) -> str:
+        """The log's line of a setup applied; `whole`: with what was left out, one by one."""
+        return (f"Project settings applied from {setup.get('from') or 'a file'}: {applied} settings"
+                + (f", {len(ignored)} left out" if ignored else "") + (": " + "; ".join(ignored) if ignored and whole else ""))
+
+    def apply_setup(self, setup, file: bool = False, project: Optional[str] = None, who: Optional[str] = None) -> dict:
         """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied. Into the
         open project, however they come (a settings file, a setup sent, a template): refused as a whole (409 busy) while
         anything measures, plays continuously or is being written; the hookup's confirmation ends, whatever they change;
         Open-circuit measurement is never turned on, nor anything filled in or rewired for the demo device among them.
-        `made` (new_project): the settings already worked out with the setup's among them, how many of them it gave, and
-        what of it was left out. `file`: import_setup's, which says what that changes. `project`, `who`: the folder and
+        `file`: import_setup's, which says what that changes. `project`, `who`: the folder and
         the identity of the project they are meant for (409 project_changed where another is open)."""
         if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
             raise ApiError(400, "not_a_setup", "This does not contain project settings (format qa403-setup).")
         with self.lock:
             self._need_no_check384("apply project settings")
-            if made is None:
-                self._need_this_project(project, who, "Nothing was imported.")
-                self._need_nothing_running("import project settings")
-                if self.hookup is not None:
-                    # the levels in it were set for a device that may not be this one: nothing plays them (the tone between
-                    # runs stops first) until the person has confirmed the hookup again
-                    self._stop_live_and_idle("project settings were imported")
-                    self.hookup = None
-                    self._log("hookup", "Hookup confirmation lapsed: project settings were imported. Confirm it again before anything plays.")
-            if made is not None:
-                new, applied, ignored = made
-            else:
-                new, applied, ignored = copy.deepcopy(self.settings), 0, []
-                st384 = self.capture_384_state()
-                for g, k, v in self._setup_values(setup, self.settings["session"].get("kind"), ignored, file, True):
-                    try:
-                        new = ST.validate_patch(new, {g: {k: v}}, capture_384=bool(st384["available"]), why_384=st384["words"])
-                        applied += 1
-                    except ST.SettingsError as e:
-                        ignored.append(f"{g}.{k}: {e}")
+            self._need_this_project(project, who, "Nothing was imported.")
+            self._need_nothing_running("import project settings")
+            if self.hookup is not None:
+                # the levels in it were set for a device that may not be this one: nothing plays them (the tone between
+                # runs stops first) until the person has confirmed the hookup again
+                self._stop_live_and_idle("project settings were imported")
+                self.hookup = None
+                self._log("hookup", "Hookup confirmation lapsed: project settings were imported. Confirm it again before anything plays.")
+            new, applied, ignored = copy.deepcopy(self.settings), 0, []
+            st384 = self.capture_384_state()
+            for g, k, v in self._setup_values(setup, self.settings["session"].get("kind"), ignored, file, True):
+                try:
+                    new = ST.validate_patch(new, {g: {k: v}}, capture_384=bool(st384["available"]), why_384=st384["words"])
+                    applied += 1
+                except ST.SettingsError as e:
+                    ignored.append(f"{g}.{k}: {e}")
             patch = {g: {k: new[g][k] for k in new[g] if new[g][k] != self.settings[g].get(k)} for g in new if g in ST.SCHEMA}
             patch = {g: kv for g, kv in patch.items() if kv}
-            # what was merged and checked together goes in force whole: checked again from what differs, a setting that was
-            # given and is the one in force already would count as not given
-            whole = {g: kv for g, kv in new.items() if g in ST.SCHEMA} if made is not None else None
             # what goes on beside the settings, kept to put back where the settings are refused as a whole (409 busy: a
             # held field of the Project page's while a recipe runs), so nothing of the setup is applied then
             extras = {k: copy.deepcopy(self.settings[k]) for k in ("userWeighting", "frCorrection", "moreLimits") if k in self.settings}
-            # each passes the same check as when it is PUT on its own (and as when a project is opened): what is refused
-            # is listed, not applied, and what was in force stays
-            checked, refused = self._checked_extras(setup)
-            ignored += refused
-            ml_in, ml_new = setup.get("moreLimits"), checked.get("moreLimits")
-            if ml_new is not None:
-                # a limit curve refused leaves the one in force for that page; the limits on readings go as one list, so
-                # one of them refused leaves the list in force as it is (applying the rest would grade by a list nobody
-                # wrote, losing the one in force with the refused one)
-                was = self.settings.get("moreLimits") or {}
-                for k in (ml_in.get("curves") or {}):
-                    if k not in ml_new["curves"] and k in (was.get("curves") or {}):
-                        ml_new["curves"][k] = copy.deepcopy(was["curves"][k])
-                n_in, n_ok = len(ml_in.get("rules") or []), len(ml_new["rules"])
-                if n_ok != n_in:
-                    ml_new["rules"] = copy.deepcopy(was.get("rules") or [])
-                    why = []
-                    if n_in > LM.MAX_RULES:
-                        # _checked_extras' "at most N are kept" holds where a project opens with its first N; here none
-                        # of the list is kept, so that line goes and this one says why
-                        cut = f"limits on readings: limits {LM.MAX_RULES + 1} to {n_in}: at most {LM.MAX_RULES} are saved"
-                        ignored = [x for x in ignored if x != cut]
-                        why.append(f"there are {n_in}, more than the {LM.MAX_RULES} a list can hold")
-                    if n_ok < min(n_in, LM.MAX_RULES):  # one of those checked was refused (and is named above)
-                        why.append("one couldn't be used")
-                    ignored.append("limits on readings: the new limits were not applied because "
-                                   + " and ".join(why) + ": the ones in force stay")
+            checked = self._setup_extras(setup, self.settings, ignored)
             for k, v in checked.items():
                 self.settings[k] = v
             moved = {k for k in checked if checked[k] != extras.get(k)}
             also = self._extras_changed(extras, dict(extras, **checked))
             stamps0 = dict(self._stamps)
+            limit_as = self._setup_limit_as(setup, new["limits"].get("noise"))      # (None: as the page grades, as before)
             if patch:
                 try:
-                    self.patch_settings(patch, whole=None if whole is None else dict(copy.deepcopy(self.settings), **whole), demo_fills=False)
+                    self.patch_settings(patch, limit_as=limit_as, demo_fills=False)
                 except ApiError:
                     for k in ("userWeighting", "frCorrection", "moreLimits"):
                         if k in extras:
@@ -16692,9 +16759,11 @@ class Controller:
                     self._restamp_limits(extras.get("moreLimits"), self.settings.get("moreLimits"), skip=stamps0)
                 self._save_settings()
                 self._bump()
-            self._log("project", f"Project settings applied from {setup.get('from') or 'a file'}: {applied} settings"
-                                 + (f", {len(ignored)} left out" if ignored else "")
-                                 + (": " + "; ".join(ignored) if ignored and made is not None else ""))
+            keep = self.session.data if self.session is not None else self._no_project
+            if limit_as is not None and keep.get("noiseLimitAs") != limit_as:
+                keep["noiseLimitAs"] = limit_as        # (the same figure as the one in force, set as the other quantity)
+                self._save_settings()
+            self._log("project", self._setup_said(setup, applied, ignored))
             self._bump()                               # (one that changed nothing has ended the confirmation all the same)
             return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "also": also, "ignored": ignored,
                     "settings": self.get_settings(), "changes": self.all_changes()}
@@ -17166,6 +17235,10 @@ class Controller:
                 if tpl is None:
                     raise ApiError(404, "no_template", f"No template {template!r}.")
             base = self._new_project_base()
+            if fields is not None and not isinstance(fields, dict):
+                raise ApiError(400, "bad_request", "fields holds the Project page's settings, {key: value}.")
+            if fields and "name" in fields:
+                raise ApiError(400, "bad_request", "fields can't hold name. Send the project's name as name, beside fields.")
             start = {"session": dict(base["session"], **(fields or {}), name=name)}
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)
@@ -17186,19 +17259,33 @@ class Controller:
                 made = None if tpl is None else self._with_template(base, start, tpl, dac, wired, fields)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
+            limit_as = {"limit": settings["limits"]["noise"], "level": True}      # what the noise limit was set as: its default, a level
+            applied, ignored = 0, []
+            if made is not None:
+                own = settings
+                settings, applied, ignored = made
+                settings.update(self._setup_extras(tpl, {}, ignored))
+                said = self._setup_limit_as(tpl, settings["limits"]["noise"])
+                if said is not None:
+                    limit_as = said
+                elif settings["limits"]["noise"] != own["limits"]["noise"]:       # (a template that doesn't say: as its page grades)
+                    limit_as = {"limit": settings["limits"]["noise"], "level": settings["noise"]["grade"] == "Level"}
             try:
-                sess = self.store.new_project(name, settings, location)
+                # whole from the first: its file holds the template's settings before the analyzer follows them, once
+                sess = self.store.new_project(name, settings, location, {"noiseLimitAs": limit_as})
             except ProjectExists as e:
                 raise ApiError(409, "project_exists", str(e))
             except OSError as e:
                 raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
-            self.settings = settings
-            self._switch(sess, keep_settings=True)
-            self._noise_limit_as()                     # (no record yet: its default is set as the page grades by default)
-            info = {}
-            if tpl is not None:
-                info["ignored"] = self.apply_setup(tpl, made)["ignored"]
-            return dict(self.project_info(), **info)
+            try:
+                self._switch(sess, settings)
+            except BaseException:                      # (the settings in force are what they were: _switch)
+                sess.release()
+                raise
+            if tpl is None:
+                return self.project_info()
+            self._log("project", self._setup_said(tpl, applied, ignored, True))
+            return dict(self.project_info(), ignored=ignored)
 
     def _opening(self) -> str:
         """What opening a project is, as a refusal says it: "another" only where one is open."""
