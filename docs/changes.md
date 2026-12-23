@@ -3,6 +3,132 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.56.0, 22 December 2026: a new project in four steps; one window to open, delete and import projects
+
+This version has four changes. The Projects page creates a project in four numbered steps. One window, Browse / Open
+Recent Project, opens, deletes and imports projects. Templates in the window are replaced by Export all project
+settings and Import all project settings. No button, link or menu item ends in "…".
+
+**What changed: a new project in four steps.** The Projects page asks four numbered questions in order.
+
+- **1. Project.** Enter a name, or click Browse / Open Recent Project to open an existing project. If a project with
+  that name already exists, the page says so as you type.
+- **2. How do you want to measure?** Choose Manual mode or Test sequence. With Test sequence, either choose Use an
+  existing sequence and pick one from the list, or choose Create a custom sequence and click Create a sequence. The
+  sequence that you save in the editor is then selected.
+- **3. How is the signal path wired?** Choose Unbalanced (RCA), Balanced (XLR) or Mixed. Nothing is selected in
+  advance.
+- **4. Create the project.** This button was named Make the project.
+
+A step is greyed and its controls are disabled until the steps before it are complete. The step to complete next is
+highlighted, and one line says what it needs. If you change an earlier step, your later answers remain. The exception
+is the wiring. It is cleared when you change from a Test sequence for a DAC to anything else, or back, because the
+question is then about different connectors. It is also cleared when a project is opened or closed.
+
+The page no longer shows where the project is saved, and the Another folder button is removed. A project created in
+the window is saved in the projects folder. The line that started a project from a template is removed. You can use
+the arrow keys to choose in step 2. The (i) button of a greyed step still opens its help, and a screen reader
+announces what the next step needs.
+
+**What changed: one window for projects.** Browse / Open Recent Project is on the Projects page and on the Project
+page. It opens a window that lists every project the app knows, the most recently opened first.
+
+- **Open.** Tick one project and click Open.
+- **Delete.** Tick one or more projects and click Delete, then click again to confirm. The projects are moved to the
+  Trash with their runs.
+- **Import.** Click Import to open the file dialog. Choose a project folder to open it where it is. Choose a .zip that
+  this app exported to unpack it into the projects folder and open it.
+
+The window replaces the pulldown of recent projects and the buttons Open, Remove from recent, Open another and Import
+a project (.zip).
+
+Delete moves only the projects that you ticked. If the list, the ticks or the open project change before the second
+click, Delete asks again. Delete never moves the following:
+
+- a project that was replaced by another with the same name
+- a symbolic link
+- a folder whose project file is a link, or was not made by this app
+- a project whose project file cannot be read
+- a project that has another project inside its folder
+
+The window stays open and names each project that was not deleted, with the cause. Delete on the Project page now also
+moves the project to the Trash. In earlier versions it erased the folder.
+
+A .zip is checked before it becomes a project. An archive that does not contain a project, or that was exported by a
+newer version, is refused. Nothing from it is saved. A damaged project file is refused before anything is unpacked
+into the projects folder. If opening or importing a project fails part of the way, no project is left half open, and
+you must confirm the hookup again before anything plays. Emptying the run trash can no longer delete files outside the
+project's folder. In earlier versions, this was possible if the project file had been altered.
+
+**What changed: all project settings.** The panel Templates and sharing on the Project page is now Settings & sharing.
+It has two buttons. Export all project settings writes one file with the settings of all measurement pages, the signal
+path (wiring, External attenuation, Probe / preamp gain) and the limits. Import all project settings loads such a file
+into the open project. The file does not contain the fields of the Project page, such as the DUT name, the load, the
+rated output, the Test sequence and the Generator level limit, and an import never changes them. This also applies to
+files written by earlier versions. In the window, you can no longer save a template or start a project from one.
+
+After an import you must confirm the hookup again before anything plays. An import never turns on Open-circuit
+measurement. Settings cannot be imported while a measurement is running, continuous mode included, because the
+settings would change during the measurement. An import is refused if a different project has been opened since you
+started it. When the import is complete, a window shows the wiring, External attenuation and Probe / preamp gain that
+are now set. It lists each page whose level is set at the device's output, with its target, and names the curves and
+limits that changed.
+
+**What changed: no "…" on labels.** No button, link, menu item, heading or pulldown entry ends in "…". For example,
+Characterise… is now Characterise, and Export runs… is now Export runs. Status lines such as "Measuring…" are
+unchanged.
+
+**What does not change.** You are still asked for the wiring, and nothing is selected for you. The hookup
+confirmations, the DAC check before a DAC run and every refusal of a run are unchanged. The Analyzer characterisation
+card and On startup have not moved. Templates that are already saved are not removed, and programs can still use them.
+
+**Why.** The four steps, the single window for projects, the name "all project settings" and labels without "…" were
+requested on 22 December 2026.
+
+**How far readings move.** No reading moves. After an import, levels in watts are calculated for the load of the open
+project. In earlier versions, the load in the file replaced the load of the project.
+
+**What programs read now.** `POST /api/v1/projects` takes `location`, `folder` and `template` as before. The optional
+`shown` `{kind, dac, changed?}` gives the sequence and the wiring question that the form showed. If the sequence is
+now for another kind of device, the answer is 409 `sequence_changed`. `DELETE /api/v1/projects` `{projects: [{path,
+confirm, who?}]}` is new. It deletes projects that are not open and answers `{deleted, failed}`. `who` identifies a
+project, and it is new in `GET /api/v1/projects` and in the state's `project`. A `who` sent as `null` matches no
+project. `GET /api/v1/projects` also gains `known`, and `opened` for each project. `DELETE /api/v1/project` now moves
+the folder to the Trash. A folder that cannot be moved gives 500 `not_deleted`. A link gives 409 `not_a_project`, and
+a project with another inside gives 409 `holds_a_project`. Moving a run to the trash, restoring it or emptying the
+trash gives 409 `outside_project` if the project's `runs` or `trash` folder is a link. `POST /api/v1/dialog` takes
+`kind: "project"`, and its answer then also has `folder`. The file written by `POST /api/v1/setup/export` no longer
+has the `session` group or `analyzer.demoDevice`, and `POST /api/v1/setup` ignores both. In each of its forms
+(`{path}`, `{setup}`, `{template}`), `POST /api/v1/setup` never turns on `zout.openOk`, always ends the hookup
+confirmation, and is refused (409 `busy`) while a measurement runs, in continuous mode, or while a report is written.
+Its optional `project` and `who` name the project it is meant for (409 `project_changed`). Without them, it is meant
+for the project that is open when the request starts. Its answer also has `settings`, `changes` and `also`, the curves
+and limits that changed. `GET /api/v1/setup`, the `/templates` routes and the `template` field of `POST
+/api/v1/projects` work as before. Messages and the log say "project settings" where they said "template". The Python
+client gains `delete_projects()`.
+
+**Known limits.** The Import file dialog, the Mac's Trash and a screen reader were not tested by hand. The automatic
+tests use substitutes for them. A .zip made by the Finder is refused if it contains a `__MACOSX` folder. A project
+outside the projects folder is no longer listed after ten other projects have been opened. To list it again, open it
+with Import. If another program replaces a project's folder at the moment of the move, Delete can move the wrong
+folder. A project whose `runs` folder or log is a link to a place outside the project still writes new runs and log
+lines there.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used, and no test reaches this
+computer's own Trash. The change was examined twice before release. The first examination led to these corrections:
+Delete moves only the projects that were ticked and shown when you confirmed; the wiring answer is used only for the
+question that was asked; step 2 works with the arrow keys; an import of settings changes neither the device's details
+nor the demo device, and goes only into the project it was started for; and a project archive cannot write or delete
+outside its own folder. The second led to these: a folder whose project file is a link is not deleted; a project whose
+file cannot be read is not deleted from the window; a damaged archive or project is refused before anything is
+installed; and every project that an earlier version opens still opens. A test then opened 1,077 variants of a project
+file, and none stopped the app. The new text in the window, the help and the documents was proofread last (84
+sentences were corrected), and so was this entry. The whole check then ran on the branch: 10,855 tests passed and 2
+failed, and all 13 parts of the window's self-test passed. One test that failed expected a sentence that proofreading
+had reworded. It now expects the new sentence. The other depends on timing. Both then passed three times in a row with
+every other test in their files. The file dialog of Import, the move to the Trash and the screen reader were tested
+with stand-ins, not on the screen.
+
 ## Version 0.55.0, 22 December 2026: a tone above a change of input range is judged; a new project asks for its wiring
 
 This version does four things. A DAC tone just above a change of input range is now judged. A new project asks how it

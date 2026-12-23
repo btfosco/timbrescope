@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 22 December 2026, at version 0.55.0.
+Last updated: 22 December 2026, at version 0.56.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,12 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.56.0 (the start page's steps; the projects window; Settings & sharing); for later, or the owner's:
+    - [ ] the Import file dialog, this computer's own Trash and a screen reader on the four steps were tested with
+          stand-ins only: to be tried on the screen
+    - [ ] a .zip made by the Finder is refused if it holds a `__MACOSX` folder
+    - [ ] a new run is still written through a `runs` folder that is a link
+    - [ ] open for the owner (issue #6): the ellipsis on status lines such as "Measuring…"
   - Left from 0.55.0 (the choice of input range; what a new project starts with); for later, or the owner's:
     - [ ] on an analyzer whose inputs clip at a range's name or below it (none known), the highest DAC output
           shown for a level does not hold. A cure: when a clip point is found under the name plus 0.5 dB, one more
@@ -1276,7 +1282,7 @@ and feedback are queued in issue #6.
       - [x] (0.55.0) a new project asks for its wiring; Signal source by kind of device; what described the last
             device starts at its default
       - [x] (0.55.0) "Check the analyzer" renamed "Analyzer baseline"
-- [ ] **6a. The start page as numbered steps** (asked 22 December): the project card in four steps, each greyed
+- [x] **6a. (0.56.0) The start page as numbered steps** (asked 22 December): the project card in four steps, each greyed
       until the one before it is complete (name or open; Manual mode or a Test sequence; the wiring; Create the
       project); one window, Browse / Open Recent Project, to open, delete (to the Trash) and import projects; no
       folder choice; the panel Settings & sharing with Export and Import all project settings in place of
