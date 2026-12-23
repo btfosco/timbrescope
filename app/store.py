@@ -12,13 +12,16 @@ projects and the preferences. Folders from before projects (a session.json, no .
 from __future__ import annotations
 
 import collections
+import contextlib
 import copy
 import datetime as _dt
+import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
@@ -153,6 +156,22 @@ class SessionUnreadable(Exception):
     """A project folder whose project.json can't be read, or was written by a newer version of the app."""
 
 
+class NotAProject(SessionUnreadable):
+    """A project file that isn't one: a file of another program with the same name, or one that holds no settings."""
+
+
+class NotDeletable(Exception):
+    """A folder that Delete doesn't move: `code` (as the API gives it) and why, in words that follow "it was not deleted:"."""
+
+    def __init__(self, code: str, why: str):
+        super().__init__(why)
+        self.code = code
+
+
+class OutsideProject(OSError):
+    """A run's file that would be moved or deleted is not in the project's own folder: one of its folders is a link."""
+
+
 class ProjectInUse(SessionUnreadable):
     """The project is held by another running process (the app, or a command keeping a run in it): opening it here
     as well would let both keep runs under the same ids."""
@@ -191,10 +210,11 @@ def to_trash(path, folder=None) -> None:
     """Move a project's folder to the Trash: the one way the program deletes a project, so that it can be taken out again.
     `folder`, or the one TIMBRESCOPE_TRASH names, takes the Trash's part (a self-test's, the test suite's). So does .Trash
     in HOME where that isn't this account's own home folder: a run with a home of its own never reaches the person's.
-    OSError where it can't be moved; it is then where it was, and nothing is erased."""
+    OSError where it can't be moved; it is then where it was, and nothing is erased. Never a link: what it leads to is
+    elsewhere."""
     path = Path(path)
-    if not path.exists():
-        raise OSError("its folder is not there")
+    if path.is_symlink() or not path.is_dir():
+        raise OSError("it is a link, not a folder" if path.is_symlink() else "its folder is not there")
     folder = folder or os.environ.get(TRASH_ENV, "").strip() or None
     if folder is None:
         import pwd
@@ -206,7 +226,7 @@ def to_trash(path, folder=None) -> None:
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     dest, k = folder / path.name, 2
-    while dest.exists():
+    while os.path.lexists(dest):                       # (a link that leads nowhere is something there too)
         dest = folder / f"{path.stem} {k}{path.suffix}"
         k += 1
     shutil.move(str(path), str(dest))
@@ -655,10 +675,32 @@ def read_kept(path) -> Tuple[Raw, Optional[dict]]:
     return raw, rec
 
 
+RUN_ID, REFERENCE_ID = re.compile(r"r\d{1,9}"), re.compile(r"x\d{1,9}")      # the only names a run's and a curve's files have
+
+
+def check_project(data) -> None:
+    """A project file's contents, checked as opening needs them: NotAProject where it isn't one, SessionUnreadable where it
+    is of a newer version, or names a run or a curve by anything but its number (those names are where its files are
+    looked for, moved and deleted). The words are what follows "The project at ..."."""
+    s = data.get("settings") if isinstance(data, dict) else None
+    version = data.get("version", 1) if isinstance(data, dict) else None
+    if not isinstance(s, dict) or not isinstance(s.get("session"), dict) or isinstance(version, bool) or not isinstance(version, int):
+        raise NotAProject("isn't one: its project file holds no project settings.")
+    if version > SESSION_VERSION:
+        raise SessionUnreadable(f"was written by a newer version of the app (format {version}); this one reads format {SESSION_VERSION}.")
+    for key, what in (("runs", RUN_ID), ("trash", RUN_ID), ("references", REFERENCE_ID)):
+        lst = data.get(key)
+        for e in lst if isinstance(lst, list) else [] if lst is None else [None]:
+            if not isinstance(e, dict) or not isinstance(e.get("id"), str) or not what.fullmatch(e["id"]):
+                raise SessionUnreadable("can't be opened: its project file names a "
+                                        f"{'simulation' if key == 'references' else 'run'} in a way this app never does, so it was "
+                                        "changed or damaged.")
+
+
 def read_project(path) -> "Session":
     """A project folder read as it is on disk, with nothing else done: not put on the recent list, not marked in use
     (Store.open_project does both). For reading its runs from a script or the command line while no app has it open
-    [design F10 step 1, 2]."""
+    [design F10 step 1, 2]. Its file is checked first (check_project)."""
     p = Path(path).expanduser().absolute()
     if not p.is_dir():
         raise KeyError(str(p))
@@ -668,11 +710,12 @@ def read_project(path) -> "Session":
     try:
         with open(f, encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, ValueError) as e:
         raise SessionUnreadable(f"The project at {p} can't be read: {e}") from None
-    if int(data.get("version", 1)) > SESSION_VERSION:
-        raise SessionUnreadable(f"The project at {p} was written by a newer version of the app (format "
-                                f"{data.get('version')}); this one reads format {SESSION_VERSION}.")
+    try:
+        check_project(data)
+    except SessionUnreadable as e:
+        raise type(e)(f"The project at {p} {e}") from None
     data.setdefault("runs", [])
     data.setdefault("log", [])
     return Session(p, data, f.name)
@@ -730,6 +773,13 @@ def _leave() -> None:
             _HELD_LOCK.release()
         if not _LET_GO or not _HELD_LOCK.acquire(blocking=False):
             return
+
+
+def identity(data: dict, folder: os.stat_result) -> str:
+    """Which project this is, whatever is saved in it: when it was made, by its own file, and the folder itself. Another
+    one made since at the same place, under the same name, has another. An opaque text: compared, never read."""
+    who = [data.get("created"), data.get("createdUtc"), folder.st_dev, folder.st_ino]
+    return hashlib.sha256(json.dumps(who, default=str).encode()).hexdigest()[:24]
 
 
 def _held_key(path) -> str:
@@ -859,6 +909,17 @@ class Session:
     @property
     def runs(self) -> List[dict]:
         return self.data["runs"]
+
+    def _file(self, folder: str, rid: str, ext: str, moving: bool = False) -> Path:
+        """Where a run's file (folder "runs" or "trash") or a curve's ("refs") is, by its id: KeyError for an id that
+        isn't a number of this program's. `moving`: it is to be moved or deleted, so it must lie inside the project's
+        folder: OutsideProject where that folder leads elsewhere (a link). Every read, move and delete of one goes by this."""
+        if not isinstance(rid, str) or not (REFERENCE_ID if folder == "refs" else RUN_ID).fullmatch(rid):
+            raise KeyError(rid)
+        d = self.path / folder
+        if moving and self.path.resolve() not in d.resolve().parents:
+            raise OutsideProject(f"“{folder}” in the project's folder is a link to another folder")
+        return d / f"{rid}.{ext}"
 
     def save(self) -> None:
         """The project file, written whole: without indentation, as it is rewritten often and grows with the runs."""
@@ -1001,7 +1062,7 @@ class Session:
 
     def update_run(self, rid: str, **fields) -> dict:
         """Change fields of a run's record (annotations, a note): in its own file and in the project's index."""
-        p = self.path / "runs" / f"{rid}.json"
+        p = self._file("runs", rid, "json")
         rec = self._stored_record(rid)                  # (what it holds kept as it was written)
         rec.update(fields)
         _dump(p, rec)
@@ -1026,7 +1087,7 @@ class Session:
 
     def _stored_record(self, rid: str) -> dict:
         """A run's record exactly as its file holds it."""
-        p = self.path / "runs" / f"{rid}.json"
+        p = self._file("runs", rid, "json")
         if not p.exists():
             raise KeyError(rid)
         with open(p, encoding="utf-8") as f:
@@ -1036,7 +1097,7 @@ class Session:
         """A run's recording, kept in a small cache. Read off the app's lock (app.reads): one reader a recording (a
         second miss waits for the first and takes what it read), and nothing cached for a run no longer there (gone to
         the Trash meanwhile)."""
-        path = self.path / "runs" / f"{rid}.npz"
+        path = self._file("runs", rid, "npz")
         with self._raw_lock:
             if rid in self._raw_cache:
                 self._raw_cache.move_to_end(rid)
@@ -1074,13 +1135,12 @@ class Session:
         info = next((r for r in self.data["runs"] if r["id"] == rid), None)
         if info is None:
             raise KeyError(rid)
+        moves = [(self._file("runs", rid, ext, True), self._file("trash", rid, ext, True)) for ext in ("json", "npz")]     # (first: nothing done if refused)
         self.data["runs"] = [r for r in self.data["runs"] if r["id"] != rid]
-        trash = self.path / "trash"
-        trash.mkdir(exist_ok=True)
-        for ext in ("json", "npz"):
-            p = self.path / "runs" / f"{rid}.{ext}"
+        (self.path / "trash").mkdir(exist_ok=True)
+        for p, to in moves:
             if p.exists():
-                p.replace(trash / p.name)
+                p.replace(to)
         with self._raw_lock:
             self._raw_cache.pop(rid, None)
         entry = dict(info, deletedAt=_now())
@@ -1130,7 +1190,7 @@ class Session:
 
     def reference(self, rid: str) -> dict:
         info = next((r for r in self.references if r["id"] == rid), None)
-        p = self.path / "refs" / f"{rid}.json"
+        p = self._file("refs", rid, "json")
         if info is None or not p.exists():
             raise KeyError(rid)
         with open(p, encoding="utf-8") as f:
@@ -1147,8 +1207,8 @@ class Session:
     def delete_reference(self, rid: str) -> None:
         if not any(r["id"] == rid for r in self.references):
             raise KeyError(rid)
+        p = self._file("refs", rid, "json", True)
         self.data["references"] = [r for r in self.references if r["id"] != rid]
-        p = self.path / "refs" / f"{rid}.json"
         if p.exists():
             p.unlink()
         self.save()
@@ -1162,10 +1222,9 @@ class Session:
         entry = next((r for r in self.trash if r["id"] == rid), None)
         if entry is None:
             raise KeyError(rid)
-        for ext in ("json", "npz"):
-            p = self.path / "trash" / f"{rid}.{ext}"
+        for p, to in [(self._file("trash", rid, ext, True), self._file("runs", rid, ext, True)) for ext in ("json", "npz")]:
             if p.exists():
-                p.replace(self.path / "runs" / p.name)
+                p.replace(to)
         self.data["trash"] = [r for r in self.trash if r["id"] != rid]
         info = {k: v for k, v in entry.items() if k != "deletedAt"}
         self.data["runs"].append(info)
@@ -1175,13 +1234,11 @@ class Session:
         return info
 
     def empty_trash(self) -> int:
-        """Delete what's in the trash for good."""
+        """Delete what's in the trash for good. Nothing at all where one of its files would be outside the project."""
         n = len(self.trash)
-        for entry in self.trash:
-            for ext in ("json", "npz"):
-                p = self.path / "trash" / f"{entry['id']}.{ext}"
-                if p.exists():
-                    p.unlink()
+        for p in [self._file("trash", entry["id"], ext, True) for entry in self.trash for ext in ("json", "npz")]:
+            if p.exists():
+                p.unlink()
         self.data["trash"] = []
         self.save()
         return n
@@ -1282,6 +1339,8 @@ class Store:
                 raise ProjectInUse(f"The project at {s.path} is in use by another running process (another Timbrescope, "
                                    "or a command saving a run in it): close it there, or wait for the command to end, "
                                    "then open it here.")
+        if not s.path.is_dir():                        # moved to the Trash by another process since it was read
+            raise KeyError(str(s.path))
         self.remember(s)
         return s
 
@@ -1314,10 +1373,66 @@ class Store:
         self.remember(new)
         return new
 
+    @contextlib.contextmanager
+    def held_to_delete(self, path, who: Optional[str] = None, held: Optional[Session] = None):
+        """The project at `path`, checked and held in use by this process for as long as the block lasts, so that no other
+        process opens it between the check and the move: a folder, not a link, whose project file opening would take, with
+        no other project anywhere inside it, open nowhere (but in `held`, the session it is open in here), and, with `who`,
+        the project of that identity still. NotDeletable otherwise."""
+        path = Path(path)
+        if path.is_symlink() or not path.is_dir():
+            raise NotDeletable("not_a_project", "it is a link to a folder elsewhere" if path.is_symlink() else "its folder is not there")
+
+        def read(fn):
+            try:
+                return fn()
+            except (KeyError, NotAProject):
+                raise NotDeletable("not_a_project", "its folder doesn't hold a project") from None
+            except SessionUnreadable:
+                raise NotDeletable("not_a_project", "this version can't read its project file, so you can only delete it in the Finder") from None
+        sess = read(lambda: read_project(path))
+        if held is None and project_in_use(path):
+            raise NotDeletable("project_in_use", "it is open in another running program")
+        if not sess.hold():
+            raise NotDeletable("project_in_use", "it is open in another running program") if project_in_use(path) else \
+                NotDeletable("not_deleted", "its folder can't be written to")
+        try:
+            read(sess.reread)                          # (what is there now, the hold taken)
+            if who is not None and who != self.identity(path):
+                raise NotDeletable("project_changed", "another project has taken its place since the list was shown")
+            inside = self._project_inside(path)
+            if inside is not None:
+                raise NotDeletable("holds_a_project", f"another project, {inside.stem}, is inside its folder")
+            yield sess
+        finally:
+            sess.release()
+
+    def _project_inside(self, path: Path) -> Optional[Path]:
+        """A project's folder somewhere inside `path`, or None."""
+        for d, subs, files in os.walk(path):
+            if Path(d) != path and (PROJECT_FILE in files or LEGACY_FILE in files) and self.describe(Path(d)) is not None:
+                return Path(d)
+        return None
+
+    @staticmethod
+    def identity(path) -> Optional[str]:
+        """The identity (identity()) of the project at `path`; None where none can be read."""
+        p = Path(path)
+        try:
+            with open(p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE, encoding="utf-8") as fh:
+                return identity(json.load(fh), p.stat())
+        except (OSError, ValueError, AttributeError):
+            return None
+
     def delete_project(self, path) -> None:
-        """A project's folder, runs and all, moved to the Trash and taken off the recent list. OSError where it can't be moved."""
+        """A project's folder, runs and all, moved to the Trash and taken off the recent list: what is checked and held
+        first is held_to_delete's. OSError where it can't be moved. Once it is moved it is deleted, whether or not the
+        recent list could be written (its folder gone, the project is not listed)."""
         to_trash(path, self.trash)
-        self.forget(str(path))
+        try:
+            self.forget(str(path))
+        except OSError:
+            pass
 
     def known_projects(self) -> List[dict]:
         """Every project the app knows, the one opened last first: those in the projects folder, and any other on the recent
@@ -1338,22 +1453,34 @@ class Store:
         return [out[k] for k in order]
 
     def describe(self, p: Path) -> Optional[dict]:
-        """What the welcome screen shows of a project folder, or None for a folder that isn't one."""
+        """What the welcome screen shows of a project folder, or None for a folder that isn't one, a file of another
+        program's named like a project's in it or not. `who`: its identity; None where its file can't be read."""
         f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
         if not f.exists():
             return None
         try:
             with open(f, encoding="utf-8") as fh:
                 d = json.load(fh)
-        except (OSError, json.JSONDecodeError) as e:      # listed, not hidden: the folder is still there
-            return {"id": p.name, "path": str(p), "name": p.stem, "created": None, "opened": None, "runs": 0, "error": f"unreadable: {e}"}
+            who = identity(d, p.stat()) if isinstance(d, dict) else None
+        except (OSError, ValueError) as e:             # listed, not hidden: the folder is still there
+            return {"id": p.name, "path": str(p), "name": p.stem, "who": None, "created": None, "opened": None, "runs": 0, "error": f"unreadable: {e}"}
+        why = None
+        try:
+            check_project(d)
+        except NotAProject:
+            return None
+        except SessionUnreadable:
+            why = f"written by a newer version of the app (format {d['version']})" if d.get("version", 1) > SESSION_VERSION else \
+                "unreadable: its project file was changed or damaged"
         # when it was last opened, by its own log: the last line that says so, else its last line of any kind
-        log = [e for e in d.get("log") or [] if isinstance(e, dict)]
+        log = d.get("log") if isinstance(d.get("log"), list) else []
+        log = [e for e in log if isinstance(e, dict)]
         opened = next((e.get("at") for e in reversed(log) if e.get("kind") == "project" and e.get("text") in ("Opened", "Project created")), None)
-        entry = {"id": p.name, "path": str(p), "name": d.get("settings", {}).get("session", {}).get("name", p.stem),
-                 "created": d.get("created"), "opened": opened or (log[-1].get("at") if log else None), "runs": len(d.get("runs", []))}
-        if int(d.get("version", 1)) > SESSION_VERSION:
-            entry["error"] = f"written by a newer version of the app (format {d.get('version')})"
+        entry = {"id": p.name, "path": str(p), "name": _project_name(d, p.stem), "who": who,
+                 "created": d.get("created"), "opened": opened or (log[-1].get("at") if log else None),
+                 "runs": len(d["runs"]) if isinstance(d.get("runs"), list) else 0}
+        if why:
+            entry["error"] = why
         return entry
 
     def list_projects(self) -> List[dict]:
@@ -1800,30 +1927,46 @@ class Store:
         return dest
 
     def import_project(self, src: Path, folder: Optional[Path] = None) -> Path:
-        """A project zip unpacked into the projects folder (or `folder`), under a name of its own if that one is taken."""
+        """A project zip unpacked into the projects folder (or `folder`), under a name of its own if that one is taken. It is
+        unpacked beside its place, in a folder of its own, checked there as opening checks it, and only then moved: an
+        archive that is no project (ValueError) leaves nothing."""
         import zipfile
-        src = Path(src)
+        src, base = Path(src), Path(folder) if folder else self.root
         with zipfile.ZipFile(src) as z:
             names = [n for n in z.namelist() if n and not n.endswith("/")]
             tops = {n.split("/")[0] for n in names}
-            if len(tops) != 1 or not any(n.split("/", 1)[-1] in (PROJECT_FILE, LEGACY_FILE) for n in names):
-                raise ValueError("not a project archive: it should hold one project folder (Name.qa403) with its project file")
             for n in names:                            # nothing may land outside the folder it unpacks into
                 if n.startswith("/") or ".." in Path(n).parts:
                     raise ValueError(f"the archive holds an unsafe path: {n}")
-            top = tops.pop()
-            base = Path(folder) if folder else self.root
-            dest = base / top
-            k = 2
-            while dest.exists():
-                dest = base / f"{Path(top).stem} ({k}){Path(top).suffix}"
-                k += 1
-            dest.mkdir(parents=True)
-            for n in names:
-                out = dest / Path(n).relative_to(top)
-                out.parent.mkdir(parents=True, exist_ok=True)
-                with z.open(n) as fi, open(out, "wb") as fo:
-                    shutil.copyfileobj(fi, fo)
+            top = tops.pop() if len(tops) == 1 else ""
+            if top in ("", ".") or not any(f"{top}/{f}" in names for f in (PROJECT_FILE, LEGACY_FILE)):
+                raise ValueError("not a project archive: it should hold one project folder (Name.qa403) with its project file")
+            new = [d for d in (base, *base.parents) if not d.exists()]      # (the folders made for it: gone again if it fails)
+            base.mkdir(parents=True, exist_ok=True)
+            tmp = Path(tempfile.mkdtemp(prefix=".import-", dir=base))
+            try:
+                got = tmp / top
+                for n in names:
+                    out = got / Path(n).relative_to(top)
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    with z.open(n) as fi, open(out, "wb") as fo:
+                        shutil.copyfileobj(fi, fo)
+                try:
+                    read_project(got)
+                except (KeyError, SessionUnreadable) as e:
+                    raise ValueError(str(e).replace(f"The project at {got}", "the project in it")) from None
+                dest, k = base / top, 2
+                while os.path.lexists(dest):
+                    dest = base / f"{Path(top).stem} ({k}){Path(top).suffix}"
+                    k += 1
+                got.rename(dest)
+            except BaseException:
+                shutil.rmtree(tmp, ignore_errors=True)
+                for d in new:
+                    with contextlib.suppress(OSError):
+                        d.rmdir()
+                raise
+            tmp.rmdir()
         return dest
 
     def recent(self) -> List[dict]:

@@ -29,6 +29,7 @@ import threading
 import time
 import traceback
 import types
+import zipfile
 from pathlib import Path
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
@@ -58,7 +59,7 @@ from . import reads as RD
 from . import recipes as RC
 from . import settings as ST
 from . import words as W
-from .store import NESTED_WORDS, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, project_folder_name, project_in_use, read_taken
+from .store import NESTED_WORDS, NotDeletable, OutsideProject, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, project_folder_name, read_taken
 
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
@@ -2158,6 +2159,14 @@ class Controller:
         if self._relocking is not None:
             raise ApiError(409, "busy", "The sample-rate settling time is being measured. Wait for it to finish, or turn the outputs off "
                                         f"to stop it, before you {what}.")
+
+    def _need_nothing_running(self, what: str) -> None:
+        """Refused while anything measures, plays continuously or is being written: a measurement, a relock, continuous
+        mode (its readings go by the settings and the project as they are), a report."""
+        self._need_idle_analyzer(what)
+        if self.live is not None:
+            raise ApiError(409, "busy", f"Continuous mode is running: stop it before you {what}.")
+        self._need_no_report(what)
 
     def _need_no_report(self, what: str) -> None:
         """Refused while a report of the open project is being written: the report and its log line are that project's."""
@@ -15431,6 +15440,8 @@ class Controller:
                 sess.delete_run(rid)
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
+            except OutsideProject as e:
+                raise ApiError(409, "outside_project", f"{rid} was not moved to the trash, because {e}.")
             self._log("run", f"{rid} ({ST.TITLES[rec['meas']]}) moved to the trash", run=rid)
             self._reads.drop_run(rid)                  # (its reads: nothing of them shown, listed or kept)
             m = rec["meas"]
@@ -15451,6 +15462,8 @@ class Controller:
                 info = sess.restore_run(rid)
             except KeyError:
                 raise ApiError(404, "not_in_trash", f"{rid} isn't in the trash.")
+            except OutsideProject as e:
+                raise ApiError(409, "outside_project", f"{rid} was not restored, because {e}.")
             if not self.current[info["meas"]]:
                 self.current[info["meas"]] = rid
                 self._results[info["meas"]] = None
@@ -15462,7 +15475,10 @@ class Controller:
     def empty_trash(self) -> dict:
         with self._files_still():
             sess = self._need_project("empty the trash")
-            n = sess.empty_trash()
+            try:
+                n = sess.empty_trash()
+            except OutsideProject as e:
+                raise ApiError(409, "outside_project", f"Nothing was deleted, because {e}.")
             if n:
                 self._log("run", f"The trash emptied: {n} run{'' if n == 1 else 's'} deleted for good")
             self._bump()
@@ -16929,9 +16945,15 @@ class Controller:
             self._need_no_report(self._opening())
             try:
                 dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
-            except (OSError, ValueError) as e:
-                raise ApiError(400, "bad_archive", f"Couldn't import {path}: {e}")
-            return self.open_project(str(dest))
+            except (OSError, ValueError, zipfile.BadZipFile) as e:
+                raise ApiError(400, "bad_archive", f"Couldn't import {path}: "
+                                                   f"{self._os_words(e) if isinstance(e, OSError) else e}")
+            try:
+                return self.open_project(str(dest))
+            except ApiError:                           # (refused: what was unpacked for it goes again)
+                if self.session is None or self.session.path != dest:
+                    shutil.rmtree(dest, ignore_errors=True)
+                raise
 
     # What a new project never takes over from the settings in force: what describes the last project's device, or what stood
     # between it and the analyzer. Each starts at its default, whoever makes the project: an attenuation taken over with no
@@ -17313,10 +17335,13 @@ class Controller:
             if confirm != sess.name:
                 raise ApiError(400, "confirm_name", f"To delete the project and everything in it, send its name as "
                                                     f"confirm: {sess.name!r}.")
-            self._switch(None)
             path = str(sess.path)
             try:
-                self.store.delete_project(path)
+                with self.store.held_to_delete(path, held=sess):      # (checked before it is closed, and held until it is moved)
+                    self._switch(None)
+                    self.store.delete_project(path)
+            except NotDeletable as e:
+                raise ApiError(409, e.code, f"The project {sess.name} was not deleted: {e}.")
             except OSError as e:
                 raise ApiError(500, "not_deleted", f"The project {sess.name} is closed, but it couldn't be moved to the Trash "
                                                    f"({self._os_words(e)}). Nothing was deleted.")
@@ -17325,16 +17350,19 @@ class Controller:
             return {"deleted": path}
 
     def delete_projects(self, projects: Any) -> dict:
-        """Move projects that aren't open to the Trash, runs and all: `projects`, a list of {path, confirm: its name}.
-        The refusals of delete_project, each project's its own: one that is open, in use, not of that name, not one the
-        app knows (Store.known_projects) or that can't be moved is in `failed`, {path, name, code, say}, and the others go."""
+        """Move projects that aren't open to the Trash, runs and all: `projects`, a list of {path, confirm: its name, who?:
+        its identity, as the list gave it}. The refusals of delete_project, each project's its own: one that is open, in
+        use, not of that name or no longer that project, not one the app knows (Store.known_projects), no project or
+        with another inside it (Store.held_to_delete), or that can't be moved is in `failed`, {path, name, code, say}, and
+        the others go."""
         if (not isinstance(projects, list) or not projects
-                or any(not isinstance(p, dict) or not isinstance(p.get("path"), str) or not p["path"] for p in projects)):
-            raise ApiError(400, "bad_request", "projects is a list of {path: the project's folder, confirm: its name}.")
+                or any(not isinstance(p, dict) or not isinstance(p.get("path"), str) or not p["path"]
+                       or not isinstance(p.get("who"), (str, type(None))) for p in projects)):
+            raise ApiError(400, "bad_request", "projects is a list of {path: the project's folder, confirm: its name, who: its "
+                                               "identity from the list (optional)}.")
         deleted, failed = [], []
         with self._files_still():
-            self._need_idle_analyzer("delete projects")
-            self._need_no_report("delete projects")
+            self._need_nothing_running("delete projects")
             for p in projects:
                 path = p["path"]
                 e = next((x for x in self.store.known_projects() if x["path"] == path), None)
@@ -17343,14 +17371,16 @@ class Controller:
                     no = "no_such_project", "it is not in the projects folder or on the recent list"
                 elif self.session is not None and Path(path).resolve() == self.session.path.resolve():
                     no = "project_open", "it is open now"
-                elif project_in_use(path):
-                    no = "project_in_use", "it is open in another running program"
-                elif p.get("confirm") != name:
-                    no = "confirm_name", f"send its name, {name!r}, as confirm"
                 else:
+                    no = None
                     try:
-                        self.store.delete_project(path)
-                        no = None
+                        with self.store.held_to_delete(path, p.get("who")) as there:
+                            name = there.name
+                            if p.get("confirm") != name:
+                                raise NotDeletable("confirm_name", f"its name is {name!r}, which is not the name you sent as confirm")
+                            self.store.delete_project(path)
+                    except NotDeletable as err:
+                        no = err.code, str(err)
                     except OSError as err:
                         no = "not_deleted", f"it couldn't be moved to the Trash ({self._os_words(err)})"
                 if no is None:
