@@ -1307,7 +1307,7 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
 SETTLE_LOOKS_MOST = 500         # the most states settled looks at (a few hundredths of a second)
 
 
-def settled(s: dict, given: set) -> dict:
+def settled(s: dict, given: set, rise: bool = True) -> dict:
     """`s` with every setting that doesn't fit the others put right, those of `given` ((group, key)) left as they are, by the
     smallest change that makes it fit (_gives_way): a setting over a bound goes to the highest three-figure value the bound
     allows, an end of a span to the value just inside the other end, a number among choices to the nearest that fits, any
@@ -1315,11 +1315,16 @@ def settled(s: dict, given: set) -> dict:
     default. A rule about figures (a frequency and the sample rate, a start and its stop) is met by the figures alone, never
     by another choice that takes the page out of the rule (Level control, a mode, a signal). Every rule is
     check_consistency's, which says what each one looks at, so a rule added there is followed here too. SettingsError
-    where those given don't fit each other, or a level can't give way so."""
+    where those given don't fit each other, or a level can't give way so.
+    `rise` False (a page that gives way to a sequence's step, recipes.set_up): one of PLAYED_LEVELS never goes louder than it
+    was, its default included. Two of them that no lower value puts right, a start above a stop with no room under it, both go
+    to the lower one, and the rule is left to that page's own next change or run, which says it."""
     seen, looks, stuck = set(), 0, None
+    low: Dict[Tuple[str, str], Any] = {}               # such a pair, at the lower one, while its defaults stand in for it here
 
     def loud(g: str, k: str, v: Any) -> bool:
-        return (g, k) in PLAYED_LEVELS and played(g, k, v) > max(played(g, k, s[g][k]), played(g, k, SCHEMA[g][k].default))
+        was = played(g, k, s[g][k]) if (g, k) in PLAYED_LEVELS else 0.0
+        return (g, k) in PLAYED_LEVELS and played(g, k, v) > (max(was, played(g, k, SCHEMA[g][k].default)) if rise else was)
 
     def rules(x: dict) -> None:
         check_consistency(x)
@@ -1348,12 +1353,19 @@ def settled(s: dict, given: set) -> dict:
                 got = look(dict(x, **{g: dict(x[g], **{k: v})}), now)
                 if got is not None:
                     return got
+        pair = [t for t in err.room if t in PLAYED_LEVELS and t not in given and t not in low]
+        if not rise and len(pair) == 2 and looks < SETTLE_LOOKS_MOST:
+            g = pair[0][0]
+            low.update(dict.fromkeys(pair, min(x[g][k] for _, k in pair)))
+            return look(dict(x, **{g: dict(x[g], **{k: SCHEMA[g][k].default for _, k in pair})}), moved)
         stuck = stuck or err                           # (the first way that led nowhere: the rule that can't be met)
         return None
 
     out = look(s, {})
     if out is None:
         raise stuck
+    for (g, k), v in low.items():
+        out = dict(out, **{g: dict(out[g], **{k: v})})
     return out
 
 

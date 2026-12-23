@@ -1344,7 +1344,7 @@ def set_up(step: dict, settings: dict, vp: Callable[[dict, dict], dict], prior: 
     What the pages hold has no say (the owner, 22 December 2026): every other measurement's page is taken at the
     defaults while the step is set up, so neither an automatic rule (a window chosen for an outside source) nor a rule
     between settings (a sweep's stop and a DAC's rate) sees them. They stay as they are in the answer, but for one that
-    no longer fits what the step sets of the project, which gives way as in a new project (settings.settled).
+    no longer fits what the step sets of the project, which gives way (settings.settled), no level of it going up.
 
     `vp`: settings.validate_patch as the caller has it; `hold`: what the caller does with a level just over the ceiling.
     Raises settings.SettingsError or RecipeError (PresetGone for a preset that isn't there)."""
@@ -1390,7 +1390,7 @@ def set_up(step: dict, settings: dict, vp: Callable[[dict, dict], dict], prior: 
     try:
         ST.check_consistency(out, None, named)
     except ST.SettingsError:
-        out = ST.settled(copy.deepcopy(out), {(g, k) for g in (m, "path", "dac", "limits", "session", "analyzer") for k in out[g]})
+        out = ST.settled(copy.deepcopy(out), {(g, k) for g in (m, "path", "dac", "limits", "session", "analyzer") for k in out[g]}, rise=False)
     return copy.deepcopy(out), patch
 
 
