@@ -450,7 +450,7 @@ def test_an_undo_refused_says_why_on_its_row_and_one_that_moves_another_names_it
       done({ refused: refused, failed: failed, after: QA.panels('thd'), toast: QA.toastLog.slice(-1)[0] });""", st, c.schema())
     assert ans["failed"] == {"row": "{}", "toast": "The analyzer did not come back"}
     row = ans["refused"].split('data-chg="thd.freq"')[1]
-    assert re.search(r'<div class="hint bad" role="alert">Not put back: &#39;To&#39; must be above &#39;From&#39;\.</div>', row)
+    assert re.search(r'<div class="hint bad" role="alert">✗ Not put back: &#39;To&#39; must be above &#39;From&#39;\.</div>', row)
     assert "Not put back" not in ans["after"] and ans["toast"] == "Detector went with it, to RMS."
 
 

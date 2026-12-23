@@ -1714,7 +1714,7 @@
     return `<svg class="hk-down" viewBox="0 0 ${W} ${Math.ceil(y + 6)}" role="img" aria-label="${esc(d.label)}">${g}${cap}</svg>`;
   }
   QA.hookupDraw = (d) => {
-    if (d && d.notDrawn) return `<div class="hk-fit hk-none"><p class="hint warn">${esc('Not drawn for this wiring: ' + d.notDrawn + '.')}</p></div>`;
+    if (d && d.notDrawn) return `<div class="hk-fit hk-none"><p class="hint warn">${esc(QA.signed('warn', 'Not drawn for this wiring: ' + d.notDrawn + '.'))}</p></div>`;
     return d && Array.isArray(d.blocks) && d.blocks.length ? `<div class="hk-fit">${hkAcross(d)}${hkDown(d)}</div>` : '';
   };
   // Under the gate's lead, which states the ceiling itself: only what the lead does not say, the attenuator after the
@@ -3022,7 +3022,7 @@
   QA.reopenRow = () => {
     const r = (QA.S.server || {}).reopen, why = r && r.refused ? r.refused.say : '';
     if (!r) return '';
-    return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen" data-id="${esc(r.id)}"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again. You confirm the hookup again before anything plays.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(why)}</span>` : ''}</div>`;
+    return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen" data-id="${esc(r.id)}"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again. You confirm the hookup again before anything plays.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(QA.signed('warn', why))}</span>` : ''}</div>`;
   };
   const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
   const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, which results are compared with. A project can be made without it, but DAC results are judged only against it.</div>';

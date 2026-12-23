@@ -517,7 +517,7 @@ def test_the_button_is_off_with_its_cause_whenever_the_close_or_the_sheet_would_
     def off(got, why):
         assert got["words"] == BUTTON and " disabled" in got["attrs"], got["attrs"]
         assert f'title="{html.escape(why)}"' in got["attrs"]
-        assert text(re.search(r'class="hint warn char-close-why">(.*?)</div>', got["html"], re.S).group(1)) == why
+        assert text(re.search(r'class="hint warn char-close-why">(.*?)</div>', got["html"], re.S).group(1)) == "⚠ " + why
         assert items(got["html"]) == listed("One", "balanced")          # what it does stays in view
     got = section(tmp, c, ctl)                                           # no analyzer
     off(got, CONNECT)
@@ -736,7 +736,7 @@ def test_no_sentence_a_person_reads_says_welcome_screen(app):
     c, ctl, tmp = app
     c.new_project("One", dut="none")
     page = window_js(tmp, "return QA.panels('session');", json.loads(json.dumps(ctl.state())), c.schema())
-    choice = re.search(r'aria-label="On startup">(.*?)</div>', page, re.S).group(1)
+    choice = re.search(r'aria-label="On startup"[^>]*>(.*?)</div>', page, re.S).group(1)
     assert re.findall(r">([^<]+)</button>", choice) == ["Projects", "Last project"]
     assert re.findall(r'data-v="(\w+)"', choice) == ["false", "true"]                       # what is stored stays
     said = {p: (ROOT / p).read_text(encoding="utf-8") for p in ("app/ui/help.json", "app/ui/terms.json", "README.md", "docs/api.md",

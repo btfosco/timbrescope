@@ -192,7 +192,7 @@
       : `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b>`;
     const err = (QA.S.ui.revertErr || {})[it.id];
     return `<div class="was"><span class="was-text" id="${tie('w', g, k)}">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${undo || wasUndo(it, w)}</div>`
-      + (err ? `<div class="hint bad" role="alert">${esc(err)}</div>` : '');
+      + (err ? `<div class="hint bad" role="alert">${esc(QA.signed('bad', err))}</div>` : '');
   };
   // a choice's two values: this run's and the one the next run uses
   const wasChoice = (g, k, options) => {
@@ -1819,7 +1819,11 @@
     S = QA.settings();
     if (!S || !pages[pg]) return '';
     results = QA.resultsOn(pg) ? QA.resultsOn(pg).results : null;       // (the run on show's only, never the run before's)
-    if (!QA.isMeas(pg)) return colHead(pg) + columnOf(pg);
+    if (!QA.isMeas(pg)) {
+      // (the offer to open the project again, where there is one, stays over everything on the page)
+      const body = columnOf(pg), offer = /^<div class="place-reopen">[\s\S]*?<\/div>/.exec(body);
+      return (offer ? offer[0] : '') + colHead(pg) + (offer ? body.slice(offer[0].length) : body);
+    }
     let items = QA.changedItems(pg);
     const st = QA.S.server;
     // the Stepped frequency sweep's Signal source: dac.source and tvf.source changed together are one change of its one
@@ -1949,7 +1953,7 @@
       return head + lost.filter((it) => whereOf(it) === w).map((it) =>
         `<div class="row chg ${it.kind}" data-chg-top="${esc(it.id)}">${plainLabel(it.label, ((((QA.S.schema || {}).groups || {})[it.group] || {})[it.key] || {}).topic || 'changed', it.kind, it.group, it.key)}${cardLine(it)}</div>`).join('');
     });
-    return `<div class="chg-box" role="group" aria-label="${esc('Changed since ' + chg.ref.since)}"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${allErr ? `<div class="hint bad" role="alert">${esc(allErr)}</div>` : ''}${say ? `<div class="chg-say">${esc(say)}</div>` : ''}${rows.join('')}</div>`;
+    return `<div class="chg-box" role="group" aria-label="${esc('Changed since ' + chg.ref.since)}"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${allErr ? `<div class="hint bad" role="alert">${esc(QA.signed('bad', allErr))}</div>` : ''}${say ? `<div class="chg-say">${esc(say)}</div>` : ''}${rows.join('')}</div>`;
   };
   function columnOf(pg) {
     // each page a DAC can play [design 12.7]: where its signal comes from, first
