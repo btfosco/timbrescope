@@ -16,7 +16,10 @@ set", the label of its pulldown for a screen reader, now the pulldown's own: "Se
 word that the old one could not be understood.) (0.56.0: three names left the table, the owner
 of 22 December 2026 on the start page: the headings "Start a new project" and "Recent projects", now four numbered steps and
 Browse / Open Recent Project, and "Start from", the templates' pulldown, gone from the window;
-and the button "Characterise the analyzer…" lost its ellipsis, as every label did.)"""
+and the button "Characterise the analyzer…" lost its ellipsis, as every label did.) (0.57.0: two names left the table, the owner
+of 22 December 2026 on the sequence editor: "Settings this step does not set", its pulldown gone, as a step takes nothing
+from a measurement's page; and the label of the presets' pulldown for a screen reader, "A preset the step puts on the page
+first", now the pulldown's own, "Load Level & distortion presets", named by the step's measurement.)"""
 from __future__ import annotations
 
 import json

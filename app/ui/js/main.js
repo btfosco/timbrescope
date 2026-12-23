@@ -1712,7 +1712,6 @@
   QA.on('creator-step-move', (t) => QA.creator.stepMove(t.dataset.i, t.dataset.d));
   QA.on('creator-step-open', (t) => QA.creator.stepOpen(t.dataset.i));
   QA.on('creator-step-defaults', (t) => QA.creator.stepDefaults(t.dataset.i));
-  QA.on('creator-take-page', (t) => QA.creator.takePage(t.dataset.i));
   QA.on('creator-unset', (t) => QA.creator.unset(t.dataset.i, t.dataset.g, t.dataset.k));
   QA.on('creator-follow', (t) => QA.creator.follow(t.dataset.i, t.dataset.g, t.dataset.k, t.dataset.unit));
   QA.on('creator-plain', (t) => QA.creator.plain(t.dataset.i, t.dataset.g, t.dataset.k));

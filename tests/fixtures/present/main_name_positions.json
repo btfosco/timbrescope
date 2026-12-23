@@ -1,5 +1,4 @@
 [
-"creator.js: A preset the step puts on the page first",
 "creator.js: About a sequence’s steps",
 "creator.js: About the change summary",
 "creator.js: About the level a sequence runs at",
@@ -20,7 +19,6 @@
 "creator.js: The pulldown as the card shows it",
 "creator.js: The pulldown’s name on the card",
 "creator.js: The sequence’s name",
-"creator.js: Settings this step does not set",
 "creator.js: The step’s measurement",
 "creator.js: The step’s name",
 "creator.js: What a fail does",

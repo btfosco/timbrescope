@@ -1700,7 +1700,8 @@
       await type('#creator input[data-cs="note"][data-i="0"]', 'Bias, mA');
       await type('#creator input[data-cs="limit"][data-i="0"]', '-60');
       await click('#creator [data-act="creator-step-open"][data-i="1"]');
-      await click('#creator [data-act="creator-take-page"][data-i="1"]');
+      const span = '#creator [data-creator-step="1"] select[data-set="fr.len"]';
+      await choose(span, [...$(span).options].map((x) => x.value).find((v) => v !== $(span).value));      // one setting away from the app's default
       await until('Save the sequence ready', () => QA.creator.checked() && QA.S.ui.creator.draft.steps.length === 2 && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
       await click('#creator [data-act="creator-save"]:not([data-as])');
       const mine = await until('the copy saved as yours', () => !QA.S.ui.creator && (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === 'Self-test sequence'));

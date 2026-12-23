@@ -222,7 +222,7 @@ ACTIONS = {
     "creator-overwrite": "POST /recipes", "creator-rename": LOOKS, "creator-from-file": "POST /dialog; POST /recipes/import",
     "creator-step-add": "draft: POST /recipes", "creator-step-del": "draft: POST /recipes", "creator-step-dup": "draft: POST /recipes",
     "creator-step-move": "draft: POST /recipes", "creator-step-open": LOOKS, "creator-step-defaults": "draft: POST /recipes",
-    "creator-take-page": "draft: POST /recipes", "creator-unset": "draft: POST /recipes", "creator-follow": "draft: POST /recipes",
+    "creator-unset": "draft: POST /recipes", "creator-follow": "draft: POST /recipes",
     "creator-plain": "draft: POST /recipes", "creator-level-add": "draft: POST /recipes", "creator-level-del": "draft: POST /recipes",
     "creator-level-menu": LOOKS,                       # opens the level's choice menu in the creator: nothing of the draft changes
     "creator-choice-add": "draft: POST /recipes", "creator-choice-del": "draft: POST /recipes", "creator-summary": LOOKS,

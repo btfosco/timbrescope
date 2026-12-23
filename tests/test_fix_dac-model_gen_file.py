@@ -69,8 +69,9 @@ def test_the_creator_takes_the_generator_file_only_while_the_page_plays_one(tmp_
         for signal in ("File", "Sine"):
             c0.patch_settings({"gen": {"signal": "File", "file": path}})
             c0.patch_settings({"gen": {"signal": signal}})
+            c0.save_preset("gen", "It")
             took[signal] = run(tmp_path, c, c0, "QA.creator.open({}); var cr = QA.S.ui.creator; var st = cr.draft.steps[0];"
-                                                " st.meas = 'gen'; st.settings = {}; QA.creator.takePage(0);"
+                                                " st.meas = 'gen'; st.settings = {}; QA.creator.loadPreset(0, 'It');"
                                                 " return st.settings.gen || {};")
         assert took["File"].get("file") == path and took["File"].get("signal") == "File", took["File"]
         assert "file" not in took["Sine"], took["Sine"]

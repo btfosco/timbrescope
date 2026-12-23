@@ -793,7 +793,7 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; }
 .cr-grid .cr-wide { grid-column: 1 / -1; }
 .cr-gh { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12.5px; } .cr-gh b { font-weight: 600; color: var(--text); }
-.cr-hint { font-size: 11px; line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; } .cr-f .cr-hint { display: block; } .cr-grid .cr-wide > .field.cr-short { max-width: 220px; }
+.cr-hint { font-size: 11px; line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; } .cr-hint.bad { color: var(--danger); } .cr-f .cr-hint { display: block; } .cr-grid .cr-wide > .field.cr-short { max-width: 220px; }
 .cr-panels { align-items: start; }
 .row-label.cr-run { color: var(--warn); font-weight: 600; }
 .tag.page { background: transparent; color: var(--text-3); border: 1px solid var(--line); } .tag.tok { background: var(--ok-weak); color: var(--ok); }

@@ -105,28 +105,6 @@ def run(tmp_path, c, ctl, body, ui=None):
 
 
 # -- the recipe creator --------------------------------------------------------------------------------------------------------
-def test_the_choice_for_the_settings_a_step_does_not_set_names_the_page_and_what_each_choice_does(app):
-    """0.55.0: the owner could not tell what "Settings the step leaves alone" and "As the page stands" were about."""
-    c, ctl, tmp = app
-    c.new_project("Bench")
-    got = run(tmp, c, ctl, """
-      QA.creator.open({}); var cr = QA.S.ui.creator, st = cr.draft.steps[0], out = {};
-      [['noise', 'page'], ['noise', 'defaults'], ['gen', 'defaults'], ['thd', 'page']].forEach(function (x) {
-        st.meas = x[0]; st.base = x[1]; st.settings = {}; var h = QA.creator.view();
-        out[x.join(' ')] = { options: (h.match(/<select data-cs="base"[\\s\\S]*?<\\/select>/) || [''])[0].match(/<option value="\\w+"( selected)?>[^<]*/g),
-          named: /aria-label="Settings this step does not set"/.test(h), text: QA.unesc(h.replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ') };
-      }); return out;""")
-    page, plain = got["noise page"], got["noise defaults"]
-    assert page["options"] == ['<option value="defaults">Reset to the app’s defaults', '<option value="page" selected>Leave as set on the Noise &amp; hum page']
-    assert got["thd page"]["options"][1].endswith("Leave as set on the Level &amp; distortion page") and page["named"]
-    assert "The measurement’s settings Settings this step does not set" in page["text"]
-    assert "When the step runs, these settings are used as set on the Noise & hum page. Their current values are shown below." in page["text"]
-    assert "Before the step runs, these settings are reset to the app’s defaults. The step then measures the same way every time. The graph’s view and display options do not change." in plain["text"]
-    # (the file a Signal generator step plays is the one thing left: app/recipes.py, defaults_patch)
-    assert "The file chosen to play, the graph’s view and the display options do not change." in got["gen defaults"]["text"]
-    assert not any(w in x["text"] for x in got.values() for w in ("leaves alone", "page stands"))
-
-
 def test_a_level_set_in_the_creator_is_one_the_app_takes_and_saves(app):
     c, ctl, tmp = app
     c.new_project("Creator", dut="device")
@@ -156,32 +134,32 @@ def test_a_draft_with_an_empty_unit_is_sent_without_it_and_a_level_that_can_t_be
     assert "Measurement level: its unit isn’t one the app knows" in ans["why"] and "internal" not in ans["why"]
 
 
-def test_the_creator_shows_what_a_step_that_sets_its_own_level_plays_beside_it(app):
+def test_the_creator_shows_what_a_step_plays_beside_its_level_whatever_the_page_has(app):
     """Final pass, the levels check: a step that sets its own level plays it alone, flat and from the analyzer (the
-    page's Nested sweep levels, Generator EQ and an outside source don't come with it). The creator showed those
-    settings as the page's; for such a step it shows them as played, tagged With its level, and one the step sets
-    itself as Set here; a step that leaves its level to the page keeps the page's."""
+    page's Nested sweep levels, Generator EQ and an outside source don't come with it). Since 0.57.0 every step starts
+    from the app's defaults, which are those values: nothing of the page is shown, and only what the step sets is marked."""
     c, ctl, tmp = app
     c.new_project("Creator", dut="device")
     c.set(tvf={"nest": "0.2", "emph": "RIAA inv"})
     ans = run(tmp, c, ctl, """
       QA.creator.open({}); var cr = QA.S.ui.creator;
       cr.draft.steps = [{ meas: 'tvf', name: 'At the level', settings: { tvf: { drive: 'Output volts', outV: { level: 'V' } } } },
-                        { meas: 'tvf', name: 'The page’s level', settings: { tvf: { pts: '3' } } },
+                        { meas: 'tvf', name: 'The default’s level', settings: { tvf: { pts: '3' } } },
                         { meas: 'tvf', name: 'Its own other level', settings: { tvf: { outV: 0.5, nest: '0.3' } } }];
       return [0, 1, 2].map(function (i) { var x = QA.creator.ctx(cr, i), S = x.S.tvf, t = x.tag('tvf', 'nest'), e = x.tag('tvf', 'emph');
         return [S.nest, S.emph, S.source, t && t.text, e && e.text]; });""")
-    assert ans == [["", "None", "The analyzer", "With its level", "With its level"],
-                   ["0.2", "RIAA inv", "The analyzer", "The page’s", "The page’s"],
-                   ["0.3", "None", "The analyzer", "Set here", "With its level"]]
-    assert c.schema()["alone"] == {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
+    assert ans == [["", "None", "The analyzer", None, None], ["", "None", "The analyzer", None, None],
+                   ["0.3", "None", "The analyzer", "Not the default", None]]
+    alone = c.schema()["alone"]
+    assert alone == {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
+    assert all(c.schema()["groups"][g][k]["default"] == v for g, kv in alone.items() for k, v in kv.items())      # the defaults
 
 
 def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_in(app):
-    """A noise step's own limit is a level in dBV unless the step or its saved setup sets The limit grades to the S/N.
-    On a page left grading the S/N, the creator showed such a limit in dB (the page's grade) while the run graded it as a
+    """A noise step's own limit is a level in dBV unless the step sets Noise limit metric to SNR (a preset loaded into it
+    does so by its values). On a page left grading the S/N, the creator showed such a limit in dB (the page's grade) while the run graded it as a
     level, so an S/N floor of 60 passed every device as noise at most +60 dBV. The creator now gives each step's limit the
-    unit the run grades it in (as the app's own limit_unit and step_patch work it out), its grade tagged With its limit."""
+    unit the run grades it in (as the app's own limit_unit and step_patch work it out)."""
     from app import recipes as RC
     c, ctl, tmp = app
     c.new_project("Creator", dut="none")
@@ -195,10 +173,9 @@ def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_i
     ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); QA.S.ui.creator = cr;"
               " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /aria-label=\"The step’s limit, ([^\"]*)\"/.exec(v);"
               " var x = QA.creator.ctx(cr, i), t = x.tag('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.text]; });")
-    assert ans == [["dBV", "Level", "With its limit"], ["dB", "S/N against the reference", "The page’s"],
-                   ["dB", "S/N against the reference", "Set here"], ["dB", "S/N against the reference", "The page’s"]]
-    presets = ctl.store.presets()
-    assert [RC.limit_unit("noise", s.get("settings") or {}, RC.kept_settings(s, presets)) for s in steps[:3]] == ["dBV", "dB", "dB"]
+    assert ans == [["dBV", "Level", None], ["dB", "S/N against the reference", "Not the default"],
+                   ["dB", "S/N against the reference", "Not the default"], ["dBV", "Level", None]]
+    assert [RC.limit_unit("noise", s.get("settings") or {}) for s in RC.with_preset_values(RC.check(raw), ctl.store.presets())["steps"][:3]] == ["dBV", "dB", "dB"]
     # and the run grades each as the creator says
     rid = c.save_recipe(dict(raw, steps=steps[:3]))["id"]
     ctl.connect()

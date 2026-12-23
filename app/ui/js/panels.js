@@ -122,8 +122,8 @@
     const ch = QA.S.server ? QA.S.server.changes : {};
     return QA.MEAS.some((mm) => ch[mm] && ch[mm].run.some((c) => c.group === group && c.key === key)) ? 'run' : null;
   };
-  // In the creator a setting's label says where its value comes from (set by the step, changed from the recipe copied, the
-  // page's, or worked out when the step runs), with × to leave it to the page or the defaults again
+  // In the creator a setting's label is marked where its value isn't the app's default (or isn't the recipe copied's, is
+  // the project's, or is worked out when the step runs), with × to put the default back
   const crLabel = (lbl, topic, g, k) => {
     const t = cr.tag(g, k);
     return `<div class="row-label${t ? ' cr-' + t.cls : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.topicHover(topic) || QA.about(lbl)) : ''}${t ? `<span class="tag ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span>` : ''}`
@@ -2043,7 +2043,7 @@
     tvl: { 'stepped|Each step': 'Each step', band: 'Bandwidth & weighting', st_show: 'Display' },
     xtalk: { 'stepped|Each step': 'Each step', 'stepped|Analyzer input': 'Analyzer input', 'xtalk|Undriven channel': 'Undriven channel' } };
   // The creator's step (app/ui/js/creator.js): the measurement's own panels, drawn by the same renderers as its page,
-  // over the settings the step would run with (c.S: the page or the defaults, its saved setup, its own values). While
+  // over the settings the step would run with (c.S: the app's defaults, then its own values). While
   // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any
   // run or analysis setting no panel showed (a conditional one only when the step sets it).
   function creatorPanels(pg, c) {
