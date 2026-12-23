@@ -4519,17 +4519,20 @@ class Controller:
         over it. The built-in recipes, and their names (when refusing or replacing, and when an edit changes the name to
         one), are read-only: 409 builtin_recipe. A recipe with a value that doesn't fit its setting is refused (400
         bad_recipe, naming the first), and so is one with a step that names a preset that isn't there: a preset's
-        values are saved in the step, never its name (RC.with_preset_values)."""
+        values are saved in the step, never its name (RC.with_preset_values). The answer for one that names presets has
+        `older`, what that changes, as the check gives it: {changes, missing}."""
         mode = if_exists or "rename"
         if mode not in ("rename", "refuse", "replace"):
             raise ApiError(400, "bad_request", "ifExists is rename, refuse or replace")
         try:
-            clean = RC.with_preset_values(RC.check(recipe), self._presets_now())
+            as_given, presets = RC.check(recipe), self._presets_now()
+            clean = RC.with_preset_values(as_given, presets)
             bad_value = RC.first_problem(clean)       # a value that doesn't fit its setting: the run would stop there
             if bad_value is not None:
                 raise bad_value
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
+        older = self._older(as_given, presets)
         with self.lock:
             own, bad = self._own_recipes()
             builtin_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
@@ -4578,7 +4581,25 @@ class Controller:
             self._own_cache = None
             self._log("app", f"Saved the sequence “{clean['name']}” ({rid}.json)")
             self._bump()
-            return RC.public(dict(stored, id=rid, kind="user", file=f"{rid}.json"))
+            return dict(RC.public(dict(stored, id=rid, kind="user", file=f"{rid}.json")), **self._said_older(older))
+
+    def _older(self, clean: dict, presets: dict, levels: Any = None) -> Optional[dict]:
+        """What saving a checked sequence of an earlier version changes (app/older.py), on the project as it stands; None
+        for one that is not."""
+        with self.lock:
+            here, project = copy.deepcopy(self.settings), self.session is not None
+            rec = (self.session.data if self.session is not None else self._no_project).get("noiseLimitAs")
+        # (what the project's noise limit was set as, a level or an SNR: _noise_limit_as)
+        level = rec["level"] if isinstance(rec, dict) and rec.get("limit") == here["limits"].get("noise") and isinstance(rec.get("level"), bool) else here["noise"].get("grade") == "Level"
+        try:
+            return OL.convert(clean, here, self._vp, presets, self._playback_name, project, level, levels, {"l1Dbfs": self._l1_of}, _held_to_ceiling)
+        except (RC.RecipeError, ST.SettingsError):       # (the check says what is wrong)
+            return None
+
+    @staticmethod
+    def _said_older(older: Optional[dict]) -> dict:
+        """`older` for the answer of a sequence saved: what it changed, its steps being the answer's own."""
+        return {"older": {k: older[k] for k in ("changes", "missing")}} if older is not None else {}
 
     def _presets_now(self) -> dict:
         """The presets as the store has them, {measurement: {name: {settings, limit, made}}}."""
@@ -4649,14 +4670,9 @@ class Controller:
                 raise ApiError(400, "bad_request", f"original: {e}") from None
         clean = None
         presets = self._presets_now()
-        with self.lock:
-            here, project = copy.deepcopy(self.settings), self.session is not None
-            rec = (self.session.data if self.session is not None else self._no_project).get("noiseLimitAs")
-        # (what the project's noise limit was set as, a level or an SNR: _noise_limit_as)
-        level = rec["level"] if isinstance(rec, dict) and rec.get("limit") == here["limits"].get("noise") and isinstance(rec.get("level"), bool) else here["noise"].get("grade") == "Level"
         try:
-            out["older"] = OL.convert(RC.check(recipe, idle=True), here, self._vp, presets, self._playback_name, project, level)
-        except (RC.RecipeError, ST.SettingsError):       # (the problem below says what is wrong)
+            out["older"] = self._older(RC.check(recipe, idle=True), presets, levels)
+        except RC.RecipeError:                           # (the problem below says what is wrong)
             pass
         try:
             clean = RC.with_preset_values(RC.check(recipe), presets)     # (as saving it would)
@@ -4814,6 +4830,7 @@ class Controller:
         RC.limit_unit) is removed, and `text` says so. 404 no_preset for a preset that isn't there."""
         if not isinstance(step, dict) or step.get("meas") not in ST.MEASUREMENTS or not isinstance(step.get("settings") or {}, dict):
             raise ApiError(400, "bad_request", "step is a step of a sequence: {meas, settings, limit, …}")
+        step = dict(step, settings=RC.as_kept(ST.renamed_keys(step.get("settings") or {})))
         m, name = step["meas"], str(name or "")
         kept = (self._presets_now().get(m) or {}).get(name)
         if kept is None:
@@ -4830,7 +4847,6 @@ class Controller:
                 words = {"dB": ("an SNR in dB", "its SNR in dB"), "dBV": ("a noise level in dBV", "its noise level in dBV")}
                 text = f"The step’s limit was removed, because it was {words[was][0]} and the step is now checked on {words[now][1]}."
         return {"step": out, "limitRemoved": removed, "text": f"Loaded “{name}”. {text}"}
-        step = dict(step, settings=RC.as_kept(ST.renamed_keys(step.get("settings") or {})))
 
     @staticmethod
     def _full_path(path: Any, code: str, what: str) -> Path:
@@ -4893,9 +4909,10 @@ class Controller:
         for k in ("builtin", "order", "made", "changed"):
             data.pop(k, None)
         try:
-            clean = RC.check(data, idle=not save)       # (opened in the editor: it says what is wrong with it)
+            clean = as_given = RC.check(data, idle=not save)       # (opened in the editor: it says what is wrong with it)
+            presets = self._presets_now()
             if save:
-                clean = RC.with_preset_values(clean, self._presets_now())
+                clean = RC.with_preset_values(clean, presets)
         except RC.RecipeError as e:
             raise _bad_recipe(e, p.name) from None
         stored = RC.stored(clean, {"from": str(data["from"])[:80] if isinstance(data.get("from"), str) else None})
@@ -4904,8 +4921,9 @@ class Controller:
                 own, bad = self._own_recipes()
             rid = RC.slug(clean["name"], set())
             return {"recipe": stored, "id": rid, "file": f"{rid}.json", "clash": RC.clash(clean["name"], own, bad)}
+        older = self._older(as_given, presets)
         try:
-            return self.save_recipe(stored, if_exists=mode, distinct=True)
+            return dict(self.save_recipe(stored, if_exists=mode, distinct=True), **self._said_older(older))
         except ApiError as e:
             if e.status == 409:
                 e.extra["recipe"] = stored
@@ -4917,11 +4935,11 @@ class Controller:
         src = self.recipe(rid, raw=True)
         try:
             presets = self._presets_now()
-            clean = RC.with_preset_values(RC.check(src), presets)
+            as_given = RC.check(src)
+            clean = RC.with_preset_values(as_given, presets)
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
-        with self.lock:                                  # (a file of an earlier version: what its export does otherwise)
-            older = OL.convert(RC.check(src), copy.deepcopy(self.settings), self._vp, presets, self._playback_name, self.session is not None)
+        older = self._older(as_given, presets)           # (a file of an earlier version: what its export does otherwise)
         if src.get("kind") == "builtin":
             meta = {"from": src["name"]}
         else:

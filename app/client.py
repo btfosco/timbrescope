@@ -270,7 +270,8 @@ class Client:
         """Keep a recipe of your own (recipe_id: replace that one). A new one whose name is taken: if_exists rename (the
         default: the first free id), refuse (409 recipe_exists) or replace. A step runs with the app's defaults and its
         own settings, never the measurement page's. A step's preset (a name) is saved as the preset's values, and base
-        is read and not used (since 0.57.0)."""
+        is read and not used (since 0.57.0). The answer for a recipe that names a preset has older, what saving it
+        changed: {changes, missing}, as check_recipe gives it."""
         if recipe_id:
             return self.request("PUT", f"/api/v1/recipes/{recipe_id}", recipe)
         return self.request("POST", "/api/v1/recipes", dict(recipe, ifExists=if_exists) if if_exists else recipe)
@@ -300,7 +301,7 @@ class Client:
 
     def import_recipe(self, path: str, if_exists: str = "refuse", save: bool = True):
         """Read a recipe file in as one of your own (if_exists refuse, replace or rename); save False: only read it,
-        {recipe, id, file, clash}. A relative path is taken from this program's working folder."""
+        {recipe, id, file, clash}. A relative path is taken from this program's working folder. older: as save_recipe's."""
         return self.request("POST", "/api/v1/recipes/import", {"path": self._whole(path), "ifExists": if_exists, "save": bool(save)})
 
     def export_recipe(self, recipe_id: str, path: str):
@@ -309,7 +310,7 @@ class Client:
         return self.request("POST", f"/api/v1/recipes/{recipe_id}/export", {"path": self._whole(path)})
 
     def copy_recipe(self, recipe_id: str, name: Optional[str] = None):
-        """A copy of any recipe as one of your own, to change: {name?}."""
+        """A copy of any recipe as one of your own, to change: {name?}. older: as save_recipe's."""
         return self.request("POST", f"/api/v1/recipes/{recipe_id}/copy", {"name": name} if name else {})
 
     def delete_recipe(self, recipe_id: str):

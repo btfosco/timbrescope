@@ -1414,14 +1414,16 @@ def set_up(step: dict, settings: dict, vp: Callable[[dict, dict], dict], prior: 
 
 def group_as_written(step: dict, settings: dict, vp: Callable[[dict, dict], dict], presets: Optional[dict] = None) -> dict:
     """The step's own group as set_up() leaves it, with what is worked out when it runs (a level token, a relative value)
-    as the step has it. Where it can't be set up (the check before a run says why), the defaults and the step's own."""
+    as the step has it. Where it can't be set up (the check before a run says why; or without what is worked out then, a
+    sweep whose stop is), the defaults, the preset that it names and the step's own."""
     m = step["meas"]
     own = {g: kv for g, kv in (step.get("settings") or {}).items() if isinstance(kv, dict)}
     late = {k: v for k, v in (own.get(m) or {}).items() if isinstance(v, dict)}
     try:
         g = set_up(dict(step, settings={g: _plain(kv) for g, kv in own.items()}), settings, vp, None, presets)[0][m]
     except (ST.SettingsError, RecipeError):
-        g = dict(defaults_patch(m)[m], **_plain(own.get(m)))
+        kept = ((presets or {}).get(m) or {}).get(step["preset"]) if step.get("preset") else None
+        g = {**defaults_patch(m)[m], **_preset_group(m, kept), **_plain(own.get(m))}
     return dict(g, **late)
 
 
