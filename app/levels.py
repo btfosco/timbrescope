@@ -743,67 +743,44 @@ def level_loads(steps: Any, each: bool = False) -> Dict[str, Any]:
     return {pid: (s[0] if len(s) == 1 else 0.0) for pid, s in seen.items() if s != [None]}
 
 
-def second_loads(steps: Any, page: Optional[dict] = None, presets: Optional[dict] = None, order: Optional[List[int]] = None,
-                 here: Optional[float] = None) -> Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]]:
+def second_loads(steps: Any, presets: Optional[dict] = None) -> Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]]:
     """Output impedance's second loads, by the level its step's output level follows: {level: [(the load the step runs
-    into first, as level_loads() has it, None for the Project page's; its second load, a number or {"timesLoad": x},
-    None for the page's; its side, None for the page's)]}, each once. The second pass plays the generator level the
-    first set, into the second load: a level in watts is that power into the first load only (twice it into half the
-    load). `steps` as level_loads() takes them.
+    into first, as level_loads() has it, None for the Project page's; its second load, a number or {"timesLoad": x};
+    its side)]}, each once. The second pass plays the generator level the first set, into the second load: a level in
+    watts is that power into the first load only (twice it into half the load). `steps` as level_loads() takes them.
 
-    The second load and the side are the ones the step will actually set (final pass, L3): its own, else its saved
-    setup's (`presets`: Output impedance's saved setups by name, {name: {"settings": {...}}}), else the app's defaults
-    where the step starts from them (`base` "defaults"), else the page's as the steps before it leave it: `page`, the
-    Output impedance settings as the Project page has them, carried through the steps (an Output impedance step with no
-    settings of its own among them: its saved setup or its defaults move the page all the same) in the order the run takes them
-    (`order`: the steps' indexes, a step of every round once per round; the recipe's order when not given), a second load
-    a step gives relative to its first load worked out there (`here`: the Project page's load, for a step that names
-    none). Without `page`, what the step doesn't give itself or by its defaults stays None, the page's as it stands."""
+    The second load and the side are the ones the step will actually set (final pass, L3): its own, else its preset's
+    where a file of an earlier version names one (`presets`: Output impedance's presets by name, {name: {"settings":
+    {...}}}), else the app's defaults, which every step starts from."""
     from . import settings as ST
-    steps = steps if isinstance(steps, list) else []
-    firsts: List[Optional[float]] = []
+    out: Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]] = {}
     load: Optional[float] = None
-    for st in steps:
-        if isinstance(st, dict) and st.get("load") is not None:
+    for st in steps if isinstance(steps, list) else []:
+        if not isinstance(st, dict):
+            continue
+        if st.get("load") is not None:
             try:
                 load = float(st["load"])
             except (TypeError, ValueError, OverflowError):
                 pass
-        firsts.append(load)
-    walk = isinstance(page, dict)
-    z: Dict[str, Any] = {"load2": page.get("load2"), "side": page.get("side")} if walk else {"load2": None, "side": None}
-    out: Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]] = {}
-    for i in (order if order is not None else range(len(steps))):
-        st = steps[i] if isinstance(i, int) and 0 <= i < len(steps) else None
-        if not isinstance(st, dict):
-            continue
         if st.get("meas") != "zout":
             continue
         held = st.get("settingsTpl") if isinstance(st.get("settingsTpl"), dict) else st.get("settings")
         g = (held or {}).get("zout") if isinstance(held, dict) else None
-        g = g if isinstance(g, dict) else {}           # one with no settings of its own: its defaults and saved setup still move the page
-        cur = ({"load2": ST.SCHEMA["zout"]["load2"].default, "side": ST.SCHEMA["zout"]["side"].default}
-               if st.get("base") == "defaults" else dict(z))
+        g = g if isinstance(g, dict) else {}
         saved = (((presets or {}).get(st.get("preset")) or {}).get("settings") or {}) if st.get("preset") else {}
-        for k in ("load2", "side"):
+        cur = {k: ST.SCHEMA["zout"][k].default for k in ("load2", "side")}
+        for k in cur:
             if isinstance(saved, dict) and k in saved:
                 cur[k] = saved[k]
             if k in g and not is_token(g[k]):
                 cur[k] = g[k]
         for k in ("outW", "outV"):
             if is_token(g.get(k)):
-                item = (firsts[i], cur["load2"], cur["side"])
+                item = (load, cur["load2"], cur["side"])
                 got = out.setdefault(g[k].get("param", "level"), [])
                 if item not in got:
                     got.append(item)
-        if walk:                                       # the page as this step leaves it, a relative second load worked out
-            l2, f = cur["load2"], firsts[i] if firsts[i] is not None else here
-            if isinstance(l2, dict):
-                try:
-                    l2 = float(f) * float(l2["timesLoad"]) if f else None
-                except (TypeError, ValueError, KeyError):
-                    l2 = None
-            z = {"load2": l2 if l2 is not None else z.get("load2"), "side": cur["side"]}
     return out
 
 

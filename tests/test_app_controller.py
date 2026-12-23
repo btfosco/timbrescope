@@ -7,6 +7,7 @@ import pytest
 from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
+import older_sequence
 from qa403 import protocol as P
 from qa403 import sweep as SW
 
@@ -1234,22 +1235,22 @@ def test_the_steps_after_the_rounds_start_on_the_load_actually_on_as_the_rounds_
         c.shutdown()
 
 
-def test_the_steps_after_the_rounds_keep_the_planned_order_where_another_would_play_a_level_a_round_left(tmp_path):
+def test_the_steps_after_the_rounds_keep_the_planned_order_where_another_would_not_run(tmp_path):
     """Final pass, L2, against the check before the run: grouped from the load actually on (4 Ω), the step after the
-    rounds that leaves its level to the page (placed last, into 4 Ω) would come first and play what the last round's
-    step left on the page (12 W, a round's level, never its own). The check before the run is made again for that
-    order and refuses it, so the steps run as planned: the 2 V the step before them sets, the log saying why."""
+    rounds that takes its SNR reference from the gain of the step before it (placed last, into 4 Ω) would come first,
+    before that gain is measured. The check before the run is made again for that order and refuses it, so the steps run
+    as planned, the log saying why. (Until 0.57.0 this was tried with a step that left its level to the page.)"""
     c = _amp_series(tmp_path)
     try:
         levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
             {"id": "a", "label": "1 W", "short": "1 W", "watts": 1.0}, {"id": "b", "label": "12 W", "short": "12 W", "watts": 12.0}]}}
-        thd = dict(THD_OUT, drive="Output watts", outW={"level": "W"})
-        rid = c.save_recipe({"name": "Two loads, a step leaving its level to the page", "levels": levels, "session": {"dut": "device"}, "steps": [
-            {"meas": "thd", "name": "Into 4 Ω at {level}", "load": 4.0, "settings": {"thd": thd}},
-            {"meas": "thd", "name": "Into 8 Ω at {level}", "load": 8.0, "settings": {"thd": thd}},
-            {"meas": "thd", "name": "2 V into 8 Ω", "settings": {"thd": dict(THD_OUT, outV=2.0)}},
-            {"meas": "thd", "name": "As the page has it, into 4 Ω", "load": 4.0, "series": "last", "settings": {"thd": {"fft": 8192}}}]},
-            None, "replace")["id"]
+        tvf = {"pts": "1", "start": 1000.0, "stop": 2000.0, "fft": 8192, "range": "Auto", "drive": "Output watts", "outW": {"level": "W"}}
+        rid = c.save_recipe({"name": "Two loads, a step using a gain", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "tvf", "name": "Into 4 Ω at {level}", "load": 4.0, "settings": {"tvf": tvf}},
+            {"meas": "tvf", "name": "Into 8 Ω at {level}", "load": 8.0, "settings": {"tvf": tvf}},
+            {"meas": "thd", "name": "2 V into 8 Ω", "series": "last", "settings": {"thd": dict(THD_OUT, outV=2.0)}},
+            {"meas": "noise", "name": "Noise against the gain, into 4 Ω", "load": 4.0, "series": "last",
+             "settings": {"noise": {"fft": 8192, "snrRef": {"fromGain": {"mv": 5}}}}}]}, None, "replace")["id"]
         job = c.run_recipe(rid, show=False, every="level")
         J = c.jobs[job["id"]]
         assert J.plan[-2:] == [(1, 2), (1, 3)]
@@ -1259,10 +1260,8 @@ def test_the_steps_after_the_rounds_keep_the_planned_order_where_another_would_p
         assert J.plan[-2:] == [(1, 2), (1, 3)]                          # as planned
         log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
         assert any(t.startswith("After the last round, the steps run once run as planned, though the load on as the rounds ended "
-                                "is 4 Ω: in another order Step 4, As the page has it, into 4 Ω:") for t in log)
-        last = c.run_record(j["runIds"][-1])
-        assert last["recipe"]["stepName"] == "As the page has it, into 4 Ω"
-        assert (last["settings"]["thd"]["drive"], last["settings"]["thd"]["outV"]) == ("Output volts", 2.0)
+                                "is 4 Ω: in another order Step 4, Noise against the gain, into 4 Ω:") for t in log), log
+        assert c.run_record(j["runIds"][-1])["recipe"]["stepName"] == "Noise against the gain, into 4 Ω"
     finally:
         c.shutdown()
 
@@ -1436,7 +1435,8 @@ def test_a_noise_step_whose_saved_setup_grades_the_s_n_is_graded_so_in_every_rou
     """A noise step with a limit of its own grades the level unless its settings or its saved setup set the S/N. One whose
     saved setup sets the S/N was graded so in the round that recorded it, but as a level in dBV (noise at most +60 dBV,
     which every device passes) in the rounds referred to it: those worked the step out without its saved setup. Every
-    round now grades it as an S/N floor in dB, as the creator and the change summary give its unit."""
+    round now grades it as an S/N floor in dB, as the creator and the change summary give its unit. (The preset is named
+    in the file, as an earlier version wrote it.)"""
     from app import recipes as RC
     c = _amp_series(tmp_path)
     try:
@@ -1448,7 +1448,7 @@ def test_a_noise_step_whose_saved_setup_grades_the_s_n_is_graded_so_in_every_rou
              "settings": {"noise": {"fft": 8192, "snrRef": {"level": "dBV"}}}},
             {"meas": "thd", "name": "Gain at {level}", "ask": "Connect the outputs again.", "askAfterPrevious": True,
              "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]}
-        rid = c.save_recipe(recipe, None, "replace")["id"]
+        rid = older_sequence.put(c, recipe)
         confirm(c)
         j, _ = _prompts(c, c.run_recipe(rid, show=False, every="level"), "the preset test")
         assert j["state"] == "done", j.get("error")
@@ -1566,11 +1566,11 @@ def test_a_step_recorded_once_that_its_round_stopped_before_is_recorded_in_the_n
 
 
 def test_a_step_run_once_that_a_stopped_round_hands_on_runs_only_as_the_check_before_the_run_had_it(tmp_path, monkeypatch):
-    """The final pass's levels check: a step run once that leaves its level to the page, planned in round 1 after a step
-    run once that sets a level of its own (1 V), was handed to round 2 when round 1 stopped at a failed step before it,
-    and nothing checked that order: it played the 2 V the round's first step set from its entry, where the check before
-    the run said 1 V. The check is made again for the order the run now takes; a step it no longer fits is kept as
-    couldn't run there, saying why, with nothing asked or played. One that still fits runs there, as before."""
+    """The final pass's levels check: a step run once that sets no level, planned in round 1 after a step run once that
+    sets one of its own (1 V), is handed to round 2 when round 1 stops at a failed step before it. It played the 2 V
+    the round's first step set from its entry, then (once the check was made again for the order the run takes) it was
+    refused there. Since 0.57.0 it starts from the app's defaults: it runs in round 2 and plays what the check said, in
+    either order."""
     c = _amp_series(tmp_path)
     try:
         played = _loads_at_play(c, monkeypatch, "tvf")
@@ -1584,7 +1584,7 @@ def test_a_step_run_once_that_a_stopped_round_hands_on_runs_only_as_the_check_be
                 {"meas": "thd", "name": "Distortion at {level}", "limit": -55, "onFail": "stop",
                  "settings": {"thd": dict(THD_OUT, outV={"level": "V"})}},
                 dict({"meas": "tvf", "name": "Across the band again"}, **s4)]}, None, "replace")["id"]
-        # its level left to the page: as checked, 1 V after step 2; in round 2 it would find step 1's 2 V
+        # no level of its own: the app's default, whatever the step before it plays
         rid = recipe({"settings": {"tvf": dict(tvf)}})
         confirm(c)
         job = c.run_recipe(rid, show=False, every="level")
@@ -1593,14 +1593,10 @@ def test_a_step_run_once_that_a_stopped_round_hands_on_runs_only_as_the_check_be
         played.clear()
         j, _ = _prompts(c, job)
         assert j["state"] == "done", j.get("error")
-        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2)]   # step 4 never played
-        assert len(played) == 3
-        why = J.couldnt[(1, 3)]
-        assert why.startswith("round 1 stopped before it, and in round 2 it no longer fits as the check before the run worked it "
-                              "out: tvf.outV"), why
-        assert "this step doesn't follow the level and runs once" in why and why.endswith("Nothing was asked for it, and nothing played.")
-        assert any("Step 4, Across the band again, which runs once in the series, was to run in round 2, as round 1 stopped before "
-                   "it, and doesn't run there" in e["text"] for e in c.log() if e.get("job") == j["id"])
+        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2), (1, 3)]
+        assert len(played) == 4 and (1, 3) not in J.couldnt
+        last = c.run_record(j["runIds"][-1])["settings"]["tvf"]
+        assert (last["drive"], last["level"], last["outV"]) == tuple(ST.SCHEMA["tvf"][k].default for k in ("drive", "level", "outV"))
         # a level of its own: it fits in round 2 as well, and runs there
         rid = recipe({"settings": {"tvf": dict(tvf, drive="Output volts", outV=1.0)}})
         confirm(c)
@@ -1801,14 +1797,13 @@ def test_a_step_that_sets_its_own_level_plays_it_alone_flat_and_from_the_analyze
                           "fr": {"emph": "RIAA inv"}, "tvl": {"nest": "100"}})
         c.save_preset("tvf", "Nested", dict(TVF_ONE, drive="Output volts", nest="0.25", source="The analyzer", emph="None"))
         confirm(c)
-        rid = c.save_recipe({"name": "Alone", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
+        rid = older_sequence.put(c, {"name": "Alone", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
             {"meas": "tvf", "name": "Across the band at {level}", "settings": {"tvf": dict(TVF_ONE, drive="Output volts", outV={"level": "V"})}},
             {"meas": "fr", "name": "Response at {level}", "settings": {"fr": {"drive": "Output volts", "outV": {"level": "V"}}}},
             {"meas": "tvl", "name": "Up to {level}", "settings": {"tvl": {"drive": "Output volts", "fromV": 0.1, "toV": {"level": "V"},
                                                                           "step": 6.0, "fft": 8192}}},
             {"meas": "tvf", "name": "Its own other level", "settings": {"tvf": dict(TVF_ONE, drive="Output volts", outV=0.4, nest="0.3")}},
-            {"meas": "tvf", "name": "Its preset's", "preset": "Nested", "settings": {"tvf": {"outV": {"level": "V"}}}}]},
-            None, "replace")["id"]
+            {"meas": "tvf", "name": "Its preset's", "preset": "Nested", "settings": {"tvf": {"outV": {"level": "V"}}}}]})
         j = finish(c, c.run_recipe(rid, show=False, levels={"level": "a"}, every=False))
         recs = [c.run_record(x) for x in j["runIds"]]
         per = {}
@@ -1822,7 +1817,7 @@ def test_a_step_that_sets_its_own_level_plays_it_alone_flat_and_from_the_analyze
         assert per[4][0]["tvf"]["nest"] == "0.25" and len(per[4]) == 2                      # its saved setup's
     finally:
         c.shutdown()
-    # a step that leaves its level to the page plays the page's, with all that goes with it
+    # a step that sets no level: the app's defaults, which these are too
     from app import recipes as RC
     assert RC.alone({"meas": "tvf", "settings": {"tvf": {"pts": "1"}}}) == {}
     assert RC.alone({"meas": "tvf", "settings": {"tvf": {"outW": 1.0, "emph": "RIAA inv"}}}) == {"nest": "", "source": "The analyzer"}
@@ -1833,8 +1828,7 @@ def test_a_level_sweep_s_top_from_the_level_with_your_own_list_of_levels_is_refu
     """Final pass, the levels check: with Levels "Custom" a level sweep plays its own list, not From and To, yet the
     schema said To depends only on the drive, so a top from the recipe's level (toV, toW) passed every check and the
     sweep played the list (6 W for a 1 W level). From and To are in force with the even steps only: a token on them
-    with the list in force is refused, at the check when the step sets the plan, before anything plays when it leaves
-    it to the page."""
+    with the list in force is refused at the check. A list left on the page is nothing to the step (0.57.0)."""
     assert not ST.SCHEMA["tvl"]["toW"].relevant({"drive": "Output watts", "plan": "Custom"})
     assert ST.SCHEMA["tvl"]["toW"].relevant({"drive": "Output watts", "plan": "Steps"})
     assert not ST.SCHEMA["tvl"]["to"].relevant({"drive": "Generator", "plan": "Custom"})
@@ -1847,79 +1841,55 @@ def test_a_level_sweep_s_top_from_the_level_with_your_own_list_of_levels_is_refu
             {"meas": "tvl", "name": "Up to {level}", "settings": {"tvl": sweep}}]}
         rid = c.save_recipe(rec, None, "replace")["id"]
         with pytest.raises(ApiError) as e:
-            c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
-        assert (e.value.status, e.value.code) == (409, "step_unfit") and e.value.message == (
-            "Step 1, Up to 0.5 V: tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the page stands "
-            "then: Sweep levels is “Custom list” (it takes effect with anything but “Custom list”). Set it in the sequence's step, or on the page.")
-        with pytest.raises(ApiError) as e:
             c.save_recipe(dict(rec, steps=[dict(rec["steps"][0], settings={"tvl": dict(sweep, plan="Custom")})]), None, "replace")
         assert e.value.code == "bad_recipe" and "tvl.toV (Stop DUT output level) follows the sequence's level, but has no effect as the step " \
                                                 "sets it: Sweep levels is “Custom list”" in e.value.message
-        c.patch_settings({"tvl": {"plan": "Steps"}})
-        confirm(c)
         j = finish(c, c.run_recipe(rid, show=False, levels={"level": "a"}, every=False))
         assert c.run_record(j["runIds"][0])["settings"]["tvl"]["toV"] == 0.5
     finally:
         c.shutdown()
 
 
-def test_a_level_a_step_leaves_to_the_page_after_a_step_set_it_from_the_level_must_be_its_level_too(tmp_path):
+def test_a_step_that_sets_no_level_never_plays_the_level_of_a_step_before_it(tmp_path):
     """Final pass, the levels check: a step with no level of its own after a step that set the level from the recipe's
     level played that step's value: 1 W as 2.83 V for 8 Ω played into the 4 Ω it connects is 2 W, and in a run at
-    every level it ran once, after the rounds, at the last round's. The up-front check refuses it where the value as left
-    isn't this step's level (a power stated in volts into another load; in a series, a step run once after one that
-    follows the level), naming the step that set it; where it is (a power in watts, or the same load) it runs."""
+    every level it ran once, after the rounds, at the last round's. Such a sequence was refused; since 0.57.0 the step
+    starts from the app's defaults, so it plays the default level in each of those cases, and nothing is to refuse."""
     c = _amp_series(tmp_path)
     try:
         c.patch_settings({"session": {"load": 8.0}, "thd": {"drive": "Generator", "level": -20.0}})
         confirm(c)
+        D = {m: {k: f.default for k, f in ST.SCHEMA[m].items()} for m in ("thd", "tvl")}
+        plain = (D["thd"]["drive"], D["thd"]["level"], D["thd"]["outV"], D["thd"]["outW"])
         lv = {"level": {"label": "Measurement level", "default": "lo", "choices": [
             {"id": "lo", "label": "0.25 W", "short": "0.25 W", "watts": 0.25}, {"id": "hi", "label": "1 W", "short": "1 W", "watts": 1.0}]}}
-        volts = {"name": "Volts left", "levels": lv, "session": {"dut": "device"}, "steps": [
-            {"meas": "thd", "name": "Volts at {level}", "settings": {"thd": dict(THD_OUT, outV={"level": "V"})}},
-            {"meas": "thd", "name": "Into 4 Ω, the page's level", "load": 4.0, "settings": {"thd": dict(THD_PAGE)}}]}
-        rid = c.save_recipe(volts, None, "replace")["id"]
-        with pytest.raises(ApiError) as e:
-            c.run_recipe(rid, show=False, levels={"level": "hi"}, every=False)
-        assert (e.value.code, e.value.extra["step"]) == ("step_unfit", 1) and e.value.message == (
-            "Step 2, Into 4 Ω, the page's level: thd.outV (DUT output voltage (RMS)) is left to the page, where step 1, Volts at 1 W, sets it "
-            "from the sequence's level as it works it out for itself: here it would play 2.83 V into 4 Ω, where the level is 2 V. "
-            "Give this step the sequence's level too, or a level of its own.")
-        assert c.recipe_runs() == []
-        watts = dict(volts, name="Watts left", steps=[
-            {"meas": "thd", "name": "Watts at {level}", "settings": {"thd": dict(THD_OUT, drive="Output watts", outW={"level": "W"})}},
-            volts["steps"][1]])
-        wid = c.save_recipe(watts, None, "replace")["id"]
-        j, _, _ = _through_series(c, c.run_recipe(wid, show=False, levels={"level": "hi"}, every=False))
-        played = [(r["settings"]["session"]["load"], r["settings"]["thd"]["drive"], r["settings"]["thd"]["outW"])
-                  for r in map(c.run_record, j["runIds"])]
-        assert j["state"] == "done" and played == [(8.0, "Output watts", 1.0), (4.0, "Output watts", 1.0)]    # 1 W into each
+
+        def played(j):
+            return [(r["recipe"]["step"], r["settings"]["session"]["load"], tuple(r["settings"]["thd"][k] for k in ("drive", "level", "outV", "outW")))
+                    for r in map(c.run_record, j["runIds"])]
+        after = {"meas": "thd", "name": "Into 4 Ω, no level of its own", "load": 4.0, "settings": {"thd": dict(THD_PAGE)}}
+        for name, own in (("Volts", dict(THD_OUT, outV={"level": "V"})), ("Watts", dict(THD_OUT, drive="Output watts", outW={"level": "W"}))):
+            rid = c.save_recipe({"name": name, "levels": lv, "session": {"dut": "device"}, "steps": [
+                {"meas": "thd", "name": "At {level}", "settings": {"thd": own}}, after]}, None, "replace")["id"]
+            for every in (False, "level"):
+                c.patch_settings({"session": {"load": 8.0}})
+                confirm(c)
+                j, _, _ = _through_series(c, c.run_recipe(rid, show=False, every=every))
+                assert j["state"] == "done", j.get("error")
+                second = [x[1:] for x in played(j) if x[0] == 1]
+                assert second == [(4.0, plain)], (name, every)               # once in a series too
+        # a sweep that sets its top alone: its start is the default in both rounds, not the other step's
+        tvl = {"drive": "Output volts", "step": 6.0, "fft": 8192}
+        rid = c.save_recipe({"name": "Sweeps", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
+            {"meas": "tvl", "name": "Up to {level}", "settings": {"tvl": dict(tvl, toV={"level": "V"})}},
+            {"meas": "tvl", "name": "From 20 dB under {level}", "settings": {"tvl": dict(tvl, fromV={"level": "V", "dB": -20.0}, toV={"level": "V"})}}]},
+            None, "replace")["id"]
         c.patch_settings({"session": {"load": 8.0}})
         confirm(c)
-        with pytest.raises(ApiError) as e:                                 # in a series it would run once, at one round's level
-            c.run_recipe(wid, show=False, every="level")
-        assert e.value.message == (
-            "Step 2, Into 4 Ω, the page's level: thd.outW (DUT output power) is left to the page, where step 1, Watts at 1 W, sets it "
-            "from the sequence's level: this step doesn't follow the level and runs once, so it would play one round's level as its "
-            "own. Give it the sequence's level too (it then runs in every round), or a level of its own. (a step run once in a run "
-            "at every level, after the rounds)")
-        same = dict(volts, name="Volts kept", levels=_two_levels(0.5, 1.0), steps=[volts["steps"][0], {"meas": "thd", "name": "Again", "settings": {"thd": dict(THD_PAGE)}}])
-        sid = c.save_recipe(same, None, "replace")["id"]
-        j = finish(c, c.run_recipe(sid, show=False, levels={"level": "b"}, every=False))   # a voltage into the same load: its level
-        assert [c.run_record(x)["settings"]["thd"]["outV"] for x in j["runIds"]] == [1.0, 1.0]
-        # a step that follows the level and comes before the one that sets it: in round 2 it would take round 1's
-        tvl = {"drive": "Output volts", "step": 6.0, "fft": 8192}
-        sweeps = dict(volts, name="Sweeps", levels=_two_levels(0.5, 1.0), steps=[
-            {"meas": "tvl", "name": "Up to {level}", "settings": {"tvl": dict(tvl, toV={"level": "V"})}},
-            {"meas": "tvl", "name": "From 20 dB under {level}", "settings": {"tvl": dict(tvl, fromV={"level": "V", "dB": -20.0}, toV={"level": "V"})}}])
-        wid = c.save_recipe(sweeps, None, "replace")["id"]
-        confirm(c)
-        with pytest.raises(ApiError) as e:
-            c.run_recipe(wid, show=False, every="level")
-        assert e.value.message == (
-            "Step 1, Up to 1 V: tvl.fromV (Start DUT output level) is left to the page, where step 2, From 20 dB under 0.5 V, sets "
-            "it from the sequence's level in round 1: in round 2 this step would play that round's level as its own. Give it the "
-            "sequence's level too, or a level of its own. (the entry '1 V' of a run at every level, round 2 of 2)")
+        j, _, _ = _through_series(c, c.run_recipe(rid, show=False, every="level"))
+        assert j["state"] == "done", j.get("error")
+        got = [(r["recipe"]["step"], r["settings"]["tvl"]["fromV"], r["settings"]["tvl"]["toV"]) for r in map(c.run_record, j["runIds"])]
+        assert got == [(0, D["tvl"]["fromV"], 0.5), (1, 0.05, 0.5), (0, D["tvl"]["fromV"], 1.0), (1, 0.1, 1.0)]
     finally:
         c.shutdown()
 
@@ -2061,44 +2031,28 @@ def test_a_load_connected_where_none_was_is_asked_for_without_one_to_take_off(tm
 THD_PAGE = {"fft": 8192, "range": "Auto"}                 # a step that leaves its drive to the page
 
 
-def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_the_steps_before_leave(tmp_path):
+def test_a_step_that_follows_the_level_and_sets_no_drive_is_refused_whatever_the_page_has(tmp_path):
     """Final pass, F1 (a safety fault, older than round three): a step holding a level token but leaving its drive to
-    the page took the drive an earlier step set, and played that step's level, not its own. Step 1 follows the level in
-    output volts, its drive left to the page (Output volts); step 2 sets the generator itself and doesn't follow the
-    level, so runs once, in round 1. Round 2's step 1 found the generator in force and played step 2's −30 dBV, never
-    its 1 V, though the check had passed it (each round was worked out from the Project page as it stood). The check
-    works each step out from the page as the steps before leave it, the round before's included: refused before
-    anything plays, naming the step that leaves it so. A single run at either entry from that page runs, and the series
-    with the drive set in the step plays each entry's own level."""
+    the page took the drive an earlier step set, and played that step's level (round 2 played step 2's −30 dBV, never
+    its 1 V). Since 0.57.0 the drive that a step doesn't set is the app's default, Generator, where an output level does
+    nothing: saving it is refused, though the page is on output volts. With the drive set in the step, the series plays
+    each entry's own level."""
     c = _amp_series(tmp_path)
     try:
         c.patch_settings({"thd": {"drive": "Output volts", "outV": 2.0}})
         confirm(c)
-        rec = {"name": "Drive left to the page", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
+        rec = {"name": "Drive not set", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
             {"meas": "thd", "name": "Volts at {level}", "settings": {"thd": dict(THD_PAGE, outV={"level": "V"})}},
             {"meas": "thd", "name": "The generator at -30 dBV", "settings": {"thd": dict(THD_PAGE, drive="Generator", level=-30.0)}}]}
-        rid = c.save_recipe(rec, None, "replace")["id"]
+        with pytest.raises(ApiError) as e:
+            c.save_recipe(rec, None, "replace")
+        assert (e.value.code, e.value.extra["step"]) == ("bad_recipe", 0) and (
+            "thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as the step sets it: Level control is "
+            "“Generator” (it takes effect with “DUT output voltage”)") in e.value.message
+        rid = older_sequence.put(c, rec)                                                     # one in the folder: listed, its run refused
         with pytest.raises(ApiError) as e:
             c.run_recipe(rid, show=False, every="level")
-        assert (e.value.status, e.value.code, e.value.extra["step"]) == (409, "step_unfit", 0)
-        assert e.value.message == ("Step 1, Volts at 1 V: thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as "
-                                   "the page stands then: Level control is “Generator”, as step 2, The generator at -30 dBV, "
-                                   "leaves it in round 1 (it takes effect with “DUT output voltage”). Set it in this step. (the entry "
-                                   "'1 V' of a run at every level, round 2 of 2)")
-        assert c.recipe_runs() == [] and c.settings["thd"]["drive"] == "Output volts"        # nothing ran
-        for pick, volts in (("a", 0.5), ("b", 1.0)):                                         # once, from the page: its own level
-            c.patch_settings({"thd": {"drive": "Output volts"}})
-            confirm(c)
-            j = finish(c, c.run_recipe(rid, show=False, levels={"level": pick}, every=False))
-            played = c.run_record(j["results"][0]["runId"])["settings"]["thd"]
-            assert (played["drive"], played["outV"]) == ("Output volts", volts)
-        # from the page step 2 left, a single run is refused too, saying the page is so (no step of its own leaves it)
-        assert c.settings["thd"]["drive"] == "Generator"
-        confirm(c)
-        with pytest.raises(ApiError) as e:
-            c.run_recipe(rid, show=False, levels={"level": "a"}, every=False)
-        assert e.value.code == "step_unfit" and e.value.message.endswith(
-            "Level control is “Generator” (it takes effect with “DUT output voltage”). Set it in the sequence's step, or on the page.")
+        assert e.value.code == "bad_recipe" and c.recipe_runs() == []
         rec["steps"][0]["settings"]["thd"]["drive"] = "Output volts"                         # the step sets its drive
         c.save_recipe(rec, rid, "replace")
         confirm(c)
@@ -2111,43 +2065,28 @@ def test_a_step_that_leaves_its_drive_to_the_page_is_worked_out_from_the_page_th
         c.shutdown()
 
 
-def test_a_step_whose_level_token_does_nothing_as_the_page_stands_when_it_runs_is_kept_as_couldn_t_run(tmp_path):
+def test_a_page_changed_by_hand_before_a_step_sets_itself_up_changes_nothing_it_plays(tmp_path):
     """Final pass, F1, at run time: the page can change after the check (here the drive is changed by hand while the
-    run waits at an instruction). A step whose level token has no effect as the page then stands is kept as couldn't
-    run, with the reason, and never plays another level than its own: found before its instruction is shown, nothing is
-    asked for it; found once its settings are set (the drive changed at its own instruction), nothing plays for it. The
-    rest of the run goes on."""
+    run waits at an instruction). A step that left its drive to the page was then kept as couldn't run. Since 0.57.0 a
+    step sets every setting of its measurement as it is set up, so a change made at the stop before it, or at its own, is
+    put back and the step plays its own level."""
     c = _amp_series(tmp_path)
     try:
         c.patch_settings({"thd": {"drive": "Output volts", "outV": 2.0}})
         confirm(c)
-        rid = c.save_recipe({"name": "Drive left to the page", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
+        rid = c.save_recipe({"name": "Its own drive", "levels": _two_levels(0.5, 1.0), "session": {"dut": "device"}, "steps": [
             {"meas": "noise", "name": "Noise first", "ask": "Short the inputs.", "settings": {}},
-            {"meas": "thd", "name": "Volts at {level}", "ask": "Connect the outputs again.", "settings": {"thd": dict(THD_PAGE, outV={"level": "V"})}},
+            {"meas": "thd", "name": "Volts at {level}", "ask": "Connect the outputs again.", "settings": {"thd": dict(THD_PAGE, drive="Output volts", outV={"level": "V"})}},
             {"meas": "thd", "name": "Generator at -30 dBV", "settings": {"thd": dict(THD_PAGE, drive="Generator", level=-30.0)}}]},
             None, "replace")["id"]
-        idle = ("thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as the page stands now, so the step would "
-                "play another level than its own: Level control is “Generator” (it takes effect with “DUT output voltage”). Set it in "
-                "the sequence's step, or on the page. ")
-        for at, end in ((0, "Nothing was asked for it, and nothing played."), (1, "Nothing played for it.")):
-            c.patch_settings({"thd": {"drive": "Output volts"}})
+        for at in ("Short the inputs", "Connect the outputs"):
             confirm(c)
-            job = c.run_recipe(rid, show=False, levels={"level": "b"}, every=False)
-            asked = []
-            for _ in range(5):
-                j = c.wait_job(job["id"], 60)
-                if j["state"] != "waiting":
-                    break
-                asked.append(j["prompt"]["text"])
-                if len(asked) == at + 1:                                                     # the drive changed by hand here
-                    c.patch_settings({"thd": {"drive": "Generator"}})
-                c.continue_job(job["id"], by="the test")
-            assert j["state"] == "done", j
-            assert asked == [_reads("Short the inputs.", "noise"), _reads("Connect the outputs again.")][:at + 1]
-            kept = c.recipe_runs()[-1]
-            assert [x["state"] for x in kept["steps"]] == ["done", "failed", "done"]
-            assert kept["steps"][1]["why"] == idle + end
-            assert [(r["step"], r["measurement"]) for r in j["results"]] == [(0, "noise"), (2, "thd")]    # step 2 never played
+            j, asked = _edit_at(c, c.run_recipe(rid, show=False, levels={"level": "b"}, every=False), at,
+                                lambda: c.patch_settings({"thd": {"drive": "Generator", "level": -3.0, "freq": 5000.0}}))
+            assert j["state"] == "done" and len(asked) == 2, j
+            assert [x["state"] for x in c.recipe_runs()[-1]["steps"]] == ["done", "done", "done"]
+            got = c.run_record(j["results"][1]["runId"])["settings"]["thd"]
+            assert (got["drive"], got["outV"], got["level"], got["freq"]) == ("Output volts", 1.0, ST.SCHEMA["thd"]["level"].default, 1000.0)
     finally:
         c.shutdown()
 
@@ -2328,7 +2267,7 @@ def test_the_demo_rewires_for_common_mode_only_at_that_step_s_own_stop(tmp_path)
         c.connect()
         confirm(c)
         rid = c.save_recipe({"name": "Then common mode", "steps": [
-            {"meas": "thd", "name": "First", "ask": "Nothing to change."},
+            {"meas": "thd", "name": "First", "ask": "Nothing to change.", "settings": {"thd": {"level": -6.0}}},
             {"meas": "cmrr", "name": "Common mode", "settings": {"cmrr": {"pts": "1", "fft": 8192}}}]}, None, "replace")["id"]
         job = c.run_recipe(rid, show=False)
         fake, seen = c.qa.transport, []
@@ -3492,10 +3431,11 @@ THIRD = {"level": {"label": "Measurement level", "side": "output", "default": "t
 
 
 def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_kept_as_couldn_t_run(tmp_path, monkeypatch):
-    """The follow-up pass, N1: the settings a step leaves to its measurement's page, and the saved setup it takes, could
+    """The follow-up pass, N1: the settings a step left to its measurement's page, and the saved setup it takes, could
     be changed while the recipe waited at a stop, and the step then played other than the check before the run worked
-    it out: Output impedance's second load left to the page, 4 Ω at the check (8 W at a third of 12 W into 8 Ω), set to
-    1 Ω by hand at the step before's stop, put 29 W into it; a frequency response's saved setup saved again with the
+    it out: Output impedance's second load, 4 Ω at the check (8 W at a third of 12 W into 8 Ω), set to
+    1 Ω by hand at the step before's stop, put 29 W into it (since 0.57.0 the step sets its own, the app's default, and
+    runs as checked); a frequency response's saved setup saved again with the
     generator shaped by the inverse RIAA curve played 1 W into 8 Ω as 92 W at 20 kHz. Before anything is asked for a
     step, the run works it out again as the check did, the page as the steps before left it and the saved setup as it
     stands now: one that would play otherwise is kept as couldn't run, saying what changed and where, and nothing is
@@ -3512,18 +3452,17 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
              "settings": {"zout": dict(ZOUT_1W, outW={"level": "W"})}}]}, None, "replace")["id"]
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
                            lambda: c.patch_settings({"zout": {"load2": 1.0}}))
-        assert j["state"] == "done" and seen == [_reads("Ready for step 1? Then Continue.")]   # nothing asked for step 2
-        assert played == []
-        assert j["recipe"]["note"] == (
-            "1 of 2 steps couldn't run: Step 2, Output impedance at a third of rated: zout.load2 (Second load) is 1 Ω here, where "
-            "the check before the run worked out 4 Ω: it was changed on the Output & input impedance page while the sequence "
-            "ran. Nothing was asked for it, and nothing played.")
+        assert j["state"] == "done" and j["recipe"]["note"] is None
+        assert played and c.run_record(j["runIds"][-1])["settings"]["zout"]["load2"] == ST.SCHEMA["zout"]["load2"].default == 4.0
+        c.patch_settings({"session": {"load": 8.0}})
+        played.clear()
+        confirm(c)
         # the saved setup a step takes, saved again with the generator shaped by the inverse RIAA curve
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
-        rid = c.save_recipe({"name": "Response from a preset", "levels": THIRD, "session": {"dut": "device"}, "steps": [
+        rid = older_sequence.put(c, {"name": "Response from a preset", "levels": THIRD, "session": {"dut": "device"}, "steps": [
             {"meas": "thd", "name": "Distortion at {level}", "ask": "Ready for step 1? Then Continue.", "settings": {"thd": thd}},
             {"meas": "fr", "name": "Response at {level}", "preset": "Flat",
-             "settings": {"fr": {"drive": "Output watts", "outW": {"level": "W"}}}}]}, None, "replace")["id"]
+             "settings": {"fr": {"drive": "Output watts", "outW": {"level": "W"}}}}]})
         confirm(c)
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
                            lambda: c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0,
@@ -3550,11 +3489,11 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
         c.shutdown()
 
 
-def test_a_step_changed_by_hand_at_its_own_stop_is_checked_again_once_set_up(tmp_path, monkeypatch):
+def test_a_level_changed_by_hand_at_a_step_s_own_stop_is_not_the_level_it_plays(tmp_path, monkeypatch):
     """The follow-up pass, N1: a change made at the step's own stop (its instruction), after the run worked it out again,
-    is found once its settings are set: a step that plays the level an earlier step left on the page (4 W, a third of
-    12 W into 8 Ω, as the check allowed), with that level typed as 12 W by hand at its own stop, played 12 W. It is
-    kept as couldn't run, and nothing plays for it."""
+    with the level typed as 12 W by hand there: the step played 12 W, then (once it was checked again as set up) it was
+    kept as couldn't run. Since 0.57.0 the step sets every setting of its measurement after that stop: it plays what the
+    check worked out, its own 2 W."""
     c = _amp_series(tmp_path)
     try:
         c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
@@ -3563,17 +3502,14 @@ def test_a_step_changed_by_hand_at_its_own_stop_is_checked_again_once_set_up(tmp
         from app import engine as E
         real = E.ACQUIRE["thd"]
         monkeypatch.setitem(E.ACQUIRE, "thd", lambda ctx: (played.append(ctx.settings["thd"]["outW"]), real(ctx))[1])
-        rid = c.save_recipe({"name": "Its level as the step before left it", "levels": THIRD, "session": {"dut": "device"}, "steps": [
+        rid = c.save_recipe({"name": "Its own level", "levels": THIRD, "session": {"dut": "device"}, "steps": [
             {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": dict(THD_OUT, drive="Output watts", outW={"level": "W"})}},
-            {"meas": "thd", "name": "Distortion at 2 kHz, as step 1 left it", "ask": "Ready for step 2? Then Continue.",
-             "settings": {"thd": {"freq": 2000.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]}, None, "replace")["id"]
+            {"meas": "thd", "name": "Distortion at 2 kHz", "ask": "Ready for step 2? Then Continue.",
+             "settings": {"thd": {"drive": "Output watts", "outW": 2.0, "freq": 2000.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]},
+            None, "replace")["id"]
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 2",
                            lambda: c.patch_settings({"thd": {"outW": 12.0}}))
-        assert j["state"] == "done" and played == [4.0]
-        assert j["recipe"]["note"] == (
-            "1 of 2 steps couldn't run: Step 2, Distortion at 2 kHz, as step 1 left it: thd.outW (DUT output power) is 12 W here, "
-            "where the check before the run worked out 4 W: it was changed on the Level & distortion page while the sequence "
-            "ran. Nothing played for it.")
+        assert j["state"] == "done" and j["recipe"]["note"] is None and played == [4.0, 2.0]
     finally:
         c.shutdown()
 
@@ -3680,13 +3616,13 @@ def _load_left_on(c, step3, first=None, also=None):
     """A recipe whose step into 8 Ω, between steps into 4 Ω, is kept as couldn't run with nothing asked (its saved setup
     saved again at step 1's stop), so the 4 Ω load connected for step 1 (and `also`, a step after it into 4 Ω) stays on
     for `step3`: (the job, its load stops (recipe step, words))."""
-    c.save_preset("thd", "P", {"freq": 1000.0, "outW": 1.0, "drive": "Output watts"})
+    c.save_preset("thd", "P", {"freq": 1000.0, "outW": 1.0, "drive": "Output watts"})     # (named in the file, as an earlier version wrote it)
     steps = [first or {"meas": "thd", "name": "Into 4 Ω at 1 W", "load": 4.0, "ask": "Ready for step 1? Then Continue.",
                        "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=1.0)}}]
     steps += [also] if also else []
     steps += [{"meas": "thd", "name": "Into 8 Ω, its preset", "load": 8.0, "preset": "P",
                "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}}, step3]
-    rid = c.save_recipe({"name": "A load left on", "session": {"dut": "device"}, "steps": steps}, None, "replace")["id"]
+    rid = older_sequence.put(c, {"name": "A load left on", "session": {"dut": "device"}, "steps": steps})
     c.patch_settings({"session": {"load": 8.0}})                       # the run starts on the 8 Ω load
     confirm(c)
     j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",

@@ -366,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "view": "what is shown; not marked", "label": "describes the project; not marked"},
                          "ceilingDbv": ST.CEILING_DBV, "measurements": {m: ST.TITLES[m] for m in ST.MEASUREMENTS},
                          "levelSides": {f"{g}.{k}": v for (g, k), v in ST.LEVEL_SIDE.items()},
-                         # what a recipe's step that sets its own level plays beside it in place of the page's (RC.alone)
+                         # what a recipe's step that sets its own level plays beside it (RC.alone; the app's defaults, as every step's)
                          "alone": RC.ALONE,
                          "isoPoints": {k: list(v) for k, v in ISO_POINTS.items()},
                          # (a setting named otherwise as the settings stand: the noise limit is the SNR limit, in dB,
@@ -463,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
         recipes, unreadable = self.ctl._recipe_listing()
         self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Save a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?, switch?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, beforeAsks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
+    @route("POST", r"/api/v1/recipes", "Save a sequence of your own, as a file in the sequence folder: {name, about?, needs?, before? (what to know or set before it starts: shown on the Run sheet, never a stop), device?, session?, levels?, every?, everyFormat?, steps: [{meas, name?, settings?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, series?, switch?}] (each runs with the app's defaults and its settings; preset and base, of a file before 0.57.0, are read and never written: a preset's values are saved in the step), from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A sequence as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, beforeAsks, levelText, aboutTpl, needsTpl, beforeTpl) are taken and ignored.")
     def post_recipes(self):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))

@@ -268,7 +268,9 @@ class Client:
 
     def save_recipe(self, recipe: dict, recipe_id: Optional[str] = None, if_exists: Optional[str] = None):
         """Keep a recipe of your own (recipe_id: replace that one). A new one whose name is taken: if_exists rename (the
-        default: the first free id), refuse (409 recipe_exists) or replace."""
+        default: the first free id), refuse (409 recipe_exists) or replace. A step runs with the app's defaults and its
+        own settings, never the measurement page's. A step's preset (a name) is saved as the preset's values, and base
+        is read and not used (since 0.57.0)."""
         if recipe_id:
             return self.request("PUT", f"/api/v1/recipes/{recipe_id}", recipe)
         return self.request("POST", "/api/v1/recipes", dict(recipe, ifExists=if_exists) if if_exists else recipe)

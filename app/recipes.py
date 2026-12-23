@@ -1,7 +1,7 @@
 """Recipes: a kind of device, measured whole.
 
 A recipe is a list of steps, run in order as one job. Each step is a measurement with the settings it should run with
-(given outright, or by the name of a saved setup), and optionally a load to connect first, something to ask the person
+(given outright), and optionally a load to connect first, something to ask the person
 at the bench before it runs, something for them to type that is kept with the run (the mains voltage, the bias, the
 tap), a limit to grade it against (none given: the project's own limit for that measurement; false: not graded, as a
 sweep taken up to clipping shouldn't be), whether its grade may read marginal (marginal false: pass or fail only, as a
@@ -24,9 +24,14 @@ the load connected: half of 50 W is 25 W into 8 Ω or 4 Ω alike), {"timesRate":
 (40 V at the peak), 0.5 dB under it, and {"fromL1": -20} is 20 dB under a DAC's maximum input level, L1
 [AES17 6.2.1; design 9.1], in dBFS (on a setting in dBFS, dac.level): L1 from the project's last DAC check for the
 device and format in force, 0 dBFS when none has found it; in DSD, 20 dB under 0 dB SA-CD [SA-CD Part 2 D.2;
-design 9.2]. A step's settings not given are as the measurement's page stands
-when it runs ("base": "page", the default), or the app's defaults ("base": "defaults"); but a step that sets its own
-level plays it alone, flat and from the analyzer, whatever the page has beside it (alone()).
+design 9.2].
+
+A step runs with the app's defaults for every run and analysis setting of its measurement, then its own settings
+(0.57.0, the owner's decision of 22 December 2026: nothing comes from the measurement's page). What describes the
+device, the hookup and the analyzer comes from the project (defaults_patch), and so does how a page shows a result. A
+file of an earlier version may hold `base` ("page" or "defaults"), which is read and not used, and `preset`, a saved
+preset by name, whose settings go between the defaults and the step's own as the step runs. Neither is written any more:
+saving puts the preset's values in the step (with_preset_values).
 
 Loads. A step with a `load` stops first, outputs off, for that load to be connected, and the Project page's load
 follows it; Continue is the person's word that it is. A recipe ends with the hookup withdrawn whenever it stopped to
@@ -64,7 +69,8 @@ from . import settings as ST
 from . import terms as TM
 
 FAIL_ACTIONS = ("continue", "stop")
-BASES = ("page", "defaults")
+BASES = ("page", "defaults")                           # what `base` could be before 0.57.0: read, not used
+READ_ONLY_KEYS = ("base", "preset")                    # a step's keys that are read from an earlier version's file, never written
 MAX_STEPS = 40
 STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious",
              "switch", "noteRequired", "bench", "seconds", "usesPrevious")
@@ -88,6 +94,12 @@ SERIES_PLACES = ("first", "last")                     # a step's `series`: where
 RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate", "inputMax", "fromL1")
 DEVICES = ("line", "amp", "headphone", "analyzer", "phono", "dac")     # a recipe's `device`: the kind it is written for
 STEP_GROUPS = ("path", "dac")                          # what a step may set besides its own measurement's group
+# What a step's defaults leave as the project has it (defaults_patch): the Generator's file, chosen on this computer (it is
+# what an exported File step plays where it is run [design 12.2]), and, for a DAC check, whose own group is the DAC
+# page's, what that page says of the DAC and its connection and the rate the analyzer reads it at
+PROJECT_OWN = {"gen": ("file",),
+               "dac": ("source", "device", "player", "format", "rate", "bits", "inputBits", "dsdRate", "transport",
+                       "dsdFile", "formats", "capture")}
 DAC_NOT_IN_STEPS = ("device", "formats")               # the project's own: the audio device (never shared), and the list
                                                        # everyFormat reads as the run starts
 FORMAT_KINDS = (True, "PCM", "DSD")                    # everyFormat: every entry of dac.formats, or those of one kind
@@ -553,14 +565,10 @@ def _form_problem(g: str, k: str, v: Any) -> Optional[str]:
 _CLAUSE = re.compile(r'^\s*(\w+)\s*(==|!=)\s*"([^"]*)"\s*$')
 
 
-def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Optional[dict] = None,
-              left: Optional[Callable[[str], Optional[str]]] = None) -> Optional[str]:
-    """Why setting g.k has no effect as a step sets its group (`given`, its plain values over `page`, the group as it
-    stands, or the app's defaults), in words naming what is in force ("Level control is “Output volts” (it takes
-    effect with “Generator”)"), or None when it has, or when that depends only on settings the step leaves to the page
-    (not `base_defaults` and no `page`: known only when the step runs). `left`: for a setting in force that the step
-    leaves to the page, the words saying which step left it so (", as step 2, Into 4 Ω, leaves it"), put after its
-    value, or None."""
+def no_effect(g: str, k: str, given: dict, page: Optional[dict] = None) -> Optional[str]:
+    """Why setting g.k has no effect as a step sets its group, in words naming what is in force ("Level control is
+    “Output volts” (it takes effect with “Generator”)"), or None when it has. `given`: the step's own settings of the
+    group, over the app's defaults, or over `page`, the group as the step is set up (its preset among it)."""
     f = (ST.SCHEMA.get(g) or {}).get(k)
     if f is None or f.relevant is None:
         return None
@@ -577,12 +585,9 @@ def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Op
         key, op, want = m.groups()
         if key not in ST.SCHEMA[g] or (leaves.get(key) == want) == (op == "=="):
             continue                                  # this part holds
-        if page is None and not base_defaults and key not in (given or {}):
-            continue                                  # left to the page: the run checks it as the page then stands
         lab = ST.SCHEMA[g][key].label
-        by = (left(key) or "") if left is not None and key not in (given or {}) else ""
         shown = lambda v: TM.choice_label(g, key, v)          # (a choice by the name the window shows it by)
-        said.append(f"{lab} is “{shown(leaves.get(key))}”{by} (it takes effect with "
+        said.append(f"{lab} is “{shown(leaves.get(key))}” (it takes effect with "
                     + (f"“{shown(want)}”)" if op == "==" else f"anything but “{shown(want)}”)"))
     return "; ".join(said) or None
 
@@ -590,8 +595,7 @@ def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Op
 def _crest_problem(g: str, k: str, v: Any, given: dict) -> Optional[str]:
     """What is wrong with a level token on a peak-to-peak setting (wave.vpp, wave.outVpp) against the shape it plays,
     or None. Its times turns the level's RMS into the wave's peak to peak, so it is the shape's own (CREST_PP: 2 for a
-    square, 3.46 for a triangle), and the step sets the shape itself (`given`: its settings of the group), so the page
-    can't play another shape at it: a times written for another shape (2.83, a sine's) plays the level 1.41 times over
+    square, 3.46 for a triangle), and the step sets the shape itself (`given`: its settings of the group): a times written for another shape (2.83, a sine's) plays the level 1.41 times over
     as a square, +3 dB. dB moves the level up or down."""
     if not LV.is_token(v) or ST.SCHEMA[g][k].unit != "Vpp":
         return None
@@ -599,7 +603,7 @@ def _crest_problem(g: str, k: str, v: Any, given: dict) -> Optional[str]:
     times = float(v.get("times") or 1.0)
     if shape not in CREST_PP:
         return ("its times turns the level into the wave's peak to peak, which depends on the shape (2 for a square, 3.46 "
-                "for a triangle): set the shape (Shape, wave.shape) in this step, or the page's shape plays at it")
+                "for a triangle): set the shape (Shape, wave.shape) in this step")
     want = CREST_PP[shape]
     off = 20 * math.log10(times / want)
     if abs(off) > CREST_TOL_DB:
@@ -641,12 +645,14 @@ def _placeholder_problem(text: str, names: Iterable[str], what: str, filled: boo
     return None
 
 
-def check(recipe: Any) -> dict:
+def check(recipe: Any, idle: bool = False) -> dict:
     """A recipe as it will be kept: every step a known measurement setting only its own group and path, its settings ones
     that exist (their plain values are problems() when they don't fit, which saving refuses; relative values and level
     tokens are worked out against the project before a run), its levels sound, every level token naming one of them
-    and doing something as the step sets the rest (no_effect). A recipe as public() gives it is made the stored form
-    first (unbind). Raises RecipeError saying what is wrong."""
+    and doing something as the step sets the rest (no_effect; `idle`: one that does nothing is let through, for a file
+    of the user's to stay listed and open in the sequence editor: a run of it, or saving it, is refused). `base`, of a
+    file of an earlier version, is read and left out; `preset` stays only where it names one. A recipe as public() gives
+    it is made the stored form first (unbind). Raises RecipeError saying what is wrong."""
     if not isinstance(recipe, dict):
         raise RecipeError("a sequence is an object: {name, about, steps: [...]}")
     sound(recipe)
@@ -742,10 +748,9 @@ def check(recipe: Any) -> dict:
         on_fail = st.get("onFail") or "continue"
         if on_fail not in FAIL_ACTIONS:
             raise RecipeError(f"{where}: onFail is \"continue\" or \"stop\"", i, "onFail")
-        base = st.get("base") or "page"
-        if base not in BASES:
-            raise RecipeError(f"{where}: base is \"page\" (what the step doesn't set, as the page stands) or \"defaults\" "
-                              f"(the app's defaults)", i, "base")
+        if (st.get("base") or "page") not in BASES:    # (read, and not used: every step starts from the app's defaults)
+            raise RecipeError(f"{where}: base is \"page\" or \"defaults\" in a file of an earlier version. It is not used "
+                              "since 0.57.0: leave it out", i, "base")
         said = {k: _text(st.get(k), {"name": "its name", "preset": "preset (a saved preset's name)", "ask": "ask (the instruction shown first)",
                                      "note": "note (the reading asked for)"}[k], i, k) for k in ("name", "preset", "ask", "note")}
         for k, what, filled in (("name", "its name", True), ("ask", "the instruction shown first", True), ("note", "the reading asked for", False)):
@@ -753,12 +758,10 @@ def check(recipe: Any) -> dict:
             if why:
                 raise RecipeError(f"{where}: {why}", i, k)
         step = {"name": _cut(said["name"] or ST.TITLES[m], 80), "meas": m, "settings": copy.deepcopy(settings),
-                "preset": said["preset"][:80], "load": load, "ask": said["ask"][:300],
+                **({"preset": said["preset"][:80]} if said["preset"] else {}), "load": load, "ask": said["ask"][:300],
                 "note": said["note"][:80], "limit": limit, "onFail": on_fail}
         if marginal is False:
             step["marginal"] = False                   # graded pass or fail only
-        if base == "defaults":
-            step["base"] = "defaults"
         place = st.get("series")
         if place not in (None, "", False) + SERIES_PLACES:
             raise RecipeError(f"{where}: series is \"first\" (a step that doesn't follow the level runs once, in the first "
@@ -822,12 +825,12 @@ def check(recipe: Any) -> dict:
         LV.check_tokens({"steps": out_steps}, levels)
     except LV.LevelError as e:
         raise _from_level(e) from None
-    for i, st in enumerate(out_steps):                 # a token that does nothing as the step sets the rest: refused
+    for i, st in enumerate(out_steps):                 # a token that does nothing as the step sets the rest: refused, but for `idle`
         for g, kv in st["settings"].items():
             for k, v in kv.items():
-                if _holds_token(v):
-                    # keys a saved setup may set are left to the run's check, which applies it
-                    why = no_effect(g, k, kv, base_defaults=st.get("base") == "defaults" and not st.get("preset"))
+                if _holds_token(v) and not idle and not st.get("preset"):     # (the settings of a preset named in an
+                    # earlier version's file are not known here: the check before the run applies it)
+                    why = no_effect(g, k, kv)
                     if why:
                         raise RecipeError(f"step {i + 1}: {g}.{k} ({ST.SCHEMA[g][k].label}) follows the sequence's level, but has no "
                                           f"effect as the step sets it: {why}", i, "settings")
@@ -890,7 +893,7 @@ def _rest_step(st: dict, i: int, steps: list) -> dict:
     for k, empty in (("settings", ({}, None)), ("preset", ("", None)), ("load", (None,)), ("ask", ("", None)),
                      ("note", ("", None)), ("series", ("", None, False)), ("askAfterPrevious", (None, False)),
                      ("switch", ("", None, False)), ("noteRequired", (None, False)), ("bench", ("", None)),
-                     ("usesPrevious", (None, False)), ("base", ("page", None, "")), ("marginal", (None, True)), ("limit", (None, False))):
+                     ("usesPrevious", (None, False)), ("base", BASES + (None, "")), ("marginal", (None, True)), ("limit", (None, False))):
         if k in st and st[k] not in empty:
             raise RecipeError(f"{where}: a timed rest has a name and its length in seconds only, not {k}", i, k)
     if st.get("onFail") not in (None, "continue"):
@@ -898,7 +901,7 @@ def _rest_step(st: dict, i: int, steps: list) -> dict:
     name = _text(st.get("name"), "its name", i, "name")
     if i + 1 >= len(steps):
         raise RecipeError(f"{where}: a timed rest runs before the step after it, and it is the last step", i, "meas")
-    return {"name": _cut(name or REST_NAME, 80), "meas": REST, "settings": {}, "preset": "", "load": None, "ask": "",
+    return {"name": _cut(name or REST_NAME, 80), "meas": REST, "settings": {}, "load": None, "ask": "",
             "note": "", "limit": False, "onFail": "continue", "seconds": float(sec)}
 
 
@@ -1009,7 +1012,8 @@ _COUNT_ONLY = re.compile(r"^\d+ [a-z]+$")
 
 def stored(clean: dict, meta: Optional[dict] = None) -> dict:
     """The file form of a checked recipe (what a user's recipe file holds): format and version, the recipe's fields, every
-    key of every step, then where it came from and when it was made and last saved (`meta`: from, made, changed)."""
+    key of every step, then where it came from and when it was made and last saved (`meta`: from, made, changed). (A
+    preset's name stays on a step that holds one: with_preset_values takes it off before a file is written.)"""
     out = {"format": canned.FORMAT, "version": canned.VERSION}
     for k in ("name", "device", "about", "needs", "session"):
         out[k] = copy.deepcopy(clean.get(k))
@@ -1189,10 +1193,10 @@ def input_max_set(value: dict, settings: dict, unit: Optional[str], label: str =
     return float(f"{math.floor(x / k) * k:.4g}"), by
 
 
-# What a step that sets its own level would otherwise take from the page beside it, and plays it alone, flat and from
-# the analyzer with instead: the page's other levels or frequencies (Nested sweep levels, Nested sweep frequencies), its
-# shaping of the generator (Generator EQ: the inverse RIAA curve puts 20 dB more on the treble than the level
-# says) and an outside source in place of the analyzer's tones (Signal source)
+# What a step that sets its own level plays beside it, so that it plays that level alone, flat and from the analyzer (the
+# app's defaults too, which every step starts from since 0.57.0): no other levels or frequencies (Nested sweep levels,
+# Nested sweep frequencies), no shaping of the generator (Generator EQ: the inverse RIAA curve puts 20 dB more on the
+# treble than the level says) and no outside source in place of the analyzer's tones (Signal source)
 ALONE = {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
 
 
@@ -1200,7 +1204,7 @@ def alone(step: dict, keep: Iterable[str] = ()) -> Dict[str, Any]:
     """For a step that sets its own level (a setting of its measurement a level can be bound to, in any form: a plain
     value, a level token, a relative one), the settings of ALONE it doesn't set itself, at the values that play that
     level alone, flat, from the analyzer; `keep`: those its saved setup sets, which stay the saved setup's. {} for a step
-    that leaves its level to the page (it plays the page's, with all that goes with it)."""
+    that sets no level."""
     m = step.get("meas")
     own = (step.get("settings") or {}).get(m)
     if m not in ALONE or not isinstance(own, dict) or not any(ST.level_side(m, k) for k in own):
@@ -1289,11 +1293,61 @@ def limit_defaults(recipe: Optional[dict], presets: Optional[dict] = None) -> Di
 
 
 def defaults_patch(meas: str) -> Dict[str, dict]:
-    """What a step whose base is "defaults" puts back first: every run and analysis setting of its measurement's group
-    at the app's default (its view settings are left as they are), but the Generator's file: chosen on this computer,
-    it is what an exported File step plays where it is run [design 12.2], so it is never cleared."""
+    """What every step puts back first (0.57.0): each run and analysis setting of its measurement's group at the app's
+    default. Left as the project has them: its view settings (how the page shows a result) and what describes the device
+    and its connection (PROJECT_OWN). {} for a timed rest, which sets nothing."""
+    if meas == REST:
+        return {}
     return {meas: {k: copy.deepcopy(f.default) for k, f in ST.SCHEMA[meas].items() if f.kind in ("run", "analysis")
-                   and (meas, k) != ("gen", "file")}}
+                   and k not in PROJECT_OWN.get(meas, ())}}
+
+
+def preset_values(meas: str, kept: Any) -> Dict[str, Any]:
+    """The settings of a preset (`kept`, as the store holds it) that a step of `meas` takes as its own: each run and
+    analysis setting whose value isn't the app's default, or that the step's defaults leave to the project (stated, so the step
+    plays the preset's: the Generator's file only while the preset plays it). Left out, as applying the preset leaves
+    them out: what this version doesn't have or can't take. Never the DAC page's device or list of formats, which are the
+    project's, and never the preset's limit."""
+    own = kept.get("settings") if isinstance(kept, dict) else None
+    grp = ST.older_multitone(meas, own) if isinstance(own, dict) else {}
+    out: Dict[str, Any] = {}
+    for k, f in ST.SCHEMA[meas].items():
+        if k not in grp or f.kind not in ("run", "analysis") or (meas == "dac" and k in DAC_NOT_IN_STEPS):
+            continue
+        if ST.retired_choice(meas, k, grp[k]):
+            continue
+        try:
+            v = ST.check_value(meas, k, grp[k])
+        except ST.SettingsError:
+            continue
+        if (meas, k) == ("gen", "file"):
+            if grp.get("signal") == "File" and v:
+                out[k] = v
+        elif k in PROJECT_OWN.get(meas, ()) or not _same(v, f.default):
+            out[k] = v
+    return out
+
+
+def with_preset_values(clean: dict, presets: Any) -> dict:
+    """A checked recipe with every preset that a step names (an earlier version's file, or a program's) put into the step:
+    its values (preset_values) under the step's own, the name taken off, and the result checked again. `presets`: the
+    store's, {meas: {name: {settings}}}. Raises RecipeError for a preset that isn't there."""
+    if not any(isinstance(st, dict) and st.get("preset") for st in clean.get("steps") or []):
+        return clean
+    steps = []
+    for i, st in enumerate(clean["steps"]):
+        if st.get("preset"):
+            m = st["meas"]
+            kept = ((presets or {}).get(m) or {}).get(st["preset"])
+            if not isinstance(kept, dict):
+                raise RecipeError(f"step {i + 1}: there is no preset “{st['preset']}” for {ST.TITLES[m]}, so its settings can't be "
+                                  "saved in the step", i, "preset")
+            own = st.get("settings") or {}
+            merged = dict(preset_values(m, kept), **(own.get(m) or {}))
+            st = {k: v for k, v in st.items() if k != "preset"}
+            st["settings"] = dict(own, **({m: merged} if merged else {}))
+        steps.append(st)
+    return dict(clean, steps=check(dict(clean, steps=steps))["steps"])
 
 
 # -- for the window and the API ------------------------------------------------------------------------------------------------
@@ -1504,11 +1558,10 @@ def _relevant(g: str, k: str, group: dict) -> bool:
 # -- the change summary ------------------------------------------------------------------------------------------------------------
 def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict] = None) -> dict:
     """What a recipe changes, for the creator's summary: away from the app's defaults (each step's settings that differ
-    from them, its limit, a step graded pass or fail only, a saved setup it takes, and a step that leaves the rest as
-    the page stands) and, given the
-    recipe it started from, changed from that (its name, about, needs, what it runs with and its levels; steps added,
-    removed or changed, field by field, steps paired by measurement and name). `presets`: the saved setups (the store's),
-    for the unit of a noise step's limit whose saved setup sets what it grades."""
+    from them, its limit, a step graded pass or fail only) and, given the recipe it started from, changed from that (its name, about, needs, what it runs with and its levels; steps added,
+    removed or changed, field by field, steps paired by measurement and name). `presets`: the store's: a preset that a
+    step still names counts as the settings it holds (none where it isn't there any more)."""
+    draft, original = _settled(draft, presets), _settled(original, presets)
     draft = draft if isinstance(draft, dict) else {}
     levels = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
     D = ST.defaults()
@@ -1524,15 +1577,12 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             if g not in ST.SCHEMA or not isinstance(kv, dict):
                 continue
             leaves = dict(D[g], **{k: v for k, v in kv.items() if k in D[g] and not isinstance(v, dict)})
-            from_defaults = st.get("base") == "defaults"
             for k, v in kv.items():
                 f = ST.SCHEMA[g].get(k)
                 if f is None:
                     continue
-                # no effect only where it is known: against the app's defaults for a step that starts from them; for one
-                # that leaves the rest to the page, only by the step's own settings (what the page leaves is known when it runs)
                 entry = dict(head, group=g, key=k, label=f.label, unit=f.unit, default=copy.deepcopy(f.default), value=copy.deepcopy(v),
-                             inEffect=_relevant(g, k, leaves) if from_defaults else no_effect(g, k, kv) is None)
+                             inEffect=_relevant(g, k, leaves))
                 tail = "" if entry["inEffect"] else " (no effect as set)"
                 if isinstance(v, dict):
                     words = token_words(v, levels, f.unit)
@@ -1544,7 +1594,7 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
                 away.append(entry)
         limit = st.get("limit")
         if meas in ST.SCHEMA["limits"]:
-            lu = limit_unit(meas, settings, kept_settings(st, presets))
+            lu = limit_unit(meas, settings)
             entry = dict(head, group="limits", key="limit", label="Limit", unit=lu, default=D["limits"][meas], value=limit, inEffect=True)
             if limit is False:
                 away.append(dict(entry, kind="ungraded", text=f"{where}: Limit checking disabled"))
@@ -1553,41 +1603,41 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
         if st.get("marginal") is False:
             away.append(dict(head, group=None, key="marginal", label="Marginal grade", unit="", default=True, value=False, inEffect=True,
                              kind="passfail", text=f"{where}: graded pass or fail only, never marginal"))
-        if st.get("preset"):
-            away.append(dict(head, group=None, key="preset", label="Preset", unit="", default="", value=st["preset"], inEffect=True,
-                             kind="preset", text=f"{where}: takes the preset “{st['preset']}” first, then these"))
-        if (st.get("base") or "page") == "page" and settings:
-            away.append(dict(head, group=None, key="base", label="Settings this step does not set", unit="", default="page", value="page", inEffect=True,
-                             kind="page", text=f"{where}: the other settings are left as set on the measurement’s page when the step runs"))
     out = {"fromDefaults": away, "fromOriginal": None, "counts": {"fromDefaults": len(away), "fromOriginal": 0}}
     if isinstance(original, dict):
         rec = _recipe_changes(draft, original)
-        steps = _step_changes(draft.get("steps") or [], original.get("steps") or [], presets)
+        steps = _step_changes(draft.get("steps") or [], original.get("steps") or [])
         out["fromOriginal"] = {"recipe": rec, "steps": steps}
         out["counts"]["fromOriginal"] = len(rec) + sum(len(s["fields"]) if s["change"] == "changed" else 1 for s in steps)
     return out
 
 
-def limit_unit(meas: str, settings: Any, kept: Any = None) -> str:
+def _settled(recipe: Any, presets: Any) -> Any:
+    """A draft for the change summary: each preset that a step names as the settings it holds, `base` and the name left
+    out. A draft of any shape: what isn't a step is left as it is."""
+    if not isinstance(recipe, dict) or not isinstance(recipe.get("steps"), list):
+        return recipe
+    steps = []
+    for st in recipe["steps"]:
+        if isinstance(st, dict) and any(k in st for k in READ_ONLY_KEYS):
+            m, name = st.get("meas"), st.get("preset")
+            kept = ((presets or {}).get(m) or {}).get(name) if isinstance(m, str) and isinstance(name, str) and m in ST.MEASUREMENTS else None
+            own = st.get("settings") if isinstance(st.get("settings"), dict) else {}
+            st = {k: v for k, v in st.items() if k not in READ_ONLY_KEYS}
+            if isinstance(kept, dict):
+                st["settings"] = dict(own, **{m: dict(preset_values(m, kept), **(own[m] if isinstance(own.get(m), dict) else {}))})
+        steps.append(st)
+    return dict(recipe, steps=steps)
+
+
+def limit_unit(meas: str, settings: Any) -> str:
     """A step's limit's unit: the measurement's (settings.SCHEMA limits), but dB for a noise step graded on its S/N
-    against the reference: its own settings' noise.grade, else its saved setup's (`kept`, the setup's settings), as
-    step_patch() grades it and the creator's field says."""
+    against the reference (its own settings' noise.grade), as step_patch() grades it and the sequence editor's field says."""
     noise = settings.get("noise") if isinstance(settings, dict) else None
     grade = noise.get("grade") if isinstance(noise, dict) else None
-    if grade is None and isinstance(kept, dict):
-        grade = kept.get("grade")
     if meas == "noise" and grade not in (None, "Level"):
         return "dB"
     return ST.SCHEMA["limits"][meas].unit
-
-
-def kept_settings(step: Any, presets: Any) -> Optional[dict]:
-    """The settings of the saved setup a step takes, from `presets` (the store's: {meas: {name: {settings}}}), or None."""
-    if not isinstance(step, dict) or not step.get("preset") or not isinstance(presets, dict):
-        return None
-    p = (presets.get(step.get("meas")) or {}).get(step["preset"])
-    got = p.get("settings") if isinstance(p, dict) else None
-    return got if isinstance(got, dict) else None
 
 
 def _choice_words(level: dict, cid: Any) -> str:
@@ -1653,13 +1703,13 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
     return out
 
 
-STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings this step does not set"), ("preset", "Preset first"),
+STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"),
                ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
                ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
                ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"),
                ("bench", "The bench change drawn with the instruction"), ("seconds", "Length of the rest, s"),
                ("usesPrevious", "Uses the result of the step before"))
-STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
+STEP_FIELD_DEFAULTS = {"ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
                        "switch": "", "noteRequired": False, "bench": "", "usesPrevious": False}
 # the creator's own words for a step's bench, as the change summary says them
 BENCH_WORDS = {"": "none drawn", "swap": "the leads at the analyzer's inputs crossed, left for right",
@@ -1672,13 +1722,13 @@ def _step_key(st: Any) -> str:
     return f"{st.get('meas')}|{st.get('name') or ''}" if isinstance(st, dict) else "?"
 
 
-def _step_changes(draft_steps: list, orig_steps: list, presets: Optional[dict] = None) -> List[dict]:
+def _step_changes(draft_steps: list, orig_steps: list) -> List[dict]:
     out: List[dict] = []
     sm = difflib.SequenceMatcher(None, [_step_key(s) for s in orig_steps], [_step_key(s) for s in draft_steps], autojunk=False)
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
             for a, b in zip(range(i1, i2), range(j1, j2)):
-                fields = _pair_changes(orig_steps[a], draft_steps[b], presets)
+                fields = _pair_changes(orig_steps[a], draft_steps[b])
                 if fields:
                     out.append({"change": "changed", "step": b, "was": a, "name": _name_of(draft_steps[b]), "fields": fields})
             continue
@@ -1696,7 +1746,7 @@ def _name_of(st: Any) -> str:
     return st.get("name") or ST.TITLES.get(st.get("meas"), str(st.get("meas")))
 
 
-def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
+def _pair_changes(o: Any, d: Any) -> List[dict]:
     o = o if isinstance(o, dict) else {}
     d = d if isinstance(d, dict) else {}
     out = []
@@ -1713,12 +1763,11 @@ def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
                 if x is None:
                     return "the project’s"
                 m = st.get("meas")
-                return _fmt(x, limit_unit(m, st.get("settings") or {}, kept_settings(st, presets)) if m in ST.SCHEMA["limits"] else "")
+                return _fmt(x, limit_unit(m, st.get("settings") or {}) if m in ST.SCHEMA["limits"] else "")
             if k == "limit":
                 out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {lim(was, o)}, now {lim(now, d)}"})
                 continue
             words = {
-                     "base": lambda x: "reset to the app’s defaults" if x == "defaults" else "left as set on the measurement’s page",
                      "marginal": lambda x: "on" if x else "off (pass or fail only)",
                      "series": lambda x: SERIES_WORDS.get(x, str(x)),
                      "switch": lambda x: f"the level “{x}”" if x else "none (it always runs)",
@@ -1730,21 +1779,23 @@ def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
     so = o.get("settings") if isinstance(o.get("settings"), dict) else {}
     sd = d.get("settings") if isinstance(d.get("settings"), dict) else {}
 
-    def unset(st):
-        return "not set (the app’s default)" if st.get("base") == "defaults" else "not set (the page’s)"
-
     for g in list(so) + [g for g in sd if g not in so]:
         go = so.get(g) if isinstance(so.get(g), dict) else {}
         gd = sd.get(g) if isinstance(sd.get(g), dict) else {}
         for k in list(go) + [k for k in gd if k not in go]:
+            f = ST.SCHEMA.get(g, {}).get(k)
             if k in go and k in gd and _same(go[k], gd[k]):
                 continue
-            f = ST.SCHEMA.get(g, {}).get(k)
+            if f is not None and g == d.get("meas") == o.get("meas") and k not in PROJECT_OWN.get(g, ()) \
+                    and _same(go.get(k, f.default), gd.get(k, f.default)):
+                continue                               # stated on one side, the app's default on the other: the same value
             label, unit = (f.label, f.unit) if f else (f"{g}.{k}", "")
 
             def words(st, grp):
                 if k not in grp:
-                    return unset(st)
+                    if g == st.get("meas") and k not in PROJECT_OWN.get(g, ()) and f:
+                        return _fmt(f.default, unit) + " (the app’s default)"
+                    return "not set (the project’s)"
                 v = grp[k]
                 if not isinstance(v, dict):
                     return _fmt(v, unit)

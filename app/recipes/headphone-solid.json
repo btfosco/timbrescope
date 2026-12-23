@@ -59,7 +59,6 @@
      "weight": "A"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "Short the amplifier's inputs:\nTake the analyzer's outputs off the amplifier's inputs.\nPut shorting plugs in the amplifier's inputs.",
    "note": "",
@@ -84,7 +83,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "Connect the amplifier again:\nTake the shorting plugs out.\nConnect the analyzer's outputs to the amplifier's inputs again.",
    "note": "",
@@ -110,7 +108,6 @@
      "target": "Flat"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -133,7 +130,6 @@
      "toV": 20.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -157,7 +153,6 @@
      }
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -181,7 +176,6 @@
      }
     }
    },
-   "preset": "",
    "load": null,
    "ask": "Turn the volume down until the output is about a third of what it reached in the step before (10 dB under where it clipped), so that the input stage meets its limit first. The steps after this one set their own level at the output: the volume can stay there.",
    "note": "",
@@ -206,7 +200,6 @@
      "stop": 20000.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -232,7 +225,6 @@
      "stop": 20000.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",

@@ -244,7 +244,7 @@ def test_the_formats_a_recipe_repeats_over_follow_the_dac_page_s_list_and_its_ki
     with ctl.lock:
         assert ctl._recipe_formats({"everyFormat": True}) == []     # an empty list: once, as the page stands
     with pytest.raises(RC.RecipeError, match="not both"):
-        RC.check({"name": "x", "every": "level", "everyFormat": True, "steps": [{"meas": "thd", "settings": {"thd": {"outV": {"level": "V"}}}}],
+        RC.check({"name": "x", "every": "level", "everyFormat": True, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}}],
                   "levels": {"level": {"label": "L", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0},
                                                                                   {"id": "b", "label": "2 V", "volts": 2.0}]}}})
     for bad in (1, "pcm", "Both"):

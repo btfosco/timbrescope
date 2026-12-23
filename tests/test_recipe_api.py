@@ -14,6 +14,7 @@ from app import canned  # noqa: E402
 from app import engine as E  # noqa: E402
 from app import recipes as RC  # noqa: E402
 from app import settings as ST  # noqa: E402
+import older_sequence  # noqa: E402
 from app.client import Client, ClientError  # noqa: E402
 from app.controller import ApiError, Controller  # noqa: E402
 from app.server import AppServer  # noqa: E402
@@ -295,20 +296,21 @@ def test_a_recipe_exported_and_imported_and_the_files_refused(app):
 
 
 # -- a step at the app's defaults; running at a level -------------------------------------------------------------------------------
-def test_a_step_at_the_app_s_defaults_puts_back_a_page_left_changed(app):
+def test_every_step_starts_from_the_app_s_defaults_whatever_the_page_holds(app):
     c, ctl, tmp = app
     device_project(c, ctl)
     c.set(thd={"win": "Flat top", "avg": 4, "freq": 2000.0})                          # the page, left changed
     r = c.save_recipe({"name": "Defaults", "session": {"dut": "device"}, "steps": [
         {"meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}},
         {"meas": "thd", "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}}]})
-    assert r["steps"][0]["base"] == "defaults" and "base" not in r["steps"][1]
+    assert all("base" not in st for st in r["steps"])                                   # (read, never written: 0.57.0)
     j = c.run_recipe(r["id"], wait=True, timeout=300)
     assert j["state"] == "done", j.get("error")
     first, second = (c.run_record(x)["settings"]["thd"] for x in j["runIds"])
     d = ST.defaults()["thd"]
     assert (first["win"], first["avg"], first["freq"], first["fft"]) == (d["win"], d["avg"], d["freq"], 8192)
-    assert (second["win"], second["avg"]) == (d["win"], d["avg"])                       # the page now stands as the first left it
+    assert (second["win"], second["avg"]) == (d["win"], d["avg"])
+    assert second["freq"] == d["freq"]
 
 
 def test_a_recipe_runs_at_the_level_chosen_and_says_so(app):
@@ -929,15 +931,16 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     assert e.message.endswith("(the entry '+10 dBV' of a run at every level, round 2 of 2)")     # the rounds lowest first: its round
     e = unfit({"steps": [first, {"meas": "thd", "name": "A kilowatt", "settings": {"thd": {"drive": "Output watts", "outW": 1000.0}}}]})
     assert e.code == "step_unfit" and "126.5 V peak at the analyzer's inputs" in e.message
-    e = unfit({"steps": [first, {"meas": "thd", "name": "Set up", "preset": "Not saved"}]})
+    # a preset that isn't there, named in a file of an earlier version
+    e = refused(c.run_recipe, older_sequence.put(ctl, {"name": "Older", "steps": [first, {"meas": "thd", "name": "Set up", "preset": "Not saved"}]}), show=False)
     assert e.code == "step_unfit" and e.message == "Step 2, Set up: no preset “Not saved” for " + ST.TITLES["thd"] + "."
-    # a level token whose effect the step leaves to the page: refused when the page, as it then stands, doesn't use it
-    follows = {"name": "Follows", "levels": HALF, "steps": [first, {"meas": "thd", "name": "At {level}", "settings": {"thd": {"outV": {"level": "V"}}}}]}
-    ctl.patch_settings({"thd": {"drive": "Generator"}})
-    e = unfit(follows)
+    # a level token with no effect as the preset sets the step up
+    follows = {"name": "Follows", "levels": HALF, "steps": [first, {"meas": "thd", "name": "At {level}", "preset": "Out", "settings": {"thd": {"outV": {"level": "V"}}}}]}
+    c.save_preset("thd", "Out", {"drive": "Generator"})
+    e = refused(c.run_recipe, older_sequence.put(ctl, follows), show=False)
     assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect as "
-                                                            "the page stands then: Level control is “Generator”")
-    ctl.patch_settings({"thd": {"drive": "Output volts"}})
+                                                            "the step is set up, so the step would play another level than its own: Level control is “Generator”")
+    c.save_preset("thd", "Out", {"drive": "Output volts"})
     j = through(ctl, c.run_recipe(c.save_recipe(follows, if_exists="replace")["id"], show=False))
     assert j["state"] == "done", j.get("error")
 
@@ -1360,11 +1363,11 @@ def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a
                          "again. Set Generator EQ to Flat in the step; for a phono stage, say so on the Project page "
                          "(Test sequence).")
     c.save_preset("tvf", "Shaped", {"pts": "3", "start": 1000.0, "stop": 20000.0, "emph": "RIAA inv", "range": "Auto"})
-    preset = c.save_recipe({"name": "Shaped, its preset", "device": "amp", "session": {"dut": "device"}, "steps": [
+    preset = older_sequence.put(ctl, {"name": "Shaped, its preset", "device": "amp", "session": {"dut": "device"}, "steps": [
         {"meas": "thd", "name": "Distortion at 1 W", "settings": {"thd": {"drive": "Output watts", "outW": 1.0, "fft": 8192, "range": "Auto"}}},
         {"meas": "tvf", "name": "Distortion across the band at 1 W", "preset": "Shaped",
          "settings": {"tvf": {"drive": "Output watts", "outW": 1.0, "fft": 8192}}}]})
-    e = refused(c.run_recipe, preset["id"], show=False)
+    e = refused(c.run_recipe, preset, show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
     assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator EQ is “Inverse RIAA”, as its preset "
                                 "“Shaped” sets it, while the level is set at the device's output (Level control is “DUT output power”)")
@@ -1453,9 +1456,10 @@ def test_a_saved_setup_s_extra_levels_are_checked_against_the_load_before_anythi
     c.edit_project(loadWatts=5.0)
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     levels = {"level": {"label": "Measurement level", "default": "one", "choices": [{"id": "one", "label": "1 W", "short": "1 W", "watts": 1.0}]}}
-    rid = c.save_recipe({"name": "Extra levels from a preset", "device": "amp", "session": {"dut": "device"}, "levels": levels, "steps": [
+    c.save_preset("tvf", "T", {"nest": "12"})
+    rid = older_sequence.put(ctl, {"name": "Extra levels from a preset", "device": "amp", "session": {"dut": "device"}, "levels": levels, "steps": [
         {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192, "range": "Auto"}}},
-        {"meas": "tvf", "name": "Distortion across the band at {level}", "preset": "T", "settings": {"tvf": {"drive": "Output watts", "outW": {"level": "W"}}}}]})["id"]
+        {"meas": "tvf", "name": "Distortion across the band at {level}", "preset": "T", "settings": {"tvf": {"drive": "Output watts", "outW": {"level": "W"}}}}]})
     c.save_preset("tvf", "T", {"pts": "1", "start": 1000.0, "stop": 4000.0, "nest": "12", "drive": "Output watts", "outW": 0.5})
     e = refused(c.run_recipe, rid, show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
@@ -1498,12 +1502,10 @@ def test_the_card_s_second_load_words_come_from_each_step_s_own_second_load(app)
 
 def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app):
     """Final pass, L3: the card's words for an Output impedance step's second load took the step's own second load,
-    else the Project page's as it stands, while the run uses its saved setup's (2 Ω, the page having 4 Ω), or the one an
-    earlier step of the recipe left on the page (16 Ω). They use the second load the step will actually set: its own,
-    else its saved setup's, else the page as the steps before it leave it, in the order the run takes them, as the check
-    before a run walks them (a run at every level runs a step that follows the level in every round before one run once
-    after the rounds, so there it is the page's 4 Ω). The card, the level answer and the creator say the same, and the
-    run puts that in."""
+    else the Project page's as it stands, while the run uses its saved setup's (2 Ω, the page having 4 Ω). They use the
+    second load the step will actually set: its own, else its preset's (named in an older file), else the app's default,
+    4 Ω, whatever the page holds or a step before it set (0.57.0). The card, the level answer and the creator say the
+    same, and the run puts that in."""
     c, ctl, tmp = app
     device_project(c, ctl, load=8.0, rated=12.0)
     assert (ctl.settings["zout"]["load2"], ctl.settings["zout"]["side"]) == (4.0, "Output")      # the page's, at their defaults
@@ -1523,24 +1525,23 @@ def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app)
     c.save_preset("zout", "Two ohm second load", settings=dict(base, side="Output", load2=2.0))
     own = {"name": "Second load from a preset", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Z at {level}", "preset": "Two ohm second load", "settings": {"zout": tok}}]}
-    rid = c.save_recipe(own)["id"]
+    rid = older_sequence.put(ctl, own)
     assert said(own, rid) == {"w": "1 W (Output impedance’s second load: 4 W into 2 Ω)", "w2": "2 W (Output impedance’s second load: 8 W into 2 Ω)"}
     j = through(ctl, c.run_recipe(rid, show=False, every=False))
     assert j["state"] == "done", j.get("error")
     assert loads(j, "Z at") == [[8.0, 2.0]]
-    # left on the page by the step before (16 Ω), in a single run; the page's own in a run at every level
-    left = {"name": "Second load left by the step before", "device": "amp", "levels": lv, "steps": [
+    # set by the step before (16 Ω): the next step has the default, 4 Ω, in a single run and in one at every level
+    left = {"name": "Second load after another step's", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Plain at 1 W", "settings": {"zout": dict(base, side="Output", load2=16.0, drive="Output watts", outW=1.0)}},
         {"meas": "zout", "name": "Z at {level}", "settings": {"zout": tok}}]}
     rid = c.save_recipe(left)["id"]
     c.set_recipe_levels(rid, every=False)
-    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)",
-                               "w2": "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)"}
+    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: 2 W into 4 Ω)", "w2": "2 W (Output impedance’s second load: 4 W into 4 Ω)"}
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(rid, show=False))
     assert j["state"] == "done", j.get("error")
-    assert loads(j, "Z at") == [[8.0, 16.0]] and ctl.settings["zout"]["load2"] == 16.0          # the run leaves the page so
-    c.set(zout={"load2": 4.0})
+    assert loads(j, "Plain") == [[8.0, 16.0]] and loads(j, "Z at") == [[8.0, 4.0]]
+    c.set(zout={"load2": 2.0})                                  # the page's: nothing to the step
     c.set_recipe_levels(rid, every="level")
     assert said(left, rid) == {"w": "1 W (Output impedance’s second load: 2 W into 4 Ω)", "w2": "2 W (Output impedance’s second load: 4 W into 4 Ω)"}
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -1549,13 +1550,10 @@ def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app)
     assert loads(j, "Z at") == [[8.0, 4.0], [8.0, 4.0]] and loads(j, "Plain") == [[8.0, 16.0]]
 
 
-def test_an_output_impedance_step_with_no_settings_of_its_own_moves_the_second_load_in_the_words(app):
-    """Review of L3: the words walked the page through the Output impedance steps that have settings of their own only,
-    so a step held by its saved setup alone (a 2 Ω second load) or one starting from the app's defaults alone (4 Ω)
-    never moved it, and a later step leaving its second load to the page was said to play into the page's (or an
-    earlier step's) second load: "2 W into 4 Ω" said, 4 W into 2 Ω played; "500 mW into 16 Ω" said, 2 W into 4 Ω
-    played. Such a step moves the walked page as the run moves the bench: the card, the level answer and the creator
-    say what the run puts in."""
+def test_an_output_impedance_step_takes_no_second_load_from_a_step_or_a_preset_before_it(app):
+    """Review of L3, and 0.57.0: the second load that a step before it set, by its own settings or by a preset that an
+    older file names, is nothing to a later step, which starts from the app's default, 4 Ω. The card, the level answer
+    and the creator say what the run puts in."""
     c, ctl, tmp = app
     device_project(c, ctl, load=8.0, rated=12.0)
     lv = {"level": {"label": "Measurement level", "default": "w", "choices": [
@@ -1571,7 +1569,7 @@ def test_an_output_impedance_step_with_no_settings_of_its_own_moves_the_second_l
         return w["level"]
 
     def second(rec, name):
-        rid = c.save_recipe(rec)["id"]
+        rid = older_sequence.put(ctl, rec)
         c.set_recipe_levels(rid, every=False)
         words = said(rec, rid)["w"]
         c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -1583,7 +1581,7 @@ def test_an_output_impedance_step_with_no_settings_of_its_own_moves_the_second_l
     held = {"name": "Second load held by a preset", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Held by a preset", "preset": "Two ohm second load"},
         {"meas": "zout", "name": "Z at {level}", "settings": {"zout": tok}}]}
-    assert second(held, "Z at") == ("1 W (Output impedance’s second load: 4 W into 2 Ω)", [[8.0, 2.0]])
+    assert second(held, "Z at") == ("1 W (Output impedance’s second load: 2 W into 4 Ω)", [[8.0, 4.0]])
     fresh = {"name": "Second load from the defaults", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Plain at 1 W", "settings": {"zout": dict(base, load2=16.0, drive="Output watts", outW=1.0)}},
         {"meas": "zout", "name": "From the defaults", "base": "defaults"},
@@ -1753,13 +1751,15 @@ def test_a_token_whose_effect_a_saved_setup_decides_is_judged_with_the_saved_set
     ctl.patch_settings({"thd": {"drive": "Generator"}})
     r = {"name": "Preset drives", "levels": HALF, "steps": [{"name": "At {level}", "meas": "thd", "base": "defaults", "preset": "Volts out",
                                                                   "settings": {"thd": dict(THD, outV={"level": "V"})}}]}
-    mine = c.save_recipe(r)
-    j = through(ctl, c.run_recipe(mine["id"], show=False))
+    assert c.save_recipe(dict(r, name="Its values"))["steps"][0]["settings"]["thd"]["drive"] == "Output volts"      # saved: the preset's values
+    j = through(ctl, c.run_recipe(older_sequence.put(ctl, r), show=False))
     assert j["state"] == "done", j.get("error")
     played = ctl.run_record(j["runIds"][0])["settings"]["thd"]
     assert (played["drive"], played["outV"]) == ("Output volts", 0.5)
-    other = c.save_recipe(dict(r, name="Preset at the generator", steps=[dict(r["steps"][0], preset="Generator")]))
-    e = refused(c.run_recipe, other["id"], show=False)
+    other = dict(r, name="Preset at the generator", steps=[dict(r["steps"][0], preset="Generator")])
+    e = refused(c.save_recipe, other)
+    assert e.code == "bad_recipe" and "Level control is “Generator”" in e.message
+    e = refused(c.run_recipe, older_sequence.put(ctl, other), show=False)
     assert e.code == "step_unfit" and "thd.outV (DUT output voltage (RMS)) follows the sequence's level, but has no effect" in e.message
     e = refused(c.save_recipe, dict(r, name="No preset", steps=[dict(r["steps"][0], preset="")]))     # the defaults alone: at the check
     assert e.code == "bad_recipe" and "Level control is “Generator”" in e.message
@@ -1979,11 +1979,12 @@ def test_settings_a_recipe_set_say_so_and_undo_doesn_t_step_back_through_them(ap
     # the Level & distortion page: its run on show was at 8 Ω, the recipe then connected 4 Ω: said as the recipe's
     load = next(x for x in st["changes"]["thd"]["run"] if x["key"] == "load")
     assert load["recipe"] == "Set by the sequence “Sets”, step 2"
-    # Undo steps back through the person's change only, without what the recipe set since (the FFT size)
-    assert st["history"]["recipe"] is False and st["history"]["undo"]["labels"] == ["Averages"]
-    c.undo()
+    # the step started from the app's defaults, so it set the averages back too: marked as the recipe's, with what it
+    # changed alone (not the settings that were at their defaults), and Undo doesn't step back through any of them
+    assert "avg" in rs["thd"]["keys"] and "win" not in rs["thd"]["keys"] and c.settings()["thd"]["avg"] == ST.SCHEMA["thd"]["avg"].default
+    assert st["history"]["recipe"] is False and st["history"]["undo"]["labels"] == ["Range settling time"]
     s = c.settings()
-    assert s["thd"]["avg"] == ST.SCHEMA["thd"]["avg"].default and s["thd"]["fft"] == 8192
+    assert s["thd"]["fft"] == 8192
     # the person changes one: it is theirs from then on, the rest still the recipe's
     ctl.patch_settings({"thd": {"fft": 16384}})
     rs = c.state()["recipeSet"]

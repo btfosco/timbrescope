@@ -67,7 +67,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": 330.0,
    "ask": "",
    "note": "",
@@ -94,7 +93,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -121,7 +119,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -149,7 +146,6 @@
      "ccifRef": "Both, RMS"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -176,7 +172,6 @@
      "std": "Custom"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -200,7 +195,6 @@
      "shape": "Square"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -228,7 +222,6 @@
      "target": "Flat"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -252,7 +245,6 @@
      }
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -280,7 +272,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": 33.0,
    "ask": "",
    "note": "",
@@ -308,7 +299,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -336,7 +326,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -365,7 +354,6 @@
      "ccifRef": "Both, RMS"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -393,7 +381,6 @@
      "std": "Custom"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -418,7 +405,6 @@
      "shape": "Square"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -447,7 +433,6 @@
      "target": "Flat"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -471,7 +456,6 @@
      }
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",

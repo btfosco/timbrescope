@@ -22,7 +22,6 @@
      "checks": "Rate, level and continuity"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -49,7 +48,6 @@
      "xtalk": "On"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -74,7 +72,6 @@
      "weight": "None"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -101,7 +98,6 @@
      "list": "20, 100, 1k, 5k, 10k, 20k"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",

@@ -117,7 +117,7 @@ def test_a_step_may_grade_pass_or_fail_only():
                                                   {"meas": "fr", "marginal": None}, {"meas": "fr", "limit": 0.5}]})
     assert [st.get("marginal") for st in c["steps"]] == [False, None, None, None] and "marginal" not in c["steps"][1]
     kept = RC.stored(c)["steps"][0]
-    assert list(kept) == ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail"] and kept["marginal"] is False
+    assert list(kept) == ["name", "meas", "settings", "load", "ask", "note", "limit", "marginal", "onFail"] and kept["marginal"] is False
     assert RC.check(RC.stored(c))["steps"][0]["marginal"] is False                  # read back as it was written
     for bad in ("no", 0, 1, "false", {"off": True}):
         with pytest.raises(RC.RecipeError) as e:
@@ -200,7 +200,7 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
         {"meas": "maxout", "name": "Power at 10 %", "settings": {"maxout": {"target": 10, "fft": 8192, "startLevel": -20.0}}},
         {"meas": "tvl", "name": "Into 4 Ω, to clipping", "load": 4,
          "settings": {"tvl": {"drive": "Output watts", "fromW": 0.1, "toW": 30.0, "step": 3.0, "stopAt": 10, "fft": 8192}}, "limit": False},
-        {"meas": "thd", "name": "Asked the impossible", "settings": {"thd": {"outW": 0.5}}, "limit": -150, "onFail": "stop"},
+        {"meas": "thd", "name": "Asked the impossible", "settings": {"thd": {"drive": "Output watts", "outW": 0.5}}, "limit": -150, "onFail": "stop"},
         {"meas": "noise", "name": "Never reached"}]})
     assert mine["id"] == "my-amplifier" and mine["kind"] == "user" and len(mine["steps"]) == 6
     confirm(c)
@@ -831,15 +831,14 @@ def _demo(tmp_path, device=None, dut="device"):
 
 
 def test_a_step_run_at_more_than_one_level_fails_if_any_of_them_failed_and_stops_where_it_says(tmp_path):
-    """A step that leaves its level to the page, whose page nests a second level (Nested sweep levels), makes a run at
-    each: it is graded on every one of them (a fail at one is the step's fail, and onFail stop stops there), and its
+    """A step that nests a second level (Nested sweep levels) makes a run at each: it is graded on every one of them (a fail at one is the step's fail, and onFail stop stops there), and its
     result names each level's, never only the last's."""
     c = _demo(tmp_path, "Push-pull amp")
     c.patch_settings({"session": {"load": 8.0}})
-    c.patch_settings({"tvf": {"drive": "Generator", "level": -20.0, "nest": "0", "pts": "1", "start": 1000.0, "stop": 2000.0}})
     confirm(c)
     r = c.save_recipe({"name": "Nest check", "session": {"dut": "device"},
-                       "steps": [{"name": "Band sweep", "meas": "tvf", "limit": -50, "onFail": "stop", "settings": {"tvf": {"fft": 16384}}},
+                       "steps": [{"name": "Band sweep", "meas": "tvf", "limit": -50, "onFail": "stop", "settings": {"tvf": {
+                                     "drive": "Generator", "level": -20.0, "nest": "0", "pts": "1", "start": 1000.0, "stop": 2000.0, "fft": 16384}}},
                                  {"name": "Then distortion", "meas": "thd", "settings": {"thd": {"drive": "Generator", "level": -20.0}}}]})
     j, _ = through(c, c.run_recipe(r["id"], show=False))
     rows = [x for x in j["results"] if x["step"] == 0]
@@ -1024,13 +1023,12 @@ def test_closing_a_project_keeps_what_its_noise_limit_was_set_as_with_the_settin
 
 
 def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
-    """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings
-    leave the setting unused. A step that leaves the rest to the page, whose page decides (Level control), isn't
-    marked: with the page on Output volts its output level plays."""
+    """'No effect as set' is said where the app's defaults, which every step starts from, and the step's own settings leave
+    the setting unused. `base`, of a file before 0.57.0, changes nothing."""
     def mark(st):
         e = next(x for x in RC.changes(RC.check({"name": "x", "steps": [st]}))["fromDefaults"] if x["key"] == "outV")
         return e["inEffect"], e["text"].endswith("(no effect as set)")
-    assert mark({"meas": "thd", "settings": {"thd": {"outV": 2.0}}}) == (True, False)                          # the page's drive decides
+    assert mark({"meas": "thd", "settings": {"thd": {"outV": 2.0}}}) == (False, True)                          # the default's drive: Generator
     assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Generator"}}}) == (False, True)
     assert mark({"meas": "thd", "base": "defaults", "settings": {"thd": {"outV": 2.0}}}) == (False, True)       # the defaults' drive: Generator
     assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Output volts"}}}) == (True, False)

@@ -142,7 +142,7 @@ def test_a_file_without_the_new_fields_runs_every_step_and_a_project_without_tic
 def test_a_timed_rest_is_checked_and_kept():
     base = {"name": "R", "steps": [{"meas": "rest", "seconds": 30}, {"meas": "noise"}]}
     clean = RC.check(base)
-    assert clean["steps"][0] == {"name": RC.REST_NAME, "meas": "rest", "settings": {}, "preset": "", "load": None, "ask": "",
+    assert clean["steps"][0] == {"name": RC.REST_NAME, "meas": "rest", "settings": {}, "load": None, "ask": "",
                                  "note": "", "limit": False, "onFail": "continue", "seconds": 30.0}
     assert RC.check(RC.stored(clean))["steps"] == clean["steps"]                    # saved and read back the same
     assert RC.check({"name": "R", "steps": [{"meas": "rest"}, {"meas": "noise"}]})["steps"][0]["seconds"] == RC.REST_DEFAULT_S
@@ -390,12 +390,16 @@ def _run_whole(tmp_path, rid):
 
 
 @pytest.mark.parametrize("rid", ["quick", "amp-solid", "dac-quick"])
-def test_a_whole_sequence_saves_the_same_runs_and_figures_as_0_51_0(tmp_path, rid):
+def test_a_whole_sequence_saves_the_same_runs_and_figures_as_0_51_0(tmp_path, monkeypatch, rid):
     """Every measurement each step makes, with the settings it saves, its figures, its verdict and its summary, as 0.51.0
     saved them (tests/fixtures/sequence_runs_0.51.0.json, made by the same code on 0.51.0); a step's number in its
     sequence moves by one after the rest the amplifier sequences gain, and nothing else."""
     if rid.startswith("dac-"):
         pytest.importorskip("dac.native")
+        # (the fixture was made with an Acquisition length of 0.25 s set on the DAC page, for time; since 0.57.0 the DAC
+        # check step puts that page's settings back to the defaults, so it is kept from this one here)
+        real = RC.defaults_patch
+        monkeypatch.setattr(RC, "defaults_patch", lambda m: {g: {k: v for k, v in kv.items() if k != "acquisitionS"} for g, kv in real(m).items()})
     want = json.loads(FIX.read_text(encoding="utf-8"))[rid]
     got = _run_whole(tmp_path, rid)
     norm = lambda t: re.sub(r"[Ss]tep \d+", "step N", t or "")      # noqa: E731

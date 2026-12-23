@@ -22,7 +22,6 @@
      "checks": "All"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -49,7 +48,6 @@
      "xtalk": "On"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -74,7 +72,6 @@
      "weight": "None"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -100,7 +97,6 @@
      "stop": 20000.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -125,7 +121,6 @@
      "toW": 10.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -140,7 +135,6 @@
      "what": "Low-level tone"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -166,7 +160,6 @@
      "std": "SMPTE"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -181,7 +174,6 @@
      "what": "Out-of-band noise"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",

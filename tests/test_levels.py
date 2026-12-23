@@ -83,7 +83,7 @@ def test_each_canned_file_is_written_as_every_recipe_file_is():
         assert list(d)[:4] == ["format", "version", "builtin", "order"] and list(d)[-1] == "steps"
         for st in d["steps"]:
             # a reconnect ask marked as undoing the step before carries its flag last, as RC.stored() writes every step
-            keys = ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail"] + (["askAfterPrevious"] if "askAfterPrevious" in st else []) \
+            keys = ["name", "meas", "settings", "load", "ask", "note", "limit", "onFail"] + (["askAfterPrevious"] if "askAfterPrevious" in st else []) \
                 + (["switch"] if "switch" in st else []) \
                 + (["bench"] if "bench" in st else [])                         # a step a switch turns on, its switch last as well; a bench change after it
             keys += ["seconds"] if st.get("meas") == "rest" else []        # (0.52.0) a timed rest's length, last
@@ -256,7 +256,7 @@ def test_the_sbaf_set_is_the_one_asked_for():
     for s in st:
         g = s["settings"][s["meas"]]
         assert g["range"] == "Auto" and (s["meas"] == "maxout" or g["drive"] == "Output volts")
-        assert (s["preset"], s["note"], s["onFail"]) == ("", "", "continue")
+        assert "preset" not in s and (s["note"], s["onFail"]) == ("", "continue")
     unparam = lambda v: walk(v, lambda t: {k: x for k, x in t.items() if k != "param"})
     for a, b in zip(st[:8], st[8:]):                                                    # the 33 ohm set repeats all eight
         assert unparam(b["settings"]) == a["settings"]
@@ -457,8 +457,21 @@ def test_the_side_of_every_built_in_level_is_worked_out_from_its_steps():
 SIDED = sorted(gk for gk in ST.LEVEL_SIDE if gk[0] != "imp")      # every setting a level can set in a step (Impedance is never one)
 
 
+def in_force(g, k):
+    """The settings of group g that put g.k in force where the app's defaults, which every step starts from, don't (its
+    Level control, its mode)."""
+    f = ST.SCHEMA[g][k]
+    whole = {x: y.default for x, y in ST.SCHEMA[g].items()}
+    out = {}
+    for clause in (getattr(f.relevant, "when", "") if f.relevant is not None and not f.relevant(whole) else "").split(" and "):
+        m = RC._CLAUSE.match(clause)
+        if m and m.group(2) == "==" and whole.get(m.group(1)) != m.group(3):
+            out[m.group(1)] = m.group(3)
+    return out
+
+
 def one_step(g, k, v, levels, meas=None, **step):
-    return {"name": "Units", "levels": levels, "steps": [dict({"meas": meas or g, "settings": {g: {k: v}}}, **step)]}
+    return {"name": "Units", "levels": levels, "steps": [dict({"meas": meas or g, "settings": {g: dict(in_force(g, k), **{k: v})}}, **step)]}
 
 
 def volts(x=0.5, **lv):
@@ -902,18 +915,18 @@ def test_a_step_sets_only_its_own_group_and_path():
 
 def test_a_level_token_with_no_effect_as_the_step_sets_it_is_refused():
     """Decision 4 (W-06): a token on a setting the drive in force doesn't use is refused at check, naming the step, the
-    setting and what is in force; one whose effect depends on what the step leaves to the page waits for the run."""
+    setting and what is in force: the step's own setting, or the app's default, which every step starts from (0.57.0)."""
     lv = volts(0.5)
     with pytest.raises(RC.RecipeError) as e:
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "level": {"level": "dBV"}}}}]})
     assert str(e.value) == ("step 1: thd.level (" + ST.SCHEMA["thd"]["level"].label + ") follows the sequence's level, but has no effect as the step "
                             "sets it: Level control is “DUT output voltage” (it takes effect with “Generator”)") and e.value.step == 0
     with pytest.raises(RC.RecipeError, match="Level control is “Generator” \\(it takes effect with “DUT output voltage”\\)"):
-        RC.check(one_step("thd", "outV", {"level": "V"}, lv, base="defaults"))         # the app's defaults: Generator
+        RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"outV": {"level": "V"}}}}]})     # the app's defaults: Generator
     with pytest.raises(RC.RecipeError, match=ST.SCHEMA["imd"]["mode"].label + " is “Level sweep” \\(it takes effect with anything but “Level sweep”\\)"):
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "imd", "settings": {"imd": {"mode": "Sweep", "drive": "Output volts", "outV": {"level": "V"}}}}]})
-    assert RC.check(one_step("thd", "outV", {"level": "V"}, lv))                         # the drive left to the page: the run checks it
-    with pytest.raises(RC.RecipeError, match="Generator signal is “Square” \\(it takes effect with “Sine”\\)$"):   # whatever the page's drive
+    assert RC.check(one_step("thd", "outV", {"level": "V"}, lv))                         # the step sets the drive
+    with pytest.raises(RC.RecipeError, match="Generator signal is “Square” \\(it takes effect with “Sine”\\)"):
         RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"wave": "Square", "outV": {"level": "V"}}}}]})
     assert RC.no_effect("thd", "outV", {"outV": {"level": "V"}}, page=dict(ST.defaults()["thd"], drive="Generator"))
     assert RC.no_effect("thd", "outV", {"outV": {"level": "V"}}, page=dict(ST.defaults()["thd"], drive="Output volts")) is None
@@ -1170,9 +1183,8 @@ def test_a_level_output_impedance_follows_says_the_power_its_second_load_takes()
                                                          "w": "1 W (Output impedance’s second load: 2 W into 4 Ω)"}
     assert words([zout(load2=16.0)], s) == {"t": "3.33 W (Output impedance’s second load: at least 1.67 W into 16 Ω, up to 6.67 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)",
                                             "w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Saved loads gives it)"}
-    page = ST.validate_patch(s, {"zout": {"load2": 2.0}})                                    # the step leaves it to the page
-    assert words([zout()], page)["w"] == "1 W (Output impedance’s second load: 4 W into 2 Ω)"
-    assert words([dict(zout(), base="defaults")], page)["w"] == "1 W (Output impedance’s second load: 2 W into 4 Ω)"   # the default 4 Ω
+    page = ST.validate_patch(s, {"zout": {"load2": 2.0}})                                    # a step that sets none: the default 4 Ω,
+    assert words([zout()], page)["w"] == "1 W (Output impedance’s second load: 2 W into 4 Ω)"    # whatever the page has
     two = [dict(zout(load2={"timesLoad": 0.5}), load=4.0), {"meas": "thd", "load": 8.0, "settings": {"thd": {"outW": {"level": "W"}}}}]
     assert words(two, s)["t"] == "3.33 W (3.65 V into 4 Ω, 5.16 V into 8 Ω; Output impedance’s second load: 6.67 W into 2 Ω)"
     assert words([zout(load2={"timesLoad": 0.5}, side="Input")], s) == {"t": "3.33 W"}      # no second load on the input side
@@ -1181,13 +1193,12 @@ def test_a_level_output_impedance_follows_says_the_power_its_second_load_takes()
     assert words([volts], device(rated=5.0, ratedUnit="V", load=8.0)) == {"t": "2.89 V",       # a voltage: the same there
                                                                           "w": "1 W (Output impedance’s second load: 2 W into 4 Ω)"}
     assert LV.second_loads([{"meas": "zout", "settings": {"zout": {"outW": 0.5, "load2": 4.0}}}]) == {}     # follows no level
-    # review of L3: an Output impedance step with no settings of its own still moves the page, by its saved setup or its
-    # defaults, for a later one that leaves its second load to it
+    # a preset that an earlier version's file names, and nothing carried from one step to the next (0.57.0)
     tok = {"meas": "zout", "settings": {"zout": {"outW": {"level": "W"}}}}
     two = {"Two": {"settings": {"load2": 2.0}}}
-    assert LV.second_loads([{"meas": "zout", "preset": "Two"}, tok], page={"load2": 4.0}, presets=two) == {"level": [(None, 2.0, None)]}
-    assert LV.second_loads([{"meas": "zout", "settings": {"zout": {"load2": 16.0}}}, {"meas": "zout", "base": "defaults"}, tok],
-                           page={"load2": 8.0}) == {"level": [(None, 4.0, "Output")]}
+    assert LV.second_loads([dict(tok, preset="Two")], presets=two) == {"level": [(None, 2.0, "Output")]}
+    assert LV.second_loads([{"meas": "zout", "preset": "Two"}, {"meas": "zout", "settings": {"zout": {"load2": 16.0}}}, tok],
+                           presets=two) == {"level": [(None, 4.0, "Output")]}
 
 
 def test_watts_with_no_load_say_so_in_one_message():

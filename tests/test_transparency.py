@@ -131,8 +131,15 @@ def differences(rid, old, new):
     """(the differences the allowlist doesn't name, those it does) between a fixture entry and today's recipe."""
     if (rid, "*") in ALLOWED:
         return [], []
-    diffs = same(old, new)
+    diffs = same(without_preset(old), new)
     return [d for d in diffs if (rid, d[0]) not in ALLOWED], [d for d in diffs if (rid, d[0]) in ALLOWED]
+
+
+def without_preset(old):
+    """A fixture's recipe without its steps' empty `preset`, which no file holds since 0.57.0 (a step is the app's
+    defaults and its own settings): each was "", and today's steps have no such key (same() would find one)."""
+    assert all(st["preset"] == "" for st in old["steps"])
+    return dict(old, steps=[{k: v for k, v in st.items() if k != "preset"} for st in old["steps"]])
 
 
 def allowed_paths(rid):
@@ -200,6 +207,12 @@ for _rid, _i in (("line-valve", 6), ("line-solid", 6), ("headphone-valve", 6), (
     ALLOWED[(_rid, f"steps[{_i}].usesPrevious")] = USES
 
 
+# (0.57.0, the owner's decision of 22 December 2026) a step is the app's defaults and its own settings: Quick check's words
+# said that its steps were as the pages stood
+for _path in ("about", "needs"):
+    ALLOWED[("quick", _path)] = "Quick check's words made true: its steps run with the app's defaults (0.57.0)"
+
+
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
     """The files half: each canned file, bound at its default levels, against the fixture minus its kind. Only the
     allowlist differs, and all of it does (so the headphone recipes differ in exactly those seven places)."""
@@ -249,7 +262,7 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         lv = now[rid]["levels"]["level"]
         assert lv["default"] == "1mw" and [c["id"] for c in lv["choices"]] == ["1mw", "1v", "10mw"]
         new = {k: v for k, v in LV.apply(now[rid], {"level": "1v"}).items() if k not in NEW_KEYS}
-        diffs = same({k: v for k, v in old.items() if k != "kind"}, new)
+        diffs = same(without_preset({k: v for k, v in old.items() if k != "kind"}), new)
         # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what, the
         # noise step's name, which says SNR as the tile does, and the reconnect ask marked as undoing the step before) ...
         # ... and the settings pinned at their defaults, so the step reads the same whichever built-in recipe ran before,

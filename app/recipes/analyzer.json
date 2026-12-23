@@ -29,7 +29,6 @@
      "weight": "None"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -54,7 +53,6 @@
      "xtalk": "On"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -78,7 +76,6 @@
      "target": "Flat"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -98,7 +95,6 @@
      "vpp": 2.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -120,7 +116,6 @@
      "stop": 20000.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",

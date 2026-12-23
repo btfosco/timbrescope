@@ -66,7 +66,6 @@
      "weight": "A"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "Short the amplifier's inputs:\nTake the analyzer's outputs off the amplifier's inputs.\nPut shorting plugs in the amplifier's inputs.\nLeave its load connected.",
    "note": "",
@@ -93,7 +92,6 @@
      "xtalk": "Off"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "Connect the amplifier again:\nTake the shorting plugs out.\nConnect the analyzer's outputs to the amplifier's inputs again.",
    "note": "",
@@ -120,7 +118,6 @@
      "target": "Flat"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -146,7 +143,6 @@
      "stop": 20000.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -173,7 +169,6 @@
      }
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -197,7 +192,6 @@
      }
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -208,7 +202,6 @@
    "name": "Rest before the power bandwidth, the outputs silent",
    "meas": "rest",
    "settings": {},
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -235,7 +228,6 @@
      }
     }
    },
-   "preset": "",
    "load": null,
    "ask": "Next the amplifier is driven to 1 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20 Hz – 80 kHz for both, or the run leaves them out and says so): its load must take the full power.",
    "note": "",
@@ -257,7 +249,6 @@
      "std": "SMPTE"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -279,7 +270,6 @@
      "std": "CCIF"
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -303,7 +293,6 @@
      "stop": 20000.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
@@ -329,7 +318,6 @@
      "stop": 20000.0
     }
    },
-   "preset": "",
    "load": null,
    "ask": "",
    "note": "",
