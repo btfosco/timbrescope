@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 22 December 2026, at version 0.56.0.
+Last updated: 23 December 2026, at version 0.57.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,16 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.57.0 (a sequence step is the app's defaults and its own settings); for later, or the owner's:
+    - [ ] a step changes another page's settings if they no longer fit what the step sets (a sweep's upper
+          frequency at a lower sample rate): cured by item 6d
+    - [ ] a page changed between a step's setup and its play still reaches the recording for the frequency, as
+          before
+    - [ ] the editor's preview of an IMD level played to a DAC leaves out the first tone's level, as before
+    - [ ] the check before a run works out a digital sweep's stop at the rate before the analyzer changes it, as
+          before
+    - [ ] what saving an older sequence changes is compared only at the entry each level starts on
+    - [ ] open for the owner (issue #6): DUT gain in a step; Quick check's level; a preset's limit
   - Left from 0.56.0 (the start page's steps; the projects window; Settings & sharing); for later, or the owner's:
     - [ ] the Import file dialog, this computer's own Trash and a screen reader on the four steps were tested with
           stand-ins only: to be tried on the screen
@@ -1287,12 +1297,22 @@ and feedback are queued in issue #6.
       project); one window, Browse / Open Recent Project, to open, delete (to the Trash) and import projects; no
       folder choice; the panel Settings & sharing with Export and Import all project settings in place of
       templates; no label ending in an ellipsis
-- [ ] **6b. A sequence step is the app's defaults plus what the editor sets** (asked 22 December): nothing is
+- [x] **6b. (0.57.0) A sequence step is the app's defaults plus what the editor sets** (asked 22 December): nothing is
       taken from a measurement page; the choice "Settings this step does not set" and Take the page's settings
       go; "Load Level & distortion presets" (named by the step's measurement) loads a preset's values into the
       step
-- [ ] **6c. The older text proofread, page by page** (asked 22 December): the window's strings and the help of
-      each page together, the sequence editor first; text written before 0.54.0 has never been proofread
+- [ ] **6c. One layout and one way of wording for the whole window** (decided 22 December; it takes in the
+      page-by-page proofread of the older text): the text under a control parted into explanation, computed fact
+      and warning, with a switch Show descriptions; the (i) as a popover; five or more choices as a pulldown;
+      label left and control right in a wide card; two column stacks in place of the grid; a changed setting
+      marked "Default … · Reset"; what a step takes from the project shown as "Project · value"; no folder path
+      in the window. In this order:
+  - [ ] the shared code that every page draws with, and a test that walks every page against the rules
+  - [ ] the sequence editor and Level & distortion, complete, as the pattern
+  - [ ] every other page, with its older text shortened in the same pass
+  - [ ] the start page, the sheets and the Guide
+- [ ] **6d. The pages put back after a sequence run** (from 0.57.0; issue #6): a run leaves every measurement
+      page as it was before the run, with the results still shown as measured
 - [ ] **7. Tabled work**: the answers adopted for the 25 held questions (batches 38 and 39); the twelve changes an
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
 - [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked

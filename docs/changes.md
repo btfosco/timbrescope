@@ -3,6 +3,130 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.57.0, 23 December 2026: a sequence step uses the app's defaults and its own settings; presets fill a step
+
+**What changed.** Every step of every sequence runs with the app's default settings for its measurement, then the
+settings that the sequence gives it. Before, a step took the settings it did not give from the measurement's page.
+This was so in all 17 built-in sequences and in every sequence that did not say otherwise. The sequence editor no
+longer has the choice "Settings this step does not set", the button "Take the page's settings" or the tag "The
+page's". A new step shows the app's defaults. A setting that is not the default is tagged "Not the default", and ×
+resets it. The same function sets a step up for the check before a run, for the run and for the editor, so the three
+always agree.
+
+**What comes from the project.** Mains frequency, Path calibration and Correction curve are the project's in every
+step. A sequence never resets them and cannot set them. The editor shows these three, Playback device and Sequence
+formats as text, tagged "The project's". A step can set the DAC's format, rate and connection. The steps after it then
+use them too, and the settings are tagged "Set by step 1" there.
+
+**Steps that run with a DAC.** The other settings of the DAC page (Generator level, Dither, Digital zero, DSD
+modulator, Modulator dither, Random seed, Three-tone frequencies, Acquisition length, Settling time, Signal path
+checks, Upper band-edge frequency, Notch Q and the two clock settings) start at the app's defaults in every such step,
+not only in a DAC check. The editor shows them in the step.
+
+**Presets load their values.** The pulldown is now named "Load Level & distortion presets", "Load Frequency response
+presets" and so on, by the step's measurement, and lists only that measurement's presets. Choosing one replaces the
+step's settings with the preset's values. You see them at once and can change them. The sequence saves the values, not
+the preset's name, so changing or deleting the preset later does not change the sequence. The step's limit stays as it
+was, unless a Noise & hum step goes from a noise level to an SNR, or back. The limit is then removed, and the editor
+says so. The same happens if you change Noise limit metric yourself, reset it, or use Back to defaults or Reset all.
+If you change the step before the preset has loaded, the preset is not loaded, and the editor says so.
+
+**Sequences from an earlier version.** A file that names a preset still runs with it, and is refused before anything
+plays if the preset does not exist or does not fit. Opened in the editor, the preset's values are loaded into the
+step. "Changes on saving" lists what the saved steps will do differently, such as using the project's limit instead of
+the preset's. The list is shown again when you save. A step that the app can't compare is listed too, with the reason,
+and an import of such a file opens in the editor instead of being saved. A missing preset stops Save until you open
+the step and load another preset or choose "Continue without the preset".
+
+**Quick check starts quietly.** Its first two steps play at a level that you choose on its card: 100 mV (the default),
+1 V, or a level of your own. Before, they played the level set on each measurement's page, 1 V by default.
+
+**The Changes panel is shorter.** "Away from the app's defaults" is now "Modified settings". Each step is a heading,
+each setting a line under it, and the default is shown beside it in grey: "Generator frequency: 2000 Hz (Default: 1000
+Hz)". "Reset all" resets every listed setting and nothing else. It needs a second click. A step's SNR limit is always
+on the list.
+
+**What does not change.** What describes the device, the hookup and the analyzer comes from the project, as before:
+the wiring, External attenuation, Probe / preamp gain, the device and its load, the Generator level limit, the sample
+rate, the limits, and the DAC and its connection. The file chosen on the Signal generator page is still the one a File
+step plays. A step does not change how a page shows a result. The hookup confirmation, the DAC check, the input-limit
+stop and the checks before a run are as before. After a run, each page still holds the settings of the last step that
+used it.
+
+**Why.** The owner asked on 22 December 2026 that a step use the settings chosen in the sequence editor and nothing
+else.
+
+**How far readings move.** Quick check's readings move for everyone, because its first two steps now play 100 mV
+unless you choose another level on its card. No reading of the other 16 built-in sequences moves on a project whose
+measurement pages are at the app's defaults: their settings, step by step, are compared with those of 0.55.0. (In DAC:
+quick look, each step now sets Signal path checks itself. Before, the DAC check set it for the steps after it.)
+Readings can move for a sequence run on a project whose pages were changed from the defaults, and for a sequence of
+your own that relied on a page. The built-in sequences set their own levels, ranges and bandwidths. These are the main
+settings that they took from the pages before:
+
+- DUT gain (input-referred), THD+N notch, Window, Averaging type and Maximum harmonic order (Level & distortion)
+- Input termination, Detector and Window (Noise & hum); Smoothing (Frequency response)
+- Averages, Measurement bandwidth, Weighting and settling of the stepped sweeps
+- In a DAC sequence: Dither, Digital zero, Settling time, Acquisition length, Upper band-edge frequency and Generator
+  level of the DAC page, in every step
+
+**Changes in the API.** `GET`, `POST` and `PUT` of a sequence, the check, the change summary, exports and copies no
+longer hold a step's `base` or `preset`. Both are still read. `base` is not used. `preset` is saved as the preset's
+values. If the preset does not exist, saving, importing or exporting is 400 `bad_recipe` with the `step`, and the
+check gives it as its `problem`. For a file in the sequence folder that names a preset, `GET` still gives the name
+until the sequence is saved again.
+
+- A step that states `noise.mains`, `fr.cal`, `fr.corr` or `fr.corrOn` is 400 `bad_recipe`, as `dac.device` and
+  `dac.formats` were. A stored file that states one is listed and opened. Its run is 409 `step_unfit` if the project
+  has another value.
+- The sequence check's answer has each step's `setup` (what it runs with) and `older` (what saving a sequence from an
+  earlier version changes). `POST /recipes/load-preset` is new. An export's answer has `changes` if saving a preset's
+  values in a step changed anything. `GET /schema` has `steps` (what a step leaves to the project, and what it cannot
+  state).
+- The change summary's `text` is short and names neither the step nor its measurement: "Generator frequency: 2000 Hz
+  (Default: 1000 Hz)". `main` and `aside` are its two parts. It has no entries of `kind` `preset` or `page`, and a
+  setting stated at its default is the same as one not stated.
+- The answers of `POST` and `PUT` of a sequence, of a copy and of an import have `older` (`{changes, missing}`) for a
+  sequence that named a preset. A step that can't be compared completely is in `changes`, with an item "Could not be
+  compared" and the reason.
+- A choice in another spelling (`"audio device"`, `"8192"` for 8192) is saved, used and returned in the program's own
+  spelling. Before, `"audio device"` as a step's `dac.source` passed the check, but parts of the program did not treat
+  the step as one that runs with a DAC.
+- A level that follows the sequence's level needs its Level control in the same step: without it, saving is refused
+  (before, it depended on the page). A stored file like that is still listed. You can open it, preview it and tick its
+  steps, but you can't run or save it.
+- A step with no level stated plays the app's default, 0 dBV, even after a step at the sequence's level. Before, a run
+  at every level was refused for such a sequence.
+
+**Known limits.** What was on a measurement's page before a sequence ran is not put back, and Undo does not bring it
+back. Since each step now resets its page, this can happen for more settings than before. A later release will put the
+pages back after a run. DUT gain (input-referred) is set in the step. It is 0 dB if the step does not set it. A step
+can change settings on another page. If it sets a source, a rate or a connection that does not suit another page's
+settings, those settings change and the step runs. Before, the step was refused. These settings can change:
+
+- Start frequency and Stop frequency of the Stepped frequency sweep, if they are above the band of the new rate
+- Start frequency and Stop frequency of Crosstalk, in the same way
+- Averaging type of Noise & hum: Cross-correlation becomes Power if the step takes its signal from a DAC
+
+No level on another page is raised.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The change was examined twice before release. The first examination led to these corrections: one function
+sets a step up for the check before a run, for the run and for the editor's preview, so all three use the same
+settings; an older step that names a preset is set up the same way, and is refused before anything plays if it cannot
+be; before every step that runs with a DAC, the DAC page's measurement settings are put at the defaults; converting an
+older step lists what saving will change; loading a preset that changes what a Noise & hum limit is graded on removes
+the limit and says so; and Quick check starts at 100 mV. The second led to these: settling another page never raises a
+level; a choice is read the same however it is spelled; a step's limit is removed whenever what it is graded on
+changes; Reset all changes only what the list shows; a late answer from the app never overwrites newer edits in the
+editor; and an older step that cannot be compared is listed as such and opens in the editor. The new text in the
+window, the help and the documents was proofread last (76 sentences were corrected), and so was this entry. The whole
+check then ran on the branch: 10,988 tests passed and 1 failed, and all 13 parts of the window's self-test passed. The
+test that failed found a real fault: in the Sequence editor of a project with a DAC, two different fields were both
+named "Generator level". A screen reader now reads the DAC's field there as "Generator level, dBFS"; what the window
+shows is the same. That test and the tests of the editor, of the names of settings and of the window's text then
+passed.
+
 ## Version 0.56.0, 22 December 2026: a new project in four steps; one window to open, delete and import projects
 
 This version has four changes. The Projects page creates a project in four numbered steps. One window, Browse / Open
