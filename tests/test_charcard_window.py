@@ -371,7 +371,7 @@ def test_a_dac_as_the_source_is_said_before_the_button_and_with_nothing_to_tick_
     assert _select(tmp, ctl, char)["dac"] == "" and _select(tmp, ctl, char).get("go") is None
     mine = "QA.S.server.project = null; QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: '%s' };"
     u = _select(tmp, ctl, char, mine % "unbalanced")
-    assert u["dac"].startswith("The Signal source is ") and "only the shorted inputs and the polarity can be read" in u["dac"]
+    assert u["dac"].startswith("⚠ The Signal source is ") and "only the shorted inputs and the polarity can be read" in u["dac"]
     assert not u["disabled"]
     # (since 0.51.0 balanced inputs are offered what unbalanced ones are: the shorted inputs' noise still reads)
     b = _select(tmp, ctl, char, mine % "balanced")
@@ -621,7 +621,7 @@ def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
       return out;""", ctl.state(), c.schema())
     m, o = _text(got["missing"]), _text(got["offered"])
     # (changed on purpose, 0.44.0: 384 kHz is the rate bar's fourth choice, greyed with its reason; the switch is gone)
-    assert "384 kHz · capture only is greyed out: part 2 of 2 (with a DAC) not run yet. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed." in m
+    assert "⚠ 384 kHz is not available. Part 2 of 2 (with a DAC) not run yet." in m
     assert "384 kHz · capture only" in o and "Off. On adds 384 kHz" not in o
     # (what the switch's line said, now the choice's own: what it reaches, and that nothing plays at it)
     assert 'data-tip="Measurements reach 172.8 kHz; nothing plays at this rate."' in got["offered"]

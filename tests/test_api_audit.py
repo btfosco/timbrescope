@@ -276,6 +276,7 @@ ACTIONS = {
     "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "run-mode": LOOKS, "snap-toggle": LOOKS, "sort": LOOKS,
     "speaker-import": "POST /dialog; PUT /speaker", "speaker-remove": "DELETE /speaker", "speaker-run": "PUT /speaker",
     "step-close": LOOKS, "steps-sort": LOOKS, "step-open": "POST /runs/r0001/open", "stretch": "GET /runs/r0001/stretch", "stretch-close": LOOKS, "listen": "GET /runs/r0001/residual.wav", "listen-stop": LOOKS, "listen-save": "POST /runs/r0001/residual", "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
+    "descriptions": LOOKS, "pop-more": LOOKS,
     "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
     "present-mode": "POST /results/thd/analysis", "present-regrade": "POST /results/thd/analysis", "present-sweep": "POST /runs/r0001/open; PUT /view", "present-detail": LOOKS, "present-checks": LOOKS, "present-check": LOOKS,
     "present-card": LOOKS, "present-stim": LOOKS, "present-view": LOOKS, "present-views-more": LOOKS, "present-fitted": LOOKS,
@@ -293,7 +294,7 @@ ACTIONS = {
 # The clicks that are only looks, and the command of POST /api/v1/window that does the same from outside. None: the click
 # closes or cancels something being filled in, opens the tiles' chooser, or shows more of a list; a script has no use for
 # it (it sends the finished thing, and reads whole lists from their routes).
-LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explain": "explain", "guide": "guide", "marker": "marker", "marker-close": "marker-close", "mono": "mono-toggle",
+LOOKS_BY = {"descriptions": "descriptions", "pop-more": None, "axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explain": "explain", "guide": "guide", "marker": "marker", "marker-close": "marker-close", "mono": "mono-toggle",
             "panel-fold": "fold", "run-mode": "run-mode", "pin-remove": "pin-remove", "snap-toggle": "snap", "sort": "sort", "theme": "theme-toggle",
             "tile-toggle": "tile", "tiles-all": "tiles-all", "toggle-ch": "channel", "topic-close": "topic-close", "zoom-back": "zoom-back",
             "zoom-reset": "zoom-reset",

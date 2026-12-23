@@ -608,12 +608,11 @@ def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load
     c.set(session={"rated": 7})                                                           # the rating edited: still into the 8 Ω
     se = _shown(run(tmp, c, ctl, "return QA.panels('session');"))
     # the review's S1: a button names the 4 Ω above as the rating's, as with none named
-    assert ("Into the 8 Ω named with it: the 4 Ω above was connected by a sequence’s step. Naming a load puts the rating "
-            "into it; Rated into 4 Ω names that one. Taken as at 1 % THD+N") in se and 'data-act="rated-into"' in se
+    assert "Rated into 8 Ω, not the 4 Ω entered above" in se.replace("\u00a0", " ") and 'data-act="rated-into"' in se
     assert ">Rated into 4 Ω<" in se
     c.set(session={"load": 16})                                                           # a load named: the rating is into it
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "Taken as at 1 % THD+N" in se and "named with it" not in se and 'data-act="rated-into"' not in se
+    assert "entered above" not in se and "by a sequence’s step" not in se and 'data-act="rated-into"' not in se
 
 
 def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held(app):
@@ -641,14 +640,14 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
         assert len(re.findall(r'<button type="button" disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se)) == 3, key
     assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Saved loads too
     assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
-    # the rating's hint says it is held, and no longer offers Rated into beside a button that can't be pressed
-    assert "Held while the sequence runs: stop it to change it. Into the 8 Ω named with it" in _shown(se) and "names that one" not in se
+    # the rating says which load it is into, held as the others are
+    assert "Rated into 8 Ω, not the 4 Ω entered above" in se.replace("\u00a0", " ")
     assert re.search(r'<input data-set="session.device"', se) and re.search(r'<input data-set="session.model"', se)
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
     ctl.wait_job(job["id"], 60)
     se = run(tmp, c, ctl, "return QA.panels('session');")
     assert "stay as its run was checked against" not in se and ' disabled aria-disabled="true" ' not in se and "held" not in se
-    assert '<select data-part="loads"' in se and "Rated into 4 Ω names that one." in se
+    assert '<select data-part="loads"' in se and ">Rated into 4 Ω</button>" in se
 
 
 def test_a_watts_rating_into_no_load_says_so_beside_a_step_s_load_and_offers_to_name_it(app):
@@ -661,15 +660,16 @@ def test_a_watts_rating_into_no_load_says_so_beside_a_step_s_load_and_offers_to_
     c.set(session={"load": 0, "rated": 6, "ratedUnit": "W"})
     ctl.patch_settings({"session": {"load": 4.0, "ratedLoad": -1.0}})                   # as a recipe's step leaves it
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "Watts need the load they’re into, and the 4 Ω above was connected by a sequence’s step, which doesn’t stand in for it" in se
-    assert 'data-act="rated-into"' in se and ">Rated into 4 Ω</button>" in se and "Taken as at 1 % THD+N" not in se
+    assert ("⚠ Watts need a load of their own. The 4 Ω above was connected by a sequence’s step. Enter the rating’s load, or enter "
+            "the rating in volts.") in se.replace("\u00a0", " ")
+    assert 'data-act="rated-into"' in se and ">Rated into 4 Ω</button>" in se
     c.set(session={"load": 4})                                                            # what the button sends
     assert ctl.settings["session"]["ratedLoad"] == 0.0
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "Taken as at 1 % THD+N" in se and 'data-act="rated-into"' not in se
+    assert "Watts need a load" not in se and 'data-act="rated-into"' not in se
     c.set(session={"load": 0})                                                            # none named, nothing connected: as before
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "Watts need the load above: name it, or give the rating in volts." in se and 'data-act="rated-into"' not in se
+    assert "⚠ Watts need a load. Enter it, or enter the rating in volts." in se and 'data-act="rated-into"' not in se
 
 
 def test_a_live_page_s_tiles_never_shrink_between_updates(app):
@@ -1084,11 +1084,11 @@ def test_am_only_can_be_chosen_in_the_window_for_sidebands_and_says_what_it_read
     btns, txt = seg(std="SMPTE", mode="Single", sum="Voltages")
     assert btns == ["Voltages", "Powers", "AM only (RP120)"], btns
     btns, txt = seg(sum="AM only (RP120)")
-    assert "the FM part left out" in txt and "modulation depth, as QuantAsylum" not in txt
+    assert "Not used. AM only" not in txt
     btns, txt = seg(std="Custom", kind="Difference", f1=19000.0, f2=20000.0, ratio=1.0, sum="Voltages")
     assert btns == ["Voltages", "Powers"], btns                    # difference tones: nothing to demodulate
     btns, txt = seg(sum="AM only (RP120)")
-    assert "difference tones add as powers" in txt and "modulation depth, as QuantAsylum" not in txt
+    assert "⚠ Not used. AM only (RP120) measures sidebands, not difference tones." in txt
 
 
 def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):
@@ -2173,14 +2173,14 @@ def test_the_wow_and_flutter_quote_it_as_hint_follows_the_peak_and_the_average(a
         c.set(wf={"peak": peak, "standard": std})
         p = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "return QA.panels('wf');")))
         return p[p.find("Weighting standard"):][:200]
-    assert "Weighted, the two-sigma peak: the usual figure." in hint("2σ (95th percentile)", "IEC/DIN")
-    assert "Weighted, the highest peak." in hint("Highest peak", "IEC/DIN")
-    assert "The highest peak of everything from 0.3 to 200 Hz." in hint("Highest peak", "Unweighted")
-    assert "Weighted, twice the standard deviation." in hint("2 × standard deviation", "IEC/DIN")
-    assert "The quasi-peak meter’s maximum of everything" in hint("Quasi-peak meter (IEC 60386 Method 2)", "Unweighted")
+    seen = {k: hint(*k) for k in (("2σ (95th percentile)", "IEC/DIN"), ("Highest peak", "IEC/DIN"), ("Highest peak", "Unweighted"),
+                                  ("2 × standard deviation", "IEC/DIN"), ("Quasi-peak meter (IEC 60386 Method 2)", "Unweighted"))}
+    for k, words in zip(seen, ("Weighted two-sigma peak", "Weighted highest peak", "Unweighted highest peak", "Weighted peak, twice the standard deviation",
+                               "Unweighted peak, the quasi-peak meter’s maximum")):
+        assert words in seen[k], (k, seen[k])
     for std in ("NAB", "JIS"):
         h = hint("Highest peak", std)
-        assert "Weighted, average" in h and "Weighted, RMS" not in h and "peak" not in h.split("Graph")[0]
+        assert "Weighted average" in h and "Weighted RMS" not in h and "peak" not in h.split("Graph")[0]
 
 
 def test_the_wave_and_generator_hints_give_the_frequency_played(app):
@@ -2191,13 +2191,13 @@ def test_the_wave_and_generator_hints_give_the_frequency_played(app):
     c.set(wave={"freq": 1500.0, "fft": 16384}, gen={"signal": "AM", "modHz": 1.0, "fft": 8192})
     ans = run(tmp, c, ctl, "return { w: QA.panels('wave'), g: QA.panels('gen'), bc: [QA.binCentred(3000, 48000, 16384), QA.binCentred(6000, 96000, 16384), QA.binCentred(997, 48000, 32768)], run: QA.pages.runLine('gen') };")
     assert ans["bc"] == pytest.approx([signals.bin_centred(3000, 48000, 16384), signals.bin_centred(6000, 96000, 16384), signals.bin_centred(997, 48000, 32768)])
-    assert "Plays 1497.1 Hz" in ans["w"] and "Plays 1500.0 Hz" not in ans["w"] and "511 of them here" in ans["w"]
-    assert "Plays 5.859 Hz: a whole number of cycles in the FFT block" in ans["g"] and "AM at 5.9 Hz" in ans["run"]
+    assert "Plays 1497.1 Hz" in ans["w"] and "Plays 1500.0 Hz" not in ans["w"] and "511 whole periods in each block" in ans["w"]
+    assert "⚠ Plays 5.859 Hz, more than 1 % from the value entered. Choose a larger FFT size." in ans["g"] and "AM at 5.9 Hz" in ans["run"]
     c.set(gen={"signal": "Burst", "down": 35})
-    assert "35 dB down" in run(tmp, c, ctl, "return QA.panels('gen');")
+    assert re.search(r'<button[^>]*class="on"[^>]*data-v="35"|<button[^>]*data-v="35"[^>]*class="on"|<option value="35" selected', run(tmp, c, ctl, "return QA.panels('gen');"))
     c.set(gen={"signal": "Sine", "phaseR": 90.0})
     g = run(tmp, c, ctl, "return QA.panels('gen');")
-    assert "leads by 90°, exactly" in g and "nearest sample" not in g
+    assert "The right channel leads by 90°" in g and "nearest sample" not in g
 
 
 def test_the_play_for_hint_says_how_long_the_generator_really_plays(app):
@@ -2209,14 +2209,15 @@ def test_the_play_for_hint_says_how_long_the_generator_really_plays(app):
     c.set(analyzer={"settle": 0.1}, gen={"signal": "Sine", "duration": 3.0, "fft": 131072, "avg": 1})
     ans = run(tmp, c, ctl, "return { g: QA.panels('gen'), run: QA.pages.runLine('gen'), est: QA.estimate('gen') };")
     # (0.52.0: the whole time named the play time wherever it is said, the generator duration named as what it is)
-    said = float(re.search(r"Play time about ([0-9.]+) s, without a break: 2 whole blocks of 2\.73 s measured \(at least the generator duration, 0:03, and 1 average\)", ans["g"]).group(1))
+    said = float(re.search(r"Plays for about ([0-9.]+)\ss", ans["g"]).group(1))
     assert said == pytest.approx(5.86, abs=0.1) and "0:03, without a break" not in ans["g"]
     assert f"play time about {said:.2f} s (whole blocks)" in ans["run"] and ans["est"] > said
     c.set(gen={"avg": 4, "duration": 1.0})
-    assert "4 whole blocks of 2.73 s measured (at least the generator duration, 0:01, and 4 averages)" in run(tmp, c, ctl, "return QA.panels('gen');")
+    said = float(re.search(r"Plays for about ([0-9.]+)\ss", run(tmp, c, ctl, "return QA.panels('gen');")).group(1))
+    assert said > 4 * 131072 / 48000                                 # (four whole blocks measured, whatever the duration asked)
     c.set(gen={"signal": "Two tones", "freq": 100.0, "f2": 150.0, "fft": 4096, "avg": 1})
     ans = run(tmp, c, ctl, "return { g: QA.panels('gen'), run: QA.pages.runLine('gen') };")
-    assert "Plays 152.3 Hz: on a bin of the FFT block" in ans["g"] and "152.3 Hz" in ans["run"] and "150 Hz" not in ans["run"]
+    assert "Plays 152.3 Hz" in ans["g"] and "152.3 Hz" in ans["run"] and "150 Hz" not in ans["run"]
 
 
 def test_the_square_waves_period_view_scales_the_stimulus_by_the_flat_tops_gain(app):
@@ -2257,14 +2258,15 @@ def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_ke
         ans = run(tmp, c, ctl, "return { an: QA.panels('analyzer'), pa: QA.panels('path'), se: QA.panels('session') };")
         for k, v in ans.items():
             assert "V RMS at the device" not in v and "dBV at the device (" not in v, (top, k)
-        assert f"The analyzer’s outputs play no signal past {peak} at the device (the peak of a {dbv} dBV sine)" in ans["an"], top
-    assert "The analyzer’s outputs play no signal past 2.822 V peak at the device (the peak of a +6 dBV sine)" in ans["se"]
+        assert f"No higher than {peak} · set on the Project page" in ans["an"], (top, dbv)
+        assert ("The app measures the gain first, then plays higher levels." in ans["an"]) is (top > 0)
+    assert "No higher than 2.822 V peak · raised for this project" in ans["se"]
     c.set(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8, "loadWatts": 1})
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    # (0.46.0: three sentences, the first on show and the others under its More)
-    assert "A level set at the output above 2.83 V RMS is refused. <details" in se
-    assert ("A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that "
-            "exceeds it shows in red after the run.") in se
+    # (what a level set at the output meets, under the setting; what a sweep and a generator level do with the rating, in its topic)
+    assert "Levels above 2.83 V RMS are refused" in se
+    topic = HELP["topics"]["load_rating"]["paras"][1]
+    assert "A sweep or a search for maximum output stops before a step it expects to pass the rating, or after the first step that does" in topic
     assert "Sweeps stop short" not in se
 
 
@@ -2905,7 +2907,7 @@ COUNTDOWN = """
   setTimeout = function (f, ms) { timers.push({ f: f, ms: ms }); return timers.length; };
   QA.render = function () {};
   QA.onCountdownEnd = function () { ends++; };
-  var row = function () { var m = /Settling after the rate change: (\\d+) s to go/.exec(QA.panels('analyzer')); return m ? +m[1] : null; };
+  var row = function () { var m = /Settling after the rate change: (\\d+)\\ss to go/.exec(QA.panels('analyzer').replace(/<[^>]+>/g, '')); return m ? +m[1] : null; };
   var live = function () { var m = /waiting (\\d+) s for the clock/.exec(QA.pages.runLine(QA.S.server.live.measurement)); return m ? +m[1] : null; };
   // what the window's timer does when it comes: the time it was set for passes, then its function runs
   var tick = function () { var t = timers.shift(); if (!t) return false; T += t.ms; t.f(); return true; };
@@ -3182,14 +3184,15 @@ def test_the_octave_notch_is_not_said_as_a_widened_one(app):
 
 # -- how far THD counts: the engine's own count, in every hint, tile and table ----------------------------------------------
 def _hints(html_):
-    """Panels HTML -> {row label: (hint text, its class)}."""
+    """Panels HTML -> {row label: (what the row says under its control, its class: "warn" or "bad" where it warns or refuses)}, less its explanation."""
     import html as H
     out = {}
     for r in re.split(r'<div class="row"', html_)[1:]:
         lab = re.search(r'<div class="row-label[^"]*"><span>(.*?)</span>', r)
-        h = re.search(r'<div class="hint ([^"]*)"(?: id="[^"]*")?>(.*?)</div>', r, re.S)
+        h = re.findall(r'<div class="hint (fact|warn|bad)"(?: id="[^"]*")?>(.*?)</div>', r, re.S)
         if lab and h:
-            out[re.sub(r"<[^>]+>", "", H.unescape(lab.group(1))).strip()] = (H.unescape(h.group(2)), h.group(1).strip())
+            kinds = [k for k, _ in h]
+            out[re.sub(r"<[^>]+>", "", H.unescape(lab.group(1))).strip()] = (" ".join(H.unescape(t) for _, t in h), "bad" if "bad" in kinds else "warn" if "warn" in kinds else "")
     return out
 
 
@@ -3206,14 +3209,14 @@ def test_the_frequency_hint_states_the_harmonics_thd_counts_by_the_engine_s_rule
     h = _hints(run(tmp, c, ctl, "return QA.panels('thd');"))
     fq = next(v for k, v in h.items() if k.startswith("Generator frequency"))
     hc = next(v for k, v in h.items() if k.startswith("Maximum harmonic order"))
-    assert "THD counts H2 to H10." in fq[0] and fq[1] == ""           # at the defaults, H10 (it said H2 to H19)
-    assert hc[0].startswith("H2 to H10,")
+    assert "THD counts H2 to H10" in fq[0] and fq[1] == ""           # at the defaults, H10 (it said H2 to H19)
+    assert hc[0] == "Counts H2 to H10"
     # 96 kHz, a 15 kHz tone: played off the short-period bin, and H2 at 30 kHz is within 0.45 x the rate
     c.set(analyzer={"rate": 96000})
     c.set(thd={"freq": 15000})
     h = _hints(run(tmp, c, ctl, "QA.S.server.analyzer.rate = 96000; return QA.panels('thd');"))
     fq = next(v for k, v in h.items() if k.startswith("Generator frequency"))
-    assert "Plays 14997.07 Hz" in fq[0] and "THD counts H2 only." in fq[0] and fq[1] == "", fq
+    assert "Plays 14997.07 Hz" in fq[0] and "THD counts H2 only" in fq[0] and fq[1] == "", fq
 
 
 def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_lies_past_h20(tmp_path):
@@ -3238,7 +3241,7 @@ def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_l
                   + " return { tiles: QA.tiles('thd'), panels: QA.panels('thd'), table: QA.pages.harmonics('thd') };")
         assert _foot(out["tiles"], "thd").startswith("H2 to H200")                       # it said H2 to H99
         hc = next(v for k, v in _hints(out["panels"]).items() if k.startswith("Maximum harmonic order"))
-        assert "H2 to H200 here" in hc[0]                                                  # it said H23
+        assert hc[0] == "Counts H2 to H200"                                                  # it said H23
         head = re.sub(r"<[^>]+>", " ", out["table"].split("</div>")[0]).replace("−", "-")
         assert "THD counts to H200" in head and "H21 and up" in head
         assert re.search(r"L -(39\.[89]|40\.[012]) dBc together", head), head
@@ -3312,12 +3315,12 @@ def test_a_clipped_run_s_tiles_and_hints_quote_no_figure_or_key_of_the_device_s(
         out = look(res)
         assert _foot(out["tiles"], "harm_groups") == "Even harmonics / odd harmonics, against the tone"
         assert "the input clipped" in re.sub(r"<[^>]+>", " ", out["tiles"].split('data-tile="harm_groups"')[1].split('<div class="tfoot">')[0])
-        hint = _hints(out["panels"])["Distortion unit"][0]
-        assert "shows as" not in hint and ("%.1f" % abs(thdn)) not in hint, hint
+        hint = _hints(out["panels"]).get("Distortion unit", ("", ""))[0]
+        assert " dB is " not in hint and ("%.1f" % abs(thdn)) not in hint, hint
         plain = json.loads(json.dumps(res))
         plain["results"]["overloaded"] = False                         # the same figures, read as the device's
         out = look(plain)
-        assert "shows as" in _hints(out["panels"])["Distortion unit"][0]
+        assert " dB is " in _hints(out["panels"])["Distortion unit"][0]
     finally:
         ctl.shutdown()
         srv.stop()
@@ -3890,13 +3893,13 @@ def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):
     assert h.index('data-set="dac.bits"') < h.index('data-set="dac.inputBits"') < h.index('data-set="dac.dither"')
     assert h.index('data-set="dac.warmupMin"') < h.index('data-set="dac.temperatureC"')
     assert h.index('data-set="dac.control"') < h.index('data-set="dac.emphasis"') < h.index('data-set="dac.shownFilter"')
-    assert "own 16 bits, not at the 24 bits played" in h and "31 °C is outside AES17’s 23 ± 5 °C" in h
-    assert "labelled supplementary" in h
+    assert "Dithered at the DAC’s own 16 bits" in h and "⚠ 31 °C is outside AES17’s 23 ± 5 °C. The results say so." in h
+    assert "⚠ Not the recommended setting. The results are supplementary." in h
     assert _select_options(h, "dac.emphasis") == ["Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
                                            "Off (supplementary)", "On (supplementary)"]
     c.set(dac={"inputBits": 0, "temperatureC": 0})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "Not entered: the word length the DAC check finds is used" in h and "AES17 measures at 23 ± 5 °C" in h and "0: not entered" not in h
+    assert "⚠ Not entered. The length that the DAC check finds is used." in h and "0: not entered" not in h
     c.set(dac={"format": "DSD"})                                    # a DSD stream has no word length
     assert 'data-set="dac.inputBits"' not in run(tmp, c, ctl, "return QA.panels('dac');")
 
@@ -3917,10 +3920,10 @@ def test_the_low_level_page_shows_the_offsets_and_the_tone_s_frequency_where_the
             assert shown == want, (what, plan, shown)
     c.set(lowlevel={"what": "Tone on an offset", "offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
-    assert "½, ¼ and ⅛ of full scale" in h and "Volts follow once the DAC check has measured its gain" in h
+    assert "No voltage until the DAC check has measured the gain" in h
     c.set(lowlevel={"offsetPlan": "One offset", "offset": -0.25})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
-    assert "−0.25 of full scale, on both channels" in h
+    assert 'value="-0.25"' in h and "No voltage until the DAC check has measured the gain" in h
 
 
 def test_under_every_window_select_the_recommended_four_s_jobs_and_what_no_window_removes(app):
@@ -3942,7 +3945,9 @@ def test_under_every_window_select_the_recommended_four_s_jobs_and_what_no_windo
     # Kaiser 14's skirts as the window has them (about -106 dB at any length), not 100
     c.set(thd={"win": "Kaiser 14"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('thd');"))
-    assert "Kaiser, β = 14: a wide peak, skirts about 106 dB down" in h and "skirts 100 dB down" not in h
+    assert '<option value="Kaiser 14" selected>' in h
+    doc = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "terms.json").read_text(encoding="utf-8"))
+    assert next(x["lines"] for x in doc["choiceLines"] if "thd.win" in x["of"])["Kaiser 14"] == "A wide peak, skirts 106 dB down."
 
 
 def test_the_low_level_page_gives_the_offsets_in_volts_dc_from_the_measured_full_scale_or_the_maker_s(app):
@@ -3951,25 +3956,27 @@ def test_the_low_level_page_gives_the_offsets_in_volts_dc_from_the_measured_full
     # a check that measured 6.0206 dB(V/FS): a 2 V RMS full scale, whose DC full scale is a full-scale sine's peak, 2.83 V
     seed = "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: 6.0206 });"
     h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
-    assert "1.41 V, 707 mV, 354 mV DC at this DAC’s output, from its last check" in h, h[h.find("Offsets"):][:600]
+    assert "1.41 V, 707 mV, 354 mV DC at the DAC output" in h, h[h.find("Offsets"):][:600]
     c.set(lowlevel={"offsetPlan": "One offset", "offset": -1.0})
     h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
-    assert "−1 of full scale, on both channels: −2.83 V DC at this DAC’s output, from its last check" in h
+    assert "−2.83 V DC on both channels" in h
     # no check yet: the maker's stated full scale stands in, said as such
     c.set(dac={"fullScaleV": 2.0}, lowlevel={"offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
     h = html.unescape(run(tmp, c, ctl, "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: null, l1Dbfs: null, l2V: null }); return QA.panels('lowlevel');"))
-    assert "1.41 V, 707 mV, 354 mV DC at this DAC’s output, from the maker’s figure" in h
+    assert "1.41 V, 707 mV, 354 mV DC at the DAC output" in h
     # neither: no volts, and what would give them
     c.set(dac={"fullScaleV": 0.0})
     h = html.unescape(run(tmp, c, ctl, "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: null, l1Dbfs: null, l2V: null }); return QA.panels('lowlevel');"))
-    assert "Volts follow once the DAC check has measured its gain, or with the maker’s full-scale figure on the DAC page" in h and " V DC" not in h
+    assert "No voltage until the DAC check has measured the gain" in h and " V DC" not in h
 
 
 def test_the_temperature_hint_leaves_room_for_the_maker_s_conditions(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device", "temperatureC": 12.0})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "12 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware)." in h
+    assert "⚠ 12 °C is outside AES17’s 23 ± 5 °C. The results say so." in h
+    topic = " ".join(HELP["topics"]["dac_temperature"]["paras"])
+    assert "unless the maker specifies other conditions: then say so under DUT filter, mode and firmware" in topic
 
 
 def test_the_word_recommended_stays_when_the_schema_has_not_come_once_the_windows_route_has_answered(app):
@@ -4010,7 +4017,7 @@ def test_an_adaptive_sweep_s_window_costs_say_the_low_steps_run_longer_blocks(ap
     c, ctl, tmp = app
     c.set(tvf={"fft": 8192, "fftMode": "Adaptive"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('tvf');"))
-    up = re.search(r"a longer block, up to (\d+)k", h)
+    up = re.search(r"low-frequency steps? uses? up to (\d+)k", h)
     assert up, "the Adaptive row names the longest block"
     costs = re.search(r'data-win-costs="tvf"[^>]*>(.*?)</div>', h, re.S).group(1)
     assert "The low steps run longer blocks, up to " + up.group(1) + "k points: about the same widths in bins, so narrower in Hz." in costs, costs
@@ -4025,7 +4032,7 @@ def test_ccir_rms_is_offered_among_the_weightings_and_its_hint_names_aes17(app):
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('thd');"))
     btn = re.search(r'<button type="button" data-set="thd.weight" data-v="CCIR-RMS" class="on"[^>]*>CCIR-RMS</button>', h)
     assert btn, "no CCIR-RMS weighting button, pressed"
-    assert "CCIR-RMS: AES17-2020’s name for the same curve set 0 dB at 2 kHz, read RMS" in h
+    assert "CCIR-RMS is the same curve again, under AES17-2020’s name" in " ".join(HELP["topics"]["weight"]["paras"])
 
 
 def test_the_steps_table_says_tries_and_gain_as_the_run_had_them(app):
@@ -4159,7 +4166,7 @@ def test_a_preset_name_typed_with_two_spaces_is_one_the_window_says_it_replaces(
     st = ctl.state()
     st["view"]["page"] = "thd"
     html_ = window_js(tmp, "QA.S.ui.pName = 'A  B'; return QA.panels('thd');", st, c.schema(), {"pName": "A  B"})
-    assert "There is one of that name: saving replaces it." in html_
+    assert "⚠ A preset with this name exists. Saving replaces it." in html_
 
 
 def test_a_field_put_back_unchanged_keeps_no_project_for_a_later_edit(tmp_path):
@@ -4182,15 +4189,16 @@ def test_a_field_put_back_unchanged_keeps_no_project_for_a_later_edit(tmp_path):
 
 
 def test_smpte_s_low_tone_is_named_as_it_plays_and_the_analyzer_page_says_where_record_is(app):
-    """Off the mains on 60 Hz mains plays 50 Hz: the standard's hover and the run's line say 50 Hz, not 60. The Analyzer
-    page's Glitches and Recordings name the pages that read live, where Record is (it has no Record of its own)."""
+    """Off the mains on 60 Hz mains plays 50 Hz: the standard's hover and the run's line say 50 Hz, not 60. The Guide's
+    topics on glitches and the recorder name the pages that read live, where Record is."""
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(noise={"mains": 60}, imd={"std": "SMPTE", "lowTone": "Off the mains"})
     imd = run(tmp, c, ctl, "return QA.panels('imd');")
-    assert "50 Hz and 7 kHz, 4:1" in imd and "60 Hz and 7 kHz, 4:1" not in imd, imd[:800]
-    an = run(tmp, c, ctl, "return QA.panels('analyzer');")
-    assert "On Level &amp; distortion and Noise &amp; hum, in continuous mode (Continuous pressed)" in an and "Record above their graph" in an, an[:400]
+    assert re.search(r"Plays 49\.8\sHz", re.sub(r"<[^>]+>", "", imd)), imd[:800]
+    topics = HELP["topics"]
+    assert topics["glitches"]["paras"][0].startswith("On Level & distortion and Noise & hum in continuous mode (Continuous pressed)")
+    assert "on Level & distortion or Noise & hum, Record, above the graph, writes" in topics["recorder"]["paras"][0]
 
 
 def test_a_column_keeps_its_decimals_and_a_note_its_units(app):
@@ -4822,19 +4830,19 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     d["dac"]["format"] = "DSD"
     assert DS.plan_summary("tvf", d)["points"] == tones(d, "tvf")["points"] and "refused" in DS.plan_summary("xtalk", d)
     assert DS.plan_summary("thd", s0) is None
-    js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}, 'From a DAC: x.'), c({refused: 'No.'}, 'From a DAC: x.'), c(null, 'From a DAC: x.'),"
+    js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}), c({refused: 'No.'}), c(null),"
                    " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
-    assert js[0] == "9 tones. From a DAC: x." and js[1] == "No." and js[2] == "From a DAC: x."
-    assert js[3] == " · from a DAC: 61 logged samples, about 10.0 s apart: about 10.0 min from first to last." and js[4] == " · Shorten it."
+    assert js[0] == {"fact": "9 tones"} and js[1] == {"bad": "No."} and js[2] == {}
+    assert js[3] == {"fact": "61 logged samples, about 10.0 s apart"} and js[4] == {"bad": "Shorten it."}
     # (fix 2, item 8) the span said against Measurement duration only where it is longer, and files only where files play:
     # 60 s at 10 s from an audio device is seven samples over 60 s; from test files each sample a file, further apart
     lg = window_js(tmp_path, "var S = function (src) { return { dac: { source: src, player: 'This computer', format: 'PCM', rate: 48000, acquisitionS: 1.4, waitS: 2 }, trend: { duration: 60, every: 10 } }; };"
                    " return [QA.dacLogged({samples: 7, spacingS: 10}, S('Audio device')), QA.secs(10), QA.secs(60), QA.dacPartS(S('Test files')),"
                    " QA.dacLogged({samples: 7, spacingS: 1}, S('Test files')), QA.secs(QA.dacPartS(S('Test files'))), QA.secs(6 * QA.dacPartS(S('Test files')))];", {}, {}, {})
-    assert lg[0] == f" · from a DAC: 7 logged samples, about {lg[1]} apart: about {lg[2]} from first to last.", lg
+    assert lg[0] == {"fact": f"7 logged samples, about {lg[1]} apart"}, lg
     if lg[3] > 1:
-        tail = ", longer than Measurement duration." if 6 * lg[3] > 60 else "."
-        assert lg[4] == f" · from a DAC: 7 logged samples, about {lg[5]} apart (each plays as its own file): about {lg[6]} from first to last{tail}", lg
+        tail = f" · about {lg[6]} in all, longer than Measurement duration" if 6 * lg[3] > 60 else ""
+        assert lg[4] == {"fact": f"7 logged samples, about {lg[5]} apart{tail}"}, lg
     # (review F8) DSD Data logging says the plan's own refusal, and that marks it red
     st = {"project": {"path": "/p"}, "settings": json.loads(json.dumps(d)), "view": {"page": "trend"}, "analyzer": {"rate": 48000, "connected": True},
           "dac": {"plan": {"trend": DS.plan_summary("trend", d)}}, "changes": {}, "current": {}, "presets": {}, "stamps": {}}
@@ -4842,7 +4850,7 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     i = html_.index('data-set="trend.duration"')
     row = html_[html_.rindex('<div class="row', 0, i):html_.index('<div class="row', i)]
     assert "Data logging has no DSD form yet: choose PCM for it." in row and re.search(r'class="[^"]*\bbad\b', row), row[:1200]
-    assert "at most 120 logged samples" in js[5]
+    assert js[5] == {"fact": "At most 120 logged samples from a DAC"}
 
 
 def test_undo_and_the_other_settings_replies_install_their_plan_and_a_converter_level_sweep_has_no_time(app):
@@ -4864,7 +4872,7 @@ def test_undo_and_the_other_settings_replies_install_their_plan_and_a_converter_
     assert ans[0] == r["dacPlan"]["tvf"] and ans[1] == {}, ans
     js = window_js(tmp, "return [QA.estimate('tvl'), QA.dacLogged({samples: 5, spacingS: 60}, {dac: {source: 'Test files', player: 'I play them'}}),"
                    " QA.dacPlan('tvf', QA.settings(), {})];", ctl.state(), c.schema(), {})
-    assert js[0] is None and js[1] == " · from a DAC: 5 logged samples." and js[2] is None, js
+    assert js[0] is None and js[1] == {"fact": "5 logged samples"} and js[2] is None, js
 
 
 def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_plan(app):
@@ -4885,7 +4893,7 @@ def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_p
     row = out[out.rindex('<div class="row', 0, i):out.index('<div class="row', i) if '<div class="row' in out[i:] else len(out)]
     pl = st["dac"]["plan"]["tvf"]
     hz = window_js(tmp, f"return [QA.hzShort({pl['firstHz']}), QA.hzShort({pl['lastHz']})];", st, c.schema(), {})
-    assert f"{n} tones, {hz[0]} to {hz[1]}. " in row and "From a DAC: AES17’s octave points from 20 Hz" in row, row[:1500]           # (0.39.0: the plan's first and last tone)
+    assert f"{n} tones from {hz[0]} to {hz[1]}" in re.sub(r"<[^>]+>", "", row).replace("\u00a0", " "), row[:1500]
     assert not re.search(r'class="[^"]*\bbad\b', row), row[:1500]
     nav = window_js(tmp, "return QA.pages.nav();", st, c.schema(), {})       # (the page's line in the list: the plan's count too)
     assert f"{n} frequencies · " in nav and "0 frequencies" not in nav, nav[:3000]
@@ -4904,8 +4912,8 @@ def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_p
     assert ">≈ " not in none.split('data-panel="stepped"')[1].split("</h2>")[1][:400]      # (no plan here yet: no time)
 
 
-def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_path):
-    """(0.29.0) The hint a converter sweep's Sweep points row gives (QA.dacPointsHint), each of its cases held to the
+def test_a_dac_sweep_s_points_are_the_plan_s_for_each_choice(tmp_path):
+    """(0.29.0) What a converter sweep plays for each choice of Sweep points, held to the
     DAC plan's own output (app.dacsource.plans) for one example: AES17's own sweep for the ISO choices, Start and Stop
     frequency aside; the other choices from Start to Stop frequency, a low and a top tone and 997 Hz added; your list
     sorted, doubles dropped, none above the band edge; DSD its own points, the list not used, and crosstalk and Data
@@ -4936,15 +4944,11 @@ def test_a_dac_sweep_s_points_hint_says_for_each_case_what_the_plan_plays(tmp_pa
     for m in ("xtalk", "trend"):
         with pytest.raises(Exception):
             DS.plans(m, d, l1_dbfs=0.0, input_bits=24)
-    js = window_js(tmp_path, "var h = QA.dacPointsHint; return [h({pts: 'ISO'}, {format: 'PCM'}, true), h({pts: '3'}, {format: 'PCM'}, true),"
-                   " h({pts: 'Custom'}, {format: 'PCM'}, true), h({pts: 'Custom'}, {format: 'DSD'}, true), h({pts: 'ISO'}, {format: 'DSD'}, false)];", {}, {}, {})
-    assert "Start and Stop frequency are not used" in js[0] and "from 20 Hz" in js[0]
-    assert "from Start to Stop frequency" in js[1] and "997 Hz added where none is near" in js[1]
-    assert "your list sorted, doubles dropped, none above the band edge" in js[2]
-    assert "the points chosen are not used" in js[3] and js[4] == "Not measured from a DAC playing DSD."
-    assert not any("lowest first" in x or "to the band edge" in x for x in js)
+    # (what each choice plays from a DAC, in the setting's topic; the settings a run does not use, warned of on the page)
+    topic = " ".join(HELP["topics"]["points"]["paras"])
+    assert "AES17" in topic, topic
     panels = (JS / "panels.js").read_text(encoding="utf-8")
-    assert f"at most {DS.STAB_MOST} logged samples" in panels and "not made from a DAC playing DSD" in panels
+    assert f"At most {DS.STAB_MOST} logged samples" in panels
 
 
 def test_a_sequence_step_s_dut_input_word_length_cleared_is_not_entered(app):
@@ -5074,8 +5078,8 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
       """ + json.dumps(waves) + """.forEach(function (k) {
         var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.wave.drive = 'Output volts'; s.wave.outVpp = k.vpp; s.wave.shape = k.shape;
         QA.S.server.settings = s;
-        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /puts about\\s+(\\S+)\\s+V\\s+peak on the inputs,([^.]*\\.)/.exec(h);
-        out.wave.push(f ? [f[1], f[2].replace(/\\s+/g, ' ').replace(/’/g, "'")] : null);
+        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /About\\s+(\\S+)\\s+V\\s+peak at the inputs(?: with its overshoot)?, above the\\s+40\\s+V\\s+limit\\./.exec(h);
+        out.wave.push(f ? f[1] : null);
       });
       """ + json.dumps(sweeps) + """.forEach(function (k) {
         var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.tvl.drive = 'Output volts'; s.tvl.plan = 'Custom'; s.tvl.list = k.list;
@@ -5109,8 +5113,9 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
         s["wave"].update(drive="Output volts", outVpp=k["vpp"], shape=k["shape"])
         why = WV.level_problem(s, None)
         assert (fig is not None) == (why is not None and "puts about" in why), (k, fig, why)
-        if fig is not None:                                                # the same figure and the same words
-            assert f"puts about {fig[0]} V peak on the inputs,{fig[1]}" in why, (k, fig, why)
+        if fig is not None:                                                # the same figure, the square's overshoot in it (30 % of the step, twice its peak)
+            at = float(re.search(r"puts about ([0-9.]+) V peak on the inputs", why).group(1))
+            assert float(fig) == pytest.approx(at * (1.6 if k["shape"] == "Square" else 1.0), rel=0.02), (k, fig, why)
     for k, w in zip(sweeps, got["tvl"]):                                  # a level sweep, its own levels typed with a unit
         s = with_ext(k)
         s["tvl"].update(drive="Output volts", plan="Custom", list=k["list"])
@@ -5200,4 +5205,4 @@ def test_the_creator_s_preview_carries_a_load_forward_as_the_run_does(app):
                     refused = True
                 assert (w["err"] is not None) == refused, (st, w)
             else:
-                assert w["err"] and "need the load" in w["err"]
+                assert w["err"] and "need a load" in w["err"]

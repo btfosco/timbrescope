@@ -580,7 +580,7 @@
     const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
     // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)
-    const words = String(f.name).split(' '), last = words.pop(), info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name) : '';
+    const words = String(f.name).split(' '), last = words.pop(), info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name, { name: f.name }) : '';
     // (the (i) a button of its own beside the name, never inside the name the keyboard reaches; a word joiner keeps it
     // on the name's last line)
     // (the name the keyboard reaches is one element, its hover line on it, the whole name its label; the (i) a button of
@@ -1073,7 +1073,7 @@
   // a check's name: its hover line on it, its (i) beside it
   const rowHead = (r) => {
     const words = String(r.name).split(' '), last = words.pop();
-    const inner = (words.length ? esc(words.join(' ')) + ' ' : '') + `<span class="nw">${esc(last)}${r.topic ? QA.infoBtn(r.topic, 'About ' + r.name) : ''}</span>`;
+    const inner = (words.length ? esc(words.join(' ')) + ' ' : '') + `<span class="nw">${esc(last)}${r.topic ? QA.infoBtn(r.topic, 'About ' + r.name, { name: r.name }) : ''}</span>`;
     return r.hover ? `<th scope="row" class="what ck-name" tabindex="0" data-tip="${esc(r.hover)}" aria-describedby="${tipId(r.hover)}">${inner}</th>` : `<th scope="row" class="what">${inner}</th>`;
   };
   // (0.52.0, G4) which limits the verdict shown was graded against, from the results' gradedAgainst, as the report and
@@ -1178,7 +1178,7 @@
     if (x) {
       const k = (p.checks || []).find((y) => y.id === x.id);
       const col = t.columns.find((c) => c.id === on.part) || {};
-      said = `<div class="ck-why"><b>${esc(r.name)} · ${esc(col.name || '')}</b>${r.topic ? QA.infoBtn(r.topic, 'About ' + r.name) : ''} ${result(x, x.label === 'confirmed' ? '' : x.cell)}</div>${evidenceHtml(page, p, r, k ? Object.assign({}, k, { whyWords: x.whyWords, do: x.do, compared: x.compared }) : x)}`;
+      said = `<div class="ck-why"><b>${esc(r.name)} · ${esc(col.name || '')}</b>${r.topic ? QA.infoBtn(r.topic, 'About ' + r.name, { name: r.name }) : ''} ${result(x, x.label === 'confirmed' ? '' : x.cell)}</div>${evidenceHtml(page, p, r, k ? Object.assign({}, k, { whyWords: x.whyWords, do: x.do, compared: x.compared }) : x)}`;
     }
     return scrollBox(`<table class="dt ck-tone${bySteps ? ' by-step' : ''}">${'<thead>' + head + '</thead>'}<tbody>${body}</tbody></table>`, bySteps ? 'Checks by step' : 'Checks by tone', bySteps && cols.length > 12 ? 'ev-tall' : '') + `<div class="ck-cell" id="ckCell" role="status">${said}</div>`;
   };
@@ -1248,7 +1248,7 @@
     // (what is not a check of this run, under the table: the polarity, the readings limited by the analyzer or signal)
     const notes = (s.notes || []).map((x) => {
       const r = t.run.concat(t.tone).find((y) => y.id === x.id), on = !!(r && opened && opened.run === runOf(page) && opened.id === x.id);
-      const name = tipped(`<b>${esc(x.name)}:</b>`, x.hover || '') + (x.topic ? QA.infoBtn(x.topic, 'About ' + x.name) : '');
+      const name = tipped(`<b>${esc(x.name)}:</b>`, x.hover || '') + (x.topic ? QA.infoBtn(x.topic, 'About ' + x.name, { name: x.name }) : '');
       return `<div class="cs-note-row" data-row="${esc(x.id)}"><span class="cs-note-text">${name} ${escNb(QA.present.named(page, x.text || ''))}</span>${r ? evBtn(x, on) : ''}</div>`
         + (on && r ? `<div class="ck-ev cs-note-ev">${evidenceHtml(page, p, r)}</div>` : '');
     }).join('');

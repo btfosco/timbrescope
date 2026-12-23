@@ -478,6 +478,8 @@ def findings_retired(found: Iterable[Tuple[str, str, str]], prose: Iterable[Tupl
             h = str(e.get("hint") or "")
             if not h:
                 bad.append(f"{e['kind']} {e['name']!r} has no hint on the list")
+            elif e["kind"] == "setting":                         # (its explanation, shown under it: 60 characters at most)
+                bad += [f"{e['kind']} {e['name']!r}'s hint is over 60 characters: {x}" for x in [h] + list((e.get("hintsByKey") or {}).values()) if len(x) > 60]
             elif len(h.split()) > 12:
                 bad.append(f"{e['kind']} {e['name']!r}'s hint is over twelve words: {h}")
     return sorted(set(bad))
@@ -489,7 +491,8 @@ def prose_sources() -> List[Tuple[str, str]]:
     out = []
     h = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     for key, t in (h.get("topics") or {}).items():
-        for i, p in enumerate([t.get("title", ""), t.get("hover", "")] + list(t.get("paras") or []) + list(t.get("items") or [])):
+        for i, p in enumerate([t.get("title", ""), t.get("hover", "")] + list(t.get("paras") or []) + list(t.get("items") or [])
+                              + list((t.get("settings") or {}).values())):
             if isinstance(p, str):
                 out.append((f"app/ui/help.json topic {key}", p))
     for key, g in (h.get("guides") or {}).items():

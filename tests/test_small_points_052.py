@@ -537,7 +537,7 @@ def test_t4b_spacing_is_off_with_its_cause_for_an_iso_list(win):
     c.set(tvf={"pts": "ISO"})
     html = _js(win, "return QA.panels('tvf');")
     row = html[html.index('data-set="tvf.spacing"') - 400: html.index('data-set="tvf.spacing"') + 400]
-    assert "disabled" in row and "Not used: the ISO frequencies are log-spaced already." in html
+    assert "disabled" in row and "⚠ Not used. The ISO frequencies are already log-spaced." in html
     c.set(tvf={"pts": "PPO"})
     html = _js(win, "return QA.panels('tvf');")
     i = html.index('data-set="tvf.spacing"')
@@ -594,7 +594,7 @@ def test_t4f_the_signal_generator_has_one_bar_and_its_times_named(win):
     graph = (root / "app" / "ui" / "js" / "graph.js").read_text(encoding="utf-8")
     assert "const bar = waiting || p.measurement === 'gen' ? ''" in graph
     panels = (root / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
-    assert "'Play time about ' + QA.secs(P.s)" in panels
+    assert "'Plays for about ' + QA.secs(QA.genPlays(G, c.rate).s)" in panels
 
 
 # -- T5: Three-tone's steps in the window's self-test -----------------------------------------------------------------------

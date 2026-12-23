@@ -496,7 +496,7 @@
       + (inCond.length && inSpec.length ? ' · ' : '')
       + (inSpec.length ? `<button type="button" class="linkish" data-act="open-conditions" data-panel="dac_full_scale" data-fold="dac:DUT specifications" data-focus="dac.emphasis" title="The DAC page’s DUT specifications, where DUT de-emphasis is set">DUT specifications</button>` : '');
     const cond = miss.length ? `<p class="nr-cond">Not entered: ${esc(miss.map((x, i) => (i && !/^DUT\b/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', '))}. ${ways}</p>` : '';
-    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><h2 class="hd"><b>Next run</b></h2>${QA.infoBtn('chain', 'About the next run')}</div><ol class="next-run-rows num">${rows.join('')}</ol>${first}${cond}</div>`;
+    return `<div class="next-run" role="group" aria-label="Next run"><div class="next-run-head"><h2 class="hd"><b>Next run</b></h2>${QA.infoBtn('chain', 'About the next run')}</div>${QA.cardLine('nextRun')}<ol class="next-run-rows num">${rows.join('')}</ol>${first}${cond}</div>`;
   }
 
   function runLine(page) {
@@ -667,7 +667,7 @@
     // (what a past run is drawn with of today's settings, because it kept none of its own: said, never silently)
     const today = QA.isMeas(page) && !QA.measuring(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.todayFlags(page, QA.resultsOn(page)) : [];
     // (its words the stop, its hover line their description; the (i) a button beside them, never inside them)
-    const todayHtml = today.map((f) => `<span class="rf today"><span tabindex="0" data-tip="${esc(f.tip)}" aria-describedby="${QA.tipId(f.tip)}">${esc(f.text)}</span>${QA.infoBtn(f.topic, QA.about(f.text.replace(/:.*$/, '')))}</span>`);
+    const todayHtml = today.map((f) => `<span class="rf today"><span tabindex="0" data-tip="${esc(f.tip)}" aria-describedby="${QA.tipId(f.tip)}">${esc(f.text)}</span>${QA.infoBtn(f.topic, QA.about(f.text.replace(/:.*$/, '')) + ' as used for this run')}</span>`);
     const flags = fl.length || today.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).concat(todayHtml).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';
     // (a setting the run's record does not hold that it was made with all the same: its value, said inferred, why on
     // hover; the presentation lists it, as the report and the CSV do)
@@ -1116,7 +1116,7 @@
           // a step inside the curve's span with no THD+N figure wasn't graded: said, so a pass isn't read as covering it
           + (cg.ungraded && cg.ungraded.length ? ' · not judged at ' + cg.ungraded.map((h) => esc(QA.hzShort(h))).join(', ') + ': no THD+N result there' : '') : '');
       cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${cg ? (cg.pass === null ? '<span class="muted">not read in full</span>' : `<span class="verdict ${cg.pass ? 'pass' : 'fail'}">${cg.pass ? 'PASS' : 'FAIL'}</span>`) : notSaved}<span class="grow"></span>`
-        + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
+        + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}${QA.cardLine('limitCurve')}</div>`;
       const ed = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === page ? QA.S.ui.curveEdit : null;
       if (ed) {
         const tvfp = page === 'tvf', g2 = 'grid-template-columns: minmax(90px, 1fr) minmax(90px, 1fr) minmax(90px, 1fr) 34px';
@@ -1163,10 +1163,11 @@
         + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" title="Back to ${esc(ld.name)}’s default; Undo brings it back">Defaults</button></div>`;
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
+      + (QA.showWhy() ? `<div class="hrow own-limit-say">${QA.cardLine('ownLimit')}</div>` : '')
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
       + ownDefault
       + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. ${page === 'noise' && !!v.atLeast !== snrGrade ? 'Recalculate grades it by this one: its figures must be worked out again for this metric.' : 'Regrade against current limits grades it by this one.'}</span></div>` : '');
-    return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. The run fails if any limit fails.' : 'None yet. Any result of this measurement can be given a minimum, a maximum or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
+    return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}${mine ? '' : '<span class="muted" style="font-size: 12px">None yet</span>'}<span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button>${QA.cardLine('moreLimits')}</div>`
       + (mine ? `<div class="table-scroll" data-name="Limits on other readings"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
 
@@ -1383,7 +1384,7 @@
       if (st.analyzer.connected && cal) {
         const rows = cal.inputs.map((r) => ['In ' + (r.rangeDbv ? '+' + r.rangeDbv : '0') + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)])
           .concat(cal.outputs.map((r) => ['Out ' + sg(r.rangeDbv, 0) + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)]));
-        parts.push(`<section class="card"><div class="card-head"><h2 class="hd"><b>Calibration, read from the analyzer</b></h2><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num kv-cal">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span class="nw">${esc(r[1])}</span></div>`).join('')}</div></section>`);
+        parts.push(`<section class="card"><div class="card-head"><h2 class="hd"><b>Calibration, read from the analyzer</b></h2><span class="muted" style="font-size: 12px">In dB, left / right</span>${QA.infoBtn('cal', 'About the calibration')}${QA.cardLine('calibration')}</div><div class="kv num kv-cal">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span class="nw">${esc(r[1])}</span></div>`).join('')}</div></section>`);
       }
       // Scripts and the API: one section, among the panels above (its address, the projects folder, the version)
       return parts.join('');
@@ -1406,7 +1407,7 @@
           : e.kind === 'analyzer' ? t0.replace(/ \(the DAC['’]s capture rate, \d+(?:\.\d+)*\)\.$/, ' (the capture rate a DAC run needs).') : t0;
         return e.kind === 'error' || /\b(fail|refus|could ?n[o’']t|stopp|clipp)/i.test(t) ? esc(t) : QA.oneLine('log:' + (QA.S.server.project || {}).path + ':' + e.at + ':' + t.slice(0, 24), t, 90);
       };
-      return `<section class="card"><div class="card-head"><h2 class="hd"><b>What happened</b></h2><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll" data-name="What happened" data-list>${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(QA.present.logKind(e.kind))}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
+      return `<section class="card"><div class="card-head"><h2 class="hd"><b>What happened</b></h2>${QA.cardLine('log')}</div><div class="table-scroll" data-name="What happened" data-list>${log.length ? log.map((e, i) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(QA.present.logKind(e.kind))}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${logLine(e, i)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
     }
     return '';
   }
@@ -2011,7 +2012,7 @@
     const project = (dis, needs) => `<div class="wname"><label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" data-live value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${needs}${at.bad ? ' aria-invalid="true"' : ''}></div></label><span>or</span><button type="button" class="tool" data-act="projects-browse">Browse / Open Recent Project</button></div>`;
     return jobOverList() + `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
-      + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
+      + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}${QA.cardLine('projects')}</div>`
       + `<ol class="wsteps">`
       + step(at, 1, 'Project', '', project)
       + step(at, 2, 'How do you want to measure?', QA.infoBtn('session_kind', 'About what you are testing'), how)
@@ -2225,7 +2226,7 @@
         + (own ? `<span class="field rc-own"><input class="num" id="rlOwn-${esc(r.id)}-${esc(n)}" data-live data-recipe-level-own data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" value="${esc(v.own)}" placeholder="${esc(lv.custom)}" aria-label="${esc(lv.label + ', your own, in ' + lv.custom)}" spellcheck="false"><span>${esc(lv.custom)}</span></span>` : '')
         + (both ? `<small class="rc-worked">${esc(both)} on this project</small>` : round ? `<small class="rc-worked">${esc(round)}</small>` : '') + '</div>';
     }).join('');
-    const err = bound.err ? `<div class="hint bad">${esc(bound.err)}</div>` : QA.levelAsk(r) === null ? '<div class="hint warn">Type the level, a number in its unit.</div>' : '';
+    const err = bound.err ? `<div class="hint bad">${esc(QA.signed('bad', bound.err))}</div>` : QA.levelAsk(r) === null ? '<div class="hint warn">⚠ Type the level, a number in its unit.</div>' : '';
     // a level with more than one entry: the recipe can run once at each, in turn, each round a recipe run of its own.
     // The tick says how many levels that plays on this project, and its hint how many rounds and which entries come to
     // the same level as another here (R4, R6): "3 rounds (2.83 V is 1 W here)"
@@ -2759,10 +2760,10 @@
     const group = (title, list) => (list.length ? `<h3 class="rc-group">${esc(title)}</h3><div class="recipe-grid">${list.map(card).join('')}</div>` : '');
     const bad = st.recipeUnreadable || [];
     const unread = bad.length ? `<p class="hint warn rc-unread">Not read from the sequence folder: ${bad.map((x) => esc(x.file) + ' (' + esc(x.error) + ')').join('; ')}. ${QA.infoBtn('recipe_folder', 'About the sequence folder')}</p>` : '';
-    return runCard + `<section class="card"><div class="card-head"><h2 class="hd"><b>Test sequences</b></h2>${QA.infoBtn('recipes', 'About sequences')}<span class="muted" style="font-size: 12px">A kind of device, measured whole: steps run in order as one job</span><span class="grow"></span>`
+    return runCard + `<section class="card"><div class="card-head"><h2 class="hd"><b>Test sequences</b></h2>${QA.infoBtn('recipes', 'About sequences')}<span class="grow"></span>`
       + `<button type="button" class="tool" data-act="creator-open" title="A sequence of your own, in the sequence editor: every setting starts at the app’s defaults">New sequence</button>`
       + `<button type="button" class="tool" data-act="recipe-import" title="A sequence file (.json): checked, then saved as yours">Import a sequence</button>`
-      + (st.recipeFolder ? `<button type="button" class="tool" data-act="recipe-folder" title="${esc(st.recipeFolder)}">Show the folder</button>` : '') + `</div>`
+      + (st.recipeFolder ? `<button type="button" class="tool" data-act="recipe-folder" title="${esc(st.recipeFolder)}">Show the folder</button>` : '') + `${QA.cardLine('sequences')}</div>`
       + `<div style="padding: 4px 14px 14px">${unread}${group('Yours', all.filter((r) => r.kind === 'user'))}${group('Built in', all.filter((r) => r.kind === 'builtin'))}${group('To come', all.filter((r) => r.kind === 'planned'))}</div></section>`;
   }
   // -- the analyzer's own figures: the welcome card, the Analyzer page's section, the sheet and the readout (the owner,
@@ -2886,7 +2887,7 @@
   };
   // one line: the rate on the left, its state on the right or, where the column is too narrow for both, on the line
   // under it; its reasons muted under the state
-  const chLine = (x, key, label, readOnly, extra) => `<li class="char-item char-${esc(x.cls)}" data-item="${esc(key)}"><div class="char-item-row"><span class="char-item-name num">${esc(label)}${x.topic && !readOnly ? QA.infoBtn(x.topic, QA.topicHover(x.topic) || 'About ' + label) : ''}</span>`
+  const chLine = (x, key, label, readOnly, extra) => `<li class="char-item char-${esc(x.cls)}" data-item="${esc(key)}"><div class="char-item-row"><span class="char-item-name num">${esc(label)}${x.topic && !readOnly ? QA.infoBtn(x.topic, 'About ' + label, { name: label }) : ''}</span>`
     + `<span class="char-item-state">${esc(x.state)}${x.info && !readOnly ? QA.infoBtn('char_balanced', 'Why these DAC results are not judged') : ''}</span></div>`
     + x.lines.map((l) => `<div class="char-item-sub">${esc(l)}</div>`).join('') + (readOnly ? '' : extra || '') + '</li>';
   // one kind of one wiring: its name (with its (i)) and a line per rate
@@ -2996,7 +2997,7 @@
     return `<div class="char-choose"><div class="char-pick-row"><span class="char-pick-label">Characterise:</span>`
       + `<div class="seg char-pick" role="radiogroup" aria-label="Characterise">${CH_WIRINGS.map((w) => `<button type="button" data-act="char-pick" data-v="${w}" class="${pick === w ? 'on' : ''}" role="radio" aria-checked="${pick === w}">${chW(w)} inputs</button>`).join('')}</div>`
       + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">The wiring to characterise.</div>`
-      + (dacSays ? `<div class="hint warn char-dac-source">${esc(dacSays)}</div>` : '')
+      + (dacSays ? `<div class="hint warn char-dac-source">${esc(QA.signed('warn', dacSays))}</div>` : '')
       + QA.charReplaceLine(sh ? QA.charReplaces(C, sh).replace(/^Replaces:/, 'With the default ticks, a characterisation replaces:') : '')
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
       + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
@@ -3013,7 +3014,7 @@
       `The sheet “Characterise this analyzer” opens with ${QA.charPick()} inputs selected, as in this project. The project’s Generator level limit does not apply. You choose the level on the sheet.`,
       `To return to this project, click “Reopen ${name}” on the Analyzer page. Each page then shows its latest run. You confirm the hookup again before anything plays.`];
     return `<div class="char-choose char-close"><div class="wbuttons char-go"><button type="button" class="run" data-act="project-characterise" data-change="${st.projectChange}" aria-describedby="charCloseDoes"${why ? ' disabled title="' + esc(why) + '"' : ''}>Close the project and characterise</button>`
-      + `${QA.infoBtn('char_in_project', 'About characterising from inside a project')}</div>` + (why ? `<div class="hint warn char-close-why">${esc(why)}</div>` : '')
+      + `${QA.infoBtn('char_in_project', 'About characterising from inside a project')}</div>` + (why ? `<div class="hint warn char-close-why">${esc(QA.signed('warn', why))}</div>` : '')
       + `<div id="charCloseDoes"><div class="hint">When you click this button:</div><ol class="char-stages">${does.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div></div>`;
   };
   // The way back (0.54.0), on the Analyzer page with no project open: the project closed by that button (the state's
@@ -3028,7 +3029,7 @@
   const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chItems(Object.assign({ cardRate: chRate(C) }, o), 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
   QA.charCard = (where) => {
     const C = QA.S.char;
-    const head = `<div class="card-head"><h2 class="hd"><b>Analyzer characterisation</b></h2>${QA.infoBtn('characterise', 'About the analyzer’s own figures')}<span class="muted" style="font-size: 12px">Saved for this analyzer, not a project: what results are judged against</span></div>`;
+    const head = `<div class="card-head"><h2 class="hd"><b>Analyzer characterisation</b></h2>${QA.infoBtn('characterise', 'About the analyzer’s own figures')}${QA.cardLine('characterise')}</div>`;
     if (!C) return `<section class="card char-card">${head}<p class="muted char-pad">Reading what is saved…</p></section>`;
     if (!C.connected) return `<section class="card char-card">${head}<div class="char-pad">${QA.charEnding()}<p class="muted">${esc(C.words || 'No analyzer is connected.')}</p>${chOthers(C)}</div></section>`;
     const body = QA.charRunning() + QA.charEnding() + chUnit(C) + CH_PURPOSES + chItems(C, 'What is saved for this analyzer') + chChoose(C) + chOthers(C);

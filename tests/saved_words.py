@@ -30,7 +30,7 @@ OTHER_SENSES = [
                        r"|\bkeep the window's standard title bar\b|\bkeep the window off screen\b|\bit is kept off screen otherwise\b|\bkeep the tone clear of the mains\b|\bkeep the whole height\b"
                        r"|\bkeep hum out of a result\b|\bkeep a hum loop out of the measurement\b|\bkeep both to the band\b"),
     # a measurement's or a filter's own behaviour: what it holds on to, holds clear or holds within
-    ("held as it works", r"\bAuto keeps 3 dB\b|\bkeeps hum in the result\b|\bhum kept\b|\bkeeps detail like a crossover notch\b|\bKeeps detail like\b"
+    ("held as it works", r"\bAuto keeps 3 dB\b|\bKeeps the DUT output at the target level\b|\bkeeps hum in the result\b|\bhum kept\b|\bkeeps detail like a crossover notch\b|\bKeeps detail like\b"
                          r"|\bkeeps (?:both to the (?:same )?band|a signal present|a steady ramp|a ramp|an amplifier out of hard clipping)\b"
                          r"|\bcoil that keeps a capacitive load off\b|\bkeeps its (?:spacing|level|low tone|operating point|own zoom|place with the steps|row|shape|button in the legend|figure and its tone|name\))"
                          r"|\bkeeps the (?:window chosen|notch at the width|sidebands’ phases|size you chose|spacing|tone within the lobe|tone on a bin|limit only where|order they came|keyboard until|name its file|analyzer's serial number|volts|mains|harmonics of a|zoom|large FFT’s resolution)\b"

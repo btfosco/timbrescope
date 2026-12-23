@@ -8,6 +8,7 @@ saying what a DAC run of the page reads, nothing of an analogue device."""
 from __future__ import annotations
 
 import sys
+import re
 from pathlib import Path
 
 import pytest
@@ -78,7 +79,7 @@ def test_a_dac_only_page_opened_and_each_of_its_tables_opened_is_read_whole(brow
     assert look["chooser"] == "Cards" and not look["tiles"], look
     assert look["infoOnLine"], name
     # the settings column: what a DAC run of this page reads, and nothing of an analogue device
-    assert "A DAC run takes" in look["panels"] and "from this page" in look["panels"], look["panels"][:400]
+    assert re.search(r"Takes [^·]{4,80} from this page, the rest from the DAC page", look["panels"]), look["panels"][:400]
     assert not any(w in look["panels"] for w in ("Say how the device", "the device’s input", "External gain", "1 W into 8 Ω"))
     assert "1 W into 8 Ω" not in look["placeholder"]
 
@@ -109,5 +110,5 @@ def test_a_dsd_run_s_settings_column_folds_what_it_does_not_read(browser, tmp_pa
         ctl.shutdown()
         srv.stop()
     assert 'data-set="lowlevel.offsetPlan"' in got["all"] and 'data-set="lowlevel.offsetPlan"' not in got["open"]
-    assert 'data-set="lowlevel.what"' not in got["open"] and "reads nothing from this page" in got["open"]
+    assert 'data-set="lowlevel.what"' not in got["open"] and "Plays this page’s own DSD tests, at the format and level of the DAC page" in got["open"]
     assert 'data-set="lowlevel.offsetPlan"' in got["pcm"] and "Settings a DAC run does not take" not in got["pcm"]

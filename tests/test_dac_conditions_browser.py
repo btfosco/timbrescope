@@ -129,7 +129,7 @@ def test_a_temperature_typed_in_fahrenheit(browser, tmp_path):
       return said;"""
     got, ctl = _run(browser, tmp_path, js)
     by = {x["typed"]: x for x in got}
-    assert by["72"]["c"] == 22.2 and by["72"]["unit"] == "C" and by["72"]["line"] == "72 °F entered: 22.2 °C" and by["72"]["shown"] == "22.2", by["72"]
+    assert by["72"]["c"] == 22.2 and by["72"]["unit"] == "C" and by["72"]["line"] == "72 °F entered · 22.2 °C saved" and by["72"]["shown"] == "22.2", by["72"]
     assert by["32"]["err"].startswith("32 °F is 0 °C, which stands for not entered") and by["32"]["c"] == 22.2 and by["32"]["shown"] == "32", by["32"]
     for v in ("0", "200", "20"):
         assert by[v]["err"] == "Between 32 and 140 °F (0 to 60 °C). Not changed." and by[v]["c"] == 22.2 and by[v]["shown"] == v, by[v]
@@ -265,7 +265,7 @@ def test_fahrenheit_stays_until_the_app_takes_it_and_its_line_goes_with_any_othe
       return { refused: refused, taken: taken, after: QA.S.ui.tempSaid || '', page: /°F entered/.test(document.getElementById('sheet').textContent) };"""
     got, ctl = _run(browser, tmp_path, js)
     assert got["refused"]["unit"] == "F" and got["refused"]["shown"] == "72" and got["refused"]["f"] and "refused" in got["refused"]["err"], got
-    assert got["taken"] == {"unit": "C", "shown": "22.2", "line": "72 °F entered: 22.2 °C"}, got
+    assert got["taken"] == {"unit": "C", "shown": "22.2", "line": "72 °F entered · 22.2 °C saved"}, got
     assert got["after"] == "" and got["page"] is False, got
 
 

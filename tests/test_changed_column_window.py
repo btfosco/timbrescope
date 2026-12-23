@@ -30,8 +30,16 @@ def text(html):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html)).strip()
 
 
+def col_head(html):
+    """The head of the settings column (its name and Show descriptions) and what stands under it."""
+    m = re.match(r'<div class="col-head">.*?</button></span></div>', html, flags=re.S)
+    assert m and "Measurement settings" in m.group(0) and 'role="switch"' in m.group(0), html[:300]
+    return m.group(0), html[m.end():]
+
+
 def top(html):
     """The column's first block after the next run's path (the line and the rows of changes it has no row for), or None."""
+    html = col_head(html)[1]
     html = re.sub(r'^<div class="next-run".*?</ol>(?:<p class="nr-cond[^"]*">.*?</p>)*</div>', "", html, count=1, flags=re.S)
     return re.split(r'<div class="panel[ "]|<details ', html, maxsplit=1)[0] if html.startswith('<div class="chg-box"') else None
 
@@ -51,8 +59,8 @@ def test_no_page_has_a_note_about_changes_in_its_title_and_each_column_counts_th
         t, col = ans[p]["title"], ans[p]["panels"]
         assert 'class="note amber' not in t and 'class="note blue' not in t and 'data-act="revert' not in t, p
         assert "Changed since:" not in t and "Applied:" not in t, p
-        # the first thing in the column after the next run's path (every measurement page has one here, the title has none)
-        assert col.startswith('<div class="next-run"') and 'class="next-run"' not in t, p
+        # the first thing in the column under its head and the next run's path (every measurement page has one, the title has none)
+        assert col_head(col)[1].startswith('<div class="next-run"') and 'class="next-run"' not in t, p
         assert top(col) is not None, p
         assert "1 setting changed since this run" in text(top(col)), p
         assert col.count('data-chg="path.extL"') + col.count('data-chg-top="path.extL"') == 1, p

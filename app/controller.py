@@ -16327,7 +16327,7 @@ class Controller:
     WINDOW_COMMANDS = ("looks", "run", "once", "repeat", "run-mode", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
                        "layout-A", "layout-B", "layout-C", "layout-D", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
                        "zoom", "zoom-back", "zoom-reset", "cursor", "cursor-clear", "pin", "pin-remove", "pins-clear", "marker", "marker-close",
-                       "channel", "snap", "dates", "fold", "tile", "tiles-all", "sort", "plot-height", "stimulus", "graph-view", "fitted",
+                       "channel", "snap", "dates", "descriptions", "fold", "tile", "tiles-all", "sort", "plot-height", "stimulus", "graph-view", "fitted",
                        "topic-close", "topic-KEY", "page-PAGE")
 
     def ask_window(self, command: str, args: Optional[dict] = None, timeout: float = 3.0) -> dict:

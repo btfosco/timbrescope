@@ -3,6 +3,7 @@ the settings a run was made with. Drawn by the window's own code run outside the
 import html
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -432,7 +433,9 @@ def test_external_gain_s_words_say_which_views_it_is_taken_off(app):
         for view in ("Waveform", "Hum"):
             assert (said in look(view)["hint"]) == bool(eg), view
     panel = html.unescape(sp["panel"])
-    assert "the graph read" not in panel and "the spectrum and the Bands view read 20 dB lower" in panel and "other views stay at the analyzer’s inputs" in panel
+    assert "the graph read" not in panel and "The noise and the spectrum are 20 dB lower" in re.sub(r"<[^>]+>", "", panel)
+    topic = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["extgain"]["paras"][0]
+    assert "Every other level on the page stays at the analyzer’s inputs" in topic
     c.set(noise={"units": "V", "view": "Spectrum"})                    # in V the spectrum stays in dBV: nothing taken off it
     panel = html.unescape(look("Spectrum")["panel"])
-    assert "The Noise result reads 20 dB lower" in panel and "the graph stay at the analyzer’s inputs" in panel
+    assert "The noise is 20 dB lower" in re.sub(r"<[^>]+>", "", panel)

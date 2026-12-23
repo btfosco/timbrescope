@@ -564,9 +564,10 @@ def test_the_words_give_a_typed_top_as_typed_and_the_range_hint_is_true_when_the
     assert "−80.4 dBV (violet) to −20.4 dBV (red)" in r["chip"] and r["ticks"] == [-80, -60, -40]
     plan = plots.sg_plan(_sg(), {"sgTop": "Typed", "sgTopLevel": -20.4, "sgRange": 60}, "LR")
     assert (plan["lo"], plan["hi"]) == (-80.4, -20.4)                  # the report's figures, the same
-    hint = re.search(r'data-set="thd\.sgRange".*?<div class="hint[^"]*"[^>]*>(.*?)</div>', r["panel"], re.S)
-    words = re.sub(r"<[^>]+>", "", hint.group(1)) if hint else ""
-    assert words and "150 dB below the top" not in words and len(words.split()) <= 12 and "−200 dBV" in words, words
+    # (what the range covers, under the setting; that the lowest colour never stands for less than −200 dBV, in its topic)
+    assert 'data-set="thd.sgRange"' in r["panel"] and "150 dB below the top" not in r["panel"]
+    topics = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    assert "never stands for less than −200 dBV" in topics["sg_range"]["paras"][0]
 
 
 def test_a_sweep_s_spectrogram_with_the_right_input_as_reference_has_the_inputs_legend_and_switches(app):

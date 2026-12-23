@@ -46,18 +46,211 @@
     return (hk.dac ? why : QA.hookupDraw(drawn)) + `<p>${esc(note)}</p>`;
   }
 
-  // A topic of the guide, as the guide shows it (and the recipe creator, which covers the window, beside its fields)
+  // A topic whole: its paragraphs, its steps or its table, then what it says of each setting that has a paragraph of its own
+  // (settings: one topic may serve several), under the setting's name; a paragraph that several settings share is said once
+  const topicBody = (T) => {
+    const S = (QA.S.schema || {}).groups || {}, own = T.settings || {}, by = [];
+    Object.keys(own).forEach((gk) => {
+      const [g, k] = gk.split('.'), name = ((S[g] || {})[k] || {}).label || '', have = by.find((x) => x.text === own[gk]);
+      if (have) { if (name && have.names.indexOf(name) < 0) have.names.push(name); } else by.push({ names: name ? [name] : [], text: own[gk] });
+    });
+    return (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')
+      + (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
+      + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '')
+      + by.map((x) => `<p>${x.names.length ? `<b>${esc(x.names.join(', '))}:</b> ` : ''}${esc(x.text)}</p>`).join('');
+  };
+  // A topic of the guide, as the guide shows it: opened by More in an (i)'s popover, a search result or a link of the Guide
   QA.topicBox = (key) => {
     const T = QA.S.help.topics[key];
     if (!T) return '';
-    // an (i) opens its first paragraph, about the thing beside it; the rest of the topic folds under "More in the Guide"
-    const paras = T.paras || [], rest = paras.slice(1).map((p) => `<p>${esc(p)}</p>`).join('')
-      + (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
-      + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
-    const body = (paras.length ? `<p>${esc(paras[0])}</p>` : '') + (rest ? QA.fold('topic:' + key, 'More in the Guide', rest, 'hint-fold') : '');
+    const body = topicBody(T);
     // (a region named by its title, which a screen reader is taken to when an (i) is pressed from the keyboard)
     return `<div class="topic" id="topicBox" role="region" aria-label="${esc(T.title)}" tabindex="-1"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="${esc('Close, ' + T.title)}" title="Close">✕</button></div>${body}</div>`;
   };
+
+  // -- the popover of an (i) ------------------------------------------------------------------------------------------------
+  // One box (index.html #infoPop, outside every part of the window that is drawn again), beside the (i) that opened it: by a
+  // click, Enter or Space, or 300 ms under the pointer. It holds the name of the thing, its explanation (the list of names'), a
+  // line for each choice where the choices need one, else the topic's paragraph about it, and More: the topic whole, in the
+  // Guide, or in this box while a dialog covers the Guide. Esc, a second click on the (i) or a click elsewhere closes it.
+  const HOVER_MS = 300, LEAVE_MS = 200, PARA_MOST = 420;
+  let pop = null, hoverT = 0, leaveT = 0;
+  const box = () => document.getElementById('infoPop');
+  const IN_DIALOG = '#sheet, #creator';
+  // the (i) the popover belongs to, found again after each draw by what it is of
+  const anchor = () => {
+    if (!pop) return null;
+    if (pop.at && pop.at.isConnected) return pop.at;
+    const k = pop.key, R = k && ((k.region && document.getElementById(k.region)) || document);
+    const all = R ? Array.prototype.slice.call(R.querySelectorAll(k.sel)) : [];
+    pop.at = all.length === k.of ? all[k.nth] : all.length === 1 ? all[0] : null;
+    return pop.at;
+  };
+  // a long paragraph to the end of a sentence; the whole of it is under More
+  const opening = (t) => {
+    const s = String(t || '');
+    if (s.length <= PARA_MOST) return s;
+    const ends = []; const rx = /[.!?](?=\s+[A-Z“0-9±−])/g; let x;
+    while ((x = rx.exec(s))) ends.push(x.index + 1);
+    const at = ends.filter((i) => i <= PARA_MOST).pop() || ends[0];
+    return at ? s.slice(0, at) : s;
+  };
+  // the choices of the control beside the (i), as it draws them, that have a line: [name, line]; and whether most have one
+  const choiceLines = (b, key) => {
+    const row = b.closest('.row, .row-in'), own = row && row.querySelector('[data-lines]'), L = (QA.terms.lines || {})[own ? own.dataset.lines : key];
+    if (!L || !row) return { rows: [], most: false };
+    const opts = Array.prototype.map.call(row.querySelectorAll('select[data-set] option, .segs button[data-v], .segs button[data-off]'), (o) => {
+      const v = o.tagName === 'OPTION' ? o.value : o.dataset.off !== undefined ? o.dataset.off : o.dataset.v;
+      const of = o.tagName === 'OPTION' ? key : o.dataset.set || key;
+      return { v, of, name: String(o.textContent).split(' · ')[0].replace(/ \(recommended\)$/, '').trim() };
+    });
+    const rows = [];
+    let rest = false;
+    opts.forEach((o) => {
+      const l = (own ? L : (QA.terms.lines || {})[o.of] || L).lines;
+      if (l[o.v]) rows.push([o.name, l[o.v]]); else if (l['*'] && !rest) { rest = true; rows.push([L.rest || o.name, l['*']]); }
+    });
+    return { rows, most: rest || rows.length * 2 >= opts.length };
+  };
+  const popHtml = (b) => {
+    const topic = b.dataset.topic, T = (QA.S.help.topics || {})[topic] || null, key = b.dataset.for || '', [g, k] = key.split('.');
+    const name = b.dataset.name || (T ? T.title : String(b.getAttribute('aria-label') || '').replace(/^About /, ''));
+    const why = b.dataset.card ? QA.cardSay(name, topic) : key ? QA.termHint(g, k) : '';
+    if (pop.full && T) return `<div class="pop-name" id="infoPopName">${esc(name)}</div><div class="pop-body">${why ? `<p>${esc(why)}</p>` : ''}${topicBody(T)}</div>`;
+    const ch = key ? choiceLines(b, key) : { rows: [], most: false }, para = T ? (T.settings || {})[key] || (T.paras || [])[0] || '' : '';
+    return `<div class="pop-name" id="infoPopName">${esc(name)}</div><div class="pop-body">${why ? `<p>${esc(why)}</p>` : ''}`
+      + (ch.most || !para ? '' : `<p>${QA.keepUnits(esc(opening(para)))}</p>`)
+      + (ch.rows.length ? `<dl class="pop-choices">${ch.rows.map((r) => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>` : '') + '</div>'
+      + (T ? `<button type="button" class="linkish pop-more" data-act="pop-more" aria-label="${esc('More about ' + QA.lowerFirst(name))}">More</button>` : '');
+  };
+  // Beside what the (i) explains, the row, the card's head or the result it stands in, on whichever side has the room; under
+  // or over it where neither side has; never past the window's edge
+  const place = () => {
+    const el = box(), a = anchor();
+    if (!el || !a) return;
+    const W = document.documentElement.clientWidth, H = window.innerHeight, r = a.getBoundingClientRect();
+    const of = a.closest('.row, .row-in, .panel-head, .tile, .pc'), q = of ? of.getBoundingClientRect() : r;
+    const card = a.closest('.panel-head') && a.closest('.panel') ? a.closest('.panel').getBoundingClientRect() : q;
+    const b = { left: card.left, right: card.right, top: q.top, bottom: q.bottom };
+    el.style.maxHeight = '';
+    const w = el.offsetWidth, h = el.offsetHeight, GAP = 8, E = 8;
+    const x = Math.max(E, Math.min(W - w - E, r.left - 12)), y = Math.max(E, Math.min(H - h - E, r.top - 12));
+    const side = { right: [b.right + GAP, y, b.right + GAP + w <= W - E], left: [b.left - GAP - w, y, b.left - GAP - w >= E],
+      under: [x, b.bottom + GAP, b.bottom + GAP + h <= H - E], over: [x, b.top - GAP - h, b.top - GAP - h >= E] };
+    const order = b.right - b.left > 560 ? ['under', 'over', 'right', 'left'] : ['right', 'left', 'under', 'over'];
+    let at = order.map((s) => side[s]).find((s) => s[2]);
+    if (!at) {                                               // (no side holds it whole: the taller one, scrolling in itself)
+      const down = H - E - b.bottom - GAP >= b.top - GAP - E;
+      el.style.maxHeight = Math.max(120, down ? H - E - b.bottom - GAP : b.top - GAP - E) + 'px';
+      at = down ? [x, b.bottom + GAP] : [x, Math.max(E, b.top - GAP - el.offsetHeight)];
+    }
+    el.style.left = Math.round(at[0]) + 'px';
+    el.style.top = Math.round(at[1]) + 'px';
+  };
+  // whether the (i) is in view in every box that scrolls it
+  const inView = (a) => {
+    const r = a.getBoundingClientRect();
+    if (!r.width) return false;
+    for (let x = a.parentElement; x && x !== document.body; x = x.parentElement) {
+      const o = getComputedStyle(x);
+      if (!/auto|scroll|hidden/.test(o.overflowY + o.overflowX)) continue;
+      const q = x.getBoundingClientRect();
+      if (r.bottom <= q.top || r.top >= q.bottom || r.right <= q.left || r.left >= q.right) return false;
+    }
+    return true;
+  };
+  QA.popOpen = () => (pop ? { topic: pop.topic, how: pop.how } : null);
+  QA.openPop = (b, how) => {
+    const el = box();
+    if (!el || !b) return;
+    QA.closePop(false);
+    pop = { at: b, key: QA.focusKey(b), topic: b.dataset.topic, how, full: false };
+    el.innerHTML = popHtml(b);
+    el.classList.remove('hidden');
+    el.scrollTop = 0;
+    QA.popSync();
+    if (how === 'key') el.focus({ preventScroll: true });
+  };
+  // closed; the keyboard back on the (i) where it was in the popover or nowhere
+  QA.closePop = (back) => {
+    clearTimeout(hoverT); clearTimeout(leaveT);
+    if (!pop) return false;
+    const el = box(), a = anchor(), at = document.activeElement, here = !at || at === document.body || (el && el.contains(at));
+    pop = null;
+    if (a) a.setAttribute('aria-expanded', 'false');
+    if (back && here && a) a.focus({ preventScroll: true });
+    if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+    return true;
+  };
+  // after each draw, and as something scrolls: the popover follows its (i), and closes with it
+  QA.popSync = () => {
+    if (!pop) return;
+    const a = anchor();
+    if (!a || !inView(a)) { QA.closePop(false); return; }
+    a.setAttribute('aria-expanded', 'true');
+    place();
+  };
+  // an (i) clicked, or pressed from the keyboard: opens; again: closes (one the pointer had opened stays, now until it is closed)
+  QA.pressInfo = (b, keys) => {
+    if (pop && anchor() === b) {
+      if (pop.how !== 'hover') { QA.closePop(true); return; }
+      pop.how = keys ? 'key' : 'click';
+      if (keys) box().focus({ preventScroll: true });
+      return;
+    }
+    QA.openPop(b, keys ? 'key' : 'click');
+  };
+  // More: the topic whole, in the Guide; in this box while a dialog stands over the Guide
+  QA.popMore = (keys) => {
+    const b = anchor();
+    if (!b) return;
+    if (b.closest(IN_DIALOG)) { pop.full = true; box().innerHTML = popHtml(b); box().scrollTop = 0; place(); box().focus({ preventScroll: true }); return; }
+    const topic = pop.topic, same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === topic && !x.closest('.topic'));
+    QA.S.ui.topicFrom = { topic, i: same.indexOf(b) };
+    QA.closePop(false);
+    QA.openTopic(topic);
+    if (keys) { QA.renderNow(); const t = document.getElementById('topicBox'); if (t) t.focus({ preventScroll: true }); }
+  };
+  // The keyboard in the popover: Esc closes it; Tab goes from it to More, and past either end back to the (i), which it follows;
+  // Enter on the box itself presses nothing (never the main button of a dialog under it)
+  QA.popKey = (e) => {
+    const el = box();
+    if (!pop || !el) return false;
+    if (e.key === 'Escape') { QA.closePop(true); return true; }
+    const at = document.activeElement;
+    if (!el.contains(at)) return false;
+    if (e.key === 'Tab') {
+      const more = el.querySelector('button');
+      if (!e.shiftKey && at === el && more) { more.focus(); return true; }
+      const a = anchor();
+      QA.closePop(true);
+      return !!(e.shiftKey && a);
+    }
+    return at === el && (e.key === 'Enter' || e.key === ' ');
+  };
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    const infoOf = (e) => (e.target && e.target.closest ? e.target.closest('.info[data-topic]') : null);
+    const inPop = (x) => !!(x && x.closest && x.closest('#infoPop'));
+    document.addEventListener('mouseover', (e) => {
+      const b = infoOf(e);
+      if (b || inPop(e.target)) clearTimeout(leaveT);
+      if (!b || (pop && (pop.how !== 'hover' || anchor() === b))) return;
+      clearTimeout(hoverT);
+      hoverT = setTimeout(() => { if (b.isConnected && !(pop && pop.how !== 'hover')) QA.openPop(b, 'hover'); }, HOVER_MS);
+    });
+    document.addEventListener('mouseout', (e) => {
+      const to = e.relatedTarget, b = infoOf(e);
+      if (b && !(to && b.contains(to))) clearTimeout(hoverT);
+      if (!pop || pop.how !== 'hover' || !(b || inPop(e.target))) return;
+      if (inPop(to) || (to && anchor() && anchor().contains(to))) return;
+      clearTimeout(leaveT);
+      leaveT = setTimeout(() => { if (pop && pop.how === 'hover') QA.closePop(false); }, LEAVE_MS);
+    });
+    // a click anywhere else closes it
+    ['mousedown', 'click'].forEach((ev) => document.addEventListener(ev, (e) => { if (pop && !inPop(e.target) && !(infoOf(e) && infoOf(e) === anchor())) QA.closePop(false); }, true));
+    document.addEventListener('scroll', (e) => { if (pop && !inPop(e.target)) QA.popSync(); }, true);
+    if (window.addEventListener) window.addEventListener('resize', () => QA.popSync());
+  }
 
   QA.guide = () => {
     const H = QA.S.help, page = QA.page(), parts = [], ui = QA.S.ui;
@@ -66,7 +259,7 @@
     parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll}" title="Every topic, by title">All</button></div>`);
     if (q || ui.guideAll) {
       const keys = Object.keys(H.topics);
-      const text = (k) => { const T = H.topics[k]; return ((T.paras || []).join(' ') + ' ' + (T.items || []).join(' ') + ' ' + (T.table || []).map((r) => r.join(' ')).join(' ')).toLowerCase(); };
+      const text = (k) => { const T = H.topics[k]; return ((T.paras || []).join(' ') + ' ' + (T.items || []).join(' ') + ' ' + (T.table || []).map((r) => r.join(' ')).join(' ') + ' ' + Object.keys(T.settings || {}).map((s) => T.settings[s]).join(' ')).toLowerCase(); };
       let hits = q ? keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) >= 0).concat(keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) < 0 && text(k).indexOf(q) >= 0)) : keys.slice().sort((a, b) => H.topics[a].title.localeCompare(H.topics[b].title));
       const n = hits.length;
       if (q) hits = hits.slice(0, 40);

@@ -953,7 +953,7 @@
       await until('the listening panels', () => QA.settings().tvf.source === 'Outside source' && /Acquisition timeout/.test($('#panels').textContent) && /Test file: sample rate/.test($('#panels').textContent));
       if (!/listens for up to/.test(document.body.textContent)) throw new Error('the next-run line still says what it would play');
       await QA.set('tvf', 'fileTone', 1);
-      await until('a tone too short for the sweep, said', () => /Shorter than the/.test($('#panels').textContent));
+      await until('a tone too short for the sweep, said', () => /Too short\. This sweep needs/.test($('#panels').textContent));
       await QA.set('tvf', 'fileTone', 3);
       await click('[data-set="dac.source"][data-v="Analyzer outputs"]');
       await until('back to playing its own tones', () => QA.settings().tvf.source === 'The analyzer' && !/Acquisition timeout/.test($('#panels').textContent));
@@ -1030,10 +1030,10 @@
     def('an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device', async () => {
       await nav('signal');
       await type('input[data-set="path.pad"]', '40');
-      await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /can give the device/.test($('#panels').textContent));
+      await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /The analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /The device gets at most/.test($('#panels').textContent));
       await nav('thd');
       const lv = QA.settings().thd.level;
-      await until('the level’s note names what the analyzer plays', () => /the analyzer plays [+−-]?[\d.]+ dBV into the 40 dB attenuator/.test($('#panels').textContent));
+      await until('the level’s note names what the analyzer plays', () => /· the analyzer plays [+−-]?[\d.]+ dBV/.test($('#panels').textContent));
       await until('the next run’s path goes through it', () => /a 40 dB attenuator/.test($('#panels .next-run').textContent));
       await type('input[data-set="thd.level"]', '-30');
       await until('−30 dBV at the device', () => QA.settings().thd.level === -30);
@@ -1052,7 +1052,7 @@
       if (Math.abs(ch.gain) > 0.05 || Math.abs(ch.level + 30) > 0.05) throw new Error('through the simulated attenuator the gain read ' + ch.gain + ' dB and the level ' + ch.level + ' dBV');
       await nav('signal');
       await type('input[data-set="path.pad"]', '0');
-      await until('taken out again', () => QA.settings().path.pad === 0 && /nothing between the outputs and the device/.test($('#panels').textContent));
+      await until('taken out again', () => QA.settings().path.pad === 0 && !/The analyzer plays \d+ dB more/.test($('#panels').textContent));
       await nav('thd');
       await type('input[data-set="thd.level"]', String(lv));
       await until('the level as it was', () => QA.settings().thd.level === lv);
@@ -1336,7 +1336,9 @@
       await click('[data-act="explain"]');
       await until('badges', () => $$('.badge').length >= 5);
       await click('#tiles .info');
-      await until('a topic', () => $('#guide .topic'));
+      await until('the (i)’s popover, with More', () => $('#infoPop:not(.hidden) .pop-name') && $('#infoPop .pop-more'));
+      await click('#infoPop .pop-more');
+      await until('the topic in the Guide, the popover closed', () => $('#guide .topic') && $('#infoPop.hidden'));
       await click('[data-act="explain"]');
       await click('[data-act="topic-close"]');
       return $$('#guide .gsec').length + ' guide sections';
@@ -1627,11 +1629,11 @@
       const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, start: QA.settings().maxout.startLevel };
       await nav('session');
       await type('input[data-set="session.ceiling"]', '6');
-      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /2\.822 V peak at the device \(the peak of a \+6(\.0)? dBV sine\)/.test($('#panels').textContent));
+      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /No higher than 2\.822 V peak · raised for this project/.test($('#panels').textContent));
       await nav('maxout');
       await type('input[data-set="maxout.startLevel"]', '-6');
       await type('input[data-set="maxout.top"]', '12');
-      await until('At most says where the search will stop', () => /Above this project’s Generator level limit, \+6 dBV/.test($('#panels').textContent));
+      await until('At most says where the search will stop', () => /Above the \+6 dBV limit of this project/.test($('#panels').textContent));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="run"]');
       await until('the hookup sheet, asking about the ceiling', () => $('#sheet:not(.hidden) .dialog') && /raised to \+6 dBV/.test($('#sheet').textContent) && /never above \+6\.0 dBV/.test($('#sheet').textContent));
@@ -1749,7 +1751,7 @@
       await QA.set('session', 'load', 8);
       await QA.set('session', 'loadWatts', 2);
       await nav('session');
-      await until('the rating and what it means', () => /above 4\.00 V RMS is refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
+      await until('the rating and what it means', () => /Levels above 4\.00 V RMS are refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
       await click('[data-act="part-keep"][data-kind="loads"]');
       const kept = await until('saved in the parts', () => { const l = (QA.S.server.parts || {}).loads || []; return l.find((p) => p.ohms === 8 && p.watts === 2); });
       await QA.set('session', 'load', 4);
@@ -1925,7 +1927,7 @@
       await type('input[data-set="thd.freq"]', '90k');                          // above what the sample rate plays
       const row = await until('refused, and it stays', () => { const i = $('input[data-set="thd.freq"]'); return i && i.value === '90000' && i.closest('.field').classList.contains('bad') && /Not changed/.test(i.closest('.row').textContent) ? i.closest('.row') : null; });
       if (QA.settings().thd.freq !== 2000) throw new Error('the setting changed to ' + QA.settings().thd.freq);
-      const why = row.querySelector('.hint').textContent;
+      const why = row.querySelector('.hint.bad').textContent;
       await type('input[data-set="thd.freq"]', 'fast');
       await until('nonsense refused in the window', () => /isn’t a value in Hz/.test($('input[data-set="thd.freq"]').closest('.row').textContent) && QA.settings().thd.freq === 2000);
       await type('input[data-set="thd.freq"]', String(f0));

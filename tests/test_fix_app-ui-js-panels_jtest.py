@@ -1,6 +1,7 @@
 """The J-test page's word-length line describes the pattern that is played: the word is never longer than the
 stream's (app.dacsource._jtest_plans takes the shorter of the two), so 24 bits asked on a 16-bit stream plays the
 16-bit form, an adaptation, and the line says so [design 5.3, 10.2 X14, 12.7]."""
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -47,10 +48,10 @@ def test_24_bits_asked_on_a_16_bit_stream_is_described_as_the_16_bit_adaptation(
     c, ctl, tmp = app
     assert _played(16, 24) == 16                                          # what the program plays
     page = _line(c, ctl, tmp, 16, 24)
-    assert "The J-test as defined: 24 bits." not in page, page
-    assert "16-bit form" in page and "adaptation" in page and "16-bit stream" in page, page
-    # on a 24-bit stream, 24 bits asked is the J-test as defined; 16 asked is the adaptation
-    assert _played(24, 24) == 24
-    assert "The J-test as defined: 24 bits." in _line(c, ctl, tmp, 24, 24)
-    p16 = _line(c, ctl, tmp, 24, 16)
-    assert "adaptation" in p16 and "The J-test as defined" not in p16
+    assert "⚠ 24 bits do not fit the 16-bit stream. The 16-bit form is played." in page, page
+    # on a 24-bit stream, 24 bits asked is the J-test as defined; 16 asked is the adaptation, as the setting's topic says
+    assert _played(24, 24) == 24 and _played(24, 16) == 16
+    for asked in (24, 16):
+        assert "do not fit" not in _line(c, ctl, tmp, 24, asked)
+    topic = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["jtest_bits"]["paras"][0]
+    assert "is defined at 24 bits" in topic and "16 bits is made too and labelled as an adaptation" in topic

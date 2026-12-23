@@ -16,10 +16,10 @@ def test_the_project_page_shows_and_offers_the_rating_s_own_unit(app):
     page = run(tmp, c, ctl, "return QA.panels('session');")
     row = page[page.index("DUT rated output"):page.index("DUT rated output unit")]
     assert re.search(r">\s*mW\s*<", row) and not re.search(r">\s*W\s*<", row)                  # not "W" beside a milliwatt rating
-    assert "Milliwatts need the load above: name it, or give the rating in volts." in row       # no load named: said, as for watts
+    assert "⚠ Milliwatts need a load. Enter it, or enter the rating in volts." in row       # no load named: said, as for watts
     seg = page[page.index("DUT rated output unit"):]
     assert all(f">{u}<" in seg[:2000] for u in ("W", "mW", "V"))                                 # each unit offered
     c.edit_project(load=32.0)
     row = run(tmp, c, ctl, "return QA.panels('session');")
     row = row[row.index("DUT rated output"):row.index("DUT rated output unit")]
-    assert "need the load above" not in row
+    assert "need a load" not in row

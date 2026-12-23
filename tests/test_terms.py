@@ -7,7 +7,7 @@
   window's sentences, in docs/*.md (not the change log, the terminology plan or the backlog, which tell the history) or
   the README; nor an excluded pattern in a decided name: title case, "its" as a word, input or output without whose
   (the honest exceptions are in the list's "exceptions", each with its reason), a setting with no hint or a hint over
-  twelve words. A retired name that is also an ordinary word in another sense ("Band", "Step", "Reading") is marked
+  60 characters (it is shown under the setting), a result, check, view or graph with one over twelve words. A retired name that is also an ordinary word in another sense ("Band", "Step", "Reading") is marked
   label-only on the list: matched where it stands as a label, never in prose;
 - each check finds the fault planted for it.
 
@@ -150,7 +150,7 @@ def test_the_retired_name_check_finds_a_retired_label_a_retired_phrase_and_each_
             "setting 'Band' is a retired name (now 'Measurement bandwidth')",
             "'Each reading lasts' (now 'Acquisition length') in app/ui/help.json topic dac_read",
             "'Loud Output Gizmo' is in title case", "'Loud Output Gizmo' says input or output without whose",
-            "'Loud Output Gizmo''s hint is over twelve words", "'Its own level' has \"its\" as a word"]
+            "'Loud Output Gizmo''s hint is over 60 characters", "'Its own level' has \"its\" as a word"]
     for w in want:
         assert any(w in b for b in bad), (w, bad)
     assert not any("docs/guide.md" in b or "README.md" in b for b in bad), bad

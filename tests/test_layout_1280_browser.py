@@ -590,7 +590,7 @@ def test_a_marker_of_the_graph_keeps_the_keyboard_when_the_arrangement_changes(b
 # settings, with the settings above), its rows (text, lines), whole in the column, and the title block without it
 NEXT_RUN = """(function () { var P = document.getElementById('panels'), box = P.querySelector('.next-run'), T = document.getElementById('titlebar');
   if (!box) return { box: false, title: /Next run/.test(T.textContent) };
-  var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim(); }), B = box.getBoundingClientRect(), R = P.getBoundingClientRect();
+  var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim() && !k.classList.contains('col-head'); }), B = box.getBoundingClientRect(), R = P.getBoundingClientRect();
   var lead = said[0], card = P.querySelector('.chg-box');
   var rows = Array.prototype.map.call(box.querySelectorAll('.next-run-rows > li'), function (li) {
     var a = li.querySelector('.nr-arrow'), t = li.textContent.replace(a ? a.textContent : '', '').replace(/\\s+/g, ' ').trim(), lh = parseFloat(getComputedStyle(li).lineHeight) || 17;

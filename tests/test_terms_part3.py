@@ -34,7 +34,7 @@ def test_computer_earthing_has_the_new_choice_and_shows_a_stored_earthed_by_its_
     assert ST.validate_patch(ST.defaults(), {"dac": {"computer": "Mains, no earth pin"}})["dac"]["computer"] == "Mains, no earth pin"
     assert ST.validate_patch(ST.defaults(), {"dac": {"computer": "Earthed"}})["dac"]["computer"] == "Earthed"   # (stored as before)
     assert [TM.choice_label("dac", "computer", v) for v in f.choices] == ["Mains, earth pin", "Mains, no earth pin", "On battery", "Not entered"]   # (0.39.0: the choice that stands for none, shown "Not entered")
-    assert TM.hint("dac", "computer") == "The computer’s own supply. Connected equipment may still earth it."
+    assert TM.hint("dac", "computer") == "How the computer is powered and earthed."
 
 
 def test_the_two_measurement_switches_store_measure_and_read_on():
@@ -52,13 +52,13 @@ def test_an_earlier_project_s_one_field_shows_under_the_three_as_typed_and_is_no
     panel = h[i:i + 8000]
     for name in ("DUT sample rate", "DUT audio format", "DUT filter", "DUT mode", "DUT firmware"):
         assert f"<span>{name}</span>" in panel, name
-    assert "Typed before as one field: “Sharp filter, firmware 1.2”" in panel
+    assert "Entered earlier in one field: “Sharp filter, firmware 1.2”" in panel
     assert 'data-set="dac.shows"' not in h                              # (no row of its own: the line under the three)
     assert ctl.get_settings()["dac"]["shows"] == "Sharp filter, firmware 1.2"   # (opening it rewrote nothing)
     # (with the three filled in too, it stands beside them while it holds text: both go into every new run)
     c.set(dac={"shownFirmware": "1.3"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "Typed before as one field" in h and ctl.get_settings()["dac"]["shows"] == "Sharp filter, firmware 1.2"
+    assert "Entered earlier in one field" in h and ctl.get_settings()["dac"]["shows"] == "Sharp filter, firmware 1.2"
 
 
 def test_the_dac_page_with_no_run_lists_the_three_and_names_the_earthing_and_the_one_field_as_typed(app):
@@ -231,11 +231,11 @@ def test_the_one_field_stands_under_the_three_whenever_it_holds_text_as_typed_wi
     c, ctl, tmp = app
     c.set(dac={"source": "Test files", "shows": "Trim 3 dBV", "shownFirmware": "2"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "Typed before as one field: “Trim 3 dBV”" in h and "+3 dBV" not in h      # (beside the three, never signed)
+    assert "Entered earlier in one field: “Trim 3 dBV”" in h and "+3 dBV" not in h      # (beside the three, never signed)
     assert 'data-act="dac-shows-clear"' in h
     assert ctl.get_settings()["dac"]["shows"] == "Trim 3 dBV"
     c.set(dac={"shows": ""})
-    assert "Typed before as one field" not in run(tmp, c, ctl, "return QA.panels('dac');")
+    assert "Entered earlier in one field" not in run(tmp, c, ctl, "return QA.panels('dac');")
 
 
 def test_an_earlier_run_s_set_now_column_gives_today_s_three_beside_its_one_field():

@@ -1146,5 +1146,6 @@ def test_on_a_dac_project_each_page_says_why_and_offers_the_nearest_reading(tmp_
             assert ("Open J-test &amp; jitter" in words) == (p == "wf") and "DAC project" in words, (p, words)
     assert "platter" not in ans["wf"]["panels"] and "test record" not in re.sub(r"<[^>]+>", " ", ans["wf"]["panels"]).split("Signal source")[1][:300]
     assert 'data-v="The analyzer"' not in ans["wf"]["panels"]           # (only a tone played to the converter reaches it)
-    # a page that plays nothing: its wiring said of the inputs alone, never "OUT+ to the device"
-    assert "nothing plays from the outputs" in ans["pop"]["panels"] and "OUT+ to the device" not in ans["pop"]["panels"]
+    # a page that plays nothing: the generator said to be off, its wiring said of the inputs alone, never "OUT+ to the device"
+    assert "Generator off" in ans["pop"]["panels"] and "OUT+ to the device" not in ans["pop"]["panels"]
+    assert 'data-lines="path.mode, inputs only"' in ans["pop"]["panels"]

@@ -9,6 +9,7 @@ the test moves: a record moves it by the record's length, a wait by the wait. Th
 after each change: until then each 1 kHz reading carries noise of one of two levels in turn (never steady). So every
 figure is the same on any machine, and no wait is served in real time. Nothing is played to the computer's audio
 devices."""
+import json
 import math
 import threading
 import time
@@ -810,27 +811,25 @@ def test_the_wait_in_force_and_its_source_in_each_state():
     assert f("Measured", old, 48000, False)["source"] == "gaveUp"
 
 
-def test_the_window_says_the_wait_in_force_in_the_sentences_given():
+def test_the_window_says_the_wait_in_force_as_a_figure_and_warns_with_its_cause():
+    """(the figure and where it comes from in one line; a clock not timed, one that would not settle and a wait of the
+    person's own that is short are warnings; how the clock is timed is in the setting's topic)"""
     from pathlib import Path
-    js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
-    assert "QA.rateWaitWords = " in js and js.count("QA.rateWaitWords(") == 1
-    for words in ("', the minimum: this analyzer’s clock has not been timed at '",
-                  "'To time it, run Characterise with Sample-rate settling time ticked.'",
-                  "': 1.5 times the ' + ck + ' that this analyzer’s clock took to settle at '",
-                  "', the minimum: this analyzer’s clock took ' + ck + ' to settle at '", "', timed on '",
-                  "', the minimum: on ' + QA.fmtDay(rw.gaveUpAt) + ' THD+N did not hold steady within 120 s at '",
-                  "', so the clock was not timed. Check the loopback, then run Characterise with Sample-rate settling "
-                  "time ticked again.'",
-                  "' A timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used.'",
-                  "' the analyzer captures only, so no tone can time its clock.'",
-                  "': the time you chose. '", "'If this analyzer’s clock needs longer, THD+N can be up to 15 dB high.'",
-                  "'One QA403 needed 36 s, so THD+N may still be high when a measurement starts.'",
-                  "'No wait: measurements start at once. THD+N can be up to 15 dB high for the first 40 s or so.'",
-                  "'Measured waits 1.5 times the time that this analyzer’s clock took to settle at the rate in use, and at "
-                  "least 45 s.'"):
-        assert words in js, words
+    root = Path(__file__).resolve().parents[1]
+    js = (root / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
+    assert "QA.rateWait = " in js and js.count("QA.rateWait(") == 1
+    part = js[js.index("QA.rateWait = "):js.index("const C384_CHOICE")]
+    for words in ("fact: 'Not used in demo mode'", "warn: 'No wait. THD+N can read up to 15 dB high for the first 40 s.'",
+                  "warn: secs(s) + ' may be too short. THD+N can read up to 15 dB high.'",
+                  "fact: '1.5 × the time that the clock took to settle, at least 45 s'", "', the minimum'",
+                  "' · the clock settled in ' + ck + ' at '", "warn: 'The clock did not settle within 120 s. Characterise the analyzer again.'",
+                  "' · no tone can time the clock at '"):
+        assert words in part, words
     for gone in ("half again", "1.5 times over", "rate change", "Once a script has timed", "ticked times it"):
-        assert gone not in js[js.index("QA.rateWaitWords = "):js.index("const C384_CHOICE")], gone
+        assert gone not in part, gone
+    topic = " ".join(json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["relock"]["paras"])
+    assert "To time it, run Characterise with Sample-rate settling time ticked" in topic
+    assert "Measured waits 1.5 times the time that this analyzer’s clock took to settle at the rate in use, and at least 45 s" in topic
 
 
 # ---- N1: a repeat on the same wiring never replaces a longer figure ------------------------------------------------
@@ -916,8 +915,8 @@ def test_the_latest_attempt_that_was_not_used_is_said():
     assert info["notUsedAt"] == "2026-12-04T10:00:00" and info["notUsedS"] == 20.0
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
-    assert ("' A timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used: the longest "
-            "figure stands.'") in js
+    assert "' · a timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used'" in js
+    assert "' · a timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used'" in js
 
 
 # ---- N2: the API route's timing holds its hookup and its wait ------------------------------------------------------

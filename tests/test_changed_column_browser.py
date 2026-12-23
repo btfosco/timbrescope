@@ -61,7 +61,8 @@ MEASURE = r"""
   });
   var undos = Array.prototype.map.call(P.querySelectorAll('.was-undo, .chg-all'), function (b) { return { tag: b.tagName, tab: b.tabIndex, tip: b.getAttribute('data-tip') || '' }; });
   // (first of the column's blocks with words, or straight under the next run's path where the column has it)
-  var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim(); });
+  // (the column's head, with Show descriptions, over them all)
+  var said = Array.prototype.filter.call(P.children, function (k) { return k.textContent.trim() && !k.classList.contains('col-head'); });
   return { first: said[0] === box || (!!said[0] && said[0].classList.contains('next-run') && said[1] === box),
            lines: line ? Math.round(line.getBoundingClientRect().height / lh) : 0, count: box ? box.querySelector('.chg-n').textContent : '',
            sideways: QA.S.ui.arr === 'C' ? box.scrollWidth > box.clientWidth + 1 : P.scrollWidth > P.clientWidth + 1,
@@ -200,11 +201,11 @@ PATH_TYPING = r"""
 (async function () {
   var P = document.getElementById('panels'), f = document.querySelector('#panels input[data-set="thd.freq"]');
   var text = function () { var b = P.querySelector('.next-run'); return b ? b.textContent : null; };
-  var first = function () { var k = Array.prototype.filter.call(P.children, function (x) { return x.textContent.trim(); }); return !!k[0] && k[0].classList.contains('next-run'); };
+  var first = function () { var k = Array.prototype.filter.call(P.children, function (x) { return x.textContent.trim() && !x.classList.contains('col-head'); }); return !!k[0] && k[0].classList.contains('next-run'); };
   var was = text();
   await QA.set('thd', 'range', 12); await new Promise(function (r) { setTimeout(r, 800); });
   var changed = text();
-  var html = QA.panels('thd'), without = html.replace(/^<div class="next-run"[\s\S]*?<\/ol><\/div>/, '');
+  var html = QA.panels('thd'), without = html.replace(/<div class="next-run"[\s\S]*?<\/ol><\/div>/, '');
   QA.setHTML(P, without); var gone = text();
   QA.setHTML(P, html); var back = text();
   return { kept: document.activeElement === f, typed: f.value, was: /\+6 dBV range/.test(was || ''), changed: /\+12 dBV range/.test(changed || ''),

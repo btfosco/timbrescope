@@ -437,11 +437,11 @@ def test_signal_from_is_on_every_page_a_dac_can_play_and_on_no_other(app):
     # the format alone: each page plays its own levels, so none is given here
     assert "PCM 48 kHz 24-bit<" in ans["thd"] and "24-bit at " not in ans["thd"] and 'data-act="nav" data-page="dac"' in ans["thd"]
     assert 'data-set="dac.device"' in ans["thd"] and "Sharp-filter DAC" in ans["thd"] and "DSD-capable DAC" in ans["thd"]
-    assert "A DAC run takes Sweep points" in ans["tvf"] and "Measurement duration and Logging interval" in ans["trend"]
+    assert "Takes Sweep points" in ans["tvf"] and "Takes Measurement duration and Logging interval from this page" in ans["trend"]
     # a DAC-only page with the analyzer's outputs asks for a digital source
     c.set(dac={"source": "Analyzer outputs"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    assert "choose an audio device or test files" in ans["nmod"] and "choose an audio device" not in ans["thd"]
+    assert "⚠ This page measures a DAC. Choose Audio device or File playback." in ans["nmod"] and "Choose Audio device" not in ans["thd"]
     for p in ("nmod", "oob", "lowlevel"):
         assert f'data-set="{p}.what"' in ans[p]
     assert 'data-set="jtest.bits"' in ans["jtest"]
@@ -499,8 +499,9 @@ def test_who_plays_the_files_is_a_row_with_test_files_alone(app):
     files = html.unescape(ans["files"])
     assert 'data-set="dac.player" data-v="This computer"' in ans["files"]
     assert 'data-set="dac.player" data-v="I play them"' in ans["files"]
-    assert "plays it itself, through this computer’s sound output" in files
-    assert "you play them on the DAC when asked" in html.unescape(ans["person"])
+    assert "do not take effect" not in files
+    lines = next(x["lines"] for x in json.loads((ROOT / "app" / "ui" / "terms.json").read_text(encoding="utf-8"))["choiceLines"] if "dac.player" in x["of"])
+    assert lines == {"This computer": "This computer plays each file automatically.", "I play them": "You play each file when asked, on any player."}
     assert 'data-set="dac.player"' not in ans["device"]
 
 
@@ -508,13 +509,14 @@ def test_the_level_hint_puts_volts_and_dbu_beside_dbfs_from_the_last_check(app):
     c, ctl, tmp = app
     _plant(c, ctl, level=-1.0)
     ans = window_js(tmp, "return QA.panels('dac');", ctl.state(), c.schema())
+    plain = lambda h: html.unescape(re.sub(r"<[^>]+>", "", h)).replace("\u00a0", " ")      # noqa: E731
     v = L2 * 10 ** (-L1 / 20) * 10 ** (-1.0 / 20)
-    want = f"−1 dBFS is {DT.sig(v)} V RMS ({DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)} dBu) at this DAC’s output"
-    assert want not in html.unescape(ans)          # L2 raised by L1 is not the gain the check measured [design 9.1]
+    want = "%s V RMS (%s dBu) at the DAC output"
+    of = lambda v: want % (DT.sig(v), DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True))      # noqa: E731
+    assert of(v) not in plain(ans)          # L2 raised by L1 is not the gain the check measured [design 9.1]
     v = 10 ** (GAIN / 20) * 10 ** (-1.0 / 20)
-    want = f"−1 dBFS is {DT.sig(v)} V RMS ({DT.sig(20 * math.log10(v / math.sqrt(0.6)), signed=True)} dBu) at this DAC’s output, from its last check’s gain."
-    assert want in html.unescape(ans)
-    assert f"the last check measured {DT.sig(10 ** (GAIN / 20))} V." in html.unescape(window_js(tmp, "QA.S.server.settings.dac.fullScaleV = 2; return QA.panels('dac');", ctl.state(), c.schema()))
+    assert of(v) in plain(ans)
+    assert f"Measured {DT.sig(10 ** (GAIN / 20))} V in the last check" in plain(window_js(tmp, "QA.S.server.settings.dac.fullScaleV = 2; return QA.panels('dac');", ctl.state(), c.schema()))
 
 
 def test_the_window_s_figures_are_written_as_the_dac_package_writes_them(app):
@@ -715,9 +717,10 @@ def test_the_dsd_modulator_s_profiles_are_shown_with_their_own_figures(app):
         assert [(p["choice"], p["highestDbSacd"], p["snrDb"]) for p in st["dac"]["profiles"]] == [
             ("Quiet", q.highest_db_sacd, q.snr_db), ("High level", h.highest_db_sacd, h.snr_db)]
         panels = html.unescape(window_js(tmp, "return QA.panels('dac');", st, c.schema()))
-        line = lambda name, p: f"{name}: highest {DT.sig(p.highest_db_sacd, signed=True)} dB SA-CD, {DT.sig(p.snr_db)} dB signal to noise in 20 kHz."  # noqa: E731
-        want = line("High level", h) + " " + line("Quiet", q)                     # the one chosen first
-        assert want in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", re.sub(r"<summary>[^<]*</summary>", " ", panels))), rate      # a long hint folds after its first sentence
+        for name, p in (("High level", h), ("Quiet", q)):                         # the one chosen, by its own figures
+            shown = panels if name == "High level" else html.unescape(window_js(tmp, "QA.S.server.settings.dac.profile = 'Quiet'; return QA.panels('dac');", st, c.schema()))
+            want = f"Up to {DT.sig(p.highest_db_sacd, signed=True)} dB SA-CD · {DT.sig(p.snr_db)} dB SNR"
+            assert want in re.sub(r"<[^>]+>", "", shown).replace("\u00a0", " "), (rate, name)
     assert q.highest_db_sacd != PR.profile("quiet", 2822400).highest_db_sacd    # the figures follow the rate
 
 

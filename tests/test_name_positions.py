@@ -19,7 +19,10 @@ Browse / Open Recent Project, and "Start from", the templates' pulldown, gone fr
 and the button "Characterise the analyzer…" lost its ellipsis, as every label did.) (0.57.0: two names left the table, the owner
 of 22 December 2026 on the sequence editor: "Settings this step does not set", its pulldown gone, as a step takes nothing
 from a measurement's page; and the label of the presets' pulldown for a screen reader, "A preset the step puts on the page
-first", now the pulldown's own, "Load Level & distortion presets", named by the step's measurement.)"""
+first", now the pulldown's own, "Load Level & distortion presets", named by the step's measurement.) (After 0.56.0:
+twenty-six titles of the Guide changed, by the owner's rules for the window's text: a topic that a setting's (i) opens carries
+the setting's own name, so "Input range" is now "Analyzer input range", "Audio device" "Playback device", "From and to"
+"Start and Stop frequency"; each new title holds its place in the table.)"""
 from __future__ import annotations
 
 import json

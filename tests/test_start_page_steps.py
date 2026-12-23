@@ -969,9 +969,11 @@ def test_the_panel_has_two_buttons_and_no_page_says_template(app):  # noqa: F811
       await QA.actions['setup-export'](); await QA.actions['setup-import']();
       done({ panel: QA.unesc(h.slice(at, h.indexOf('Other projects', at)).replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' '), all: h, posts: posts });""", k.state(), c.schema())
     p = got["panel"]
-    assert "The settings of all measurement pages, the signal path (wiring, External attenuation, Probe / preamp gain) and the limits, in one file." in p
+    # (what the file holds and leaves out: the (i) of the card, its topic)
+    topic = " ".join(json.loads((Path(__file__).resolve().parent.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["project_setup"]["paras"])
+    assert "The file contains the settings of all measurement pages, the signal path (wiring, External attenuation, Probe / preamp gain) and the limits." in topic
+    assert "does not contain the settings of the Project page" in topic and "You confirm the hookup again before anything plays." in topic
     assert "Export all project settings" in p and "Import all project settings" in p and "Export the project (.zip)" in p
-    assert "are not included" in p and "The device details of that project do not change. You must confirm the hookup again before anything plays." in p
     assert "emplate" not in got["all"] and "Mine" not in got["all"]
     assert [x[1].get("types") for x in got["posts"] if x[0].endswith("dialog")] == [["Project settings (*.json)"]] * 2
     root = Path(__file__).resolve().parent.parent
@@ -1006,7 +1008,7 @@ def test_an_import_names_its_project_and_says_what_is_now_in_force(app):  # noqa
     got = run({"path": {"mode": "Unbalanced"}}, dict(base, changed=1, ignored=["thd.x"]))
     assert "1 setting changed." in got["text"] and "Pages with the level set" not in got["text"] and "Left out thd.x" in got["text"] and got["rows"]["path"][0] == ["Signal path configuration", "Unbalanced"]
     got = run({"thd": {"drive": "Output watts", "outW": 5}, "session": {"load": 0}}, dict(base, changed=0))
-    assert "No setting changed." in got["text"] and "Watts need the load" in got["rows"]["levels"][0][1] and "0 Ω" not in got["rows"]["levels"][0][1]
+    assert "No setting changed." in got["text"] and "Watts need a load" in got["rows"]["levels"][0][1] and "0 Ω" not in got["rows"]["levels"][0][1]
     # a curve or a limit changed: said by its name, and not that nothing changed
     says = lambda **k: run({}, dict(base, **k))["text"]      # noqa: E731
     assert "Project settings imported The weighting curve changed. You must confirm" in says(changed=0, also=["weighting curve"])

@@ -117,14 +117,6 @@ window.QA = (() => {
   };
   // A sweep's graph views as the window names them (the setting keeps its value)
   QA.VIEW_WORDS = { 'THD+N': 'THD+N and THD', 'Output level': 'DUT output level', 'THD, normalised': 'THD, response-corrected', 'Harmonics, normalised': 'Harmonics, response-corrected' };
-  // A topic's hover line: its own (`hover`, at most twelve words), or its first sentence where that is as short
-  QA.topicHover = (topic) => {
-    const T = ((QA.S.help || {}).topics || {})[topic];
-    if (!T) return '';
-    if (T.hover) return T.hover;
-    const first = String((T.paras || [])[0] || '').split(/(?<=[.!?])\s/)[0];
-    return first && first.split(/\s+/).length <= 12 ? first : '';
-  };
   // a run's words as it kept them, with a true minus sign before a figure (as the tiles print it): "−21.2 dB"
   QA.minus = (s) => String(s === null || s === undefined ? '' : s).replace(/(^|[^\w.\-])-(?=\d)/g, '$1−');
   // A title and the (i) after it: the title's last word (a figure with its unit, where it ends in one) and the (i) kept
@@ -203,10 +195,17 @@ window.QA = (() => {
   // where its row has none of its own, and the name a choice of a setting is shown by (its value stays as stored)
   QA.terms = { hint: {}, choice: {}, state: {}, renamed: [], readings: [] };
   QA.setTerms = (doc) => {
-    const T = { hint: {}, choice: {}, state: {}, renamed: [], renamedWords: [] };
+    const T = { hint: {}, choice: {}, state: {}, renamed: [], renamedWords: [], lines: {}, say: {}, cards: (doc && doc.cards) || {}, rows: (doc && doc.rows) || {} };
+    // (one line for each choice whose name does not say it: a setting's popover shows them, '*' for the choices with no line of
+    // their own, under the name `rest`)
+    ((doc && doc.choiceLines) || []).forEach((c) => (c.of || []).forEach((gk) => { T.lines[gk] = { lines: c.lines || {}, rest: c.rest || '' }; }));
     ((doc && doc.terms) || []).forEach((e) => {
-      if (e.built === false || e.status === 'not yet decided') return;
+      if (e.built === false) return;
+      // (a setting's explanation and a card's sentence hold whether or not its name is decided, as app/terms.py reads them)
       if (e.kind === 'setting' && e.hint) (e.keys || []).forEach((gk) => { if (!(gk in T.hint)) T.hint[gk] = (e.hintsByKey || {})[gk] || e.hint; });
+      // a settings card's sentence: by its title, and by its topic where cards of one title differ
+      if (e.kind === 'panel' && e.hint) T.say[e.name] = { hint: e.hint, by: e.hintsByTopic || {} };
+      if (e.status === 'not yet decided') return;
       if (e.kind === 'choice') (e.of || []).forEach((gk) => { T.choice[gk + '|' + e.value] = e.name; });
       if (e.kind === 'state' || e.kind === 'button') T.state[e.name] = e.hint || '';
       // a result's, check's or view's retired name, as words a run kept may hold it (app/terms.py, shown_words)
@@ -239,6 +238,14 @@ window.QA = (() => {
     if (QA.S && QA.S.ui && QA.S.ui.folded) QA.S.ui.folded = Object.keys(QA.S.ui.folded).reduce((o, k) => { o[QA.foldAlias(k)] = QA.S.ui.folded[k]; return o; }, {});
   };
   QA.termHint = (g, k) => QA.terms.hint[g + '.' + k] || '';
+  // The one short sentence under a card's title: a settings card's by its title and topic, any other card's by its name on
+  // the list (cards); drawn, as the explanations under the settings are, while Show descriptions is on
+  QA.cardSay = (title, topic) => { const s = (QA.terms.say || {})[title]; return s ? s.by[topic] || s.hint : ''; };
+  QA.showWhy = () => QA.S.ui.why !== false;
+  QA.sayLine = (text) => (text && QA.showWhy() ? `<p class="card-say">${QA.keepUnits(QA.esc(text))}</p>` : '');
+  QA.cardLine = (name) => QA.sayLine((QA.terms.cards || {})[name]);
+  // The switch Show descriptions, the same on every page that has settings (app/ui/help.json, descriptions)
+  QA.whySwitch = () => `<span class="why-switch"><button type="button" class="switch" role="switch" aria-checked="${QA.showWhy()}" data-act="descriptions"><span class="switch-track" aria-hidden="true"><i></i></span>Show descriptions</button>${QA.infoBtn('descriptions', 'About Show descriptions')}</span>`;
   // words a run kept (its flags in Run history) with a retired name of a result, check or view put as the list names it
   // now; the presentation's words come mapped already (app/terms.py, shown_words): nothing stored is rewritten
   // ... by the program's one rule (app/terms.py, shown_words; tests/fixtures/shown_names_cases.json runs both): only
@@ -672,12 +679,13 @@ window.QA = (() => {
     return id;
   };
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
-  // an (i): its hover line in the window's own box (data-tip, present.js; on keyboard focus too), or where it has none,
-  // the browser's title "About …"
-  // an (i)'s hover line from a name: its plain words, its first word lower-cased where it is a word ("About level"),
-  // never a name's own capitals or a unit's ("About THD+N", "About ENOB (…), at the maximum input level")
+  // an (i): pressed, or pointed at for a moment, it opens a popover beside itself (help.js, QA.pressInfo) with the name of the
+  // thing, its explanation, a line for each choice or the topic's first paragraph, and More, the topic in the Guide.
+  // of: {name: the thing's name as it is drawn, key: the setting "group.key", card: a card's own (i)}
+  // what a screen reader hears of it, from a name: its plain words, its first word lower-cased where it is a word ("About
+  // level"), never a name's own capitals or a unit's ("About THD+N", "About ENOB (…), at the maximum input level")
   QA.about = (label) => 'About ' + QA.lowerFirst(QA.present && QA.present.plain ? QA.present.plain(String(label)) : String(label));
-  QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" ${label && !/^About /.test(label) ? 'data-tip' : 'title'}="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}" aria-expanded="${!!(QA.S && QA.S.ui && QA.S.ui.topic === topic)}">${QA.INFO}</button>`;
+  QA.infoBtn = (topic, label, of) => `<button type="button" class="info" data-topic="${QA.esc(topic)}"${of && of.key ? ` data-for="${QA.esc(of.key)}"` : ''}${of && of.name ? ` data-name="${QA.esc(of.name)}"` : ''}${of && of.card ? ' data-card="1"' : ''} aria-label="${QA.esc(label || 'More about this')}" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoPop">${QA.INFO}</button>`;
 
   // -- the store ------------------------------------------------------------------------------------------------------------
   // panels renamed since a fold was kept: their earlier keys, read as the new ones (the interface's fold, saved folds)
@@ -696,7 +704,7 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, compare: {}, readings: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { arr: ['A', 'B', 'C', 'D'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: Object.keys(saved.folded || {}).reduce((o, k) => { o[QA.foldAlias(k)] = saved.folded[k]; return o; }, {}), tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotMine: !!saved.plotMine || (+saved.plotH > 0 && +saved.plotH !== 380), plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
+    ui: { arr: ['A', 'B', 'C', 'D'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: Object.keys(saved.folded || {}).reduce((o, k) => { o[QA.foldAlias(k)] = saved.folded[k]; return o; }, {}), tilesOff: saved.tilesOff || {}, cardsOff: saved.cardsOff || {}, guide: !!saved.guide, why: saved.why !== false, plotH: +saved.plotH || 380, plotMine: !!saved.plotMine || (+saved.plotH > 0 && +saved.plotH !== 380), plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
   // Text folded away behind a control a person opens (a recipe's details, a long hint's explanation, a log entry's
@@ -715,7 +723,7 @@ window.QA = (() => {
     const [one, rest] = QA.firstSentence(t); if (!rest) return e(t);
     return e(one) + ' ' + QA.fold(key, 'More', '<span class="fold-rest">' + e(rest) + '</span>', 'inline');
   };
-  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, cardsOff: QA.S.ui.cardsOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotMine: !!QA.S.ui.plotMine, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
+  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, cardsOff: QA.S.ui.cardsOff, guide: QA.S.ui.guide, why: QA.S.ui.why !== false, plotH: QA.S.ui.plotH, plotMine: !!QA.S.ui.plotMine, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
   // The appearance in force: dark or light; Auto follows the system's.
   const sysDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   QA.theme = () => (QA.S.ui.theme === 'auto' ? (sysDark && !sysDark.matches ? 'light' : 'dark') : QA.S.ui.theme === 'light' ? 'light' : 'dark');
@@ -781,7 +789,7 @@ window.QA = (() => {
   // stay at or under 0 whatever it says; only a level reached from a measured gain goes above.
   QA.ceiling = () => { const s = (QA.settings() || {}).session || {}; return s.dut === 'jig' ? 0 : Math.max(0, Math.min(17.5, +s.ceiling || 0)); };
   QA.ceilingText = () => (QA.ceiling() > 0 ? '+' + QA.ceiling() : '0') + ' dBV';
-  QA.over0 = () => (QA.ceiling() > 0 ? 'Above 0 dBV: a level typed here stays at 1 V RMS. Set the level at the device’s output to go higher, as far as this project’s ' + QA.ceilingText() + ' ceiling.' : 'Above the 0 dBV ceiling at the device: the app won’t play it.');
+  QA.over0 = () => 'Above 0 dBV, the highest level you can enter here.';      // (to go higher: the level set at the device's output)
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
   // (0.54.0) the place on show with no project open: 'projects' (the Projects page) or 'analyzer' (the Analyzer page,
   // less what a project saves); null with a project open
@@ -869,6 +877,7 @@ window.QA = (() => {
   QA.vParts = (v) => (!isFinite(v) || v === null ? ['—', 'V'] : v >= 1 ? [v.toFixed(3), 'V'] : v >= 0.001 ? [(v * 1000).toPrecision(4), 'mV'] : [QA.plain(v * 1e6, 3), 'µV']);
   QA.outText = (x, d) => (d.unit === 'V' ? QA.vParts(x).join(' ') + ' RMS' : QA.wParts(x).join(' ') + ' into ' + d.R + ' Ω');
   QA.probeLevel = (targetDbv, below) => Math.max(QA.PROBE.min, Math.min(QA.PROBE.max, targetDbv - (below || QA.PROBE.below)));
+  QA.NEEDS_LOAD = 'Watts need a load. Enter it on the Project page.';
   QA.drive = (meas, settings) => {
     const s = settings || QA.settings();
     const g = s && s[meas];
@@ -878,12 +887,12 @@ window.QA = (() => {
     const own = meas === 'tvl' && g.plan === 'Custom' ? (QA.parseList(g.list) || []).filter((x) => x > 0).sort((a, b) => a - b) : null;
     const lo = own ? own[0] : sw ? g['from' + unit] : g['out' + unit], hi = own ? own[own.length - 1] : sw ? g['to' + unit] : g['out' + unit];
     const d = { by: g.drive, unit, R, lo, hi, err: null, fromDbv: NaN, targetDbv: NaN };
-    if (!V && !(R > 0)) { d.err = 'Watts need the load: name the device and its load on the Project page.'; return d; }
+    if (!V && !(R > 0)) { d.err = QA.NEEDS_LOAD; return d; }
     const dbv = (x) => (V ? 20 * Math.log10(x) : 10 * Math.log10(x * R));
     d.fromDbv = dbv(lo); d.targetDbv = dbv(hi); d.text = QA.outText(hi, d);
     const peak = QA.inputPeak(d.targetDbv, s);           // at the analyzer's inputs, after whatever sits before them
     d.peakV = peak;
-    if (peak > QA.PROBE.peakV + 1e-9) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the analyzer’s inputs, above the ' + QA.PROBE.peakV + ' V the app drives to.';
+    if (peak > QA.PROBE.peakV + 1e-9) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the inputs, above the ' + QA.PROBE.peakV + ' V limit.';
     return d;
   };
   // How a setting has changed since the run on show: 'run' (amber), 'applied' (blue) or null.
@@ -1164,7 +1173,8 @@ window.QA = (() => {
     if (!box.querySelector || !el.querySelector) return;
     const key = (r) => { const x = r.querySelector('[data-set]'); return x ? x.getAttribute('data-set') : null; };
     // (where the column's head goes: first, after the tour's badge where it is drawn)
-    const head = () => (el.firstElementChild && el.firstElementChild.classList && el.firstElementChild.classList.contains('badge') ? el.firstElementChild.nextSibling : el.firstElementChild);
+    // (and after the head with Show descriptions)
+    const head = () => { let x = el.firstElementChild; while (x && x.classList && (x.classList.contains('badge') || x.classList.contains('col-head'))) x = x.nextElementSibling; return x; };
     // the next run's path, first in the column, follows too (it holds no field): changed, added or removed
     const path = el.querySelector('.next-run'), pathNext = box.querySelector('.next-run');
     if (path && pathNext) { if (path.outerHTML !== pathNext.outerHTML) path.outerHTML = pathNext.outerHTML; }

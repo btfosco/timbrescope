@@ -7068,12 +7068,13 @@ when none answered), and the command `looks` asks for that alone.
 | `graph-view` | `{view}` | the same page's graph view, by the presentation's id (a DAC run: `spectrum`, `density`, `checks`, ...) |
 | `fitted` | `{on?}` | a DAC run's spectrum: its fitted tones as stems over it, or not |
 | `dates` | `{format: "Auto"\|"ISO"\|"Day first"\|"Month first"}` | how dates are written |
+| `descriptions` | `{on?}` | Show descriptions: the one-line explanations under the settings and under the cards' titles, on every page (left out: flipped) |
 | `fold` | `{panel: "thd:Generator", folded?}` | a settings panel folded or opened, by page and title |
 | `tile` | `{tile, shown?}` | a reading's tile on the page on show (`window.tiles` lists the keys); `tiles-all` brings all back. On a page drawn from its presentation (Level & distortion, the stepped sweeps) a card by its figure id (`window.tiles` lists them) or by the tile key it had before (`gainspread`, `best`, `at0` …: every card of that key) |
 | `sort` | `{table, column, descending?}` | a table by one of its columns (`steps-tvf` and `steps-tvl` by `x`, `i` (as played), `Lthdn` …, or a heading as the window names it, `THD+N L`; `harm`; `spurs`; `marks`); a step table's note column doesn't sort |
 
-`window`: `{page, layout, theme, appearance, dates, mono, channels {L, R}, snap, guide, topic, explain, folded: [...],
-tiles: [...] (a presentation page's: its cards' figure ids), tilesOff: [...], sort (a step table's: `{"steps-tvf": {column,
+`window`: `{page, layout, theme, appearance, dates, mono, channels {L, R}, snap, guide, topic, explain, descriptions,
+folded: [...], tiles: [...] (a presentation page's: its cards' figure ids), tilesOff: [...], sort (a step table's: `{"steps-tvf": {column,
 descending}}`, its column by index), plotHeight, find, graph: {kind, title, view, xUnit, yUnit, x: [lo, hi], y: [lo,
 hi], log, zoomed, markers: [...], marker}, cursor: {x, readings: [...]}, pins: [{x, readings}]}`. `layout` is `A`, `B`,
 `C` or `D` (Graph first), as the commands above set it. `plotHeight` is the height drawn: with the graph first it

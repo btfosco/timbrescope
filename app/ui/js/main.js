@@ -403,7 +403,7 @@
     const z = M ? QA.zoom.stack(pg, M) : [];
     return {
       page: pg, layout: ui.arr, theme: ui.theme, appearance: QA.theme(), dates: ui.dates, mono: !!ui.mono, channels: { L: !!ui.showL, R: !!ui.showR }, snap: ui.snap !== false,
-      guide: !!ui.guide, topic: ui.topic || null, explain: !!ui.explain, folded: Object.keys(ui.folded || {}),
+      guide: !!ui.guide, topic: ui.topic || null, explain: !!ui.explain, descriptions: QA.showWhy(), folded: Object.keys(ui.folded || {}),
       // a page drawn from its presentation: its cards by figure id (and the ones turned off), its step table's sort
       tilesOff: QA.present && QA.present.of(pg) ? ((ui.cardsOff || {})[pg] || []) : (ui.tilesOff || {})[pg] || [],
       tiles: Array.prototype.map.call(document.querySelectorAll('#tiles .tile[data-tile], #tiles .pc[data-fig]'), (e) => e.dataset.fig || e.dataset.tile),
@@ -499,7 +499,7 @@
   };
   // (outside the dialog: each sibling of it and of what holds it, up to the window, made inert and hidden from a reader,
   // but the lines said aloud and the hover line's box; what this made so is put back, and only that)
-  const KEEP_OUT = ['sayPolite', 'sayAlert', 'saidTips', 'ckTipBox', 'toast'];
+  const KEEP_OUT = ['sayPolite', 'sayAlert', 'saidTips', 'ckTipBox', 'infoPop', 'toast'];
   let shut = [];
   const shutOut = (box) => {
     shut.forEach((e) => { e.inert = false; e.removeAttribute('inert'); e.removeAttribute('aria-hidden'); });
@@ -2179,7 +2179,7 @@
       QA.S.ui.untilStopped = QA.S.ui.untilStopped || {};
       QA.S.ui.untilStopped[pg] = o.on === undefined ? !QA.runsUntilStopped(pg) : !!o.on; QA.render(); return true;
     }
-    if (name === 'topic-close') return QA.closeTopic();
+    if (name === 'topic-close') return QA.closePop(true) || QA.closeTopic();
     if (/^topic-/.test(name)) { const k = name.slice(6); if (!QA.S.help.topics[k]) return false; QA.S.ui.guide = true; QA.S.ui.topic = k; QA.saveUi(); QA.render(); return true; }
     if (name === 'zoom' || name === 'zoom-back' || name === 'zoom-reset') {       // the graph on show, in its own units (a script's way to it; the mouse drags a box)
       const pg = QA.page(), M = QA.isMeas(pg) && !(QA.S.live && QA.S.live.measurement === pg) ? QA.graph.model() : null;
@@ -2196,6 +2196,7 @@
     }
     if (name === 'looks') return true;                                          // nothing to do: the answer carries how the window looks
     const a = args || {}, ui = QA.S.ui, flip = (now, want) => (want === undefined || want === null ? !now : !!want);
+    if (name === 'descriptions') { ui.why = flip(QA.showWhy(), a.on); QA.saveUi(); QA.render(); return true; }    // Show descriptions: on, off, or flipped
     if (name === 'dates') { if (['Auto', 'ISO', 'Day first', 'Month first'].indexOf(a.format) < 0) return false; ui.dates = a.format; QA.saveUi(); QA.render(); return true; }
     if (name === 'fold') {                                                      // a panel by its key, "page:Its title"; folded true, false, or left out to flip it
       const k = QA.foldAlias(String(a.panel || ''));
@@ -2325,6 +2326,9 @@
   };
   QA.arrange = (v) => { if (['A', 'B', 'C', 'D'].indexOf(v) < 0 || v === QA.S.ui.arr) return; QA.S.ui.arr = v; QA.saveUi(); QA.graph.invalidate(); QA.render(); };
   QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
+  // Show descriptions: the explanations under the settings and the cards' sentences, on every page, kept with the window
+  QA.on('descriptions', () => { QA.S.ui.why = !QA.showWhy(); QA.saveUi(); QA.render(); });
+  QA.on('pop-more', () => QA.popMore(Date.now() - (QA.lastPointer || 0) > 800));
   QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
   // the count at the top of the settings column: each press brings the next changed row (or folded panel holding one)
   // into view in the column, and moves the keyboard there; nothing is unfolded
@@ -2516,6 +2520,7 @@
       if (fn) { Promise.resolve().then(() => fn(t, e)).catch((err) => QA.fail(err)); }
       return;
     }
+    if (t.dataset.topic && t.classList.contains('info')) { QA.pressInfo(t, Date.now() - (QA.lastPointer || 0) > 800); return; }      // (no pointer just before: the keyboard, or a screen reader)
     if (t.dataset.topic) {
       // (where it was pressed: in a dialog, its words open in that dialog; else in the Guide)
       QA.S.ui.topicIn = t.closest('#creator') ? 'creator' : t.closest('#sheet') ? 'sheet' : t.closest('.topic') ? QA.S.ui.topicIn : null;
@@ -2739,7 +2744,7 @@
       QA.set(g, k, c).then((r) => {
         if (QA.revOf(g + '.' + k) !== rev) return;              // (a newer edit decides)
         delete QA.S.ui.tempPending;
-        if (r) { QA.S.ui.tempUnit = 'C'; QA.S.ui.tempSaid = QA.sig(f) + ' °F entered: ' + c.toFixed(1) + ' °C'; QA.S.ui.tempSaidC = c; }
+        if (r) { QA.S.ui.tempUnit = 'C'; QA.S.ui.tempSaid = QA.sig(f) + ' °F entered · ' + c.toFixed(1) + ' °C saved'; QA.S.ui.tempSaidC = c; }
         else if (QA.S.ui.fieldErr[g + '.' + k]) Object.assign(QA.S.ui.fieldErr[g + '.' + k], { typed: raw, unit: 'F' });
         QA.render();
       });
@@ -2787,7 +2792,7 @@
     if (g && !(e.relatedTarget && g.contains(e.relatedTarget))) QA.rove(g.parentNode, true);
   });
   document.addEventListener('keydown', (e) => {
-    if (QA.groupKey(e) || QA.trapKey(e) || QA.menuKey(e)) { e.preventDefault(); return; }
+    if (QA.popKey(e) || QA.groupKey(e) || QA.trapKey(e) || QA.menuKey(e)) { e.preventDefault(); return; }
     if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'radio') { e.target.blur(); return; }
     if (e.key === 'Enter' && !e.metaKey && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
@@ -3263,7 +3268,7 @@
   // -- start ---------------------------------------------------------------------------------------------------------------------
   async function boot() {
     $('app').className = QA.theme() + ' arr-' + QA.S.ui.arr;
-    QA.renderers.push(renderAll);
+    QA.renderers.push(renderAll, QA.popSync);
     try {
       // (the program's one list of names, app/ui/terms.json: a setting's hint and a choice's name are taken from it)
       const [help, schema, terms] = await Promise.all([fetch('/ui/help.json').then((r) => r.json()), QA.get('/api/v1/schema'),

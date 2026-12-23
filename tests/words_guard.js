@@ -227,6 +227,9 @@ window.GUARD = async function (plan) {
       const i = $('#main .info[data-topic]') || $('.info[data-topic]');
       if (!i) { got.missing.push('no (i) to open the Guide from'); return; }
       await click(i);
+      if (!(await until(() => $('#infoPop:not(.hidden) .pop-more'), 5000))) { got.missing.push('the (i) opened no popover'); return; }
+      gather(got, true); atSizes(got, 'the (i)’s popover');
+      await click($('#infoPop .pop-more'));
       if (!(await until(() => $('#guide') && $('#guide').innerText.trim().length > 40, 5000))) { got.missing.push('the Guide did not open'); return; }
       gather(got, true); atSizes(got, 'the Guide');
       const all = $('[data-act="guide-all"]'); if (all) { await click(all); gather(got, true); }

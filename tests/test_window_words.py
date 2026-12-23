@@ -73,7 +73,7 @@ COLLECT = r"""
     document.querySelectorAll('#panels .row > .row-label').forEach(function (l) {
       var sp = l.querySelector('span'); if (!sp || !sp.textContent.trim()) return;
       var ib = l.querySelector('.info');
-      got.push({ kind: 'setting', text: sp.textContent.trim(), info: !!ib, title: hov(l) || hov(sp), tip: ib ? ib.getAttribute('data-tip') || '' : '', topic: ib ? ib.getAttribute('data-topic') : '' });
+      got.push({ kind: 'setting', text: sp.textContent.trim(), info: !!ib, title: hov(l) || hov(sp), set: ib ? ib.getAttribute('data-for') || '' : '', why: ib && ib.getAttribute('data-for') ? QA.termHint.apply(null, ib.getAttribute('data-for').split('.')) : '', topic: ib ? ib.getAttribute('data-topic') : '' });
     });
     document.querySelectorAll('#tiles .tile-head').forEach(function (h) {
       if (h.closest('.pc')) return;                    // Level & distortion's cards: their own test (test_present_*)
@@ -417,8 +417,8 @@ def test_sentences_hold_for_the_run_and_the_route_that_show_them(pages):
     # the ceiling as a recipe step meets it: a hair over plays at the ceiling, further over is kept as couldn't run
     assert [t for t in _all(pages, "x", "recipes") if "plays at that limit" in t]          # (0.46.0: the Generator level limit named)
     # the second load's rating and what to do with it, before Run, never folded
-    loads = [h for h in pages["x"]["zout"]["hints"] if "After the first pass, " in h]
-    assert loads and all("More" not in h and ("into it at this drive" in h or "Rate it" in h) for h in loads), loads
+    loads = [h for h in pages["x"]["zout"]["hints"] if re.search(r"\bW at this level\.|^At least .* W, up to |^Rate it for the power", h.replace("\u00a0", " "))]
+    assert loads and all("More" not in h and ("Use a load rated for twice that" in h or "At least" in h or "Rate it" in h) for h in loads), loads
     # a sweep's step number is not said to be the order played (a refined level sweep sorts its steps)
     assert not [t for n in pages for t in _all(pages, n) if "in the order played" in t]
 
@@ -462,28 +462,32 @@ def test_a_fold_opens_from_the_keyboard_keeps_it_across_a_redraw_and_belongs_to_
     assert key.startswith(after["path"] + "|"), (key, after["path"])          # another project's fold is another key
 
 
-def test_each_settings_i_has_a_real_hover_line_and_kept_pages_have_no_unit_alone(pages):
-    """A setting whose (i) is its explanation carries a hover line (at most twelve words, in the window's own box), never
-    "About <name>"; on the pages that keep figures with their units (QA.UNITS_KEPT) no unit stands alone on a line."""
-    bare = sorted({f"{n['topic']}: {n['text']}" for by in pages.values() for got in by.values() for n in got["names"]
-                   if n["kind"] == "setting" and n["info"] and not n.get("tip")})
+def test_each_settings_i_has_an_explanation_and_kept_pages_have_no_unit_alone(pages):
+    """A setting's (i) opens with its explanation, the list of names' (at most 60 characters: the one shown under it); on
+    the pages that keep figures with their units (QA.UNITS_KEPT) no unit stands alone on a line."""
+    bare = sorted({f"{n['set']}: {n['text']}: {n['why']}" for by in pages.values() for got in by.values() for n in got["names"]
+                   if n["kind"] == "setting" and n.get("set") and not 0 < len(n["why"]) <= 60})
     assert not bare, "\n".join(bare)
+    assert sum(1 for by in pages.values() for got in by.values() for n in got["names"] if n.get("set")) > 200
     # (changed on purpose: every page now, as QA.UNITS_KEPT says)
     alone = [(name, page, got["alone"]) for name, by in pages.items() for page, got in by.items() if got["alone"]]
     assert not alone, alone
 
 
 def test_closing_a_topic_gives_the_keyboard_back_to_the_i_that_opened_it(tmp_path):
+    """From the keyboard: the (i) opens its popover, More the topic in the Guide, and Close gives the keyboard back to the (i)."""
     go = "(function () { var b = document.querySelector('#panels .row-label .info'); b.focus(); return b.dataset.topic; })()"
+    more = "(function () { var m = document.querySelector('#infoPop .pop-more'); m.focus(); return document.activeElement === m; })()"
     close = "(async function () { var c = document.querySelector('#guide [data-act=topic-close]'); if (!c) return 'no topic open'; c.click(); await new Promise(function (r) { setTimeout(r, 400); }); var a = document.activeElement; return a && a.dataset ? a.dataset.topic || a.tagName : null; })()"
+    enter = {"key": "Enter", "vk": 13, "text": "\r"}
     with Browser(tmp_path) as b:
         ctl, srv = serve_run(tmp_path / "s", ux("e"))
         try:
-            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": go}, {"key": "Enter", "vk": 13, "text": "\r"}, {"wait": 400}, {"eval": close}])
+            got = b.run(srv.url + "/", 1440, 900, READY, [{"eval": go}, enter, {"wait": 400}, {"eval": more}, enter, {"wait": 400}, {"eval": close}])
         finally:
             ctl.shutdown()
             srv.stop()
-    assert got[1] == got[0], got
+    assert got[1] is True and got[2] == got[0], got
 
 
 # Run once, by the menu (a command), its key (⌘⇧R) and the interface: what each starts, the toggle pressed or not, with

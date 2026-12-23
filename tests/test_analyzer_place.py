@@ -443,7 +443,7 @@ def test_demo_mode_disconnect_and_the_topics_work_with_no_project(served):
     got = b.run(url, 1280, 900, READY, [
         do("click('#panels [data-act=disconnect]'); await until(function () { return !QA.S.server.analyzer.connected; }); QA.renderNow(); return document.querySelector('#banners').textContent;"),
         do("click('#panels [data-act=connect-demo]'); await until(function () { return QA.S.server.analyzer.connected; }); return QA.S.server.analyzer.demo;"),
-        do("click('#panels [data-panel=check384] [data-topic=check384]'); await until(function () { return document.querySelector('#guide .topic'); }); return document.querySelector('#guide .topic .tt').textContent;"),
+        do("click('#panels [data-panel=check384] [data-topic=check384]'); await until(function () { return document.querySelector('#infoPop .pop-more'); }); click('#infoPop .pop-more'); await until(function () { return document.querySelector('#guide .topic'); }); return document.querySelector('#guide .topic .tt').textContent;"),
         do("click('#panels [data-act=theme][data-v=light]'); return until(function () { return document.getElementById('app').classList.contains('light'); });")])
     assert "Connect in demo mode" in got[0] and got[1] is True and got[2] == "384 kHz check" and got[3] is True
 
@@ -707,7 +707,7 @@ def test_the_words_of_both_places_pass_the_window_words_guard(app):
         h = draw(tmp, c, ctl.state(), char(ctl) + "return QA.pages.bar() + (QA.place() === 'analyzer' ? QA.pages.titlebar() + QA.pages.banners() + QA.panels('analyzer') : '');")
         said += [(t, "text") for t in (text(x) for x in re.split(r"</(?:div|p|button|b|span|h1|li)>", h)) if t]
         said += [(html.unescape(t), "title") for t in re.findall(r'(?:title|aria-label)="([^"]*)"', h) if t]
-    assert (LINE, "text") in said and (PART2, "text") in said and len(said) > 80
+    assert (LINE, "text") in said and ("⚠ " + PART2, "text") in said and len(said) > 80
     bad = [(t, w, offences(t, w)) for t, w in said if "/" not in t and offences(t, w)]
     bad += [(t, w, "retired") for t, w in said if any(r in t for r in RETIRED) or RETIRED_WORDS.search(t)]
     assert not bad, bad
