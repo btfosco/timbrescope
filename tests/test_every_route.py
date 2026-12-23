@@ -184,6 +184,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         copy = c.copy_recipe("quick", name="Quick, mine")
         c.delete_recipe(copy["id"])
         assert c.recipe_folder() == {"folder": None, "unreadable": []} and c.recipe("quick", raw=True)["format"] == "timbrescope-recipe"
+        c.save_preset("noise", "For a step", {"fft": 8192})
+        assert c.load_step_preset({"meas": "noise", "settings": {}}, "For a step")["step"]["settings"] == {"noise": {"fft": 8192}}
         chk = c.check_recipe({"name": "Mine, checked", "steps": [{"meas": "noise"}]}, original="quick")
         assert chk["ok"] and chk["id"] == "mine-checked" and chk["changes"]["fromOriginal"] is not None
         out = c.export_recipe("quick", str(tmp_path / "quick-out"))                 # a recipe file of its own, to post

@@ -238,19 +238,22 @@ def test_the_change_summary_against_the_defaults_and_the_original(app):
     away = c.check_recipe({"name": "Mine", "steps": [{"meas": "thd", "base": "defaults", "limit": False,
                                                       "settings": {"thd": {"fft": 65536, "outV": 2.0}}}]})["changes"]["fromDefaults"]
     assert [(e["key"], e["kind"]) for e in away] == [("fft", "value"), ("outV", "value"), ("limit", "ungraded")]
-    assert away[0]["text"] == "Level & distortion, step 1: FFT size 65536 (the app’s default is 131072)" and away[0]["inEffect"] is True
-    assert away[1]["inEffect"] is False and away[1]["text"].endswith("(no effect as set)")      # the output level, with the level set at the generator
+    assert away[0]["text"] == "FFT size: 65536 (Default: 131072)" and away[0]["inEffect"] is True
+    assert (away[0]["main"], away[0]["aside"], away[0]["step"], away[0]["meas"]) == ("FFT size: 65536", "Default: 131072", 0, "thd")
+    assert away[2]["text"] == "Limit check: Off (Default: On)"
+    assert away[1]["inEffect"] is False and away[1]["text"].endswith(" · No effect as set)")      # the output level, with the level set at the generator
     copy_ = c.recipe("analyzer", raw=True)
     draft = dict(copy.deepcopy(copy_), name="Analyzer baseline, copy")
     r = c.check_recipe(draft, original="analyzer")["changes"]
     assert r["counts"]["fromDefaults"] > 0 and r["counts"]["fromOriginal"] == 1              # a copy's new name is listed, as the Guide says
     assert r["fromOriginal"]["recipe"] == [{"field": "name", "was": "Analyzer baseline", "now": "Analyzer baseline, copy",
-                                            "text": "Name: was “Analyzer baseline”, now “Analyzer baseline, copy”"}]
+                                            "main": "Name: “Analyzer baseline, copy”", "aside": "Was: “Analyzer baseline”",
+                                            "text": "Name: “Analyzer baseline, copy” (Was: “Analyzer baseline”)"}]
     draft["steps"][1]["settings"]["thd"]["fft"] = 65536
     del draft["steps"][2]
     r = c.check_recipe(draft, original="analyzer")["changes"]
     assert r["counts"]["fromOriginal"] == 3 and [s["change"] for s in r["fromOriginal"]["steps"]] == ["changed", "removed"]
-    assert r["fromOriginal"]["steps"][0]["fields"][0]["text"] == "FFT size: was 131072, now 65536"
+    assert r["fromOriginal"]["steps"][0]["fields"][0]["text"] == "FFT size: 65536 (Was: 131072)"
     mine = c.save_recipe(MINE)
     edited = dict(copy.deepcopy(MINE), name="My amplifier, renamed")
     edited["levels"]["level"]["default"] = "2.83v"
@@ -519,7 +522,7 @@ def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
     sent["every"] = "level"
     c.save_recipe(sent, recipe_id=mine["id"])
     chg = c.check_recipe(dict(copy.deepcopy(MINE), name="Every"), original=mine["id"])
-    assert any(x["field"] == "every" and "now off" in x["text"] for x in chg["changes"]["fromOriginal"]["recipe"]), chg["changes"]["fromOriginal"]
+    assert any(x["field"] == "every" and x["text"].startswith("Run at every level in turn: off (Was: ") for x in chg["changes"]["fromOriginal"]["recipe"]), chg["changes"]["fromOriginal"]
     job = c.run_recipe(mine["id"])                                                        # not said: as the recipe asks
     assert job["series"]["of"] == 2                                                       # 2.83 V is 1 W into 8 Ω: left out (W-14)
     j = through(ctl, job, {"Mains volts": "230 V"})
@@ -867,14 +870,14 @@ def test_the_change_summary_gives_a_limit_in_its_own_unit_and_a_level_s_default_
     c, ctl, tmp = app
     snr = {"name": "S/N", "steps": [{"meas": "noise", "base": "defaults", "limit": 85, "settings": {"noise": {"grade": "S/N against the reference"}}}]}
     lim = next(e for e in c.check_recipe(snr)["changes"]["fromDefaults"] if e["key"] == "limit")
-    assert lim["unit"] == "dB" and lim["text"] == "Noise & hum, step 1: limit 85 dB (the app’s default is -110 dB)"
+    assert lim["unit"] == "dB" and lim["text"] == "Limit: 85 dB (Default: −110 dB)"
     level = dict(snr, steps=[dict(snr["steps"][0], settings={})])
     assert next(e for e in c.check_recipe(level)["changes"]["fromDefaults"] if e["key"] == "limit")["unit"] == "dBV"
     mine = c.save_recipe(MINE)
     edited = copy.deepcopy(MINE)
     edited["levels"]["level"]["default"] = "third"
     r = c.check_recipe(edited, original=mine["id"], editing=mine["id"])["changes"]["fromOriginal"]["recipe"]
-    assert [x["text"] for x in r] == ["Level “Measurement level”, its default: was “1 W”, now “A third of the rated power”"]
+    assert [x["text"] for x in r] == ["Level “Measurement level”, default entry: “A third of the rated power” (Was: “1 W”)"]
     assert (r[0]["was"], r[0]["now"]) == ("1w", "third")
 
 
@@ -1777,8 +1780,8 @@ def test_the_change_summary_says_a_relative_value_once(app):
     now["steps"][1]["settings"]["zout"]["load2"] = {"timesLoad": 2}
     steps = c.check_recipe(now, original=mine["id"], editing=mine["id"])["changes"]["fromOriginal"]["steps"]
     texts = [f["text"] for s in steps for f in s["fields"]]
-    assert texts == ["Stop DUT output level: was 200 W, now the most the analyzer’s inputs allow into the load",
-                     "Second load: was 16 Ω, now twice the load named on the Project page"], texts
+    assert texts == ["Stop DUT output level: the most the analyzer’s inputs allow into the load (Was: 200 W)",
+                     "Second load: twice the load named on the Project page (Was: 16 Ω)"], texts
 # -- the hookup withdrawn, and who said so (decisions R7, R11) ------------------------------------------------------------------
 def test_withdrawing_the_hookup_stops_a_recipe_at_once_and_tries_no_further_round(app, monkeypatch):
     c, ctl, tmp = app
@@ -2027,8 +2030,8 @@ def test_a_step_s_series_and_ask_after_previous_are_checked_kept_and_summed_up(a
     chg = c.check_recipe(off, original=saved["id"])["changes"]["fromOriginal"]["steps"]
     texts = [f["text"] for s in chg for f in s["fields"]]
     # in the creator's own words: the field's label and its options
-    assert "In a run at each entry in turn: was once, after the last round, now where the app puts it" in texts
-    assert "The instruction undoes the step before: was yes, shown only right after the step before, now no, shown whenever the step runs" in texts
+    assert "In a run at each entry in turn: where the app puts it (Was: once, after the last round)" in texts
+    assert "The instruction undoes the step before: no, shown whenever the step runs (Was: yes, shown only right after the step before)" in texts
 
 
 def test_the_state_and_the_level_answers_say_which_entries_a_run_at_every_level_would_leave_out(app):

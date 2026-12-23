@@ -20,7 +20,8 @@ NOT_YET = "until package A is merged: the sequence model that binds and resolves
 
 # Each kind's levels: (default, the choices in order, the unit of a value of one's own).
 EXPECTED = {
-    "analyzer": None, "quick": None,                                # 0 dBV, and each page as it stands: no choice
+    "analyzer": None,                                              # 0 dBV: no choice
+    "quick": {"level": ("100mv", ["100mv", "1v"], "V")},            # the generator's level, quiet to start with (0.57.0)
     "line-valve": {"level": ("1v", ["1v", "0.5v", "2v", "rated-3"], "V")},
     "line-solid": {"level": ("1v", ["1v", "0.5v", "2v", "rated-3"], "V")},
     "amp-valve": {"level": ("1w", ["1w", "third", "rated", "2.83v"], "W")},
@@ -35,6 +36,7 @@ EXPECTED = {
     # the DAC recipes: levels re L1 are no choice; DAC: AES17's hour of gain stability is a switch, off unless chosen
     "dac-aes17": {"stability": ("skip", ["skip", "hour"], None)}, "dac-quick": None, "dac-posting": None, "dac-dsd": None,
 }
+CUSTOM_IN = {"V": 0.5}                                             # ... of an input level, which the Generator level limit (1 V) bounds
 CUSTOM = {"V": 1.5, "W": 5.0, "mV": 10.0, "mW": 2.0}               # a value of one's own, one per unit
 
 
@@ -53,7 +55,7 @@ def every_pick():
             for c in p["choices"]:
                 yield rid, {pid: c["id"]}
             if p.get("custom"):
-                yield rid, {pid: CUSTOM[p["custom"]]}
+                yield rid, {pid: (CUSTOM_IN if p.get("side") == "input" else {}).get(p["custom"], CUSTOM[p["custom"]])}
 
 
 PICKS = list(every_pick())
@@ -95,7 +97,7 @@ def test_each_canned_file_is_written_as_every_recipe_file_is():
 
 def test_each_kind_offers_its_levels_with_the_canonical_default():
     """Line 1 V, amplifier 1 W, headphone 1 mW (1 V and 10 mW offered), phono its IEC 60098 level; every level of these
-    also takes a value of one's own; Check the analyzer and Quick check offer none."""
+    also takes a value of one's own, and so does Quick check, at the generator, from 100 mV; Check the analyzer offers none."""
     assert set(RAW) == set(EXPECTED)
     for rid, want in EXPECTED.items():
         lv = RAW[rid].get("levels")
@@ -1196,9 +1198,10 @@ def test_a_level_output_impedance_follows_says_the_power_its_second_load_takes()
     # a preset that an earlier version's file names, and nothing carried from one step to the next (0.57.0)
     tok = {"meas": "zout", "settings": {"zout": {"outW": {"level": "W"}}}}
     two = {"Two": {"settings": {"load2": 2.0}}}
-    assert LV.second_loads([dict(tok, preset="Two")], presets=two) == {"level": [(None, 2.0, "Output")]}
+    group = lambda st: RC.group_as_written(st, ST.defaults(), ST.validate_patch, {"zout": two})      # noqa: E731  (as the program asks)
+    assert LV.second_loads([dict(tok, preset="Two")], group) == {"level": [(None, 2.0, "Output")]}
     assert LV.second_loads([{"meas": "zout", "preset": "Two"}, {"meas": "zout", "settings": {"zout": {"load2": 16.0}}}, tok],
-                           presets=two) == {"level": [(None, 4.0, "Output")]}
+                           group) == {"level": [(None, 4.0, "Output")]}
 
 
 def test_watts_with_no_load_say_so_in_one_message():

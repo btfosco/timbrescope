@@ -240,6 +240,12 @@
     return `<div class="row" data-cr-key="${g}.${k}">${crLabel(lbl, topic, g, k)}<div class="field tok"><input class="num" value="${esc(shown)}" readonly aria-readonly="true" aria-label="${esc(lbl)}" tabindex="-1">${unit ? `<span>${esc(unit)}</span>` : ''}</div>${hint(words)}`
       + `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`;
   };
+  // A setting that a step can't set (the project's alone): its value as text, with why, never a control
+  const crFixed = (g, k, lbl, unit, topic, options, fx) => {
+    const v = S[g][k], o = (options || []).find((x) => String(optV(x)) === String(v)), u = unit || ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).unit || '';
+    const shown = v === '' || v === null || v === undefined ? 'None' : o !== null && typeof o === 'object' ? o.label : QA.termChoice(g, k, v) + (u ? ' ' + u : '');
+    return `<div class="row" data-cr-key="${g}.${k}">${crLabel(lbl, topic, g, k)}<div class="text">${esc(shown)}</div>${hint(fx.hint)}</div>`;
+  };
   // Beside a level in volts, watts or dBV, in a recipe that has levels: make it follow the level instead
   const crFollow = (g, k) => { const u = cr.canFollow(g, k); if (!u) return ''; const sd = cr.sideOf ? cr.sideOf(g, k) : null; return `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays at the sequence’s measurement level${cr.levelWords ? ', now ' + esc(cr.levelWords) : ''}, as the device’s ${sd === 'input' ? 'input level (the generator)' : 'output level'} in ${esc(u)}: change the level and the step follows">Use the sequence’s level as the ${sd === 'input' ? 'generator level' : 'output level'}${cr.levelWords ? ': ' + esc(QA.lowerFirst(String(cr.levelWords).replace(/\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*$/, ''))) : ''}</button></div>`; };
   const optV = (o) => (o !== null && typeof o === 'object' ? o.v : o);
@@ -360,7 +366,7 @@
   const R = {
     sel(g, k, lbl, options, topic, h, hc, extra) {
       if (!h) h = QA.termHint(g, k);                  // (the setting's hint as the list of names holds it, where the row has none)
-      if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
+      if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, '', topic, options, fx); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       else if ((QA.S.ui.fieldErr || {})[g + '.' + k]) { h = QA.S.ui.fieldErr[g + '.' + k].text; hc = 'bad'; }    // (a refused choice: its reason beside it, fix 2 item 3)
       const v = S[g][k], st = markFor(g, k);
       // an option with a group goes under that heading (the recipes: built in, yours)
@@ -375,7 +381,7 @@
     },
     inp(g, k, lbl, unit, topic, h, hc, bad, fmt) {
       if (!h) h = QA.termHint(g, k);
-      if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, unit, topic, tk); }
+      if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, unit, topic, null, fx); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, unit, topic, tk); }
       const v = S[g][k], st = markFor(g, k);
       // a generator level, with levels in dBrG: shown and typed against the reference, kept in dBV
       const rel = unit === 'dBV' && S.path.genUnit === 'dBrG' && GEN_LEVELS.indexOf(g + '.' + k) >= 0 ? +S.path.genRef : null;
@@ -392,7 +398,7 @@
     },
     seg(g, k, lbl, opts, topic, h, hc, cols, extra) {
       if (!h) h = QA.termHint(g, k);
-      if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
+      if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, '', topic, opts, fx); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       const v = S[g][k], st = markFor(g, k);
       // an option with `off` (the reason) is shown greyed out: there, but not to be had; one with `patch` writes more
       // than its own setting, all at once (the 384 kHz choice: the rate and the 384 kHz capture with it)
@@ -429,13 +435,14 @@
     if (chg) rows.join('').replace(/data-chg="([^"]+)"/g, (all, id) => { if (mine.indexOf(id) < 0) mine.push(id); return all; });
     return panelHtml(title, topic, shut ? [] : rows, chip, key, shut, mine);
   };
-  // In the creator a panel keeps a row only if it sets one of the measurement's own run or analysis settings (wiring,
-  // buttons, curves and readings are the page's, not a recipe's); the settings shown are noted for Other settings.
+  // In the creator a panel keeps a row only if it sets one of the measurement's own run or analysis settings, or, on a step
+  // that runs with a DAC, one of the DAC page's (wiring, buttons, curves and readings are the page's, not a recipe's); the
+  // settings shown are noted for Other settings.
   const crOwn = (row) => {
-    const sch = (QA.S.schema && QA.S.schema.groups[page]) || {};
     let own = false;
     String(row).replace(/data-(?:set|cr-key)="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => {
-      if (g === page && sch[k] && (sch[k].kind === 'run' || sch[k].kind === 'analysis')) { own = true; cr.shown[k] = true; }
+      const f = ((QA.S.schema && QA.S.schema.groups[g]) || {})[k];
+      if ((g === page || (g === 'dac' && cr.dac && cr.dacRows)) && f && (f.kind === 'run' || f.kind === 'analysis')) { own = true; if (g === page) cr.shown[k] = true; }
       return all;
     });
     return own;
@@ -1035,6 +1042,8 @@
     if (withChecks) rows.push(R.seg('dac', 'checks', 'Signal path checks', choicesOf('dac', 'checks'), 'dac_checks', d.checks === 'All' ? 'Every check of the path: rate, level, word length, continuity and channels.' : 'The quick set: rate, level and continuity.'));
     return rows;
   };
+  const analysisRows = () => [R.seg('dac', 'notchQ', 'Notch Q', choicesOf('dac', 'notchQ').map((q) => ({ v: q, label: String(q) })), 'dac_notch', 'The notch that takes the tone out for THD+N; AES17 asks for a Q between 1.2 and 3.'),
+    R.inp('dac', 'gateExcessNs', 'Clock wander limit', 'ns', 'dac_gate', 'Wander past this: results show a dash, with the reason.'), R.inp('dac', 'gateMarginDb', 'Clock error margin', 'dB', 'dac_gate', 'A result this close to the error the wander adds: a dash.')];
   // The compact form a DAC-capable page shows: the format in a line, set on the DAC page
   const formatLine = (pg) => {
     const d = S.dac;
@@ -1060,8 +1069,7 @@
     return [signalPanel('dac'),
       panel('Format', 'dac_format', formatRows()),
       panel('Acquisition', 'dac_capture', captureRows(true)),
-      panel('Analysis', 'dac_notch', [R.seg('dac', 'notchQ', 'Notch Q', choicesOf('dac', 'notchQ').map((q) => ({ v: q, label: String(q) })), 'dac_notch', 'The notch that takes the tone out for THD+N; AES17 asks for a Q between 1.2 and 3.'),
-        R.inp('dac', 'gateExcessNs', 'Clock wander limit', 'ns', 'dac_gate', 'Wander past this: results show a dash, with the reason.'), R.inp('dac', 'gateMarginDb', 'Clock error margin', 'dB', 'dac_gate', 'A result this close to the error the wander adds: a dash.')]),
+      panel('Analysis', 'dac_notch', analysisRows()),
       panel('DUT specifications', 'dac_full_scale', [R.inp('dac', 'fullScaleV', 'Rated full-scale output', 'V', 'dac_full_scale', fsHint),
         R.seg('dac', 'output', 'DUT output configuration', choicesOf('dac', 'output'), 'dac_output'),
         R.sel('dac', 'control', 'DUT volume control', choicesOf('dac', 'control'), 'dac_control', d.control === 'No volume control' ? '' : 'Set to 0 dB for the session, and put back afterwards.'),
@@ -1235,7 +1243,7 @@
           ...(N.input === 'Terminated' ? [R.inp('noise', 'inputOhms', 'Source impedance', 'Ω', 'noise_input')] : [])], ['Off']),
         c.inputPanel('noise', null, true),
         c.bandPanel('noise'),
-        panel('Analysis', 'analysis', digKeep('noise', ['mains'], [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
+        panel('Analysis', 'analysis', digShown('noise', ['mains'], [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
           c.winRow('noise', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
           R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')),
           ...(N.avg > 1 ? [R.seg('noise', 'avgType', 'Averaging type', ['Power', 'Exponential', 'Cross-correlation'], 'avg', N.avgType === 'Cross-correlation' ? c.xcorrHint(N.avg) + ' Each run stops for the splitter first; put the inputs back for an ordinary run.' : N.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + N.avg + ', older ones fade.' : 'Every block counts the same.')] : []), c.liveRow('noise'),
@@ -1405,7 +1413,7 @@
       return [
         panel('Generator', 'trend', [R.seg('trend', 'signal', 'Generator signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Off (listen only)' }], 'trend', tone ? 'A tone plays the whole time, between logged samples too.' : 'The outputs stay off: for a device making its own signal, or for noise and DC alone.')]
           .concat(tone ? [R.inp('trend', 'freq', 'Generator frequency', 'Hz', 'st_freq'), R.inp('trend', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('trend', lh[0]), lh[1], X.level > 0, (v) => m(v, 1))] : [], tone ? c.outRows(X.level) : c.wiringRows())),
-        panel('Sampling', 'trend_time', digKeep('trend', ['duration', 'every'], [R.seg('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand', byHand ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third logged sample on, ends the run.' : 'Logged samples at steady intervals, for as long as set.')]
+        panel('Sampling', 'trend_time', digShown('trend', ['duration', 'every'], [R.seg('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand', byHand ? 'You set something, type what it is, and Take the reading takes it. Finish, from the third logged sample on, ends the run.' : 'Logged samples at steady intervals, for as long as set.')]
           .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand', X.what ? 'Asked for at each logged sample. Numbers place them on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.clock(X.duration) + (QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? ' · not made from a DAC playing DSD.' : QA.dacLogged(QA.dacPlan('trend', S, cr), S)) : n > 20000 ? ': more than 20 000 logged samples, too many.' : ' · about ' + n + ' logged samples.'), (n > 20000 && !QA.isDigital(S)) || (QA.isDigital(S) && (QA.dacPlan('trend', S, cr) || {}).refused) ? 'bad' : '', n > 20000 && !QA.isDigital(S)),
           R.sel('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
           ], [R.sel('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'Each logged sample is taken from one block: ' + QA.secs(X.fft / c.rate) + '.'),
@@ -2065,6 +2073,10 @@
         return R.inp(pg, k, lbl, f.type === 'number' ? f.unit || '' : '', f.topic);
       };
       if (rest.length) out.push(panel('Other settings', 'recipe_creator', rest.map(row)));
+      if (cr.dac) {                                    // (a step that runs with a DAC reads the DAC page's settings: the same rows as there)
+        cr.dacRows = true;
+        out.push(panel('Format', 'dac_format', formatRows()), panel('Acquisition', 'dac_capture', captureRows(true).concat(analysisRows())));
+      }
       return out.join('');
     } finally {
       QA.settings = real;

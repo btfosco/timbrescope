@@ -279,4 +279,4 @@ def test_a_step_from_limit_checking_disabled_to_a_limit_of_nought_is_a_change(ct
     rid = ctl.save_recipe({"name": "Mine", "steps": [{"meas": "noise", "limit": False}]})["id"]
     out = ctl.check_recipe({"name": "Mine", "steps": [{"meas": "noise", "limit": 0}]}, rid, rid, None)
     steps = out["changes"]["fromOriginal"]["steps"]
-    assert steps and steps[0]["fields"][0]["field"] == "limit" and "now 0 dBV" in steps[0]["fields"][0]["text"], out["changes"]
+    assert steps and steps[0]["fields"][0]["field"] == "limit" and steps[0]["fields"][0]["text"] == "Limit: 0 dBV (Was: not checked)", out["changes"]

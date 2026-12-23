@@ -170,7 +170,8 @@ def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_i
              {"name": "Its own S/N", "meas": "noise", "limit": 60, "settings": {"noise": {"grade": "S/N against the reference"}}},
              {"name": "The project's", "meas": "noise"}]
     raw = {"name": "Noise limits", "session": {"dut": "none"}, "steps": steps}
-    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); QA.S.ui.creator = cr;"
+    seen = dict(raw, steps=c.check_recipe(raw)["older"]["steps"])       # (the preset's values in its step, as the program gives them to the editor)
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(seen) + ", null, 'a.json'); QA.S.ui.creator = cr;"
               " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /aria-label=\"The step’s limit, ([^\"]*)\"/.exec(v);"
               " var x = QA.creator.ctx(cr, i), t = x.tag('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.text]; });")
     assert ans == [["dBV", "Level", None], ["dB", "S/N against the reference", "Not the default"],

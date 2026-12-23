@@ -211,6 +211,10 @@ for _rid, _i in (("line-valve", 6), ("line-solid", 6), ("headphone-valve", 6), (
 # said that its steps were as the pages stood
 for _path in ("about", "needs"):
     ALLOWED[("quick", _path)] = "Quick check's words made true: its steps run with the app's defaults (0.57.0)"
+# (0.57.0, the owner's decision of 22 December 2026) Quick check starts quietly: its first two steps play at the sequence's
+# level, 100 mV unless another entry is chosen on its card, where they played 1 V
+for _path in ("steps[0].settings.thd", "steps[1].settings.fr"):
+    ALLOWED[("quick", _path)] = "Quick check plays at the sequence's level, 100 mV to start with (0.57.0)"
 
 
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():

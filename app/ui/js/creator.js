@@ -3,10 +3,12 @@
 // It holds a draft recipe in the form a recipe file keeps (docs/api.md, Recipes) and shows, for the step that is open,
 // every run and analysis setting of its measurement with that page's own panels (panels.js, creator mode). Every field
 // is at the app's default (the schema's) until it is changed here: a step runs with those defaults and its own settings,
-// and nothing from the measurement's page (0.57.0). A preset puts its values in the step; the sequence never holds its
-// name. After every change the app checks the draft (POST /api/v1/recipes/check): its problems, a step's words at
-// a level, what a value worked out at run time comes to, and the change summary all come from that answer. The window
-// never fills a placeholder or works a level out itself. Clicks come through main.js (QA.on), which calls QA.creator.
+// and nothing from the measurement's page (0.57.0). A preset puts its values in the step (POST /api/v1/recipes/load-preset);
+// the sequence never holds its name. After every change the app checks the draft (POST /api/v1/recipes/check): its
+// problems, what each step runs with, a step's words at a level, what a value worked out at run time comes to, and the
+// change summary all come from that answer, and so does what saving a sequence of an earlier version changes. The window
+// never fills a placeholder, works a level out or sets a step up itself: until an answer comes, a setting changed here is
+// shown as typed over the last one. Clicks come through main.js (QA.on), which calls QA.creator.
 (() => {
   const QA = window.QA, esc = QA.esc;
   const C = QA.creator = {};
@@ -43,15 +45,15 @@
   const sch = (g) => (QA.S.schema && QA.S.schema.groups[g]) || {};
   const cur = () => QA.S.ui.creator || null;
   const title = (m) => (m === 'rest' ? 'Timed rest' : QA.titles[m] || m);
-  // What a step leaves as the project has it, unless it sets it itself (recipes.PROJECT_OWN; a test holds the two
-  // together): the file the Signal generator plays, and, for a DAC check, what the DAC page says of the DAC and its
-  // connection. The last two of a DAC check are never a step's (recipes.DAC_NOT_IN_STEPS).
-  C.PROJECT_OWN = { gen: ['file'], dac: ['source', 'player', 'format', 'rate', 'bits', 'inputBits', 'dsdRate', 'transport', 'dsdFile', 'capture', 'device', 'formats'] };
-  const NOT_IN_STEPS = { dac: ['device', 'formats'] };
-  const projectOwn = (g, k) => (C.PROJECT_OWN[g] || []).indexOf(k) >= 0;
+  // What a step leaves as the project has it, unless it sets it itself, and what of that a step can't set: the program's
+  // own lists (GET /schema, steps)
+  const listed = (which, g, k) => ((((QA.S.schema || {}).steps || {})[which] || {})[g] || []).indexOf(k) >= 0;
+  const projectOwn = (g, k) => listed('projectOwn', g, k);
+  const neverSet = (g, k) => listed('notInSteps', g, k);
   const runs = (f) => !!f && (f.kind === 'run' || f.kind === 'analysis');
   const sentence = (t) => { const s = String(t || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?…]$/.test(s) ? '' : '.') : ''; };
   const show = (v) => (v === null || v === undefined ? 'nothing' : isTok(v) ? 'a value worked out when it runs' : typeof v === 'boolean' ? (v ? 'On' : 'Off') : String(v));
+  const shownAs = (g, k, v) => (isTok(v) || v === null || v === undefined || v === '' || typeof v === 'boolean' ? show(v) : typeof v === 'number' ? QA.termChoice(g, k, v).replace('-', '−') + ((sch(g)[k] || {}).unit ? ' ' + sch(g)[k].unit : '') : QA.termChoice(g, k, v));
   const MAX_STEPS = 40;
 
   // (0.52.0) a timed rest: a name and its length, nothing else (recipes.check)
@@ -60,33 +62,16 @@
   C.blank = () => ({ name: '', about: '', needs: '', session: { dut: 'device' }, steps: [C.blankStep()] });
   const fresh = (mode) => ({ mode, id: null, original: null, originalId: null, originalName: '', fileName: '', draft: C.blank(), open: 0, check: null, checkRev: -1, checkErr: null, rev: 0,
     ask: null, err: null, picks: {}, menuOpen: {}, origin: QA.S.server && QA.S.server.project ? 'project' : 'welcome', fieldErr: {}, summary: 'defaults', addMeas: 'thd', follow: '', copyFrom: '',
-    nameTyped: false, cancelArm: false, initial: '', said: new Map() });      // said: the line under a step's presets, by step
+    nameTyped: false, cancelArm: false, initial: '', said: new Map(),         // said: the line under a step's presets, by step
+    older: [], olderOk: false, setups: new Map(), wants: [] });               // older: what saving it changes; setups: what each step ran with in the last answer
 
   // A recipe as the creator holds it: the file's form. Whatever the app adds for reading (its id and file, the words at a
   // level, the templates beside them) is taken off; a template, where one came, is put back in place of the words.
   const presetsOf = (m) => (QA.S.server && QA.S.server.presets && QA.S.server.presets[m]) || [];
-  // A preset's values as a step takes them (recipes.preset_values): its run and analysis settings that aren't the app's
-  // defaults, and those that the step would leave to the project (stated, so the step plays the preset's). Left out: what
-  // this version doesn't have or can't take, the DAC page's device and list of formats, how the page shows a result,
-  // and the preset's limit.
-  const presetValues = (m, p) => {
-    const f = sch(m), out = {}, gone = p.retired || [];
-    let own = p.settings || {};
-    if (m === 'imd' && !has(own, 'mtSpacing') && !has(own, 'mtCount') && (/^multitone$/i.test(String(own.std).trim()) || has(own, 'mtDensity'))) own = Object.assign({}, own, { mtSpacing: 'Tones per octave' });
-    Object.keys(f).forEach((k) => {
-      if (!has(own, k) || !runs(f[k]) || gone.indexOf(k) >= 0 || (NOT_IN_STEPS[m] || []).indexOf(k) >= 0) return;
-      const v = own[k], n = typeof v === 'number';
-      if (f[k].type === 'enum' && (f[k].choices || []).indexOf(v) < 0) return;
-      if (f[k].type === 'number' && (!n || (f[k].min !== undefined && v < f[k].min) || (f[k].max !== undefined && v > f[k].max))) return;
-      if (f[k].type === 'bool' && typeof v !== 'boolean') return;
-      if (m === 'gen' && k === 'file') { if (own.signal === 'File' && v) out[k] = v; } else if (projectOwn(m, k) || !same(v, f[k].default)) out[k] = clone(v);
-    });
-    return out;
-  };
   const DROP = ['id', 'kind', 'file', 'order', 'made', 'changed', 'builtin', 'format', 'version', 'picks', 'levelText', 'aboutTpl', 'needsTpl', 'beforeTpl'];
-  // A step of a file from before 0.57.0 that names a preset gets the preset's values, under its own, and loses the name
-  // (`said`: the line that says so, by step).
-  const asDraft = (raw, said) => {
+  // (`base`, of a file from before 0.57.0, is not used; a preset that such a step names stays until the app has said what
+  // becomes of it: C.settle)
+  const asDraft = (raw) => {
     const d = clone(raw) || {};
     if (typeof d.aboutTpl === 'string') d.about = d.aboutTpl;
     if (typeof d.needsTpl === 'string') d.needs = d.needsTpl;
@@ -105,15 +90,8 @@
       x.settings = x.settings && typeof x.settings === 'object' ? x.settings : {};
       Object.keys(x.settingsTpl || {}).forEach((g) => { Object.keys(x.settingsTpl[g] || {}).forEach((k) => { (x.settings[g] = x.settings[g] || {})[k] = x.settingsTpl[g][k]; }); });
       ['title', 'nameTpl', 'askTpl', 'settingsTpl'].forEach((k) => { delete x[k]; });
-      const name = typeof x.preset === 'string' ? x.preset : '', m = x.meas;
       delete x.base;
-      delete x.preset;
-      if (name) {
-        const p = presetsOf(m).find((q) => q.name === name);
-        if (p) x.settings[m] = Object.assign(presetValues(m, p), x.settings[m]);
-        if (x.settings[m] && !Object.keys(x.settings[m]).length) delete x.settings[m];
-        if (said) said.set(x, p ? { text: 'This step used the preset “' + name + '”. Its settings are now in the step.' } : { text: 'This step used the preset “' + name + '”, which no longer exists. The step has only its own settings.', bad: true });
-      }
+      if (!x.preset) delete x.preset;
       return x;
     });
     if (!d.steps.length) d.steps = [C.blankStep()];
@@ -169,13 +147,42 @@
     return said.length ? said.join('. ') + '.' : '';
   };
 
+  // -- a sequence of an earlier version ------------------------------------------------------------------------------------------
+  // It may name a preset, or state what only the project states since 0.57.0. The app gives its steps as saving it would
+  // make them, and what that changes (the check's `older`): the draft takes those steps. A step whose preset is missing
+  // keeps the name, which stops Save, until the person says what to do with it.
+  const isOlder = (d) => d.steps.some((st) => !!st.preset || Object.keys(st.settings || {}).some((g) => Object.keys(st.settings[g] || {}).some((k) => neverSet(g, k))));
+  const settled = async (d) => {
+    const out = { draft: d, older: [], said: new Map() };
+    if (!isOlder(d)) return out;
+    const o = (await QA.post('/api/v1/recipes/check', { recipe: C.body({ draft: d }) })).older;
+    if (!o) return out;                                // (it isn't sound: the check of the draft says why)
+    const was = d.steps;
+    d.steps = asDraft({ steps: o.steps }).steps;
+    d.steps.forEach((st, i) => { if (was[i].preset && !st.preset) out.said.set(st, { text: 'Loaded “' + was[i].preset + '”, the preset that the file names.' }); });
+    out.older = o.changes.map((x) => ({ st: d.steps[x.step], meas: d.steps[x.step].meas, items: x.items }));
+    return out;
+  };
+  // What saving changes, for the steps still in the draft: an item goes once the step states that setting (or its limit) itself
+  C.older = (c) => c.older.map((x) => ({ i: c.draft.steps.indexOf(x.st), items: x.st.meas !== x.meas ? [] : x.items.filter((it) => (it.group === 'limits' ? x.st.limit === null || x.st.limit === undefined : !has((x.st.settings || {})[it.group], it.key))) }))
+    .filter((x) => x.i >= 0 && x.items.length).sort((a, b) => a.i - b.i);
+  C.missing = (c) => c.draft.steps.map((st, i) => ({ i, name: st.preset })).filter((x) => !!x.name);
+  // Continue without the preset: the step has only its own settings
+  C.dropPreset = (i) => {
+    const c = cur(), st = c && c.draft.steps[+i];
+    if (!st || !st.preset) return;
+    c.said.set(st, { text: 'The step has only its own settings, without the preset “' + st.preset + '”.' });
+    delete st.preset;
+    C.changed();
+  };
+
   // -- opening and closing ---------------------------------------------------------------------------------------------------
   const load = async (c, id, copy) => {
-    let raw;
-    try { raw = await QA.get('/api/v1/recipes/' + id, { raw: 1 }); } catch (e) { QA.fail(e); return false; }
-    const said = new Map(), d = asDraft(raw, said);
+    let raw, got;
+    try { raw = await QA.get('/api/v1/recipes/' + id, { raw: 1 }); got = await settled(asDraft(raw)); } catch (e) { QA.fail(e); return false; }
+    const d = got.draft, original = clone(d);
     if (copy) { d.name = c.nameTyped && String(c.draft.name || '').trim() ? c.draft.name : raw.name + ', copy'; d.from = raw.name; }
-    Object.assign(c, { draft: d, original: asDraft(raw), originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, menuOpen: {}, ask: null, err: null, aside: {}, said });
+    Object.assign(c, { draft: d, original, originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, menuOpen: {}, ask: null, err: null, aside: {}, said: got.said, older: got.older, olderOk: false, wants: [] });
     sortAside(c);
     return true;
   };
@@ -194,12 +201,20 @@
   // A recipe from a file, not saved yet (From a file, or an import whose name is taken): ask is the question to put
   C.openImport = (recipe, ask, fileName) => {
     const c = fresh('import');
-    Object.assign(c, { draft: asDraft(recipe, c.said), original: asDraft(recipe), fileName: fileName || '', ask: ask || null });
+    Object.assign(c, { draft: asDraft(recipe), original: asDraft(recipe), fileName: fileName || '', ask: ask || null });
     sortAside(c);
     c.picks = defaultPicks(c.draft);
     c.initial = JSON.stringify(c.draft);
     QA.S.ui.creator = c;
-    schedule(c, 0);
+    // (a file of an earlier version: the app says what becomes of it, then the draft is checked)
+    if (isOlder(c.draft)) {
+      c.settling = settled(asDraft(recipe)).then((got) => {
+        if (cur() !== c || c.rev) return;              // (changed meanwhile: a preset still named stops Save)
+        Object.assign(c, { draft: got.draft, original: clone(got.draft), said: got.said, older: got.older });
+        sortAside(c);
+        c.initial = JSON.stringify(c.draft);
+      }).catch((e) => QA.fail(e)).then(() => { if (cur() === c) { schedule(c, 0); QA.render(); } });
+    } else schedule(c, 0);
     QA.render();
     return c;
   };
@@ -224,7 +239,7 @@
     if (v === '*file') { QA.render(); await C.fromFile(); return; }
     if (!v) {
       const name = c.nameTyped ? c.draft.name : '';
-      Object.assign(c, { draft: C.blank(), original: null, originalId: null, originalName: '', copyFrom: '', mode: 'new', picks: {}, open: 0, fieldErr: {}, aside: {} });
+      Object.assign(c, { draft: C.blank(), original: null, originalId: null, originalName: '', copyFrom: '', mode: 'new', picks: {}, open: 0, fieldErr: {}, aside: {}, older: [], olderOk: false, said: new Map(), wants: [] });
       c.draft.name = name;
       C.changed();
       return;
@@ -248,6 +263,7 @@
     if (!c) return;
     c.rev += 1;
     c.cancelArm = false;
+    c.resetArm = false;
     c.err = null;
     schedule(c, 250);
     QA.render();
@@ -270,7 +286,25 @@
     if (c.mode === 'edit') body.editing = c.id;
     try {
       const r = await QA.post('/api/v1/recipes/check', body);
-      if (cur() === c && c.rev === rev) { c.check = r; c.checkRev = rev; c.checkErr = null; QA.render(); }
+      if (cur() === c && c.rev === rev) {
+        c.check = r;
+        c.checkRev = rev;
+        c.checkErr = null;
+        c.draft.steps.forEach((st, i) => { const x = ((r.steps || [])[i] || {}).setup; if (x) c.setups.set(st, { meas: st.meas, setup: x, own: clone(st.settings || {}) }); else c.setups.delete(st); });
+        // a setting put back to its default that the app then sets otherwise by itself (a window chosen for an outside
+        // source): the person chose the default, so the step states it
+        const wants = c.wants;
+        c.wants = [];
+        let stated = false;
+        wants.forEach((w) => {
+          const x = c.setups.get(w.st), now = x && x.meas === w.meas && x.setup.settings[w.g] ? x.setup.settings[w.g][w.k] : undefined;
+          if (now === undefined || same(now, w.v) || has((w.st.settings || {})[w.g], w.k) || c.draft.steps.indexOf(w.st) < 0) return;
+          w.st.settings = w.st.settings || {};
+          (w.st.settings[w.g] = w.st.settings[w.g] || {})[w.k] = w.v;
+          stated = true;
+        });
+        if (stated) C.changed(); else QA.render();
+      }
     } catch (e) {
       if (cur() === c && c.rev === rev) { c.checkErr = (e && e.message) || String(e); c.checkRev = rev; QA.render(); }
     }
@@ -286,7 +320,9 @@
 
   // -- what a step would run with, and where each value comes from --------------------------------------------------------
   const preview = (c, i, g, k) => { const cs = c.check && c.check.steps && c.check.steps[i]; return cs && cs.preview && cs.preview[g] ? cs.preview[g][k] : undefined; };
-  // What the step runs with: the project's settings, the app's defaults for its measurement, then its own values
+  // What the step runs with, as the app's last answer has it (the check's `setup`, from the function that sets a step up for
+  // a run), with what has been changed here since over it: a setting stated as stated, one no longer stated at its default.
+  // Before the first answer for a step, the project's settings, the app's defaults and the step's own.
   C.merged = (c, i) => {
     const step = c.draft.steps[i], m = step.meas, f = sch(m), S = clone(QA.S.server.settings);
     if (!S[m]) return S;
@@ -303,8 +339,11 @@
         S.session.load = load;
       } else if (load === 0) { S.session.load = 0; S.session.loadWatts = 0; }
     }
-    Object.keys(f).forEach((k) => { if (runs(f[k]) && !projectOwn(m, k)) S[m][k] = clone(f[k].default); });
-    const own = step.settings || {};
+    const own = step.settings || {}, last = c.setups ? c.setups.get(step) : null, kept = last && last.meas === m ? last : null;
+    if (kept) {
+      Object.keys(kept.setup.settings).forEach((g) => { S[g] = Object.assign({}, S[g], clone(kept.setup.settings[g])); });
+      Object.keys(kept.own).forEach((g) => { Object.keys(kept.own[g]).forEach((k) => { if (!has(own[g], k) && sch(g)[k] && S[g]) S[g][k] = clone(projectOwn(g, k) || g === 'path' ? QA.S.server.settings[g][k] : sch(g)[k].default); }); });
+    } else Object.keys(f).forEach((k) => { if (runs(f[k]) && !projectOwn(m, k)) S[m][k] = clone(f[k].default); });
     Object.keys(own).forEach((g) => {
       if (!S[g] || !isTok(own[g])) return;
       Object.keys(own[g]).forEach((k) => {
@@ -347,20 +386,30 @@
     const cs = c.check && c.check.steps && c.check.steps[i];
     const names = Object.keys(c.draft.levels || {});
     const stated = (g, k) => has(own[g], k);
+    // the DAC page's settings that a step running with a DAC reads (the app says whether it does), and which earlier step
+    // set one of the project's
+    const last = c.setups.get(step), kept = last && last.meas === m ? last.setup : null, dac = m === 'dac' || !!(kept && kept.dac);
+    const mineOf = (g, k) => projectOwn(g, k) && (g === m || (g === 'dac' && dac));
+    const setBy = (g, k) => (kept && !stated(g, k) ? kept.setBy[g + '.' + k] || null : null);
+    const pageOf = (g) => (g === 'dac' ? 'the DAC page' : 'the ' + title(g) + ' page');
     const lvName = c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0]);
     const lvPick = lvName ? (((c.draft.levels || {})[lvName] || {}).choices || []).find((x) => x.id === picksNow(c)[lvName]) : null;
     return {
-      step: i, own, S: C.merged(c, i), levelWords: lvPick ? lvPick.label : '',
+      step: i, own, S: C.merged(c, i), levelWords: lvPick ? lvPick.label : '', dac: dac && m !== 'dac',
+      // a setting that only the project states: shown as text, never as a control
+      fixed(g, k) { return neverSet(g, k) ? { hint: 'Set on ' + pageOf(g) + ', for every step.' } : null; },
       tag(g, k) {
         const s = stated(g, k), v = s ? own[g][k] : undefined;
         if (s && isTok(v)) return { cls: 'tok', text: isLevelTok(v) ? 'The sequence’s level' : 'Worked out', title: isLevelTok(v) ? 'Played at the sequence’s measurement level' + (lvPick ? ', now ' + lvPick.label : '') + ': change the level and this follows' : 'Worked out when the step runs, from the project or a step before it' };
-        const f = sch(g)[k] || {}, mine = projectOwn(g, k) && g === m, unset = s ? (mine ? 'Use the project’s setting' : RESET) : '';
+        const f = sch(g)[k] || {}, mine = mineOf(g, k), by = setBy(g, k), unset = s ? (mine ? 'Use the project’s setting' : RESET) : '';
         const os = orig ? orig.settings || {} : {}, ws = !!orig && has(os[g], k);
         // (a setting not stated is the app's default, there as here; one that is the project's is not)
         const now = s ? v : mine ? null : f.default, was = ws ? os[g][k] : mine ? null : f.default;
-        if (orig && (s || ws) && !same(now, was)) return { cls: 'run', text: 'Changed', title: 'Not as in “' + c.originalName + '”: there it was ' + (ws ? show(was) : mine ? 'the project’s setting' : 'the app’s default, ' + show(was)), unset };
-        if (mine) return s ? { cls: 'applied', text: 'Set in this step', title: 'The step sets it in place of the project’s setting', unset } : { cls: 'page', text: 'The project’s', title: g === 'gen' ? 'The file chosen on the ' + title(m) + ' page when the step runs, unless you choose one here' : (NOT_IN_STEPS[g] || []).indexOf(k) >= 0 ? 'As the DAC page has it when the step runs. A sequence never changes it.' : 'As the DAC page has it when the step runs, unless you set it here' };
-        if (s && !same(v, f.default)) return { cls: 'applied', text: 'Not the default', title: 'The app’s default is ' + show(f.default), unset };
+        if (orig && (s || ws) && !same(now, was)) return { cls: 'run', text: 'Changed', title: 'Was: ' + (ws || !mine ? shownAs(g, k, was) : 'the project’s') + ', in “' + c.originalName + '”', unset };
+        if (mine && s) return { cls: 'applied', text: 'Set in this step', title: 'The step sets it in place of the project’s setting', unset };
+        if (mine && by) return { cls: 'page', text: 'Set by step ' + (by.step + 1), title: 'Step ' + (by.step + 1) + ', ' + by.name + ', sets it, and the steps after it use it' };
+        if (mine) return { cls: 'page', text: 'The project’s', title: g === 'gen' ? 'The file chosen on the ' + title(m) + ' page when the step runs, unless you choose one here' : neverSet(g, k) ? 'As ' + pageOf(g) + ' has it when the step runs. A sequence never changes it.' : 'As the DAC page has it when the step runs, unless you set it here' };
+        if (s && !same(v, f.default)) return { cls: 'applied', text: 'Not the default', title: 'Default: ' + shownAs(g, k, f.default), unset };
         return null;
       },
       token(g, k) {
@@ -418,7 +467,8 @@
     } else v = String(raw);
     delete c.fieldErr[key];
     const own = step.settings || (step.settings = {}), grp = own[g] || (own[g] = {});
-    if (g === step.meas && same(v, f.default) && !projectOwn(g, k)) delete grp[k]; else grp[k] = v;
+    if (neverSet(g, k)) return;
+    if ((g === step.meas || g === 'dac') && same(v, f.default) && !projectOwn(g, k)) { delete grp[k]; c.wants.push({ st: step, meas: step.meas, g, k, v }); } else grp[k] = v;
     tidy(own, g);
     C.changed();
   };
@@ -447,6 +497,7 @@
       if (raw === st.meas || QA.MEAS.indexOf(raw) < 0) return;
       if (st.settings) delete st.settings[st.meas];
       st.meas = raw;
+      delete st.preset;
       c.said.delete(st);
       if (!sch('limits')[raw] || st.limit !== false) st.limit = null;
       Object.keys(c.fieldErr).forEach((x) => { if (x.indexOf(i + ':') === 0) delete c.fieldErr[x]; });
@@ -727,27 +778,62 @@
     C.changed();
   };
   // A preset loaded into the step: its values in place of every setting the step had of its measurement, the ones that
-  // follow the level included. Nothing of the sequence names the preset, so changing or deleting it later changes nothing
-  // here. The step's limit stays: every preset holds one, also where limits were never used, and a step's own limit
-  // always grades.
-  C.loadPreset = (i, name) => {
-    const c = cur(), st = stepOf(i), p = st && presetsOf(st.meas).find((q) => q.name === name);
-    if (!p) return;
-    const own = st.settings || (st.settings = {});
-    own[st.meas] = presetValues(st.meas, p);
-    tidy(own, st.meas);
+  // follow the level included, worked out by the app (POST /recipes/load-preset). Nothing of the sequence names the
+  // preset, so changing or deleting it later changes nothing here. The preset's limit is not loaded; the step's own is
+  // removed where it would mean another reading, and the line under the pulldown says so.
+  C.loadPreset = async (i, name) => {
+    const c = cur(), st = stepOf(i);
+    if (!st || !name) return;
+    let r;
+    try { r = await QA.post('/api/v1/recipes/load-preset', { step: clone(st), preset: name }); } catch (e) { QA.fail(e); QA.render(); return; }
+    if (cur() !== c || c.draft.steps.indexOf(st) < 0) return;
+    st.settings = r.step.settings || {};
+    if (r.limitRemoved) st.limit = null;
+    delete st.preset;
     Object.keys(c.fieldErr).forEach((x) => { if (x.indexOf(i + ':' + st.meas + '.') === 0) delete c.fieldErr[x]; });
     const el = document.querySelector('#creator select[data-cs="preset"]');      // (drawn the same after a second load, it would keep the name)
     if (el) el.value = '';
-    c.said.set(st, { text: 'Loaded “' + p.name + '”. The step’s limit did not change.' });
+    c.said.set(st, { text: r.text });
     C.changed();
   };
-  C.unset = (i, g, k) => {
-    const st = stepOf(i);
-    if (!st || !has((st.settings || {})[g], k)) return;
+  // One setting back to what the step has without it (its ×, and Reset all). A Noise & hum step's own limit goes with a
+  // Noise limit metric that changes by it: the number would mean the other reading.
+  const unsetOne = (c, st, g, k) => {
+    if (!st || !has((st.settings || {})[g], k)) return false;
+    const metric = g === 'noise' && k === 'grade' && st.settings[g][k] !== sch(g)[k].default;
     delete st.settings[g][k];
     tidy(st.settings, g);
-    C.changed();
+    if (metric && typeof st.limit === 'number') {
+      st.limit = null;
+      c.said.set(st, { text: 'The step’s limit was removed, because it was an SNR in dB and the step is now checked on its noise level in dBV.' });
+    }
+    return true;
+  };
+  C.unset = (i, g, k) => { if (unsetOne(cur(), stepOf(i), g, k)) C.changed(); };
+  // Reset all: every setting that Modified settings lists, in every step, and nothing that it does not list. The editor has
+  // no Undo, so a first click arms it and a second one does it; anything changed meanwhile disarms it (C.changed).
+  C.resetAll = () => {
+    const c = cur();
+    if (!c) return null;
+    return withAnswer(c, () => {
+      const list = ((c.check || {}).changes || {}).fromDefaults || [];
+      if (!list.length) return;
+      if (!c.resetArm) {
+        const rev = c.rev;
+        c.resetArm = true;
+        QA.render();
+        setTimeout(() => { if (cur() === c && c.resetArm && c.rev === rev) { c.resetArm = false; QA.render(); } }, 6000);
+        return;
+      }
+      const steps = c.draft.steps;
+      list.forEach((e) => {
+        const st = steps[e.step];
+        if (!st) return;
+        if (e.key === 'marginal') delete st.marginal; else if (e.group === 'limits') st.limit = null; else unsetOne(c, st, e.group, e.key);
+      });
+      c.fieldErr = {};
+      C.changed();
+    });
   };
   C.follow = (i, g, k, unit) => {
     const c = cur(), st = stepOf(i), names = Object.keys((c && c.draft.levels) || {});
@@ -806,6 +892,9 @@
     if (!String(c.draft.name || '').trim()) { QA.toast('Give the sequence a name first.'); focus('#crName'); return null; }
     c.err = null;
     c.ask = null;
+    // a sequence of an earlier version: what saving it changes is said once more, and saved only then
+    if (C.missing(c).length) { QA.render(); return null; }
+    if (C.older(c).length && !c.olderOk) { c.ask = { kind: 'older', asNew: !!asNew }; QA.render(); return null; }
     if (c.mode !== 'edit' || asNew) return post(c, 'refuse');
     try { return saved(c, await QA.put('/api/v1/recipes/' + c.id, C.body(c)), true); } catch (e) {
       if (e.code === 'builtin_recipe') c.ask = { kind: 'builtin' }; else c.err = (e && e.message) || String(e);
@@ -813,11 +902,16 @@
       return null;
     }
   };
+  C.olderSave = () => { const c = cur(); if (!c || !c.ask) return null; const asNew = c.ask.asNew; c.olderOk = true; return C.save(asNew); };
+  C.olderBack = () => { const c = cur(); if (c) { c.ask = null; QA.render(); } };
   C.overwrite = () => { const c = cur(); return c ? post(c, 'replace') : null; };
   C.rename = () => { const c = cur(); if (!c) return; c.ask = null; QA.render(); focus('#crName', true); };
   // Import a recipe file: saved as yours, or, if its name is taken, opened in the creator with the same question
   C.importFile = async (path) => {
     try {
+      // a file of an earlier version that saving would change, or whose preset is missing: opened, never saved unseen
+      const seen = await QA.post('/api/v1/recipes/import', { path, save: false }), o = isOlder(asDraft(seen.recipe)) ? (await QA.post('/api/v1/recipes/check', { recipe: seen.recipe })).older : null;
+      if (o && (o.changes.length || o.missing.length)) { C.openImport(seen.recipe, null, String(path).split('/').pop()); return { asked: 'older' }; }
       const r = await QA.post('/api/v1/recipes/import', { path, ifExists: 'refuse' });
       QA.toast('Imported “' + r.name + '” (' + (r.file || r.id + '.json') + ').', 7000);
       return { saved: r };
@@ -833,7 +927,8 @@
   };
   C.exportTo = async (id, path) => {
     const r = await QA.post('/api/v1/recipes/' + id + '/export', { path });
-    QA.toast('Saved ' + String(r.path).split('/').pop() + '.', 8000);
+    const o = (r.changes || []).map((x) => 'Step ' + (x.step + 1) + ' · ' + x.items.map((it) => it.text).join(', '));
+    QA.toast('Saved ' + String(r.path).split('/').pop() + '.' + (o.length ? ' Changes in the file: ' + o.join('; ') + '.' : ''), o.length ? 15000 : 8000);
     return r;
   };
   QA.importRecipe = C.importFile;
@@ -926,31 +1021,34 @@
     const s = c.draft.steps[i], t = C.checked() && c.check.text && c.check.text.steps ? c.check.text.steps[i] : null;
     return (t && t.name) || s.name || title(s.meas);
   };
+  // The lists of the Changes panel and of the notices over the editor (0.57.0, the owner's form): one heading per step,
+  // "Step 1 · Level & distortion" with the step's own name after it, and under it a bullet per setting, "Averages: 4
+  // (Default: 1)", what it stands against in the muted colour. The words are the app's (summary_row in recipes.py).
+  const headWords = (i, meas, name) => 'Step ' + (i + 1) + ' · ' + title(meas) + (name && name !== title(meas) ? ' · ' + name : '');
+  const stepHead = (c, i) => headWords(i, c.draft.steps[i].meas, stepWords(c, i));
+  const chgWords = (e) => { const t = String(e.main), j = t.indexOf(': '); return (j < 0 ? esc(t) : esc(t.slice(0, j + 2)) + `<span class="num">${esc(t.slice(j + 2))}</span>`) + (e.aside ? ` <span class="muted num">(${esc(e.aside)})</span>` : ''); };
+  const chgLine = (i, e) => (i === null ? `<li class="cr-chg-line">${chgWords(e)}</li>` : `<li><button type="button" class="cr-chg-line" data-act="creator-step-open" data-i="${i}">${chgWords(e)}</button></li>`);
+  const chgGroup = (head, rows) => `<div class="cr-chg"><div class="cr-chg-h">${esc(head)}</div><ul class="cr-chg-rows">${rows.join('')}</ul></div>`;
   const changesHtml = (c) => {
     const ch = c.check && c.check.changes, n = ch && ch.counts ? ch.counts : {};
     const btn = (v, text, k) => `<button type="button" class="cr-sumbtn${c.summary === v ? ' on' : ''}" data-act="creator-summary" data-v="${v}" aria-pressed="${c.summary === v}">${esc(text)} <span class="num">(${n[k] === undefined || n[k] === null ? '…' : n[k]})</span></button>`;
-    const head = (i) => `<div class="cr-chg-h">Step ${i + 1}${c.draft.steps[i] ? ', ' + esc(stepWords(c, i)) : ''}</div>`;
-    const line = (i, text, dim) => `<button type="button" class="cr-chg-line${dim ? ' dim' : ''}" data-act="creator-step-open" data-i="${i}">${esc(text)}</button>`;
     let body = '';
     if (!ch) body = `<p class="cr-note">${c.checkErr ? 'Not worked out: the app couldn’t check the sequence.' : 'Working it out…'}</p>`;
     else if (c.summary === 'original' && c.original) {
       const fo = ch.fromOriginal || { recipe: [], steps: [] };
-      const rec = (fo.recipe || []).map((e) => `<div class="cr-chg-line dim">${esc(e.text || (e.field + ': ' + show(e.was) + ' → ' + show(e.now)))}</div>`).join('');
-      const steps = (fo.steps || []).map((e) => {
-        if (e.change === 'added') return head(e.step) + line(e.step, 'Added');
-        if (e.change === 'removed') return `<div class="cr-chg-h">Step ${e.was + 1} of “${esc(c.originalName)}”</div><div class="cr-chg-line dim">Taken out: ${esc(e.name || '')}</div>`;
-        return head(e.step) + (e.fields || []).map((f) => line(e.step, f.text || ((f.label || f.field || (f.group ? f.group + '.' + f.key : '')) + ': ' + show(f.was) + ' → ' + show(f.now)))).join('');
-      }).join('');
-      body = rec || steps ? (rec ? '<div class="cr-chg-h">The sequence</div>' + rec : '') + steps : `<p class="cr-note">Nothing: it is as “${esc(c.originalName)}” is.</p>`;
+      const rec = (fo.recipe || []).map((e) => chgLine(null, e));
+      const steps = (fo.steps || []).map((e) => (e.change === 'added' ? chgGroup(stepHead(c, e.step), [chgLine(e.step, { main: 'Added' })])
+        : e.change === 'removed' ? chgGroup(headWords(e.was, e.meas, e.name), [chgLine(null, { main: 'Removed', aside: 'Was in “' + c.originalName + '”' })])
+          : chgGroup(stepHead(c, e.step), (e.fields || []).map((f) => chgLine(e.step, f))))).join('');
+      body = rec.length || steps ? (rec.length ? chgGroup('The sequence', rec) : '') + steps : '<p class="cr-note">No changes.</p>';
     } else {
       const by = {};
       (ch.fromDefaults || []).forEach((e) => { (by[e.step] = by[e.step] || []).push(e); });
       const keys = Object.keys(by).map(Number).sort((a, b) => a - b);
-      body = keys.length ? keys.map((i) => `<div class="cr-chg">${head(i)}${by[i].map((e) => line(i, e.text || ((e.label || e.key) + ': ' + show(e.value)), e.inEffect === false)).join('')}</div>`).join('')
-        : '<p class="cr-note">Nothing: every setting is the app’s default.</p>';
+      body = keys.length ? keys.map((i) => (c.draft.steps[i] ? chgGroup(stepHead(c, i), by[i].map((e) => chgLine(i, e))) : '')).join('') : '<p class="cr-note">No modified settings.</p>';
     }
     return `<section class="cr-sec"><div class="cr-h"><b>Changes</b>${QA.infoBtn('recipe_changes', 'About the change summary')}</div>`
-      + `<div class="cr-sumbtns">${btn('defaults', 'Away from the app’s defaults', 'fromDefaults')}${c.original ? btn('original', 'Changed from “' + c.originalName + '”', 'fromOriginal') : ''}</div>${body}</section>`;
+      + `<div class="cr-sumbtns"><div class="cr-sumrow${c.summary === 'defaults' ? ' on' : ''}">${btn('defaults', 'Modified settings', 'fromDefaults')}${n.fromDefaults ? `<button type="button" class="linkish cr-reset${c.resetArm ? ' danger' : ''}" data-act="creator-reset-all" aria-label="${c.resetArm ? 'Click again to reset all modified settings' : 'Reset all modified settings'}">${c.resetArm ? 'Click again to reset all' : 'Reset all'}</button>` : ''}</div>${c.original ? btn('original', 'Changed from “' + c.originalName + '”', 'fromOriginal') : ''}</div>${body}</section>`;
   };
   const sideHtml = (c) => {
     const d = c.draft, st = QA.S.server, chk = c.check, text = C.checked() && chk.text ? chk.text : null, hasLv = !!Object.keys(d.levels || {}).length;
@@ -997,7 +1095,7 @@
     const fieldVal = (k, v) => (fe(k) ? fe(k).typed : v === null || v === undefined || v === false ? '' : String(v));
     const words = C.checked() && c.check.text && c.check.text.steps && c.check.text.steps[i] ? c.check.text.steps[i] : null;
     const presets = presetsOf(m).map((p) => p.name), said = c.said.get(s), loads = 'Load ' + title(m) + ' presets';
-    const others = Object.keys(s.settings || {}).filter((g) => g !== m).map((g) => (QA.titles[g] || g) + ': ' + Object.keys(s.settings[g] || {}).map((k) => ((sch(g)[k] || {}).label || k) + ' ' + show(s.settings[g][k])).join(', '));
+    const others = Object.keys(s.settings || {}).filter((g) => g !== m && !(g === 'dac' && ctx.dac)).map((g) => (QA.titles[g] || g) + ': ' + Object.keys(s.settings[g] || {}).map((k) => ((sch(g)[k] || {}).label || k) + ' ' + show(s.settings[g][k])).join(', '));
     let panels = '';
     try { panels = QA.panels(m, { creator: ctx }); } catch (e) { QA.report('creator', e); panels = `<p class="hint bad">${esc(title(m))}’s settings couldn’t be drawn: ${esc((e && e.message) || e)}</p>`; }
     // The step's bench side (what happens before its measurement starts), its grading, and how its settings are taken:
@@ -1023,12 +1121,12 @@
       + (lim ? `<div class="cr-grid"><label class="cr-f${s.limit === false ? ' cr-wide' : ''}"><span>Limit check</span><select data-cs="graded" data-i="${i}" aria-label="Limit check">${opt('yes', 'Limit checking enabled', s.limit !== false)}${opt('no', 'Limit checking disabled', s.limit === false)}</select>${hint(s.limit !== false ? 'Checked against an applicable limit when the reading can be judged: pass or fail.' : 'The reading is saved as it is: for a step that isn’t a pass or a fail, such as a sweep taken up to clipping.')}</label>`
         + (s.limit !== false ? `<label class="cr-f"><span>Limit</span><span class="field${fe('limit') ? ' bad' : ''}"><input class="num" data-cs="limit" data-i="${i}" value="${esc(fieldVal('limit', s.limit))}" placeholder="The project’s" aria-label="The step’s limit, ${esc(limitUnit)}" spellcheck="false"><span>${esc(limitUnit)}</span></span>${hint(m === 'noise' ? 'If Noise limit metric is Noise level, a number here is a level in dBV. If it is SNR, the number is the lowest SNR that passes, in dB. Left empty, the step takes the project’s limit for Noise &amp; hum if Limits is on when the run starts and when the step runs. If that limit was set for the other metric, the step has no limit. With Limits off, the step isn’t graded, so it never fails.' : (m === 'fr' ? 'A step passes while the response stays within ± this, in dB. ' : 'A step passes at or below this, in the measurement’s own unit. ') + 'Left empty, the step takes the project’s limit for this measurement if Limits is on when the run starts and when the step runs. With Limits off, the step isn’t graded, so it never fails.')}</label>`
           + `<label class="cr-f"><span>On a fail</span><select data-cs="onFail" data-i="${i}" aria-label="What a fail does">${opt('continue', 'Carry on', s.onFail !== 'stop')}${opt('stop', 'Stop the sequence', s.onFail === 'stop')}</select>${hint('Whether the sequence goes on to the next step or stops here when this one fails, or couldn’t be graded (the input clipped, or no signal). A step that takes the project’s limit isn’t graded while Limits is off, so it never fails and never stops the sequence.')}</label>` : '') + `</div>` : '')
-      + group('The measurement’s settings', 'The step runs with the settings shown here. Each one is the app’s default until you change it. Nothing is taken from the measurement’s page.')
+      + group('The measurement’s settings', 'The step runs with the settings shown here. Each one is the app’s default until you change it. Settings tagged The project’s come from the project.')
       + `<div class="cr-grid">`
       + `<label class="cr-f cr-wide"><span>${esc(loads)}</span><select data-cs="preset" data-i="${i}" aria-label="${esc(loads)}" ${presets.length ? '' : 'disabled'}>${opt('', presets.length ? 'Choose a preset' : 'No presets saved', true)}${presets.map((p) => opt(p, p, false)).join('')}</select>`
-      + (said ? `<small class="cr-hint${said.bad ? ' bad' : ''}" role="status">${esc(said.text)}</small>` : '')
+      + (s.preset ? `<small class="cr-hint bad" role="status">${esc('The preset “' + s.preset + '” no longer exists. Load another preset, or continue without it.')}</small>` : said ? `<small class="cr-hint" role="status">${esc(said.text)}</small>` : '')
       + (presets.length ? hint('The preset’s values replace the settings below. You can then change them.') : hint(`You can save presets in the Presets panel of the ${esc(title(m))} page.`)) + '</label>'
-      + `</div>${(fe('load') || fe('limit')) ? `<div class="hint bad">${esc((fe('load') || fe('limit')).text)}</div>` : ''}`
+      + `</div>${s.preset ? `<div class="cr-row"><button type="button" class="tool" data-act="creator-preset-drop" data-i="${i}">Continue without the preset</button></div>` : ''}${(fe('load') || fe('limit')) ? `<div class="hint bad">${esc((fe('load') || fe('limit')).text)}</div>` : ''}`
       + `<div class="cr-row"><button type="button" class="tool" data-act="creator-step-defaults" data-i="${i}" title="Resets the step’s settings to the app’s defaults, except values that follow the level or are worked out when the step runs">Back to defaults</button>${QA.infoBtn('recipe_step', 'About a sequence’s steps')}</div>`
       + `<p class="cr-note">A setting that is not the app’s default is marked. Click × beside it to reset it. The wiring, the device and the sample rate come from the project.${others.length ? ' Also set by this step, saved as it came: ' + esc(others.join('; ')) + '.' : ''}</p></section>`;
     return `<div class="cr-main"><div class="cr-stephead"><b class="num">Step ${i + 1} of ${d.steps.length}</b>`
@@ -1051,9 +1149,10 @@
     const file = c.mode === 'edit' ? c.id + '.json' : chk && chk.file ? chk.file : '';
     const where = file ? (c.mode === 'edit' ? 'Saves over ' : 'Saves as ') + file + ' in ' + (st.recipeFolder || 'the app’s sequences') : 'Its file is named after it, in ' + (st.recipeFolder || 'the app’s sequences');
     // Save waits for the app's answer on the draft as it is now; when the check itself failed, saving checks it again
-    const answered = c.checkRev === c.rev, now = answered && !c.checkErr && !!chk;
+    const answered = c.checkRev === c.rev, now = answered && !c.checkErr && !!chk, gone = C.missing(c), older = C.older(c);
+    const goneWords = gone.length ? 'Missing preset' + (gone.length > 1 ? 's: steps ' + gone.slice(0, -1).map((x) => x.i + 1).join(', ') + ' and ' : ': step ') + (gone[gone.length - 1].i + 1) : '';
     const problem = now && !chk.ok ? (chk.problem ? chk.problem.message : (chk.problems || [])[0] ? (chk.problems[0].message) : '') : '';
-    const block = !name ? 'Give the sequence a name first.' : !answered ? 'Checking the sequence…' : problem ? 'Not saved as it stands: ' + sentence(problem) : '';
+    const block = !name ? 'Give the sequence a name first.' : gone.length ? goneWords : !answered ? 'Checking the sequence…' : problem ? 'Not saved as it stands: ' + sentence(problem) : '';
     const clash = c.mode === 'edit' && now && chk.clash ? (chk.clash.builtin ? '“' + name + '” is a built-in sequence’s name, and built-in sequences are read-only: choose another name.' : 'Another sequence of yours (' + chk.clash.file + ') is called that: choose another name.') : '';
     const why = block || clash;
     const head = `<div class="cr-top"><h2>${esc(heading)}</h2>${QA.infoBtn('recipe_creator', 'About the sequence editor')}<span class="cr-where">${esc(where)}</span>`
@@ -1061,7 +1160,12 @@
       + (c.mode === 'edit' ? `<button type="button" class="plain" data-act="creator-save" data-as="new" ${block ? 'disabled' : ''} title="${esc(block || 'Save it as another sequence of yours, under its name; this one stays as it was')}">Save as a new sequence</button>` : '')
       + `<button type="button" class="primary" data-act="creator-save" ${why ? 'disabled' : ''} title="${esc(why || (c.mode === 'edit' ? 'Save it over ' + c.id + '.json' : 'Save it in the sequence folder: it is on Test sequences at once, and in the lists it fits'))}">Save the sequence</button></div>`;
     let ask = '';
-    if (c.ask) {
+    const olderN = older.reduce((n, x) => n + x.items.length, 0), olderHead = `<div class="cr-msg-h">Changes on saving <span class="num">(${olderN})</span></div>`;
+    const olderList = older.map((x) => chgGroup(stepHead(c, x.i), x.items.map((it) => chgLine(x.i, it)))).join('');
+    if (c.ask && c.ask.kind === 'older') {
+      ask = `<div class="cr-ask" role="alertdialog" aria-label="Changes on saving"><div class="cr-older">${olderHead}${olderList}</div>`
+        + '<button type="button" class="plain" data-act="creator-older-back">Go back</button><button type="button" class="primary" data-act="creator-older-save">Save the sequence</button></div>';
+    } else if (c.ask) {
       const a = c.ask;
       const words = a.kind === 'builtin' ? '“' + name + '” is a built-in sequence’s name, and built-in sequences are read-only. Change the name.'
         : a.by === 'id' ? 'This name makes the file ' + a.file + ', which holds your sequence “' + (a.name || '') + '”. Change the name, or overwrite it?'
@@ -1072,8 +1176,11 @@
     }
     const msgs = [];
     if (c.err) msgs.push(`<div class="cr-msg bad">${esc(sentence(c.err))}</div>`);
-    if (chk && (chk.problem || (chk.problems || []).length)) {
-      const items = (chk.problem ? [`<li>${esc(sentence(chk.problem.message))}</li>`] : []).concat((chk.problems || []).map((p) => `<li><button type="button" class="cr-chg-line" data-act="creator-step-open" data-i="${p.step}">Step ${p.step + 1}, ${esc(((sch(p.group)[p.key] || {}).label || p.key))}: ${esc(p.message)}</button></li>`));
+    if (gone.length) msgs.push(`<div class="cr-msg cr-gone"><div class="cr-msg-h bad">Missing presets <span class="num">(${gone.length})</span></div><p>Open each step. Load another preset, or continue without it.</p>${gone.map((x) => chgGroup(stepHead(c, x.i), [chgLine(x.i, { main: 'Preset: ' + x.name, aside: 'Missing' })])).join('')}</div>`);
+    if (older.length && !(c.ask && c.ask.kind === 'older')) msgs.push(`<div class="cr-msg cr-older">${olderHead}<p>This sequence is from an earlier version.</p>${olderList}</div>`);
+    const presetGone = !!(chk && chk.problem && chk.problem.field === 'preset' && gone.length);       // (said above, for every step)
+    if (chk && ((chk.problem && !presetGone) || (chk.problems || []).length)) {
+      const items = (chk.problem && !presetGone ? [`<li>${esc(sentence(chk.problem.message))}</li>`] : []).concat((chk.problems || []).map((p) => `<li><button type="button" class="cr-chg-line" data-act="creator-step-open" data-i="${p.step}">Step ${p.step + 1}, ${esc(((sch(p.group)[p.key] || {}).label || p.key))}: ${esc(p.message)}</button></li>`));
       msgs.push(`<div class="cr-msg bad"><b>Not saved as it stands.</b><ul>${items.join('')}</ul></div>`);
     }
     if (c.checkErr) msgs.push(`<div class="cr-msg">The app couldn’t check the sequence as it stands (${esc(c.checkErr)}). Saving checks it again.</div>`);

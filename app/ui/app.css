@@ -736,7 +736,9 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .cr-msg { margin: 12px 16px 0; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); overflow-wrap: anywhere; }
 .cr-msg.bad { border-color: var(--danger); color: var(--danger); }
 .cr-msg ul { margin: 4px 0 0; padding-left: 18px; }
-.cr-msg .cr-chg-line { color: inherit; }
+.cr-msg > ul .cr-chg-line { color: inherit; }
+.cr-msg-h { font-weight: 600; color: var(--text); } .cr-msg-h.bad { color: var(--danger); } .cr-msg > p { margin: 2px 0 0; } .cr-msg.cr-gone { border-color: var(--danger); }
+.cr-ask .cr-older { flex: 1 1 320px; } .cr-ask .cr-older .cr-chg-line { min-height: 0; padding: 2px 4px; font-size: 12px; font-weight: 400; }
 .cr-body { display: grid; grid-template-columns: 384px minmax(0, 1fr); gap: 16px; padding: 14px 16px 18px; align-items: start; }
 @media (max-width: 1180px) { .cr-body { grid-template-columns: minmax(0, 1fr); } }
 .cr-side, .cr-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -782,11 +784,14 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .cr-sumbtns { display: flex; flex-direction: column; gap: 4px; }
 .cr-sumbtn { text-align: left; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text-2); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
 .cr-sumbtn.on { border-color: var(--accent); background: var(--accent-weak); color: var(--accent); }
+.cr-sumrow { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); } .cr-sumrow.on { border-color: var(--accent); background: var(--accent-weak); }
+.cr-sumrow > .cr-sumbtn { flex: 1 1 auto; border: 0; background: transparent; } .cr-reset { flex: none; align-self: center; padding: 6px 10px; } .cr-reset:hover { text-decoration: underline; } .cr-reset.danger { color: var(--danger); }
 .cr-chg { display: flex; flex-direction: column; }
-.cr-chg-h { font-size: 11px; font-weight: 600; color: var(--text-3); margin-top: 6px; overflow-wrap: anywhere; }
-.cr-chg-line { display: block; width: 100%; box-sizing: border-box; text-align: left; border: 0; background: transparent; padding: 3px 4px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
+.cr-chg-h { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 8px; overflow-wrap: anywhere; }
+.cr-chg-rows { margin: 2px 0 0; padding-left: 20px; color: var(--text-3); }
+.cr-chg-line { display: block; width: 100%; box-sizing: border-box; text-align: left; border: 0; background: transparent; padding: 2px 4px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+li.cr-chg-line { display: list-item; }
 button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
-.cr-chg-line.dim { color: var(--text-3); }
 .cr-stephead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cr-stephead .field { flex: 1 1 100%; min-width: 0; order: 1; }       /* the step's name on a line of its own, its full width */
 .cr-stephead select { flex: 0 1 220px; }

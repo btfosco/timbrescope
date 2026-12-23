@@ -1705,6 +1705,10 @@
   QA.on('creator-save', (t) => QA.creator.save(t.dataset.as === 'new'));
   QA.on('creator-overwrite', () => QA.creator.overwrite());
   QA.on('creator-rename', () => QA.creator.rename());
+  QA.on('creator-preset-drop', (t) => QA.creator.dropPreset(t.dataset.i));
+  QA.on('creator-reset-all', () => QA.creator.resetAll());
+  QA.on('creator-older-save', () => QA.creator.olderSave());
+  QA.on('creator-older-back', () => QA.creator.olderBack());
   QA.on('creator-from-file', () => QA.creator.fromFile());
   QA.on('creator-step-add', () => QA.creator.stepAdd());
   QA.on('creator-step-del', (t) => QA.creator.stepDel(t.dataset.i));

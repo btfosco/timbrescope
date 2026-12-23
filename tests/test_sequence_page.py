@@ -366,7 +366,8 @@ def _run_whole(tmp_path, rid):
     else:
         c.patch_settings({"session": {"dut": "none"}} if rid in ("quick", "analyzer") else {"session": {"dut": "device", "load": 8.0, "loadWatts": 200.0}})
     confirm(c)
-    jid = c.run_recipe(rid, show=False)["id"]
+    # (Quick check at 1 V, as it played until 0.57.0: its card starts on 100 mV since)
+    jid = c.run_recipe(rid, show=False, **({"levels": {"level": "1v"}, "every": False} if rid == "quick" else {}))["id"]
 
     def rest(j):
         if j["progress"].get("measurement") == "rest":
@@ -396,10 +397,10 @@ def test_a_whole_sequence_saves_the_same_runs_and_figures_as_0_51_0(tmp_path, mo
     sequence moves by one after the rest the amplifier sequences gain, and nothing else."""
     if rid.startswith("dac-"):
         pytest.importorskip("dac.native")
-        # (the fixture was made with an Acquisition length of 0.25 s set on the DAC page, for time; since 0.57.0 the DAC
-        # check step puts that page's settings back to the defaults, so it is kept from this one here)
+        # (the fixture was made with an Acquisition length of 0.25 s set on the DAC page, for time; since 0.57.0 each
+        # step puts that page's settings back to the defaults, so it is kept from this one here)
         real = RC.defaults_patch
-        monkeypatch.setattr(RC, "defaults_patch", lambda m: {g: {k: v for k, v in kv.items() if k != "acquisitionS"} for g, kv in real(m).items()})
+        monkeypatch.setattr(RC, "defaults_patch", lambda m, digital=False: {g: {k: v for k, v in kv.items() if k != "acquisitionS"} for g, kv in real(m, digital).items()})
     want = json.loads(FIX.read_text(encoding="utf-8"))[rid]
     got = _run_whole(tmp_path, rid)
     norm = lambda t: re.sub(r"[Ss]tep \d+", "step N", t or "")      # noqa: E731

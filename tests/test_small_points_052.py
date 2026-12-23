@@ -296,7 +296,9 @@ def test_n4_old_files_end_the_whole_sequence_with_their_code(_native, tmp_path, 
             play = real(folder, sim, **kw)
             return lambda n, where=None: play(n, old)
         monkeypatch.setattr(DS, "demo_player", player)
-        ctl.save_recipe({"name": "Old files", "steps": [{"meas": "imd", "name": "Pairs"}, {"meas": "noise", "name": "Noise after"}]})
+        # (the steps state the level that the files were not made at: since 0.57.0 a step starts the DAC page's from the default)
+        low = {"dac": {"level": -7.0}}
+        ctl.save_recipe({"name": "Old files", "steps": [{"meas": "imd", "name": "Pairs", "settings": low}, {"meas": "noise", "name": "Noise after", "settings": low}]})
         rid = next(r["id"] for r in ctl.recipes() if r["name"] == "Old files")
         info = ctl.hookup_info()
         ctl.confirm_hookup([True] * len(info["checks"]), by="the old files test", key=info.get("key"))

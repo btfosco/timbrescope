@@ -220,6 +220,9 @@ ACTIONS = {
     "connect": "POST /connect", "connect-demo": "POST /connect", "disconnect": "POST /disconnect",
     "creator-open": "draft: GET /recipes/quick", "creator-close": LOOKS, "creator-save": "POST /recipes; PUT /recipes/quick",
     "creator-overwrite": "POST /recipes", "creator-rename": LOOKS, "creator-from-file": "POST /dialog; POST /recipes/import",
+    "creator-older-save": "POST /recipes; PUT /recipes/quick", "creator-older-back": LOOKS,      # what saving changes, said once more: saved, or not yet
+    "creator-reset-all": "draft: POST /recipes",       # every modified setting back to its default, on a second click
+    "creator-preset-drop": "draft: POST /recipes",     # a missing preset let go: the step has its own settings
     "creator-step-add": "draft: POST /recipes", "creator-step-del": "draft: POST /recipes", "creator-step-dup": "draft: POST /recipes",
     "creator-step-move": "draft: POST /recipes", "creator-step-open": LOOKS, "creator-step-defaults": "draft: POST /recipes",
     "creator-unset": "draft: POST /recipes", "creator-follow": "draft: POST /recipes",
@@ -294,7 +297,7 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "panel-fold": "fold", "run-mode": "run-mode", "pin-remove": "pin-remove", "snap-toggle": "snap", "sort": "sort", "theme": "theme-toggle",
             "tile-toggle": "tile", "tiles-all": "tiles-all", "toggle-ch": "channel", "topic-close": "topic-close", "zoom-back": "zoom-back",
             "zoom-reset": "zoom-reset",
-            "creator-close": None, "creator-rename": None, "creator-step-open": None, "creator-summary": None, "creator-level-menu": None,
+            "creator-close": None, "creator-rename": None, "creator-older-back": None, "creator-step-open": None, "creator-summary": None, "creator-level-menu": None,
             "curve-cancel": None, "dismiss": None, "film-all": None, "film-more": None, "guide-all": None, "hookup-cancel": None,
             "hookup-why": None, "note-cancel": None, "rs-cancel": None, "step-close": None, "steps-sort": None, "stretch-close": None, "listen-stop": None, "tiles-edit": None,
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None, "projects-cancel": None, "imported-close": None,

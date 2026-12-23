@@ -124,10 +124,10 @@ def test_a_step_may_grade_pass_or_fail_only():
             RC.check({"name": "x", "steps": [{"meas": "thd"}, {"meas": "thd", "marginal": bad}]})
         assert (e.value.step, e.value.field) == (1, "marginal") and "marginal is false" in str(e.value), bad
     ch = RC._pair_changes({"meas": "thd", "name": "A"}, {"meas": "thd", "name": "A", "marginal": False})
-    assert [x["text"] for x in ch] == ["Marginal grade: was on, now off (pass or fail only)"]
+    assert [x["text"] for x in ch] == ["Marginal grade: Off (Was: On)"]
     assert RC._pair_changes({"meas": "thd", "marginal": True}, {"meas": "thd"}) == []      # true is the default, said or not
     away = [e for e in RC.changes({"name": "P", "steps": [{"meas": "thd", "marginal": False}, {"meas": "thd"}]})["fromDefaults"] if e["key"] == "marginal"]
-    assert [(e["step"], e["kind"], e["text"]) for e in away] == [(0, "passfail", "Level & distortion, step 1: graded pass or fail only, never marginal")]
+    assert [(e["step"], e["kind"], e["text"]) for e in away] == [(0, "passfail", "Marginal grade: Off (Default: On)")]
 
 
 def controller(tmp_path, **fake_kw):
@@ -1027,7 +1027,7 @@ def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_m
     the setting unused. `base`, of a file before 0.57.0, changes nothing."""
     def mark(st):
         e = next(x for x in RC.changes(RC.check({"name": "x", "steps": [st]}))["fromDefaults"] if x["key"] == "outV")
-        return e["inEffect"], e["text"].endswith("(no effect as set)")
+        return e["inEffect"], e["text"].endswith(" · No effect as set)")
     assert mark({"meas": "thd", "settings": {"thd": {"outV": 2.0}}}) == (False, True)                          # the default's drive: Generator
     assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Generator"}}}) == (False, True)
     assert mark({"meas": "thd", "base": "defaults", "settings": {"thd": {"outV": 2.0}}}) == (False, True)       # the defaults' drive: Generator
@@ -1131,11 +1131,11 @@ def test_the_power_bandwidth_step_reaches_its_top_octaves_as_its_ask_says(rate, 
 def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
     def said(o, d):
         return [x["text"] for x in RC._pair_changes(o, d) if x["field"] == "limit"]
-    assert said({"meas": "thd", "limit": -80}, {"meas": "thd", "limit": -70}) == ["Limit: was -80 dB, now -70 dB"]
-    assert said({"meas": "wave", "limit": 10}, {"meas": "wave", "limit": 5}) == ["Limit: was 10 %, now 5 %"]
+    assert said({"meas": "thd", "limit": -80}, {"meas": "thd", "limit": -70}) == ["Limit: −70 dB (Was: −80 dB)"]
+    assert said({"meas": "wave", "limit": 10}, {"meas": "wave", "limit": 5}) == ["Limit: 5 % (Was: 10 %)"]
     snr = {"noise": {"grade": "S/N against the reference"}}
-    assert said({"meas": "noise", "limit": -110}, {"meas": "noise", "limit": 90, "settings": snr}) == ["Limit: was -110 dBV, now 90 dB"]
-    assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: was the project’s, now Limit checking disabled"]
+    assert said({"meas": "noise", "limit": -110}, {"meas": "noise", "limit": 90, "settings": snr}) == ["Limit: 90 dB (Was: −110 dBV)"]
+    assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: not checked (Was: the project’s)"]
 
 
 def _wired_device(tmp_path):

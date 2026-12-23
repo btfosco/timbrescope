@@ -52,13 +52,8 @@ def test_an_exported_recipe_leaves_out_the_generator_file_of_an_old_recipe(ctl, 
 
 def test_the_creator_takes_the_generator_file_only_while_the_page_plays_one(tmp_path):
     pytest.importorskip("matplotlib")
-    import shutil
-    import sys
-    if sys.platform != "darwin" or not shutil.which("osascript"):
-        pytest.skip("the window's scripts are run in JavaScriptCore through osascript (macOS)")
     from app.client import Client
     from app.server import AppServer
-    from tests.test_window_js import run
     c0 = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
     srv = AppServer(c0, port=0, api_file=tmp_path / "api.json").start()
     try:
@@ -70,9 +65,7 @@ def test_the_creator_takes_the_generator_file_only_while_the_page_plays_one(tmp_
             c0.patch_settings({"gen": {"signal": "File", "file": path}})
             c0.patch_settings({"gen": {"signal": signal}})
             c0.save_preset("gen", "It")
-            took[signal] = run(tmp_path, c, c0, "QA.creator.open({}); var cr = QA.S.ui.creator; var st = cr.draft.steps[0];"
-                                                " st.meas = 'gen'; st.settings = {}; QA.creator.loadPreset(0, 'It');"
-                                                " return st.settings.gen || {};")
+            took[signal] = c.load_step_preset({"meas": "gen", "settings": {}}, "It")["step"]["settings"].get("gen") or {}      # (as the editor asks)
         assert took["File"].get("file") == path and took["File"].get("signal") == "File", took["File"]
         assert "file" not in took["Sine"], took["Sine"]
     finally:

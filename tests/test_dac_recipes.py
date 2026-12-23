@@ -81,7 +81,7 @@ def test_the_four_dac_recipes_ship_load_and_check_with_no_problems():
         assert clean["everyFormat"] == ("DSD" if rid == "dac-dsd" else "PCM")
         assert built[rid]["kind"] == "builtin" and len(built[rid]["steps"]) == len(clean["steps"])
         for st in clean["steps"]:                                   # never the person's device, nor the list of formats
-            assert not set((st["settings"].get("dac") or {})) & set(RC.DAC_NOT_IN_STEPS)
+            assert not set((st["settings"].get("dac") or {})) & set(RC.NOT_IN_STEPS["dac"])
             assert set(st["settings"]) <= {st["meas"], "dac", "path"}
         s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "A DAC"}})
         for st in LV.apply(clean)["steps"]:                         # every value each step sets is allowed
