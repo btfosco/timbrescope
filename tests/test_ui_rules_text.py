@@ -89,7 +89,7 @@ def walked(request, tmp_path_factory):
             for p in ANALOGUE + DAC_ONLY:
                 got["the editor, " + p] = b.run(srv.url + "/", W, 900, READY, [
                     {"eval": WALK}, {"eval": "(async function () { await QA.creator.open({}); for (var i = 0; i < 80 && !document.querySelector('.cr-panels'); i++) { QA.render(); await new Promise(function (r) { setTimeout(r, 50); }); } return !!document.querySelector('.cr-panels'); })()"},
-                    {"eval": f"RULES.page('{p}', {json.dumps(CONTEXTS[:1])}, {json.dumps(EXEMPT)}, document.querySelector('.cr-panels'))"}], timeout=600)[-1]
+                    {"eval": f"RULES.page('{p}', {json.dumps(CONTEXTS[:1] + (DACS if p in CAPABLE else []))}, {json.dumps(EXEMPT)}, document.querySelector('.cr-panels'))"}], timeout=600)[-1]
     finally:
         ctl.shutdown()
         srv.stop()
@@ -113,6 +113,8 @@ def test_the_walk_meets_every_setting_the_pages_show(walked):
     js = (ROOT / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
     named = {f"{g}.{k}" for g, k in re.findall(r"R\.(?:sel|inp|seg|area)\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", js)}
     assert len(named) > 230 and not sorted(named - met), sorted(named - met)
+    # (a step that runs with a DAC has the DAC page's rows in cards of its own)
+    assert {"dac.level", "dac.capture", "dac.notchQ", "dac.gateMarginDb"} <= set(got["the editor, thd"]["rows"]), sorted(got["the editor, thd"]["rows"])
 
 
 def test_the_list_holds_an_explanation_of_every_setting_and_none_over_60_characters():

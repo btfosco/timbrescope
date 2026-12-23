@@ -11,12 +11,14 @@ window.RULES = (() => {
   // (nothing asked of the app while the walk draws: the windows' costs stay "being worked out")
   const get0 = QA.get;
   QA.get = (u, o) => (/\/windows\?/.test(u) ? new Promise(() => {}) : get0(u, o));
+  // a setting that only the project states, as the editor passes it (app/ui/js/creator.js, C.ctx)
+  const never = (g, k) => ((((QA.S.schema || {}).steps || {}).notInSteps || {})[g] || []).indexOf(k) >= 0 ? { hint: 'Set on ' + (g === 'dac' ? 'the DAC page' : 'its page') + ', for every step.' } : null;
   // the page's settings drawn over S, in their own place in the window
   const draw = (pg, S, why, creator) => {
     const keep = [QA.settings, QA.S.ui.folded, QA.S.server.settings, QA.S.ui.why], P = creator || document.getElementById('panels');
     QA.S.ui.folded = {}; QA.S.ui.why = why; QA.settings = () => S; QA.S.server.settings = S;
     try {
-      P.innerHTML = creator ? QA.panels(pg, { creator: { step: 0, own: {}, S, levelWords: '', shown: {}, tag: () => null, token: () => null, err: () => null, canFollow: () => '', sideOf: () => null } }) : QA.panels(pg);
+      P.innerHTML = creator ? QA.panels(pg, { creator: { step: 0, own: {}, S, levelWords: '', shown: {}, dac: QA.isDigital(S), fixed: never, tag: () => null, token: () => null, err: () => null, canFollow: () => '', sideOf: () => null } }) : QA.panels(pg);
       P.querySelectorAll('details').forEach((d) => { d.open = true; });
     } finally { [QA.settings, QA.S.ui.folded, QA.S.server.settings, QA.S.ui.why] = keep; }
     return P;
