@@ -1196,6 +1196,13 @@ class Runner:
         return self.sent(_M.spec("pilot", int(spec.rate), bits=int(spec.bits), dither=spec.dither, seed=int(spec.seed),
                                  level=level))
 
+    def _pilots_down(self, want: int, pil_v: float) -> int:
+        """The whole decibels (a negative number) that take pilots of peak pil_v, over 0 V, to what range `want` holds with its spare:
+        by the choice of range's own bound (dac.capture.held_dbv), or by the unit's full scale there where that asks for more."""
+        fits = self._full_scale_v(want) / 10 ** (_T.RANGE_SPARE_DB / 20.0)
+        return min(-1, math.floor(20.0 * math.log10(fits / pil_v)),
+                   math.floor(_CP.held_dbv(want, self.characterisation) - _CP.peak_dbv(pil_v)))
+
     def _capture_pilots(self, plan: Plan, sent: _M.PcmSignal, range_dbv: Optional[int]) -> _M.Capture:
         """[design 8.5]: pilot, signal, pilot played once and recorded whole. The range is chosen from the signal's own
         peak between the pilots [design 7.2 item 1]; pilots that would overload that range play lower (they only time
@@ -1249,8 +1256,7 @@ class Runner:
                 # the clock), so the signal is read on the range its own peak needs [design 7.2 item 1]: to the loudest
                 # peak the choice of range reads there, or to the spare under full scale by the unit's calibration where
                 # that is lower (never louder than they played)
-                fits = min(_CP.held_dbv(want, self.characterisation), _CP.peak_dbv(self._full_scale_v(want)) - _T.RANGE_SPARE_DB)
-                need = min(-1, math.floor(fits - _CP.peak_dbv(pil_v)))
+                need = self._pilots_down(want, pil_v)
                 if down_db + need >= -PILOT_DOWN_MOST_DB:
                     down_db += need
                 else:

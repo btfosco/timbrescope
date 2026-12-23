@@ -149,6 +149,21 @@ def test_pilots_are_never_louder_than_a_decibel_under_the_calibrated_full_scale(
     assert "setRange" not in m["pilots"] and part.grid.fit.ppm == pytest.approx(-47.1, abs=0.1)
 
 
+def test_pilots_are_lowered_by_no_fewer_decibels_than_full_scale_asks():
+    """In whole decibels, on a unit with no calibration and no clip point measured: the two bounds are then one figure, worked out in two
+    ways that can round to either side of a whole decibel. Pilots at 2.663882089108208 V peak go 7 dB down to 0 dBV, not 6."""
+    class Unit:
+        qa, characterisation = object(), None
+        _full_scale_v = RUN.Runner._full_scale_v
+    for v in [2.663882089108208] + [10 ** (x / 997.0) for x in range(200, 1600)]:
+        for want in (0, 6, 12):
+            fits = RUN.range_clip_v(Unit.qa, want) / 10 ** (T.RANGE_SPARE_DB / 20.0)
+            if v > fits:
+                full = math.floor(20.0 * math.log10(fits / v))
+                assert RUN.Runner._pilots_down(Unit(), want, v) in (full, full - 1) and full <= -1, (v, want)
+    assert RUN.Runner._pilots_down(Unit(), 0, 2.663882089108208) == -7
+
+
 def test_pilots_from_a_dac_that_starts_late_are_taken_again_longer(state_root, monkeypatch):
     """[design 8.5]: a DAC that starts 0.9 s late leaves the second pilot outside a record of the feed plus
     PILOT_TAIL_S; the record is taken once more, longer by how late the first pilot began, and the pilots time the
