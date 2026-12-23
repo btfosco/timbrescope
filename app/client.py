@@ -1051,7 +1051,8 @@ class Client:
 
     def delete_projects(self, projects: Dict[str, str]):
         """Move projects that aren't open to the Trash. projects: {its folder: its name}, as projects()["known"] gives them;
-        the name is a guard. Returns {deleted, failed}: one that can't go is in failed, with why, and the others still go."""
+        the name is a guard. Returns {deleted, failed}: a project that can't be deleted is
+        listed in failed, with the reason, and the others are still deleted."""
         return self.request("DELETE", "/api/v1/projects", {"projects": [{"path": self._whole(p), "confirm": n} for p, n in projects.items()]})
 
     def close_project(self, reopen: bool = False, project: Optional[str] = None):

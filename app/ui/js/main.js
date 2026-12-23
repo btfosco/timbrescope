@@ -2388,7 +2388,7 @@
       Object.assign(QA.S.ui, { wName: '', wHow: '', wSeq: '', wKind: '', wWired: null });
       if (kind) {                                                   // its recipe, opened and marked: the next thing to do
         QA.S.ui.recipeFocus = kind;
-        QA.toast('Created ' + r.project.name + '. The sequence “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);
+        QA.toast('Created ' + r.project.name + '. The sequence “' + rcp.name + '” is marked below' + (dut === 'device' ? '. Enter the device and its load on the Project page before you run it.' : '.'), 9000);
         setView({ page: 'recipes' });
       } else QA.toast('Created ' + r.project.name + '.');
     }

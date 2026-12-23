@@ -6408,9 +6408,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   written by an earlier version holds them. `GET /setup`, and `POST /setup` with `{setup}` or `{template}`, handle them as
   before, except that a new `analyzer.demoDevice` no longer fills in the Project page's empty fields or changes the wiring.
   Since 0.56.0, `POST /setup` treats `{path}`, `{setup}` and `{template}` alike:
-  - The hookup's confirmation ends, even if no setting changes, and `rev` moves. You confirm the hookup again before anything
-    plays.
-  - The request is refused (409 `busy`), and nothing of it is applied, while a measurement or a sequence runs, in continuous
+  - The hookup confirmation ends and `rev` increases, even if no setting changes. The hookup must be confirmed again before
+    anything plays.
+  - The request is refused (409 `busy`) and changes nothing while a measurement or a sequence runs, in continuous
     mode, while the sample-rate settling time is measured and while a report is written.
   - It never turns on `zout.openOk` (Open-circuit measurement). `ignored` says so.
   - `project` (the folder of the project it is meant for) and `who` (its identity) are optional, both as `project` in `GET /state`
@@ -6474,8 +6474,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   whose reports name the analyzer by its serial. Any other value is 400 `bad_request`. `serialIncluded` in the reply
   says which was written (the client's `export_project(path, serial=True)` and `export_runs(run_ids, path,
   serial=True)`). `POST /api/v1/projects/import {path, folder?}` unpacks one into the projects folder (a
-  name of its own if taken; paths that would land outside are refused) and opens it. The archive is checked before it becomes
-  a project of that folder. It must hold one folder with a project file that this version can open (400 `bad_archive`). A
+  name of its own if taken; paths that would land outside are refused) and opens it. The archive is checked before a
+  project is added to that folder. It must hold one folder with a project file that this version can open (400 `bad_archive`). A
   refused archive leaves nothing behind.
 - `POST /api/v1/dialog` `{kind: folder|open|save|project, types?, name?, start?}`: a native dialog in the window (a folder, a
   file to open, where to save one, or a project to import: its folder or its `.zip`).
@@ -6747,9 +6747,9 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   who, created, opened, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
   opened most recently (`[{path, name, opened, exists}]`) and the preferences. Since 0.56.0, `opened` is when a project
   was last opened, or `null` if its own log does not say, and `known` is what the window's Browse / Open Recent Project lists: the projects in the
-  projects folder and any other on the recent list whose folder exists, each as in `projects`, the one opened last first.
-  `who` is the project's identity, a text that stays the same whatever is saved in the project. Another project made later in the
-  same folder under the same name has another. It is `null` if the project file can't be read. A folder whose `project.json`
+  projects folder and any other on the recent list whose folder exists, each as in `projects`, most recently opened first.
+  `who` is the project's identity, a string that does not change when the project is saved. A new project with the same name in
+  the same folder has a different identity. It is `null` if the project file can't be read. A folder whose `project.json`
   belongs to another program is not listed. A folder is this app's if its name ends in `.qa403`, or if its project file has
   the `version`, the `created` date and the lists `runs` and `log` that every version writes into a new project.
 - `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?, shown?}` → `{project, ignored?}`: make one and open it.
@@ -6839,7 +6839,7 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   project's `analyzer.rate` (and, in demo mode, its `analyzer.demoDevice`) when that differs from the one in use, and
   otherwise takes the project's `analyzer.outRange`, `analyzer.settle` and `analyzer.relock` at once. If it can't be
   opened at that rate the project still opens, the analyzer is left disconnected and `status.error` says why.
-  A setting that the project file doesn't have starts at its default. If a value in the file is of the wrong kind, or a run has no
+  A setting that is missing from the project file starts at its default. If a value in the file has the wrong type, or a run has no
   `meas`, the project is refused (409 `session_unreadable`) and the open project stays open. If opening fails later for any
   other reason, the hookup must be confirmed again, and the project that was open either stays open or is closed.
 - `PATCH /api/v1/project` `{name?, dut?, device?, load?, ...}` → `{project}`: edit its fields, any of those
@@ -6872,8 +6872,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   0.56.0, a project whose folder or project file is a link (409 `not_a_project`) or has another project inside it (409 `holds_a_project`) is
   not deleted and stays open.
 - `DELETE /api/v1/projects` `{projects: [{path, confirm: its name, who?}]}` → `{deleted: [path], failed: [{path, name, code, say}]}`
-  (since 0.56.0): move projects that are not open to the Trash, runs and all. `path`, the name and `who`
-  are those `known` gives. A project that can't be deleted is in `failed`, and the others are still deleted. `code` is one of:
+  (since 0.56.0): move projects that are not open to the Trash, runs and all. Use the `path`, the name and the
+  `who` from `known`. A project that can't be deleted is in `failed`, and the others are still deleted. `code` is one of:
   - `no_such_project`: it is not in `known`;
   - `project_open`, `project_in_use`: it is open here, or in another running program;
   - `project_changed`: `who` is not the identity of the project that is there now. A `who` of `null` matches no project. If you

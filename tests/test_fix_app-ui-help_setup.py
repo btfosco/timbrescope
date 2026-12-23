@@ -37,13 +37,13 @@ def test_an_exported_setup_leaves_out_the_dac_device_and_a_local_generator_file(
 
 def test_the_help_says_what_belongs_to_this_computer_is_left_out():
     text = _setup_text()
-    assert "playback device" in text, text
+    assert "Playback device" in text, text
     assert "Generator’s file" in text, text
 
 
 def test_the_help_says_the_device_s_details_are_not_in_the_file():
     """(0.56.0) the whole Project page is left out, the unit's identity with it."""
     text = _setup_text()
-    assert "does not hold the details of the device: everything on the Project page" in text
+    assert "does not contain the settings of the Project page, such as the DUT name" in text
     for k in ("name", "serial", "operator", "notes"):
         assert ("session", k) in Controller.SETUP_SKIP

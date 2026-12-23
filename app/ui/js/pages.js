@@ -1488,7 +1488,7 @@
     const failed = (x.lost || []).map((name) => name + ' cannot be deleted here because its project file cannot be read. Delete its folder in the Finder.')
       .concat((x.failed || []).map((f) => f.name + ' was not deleted because ' + f.say + '.')).map((t) => `<p>${esc(t)}</p>`).join('');
     return `<div class="dialog wide projects-dialog" role="dialog" aria-modal="true" aria-label="Browse / Open Recent Project"><h2>Browse / Open Recent Project</h2>`
-      + `<p>To open a project, tick it and click Open. To delete projects, tick them and click Delete. They go to the Trash with their runs. Import adds a project from a folder or a .zip file.</p>`
+      + `<p>To open a project, tick it and click Open. To delete projects, tick them and click Delete. Deleted projects are moved to the Trash with their runs. To open a project from another folder or a .zip file, click Import.</p>`
       + `<div class="phead" aria-hidden="true"><span>Project</span><span>Last opened</span></div>`
       + `<div class="plist" role="group" aria-label="Projects">${!QA.S.projects ? '<p class="pnone">Loading the list.</p>' : list.length ? list.map(row).join('') : '<p class="pnone">There are no projects yet.</p>'}</div>`
       + (failed ? `<div class="pfailed" role="alert">${failed}</div>` : '')
@@ -1523,7 +1523,7 @@
     return `<div class="dialog imported-dialog" role="dialog" aria-modal="true" aria-label="Project settings imported"><h2>Project settings imported</h2>`
       + `<p>${esc([n ? n + ' setting' + (n === 1 ? '' : 's') + ' changed.' : also ? '' : 'No setting changed.', also].filter(Boolean).join(' '))} You must confirm the hookup again before anything plays.</p>`
       + `<h3>Signal path now</h3>${list(x.path)}`
-      + (x.levels.length ? `<h3>Pages with Level control by the device’s output</h3>${list(x.levels)}` : '')
+      + (x.levels.length ? `<h3>Pages with the level set at the device’s output</h3>${list(x.levels)}` : '')
       + (k ? `<h3>Left out</h3><ul class="ileft">${r.ignored.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '')
       + `<div class="dialog-buttons"><span class="grow"></span><button type="button" class="primary" data-act="imported-close">Close</button></div></div>`;
   }
@@ -1945,7 +1945,7 @@
   // needs, in words, bad: what was entered can't be used}. The page is drawn from it, and Create the project asks it again.
   QA.newSteps = () => {
     const ui = QA.S.ui, name = String(ui.wName || '').trim();
-    if (!name) return { next: 1, need: 'Give the project a name first.' };
+    if (!name) return { next: 1, need: 'Enter a name for the project.' };
     if (QA.newNameTaken(name)) return { next: 1, need: 'A project with this name already exists. Enter a different name.', bad: true };
     if (ui.wHow !== 'manual') {
       if (ui.wHow !== 'sequence') return { next: 2, need: 'Choose Manual mode or Test sequence.' };
@@ -1954,7 +1954,7 @@
       if (!QA.newSequence()) return { next: 2, need: 'Choose a sequence from the list.' };
     }
     const w = QA.newWiring();
-    if (!w.path) return { next: 3, need: w.mode === 'Mixed' ? 'Choose Unbalanced or Balanced for each end first.' : 'Choose how the signal path is wired.' };
+    if (!w.path) return { next: 3, need: w.mode === 'Mixed' ? 'Choose Unbalanced or Balanced for each end.' : 'Choose how the signal path is wired.' };
     return { next: 4, need: 'Click the button to create the project and open it.' };
   };
   const wiringAsk = (dis, needs) => {
@@ -2997,7 +2997,7 @@
       + `<div class="seg char-pick" role="radiogroup" aria-label="Characterise">${CH_WIRINGS.map((w) => `<button type="button" data-act="char-pick" data-v="${w}" class="${pick === w ? 'on' : ''}" role="radio" aria-checked="${pick === w}">${chW(w)} inputs</button>`).join('')}</div>`
       + `${QA.infoBtn('char_pick', 'About what is characterised')}</div><div class="hint">The wiring to characterise.</div>`
       + (dacSays ? `<div class="hint warn char-dac-source">${esc(dacSays)}</div>` : '')
-      + QA.charReplaceLine(sh ? QA.charReplaces(C, sh).replace(/^Replaces:/, 'As first ticked, a characterisation replaces:') : '')
+      + QA.charReplaceLine(sh ? QA.charReplaces(C, sh).replace(/^Replaces:/, 'With the default ticks, a characterisation replaces:') : '')
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
       + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
   };

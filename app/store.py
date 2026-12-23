@@ -694,7 +694,7 @@ def check_project(data) -> None:
     anything but its number (those names are where its files are looked for, moved and deleted). What may be missing is at its
     default: the settings, the lists. The words are what follows "The project at ..."."""
     if not isinstance(data, dict):
-        raise NotAProject("isn't one: its project file holds no project settings.")
+        raise NotAProject("isn't a Timbrescope project: its project file has no project settings.")
     if _newer(data):
         raise SessionUnreadable(f"was written by a newer version of the app (format {data['version']}); this one reads format {SESSION_VERSION}.")
     s = data.get("settings") or {}
@@ -706,9 +706,7 @@ def check_project(data) -> None:
     for key, what in (("runs", RUN_ID), ("trash", RUN_ID), ("references", REFERENCE_ID)):
         for e in data.get(key, []):
             if not isinstance(e, dict) or not isinstance(e.get("id"), str) or not what.fullmatch(e["id"]):
-                raise SessionUnreadable("can't be opened: its project file names a "
-                                        f"{'simulation' if key == 'references' else 'run'} in a way this app never does, so it was "
-                                        "changed or damaged.")
+                raise SessionUnreadable(DAMAGED_WORDS)
 
 
 def is_this_apps(folder: Path, data) -> bool:
@@ -1417,18 +1415,18 @@ class Store:
         NotDeletable otherwise."""
         path = Path(path)
         if path.is_symlink() or not path.is_dir():
-            raise NotDeletable("not_a_project", "it is a link to a folder elsewhere" if path.is_symlink() else "its folder is not there")
+            raise NotDeletable("not_a_project", "it is a link to another folder" if path.is_symlink() else "its folder is not there")
 
         def read(fn):
             try:
                 got = fn()
             except (KeyError, NotAProject):
-                raise NotDeletable("not_a_project", "its folder doesn't hold a project") from None
+                raise NotDeletable("not_a_project", "its folder does not contain a project") from None
             except SessionUnreadable:
                 raise NotDeletable("not_a_project", "this version can't read its project file. You can delete its folder in the Finder") from None
             s = got or sess
             if (path / s.file).is_symlink():
-                raise NotDeletable("not_a_project", "its project file is a link to a file elsewhere")
+                raise NotDeletable("not_a_project", "its project file is a link to another file")
             if not is_this_apps(path, s.data):
                 raise NotDeletable("not_a_project", "its project file was not made by this app. You can delete its folder in the Finder")
             return s
@@ -1441,7 +1439,7 @@ class Store:
         try:
             read(sess.reread)                          # (what is there now, the hold taken)
             if who is not None and who != self.identity(path):
-                raise NotDeletable("project_changed", "another project is in its folder now")
+                raise NotDeletable("project_changed", "its folder now contains a different project")
             inside = self._project_inside(path)
             if inside is not None:
                 raise NotDeletable("holds_a_project", f"another project, {inside.stem}, is inside its folder")
@@ -1512,8 +1510,8 @@ class Store:
             with open(f, encoding="utf-8") as fh:
                 d = json.load(fh)
             who = identity(d, p.stat()) if isinstance(d, dict) else None
-        except (OSError, ValueError) as e:             # listed, not hidden: the folder is still there
-            return {"id": p.name, "path": str(p), "name": p.stem, "who": None, "created": None, "opened": None, "runs": 0, "error": f"unreadable: {e}"}
+        except (OSError, ValueError):                  # listed, not hidden: the folder is still there
+            return {"id": p.name, "path": str(p), "name": p.stem, "who": None, "created": None, "opened": None, "runs": 0, "error": "The project file cannot be read."}
         if not is_this_apps(p, d):
             return None
         why, newer = None, False
@@ -1523,7 +1521,7 @@ class Store:
         except NotAProject:
             return None
         except SessionUnreadable:
-            why = f"written by a newer version of the app (format {d['version']})" if newer else "unreadable: its project file was changed or damaged"
+            why = f"written by a newer version of the app (format {d['version']})" if newer else "The project file was changed or damaged."
         # when it was last opened, by its own log: the last line that says so, else its last line of any kind
         log = d.get("log") if isinstance(d.get("log"), list) else []
         log = [e for e in log if isinstance(e, dict)]

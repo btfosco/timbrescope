@@ -16646,7 +16646,7 @@ class Controller:
                     continue
                 if into_open and (g, k) == ("zout", "openOk") and v and not self.settings[g][k]:
                     # that the last device may be measured with no load says nothing of this one: only the person allows it
-                    ignored.append(f"{ST.SCHEMA[g][k].label} was not turned on: it depends on the device")
+                    ignored.append(f"{ST.SCHEMA[g][k].label} was not turned on, because it depends on the device")
                     continue
                 if ST.retired_choice(g, k, v):            # (a choice taken out since it was kept: not applied, said so)
                     ignored.append(ST.retired_words(g, k, v))
@@ -16670,7 +16670,7 @@ class Controller:
         what of it was left out. `file`: import_setup's, which says what that changes. `project`, `who`: the folder and
         the identity of the project they are meant for (409 project_changed where another is open)."""
         if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
-            raise ApiError(400, "not_a_setup", "That doesn't hold project settings (format qa403-setup).")
+            raise ApiError(400, "not_a_setup", "This does not contain project settings (format qa403-setup).")
         with self.lock:
             self._need_no_check384("apply project settings")
             if made is None:
@@ -16723,10 +16723,10 @@ class Controller:
                         # of the list is kept, so that line goes and this one says why
                         cut = f"limits on readings: limits {LM.MAX_RULES + 1} to {n_in}: at most {LM.MAX_RULES} are saved"
                         ignored = [x for x in ignored if x != cut]
-                        why.append(f"it holds {n_in}, more than the {LM.MAX_RULES} a list can")
+                        why.append(f"there are {n_in}, more than the {LM.MAX_RULES} a list can hold")
                     if n_ok < min(n_in, LM.MAX_RULES):  # one of those checked was refused (and is named above)
                         why.append("one couldn't be used")
-                    ignored.append("limits on readings: the new limits on readings were not applied, as "
+                    ignored.append("limits on readings: the new limits were not applied because "
                                    + " and ".join(why) + ": the ones in force stay")
             for k, v in checked.items():
                 self.settings[k] = v
@@ -16827,7 +16827,7 @@ class Controller:
             none = not named and self.session is None
         try:
             if p.stat().st_size > 2_000_000:
-                raise ApiError(400, "too_big", "That file is too big to hold project settings.")
+                raise ApiError(400, "too_big", "This file is too big to be a project settings file.")
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise ApiError(400, "bad_file", f"Couldn't read project settings from {p}: {e}")
@@ -17213,8 +17213,8 @@ class Controller:
         own = self._own_recipes()[0].get(kind) or {}
         saved = shown.get("changed") is not None and shown["changed"] != (own.get("changed") or own.get("made"))
         raise ApiError(409, "sequence_changed", (f"The sequence “{name}” {'was changed and ' if saved else ''}is {'now' if device == 'dac' else 'no longer'} "
-                                                 "for a DAC. " if kind else "Manual mode is not for a DAC. ")
-                       + "No project was created. Choose again how the signal path is wired.")
+                                                 "for a DAC. " if kind else "Manual mode starts with the analyzer's Generator, not a DAC. ")
+                       + "No project was created. Choose the wiring again.")
 
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None,
@@ -17496,7 +17496,7 @@ class Controller:
                 e = next((x for x in self.store.known_projects() if x["path"] == path), None)
                 name = e["name"] if e else Path(path).stem
                 if e is None:
-                    no = "no_such_project", "it is not in the projects folder or on the recent list"
+                    no = "no_such_project", "it is not in the list of projects"
                 elif self.session is not None and Path(path).resolve() == self.session.path.resolve():
                     no = "project_open", "it is open now"
                 elif self.session is not None and Path(path).resolve() in self.session.path.resolve().parents:

@@ -75,7 +75,7 @@ def test_a_link_to_a_project_is_not_deleted(ctl, tmp_path):
     link.symlink_to(real, target_is_directory=True)
     ctl.store._write("recent", [])
     r = ctl.delete_projects(ask(ctl, link))
-    assert r["deleted"] == [] and codes(r) == [("Real", "not_a_project")] and "a link to a folder" in r["failed"][0]["say"]
+    assert r["deleted"] == [] and codes(r) == [("Real", "not_a_project")] and "a link to another folder" in r["failed"][0]["say"]
     assert link.is_symlink() and (real / "project.json").is_file()
     with pytest.raises(OSError):
         SR.to_trash(link, tmp_path / "Trash")
@@ -209,7 +209,7 @@ def test_a_project_replaced_by_another_of_its_name_is_not_deleted(ctl, tmp_path)
     at["Amp"].rename(tmp_path / "put aside")
     assert made(ctl, "Amp")["Amp"] == at["Amp"]
     r = ctl.delete_projects(shown)
-    assert r["deleted"] == [str(at["Buffer"])] and codes(r) == [("Amp", "project_changed")] and "another project" in r["failed"][0]["say"]
+    assert r["deleted"] == [str(at["Buffer"])] and codes(r) == [("Amp", "project_changed")] and "contains a different project" in r["failed"][0]["say"]
     assert (at["Amp"] / "project.json").is_file()
     for bad in (5, [1], True):
         with pytest.raises(ApiError) as e:

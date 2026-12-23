@@ -891,7 +891,7 @@ def test_mixed_asks_for_each_end(app):  # noqa: F811
       act('new-wiring', { key: 'in', v: 'Balanced' }); act('new-wiring', { key: 'out', v: 'Unbalanced' }); await act('project-new');""")
     assert got["mixed"]["on"] == ["mode:Mixed"] and got["mixed"]["offered"] == 7
     assert "Generator output configuration" in got["mixed"]["text"] and "Analyzer input configuration" in got["mixed"]["text"]
-    assert got["mixed"]["need"] == got["half"]["need"] == "Choose Unbalanced or Balanced for each end first." and got["none"] == 0
+    assert got["mixed"]["need"] == got["half"]["need"] == "Choose Unbalanced or Balanced for each end." and got["none"] == 0
     assert got["whole"]["on"] == ["mode:Mixed", "out:Unbalanced", "in:Balanced"]
     assert got["other"]["on"] == ["mode:Balanced"] and got["again"]["on"] == ["mode:Mixed"]     # the ends are asked again
     assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}, "shown": {"kind": "", "dac": False, "changed": None}}]]

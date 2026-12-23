@@ -986,7 +986,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.ctl.lock:
             self._json(200, {"project": self.ctl.project_info()})
 
-    @route("GET", r"/api/v1/projects", "The projects folder's projects, the recent list, both together (known, the one opened last first) and the preferences.")
+    @route("GET", r"/api/v1/projects", "The projects in the projects folder, the recent list, both combined as known (most recently opened first), and the preferences.")
     def get_projects(self):
         self._json(200, self.ctl.projects())
 
@@ -1102,7 +1102,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_setup(self):
         self._json(200, self.ctl.setup())
 
-    @route("POST", r"/api/v1/setup", "Apply a setup to the open project: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, also (since 0.56.0: the curves and limits that changed, by name), ignored, settings, changes}. Since 0.56.0, in each of the three forms, the hookup has to be confirmed again, Open-circuit measurement is never turned on, and it is refused (409 busy) while anything measures, continuous mode included. project?, who? (since 0.56.0): the folder and identity of the project it is meant for, from project in GET /state (409 project_changed if another is open). With path and neither of them, it is meant for the project that is open when the request arrives.")
+    @route("POST", r"/api/v1/setup", "Apply a setup to the open project: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, also (since 0.56.0: the curves and limits that changed, by name), ignored, settings, changes}. Since 0.56.0, in all three forms: the hookup must be confirmed again; Open-circuit measurement is never turned on; the request is refused (409 busy) while a measurement runs, continuous mode included. project?, who? (since 0.56.0): the folder and identity of the project it is meant for, from project in GET /state (409 project_changed if another is open). With path and neither of them, it is meant for the project that is open when the request arrives.")
     def post_setup(self):
         b = self._body()
         meant = {"project": b.get("project"), "who": b.get("who")}

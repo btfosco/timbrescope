@@ -205,9 +205,9 @@ mode, which has a USB identity of its own.
   Projects page. With no project open, the top bar has two pages: Projects and Analyzer.
 - You can use the Analyzer page without a project. It has the connection, the characterisation, the 384 kHz check, demo
   mode and diagnostics.
-- Click Export all project settings to write every setting of a project to a `.qa403setup.json` file: all measurement pages,
-  the signal path and the limits, but not the details of the device. Any other project can import the file. A whole project
-  exports as a `.zip`.
+- Click Export all project settings to write a `.qa403setup.json` file with the settings of all measurement pages, the
+  signal path and the limits. The details of the device are not included. Any other project can import the file. You can
+  export a whole project as a `.zip`.
 - Runs take names and notes, notes can be pinned to a graph, runs can be copied to another project, and deleted runs
   go to the project's trash.
 - PDF reports can hold any view, results graded against limits, harmonics, and runs overlaid or side by side; CSV

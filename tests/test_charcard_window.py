@@ -204,18 +204,18 @@ def test_the_replace_line_names_per_rate_exactly_what_will_be_written_and_never_
     mine = "QA.S.ui.charPick = { unit: QA.S.char.unit.label, v: '%s' };"
     s = _select(tmp, ctl, char, mine % "unbalanced")
     # a line per rate, each part with its own date (the polarity ticked: 96 and 192 kHz lack it)
-    assert s["line"] == ("As first ticked, a characterisation replaces:\n"
+    assert s["line"] == ("With the default ticks, a characterisation replaces:\n"
                          f"At 48 kHz: the unbalanced baseline of {DAY} and the DAC characterisation with the polarity of {MADE}.\n"
                          f"At 96 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}.\n"
                          f"At 192 kHz: the DAC characterisation’s shorted inputs’ noise of {MADE}."), s["line"]
     assert s["live"] and s["welcomeLine"] == s["line"] and ";" not in s["line"]
     char = _connected(c, ctl, bases=[_base(96000, "balanced", at="2026-12-14T10:00:00Z")])
-    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "As first ticked, a characterisation replaces:\nAt 96 kHz: the balanced baseline of 14 Dec 2026."
+    assert _select(tmp, ctl, char, mine % "balanced")["line"] == "With the default ticks, a characterisation replaces:\nAt 96 kHz: the balanced baseline of 14 Dec 2026."
     # the same at every rate: one line
     for r in (48000, 192000):
         _put(ctl, ctl.qa.info.serial, [_base(r, "balanced", at="2026-12-14T10:00:00Z")])
     assert _select(tmp, ctl, _char(ctl), mine % "balanced")["line"] == (
-        "As first ticked, a characterisation replaces:\nAt 48, 96 and 192 kHz: the balanced baseline of 14 Dec 2026.")
+        "With the default ticks, a characterisation replaces:\nAt 48, 96 and 192 kHz: the balanced baseline of 14 Dec 2026.")
 
 
 def test_characterise_opens_the_sheet_with_that_wiring_its_steps_ticked_and_the_line_follows_the_ticks(app):

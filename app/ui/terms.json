@@ -41,7 +41,7 @@
   },
   {
    "file": "app/ui/help.json",
-   "text": "Also a “Your own” entry",
+   "text": "Add a “Your own” entry",
    "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
   },
   {
@@ -61,7 +61,7 @@
   },
   {
    "file": "app/ui/js/creator.js",
-   "text": "Also a “Your own” entry",
+   "text": "Add a “Your own” entry",
    "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
   },
   {
@@ -14077,7 +14077,7 @@
   {
    "name": "All project settings",
    "kind": "setting",
-   "hint": "Every setting of the project, in one file.",
+   "hint": "Settings of all measurement pages, signal path and limits, in one file.",
    "basis": "the owner, 22 December 2026",
    "was": [
     "Template name"

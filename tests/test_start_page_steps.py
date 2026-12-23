@@ -83,7 +83,7 @@ def test_each_step_opens_only_when_the_one_before_it_is_answered(app):  # noqa: 
             assert st[str(n)]["info"] == (1 if n in (2, 3) else 0), (k, n)                   # (what a step is about can be read before it)
             assert not (n == 3 and nxt < 3 and st["3"]["checked"]), k                        # (not reached: nothing looks answered)
     assert got["blank"] == "1"
-    assert got["a"]["steps"]["1"]["need"] == "Give the project a name first."
+    assert got["a"]["steps"]["1"]["need"] == "Enter a name for the project."
     assert got["b"]["steps"]["2"]["need"] == "Choose Manual mode or Test sequence."
     assert got["c"]["steps"]["3"]["need"] == "Choose how the signal path is wired."
     assert "Choose Mixed if the two ends are wired differently." in got["c"]["steps"]["3"]["text"]
@@ -718,7 +718,7 @@ def test_importing_leaves_the_devices_details_as_the_open_project_has_them(ctl, 
     s = ctl.settings
     assert s["session"] == was and ctl.session.data["settings"]["session"] == was
     assert (s["thd"]["freq"], s["thd"]["outW"], s["noise"]["avg"], s["path"]["chan"], s["path"]["mode"], s["limits"]["on"], s["limits"]["thd"]) == (440.0, 5.0, 16, "Left", "Balanced", True, -61.0)
-    assert s["zout"]["openOk"] is False and r["ignored"] == ["Open-circuit measurement was not turned on: it depends on the device"]
+    assert s["zout"]["openOk"] is False and r["ignored"] == ["Open-circuit measurement was not turned on, because it depends on the device"]
     assert ctl.session.data["log"][-1]["text"].startswith("Project settings applied from Valve amp: ")
     # the other way round it is as the file says: turned off
     ctl.patch_settings({"zout": {"openOk": True}})
@@ -969,9 +969,9 @@ def test_the_panel_has_two_buttons_and_no_page_says_template(app):  # noqa: F811
       await QA.actions['setup-export'](); await QA.actions['setup-import']();
       done({ panel: QA.unesc(h.slice(at, h.indexOf('Other projects', at)).replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' '), all: h, posts: posts });""", k.state(), c.schema())
     p = got["panel"]
-    assert "The file includes the signal path (wiring, External attenuation, Probe / preamp gain)." in p
+    assert "The settings of all measurement pages, the signal path (wiring, External attenuation, Probe / preamp gain) and the limits, in one file." in p
     assert "Export all project settings" in p and "Import all project settings" in p and "Export the project (.zip)" in p
-    assert "all measurement pages, the signal path and the limits" in p and "are not included" in p and "Its own device details do not change." in p
+    assert "are not included" in p and "The device details of that project do not change. You must confirm the hookup again before anything plays." in p
     assert "emplate" not in got["all"] and "Mine" not in got["all"]
     assert [x[1].get("types") for x in got["posts"] if x[0].endswith("dialog")] == [["Project settings (*.json)"]] * 2
     root = Path(__file__).resolve().parent.parent
@@ -999,11 +999,12 @@ def test_an_import_names_its_project_and_says_what_is_now_in_force(app):  # noqa
                                    ["External attenuation", "20 dB"], ["Probe / preamp gain (L)", "−10.5 dB"], ["Probe / preamp gain (R)", "0 dB"]]
     levels = {a: b.replace("\u00a0", " ") for a, b in got["rows"]["levels"]}
     assert levels == {"Level & distortion": "Output watts, 5 W into 8 Ω", "Stepped level sweep": "Output volts, 0.1 to 2 V RMS", "Square & triangle response": "Output volts, 4 Vpp"}
+    assert "Pages with the level set at the device’s output" in got["text"]
     assert "3 settings changed." in got["text"] and "You must confirm the hookup again before anything plays." in got["text"] and "Left out" not in got["text"]
     assert got["closed"] == "" and got["toasts"] == []
     # no page by the device's output: nothing said of it; what was left out is listed; the device's load not named: said
     got = run({"path": {"mode": "Unbalanced"}}, dict(base, changed=1, ignored=["thd.x"]))
-    assert "1 setting changed." in got["text"] and "Level control" not in got["text"] and "Left out thd.x" in got["text"] and got["rows"]["path"][0] == ["Signal path configuration", "Unbalanced"]
+    assert "1 setting changed." in got["text"] and "Pages with the level set" not in got["text"] and "Left out thd.x" in got["text"] and got["rows"]["path"][0] == ["Signal path configuration", "Unbalanced"]
     got = run({"thd": {"drive": "Output watts", "outW": 5}, "session": {"load": 0}}, dict(base, changed=0))
     assert "No setting changed." in got["text"] and "Watts need the load" in got["rows"]["levels"][0][1] and "0 Ω" not in got["rows"]["levels"][0][1]
     # a curve or a limit changed: said by its name, and not that nothing changed
