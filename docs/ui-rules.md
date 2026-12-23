@@ -6,7 +6,8 @@ a test checks it. The names of settings and readings have a document of their ow
 
 The code: `app/ui/js/panels.js` draws the settings on every page and in the sequence editor's cards,
 `app/ui/js/creator.js` the sequence editor's own fields, `app/ui/js/help.js` the popover of an (i), and
-`app/ui/app.css` holds the layout. `app/ui/terms.json` is the list of names, with every explanation.
+`app/ui/app.css` holds the layout. `app/ui/terms.json` is the list of names, with every explanation. The window may use
+what the web view of macOS 13.3 knows (Safari 16.4), which is the oldest macOS that the app asks for.
 
 ## Adding a setting
 
@@ -17,23 +18,28 @@ The code: `app/ui/js/panels.js` draws the settings on every page and in the sequ
    - `R.inp(group, key, label, unit, topic, under, format)` for a number or a short text;
    - `R.area(group, key, label, topic)` for a long text;
    - `R.txt(label, text, colour, topic, under)` for something that is shown and cannot be set there.
-3. `under` is `{fact, warn, bad}`: the figure worked out for the present values, a warning and a refusal. Leave out
-   what does not apply. Never pass the explanation: the builder takes it from `terms.json`.
-4. Choose neither segmented buttons nor a pulldown, and set no width: the builder and the style sheet do both.
-5. Run `tests/test_ui_rules_text.py` and `tests/test_ui_rules_layout.py`. If the row stands only behind a combination of
+3. `under` is `{fact, warn, bad}`: the figure worked out for the present values, a warning and a refusal, each a text or
+   a list of texts. Leave out what does not apply. Never pass the explanation: the builder takes it from `terms.json`.
+4. If the setting can harm the device or the analyzer, or make a reading wrong, say so: under `risks` in the topic's
+   entry in `app/ui/help.json`, and as a `warn` while the value that does it is chosen. Give a choice that is greyed out
+   its reason as `off`. Add a probe for each to `tests/fixtures/ui_protection.json`.
+5. Choose neither segmented buttons nor a pulldown, and set no width: the builder and the style sheet do both.
+6. Run `tests/test_ui_rules_text.py`, `tests/test_ui_rules_layout.py` and `tests/test_ui_rules_protection.py`. If the row stands only behind a combination of
    other settings, add that state to `DEEP` in `test_ui_rules_text.py`.
 
-A card is `panel(title, topic, rows, chip)`. Give its title a sentence under `cards` in `terms.json`.
+A card of settings is `panel(title, topic, rows, chip)`. Its sentence is the `hint` of the entry of that title in `terms.json`
+(kind `panel`), or, where cards of one title differ, the one that `hintsByTopic` gives for its topic. Any other card has its
+sentence under `cards` in the same file, drawn by `QA.cardLine(name)`.
 
 A row that no builder fits (the name of a copy, a list with buttons of its own) must still carry what the builders
-write: the class `row`, a `row-label` with the (i) as its first part, and `fitAttr(…)` with the room that its control
-needs, or `fitAttr('wide')` for a control that always takes the card's width. The sequence editor's own fields do the
+write: the class `row`, a `row-label` with the label's words first and the (i) after them, and `fitAttr(…)` with the room
+that its control needs, or `fitAttr('wide')` for a control that always takes the card's width. The sequence editor's own fields do the
 same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choice there.
 
 ## 1. Cards
 
-- Every card has a title and one short sentence under it that says what the card is for. The sentence comes from `cards`
-  in `terms.json`, and `panelHtml` draws it. *Checked by `test_ui_rules_text.py`.*
+- Every card has a title and one short sentence under it that says what the card is for. *Checked for the cards of settings
+  by `test_ui_rules_text.py`; not for the others.*
 - The settings column of a measurement page is one stack of cards.
 
 ## 2. Rows
@@ -44,43 +50,61 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   on top.
 - A control that needs more room than 58 % takes the card's whole width under its label. So do a text area and a row
   with buttons of its own.
-- A label that is too long for one line breaks between words, and its first line stays level with the control.
+- A label that is too long for one line breaks between words, and its first line stays level with the control. A name with
+  no space in it (a device's, a sequence's) breaks where its column ends.
 
-  Every card is a CSS container named `card`. A row says how much room its control needs in `data-fit`: a step of
-  `QA.FITS` in `panels.js`, or `wide`. The style sheet has one `@container card` rule for each step, under "a settings
-  row". If you change `QA.FITS`, change those rules with it; a test compares the two. The room is worked out from the
-  widths of the font's characters (`QA.textPx`), so no row is measured after it is drawn.
+  The four kinds of card (`.panel`, `.cr-sec`, `.cr-box` and `.cr-level`) are CSS containers named `card`, each with 14 px
+  and a border at either side, so one figure holds for all four: 320 px inside is a card of 350. A row says how much room
+  its control needs in `data-fit`: a step of `QA.FITS` in `panels.js`, or `wide`. The style sheet has, for each step, an
+  `@container card` rule that puts the label at the left, and another that puts segmented buttons on one line. If you
+  change `QA.FITS`, change those rules with it; a test compares the two. The room is worked out from the widths of the
+  font's characters (`QA.textPx`), so no row is measured after it is drawn.
 
 - **Two to four choices are segmented buttons. Five or more are a pulldown.** `QA.choice` decides by the number of choices
   offered; the code that asks for the control never does. A setting whose number of choices depends on another
   setting changes form with it. Segmented buttons that do not fit on one line keep their words on two lines, or stand
   two by two, or one under the other. The tabs over a graph are not a setting, so the rule does not apply to them. The
   other exceptions, each with its reason, are in `EXEMPT` in `test_ui_rules_layout.py`.
+- **Both forms do the same.** The choice already made is inert, as a pulldown's own entry is: a press sends nothing, unless
+  its last write was refused. Every choice is written by `QA.writeChoice` (`main.js`), or by the sequence editor's own
+  writer. A choice that changes form keeps the keyboard, and an entry that is no longer offered is never sent: the window
+  finds the choice again by `data-ck`, which `QA.choice` writes. *Checked by `test_ui_rules_protection.py`.*
 - **A number's field is at most 200 px wide** (`--num-most` in the style sheet), and its unit stands inside the box, after
-  the figure. The unit is not part of what is typed, and a screen reader hears it with the field.
-- **Figures have digits of one width** (tabular numerals) everywhere. The style sheet sets this once, on `#app`.
+  the figure. The unit is not part of what is typed, and a screen reader hears it once: with the field's name where the name
+  has it ("Generator level (Vpp)"), else after it. The sequence editor's own fields do the same by hand, in `creator.js`.
+- **Figures have digits of one width** (tabular numerals). The style sheet sets this once, on `#app`; the hookup sheet keeps
+  its own.
 
-*All of this rule is checked by `test_ui_rules_layout.py`.*
+*`test_ui_rules_layout.py` checks this on the settings of every page and in the sequence editor, in the states that
+`tests/rules_walk.js` draws. It does not look at the projects list, the dialogs or the cards under a graph.*
 
 ## 3. The text under a control
 
 There are three kinds, and `under()` in `panels.js` keeps them apart:
 
-- **An explanation** never changes. It is at most 60 characters and is shown while Show descriptions is on.
+- **An explanation** never changes. It is at most 60 characters and is shown while Show descriptions is on. Never let it
+  say more than the program does.
 - **A fact** is worked out for the present values ("Plays 1999.88 Hz"). It is always shown, the result first. It
   wraps where it needs to and is never cut.
 - **A warning or a refusal** is always shown whole, with its cause, and starts with ⚠ or ✗ as well as having a colour.
-  A choice that is greyed out says why in words that need no pointer. In a pulldown, where an entry can show no
-  reason, `R.pick` writes the reason under the control as a warning.
+  A choice with `off` is greyed out, and `R.pick` writes the reason under the control as a warning, in both forms. (Where
+  the entry's own name gives the cause, "20 Hz – 80 kHz (192 kHz)", nothing more is written.)
 
-*Checked by `test_ui_rules_text.py`, on every page and in every state it can reach.*
+What a setting can do to the device, to the analyzer or to a reading is no explanation. It is a warning under the control
+while the value that does it is chosen, and it is in the (i)'s popover before anything else. It is never only in a
+popover, a hover text or an explanation, which can be hidden.
+
+*`test_ui_rules_text.py` checks how the texts are drawn, in the states it reaches. `test_ui_rules_protection.py` checks that
+each warning, refusal and risk in `tests/fixtures/ui_protection.json` is in its place: a new one has to be added there.*
 
 ## 4. The (i)
 
-A click opens a popover beside the (i), and so do Return and Space. It holds the name, the explanation, a line for each
-choice where the choices need one, and More, which opens the topic in the Guide. It closes with Esc, with a click
-elsewhere and with a second click on the (i), and the keyboard goes back to the (i). Resting the pointer on the (i) for
-300 ms opens it too. *Checked by `test_ui_rules_text.py`.*
+A click opens a popover beside the (i), and so do Return and Space. It holds the name, the explanation, what to know before
+the setting is changed (`risks` in `help.json`, always whole), then a line for each choice where the choices need one, or
+the topic's paragraph about the setting, and More, which opens the topic in the Guide. It closes with Esc, with a click
+elsewhere, with a second click on the (i) and when a dialog opens over it. Opened from the keyboard, it takes the keyboard
+and gives it back to the (i). Resting the pointer on the (i) for 300 ms opens it too. *Checked by `test_ui_rules_text.py`
+and `test_ui_rules_protection.py`.*
 
 ## 5. Show descriptions
 
@@ -91,8 +115,9 @@ nothing else. *Checked by `test_ui_rules_text.py`.*
 
 A file or a folder is shown by its name, never by its path. Where a person may want the place itself, the link "Reveal
 in Finder" stands under the name (`reveal()` in `panels.js`). The app opens only places that it knows: its projects
-folder, the open project and the folder of sequences. *Checked by `test_ui_rules_layout.py`, except for the sequence
-editor's header, which is not built yet.*
+folder, the open project and the folder of sequences. Three places still show a path: the header of the sequence editor,
+until its new header is built; the field File on Signal generator, where the path is what is typed; and the hover text of a
+project in a list. *`test_ui_rules_layout.py` checks the text of the measurement and settings pages.*
 
 ## 7. Words
 
@@ -104,9 +129,12 @@ editor's header, which is not built yet.*
 ## The hookup confirmation
 
 The dialog that asks a person to compare the hookup with the bench is a safety check. No change of layout or wording
-touches it: not its words, not its ticks, not when it is asked for. The settings that it shows under Test conditions
-are drawn by the same builders, with `idPre` set to `hk-`; the builders then leave out `data-fit` and the width of a
-number's field, and the style sheet keeps the digits of the dialog as they were.
+touches it: not its words, not its ticks, not when it is asked for. It is as it was in version 0.57.0. The settings that it
+shows under Test conditions are drawn by the same builders with `idPre` set to `hk-`; the builders then write the texts of
+that version (`SHEET_HINT` in `panels.js`), and leave out `data-fit`, `data-ck` and the width of a number's field. Its (i)s
+(`QA.sheetInfo`) open their topic in the dialog itself, never a popover, and none of the rules above applies to it.
+*`test_hookup_sheet.py` compares its markup with the one of 0.57.0; `test_ui_rules_protection.py` checks that no popover
+stands over it.*
 
 ## Decided, not built yet
 
