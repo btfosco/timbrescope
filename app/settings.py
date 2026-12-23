@@ -95,15 +95,13 @@ class SettingsError(ValueError):
     """A setting refused. Where it is one that doesn't fit the others (check_consistency), `ties` names every setting the rule
     looks at, (group, key), the first the one to give way first; `bound` the most the refused setting may be under the
     others, where the rule is a bound; and `room`, where it is an order (a stop above its start), {(group, key): (above,
-    below)}: what each may lie strictly between with the others as they are, None for an open side (settled). `met`: every
-    refusal settled met on the way to this one."""
+    below)}: what each may lie strictly between with the others as they are, None for an open side (settled)."""
 
     def __init__(self, group: str, key: str, message: str, ties: Sequence[Tuple[str, str]] = (), bound: Optional[float] = None,
                  room: Optional[Dict[Tuple[str, str], Tuple[Optional[float], Optional[float]]]] = None):
         super().__init__(f"{group}.{key}: {message}")
         self.group, self.key, self.message = group, key, message
         self.ties, self.bound, self.room = tuple(ties), bound, dict(room or {})
-        self.met: Tuple["SettingsError", ...] = ()
 
 
 class Refused384(SettingsError):
@@ -1123,11 +1121,23 @@ LEVEL_SIDE[("noise", "snrRef")] = "output"           # the S/N is against the de
 
 # Every setting that is a level, a power, a voltage or a gain played or reached at the device: its generator level or the
 # level at its output (LEVEL_SIDE, less the S/N's reference, which plays nothing), the tones' levels against each other, a
-# DAC's digital level, a test file's, the Generator level limit, and the attenuation entered, which the generator plays
-# that much louder for. A new project never starts one of them, given by nobody, louder than it was in force and louder
+# DAC's digital level and offset, a test file's level, the Generator level limit, the attenuation entered, which the
+# generator plays that much louder for, the ratio of two tones, a burst's attenuation, a modulation's depth, and the lists
+# of levels a sweep plays. A new project never starts one of them, given by nobody, louder than it was in force and louder
 # than its default (settled).
 PLAYED_LEVELS = (set(LEVEL_SIDE) - {("noise", "snrRef")}) | {
-    ("imd", "tl2"), ("imd", "tl3"), ("dac", "level"), ("tvf", "fileLevel"), ("session", "ceiling"), ("path", "pad")}
+    ("imd", "tl2"), ("imd", "tl3"), ("dac", "level"), ("tvf", "fileLevel"), ("session", "ceiling"), ("path", "pad"),
+    ("imd", "ratio"), ("gen", "ratio"), ("gen", "down"), ("gen", "depth"), ("lowlevel", "offset"), ("tvf", "nest"), ("tvl", "list")}
+
+
+def played(group: str, key: str, value: Any) -> float:
+    """How loud one of PLAYED_LEVELS is at a value, in the setting's own unit, to be compared with another value of it: an offset by its
+    size, a burst's attenuation the other way round, a list by its largest entry (an empty one plays nothing)."""
+    if SCHEMA[group][key].type == "text":
+        return max(parse_list(value, *LISTS[(group, key)]), default=-math.inf)
+    if (group, key) == ("gen", "down"):
+        return -math.inf if value == "Silent" else -float(value)
+    return abs(value) if (group, key) == ("lowlevel", "offset") else value
 
 
 def level_side(group: str, key: str) -> Optional[str]:
@@ -1306,10 +1316,10 @@ def settled(s: dict, given: set) -> dict:
     by another choice that takes the page out of the rule (Level control, a mode, a signal). Every rule is
     check_consistency's, which says what each one looks at, so a rule added there is followed here too. SettingsError
     where those given don't fit each other, or a level can't give way so."""
-    seen, looks, stuck, met = set(), 0, None, []
+    seen, looks, stuck = set(), 0, None
 
-    def loud(g: str, k: str, v: float) -> bool:
-        return (g, k) in PLAYED_LEVELS and v > max(s[g][k], SCHEMA[g][k].default)
+    def loud(g: str, k: str, v: Any) -> bool:
+        return (g, k) in PLAYED_LEVELS and played(g, k, v) > max(played(g, k, s[g][k]), played(g, k, SCHEMA[g][k].default))
 
     def rules(x: dict) -> None:
         check_consistency(x)
@@ -1325,8 +1335,6 @@ def settled(s: dict, given: set) -> dict:
             return x
         except SettingsError as e:
             err = e
-        if all((err.ties, err.message) != (m.ties, m.message) for m in met):
-            met.append(err)
         figures = err.bound is not None or err.room    # (a rule about figures: see above)
         for g, k in err.ties:
             if (g, k) in given or (figures and not _figure(SCHEMA[g][k])):
@@ -1345,7 +1353,6 @@ def settled(s: dict, given: set) -> dict:
 
     out = look(s, {})
     if out is None:
-        stuck.met = tuple(met)
         raise stuck
     return out
 
@@ -1357,11 +1364,15 @@ def _figure(f: Field) -> bool:
 
 def _inside(f: Field, above: Optional[float], below: Optional[float], now: float) -> List[float]:
     """The values of a number nearest to `now` that lie strictly between `above` and `below` (None: that side is open): in
-    round figures (a tenth of a decibel, three figures of anything else), then finer, where the gap holds no round one."""
+    round figures (a tenth of a decibel, three figures of anything else), then finer, where the gap holds no round one, and
+    last the middle of the gap. The cycles of a burst are whole numbers: what is played is cut to them (app/gen.py)."""
     up = above is not None and now <= above
     if not up and (below is None or now < below):
         return []                                      # (it lies there already)
     edge, out = float(above if up else below), []
+    if f in (SCHEMA["gen"]["on"], SCHEMA["gen"]["period"]):
+        v = float(math.floor(edge) + (1 if up else -1))
+        return [v] if f.lo <= v <= f.hi else []
     size = abs(edge) * (1.0 if up else 1.0 - 1e-9)     # (three figures of the value sought: 0.999 under 1)
     for n in range(4):
         step = (0.1 if f.unit.startswith("dB") else 10.0 ** (math.floor(math.log10(size)) - 2) if edge else 0.001) * 10.0 ** -n
@@ -1369,6 +1380,8 @@ def _inside(f: Field, above: Optional[float], below: Optional[float], now: float
         v = min(max(round(v, 12) + 0.0, f.lo), f.hi)
         if (above is None or v > above) and (below is None or v < below):
             out.append(v)
+    if above is not None and below is not None:
+        out += [v for v in ((above + below) / 2.0,) if above < v < below]
     return out
 
 

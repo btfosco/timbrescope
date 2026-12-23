@@ -16545,11 +16545,18 @@ class Controller:
                     "frCorrection": copy.deepcopy(self.settings.get("frCorrection")),
                     "moreLimits": copy.deepcopy(self.settings.get("moreLimits"))}
 
-    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str], gone: Optional[set] = None) -> List[Tuple[str, str, Any]]:
+    @staticmethod
+    def _asks_384(g: str, k: str, v: Any) -> bool:
+        """Whether g.k at v, however it is written ("on", 384000.0), asks for the analyzer's 384 kHz sample rate or its capture."""
+        try:
+            return (g, k, ST.check_value(g, k, v)) in (("analyzer", "capture384", "On"), ("analyzer", "rate", P.CAPTURE_RATE))
+        except ST.SettingsError:
+            return False
+
+    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str]) -> List[Tuple[str, str, Any]]:
         """(the lock held) The settings a setup holds that this app takes, [(group, key, value as written)]; the others are
-        added to `ignored` as apply_setup lists them, and those among them that are settings of this app, but not at that
-        value, to `gone`, as (group, key). `holds`: the kind of device the project has."""
-        out, gone = [], set() if gone is None else gone
+        added to `ignored` as apply_setup lists them. `holds`: the kind of device the project has."""
+        out = []
         st384 = self.capture_384_state()               # whether this analyzer's 384 kHz check lets a setup ask for it
         cap384, why384 = bool(st384["available"]), st384["words"]
         for g, grp in ST.renamed_keys(setup.get("settings") or {}).items():     # (keys renamed since: their new names)
@@ -16567,15 +16574,12 @@ class Controller:
                     continue
                 if ST.retired_choice(g, k, v):            # (a choice taken out since it was kept: not applied, said so)
                     ignored.append(ST.retired_words(g, k, v))
-                    gone.add((g, k))
                     continue
                 if (g, k) == ("session", "kind") and not self._kind_ok(v, holds):
                     ignored.append(f"session.kind: no sequence {v!r} here")
-                    gone.add((g, k))
                     continue
-                if not cap384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
+                if not cap384 and self._asks_384(g, k, v):
                     ignored.append(f"{g}.{k}: 384 kHz sample rate is greyed out ({why384})")
-                    gone.add((g, k))
                     continue
                 out.append((g, k, v))
         return out
@@ -16972,12 +16976,12 @@ class Controller:
         gave, what of it was left out). A template that holds a whole wiring decides it, the DAC's own output with it, as
         the Projects page shows it (_template_starts). Where it holds none and the person was asked, the answer stands
         whole: half a wiring in the template never goes over part of it. A setting of the template that can't be used here
-        (384 kHz on an analyzer without it, a choice this version doesn't have) is left out, and with it those that don't
-        fit without it (_without_the_rest)."""
+        (384 kHz on an analyzer without it, a choice this version doesn't have) is left out. The rest is used whole where
+        it fits together; where it doesn't, _one_by_one leaves out what doesn't fit."""
         ignored: List[str] = []
         whole = self._template_starts(tpl)["path"]
-        out, given, gone = {g: dict(kv) for g, kv in start.items()}, set(), set()
-        for g, k, v in self._setup_values(tpl, start["session"].get("kind"), ignored, gone):
+        out, given = {g: dict(kv) for g, kv in start.items()}, []
+        for g, k, v in self._setup_values(tpl, start["session"].get("kind"), ignored):
             if wired is not None and whole is None and (g, k) in (("path", "mode"), ("path", "out"), ("path", "in"), ("dac", "output")):
                 ignored.append(f"{g}.{k}: not used, because you chose the wiring for this project")
                 continue
@@ -16990,56 +16994,68 @@ class Controller:
                     raise ST.SettingsError(g, k, self._refused_384())
             except ST.SettingsError as e:
                 ignored.append(f"{g}.{k}: {e}")
-                gone.add((g, k))
                 continue
             out.setdefault(g, {})[k] = v
-            given.add((g, k))
+            given.append((g, k))
         if whole is not None:
             if ("dac", "output") not in given:
                 out["dac"]["output"] = self._dac_end(whole)
         elif wired is not None and (dac or out["dac"]["source"] in ST.DAC_DIGITAL):
             out["dac"]["output"] = self._dac_end(wired)
-        unit = self._unit_for_kind(out["session"], start["session"],      # (the rating's unit follows the template's kind)
-                                   {k: None for g, k in given | {("session", k) for k in fields or {}} if g == "session"})
+        # (the rating's unit follows the template's kind)
+        unit = self._unit_for_kind(out["session"], start["session"], dict(fields or {}, **{k: None for g, k in given if g == "session"}))
         if unit:
             out["session"]["ratedUnit"] = unit
-        return self._without_the_rest(start, out, given, gone, ignored), len(given), ignored
+        try:
+            return self._vp(self.settings, out, yields=True), len(given), ignored
+        except ST.SettingsError:
+            new, taken = self._one_by_one(start, out, given, ignored)
+            return new, taken, ignored
 
-    def _without_the_rest(self, start: Dict[str, Any], change: Dict[str, Any], given: set, gone: set, ignored: List[str]) -> dict:
-        """The settings in force with `change` (`start` and a template's settings, `given`) made to them. Where they don't fit
-        together, and a setting of the template that can't be used here (`gone`) has a part in it, the template's settings
-        that such a rule is about are taken out and put back one by one, and those that don't fit are left out too and said
-        in `ignored`: they start as they would without the template. Two settings that contradict each other with nothing of
-        that kind in it are refused (SettingsError)."""
-        def made(held: Sequence[Tuple[str, str]]) -> dict:
-            now = {g: dict(kv) for g, kv in change.items()}
-            for g, k in held:
-                if k in start.get(g, {}):
-                    now[g][k] = start[g][k]
-                else:
-                    del now[g][k]
-            return self._vp(self.settings, now, yields=True)
-        held: List[Tuple[str, str]] = []
+    # what a template says of where the signal comes from, at what rate, and how it is wired: never left out for a frequency,
+    # an averaging or anything else that doesn't fit it (_one_by_one)
+    TEMPLATE_FIRST = (("path", "mode"), ("path", "out"), ("path", "in"), ("dac", "source"), ("dac", "output"), ("dac", "player"),
+                      ("dac", "format"), ("dac", "rate"), ("dac", "capture"), ("analyzer", "capture384"), ("analyzer", "rate"))
+
+    def _one_by_one(self, start: Dict[str, Any], change: Dict[str, Any], given: List[Tuple[str, str]], ignored: List[str]) -> Tuple[dict, int]:
+        """The settings of a project made from a template whose settings (`given`, among `change`) don't fit together: (the
+        settings, how many of the template's are among them). The project's own start with the template's wiring, Signal
+        source and rates, to which what is only taken over gives way; then the template's other settings one after another, as
+        apply_setup takes them: each that doesn't fit what is there is left out and said in `ignored`. One that fits once a
+        later one is in (a start above the stop in force) is taken then. Never refused: what no template gives stays as in `start`."""
+        first = [key for key in self.TEMPLATE_FIRST if key in given]
+        base = {g: dict(kv) for g, kv in start.items()}
+        base.setdefault("path", {}).update({k: v for k, v in change["path"].items() if k in ("mode", "out", "in")})
+        base["dac"]["output"] = change["dac"]["output"] if "output" in change["dac"] else base["dac"].get("output", self.settings["dac"]["output"])
+        base["session"]["ratedUnit"] = change["session"]["ratedUnit"]
+        now, why = self._vp(self.settings, base, yields=True), {}
+        for g, k in first:
+            more = dict(base, **{g: dict(base.get(g) or {}, **{k: change[g][k]})})
+            try:
+                now, base = self._vp(self.settings, more, yields=True), more
+            except ST.SettingsError as e:
+                why[(g, k)] = e
+        taken: Dict[str, Any] = {}
+        for g, k in first:
+            if (g, k) not in why:
+                taken.setdefault(g, {})[k] = change[g][k]
+        new, left = now, [key for key in given if key not in first]
         while True:
-            try:
-                out = made(held)
+            still = []
+            for g, k in left:
+                # (with those taken before it named too, so that none of them follows it: ST.validate_patch)
+                more = dict(taken, **{g: dict(taken.get(g) or {}, **{k: change[g][k]})})
+                try:
+                    new, taken = self._vp(now, more), more
+                except ST.SettingsError as e:
+                    still.append((g, k))
+                    why[(g, k)] = e
+            if len(still) in (0, len(left)):
                 break
-            except ST.SettingsError as e:
-                # (of a rule's settings the first gives way first: the one it is about)
-                more = [next((key for key in err.ties if key in given and key not in held), None)
-                        for err in e.met or (e,) if gone & set(err.ties)]
-                if not any(more):
-                    raise
-                held += [key for key in dict.fromkeys(more) if key]
-        for key in list(reversed(held)):
-            try:
-                out = made([h for h in held if h != key])
-                held.remove(key)
-            except ST.SettingsError as e:
-                why = [err for err in e.met if key in err.ties]
-                ignored.append(f"{key[0]}.{key[1]}: {why[-1] if why else e}")
-                given.discard(key)
-        return out
+            left = still
+        out = [key for key in given if key[1] not in taken.get(key[0], {})]
+        ignored += [f"{g}.{k}: {why[(g, k)]}" for g, k in out]
+        return new, len(given) - len(out)
 
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None) -> dict:
