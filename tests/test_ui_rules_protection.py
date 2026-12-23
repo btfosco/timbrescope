@@ -102,6 +102,18 @@ def test_what_to_know_before_a_change_is_of_a_setting_the_topic_serves():
                 assert (t, k) in {("project_setup", "card"), ("hookup", "Hookup confirmation")}, (t, k)
 
 
+def test_noise_and_hum_says_of_the_window_what_0_57_0_said_and_warns_of_none(served):
+    """0.57.0 drew one sentence under Window on Noise & hum, whichever window was chosen, and no warning: Rectangular and
+    Bartlett are warned of on the other pages."""
+    b, srv, ctl = served
+    said = ("(function (pg) { return ['Rectangle', 'Bartlett', 'Hann'].map(function (w) { var S = RULES.clone(QA.S.server.settings); S[pg].win = w; RULES.draw(pg, S, false); "
+            "var r = document.querySelector('#panels [data-ck=\"' + pg + '.win\"]').closest('.row'); "
+            "return [].filter.call(r.querySelectorAll('.hint'), function (h) { return !h.closest('details.fold'); }).map(function (h) { return [h.className, h.textContent.replace(/\\u00a0/g, ' ').trim()]; }); }); })('%s')")
+    noise, thd = got(b.run(srv.url + "/", 1440, 900, T.READY, [T.go("noise"), {"eval": T.WALK}, ev(said % "noise"), T.go("thd"), {"eval": T.WALK}, ev(said % "thd")], timeout=300))
+    assert noise == [[["hint fact", "For noise the window hardly matters; hum lines read best with Hann or flat top."]]] * 3, noise
+    assert [[c for c, _ in x] for x in thd] == [["hint warn"], ["hint warn"], []], thd
+
+
 def test_the_guide_names_every_result_that_synchronous_averaging_lowers_the_noise_of():
     """The waveform and the transfer characteristic are drawn from the time-averaged blocks too (app/engine.py, `first`)."""
     text = next(x for v in T.HELP.values() for x in v.get("paras", []) if isinstance(x, str) and x.startswith("Synchronous averaging: "))

@@ -831,7 +831,7 @@
       // the others' as they have come: asked only once the list is opened (QA.winListOpen)
       // the chosen one by its name alone, so the closed list is never cut short (its costs are in the line under it)
       const opts = names.map((wn) => ({ v: wn, label: winOptLabel(wn, rec, wn === g.win ? null : ok ? winHave(n, wn) : null), fit: winOptLabel(wn, rec, null) }));
-      return R.pick(meas, 'win', 'Window', opts, 'win', h && h.warn ? h : { warn: WIN_WARN[g.win] || '' }, QA.fold('win:' + meas, 'Compare windows', (ok ? winCostsHtml(meas, g.win, n, rate, mine, +longest || 0) : '') + winNoteHtml(meas, rec), 'hint-fold'));
+      return R.pick(meas, 'win', 'Window', opts, 'win', h && (h.warn || h.fact) ? h : { warn: WIN_WARN[g.win] || '' }, QA.fold('win:' + meas, 'Compare windows', (ok ? winCostsHtml(meas, g.win, n, rate, mine, +longest || 0) : '') + winNoteHtml(meas, rec), 'hint-fold'));
     };
     // no window where the record is made to fit the block (Resample to FFT bin): what else is on the inputs spreads
     const NO_WINDOW = 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.';
@@ -1364,7 +1364,7 @@
         c.inputPanel('noise', null, 'set'),
         c.bandPanel('noise'),
         panel('Analysis', 'analysis', digShown('noise', ['mains'], [R.pick('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft'),
-          c.winRow('noise'),
+          c.winRow('noise', { fact: 'For noise the window hardly matters; hum lines read best with Hann or flat top.' }),
           R.pick('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', off: v * N.fft > 8388608 ? 'One run holds at most 8,388,608 samples, the averages times the FFT size. Choose a smaller FFT size.' : '' }))), 'avg', c.avgHint('noise')),
           ...(N.avg > 1 ? [R.pick('noise', 'avgType', 'Averaging type', ['Power', 'Exponential', 'Cross-correlation'], 'avg', N.avgType === 'Cross-correlation' ? c.CROSS : {})] : []), c.liveRow('noise'),
           R.pick('noise', 'detector', 'Detector', ['RMS', 'Quasi-peak', 'Average'], 'detector', N.detector === 'Quasi-peak' ? { warn: 'As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.' } : {}),
