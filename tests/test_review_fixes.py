@@ -135,7 +135,7 @@ def test_a_session_from_a_newer_app_is_refused_not_misread(tmp_path):
     (tmp_path / "broken").mkdir()
     (tmp_path / "broken" / "session.json").write_text("{not json")
     listed = {x["id"]: x for x in store.list_projects()}
-    assert "newer" in listed[s.path.name]["error"] and "unreadable" in listed["broken"]["error"]
+    assert "newer" in listed[s.path.name]["error"] and "cannot be read" in listed["broken"]["error"]
 
 
 def test_runs_record_the_analyzer_and_a_utc_time(tmp_path):
