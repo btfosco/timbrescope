@@ -92,6 +92,18 @@ def test_a_project_with_another_inside_it_is_not_deleted(ctl, tmp_path):
         if open_:
             assert ctl.session.path == b
             ctl.close_project()
+    # the open one is never taken along, though its project file is gone; nor is a folder that can't be looked into
+    ctl.open_project(str(b))
+    (b / "project.json").rename(tmp_path / "aside.json")
+    r = ctl.delete_projects(ask(ctl, a))
+    assert codes(r) == [("Outer", "holds_a_project")] and "the open project, Inner" in r["failed"][0]["say"] and b.is_dir()
+    (tmp_path / "aside.json").rename(b / "project.json")
+    ctl.close_project()
+    (a / "reports").chmod(0)
+    try:
+        assert codes(ctl.delete_projects(ask(ctl, a))) == [("Outer", "not_deleted")] and a.is_dir()
+    finally:
+        (a / "reports").chmod(0o755)
     # the open project's own Delete the same, before it is closed
     ctl.open_project(str(a))
     with pytest.raises(ApiError) as e:

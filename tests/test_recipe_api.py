@@ -1172,14 +1172,14 @@ def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_
         assert e.message.startswith(f"“{label}” can't be changed while a sequence runs"), e.message
     e = refused(c.set, session={"rated": 7.0})
     assert (e.status, e.code) == (409, "busy") and e.message.startswith("“DUT rated output” can't be changed while a sequence runs")
-    # a setup that would change one is refused as a whole: nothing of it applied, what goes beside the settings neither
+    # a setup is refused as a whole while anything runs (since 0.56.0, whatever it would change): nothing of it applied, what goes beside the settings neither
     setup = copy.deepcopy(c.setup())
     setup["settings"]["session"]["load"] = 4.0
     setup["settings"]["thd"]["fft"] = 32768
     setup["userWeighting"] = {"name": "Mine", "points": [[20.0, -3.0], [20000.0, -3.0]]}
     before = copy.deepcopy(ctl.settings)
     e = refused(c.apply_setup, setup)
-    assert (e.status, e.code, e.body["key"]) == (409, "busy", "load") and ctl.settings == before
+    assert (e.status, e.code) == (409, "busy") and ctl.settings == before
     assert ctl.settings["session"]["rated"] == 6.0 and ctl.settings["session"]["load"] == 8.0
     c.edit_project(model="Mk II", notes="Warm for an hour", load=8.0)                     # nothing held changes: taken
     c.edit_project(kind="line-valve")                                                      # with a rating given, the unit stays

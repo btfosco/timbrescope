@@ -1416,8 +1416,10 @@ class Store:
             sess.release()
 
     def _project_inside(self, path: Path) -> Optional[Path]:
-        """A project's folder somewhere inside `path`, or None."""
-        for d, subs, files in os.walk(path):
+        """A project's folder somewhere inside `path`, or None. NotDeletable where a folder of it can't be looked into."""
+        def unread(e: OSError):
+            raise NotDeletable("not_deleted", f"{Path(e.filename or path).name} in its folder can't be read")
+        for d, _, files in os.walk(path, onerror=unread):
             if Path(d) != path and (PROJECT_FILE in files or LEGACY_FILE in files) and self.describe(Path(d)) is not None:
                 return Path(d)
         return None
@@ -1986,9 +1988,12 @@ class Store:
 
     @staticmethod
     def is_project(path) -> bool:
-        """Whether a project's folder is there, with its project file in it."""
+        """Whether a project's folder is there, with its project file in it. Not where its folder can't be looked into."""
         p = Path(path)
-        return (p / PROJECT_FILE).exists() or (p / LEGACY_FILE).exists()
+        try:
+            return (p / PROJECT_FILE).exists() or (p / LEGACY_FILE).exists()
+        except OSError:
+            return False
 
     def who_is_at(self, path) -> Optional[dict]:
         """Which project is at `path`: {who (when it was made and the folder itself: the same for as long as it is that

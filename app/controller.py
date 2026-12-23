@@ -17418,6 +17418,8 @@ class Controller:
                     no = "no_such_project", "it is not in the projects folder or on the recent list"
                 elif self.session is not None and Path(path).resolve() == self.session.path.resolve():
                     no = "project_open", "it is open now"
+                elif self.session is not None and Path(path).resolve() in self.session.path.resolve().parents:
+                    no = "holds_a_project", f"the open project, {self.session.name}, is inside its folder"
                 else:
                     no = None
                     try:

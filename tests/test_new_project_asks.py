@@ -872,12 +872,12 @@ def test_the_form_opens_with_no_wiring_chosen_and_makes_nothing_without_one(app)
       act('new-wiring', { key: 'mode', v: 'Unbalanced' }); out.chosen = look(); await act('project-new'); QA.S.ui.wName = 'Next'; sequence(''); out.made = look();""",
                 setup=lambda k: (k.new_project("Was unbalanced", path={"mode": "Unbalanced"})))
     o = got["open"]
-    assert o["on"] == [] and o["offered"] == 3 and o["need"] == "Choose a signal path configuration first." and got["missing"] == 0
+    assert o["on"] == [] and o["offered"] == 3 and o["need"] == "Choose how the signal path is wired." and got["missing"] == 0
     assert "How is the signal path wired?" in o["text"] and "How the analyzer’s outputs and inputs are wired." in o["text"]
     assert "Unbalanced (RCA) Balanced (XLR) Mixed" in o["text"] and "Signal source: Generator." in o["text"]
     assert "External attenuation, Probe / preamp gain and the DAC settings start at their defaults." in o["text"]
     assert got["chosen"]["on"] == ["mode:Unbalanced"]
-    assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Unbalanced"}}]]
+    assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Unbalanced"}, "shown": {"kind": "", "dac": False, "changed": None}}]]
     assert got["made"]["on"] == []                                                      # the next one is asked again
 
 
@@ -894,7 +894,7 @@ def test_mixed_asks_for_each_end(app):  # noqa: F811
     assert got["mixed"]["need"] == got["half"]["need"] == "Choose Unbalanced or Balanced for each end first." and got["none"] == 0
     assert got["whole"]["on"] == ["mode:Mixed", "out:Unbalanced", "in:Balanced"]
     assert got["other"]["on"] == ["mode:Balanced"] and got["again"]["on"] == ["mode:Mixed"]     # the ends are asked again
-    assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}}]]
+    assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"}, "shown": {"kind": "", "dac": False, "changed": None}}]]
 
 
 def test_a_dacs_form_asks_about_its_own_outputs_and_says_the_source(app):  # noqa: F811
@@ -923,7 +923,7 @@ def test_one_press_makes_one_project_and_the_form_is_then_empty(app):  # noqa: F
       gates[1][0]({ project: { name: 'Next' } }); await c;
       out.after = look(); out.left = [QA.S.ui.wName, QA.S.ui.wHow, QA.S.ui.wSeq, QA.S.ui.wWired, QA.S.ui.wKind];""")
     assert got["pressed"] == 1 and got["refused"] == [["mode:Balanced"], "Next"] and got["again"] == 2
-    assert got["posts"][1][1] == {"name": "Next", "path": {"mode": "Balanced"}}
+    assert got["posts"][1][1] == {"name": "Next", "path": {"mode": "Balanced"}, "shown": {"kind": "", "dac": False, "changed": None}}
     assert got["left"] == ["", "", "", None, ""] and got["after"]["on"] == [] and got["after"]["offered"] == 3
 
 
