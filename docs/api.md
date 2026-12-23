@@ -2141,18 +2141,29 @@ of yours `made` and `changed`, a sequence that offers its level as a choice `lev
 
 A step runs with the app's defaults for every run and analysis setting of its measurement, then its own `settings`. Since
 0.57.0 nothing comes from the measurement's page. What describes the device, the hookup and the analyzer comes from the
-project: `session`, `path`, `analyzer` and `limits`, the other measurements' groups (Noise & hum's `noise.mains` is read by
-most analyses), and the `dac` group. A DAC check step (`meas` `dac`) starts the `dac` group from the defaults too, but for
-what says which DAC it is and how it is fed (`source`, `device`, `player`, `format`, `rate`, `bits`, `inputBits`, `dsdRate`,
-`transport`, `dsdFile`, `formats` and `capture`). `gen.file`, chosen on this computer, stays as it is, and so do the settings
-of kind `view` and `label`. The pages are left as the last steps set them.
+project: `session`, `path`, `analyzer`, `limits`, and the settings that `GET /api/v1/schema` lists as `steps.projectOwn`:
+`noise.mains` (most analyses read it), `fr.cal`, `fr.corr` and `fr.corrOn`, `gen.file` (chosen on this computer), and what the
+`dac` group says of the DAC and how it is fed (`source`, `device`, `player`, `format`, `rate`, `bits`, `inputBits`, `dsdRate`,
+`transport`, `dsdFile`, `formats` and `capture`). Every step that runs with a DAC, not a DAC check alone, starts the rest of
+the `dac` group (`level`, `dither`, `zero`, `profile`, `modDither`, `seed`, `threeTones`, `acquisitionS`, `settleS`, `checks`,
+`bandEdge`, `notchQ`, `gateExcessNs`, `gateMarginDb`) from the defaults too, then sets its own `dac` settings. A setting of
+`steps.projectOwn` that a step states stays for the steps after it, so a DAC check that sets `dac.rate` sets it for the
+sequence. The settings of kind `view` and `label` stay as they are.
+
+A step is set up the same way whatever the pages hold: no other measurement's page is looked at, and an automatic choice (the
+window for an outside source read with `tvf.fit` `Window`) is made as on a page at its defaults. The check before a run, the
+run and `POST /recipes/check` use the same function. The pages are left as the last steps set them. A page that no longer
+fits what a step set of the project (a sweep's stop above what the DAC's rate allows) gives way, as in a new project.
 
 A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious?, note?, limit?, marginal?, onFail?, series?, switch?}`:
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted. Since 0.52.0 a step may instead
   be a timed rest, `{meas: "rest", name?, seconds?}` (see [the Test sequences page](#the-test-sequences-page-each-steps-status-its-tick-abort-this-step-and-a-timed-rest)).
 - `settings`: `{group: {key: value}}` for the measurement's own group (and `path`, the wiring it needs, and `dac`, the DAC
-  and the format it plays, but never `dac.device`, the audio device, which is the project's and left out of anything
-  shared, nor `dac.formats`, which a run reads as it starts; any other group is refused, naming the step and the group), applied to the project before the step runs, as if set on its page, so
+  and the format it plays; any other group is refused, naming the step and the group). What only the project states
+  (`steps.notInSteps` in `GET /api/v1/schema`) is refused, 400 `bad_recipe`: `dac.device`, the audio device, which is left out
+  of anything shared; `dac.formats`, which a run reads as it starts; and, since 0.57.0, `noise.mains`, `fr.cal`, `fr.corr` and
+  `fr.corrOn`. A file in the sequence folder that states one of those four is still listed and opened. Its run is 409
+  `step_unfit` where the project has another value. The settings are applied to the project before the step runs, as if set on its page, so
   the page shows what was measured. Where the step's `path` needs another hookup than the one in force (the outputs'
   or inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs), the run stops before
   the step, the outputs off (`prompt.step` `wiring`): the text says what changes and each check of the new hookup the
@@ -2203,12 +2214,14 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   - `base` (`"page"` or `"defaults"`, any other value refused) is not used: every step starts from the app's defaults.
   - `preset` names a preset of the step's measurement. `POST` and `PUT /recipes`, `POST /recipes/import` and
     `POST /recipes/{id}/copy` save its values in the step's `settings`, under the ones the step gives, and leave the name
-    out. The values are the preset's run and analysis settings that this version can take, without its limit, `dac.device`
-    and `dac.formats`. A preset that isn't there is 400 `bad_recipe`, with the `step`. `POST /recipes/check` does the same,
-    and gives a missing preset as its `problem` (`field` `preset`).
+    out. The values are the preset's run and analysis settings that this version can take, so that the step is set up as it
+    was with the preset named, without its limit and without what only the project states (`steps.notInSteps`). A preset that
+    isn't there is 400 `bad_recipe`, with the `step`. `POST /recipes/check` does the same,
+    and gives a missing preset as its `problem` (`field` `preset`). Its `older` says what saving changes: ask it before you save.
   - A file in the sequence folder, written before 0.57.0, may still name one. `GET` then gives the step's `preset` as the
-    file has it. Its run looks the preset up by name as it did: the defaults, then the preset and its limit, then the
-    step's own settings, and 409 `step_unfit` before anything plays where the preset isn't there. An export of it holds the values.
+    file has it. Its run looks the preset up by name as it did: the defaults, then the preset, whole, and its limit, then the
+    step's own settings. The check before the run does the same, so a step that can't be set up, or whose preset isn't there,
+    is 409 `step_unfit` before anything plays. An export of it holds the values, and its answer lists what differs (`changes`).
     `POST /recipes/import` with `save` false gives the name back, for the caller to deal with.
 - A step that sets its own level (a setting of its measurement a level can be bound to: `outV`, `outW`, `level`, a
   sweep's `toW`, …, in any form) plays that level alone, flat, from the analyzer, unless it sets `tvf.nest`, `tvl.nest`,
@@ -2722,9 +2735,11 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
    "id": "my-line-stage", "file": "my-line-stage.json",
    "clash": {"id": "my-line-stage", "name": "My line stage", "file": "my-line-stage.json", "builtin": false, "by": "id"},
    "changes": {"fromDefaults": [...], "fromOriginal": {"recipe": [...], "steps": [...]}, "counts": {"fromDefaults": 4, "fromOriginal": 1}},
-   "steps": [{"tokens": {"thd": {"outV": "measurement level, in volts"}}, "preview": {"thd": {"outV": 1.0}}, "why": {}}],
+   "steps": [{"tokens": {"thd": {"outV": "measurement level, in volts"}}, "preview": {"thd": {"outV": 1.0}}, "why": {},
+              "setup": {"settings": {"thd": {"freq": 1000.0, "…": "…"}, "path": {"…": "…"}}, "setBy": {}, "dac": false}}],
    "picks": {"level": "1v"}, "levelText": {"level": "1 V"}, "worked": {"level": {"third": "3.33 W"}},
-   "text": {"about": "…", "needs": "…", "steps": [{"name": "Gain and distortion at 1 V", "ask": "…"}]}}
+   "text": {"about": "…", "needs": "…", "steps": [{"name": "Gain and distortion at 1 V", "ask": "…"}]},
+   "older": null}
   ```
 
   `problem` is the first thing the check refuses (`step` counts from 0), `problems` the values that don't fit their
@@ -2735,14 +2750,33 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   the change summary: `fromDefaults`, each setting a step gives that differs from the app's default (`kind` `value`),
   follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, and a step
   graded pass or fail only (`passfail`, its `marginal` false), each `{step, stepName,
-  meas, group, key, label, unit, kind, value, default, inEffect, text}` (`inEffect` false: the setting does nothing as
+  meas, group, key, label, unit, kind, value, default, inEffect, main, aside, text}` (`inEffect` false: the setting does nothing as
   the step sets the rest over the app's defaults; since 0.57.0 there is no `kind` `preset` or `page`, and no entry for
-  `base` or `preset`); `fromOriginal`, given `original` (a sequence's id, read as written, or a sequence), what changed
+  `base` or `preset`). Since 0.57.0 `text` is short, for a list grouped by step: it names neither the step nor its
+  measurement, which `step`, `stepName` and `meas` give. `main` is its first part and `aside` the part in brackets:
+  `"Generator frequency: 2000 Hz (Default: 1000 Hz)"` is `"Generator frequency: 2000 Hz"` and `"Default: 1000 Hz"` (before:
+  `"Level & distortion, step 1: Generator frequency 2000 Hz (the app’s default is 1000 Hz)"`). `fromOriginal`, given `original` (a sequence's id, read as written, or a sequence), what changed
   from it: the name (when editing), about, needs, what it runs with and its levels, then steps `added`, `removed` and
-  `changed` with their `fields`, steps paired by measurement and name. `steps` gives each step's level and relative
+  `changed` with their `fields`, steps paired by measurement and name (each step's `meas` too, and `main`, `aside` and `text`
+  in the same form: `"Averages: 4 (Was: 2)"`). `steps` gives each step's level and relative
   values in words, with what they work out at now (`preview`, against the open project, or the app's settings with
   none open; `null` with the reason in `why` when it can't be), `worked` what the draft's entries worked out from the
   project come to as it stands (as the levels answers below give it), and `text` the sequence's words at `levels`.
+  Since 0.57.0:
+  - each step's `setup` is what it runs with as the project stands, from the function that sets a step up for a run:
+    `settings` (its measurement's group and `path`, and `dac` for a step that runs with a DAC), `dac` (whether it does) and
+    `setBy` (`{"dac.rate": {"step": 0, "name": "DAC check"}}`: the settings of `steps.projectOwn` that an earlier step of the
+    sequence sets, `step` from 0). `null` for a step that can't be read.
+  - `older` is for a sequence that names a preset, or states what only the project states since 0.57.0; `null` for any other.
+    `{steps, changes, missing}`: `steps` as saving it would make them, `changes` every difference between what the stored
+    steps do when run and what the saved ones will do, `[{step, name, meas, preset, items: [{group, key, label, was, now,
+    main, aside, text}]}]` (`"THD+N limit: the project’s, −70 dB (Was: −90 dB)"`), and `missing` the steps whose preset
+    isn't there, `[{step, name, meas, preset}]`, which keep its name in `steps`.
+- `POST /api/v1/recipes/load-preset` `{step, preset}` (since 0.57.0) gives a step of a sequence with a preset's values in place
+  of its measurement's own settings: `{step, limitRemoved, text}`. Nothing is saved, and nothing in the answer names the
+  preset but `text`. The preset's limit is not loaded. The step's own `limit` stays, unless the preset changes what it is
+  checked on (Noise & hum's `noise.grade`: a noise level or an SNR): it is then `null`, with `limitRemoved` true. 404
+  `no_preset` for a preset that isn't there.
 - `POST /api/v1/recipes/import` `{path, ifExists?, save?}` reads a sequence file in as one of yours: `ifExists` `refuse`
   by default (409 `recipe_exists` or `builtin_recipe`, carrying the checked sequence as `recipe` so it can be opened and
   renamed), `replace` or `rename`: the first free id and, when the file's name is already a sequence's (yours or a
@@ -2755,7 +2789,7 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   refused with 400 `bad_file`; one that isn't sound with 400 `bad_recipe`. Its `builtin`, `order`, `made` and
   `changed` are left out. `save: false` only reads it: `{recipe, id, file, clash}`.
 - `POST /api/v1/recipes/{id}/export` `{path}` writes a sequence out as a file of its own (`.json` added when the path has
-  no suffix): `{path, bytes}`, or 400 `bad_path`, saying why in words: `path` not a full path as text (from `/` or
+  no suffix): `{path, bytes}` (with `changes`, as in the check's `older`, where a preset that a step names made any), or 400 `bad_path`, saying why in words: `path` not a full path as text (from `/` or
   `~`), a folder (name the file to write in it), or a place that can't be written. A file already there is written
   over. A built-in one is written without its marker and place, with `from` its name, so the file is yours to post,
   import or drop into the folder. A step's Generator file (`settings.gen.file`) that is a path on this computer is left
@@ -3057,8 +3091,9 @@ what its steps bind (a level token on `outV`/`outW`, or on a watts or volts-out 
 `level`, a generator sweep end or inside `fromGain` is the input; nothing bound: output), and a sequence whose level
 is bound to both sides, or against its declared side, is refused. `GET /api/v1/schema` lists which settings are
 which as `levelSides` (`{"thd.outV": "output", "thd.level": "input", ...}`), and as `alone` what a step that sets its
-own level plays beside it in place of the page's (`{"tvf": {"nest": "", "emph": "None", "source": "The analyzer"},
-...}`: see `base`).
+own level plays beside it (`{"tvf": {"nest": "", "emph": "None", "source": "The analyzer"},
+...}`: the app's defaults). `steps` lists what a step leaves to the project, `projectOwn`, and what of it a step can't
+state, `notInSteps`, each `{group: [keys]}` (since 0.57.0).
 
 A token inside `fromGain` is the input's, in its `else` as in its `mv`, where a token as the `else` of `rated` or
 `ratedDbv` takes its setting's side. `fromGain` is the output that the gain a Level & distortion step measured (the mean
@@ -6962,7 +6997,7 @@ What differs from page to page:
 | The DAC's own (device and path, noise modulation, out of band, low-level signals, J-test & jitter) | `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | need `dac.source` `"Audio device"` or `"Test files"`; the analyzer's outputs play nothing |
 | Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |
 | A sweep drawing itself while it runs | | `GET /api/v1/jobs/{id}/points` |
-| Test sequences | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`, `/levels`; `POST /api/v1/recipes/check`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
+| Test sequences | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`, `/levels`; `POST /api/v1/recipes/check`, `/recipes/load-preset`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
 | Analyzer, Signal path, Project | | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle`, `/parts`, `/prefs`; what to do when the analyzer is unplugged: `analyzer.reconnect` |
 
 How the window looks is the window's own, not the app's: the appearance and layout, the date form, folded panels,
@@ -7291,7 +7326,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Settings | `schema`, `settings`, `windows`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
-| Test sequences and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `recipe_steps`, `set_recipe_steps`, `abort_step`, `skip_rest`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
+| Test sequences and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `load_step_preset`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `recipe_steps`, `set_recipe_steps`, `abort_step`, `skip_rest`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `results_analysis`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
