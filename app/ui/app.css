@@ -331,8 +331,8 @@ select.applied { border-color: var(--accent); color: var(--text); box-shadow: in
 .card-say { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
 .panel > .card-say { margin-top: -5px; }
 .card-head > .card-say, .hrow > .card-say { flex: 1 1 100%; margin-top: -4px; } .next-run > .card-say { margin: 0 0 2px; } #moreLimits > .hrow.own-limit-say { padding-bottom: 4px; }
-.col-head { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; grid-column: 1 / -1; padding: 0 2px; }
-.col-head .hd { font-size: 12.5px; margin: 0; }
+.col-head { display: flex; align-items: center; gap: 4px 0; flex-wrap: wrap; min-width: 0; grid-column: 1 / -1; padding: 0 2px; }
+.col-head .hd { font-size: 12px; margin: 0; }
 .why-switch { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; white-space: nowrap; }
 .switch { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 2px; border: 0; border-radius: 11px; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; cursor: pointer; }
 .switch:hover { color: var(--text); }
