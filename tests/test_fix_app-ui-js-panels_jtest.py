@@ -48,7 +48,7 @@ def test_24_bits_asked_on_a_16_bit_stream_is_described_as_the_16_bit_adaptation(
     c, ctl, tmp = app
     assert _played(16, 24) == 16                                          # what the program plays
     page = _line(c, ctl, tmp, 16, 24)
-    assert "⚠ 24 bits do not fit the 16-bit stream. The 16-bit form is played." in page, page
+    assert "⚠ 24 bits do not fit the 16-bit stream. The 16-bit form is played: an adaptation of the 24-bit test, noted with the result." in page, page
     # on a 24-bit stream, 24 bits asked is the J-test as defined; 16 asked is the adaptation, as the setting's topic says
     assert _played(24, 24) == 24 and _played(24, 16) == 16
     for asked in (24, 16):

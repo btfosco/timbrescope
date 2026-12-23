@@ -172,7 +172,7 @@ def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_i
     raw = {"name": "Noise limits", "session": {"dut": "none"}, "steps": steps}
     seen = dict(raw, steps=c.check_recipe(raw)["older"]["steps"])       # (the preset's values in its step, as the program gives them to the editor)
     ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(seen) + ", null, 'a.json'); QA.S.ui.creator = cr;"
-              " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /aria-label=\"The step’s limit, ([^\"]*)\"/.exec(v);"
+              " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /id=\"crUnitLimit\"[^>]*>([^<]*)</.exec(v);"
               " var x = QA.creator.ctx(cr, i), t = x.tag('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.text]; });")
     assert ans == [["dBV", "Level", None], ["dB", "S/N against the reference", "Not the default"],
                    ["dB", "S/N against the reference", "Not the default"], ["dBV", "Level", None]]
@@ -608,7 +608,7 @@ def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load
     c.set(session={"rated": 7})                                                           # the rating edited: still into the 8 Ω
     se = _shown(run(tmp, c, ctl, "return QA.panels('session');"))
     # the review's S1: a button names the 4 Ω above as the rating's, as with none named
-    assert "Rated into 8 Ω, not the 4 Ω entered above" in se.replace("\u00a0", " ") and 'data-act="rated-into"' in se
+    assert "Rated into 8 Ω. The 4 Ω above was connected by a sequence’s step. Naming a load puts the rating into it; Rated into 4 Ω names that one" in se.replace("\u00a0", " ") and 'data-act="rated-into"' in se
     assert ">Rated into 4 Ω<" in se
     c.set(session={"load": 16})                                                           # a load named: the rating is into it
     se = run(tmp, c, ctl, "return QA.panels('session');")
@@ -641,7 +641,7 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Saved loads too
     assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
     # the rating says which load it is into, held as the others are
-    assert "Rated into 8 Ω, not the 4 Ω entered above" in se.replace("\u00a0", " ")
+    assert "Rated into 8 Ω. The 4 Ω above was connected by a sequence’s step" in se.replace("\u00a0", " ")
     assert re.search(r'<input data-set="session.device"', se) and re.search(r'<input data-set="session.model"', se)
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
     ctl.wait_job(job["id"], 60)
@@ -1084,11 +1084,11 @@ def test_am_only_can_be_chosen_in_the_window_for_sidebands_and_says_what_it_read
     btns, txt = seg(std="SMPTE", mode="Single", sum="Voltages")
     assert btns == ["Voltages", "Powers", "AM only (RP120)"], btns
     btns, txt = seg(sum="AM only (RP120)")
-    assert "Not used. AM only" not in txt
+    assert "AM only (RP120) reads sidebands" not in txt
     btns, txt = seg(std="Custom", kind="Difference", f1=19000.0, f2=20000.0, ratio=1.0, sum="Voltages")
     assert btns == ["Voltages", "Powers"], btns                    # difference tones: nothing to demodulate
     btns, txt = seg(sum="AM only (RP120)")
-    assert "⚠ Not used. AM only (RP120) measures sidebands, not difference tones." in txt
+    assert "⚠ AM only (RP120) reads sidebands. Difference tones are added as powers instead, 3 dB lower for an equal pair." in txt
 
 
 def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):
@@ -2258,13 +2258,13 @@ def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_ke
         ans = run(tmp, c, ctl, "return { an: QA.panels('analyzer'), pa: QA.panels('path'), se: QA.panels('session') };")
         for k, v in ans.items():
             assert "V RMS at the device" not in v and "dBV at the device (" not in v, (top, k)
-        assert f"No higher than {peak} · set on the Project page" in ans["an"], (top, dbv)
-        assert ("The app measures the gain first, then plays higher levels." in ans["an"]) is (top > 0)
-    assert "No higher than 2.822 V peak · raised for this project" in ans["se"]
+        assert f"No higher than {peak} at the device, the peak of a {dbv.replace('0.0', '0').replace('.0', '')} dBV sine · set on the Project page" in ans["an"].replace("\u00a0", " "), (top, dbv)
+        assert ("The app goes there only after it has measured the gain: for a level set at the device’s output, or in the Maximum output search." in ans["an"]) is (top > 0)
+    assert "No higher than 2.822 V peak at the device, the peak of a +6 dBV sine · raised for this project" in ans["se"].replace("\u00a0", " ")
     c.set(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8, "loadWatts": 1})
     se = run(tmp, c, ctl, "return QA.panels('session');")
     # (what a level set at the output meets, under the setting; what a sweep and a generator level do with the rating, in its topic)
-    assert "Levels above 2.83 V RMS are refused" in se
+    assert "A level set at the output above 2.83 V RMS is refused" in se
     topic = HELP["topics"]["load_rating"]["paras"][1]
     assert "A sweep or a search for maximum output stops before a step it expects to pass the rating, or after the first step that does" in topic
     assert "Sweeps stop short" not in se
@@ -3893,7 +3893,7 @@ def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):
     assert h.index('data-set="dac.bits"') < h.index('data-set="dac.inputBits"') < h.index('data-set="dac.dither"')
     assert h.index('data-set="dac.warmupMin"') < h.index('data-set="dac.temperatureC"')
     assert h.index('data-set="dac.control"') < h.index('data-set="dac.emphasis"') < h.index('data-set="dac.shownFilter"')
-    assert "Dithered at the DAC’s own 16 bits" in h and "⚠ 31 °C is outside AES17’s 23 ± 5 °C. The results say so." in h
+    assert "Dithered at the DAC’s own 16 bits" in h and "⚠ 31 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware)." in h
     assert "⚠ Not the recommended setting. The results are supplementary." in h
     assert _select_options(h, "dac.emphasis") == ["Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
                                            "Off (supplementary)", "On (supplementary)"]
@@ -3974,7 +3974,7 @@ def test_the_temperature_hint_leaves_room_for_the_maker_s_conditions(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device", "temperatureC": 12.0})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "⚠ 12 °C is outside AES17’s 23 ± 5 °C. The results say so." in h
+    assert "⚠ 12 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware)." in h
     topic = " ".join(HELP["topics"]["dac_temperature"]["paras"])
     assert "unless the maker specifies other conditions: then say so under DUT filter, mode and firmware" in topic
 
@@ -4833,16 +4833,16 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}), c({refused: 'No.'}), c(null),"
                    " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
     assert js[0] == {"fact": "9 tones"} and js[1] == {"bad": "No."} and js[2] == {}
-    assert js[3] == {"fact": "61 logged samples, about 10.0 s apart"} and js[4] == {"bad": "Shorten it."}
+    assert js[3]["fact"] == "61 logged samples, about 10.0 s apart · about 10.0 min from first to last" and js[4] == {"bad": "Shorten it."}
     # (fix 2, item 8) the span said against Measurement duration only where it is longer, and files only where files play:
     # 60 s at 10 s from an audio device is seven samples over 60 s; from test files each sample a file, further apart
     lg = window_js(tmp_path, "var S = function (src) { return { dac: { source: src, player: 'This computer', format: 'PCM', rate: 48000, acquisitionS: 1.4, waitS: 2 }, trend: { duration: 60, every: 10 } }; };"
                    " return [QA.dacLogged({samples: 7, spacingS: 10}, S('Audio device')), QA.secs(10), QA.secs(60), QA.dacPartS(S('Test files')),"
                    " QA.dacLogged({samples: 7, spacingS: 1}, S('Test files')), QA.secs(QA.dacPartS(S('Test files'))), QA.secs(6 * QA.dacPartS(S('Test files')))];", {}, {}, {})
-    assert lg[0] == {"fact": f"7 logged samples, about {lg[1]} apart"}, lg
+    assert lg[0] == {"fact": f"7 logged samples, about {lg[1]} apart · about {lg[2]} from first to last"}, lg
     if lg[3] > 1:
-        tail = f" · about {lg[6]} in all, longer than Measurement duration" if 6 * lg[3] > 60 else ""
-        assert lg[4] == {"fact": f"7 logged samples, about {lg[5]} apart{tail}"}, lg
+        tail = ", longer than Measurement duration" if 6 * lg[3] > 60 else ""
+        assert lg[4] == {"fact": f"7 logged samples, about {lg[5]} apart, each a file of its own · about {lg[6]} from first to last{tail}"}, lg
     # (review F8) DSD Data logging says the plan's own refusal, and that marks it red
     st = {"project": {"path": "/p"}, "settings": json.loads(json.dumps(d)), "view": {"page": "trend"}, "analyzer": {"rate": 48000, "connected": True},
           "dac": {"plan": {"trend": DS.plan_summary("trend", d)}}, "changes": {}, "current": {}, "presets": {}, "stamps": {}}
@@ -4850,7 +4850,7 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     i = html_.index('data-set="trend.duration"')
     row = html_[html_.rindex('<div class="row', 0, i):html_.index('<div class="row', i)]
     assert "Data logging has no DSD form yet: choose PCM for it." in row and re.search(r'class="[^"]*\bbad\b', row), row[:1200]
-    assert js[5] == {"fact": "At most 120 logged samples from a DAC"}
+    assert js[5] == {"warn": "At most 120 logged samples from a DAC. A time too long for them is refused when you press Run."}
 
 
 def test_undo_and_the_other_settings_replies_install_their_plan_and_a_converter_level_sweep_has_no_time(app):

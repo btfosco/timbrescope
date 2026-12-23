@@ -22,7 +22,9 @@ from a measurement's page; and the label of the presets' pulldown for a screen r
 first", now the pulldown's own, "Load Level & distortion presets", named by the step's measurement.) (After 0.56.0:
 twenty-six titles of the Guide changed, by the owner's rules for the window's text: a topic that a setting's (i) opens carries
 the setting's own name, so "Input range" is now "Analyzer input range", "Audio device" "Playback device", "From and to"
-"Start and Stop frequency"; each new title holds its place in the table.)"""
+"Start and Stop frequency"; each new title holds its place in the table. One name left
+it, a screen reader's for the sequence editor's Load to connect, "The load this step needs, ohms": the field is now heard with
+its unit after it, as every other, and the name with a unit in it would say it twice.)"""
 from __future__ import annotations
 
 import json

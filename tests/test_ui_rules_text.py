@@ -226,13 +226,14 @@ def test_the_popover_by_the_pointer(served):
 def test_the_popover_in_a_dialog_holds_the_whole_topic_and_escape_closes_it_alone(served):
     b, srv, ctl = served
     out = b.run(srv.url + "/", 1440, 900, READY, [
-        go("thd"), {"eval": "document.querySelector('#bar [data-act=check]').click(); true"}, SETTLE, SETTLE, focus('#sheet .info[data-topic="check"]'), ENTER, SETTLE, {"eval": STATE},
+        # (the report's dialog: the hookup sheet has no popover, tests/test_ui_rules_protection.py)
+        go("thd"), {"eval": "document.querySelector('#titlebar [data-act=report-open]').click(); true"}, SETTLE, SETTLE, focus('#sheet .info[data-topic="report_builder"]'), ENTER, SETTLE, {"eval": STATE},
         TAB, ENTER, SETTLE, {"eval": STATE}, ENTER, {"eval": "[!!document.querySelector('#sheet [aria-modal=\"true\"]')]"}, ESC, SETTLE, {"eval": STATE},
         {"eval": "[!!document.querySelector('#sheet [aria-modal=\"true\"]')]"}, ESC, SETTLE], timeout=300)
     st = [x for x in out if isinstance(x, dict)]
     assert st[0]["open"] and st[0]["inPop"], st[0]
     assert st[1]["open"] and not st[1]["guide"] and len(st[1]["text"]) >= len(st[0]["text"]), st[1]
-    assert not st[2]["open"] and st[2]["at"] == "check", st[2]
+    assert not st[2]["open"] and st[2]["at"] == "report_builder", st[2]
     assert [x for x in out if isinstance(x, list)] == [[True], [True]], out        # (Enter in the box presses nothing of the dialog)
 
 

@@ -43,7 +43,7 @@ def test_the_dither_hint_says_the_width_the_stream_is_dithered_at(app):
     c, ctl, tmp = app
     over = _hint(c, ctl, tmp, 16, 24)               # the planner dithers at the stream's 16 bits (dacsource._word)
     assert "Dithered at the DAC’s own" not in over
-    assert "⚠ 24 bits do not fit the 16-bit stream. The results say so." in over
+    assert "⚠ 24 bits do not fit the 16-bit stream. The signals are dithered at the stream’s 16 bits, not at the DAC’s own word length as AES17 asks, and the results state the departure." in over
     under = _hint(c, ctl, tmp, 24, 16)              # the planner dithers at the DAC's 16 bits
     assert "Dithered at the DAC’s own 16 bits" in under
     same = _hint(c, ctl, tmp, 24, 24)

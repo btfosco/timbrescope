@@ -151,8 +151,9 @@ window.A11Y = (() => {
   const lisLength = (xs) => { const t = []; xs.forEach((x) => { let lo = 0, hi = t.length; while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < x) lo = m + 1; else hi = m; } t[lo] = x; }); return t.length; };
   const sig = (el) => {
     if (!el) return '';
+    // (what it does: not its hover line, its fold, nor the builder's mark on a choice, which repeats its data-set)
     const a = [el.tagName];
-    Array.prototype.forEach.call(el.attributes, (x) => { if (/^data-(?!ax$|tip$|fold$)/.test(x.name) || x.name === 'href' || x.name === 'id') a.push(x.name + '=' + x.value); });
+    Array.prototype.forEach.call(el.attributes, (x) => { if (/^data-(?!ax$|tip$|fold$|ck$)/.test(x.name) || x.name === 'href' || x.name === 'id') a.push(x.name + '=' + x.value); });
     return a.join(' ');
   };
   const regionOf = (el) => {

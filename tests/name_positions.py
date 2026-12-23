@@ -22,7 +22,7 @@ PATTERNS = [
     re.compile(r"\bactRow\('((?:[^'\\]|\\.)+)'"),
     re.compile(r"(?<![\w.])pick\('(?:[^'\\]|\\.)*', (?:`[^`]*`|'[^']*'), '((?:[^'\\]|\\.)+)'"),
     re.compile(r"data-name=\"([^\"$`{}]+)\""),
-    re.compile(r"QA\.infoBtn\('\w+', '((?:[^'\\]|\\.)+)'\)"),
+    re.compile(r"QA\.(?:infoBtn|sheetInfo)\('\w+', '((?:[^'\\]|\\.)+)'\)"),
 ]
 
 

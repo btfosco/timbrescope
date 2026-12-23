@@ -71,7 +71,7 @@ def test_a_typed_count_s_field_card_and_hint_say_what_is_true(app):
     c, ctl, tmp = app
     bench(c, ctl)
     h = text(panel(c, ctl, tmp, std="Multitone", fft=32768, mtSpacing="Number of tones", mtCount=3412.0))
-    assert "✗ At most 341 fit here. Choose a larger FFT size or fewer tones." in h
+    assert "✗ At most 341 fit at this FFT size and rate. More would leave too few gaps between the tones for the distortion to be read. Choose a larger FFT size or fewer tones." in h
     assert "Crest factor" not in h
     card = run(tmp, c, ctl, "return QA.playText('imd');")
     assert card == "nothing: 3412 tones asked, and at most 341 fit at this FFT size and rate", card
@@ -110,13 +110,13 @@ def test_the_tone_fields_quote_the_tones_as_played_the_right_triple_beat_and_a_r
     st = ctl.state()
     st["settings"]["imd"].update(tf1=9000.0, tf2=10050.0, tf3=30000.0)
     h = text(html.unescape(window_js(tmp, "return QA.panels('imd');", st, c.schema())))
-    assert "✗ Above 21.6 kHz, the highest at this sample rate. Choose a lower tone." in h
+    assert "✗ Above 21.6 kHz, the highest that 48 kHz reads. Choose a lower frequency, or a higher sample rate on the Analyzer page." in h
     # a lower tone under 20 Hz can't be typed (the settings refuse it); the state as a window would hold it otherwise
     with pytest.raises(Exception, match="imd.tf1: at least 20 Hz"):
         c.set(imd={"tf1": 15.0})
     st["settings"]["imd"].update(tf1=15.0, tf2=10050.0, tf3=20000.0)
     h = text(html.unescape(window_js(tmp, "return QA.panels('imd');", st, c.schema())))
-    assert "✗ Below 20 Hz, the lowest at this FFT size and sample rate." in h
+    assert "✗ Below 20 Hz, the lowest at this FFT size and rate. Nearer 0 Hz the tone meets its own image and reads low." in h
 
 
 def test_the_reference_hints_say_what_each_reference_is(app):

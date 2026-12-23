@@ -35,12 +35,15 @@ window.LAYOUT = (() => {
   };
   const cards = (root, say, out, exempt) => {
     out.cards = out.cards || { left: 0, top: 0 }; out.forms = out.forms || {}; out.fields = out.fields || 0; out.wide = out.wide || {};
-    root.querySelectorAll('select, .segs[role="radiogroup"]').forEach((c) => {
+    // (every pulldown and every group of segmented buttons, whoever wrote it: the builder's carry data-ck)
+    const picks = Array.prototype.filter.call(root.querySelectorAll('select, .segs, .seg, [role="radiogroup"], [role="group"]'), (c) => c.tagName === 'SELECT' || Array.prototype.some.call(c.querySelectorAll('button'), (b) => b.closest('.segs, .seg, [role="radiogroup"], [role="group"]') === c && (b.getAttribute('role') === 'radio' || c.matches('.segs, .seg'))));
+    picks.forEach((c) => {
       if (!shown(c)) return;
       const keys = Array.from(new Set([c].concat(Array.from(c.querySelectorAll('button'))).map((e) => e.dataset && (e.dataset.set || e.dataset.cs || e.dataset.cl || e.dataset.cc || e.dataset.creator || e.dataset.act || (e.dataset.part && 'part:' + e.dataset.part))).filter(Boolean)));
-      const key = keys.join('+') || 'the pulldown as the card shows it', n = c.tagName === 'SELECT' ? c.options.length : c.querySelectorAll('button').length, form = c.tagName === 'SELECT' ? 'pulldown' : 'segments';
+      const key = keys.join('+') || 'the pulldown as the card shows it', n = c.tagName === 'SELECT' ? c.options.length : c.querySelectorAll('button:not(.gone)').length, form = c.tagName === 'SELECT' ? 'pulldown' : 'segments';
       (out.forms[key] = out.forms[key] || {})[n] = form;
       if (exempt[key]) return;
+      if (c.dataset.ck === undefined) say('a choice made by hand, not by the builder: ' + key);
       if ((n >= 5) !== (form === 'pulldown')) say(key + ', ' + n + ' choices, is ' + form);
     });
     root.querySelectorAll(CARDS).forEach((p) => {
@@ -90,7 +93,11 @@ window.LAYOUT = (() => {
         // the unit: words in the box, after the figure, never a part of what is typed, heard with the field
         const s = Array.prototype.find.call(fld.children, (x) => x.tagName === 'SPAN');
         if (!s || !clean(s.textContent) || !(box(s).left >= box(e).right - 1 && box(s).right <= box(fld).right)) say(key + ': its unit is not in its box, after the figure');
-        else if ((e.getAttribute('aria-describedby') || '').split(' ').indexOf(s.id) < 0) say(key + ': its unit is not heard with it');
+        else {
+          // (once: with the name where the name has it, else after it)
+          const u1 = clean(s.textContent), named = (' ' + (e.getAttribute('aria-label') || '').replace(/[(),]/g, ' ') + ' ').indexOf(' ' + u1 + ' ') >= 0, by = (e.getAttribute('aria-describedby') || '').split(' ').indexOf(s.id) >= 0;
+          if (named === by) say(key + ': its unit is ' + (by ? 'heard twice' : 'not heard with it'));
+        }
         if (/[A-Za-z°Ω%]$/.test(e.value.trim()) && f.type === 'number') say(key + ': a unit in what is typed: ' + e.value);
       }
       if (f.type !== 'number' && !tok) return;

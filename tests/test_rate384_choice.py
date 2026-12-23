@@ -88,8 +88,8 @@ def test_the_choice_is_always_there_and_selectable_exactly_where_the_check_allow
             # greyed: the reason in its hover and beside it, the way to the check (where there is an analyzer to check)
             assert title.startswith(words + ". ") and "both parts of this analyzer’s 384 kHz check have passed" in title, title
             # (its reason in view under the bar, one sentence, the way to the check beside it: the fix round)
-            why = re.search(r'<div class="c384-why"><div class="hint warn">([^<]*)</div>', h)
-            assert why and html.unescape(why.group(1)) == f"⚠ 384 kHz is not available. {words}.", case
+            why = [html.unescape(x) for x in re.findall(r'<div class="hint warn"[^>]*>([^<]*)</div>', h)]
+            assert [x for x in why if "384 kHz" in x] == [f"⚠ 384 kHz is not available. {words}. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed."], (case, why)
             assert ('data-act="c384-go"' in h) is (case != "noAnalyzer"), case
     # chosen already: shown chosen, and pressed again it writes nothing
     on = _bar(window_js(tmp_path, DRAW % (json.dumps({"passed": CASES["passed"]}), 384000), ctl.state(), _schema(ctl, tmp_path))["passed"])[3]

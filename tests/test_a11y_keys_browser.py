@@ -177,11 +177,11 @@ def test_c1_c2_a_dialog_keeps_the_window_out_of_reach_and_its_i_opens_in_it(serv
     out = run(served, [go("thd", "document.querySelector('#bar [data-act=check]').click();"), SETTLE,
                        {"eval": "['bar', 'nav', 'main', 'foot'].map(function (id) { var e = document.getElementById(id); return !!(e.closest('[inert]')); })"},
                        focus('#sheet [aria-modal="true"] .info'), ENTER, SETTLE,
-                       {"eval": "(function () { var d = document.querySelector('#sheet [aria-modal=\"true\"]'); var p = document.getElementById('infoPop'), i = d && d.querySelector('.info[aria-expanded=true]'); return { of: !!i, open: !p.classList.contains('hidden') && !p.closest('[inert]'), here: p.contains(document.activeElement) }; })()"},
-                       ESC, SETTLE, {"eval": "(function () { var d = document.querySelector('#sheet [aria-modal=\"true\"]'); return { open: !!d, topic: !document.querySelector('#infoPop.hidden'), onInfo: !!(document.activeElement && document.activeElement.classList.contains('info')) }; })()"},
+                       {"eval": "(function () { var d = document.querySelector('#sheet [aria-modal=\"true\"]'); return { inDialog: !!(d && d.querySelector('#topicBox')), boxes: document.querySelectorAll('#topicBox').length, here: !!(d && d.contains(document.activeElement)) }; })()"},
+                       ESC, SETTLE, {"eval": "(function () { var d = document.querySelector('#sheet [aria-modal=\"true\"]'); return { open: !!d, topic: !!document.querySelector('#topicBox'), onInfo: !!(document.activeElement && document.activeElement.classList.contains('info')) }; })()"},
                        ESC, SETTLE, {"eval": "['bar', 'nav', 'main', 'foot'].map(function (id) { var e = document.getElementById(id); return !!(e.closest('[inert]')); })"}])
     assert out[2] == [True, True, True, True], out[2]
-    assert out[5] == {"of": True, "open": True, "here": True}, out[5]
+    assert out[5] == {"inDialog": True, "boxes": 1, "here": True}, out[5]
     assert out[7] == {"open": True, "topic": False, "onInfo": True}, out[7]
     assert out[-1] == [False, False, False, False], out[-1]
 
