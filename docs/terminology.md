@@ -21,7 +21,8 @@ it, and the plain explanation stays beside it as the hint.
 ## The rules
 
 1. **The name is the industry's term** where one exists (Audio Precision's APx500 first, then the standards and the
-   other analyzers). The plain explanation is the hint under the field (twelve words at most) and the (i).
+   other analyzers). The plain explanation is the hint under the field (60 characters at most, shown
+   while Show descriptions is on) and the (i).
 2. **Specific beats generic where the industry's word is ambiguous here.** The gain of a probe or preamplifier ahead
    of the analyzer's inputs is "Probe / preamp gain", not "External gain": external to what?
 3. **Whose side a thing is on is said**: "Generator …" for the analyzer's outputs, "Analyzer input …" for its
@@ -771,7 +772,7 @@ built with the renaming and hold from then on.
    exists.
 3. **A test that fails on a retired phrase.** The 187 old names, and the patterns the rules exclude ("against" in
    a graph's name, "its" in a label, a label that says "input" or "output" without saying whose, a name in title
-   case, a setting with no hint or a hint over twelve words), may not appear anywhere the user reads: the window,
+   case, a setting with no hint or a hint over 60 characters), may not appear anywhere the user reads: the window,
    the Guide, the report, the CSV's text and these documents.
 4. **A new name is the owner's decision.** A change that needs a name not on the list proposes it with its basis
    in the questions issue, takes the nearest listed name meanwhile, and says so in its release note. The list
@@ -786,10 +787,16 @@ built with the renaming and hold from then on.
 The list is `app/ui/terms.json`, read by the program (`app/terms.py`), by the window (it is loaded with the Guide) and by
 the tests. Each entry gives the name, what it names (`kind`: setting, choice, panel, page, menu, state, column, view,
 button, result, check, graph), the settings keys or page it is the name of (for a result, a check or a view, `codes`:
-where the program identifies it, by a figure's id, a reading's key, a check's family or a view's id), its hint (twelve
-words at most), its basis, the names it had before (`was`), and its status: `decided` (the owner's decision, with the basis it rests on), `kept`, or `not yet
+where the program identifies it, by a figure's id, a reading's key, a check's family or a view's id), its hint (a
+setting's explanation, 60 characters at most; a panel's, the sentence under its title; any other's, twelve words at most),
+its basis, the names it had before (`was`), and its status: `decided` (the owner's decision, with the basis it rests on), `kept`, or `not yet
 decided` (a name found in the program and not yet put to the owner: it may stay as it is shown, it may not spread).
 `built: false` marks a decided name not yet carried out; the window still shows its `was`.
+
+Beside the entries, the list holds `choiceLines` (one line for each choice whose name does not say what it is, shown by the
+(i) of its setting), `cards` (the sentence under the title of a card that is not a settings panel) and `rows` (the
+explanation under a row that is no setting). A figure worked out for the present values, a warning and a refusal are
+written where they are worked out, never in the list.
 
 A setting's hint, and the name a choice of a setting is shown by, are taken from the list. Labels written in a page's
 code are held to it by `tests/test_terms.py` (every label, choice, panel and page defined in the code, and no retired
