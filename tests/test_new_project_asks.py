@@ -877,6 +877,7 @@ def test_the_form_opens_with_no_wiring_chosen_and_makes_nothing_without_one(app)
     assert "How is the signal path wired?" in o["text"] and "How the analyzer’s outputs and inputs are wired." in o["text"]
     assert "Unbalanced (RCA) Balanced (XLR) Mixed" in o["text"] and "Signal source: Generator." in o["text"]
     assert "Enter the device’s details on the Project page afterwards. The project starts with the default settings." in o["text"]
+    assert "last project" not in o["text"]                                              # (nothing is taken from it)
     assert got["chosen"]["on"] == ["mode:Unbalanced"]
     assert got["posts"] == [["/api/v1/projects", {"name": "Next", "path": {"mode": "Unbalanced"}, "shown": {"kind": "", "dac": False, "changed": None}}]]
     assert got["made"]["on"] == []                                                      # the next one is asked again
@@ -934,10 +935,14 @@ def test_the_documents_say_it(app):  # noqa: F811
     at = api.index("- `POST /api/v1/projects` `{name, fields?, path?,")
     said = api[at:api.index("- `POST /api/v1/projects/open`", at)]
     for w in ("Since 0.55.0", "`path`", "`dac.source`", "`path.pad`", "`frCorrection`", "`userWeighting`", "`moreLimits`", "`analyzer.demo`",
-              "every other setting starts at its default", "has the default wiring"):
+              "every other setting starts at its default", "has the default wiring", "External attenuation (`path.pad`)", "attenuator fitted"):
         assert w in said, w
+    for g, ks in DEVICE.items():                                                       # each that describes the device is named
+        if g != "dac":
+            assert all(re.search(rf"`{g}\.{k}`", said) for k in ks), g
     assert "last project's" not in said and "taken from the settings in force" not in said
     hlp = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
     text = json.dumps(hlp["project"], ensure_ascii=False)
     assert "Signal path configuration" in text and "Signal source" in text
     assert "A new project starts with the default settings" in text and "A project that you open again has the settings it was left with" in text
+    assert "last project’s" not in text

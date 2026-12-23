@@ -52,7 +52,7 @@ def _all_moved():
         for k, f in fields.items():
             if (g, k) not in (("analyzer", "demo"), ("analyzer", "capture384"), ("session", "name")):
                 s[g][k] = TYPED.get((g, k), _other(f))
-    s["noise"]["weight"], s["noise"]["detector"] = "A", "RMS"
+    s["noise"]["weight"] = "A"                         # (beside a detector other than RMS, CCIR-RMS is refused)
     return ST.settled(s, set())
 
 
@@ -73,6 +73,7 @@ def _change_every_page(c):
     away = {(g, k) for g, kv in c.settings.items() if g in d for k, v in kv.items() if v != d[g][k]}
     # (left at their defaults: those with one choice only, those that another one moved holds, demo mode)
     assert len(away) > 440 and all(k in c.settings for k in EXTRAS) and {g for g, _ in away} == set(d)
+    assert {("noise", "detector"), ("noise", "weight"), ("noise", "grade"), ("zout", "openOk"), ("path", "pad")} <= away
 
 
 def _whole(c):
@@ -87,10 +88,52 @@ def _file(c):
 
 
 def _differs(s):
-    """What of settings `s` is not at its default, {"group.key": value}, and what is saved beside them."""
+    """What of settings `s` is not at its default, {"group.key": value}, and what is saved beside them; every setting there."""
     d = ST.defaults()
+    assert {g: set(kv) for g, kv in s.items() if g in d} == {g: set(kv) for g, kv in d.items()}
     out = {f"{g}.{k}": v for g, kv in s.items() if g in d for k, v in kv.items() if v != d[g][k]}
     return dict(out, **{g: s[g] for g in s if g not in d})
+
+
+# what the making of a project states over the defaults, written out: Manual mode, a valve line stage and a DAC
+MADE = {
+    ("", "Balanced"): {},
+    ("", "Unbalanced"): {"path": {"mode": "Unbalanced"}},
+    ("line-valve", "Unbalanced"): {"path": {"mode": "Unbalanced"}, "session": {"kind": "line-valve", "ratedUnit": "V"},
+                                   "limits": {"on": False, "thd": -46.0, "fr": 0.5, "noise": -110.0, "tvf": -40.0, "tvl": -85.0, "wave": 10.0,
+                                              "imd": -50.0, "xtalk": -50.0, "pop": 1.0, "wf": 0.1}},
+    ("dac-aes17", "Balanced"): {"session": {"kind": "dac-aes17", "ratedUnit": "V"}, "dac": {"source": "Test files", "output": "Balanced"}},
+    ("dac-aes17", "Unbalanced"): {"session": {"kind": "dac-aes17", "ratedUnit": "V"}, "path": {"mode": "Unbalanced"}, "dac": {"source": "Test files"}},
+}
+
+
+def _made(kind, mode, name, demo=True):
+    """The whole settings of such a project, every key of them."""
+    s = ST.defaults()
+    for g, kv in dict(MADE[kind, mode], analyzer={"demo": demo}).items():
+        assert set(kv) <= set(s[g]), g
+        s[g].update(kv)
+    s["session"]["name"] = name
+    return s
+
+
+@pytest.mark.parametrize("closed", (False, True), ids=("one open", "none open"))
+@pytest.mark.parametrize("kind,mode", MADE, ids=lambda x: x or "manual")
+def test_every_setting_of_a_new_project_is_as_written_out(ctl, kind, mode, closed):
+    """Whole dictionaries: a key more, one less or one at another value is found, whatever works the limits out."""
+    ctl.new_project("The last one", {"kind": "amp-solid", "dut": "device"}, path={"mode": "Mixed", "out": "Unbalanced", "in": "Balanced"})
+    _change_every_page(ctl)
+    if closed:
+        ctl.close_project()
+    ctl.new_project("The next one", {"kind": kind} if kind else {}, path={"mode": mode})
+    want = _made(kind, mode, "The next one")
+    assert ctl.settings == want
+    got = _file(ctl)
+    assert got["settings"] == json.loads(json.dumps(want))
+    # beside its settings: nothing but what its noise limit was set as, and a project's own empty lists
+    assert {k: v for k, v in got.items() if k not in ("settings", "created", "createdUtc", "version", "log", "logCount")} == {
+        "runs": [], "runCount": 0, "noiseLimitAs": {"limit": -110.0, "level": True}}
+    assert [e["text"] for e in got["log"]] == ["Project created"]
 
 
 # the limits a sequence of each kind gives (Noise & hum judged by the level), from the sequence itself
@@ -163,6 +206,8 @@ def test_the_same_over_the_api(app, body, kind):  # noqa: F811
     _change_every_page(ctl_)
     c.request("POST", "/api/v1/projects", dict(body, name="By a script"))
     st = c.state()
+    if (kind, (body.get("path") or {"mode": None})["mode"]) in MADE:
+        assert {g: st["settings"][g] for g in ST.defaults()} == json.loads(json.dumps(_made(kind, body["path"]["mode"], "By a script")))
     assert _differs(st["settings"]) == _expected(ctl_, "By a script", kind, body.get("path"))
     assert c.request("GET", "/api/v1/speaker") == {"speaker": None} and c.request("GET", "/api/v1/fr/correction") == {"cal": None, "curve": None}
     assert st["hookup"]["confirmed"] is False                                    # confirmed afresh, as before
