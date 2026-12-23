@@ -273,7 +273,7 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has e
 | `qa403/` | The USB driver, safety layer and measurement engine, usable alone from Python |
 | `app/` | The Mac app: a controller behind a local HTTP API, with the window as one client |
 | `app/ui/help.json` | The Guide: notes, page guides, tutorial, glossary and handbook |
-| `docs/` | `api.md` and `api-reference.md` (scripting), `measurements.md`, `dac-playback.md`, `testing.md`, `bench-log.md`, `protocol.md` (the USB interface), `dac-sources.md` (the DAC code's sources) |
+| `docs/` | `api.md` and `api-reference.md` (scripting), `measurements.md`, `dac-playback.md`, `testing.md`, `bench-log.md`, `protocol.md` (the USB interface), `dac-sources.md` (the DAC code's sources), `terminology.md` (why each name was chosen), [`ui-rules.md`](docs/ui-rules.md) (how the window is laid out) |
 | `scripts/` | Bench passes, window checks, the app builder, the driver's hardware checks |
 | `mockup/` | A clickable mockup of the main window |
 | `tests/` | Tests against a simulated analyzer |

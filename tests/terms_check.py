@@ -3,7 +3,7 @@ what is found. Used by tests/test_terms.py (and, over what the window shows, by 
 
 Collected from where each name is defined, with what it is (the structure, not only the strings):
   setting   a setting's label: the schema's (app/settings.py, without a "(0: …)" tail) and each settings row's in
-            app/ui/js (R.inp, R.sel, R.seg, R.area, R.txt: the label argument)
+            app/ui/js (R.inp, R.pick, R.area, R.txt: the label argument)
   choice    a choice of a setting: the schema's choices, as the list's choice entries show them
   panel     a settings panel's title (panel('…'))
   page      a page's title (settings.TITLES) and the menu's entries
@@ -23,9 +23,9 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 JS_FILES = ("panels.js", "pages.js", "creator.js", "present.js")
-_ROW = re.compile(r"R\.(inp|sel|seg|area)\(\s*(?:'(\w+)'|\w+),\s*'(\w+)',\s*'((?:[^'\\]|\\.)*)'")
+_ROW = re.compile(r"R\.(inp|pick|area)\(\s*(?:'(\w+)'|\w+),\s*'(\w+)',\s*'((?:[^'\\]|\\.)*)'")
 _TXT = re.compile(r"R\.txt\(\s*'((?:[^'\\]|\\.)*)'")
-_COND = re.compile(r"R\.(inp|sel|seg|area)\(\s*('\w+'|\w+),\s*('\w+'|[^,]+),\s*((?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*\?(?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*),")
+_COND = re.compile(r"R\.(inp|pick|area)\(\s*('\w+'|\w+),\s*('\w+'|[^,]+),\s*((?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*\?(?:[^,()'`]|'(?:[^'\\]|\\.)*'|\([^()]*\))*),")
 _TH = re.compile(r"<th[^>]*>([A-Z][^<${}]*)</th>")
 _PANEL = re.compile(r"(?<![\w.])panel\(\s*'((?:[^'\\]|\\.)*)'")
 # a chooser of buttons the window writes itself, named by its literal aria-label (since 0.35.0), and a name marked with

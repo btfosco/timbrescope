@@ -68,7 +68,13 @@
     }
   }
   const click = async (sel) => { const el = await until(sel, () => { const x = $(sel); return x && !x.disabled ? x : null; }); el.click(); await frame(); return el; };
-  const choose = async (sel, value) => { const el = await until(sel, () => $(sel)); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); await frame(); };
+  // (a choice of two to four is segmented buttons, of five or more a pulldown: the button pressed where the pulldown is not)
+  const choose = async (sel, value) => {
+    const seg = sel.replace(/select(?=\[[^ ]*$)/, '.segs button') + '[data-v="' + CSS.escape(String(value)) + '"]';
+    const el = await until(sel, () => $(sel) || (seg.indexOf('.segs button') >= 0 && $(seg)));
+    if (el.tagName === 'BUTTON') { el.click(); await frame(); return; }
+    el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+  };
   const type = async (sel, value) => { const el = await until(sel, () => $(sel)); el.focus(); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); await frame(); };
   const settled = (key) => until('the setting ' + key, () => { const [g, k] = key.split('.'); return QA.settings()[g][k]; }, 5000);
   // the Recipes page draws its cards, not panels: wait for what the page draws
@@ -517,7 +523,7 @@
     });
     def('settings changed for the next run: their rows, the count, Undo all puts back each of them', async () => {
       const avg0 = QA.settings().thd.avg, range0 = QA.settings().thd.range;
-      await click('[data-set="thd.range"][data-v="12"]');
+      await choose('#panels select[data-set="thd.range"]', '12');
       await until('the range’s row marked Next run, with its Undo', () => { const r = $('#panels .row.chg.run[data-chg="thd.range"]'); return r && /Next run/.test(r.querySelector('.tag').textContent) && r.querySelector('.was-undo'); });
       const avg1 = avg0 === 2 ? 4 : 2;
       await choose('select[data-set="thd.avg"]', avg1);
@@ -526,7 +532,7 @@
       const say = ($('#panels .chg-box .chg-say') || {}).textContent || '';
       if (!/^All on their rows/.test(say)) throw new Error('where the two are: “' + say + '”');
       // each pair exactly as its control names the two values (a bare range with its unit)
-      const rangeWords = (v) => { const t = ($('[data-set="thd.range"][data-v="' + v + '"]') || {}).textContent || String(v); return /^[−+-]?\d/.test(t) ? t + ' dBV' : t; };
+      const rangeWords = (v) => { const t = ($('#panels select[data-set="thd.range"] option[value="' + v + '"]') || {}).textContent || String(v); return /^[−+-]?\d/.test(t) ? t + ' dBV' : t; };
       const avgWords = (v) => ($('select[data-set="thd.avg"] option[value="' + v + '"]') || {}).textContent || String(v);
       const want = { 'thd.range': 'This run ' + rangeWords(range0) + ' → next run +12 dBV', 'thd.avg': 'This run ' + avgWords(avg0) + ' → next run ' + avgWords(avg1) };
       Object.keys(want).forEach((id) => { if (valueLine(id) !== want[id]) throw new Error(id + '’s values: “' + valueLine(id) + '”, not “' + want[id] + '”'); });
@@ -937,7 +943,7 @@
     def('switching transients: the demo thumps while the app listens', async () => {
       await nav('pop');
       await QA.set('pop', 'duration', 3);
-      await click('[data-set="pop.range"][data-v="0"]');
+      await choose('#panels select[data-set="pop.range"]', '0');
       await until('settings', () => QA.settings().pop.range === 0 && QA.settings().pop.duration === 3);
       const r = await runOnce('pop', 90000);
       await until('the pop on the graph', () => QA.graph.model() && QA.graph.model().kind === 'pop');
@@ -1069,12 +1075,12 @@
     });
     def('intermodulation: SMPTE at one level, CCIF against level', async () => {
       await nav('imd');
-      await click('[data-set="imd.std"][data-v="SMPTE"]');
+      await choose('#panels select[data-set="imd.std"]', 'SMPTE');
       await choose('select[data-set="imd.fft"]', 32768);
       await until('settings', () => QA.settings().imd.fft === 32768 && QA.settings().imd.std === 'SMPTE');
       const r = await runOnce('imd');
       await until('the spectrum with the tones marked', () => QA.graph.model() && QA.graph.model().kind === 'spectrum' && QA.graph.model().markers.length >= 2);
-      await click('[data-set="imd.std"][data-v="Multitone"]');
+      await choose('#panels select[data-set="imd.std"]', 'Multitone');
       await click('[data-set="imd.mtExtra"][data-v="Off"]');
       await until('multitone settings', () => QA.settings().imd.std === 'Multitone' && QA.settings().imd.mtExtra === 'Off');
       const mt = await runOnce('imd');
@@ -1083,7 +1089,7 @@
       if (!((mt.results.channels.L || {}).segments || []).length) throw new Error('no stretches between the tones');
       await click('[data-set="imd.view"][data-v="Spectrum"]');
       await click('[data-set="imd.mtExtra"][data-v="On"]');
-      await click('[data-set="imd.std"][data-v="CCIF"]');
+      await choose('#panels select[data-set="imd.std"]', 'CCIF');
       await click('[data-set="imd.mode"][data-v="Sweep"]');
       await type('input[data-set="imd.from"]', '-30');
       await type('input[data-set="imd.step"]', '10');
@@ -1091,12 +1097,12 @@
       const s = await runOnce('imd', 60000);
       await until('the IMD curve', () => QA.graph.model() && QA.graph.model().kind === 'imdsweep');
       await click('[data-set="imd.mode"][data-v="Single"]');
-      await click('[data-set="imd.std"][data-v="SMPTE"]');
+      await choose('#panels select[data-set="imd.std"]', 'SMPTE');
       return r.results.summary + ' · ' + s.results.summary;
     });
     def('intermodulation: Three-tone at one level, its three tones and products marked', async () => {
       await nav('imd');
-      await click('[data-set="imd.std"][data-v="Three-tone"]');
+      await choose('#panels select[data-set="imd.std"]', 'Three-tone');
       await choose('select[data-set="imd.fft"]', 32768);
       await until('settings', () => QA.settings().imd.std === 'Three-tone' && QA.settings().imd.fft === 32768 && QA.settings().imd.mode === 'Single');
       const r = await runOnce('imd');
@@ -1105,7 +1111,7 @@
       if (!(C.L || C.R) || !((C.L || C.R).products || []).length) throw new Error('no product of the three tones in the result');
       const bad = QA.unreadable();
       if (bad.length) throw new Error('not readable: ' + bad.slice(0, 4).join(' · '));
-      await click('[data-set="imd.std"][data-v="SMPTE"]');
+      await choose('#panels select[data-set="imd.std"]', 'SMPTE');
       await until('SMPTE again', () => QA.settings().imd.std === 'SMPTE');
       return r.results.summary;
     });

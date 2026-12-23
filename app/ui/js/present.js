@@ -738,7 +738,7 @@
     return sec.fold ? `<details class="rec-fold"${QA.foldAttrs('rec:' + page + ':' + sec.title)}><summary>${esc(sec.title)} <span class="muted num">(${(sec.rows || []).length} signals: description, level, range, points, digest)</span></summary>${table}</details>` : table;
   }).join('');
   // what is said of many readings, once, above them all (present.hoist_shared)
-  const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<details class="rec-shared"${QA.foldAttrs('rec-shared:' + page)}><summary><b>Applies to several readings</b> <span class="muted num">(${p.recordShared.length} notes)</span></summary><ul>${p.recordShared.map((x) => `<li>${esc(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></details>` : '');
+  const sharedHtml = (page, p) => ((p.recordShared || []).length ? `<details class="rec-shared"${QA.foldAttrs('rec-shared:' + page)}><summary><b>Applies to several readings</b> <span class="muted num">(${p.recordShared.length} notes)</span></summary><ul>${p.recordShared.map((x) => `<li>${escNb(QA.present.named(page, P.plain(P.public(x.text))))} <span class="muted num">(${x.count} readings)</span></li>`).join('')}</ul></details>` : '');
   const recordHtml = (page, p, tiles) => (p.source !== 'dac'
     ? `<div class="tiles all-tiles">${tiles.map((t) => tileWords(page, t.html)).join('')}</div>`
     : sectionsHtml(page, p.record, p.recordShared));

@@ -1933,7 +1933,7 @@
     const sel = selections();
     if (Object.keys(sel).length) { body.selection = sel; body.tones = 'shown'; }
     const r = await call(() => QA.post('/api/v1/report', body));
-    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
+    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
   QA.on('reveal', (t) => call(() => QA.post('/api/v1/reveal', { path: t.dataset.path })));
   // All project settings in one file, and project archives
@@ -1954,7 +1954,7 @@
     const d = await dialog('save', ['Project settings (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'setup') + '.qa403setup.json').replace(/[\/:]/g, '-'));
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/setup/export', { path: d.path }));
-    if (r) QA.toast('Saved ' + r.path.split('/').pop(), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+    if (r) QA.toast('Saved ' + r.path.split('/').pop(), 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
   // A WAV file of the frequency sweep's tones, for an outside source to play back
   QA.on('tvf-testfile', async () => {
@@ -1962,7 +1962,7 @@
     const d = await dialog('save', ['WAVE files (*.wav)'], 'test tones, ' + QA.stepPoints(F, 'tvf').length + ' tones, ' + F.fileRate + ' Hz ' + F.fileBits + ' bit.wav');
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/tvf/testfile', { path: d.path }));
-    if (r) QA.toast('Saved ' + r.path.split('/').pop() + ': ' + r.tones + ' tones, ' + QA.clock(r.seconds) + (r.short ? '. Each tone is shorter than the ' + r.needS + ' s this sweep needs to record one.' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+    if (r) QA.toast('Saved ' + r.path.split('/').pop() + ': ' + r.tones + ' tones, ' + QA.clock(r.seconds) + (r.short ? '. Each tone is shorter than the ' + r.needS + ' s this sweep needs to record one.' : ''), 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
   QA.on('setup-import', async () => {
     const p = QA.S.server.project;                                  // (the project it is started for: refused if another is open by then)
@@ -1981,7 +1981,7 @@
     if (!d || !d.path) return;
     QA.toast('Exporting…', 60000);
     const r = await call(() => QA.post('/api/v1/project/export', { path: d.path }));
-    if (r) QA.toast('Saved ' + r.path.split('/').pop() + ' (' + (r.bytes / 1e6).toFixed(1) + ' MB)', 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+    if (r) QA.toast('Saved ' + r.path.split('/').pop() + ' (' + (r.bytes / 1e6).toFixed(1) + ' MB)', 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
   // Runs out to a file and in from one (or from another project's folder)
   QA.on('xfer-export', () => { const pick = {}; const cur = QA.S.server.current; Object.keys(cur).forEach((k) => { if (cur[k]) pick[cur[k]] = true; }); QA.S.ui.xfer = { mode: 'export', pick }; QA.render(); });
@@ -2003,7 +2003,7 @@
   QA.exportRunsTo = async (ids, path) => {
     QA.toast('Exporting…', 60000);
     const r = await call(() => QA.post('/api/v1/runs/export', { runIds: ids, path }));
-    if (r) QA.toast('Saved ' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + ' in ' + r.path.split('/').pop() + ' (' + (r.bytes / 1e6).toFixed(1) + ' MB)', 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+    if (r) QA.toast('Saved ' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + ' in ' + r.path.split('/').pop() + ' (' + (r.bytes / 1e6).toFixed(1) + ' MB)', 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
     return r;
   };
   QA.on('xfer-go', async () => {
@@ -2062,7 +2062,7 @@
     rs.open = false;
     QA.toast('Making the report…', 60000);
     const r = await call(() => QA.post('/api/v1/report', body));
-    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' (' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + (r.pages ? ', ' + r.pages + ' pages' : '') + ') in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
+    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' (' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + (r.pages ? ', ' + r.pages + ' pages' : '') + ') in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
   QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
   QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', { wait: false })));
@@ -2513,7 +2513,7 @@
   // (when a pointer last pressed: a click with none just before it came from the keyboard or a screen reader)
   ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((ev) => document.addEventListener(ev, () => { QA.lastPointer = Date.now(); }, true));
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-act], [data-topic], button[data-set]');
+    const t = e.target.closest('[data-act], [data-topic], button[data-set], .cr-f button[role="radio"]');
     if (!t || t.disabled) return;
     if (t.dataset.act) {
       const fn = QA.actions[t.dataset.act];
@@ -2538,6 +2538,7 @@
       if (Object.keys(p).length) QA.setMany(p);
       return;
     }
+    if (!t.dataset.set && t.closest('.cr-f') && QA.S.ui.creator) { creatorWrite(t, t.dataset.v); return; }
     if (t.dataset.set && t.dataset.v !== undefined) {
       const [g, k] = t.dataset.set.split('.');
       const cs = t.closest('[data-creator-step]');
@@ -2632,6 +2633,16 @@
   // (panels.js QA.winSelectOpened); while it sits shut the app works out none but the chosen one's [design F4/F5 2]
   document.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target && e.target.tagName === 'SELECT') QA.winSelectOpened(e.target); });
   document.addEventListener('keydown', (e) => { if (e.target && e.target.tagName === 'SELECT' && [' ', 'Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) >= 0) QA.winSelectOpened(e.target); });
+  // (true where the control is one of the sequence editor's; a press of one of its segmented buttons writes the same)
+  function creatorWrite(t, value) {
+    const cs = t.closest && t.closest('[data-creator-step]');
+    if (cs && t.dataset.set) { const [g, k] = t.dataset.set.split('.'); QA.creator.write(+cs.dataset.creatorStep, g, k, value, t); } else if (t.dataset.cs) QA.creator.stepField(+t.dataset.i, t.dataset.cs, value);
+    else if (t.dataset.creator) QA.creator.field(t.dataset.creator, value, t);
+    else if (t.dataset.cl) QA.creator.levelField(t.dataset.l, t.dataset.cl, value);
+    else if (t.dataset.cc) QA.creator.choiceField(t.dataset.l, t.dataset.j, t.dataset.cc, value);
+    else return false;
+    return true;
+  }
   QA.onFieldChange = (e) => {
     const t = e.target;
     // (an edit begun in a project no longer open, a script having opened another meanwhile: dropped, never sent to this
@@ -2654,15 +2665,7 @@
     }
     // the recipe creator: a setting of the open step (its panels), a field of a step, of the recipe, of a level or a choice
     if (QA.S.ui.creator && t.dataset) {
-      const cs = t.closest && t.closest('[data-creator-step]');
-      const value = t.type === 'checkbox' ? t.checked : t.value;
-      let done = true;
-      if (cs && t.dataset.set) { const [g, k] = t.dataset.set.split('.'); QA.creator.write(+cs.dataset.creatorStep, g, k, value, t); } else if (t.dataset.cs) QA.creator.stepField(+t.dataset.i, t.dataset.cs, value);
-      else if (t.dataset.creator) QA.creator.field(t.dataset.creator, value, t);
-      else if (t.dataset.cl) QA.creator.levelField(t.dataset.l, t.dataset.cl, value);
-      else if (t.dataset.cc) QA.creator.choiceField(t.dataset.l, t.dataset.j, t.dataset.cc, value);
-      else done = false;
-      if (done) return;
+      if (creatorWrite(t, t.type === 'checkbox' ? t.checked : t.value)) return;
     }
     if (t.dataset && t.dataset.part) {                                // one of the bench's parts chosen: its values go onto the page
       const p = ((QA.S.server.parts || {})[t.dataset.part] || [])[+t.value];
@@ -3056,7 +3059,7 @@
   QA.on('diag-bundle', async () => {
     QA.toast('Gathering…', 20000);
     const r = await call(() => QA.post('/api/v1/diagnostics/bundle', {}));
-    if (r) QA.toast('Saved ' + r.path.split('/').slice(-2).join('/') + ' (' + Math.round(r.bytes / 1024) + ' KB)', 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+    if (r) QA.toast('Saved ' + r.path.split('/').slice(-2).join('/') + ' (' + Math.round(r.bytes / 1024) + ' KB)', 12000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
   // Notes on a run's graph: saved with the run, shown here, in its PNGs and in the report
   const saveNotes = async (page, list) => {
@@ -3112,7 +3115,7 @@
     const r = QA.S.results[QA.page()];
     if (!r || !r.runId) return;
     const out = await call(() => QA.post('/api/v1/runs/' + r.runId + '/audio', {}));
-    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V at the device' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
+    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V at the device' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // What's left of a run, played on the Mac's speakers (GET /runs/{id}/residual.wav), and saved as a WAV
   QA.on('listen', async () => {
@@ -3132,7 +3135,7 @@
     const r = QA.S.results[QA.page()];
     if (!r || !r.runId) return;
     const out = await call(() => QA.post('/api/v1/runs/' + r.runId + '/residual', {}));
-    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 1).replace('+', '') + ' s, raised ' + QA.sg(out.gainDb, 0).replace('+', '') + ' dB', 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
+    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 1).replace('+', '') + ' s, raised ' + QA.sg(out.gainDb, 0).replace('+', '') + ' dB', 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // A stretch of the run's first block: what the zoomed Envelope view shows, read on its own
   QA.on('stretch', async () => {
@@ -3159,7 +3162,7 @@
     const body = { runId: sel.runId, view: sel.view, theme: t.dataset.theme, overlays: sel.overlays, zoom: z, axes: QA.graph.pictureAxes(M), stamp: true };
     ['analysis', 'stimulus', 'fitted', 'kept', 'channels'].forEach((k) => { if (sel[k] !== undefined && sel[k] !== null) body[k] = sel[k]; });
     const out = await call(() => QA.post('/api/v1/export/png', body));
-    if (out) QA.toast('Saved ' + out.path.split('/').slice(-3).join('/'), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
+    if (out) QA.toast('Saved ' + out.path.split('/').slice(-3).join('/'), 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // A stepped sweep's step: fetched once, then drawn small under the table
   QA.S.stepPrev = QA.S.stepPrev || {};

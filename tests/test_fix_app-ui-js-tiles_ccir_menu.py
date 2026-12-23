@@ -21,5 +21,5 @@ def test_each_analogue_tile_menu_shows_ccir_rms_when_it_is_the_weighting(app):
         assert sel == [("CCIR-RMS", "CCIR-RMS")], (p, m.group(1))
     for p in ("noise", "tvf", "tvl"):
         html = run(tmp, c, ctl, "return QA.panels(" + repr(p) + ");")
-        on = re.findall(r'<button type="button" data-set="' + p + r'\.weight" data-v="([^"]*)" class="on"', html)
+        on = re.findall(r'<option value="([^"]*)" selected>', re.search(r'<select data-set="' + p + r'\.weight"[^>]*>(.*?)</select>', html).group(1))
         assert on == ["CCIR-RMS"], (p, on)

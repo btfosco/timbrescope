@@ -163,7 +163,7 @@
    "hover": "The folder that holds this project.",
    "title": "Where it’s saved",
    "paras": [
-    "The project’s folder: project.json (its settings, details, run list and log), runs/ (each run’s record and raw recordings) and reports/. Everything is written as it happens, so nothing is lost if the app quits. Show in Finder opens it."
+    "The project’s folder: project.json (its settings, details, run list and log), runs/ (each run’s record and raw recordings) and reports/. Everything is written as it happens, so nothing is lost if the app quits. Reveal in Finder shows it."
    ]
   },
   "session_check": {

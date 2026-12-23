@@ -13,6 +13,9 @@ html, body { margin: 0; min-height: 100%; }
 #app.light .bar { border-bottom-color: var(--line-strong); }
 #app.light .panel, #app.light .tile, #app.light .card { box-shadow: 0 1px 2px rgba(23,27,34,0.06); }
 #app.light .nav-meas.current, #app.light .nav-item.current { background: #CFDDF2; }
+/* every figure of the window in digits of one width; the hookup sheet, a safety check, keeps its own look (docs/ui-rules.md) */
+#app { font-variant-numeric: tabular-nums; --num-most: 200px; }
+.hookup-dialog { font-variant-numeric: normal; }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-3); } .muted2 { color: var(--text-2); }
 .grow { flex: 1 1 auto; }
@@ -146,7 +149,6 @@ main { container: page / inline-size; }
 }
 #app.arr-C main.meas #panels { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .panel { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
-#app.arr-C main.meas #panels .panel.folded { flex-basis: auto; }
 #app.arr-C main.meas #panels .chg-box { flex: 0 0 300px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
 #app.arr-C main.meas #panels .next-run { flex: 0 0 316px; }
 #app.arr-C main.meas #panels .col-head { flex: 0 0 170px; flex-direction: column; align-items: flex-start; } #app.arr-C main.meas #panels .col-head .grow { display: none; } #app.arr-C main.meas #panels .why-switch { margin-left: 0; }
@@ -262,6 +264,32 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .panel-chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); white-space: nowrap; }
 .row { display: flex; flex-direction: column; gap: 4px; }
 .row-in { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }      /* a field of the row above, with no label of its own */
+/* a settings row (docs/ui-rules.md, rule 2). Label over control, as a column, is the plain form. A card is a size container:
+   where it is at least 350 px wide, and 58 % of its inside holds the row's control, the label stands at the left (42 %)
+   and the control, with every line under it, at the right. data-fit is how much room the control needs (panels.js QA.FITS:
+   185, 210, 240, 280, 330, 400, 480, 560, 640 px, the first to the ninth); a control that needs more, or always takes the card's width
+   (data-fit="wide": a text area, a row with buttons of its own), stays under its label. (The widths asked for below are the
+   card's inside: 320 px is a card of 350.) */
+.panel, .cr-sec, .cr-box, .cr-level { container: card / inline-size; }
+[data-fit] { grid-template-columns: 42% minmax(0, 1fr); }
+[data-fit] > * { grid-column: 2; min-width: 0; }
+[data-fit] > :first-child { grid-column: 1; grid-row: 1 / span 2; }      /* (a label of two lines pushes nothing down) */
+@container card (min-width: 320px) { :is(.row, .cr-f)[data-fit="1"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 363px) { :is(.row, .cr-f)[data-fit="2"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 414px) { :is(.row, .cr-f)[data-fit="3"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 483px) { :is(.row, .cr-f)[data-fit="4"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 569px) { :is(.row, .cr-f)[data-fit="5"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 690px) { :is(.row, .cr-f)[data-fit="6"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 828px) { :is(.row, .cr-f)[data-fit="7"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 966px) { :is(.row, .cr-f)[data-fit="8"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 1104px) { :is(.row, .cr-f)[data-fit="9"] { display: grid; align-items: start; column-gap: 0; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+[data-fit] > .row-label { align-items: flex-start; flex-wrap: wrap; padding: var(--row-top, 0px) var(--row-end, 0px) 0 0; overflow-wrap: normal; }
+[data-fit] > .row-label > span:first-child { min-width: 0; flex: 0 1 auto; margin-top: 1px; }
+[data-fit] > .row-label > .tag { margin-top: 2px; }
+.cr-f[data-fit] > span:first-child { padding: calc(var(--row-top, 0px) + 1px) var(--row-end, 0px) 0 0; overflow-wrap: normal; }
+[data-fit] > .text { padding-top: calc(var(--row-top, 0px) + 1px); }
+[data-fit] > select, [data-fit] > .field { width: 100%; box-sizing: border-box; }
+@container card (max-width: 240px) { [data-fit] > select { font-size: 12px; padding: 0 5px; } }      /* (the narrowest cards: a long choice still read whole) */
 .axes-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; padding-top: 6px; font-size: 12px; }
 .axes-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .axes-field input { width: 84px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font-size: 12px; }
@@ -272,7 +300,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .tag.run { background: var(--warn-weak); color: var(--warn); } .tag.applied { background: var(--accent-weak); color: var(--accent); }
 /* a setting changed since the run on show, in a measurement's column: the row tinted with a rule down its left edge and its
    tag (never the colour alone), the run on show's value and an Undo of its own under the control */
-.row.chg { margin: 0 -6px; padding: 6px 6px 7px 9px; border-radius: 8px; background: var(--warn-weak); box-shadow: inset 3px 0 0 var(--warn); }
+.row.chg { margin: 0 var(--chg-out, -6px); padding: 6px var(--chg-in, 6px) 7px var(--chg-in, 9px); border-radius: 8px; background: var(--warn-weak); box-shadow: inset 3px 0 0 var(--warn); }
 .row.chg.applied { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
 .was { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; font-size: 11.5px; color: var(--text-2); }
 .was-text { min-width: 0; overflow-wrap: anywhere; }
@@ -299,6 +327,8 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .panel-unused > summary .fold-count { margin-left: 4px; }
 .fold-count { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line-strong); color: var(--text); white-space: nowrap; }
 .field { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+/* a number: one width at most, its unit inside the box after the figure */
+.field.numeric, .cr-box .field.cr-short { max-width: var(--num-most); }
 .field input { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 13.5px; }
 .field span { color: var(--text-3); font-size: 12px; }
 .field.run { border-color: var(--warn); } .field.run input { color: var(--warn); }
@@ -315,11 +345,23 @@ select.run { border-color: var(--warn); color: var(--text); box-shadow: inset 3p
 select.applied { border-color: var(--accent); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
 .segs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
 .segs.run { border-color: var(--warn); } .segs.applied { border-color: var(--accent); }
+/* where the card is too narrow for every choice on one line at equal widths: side by side as they are, their words on two lines; two by
+   two; or one under the other (panels.js, segsLook), one line again from the width that holds them */
+.segs[data-form="two"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.segs[data-form="one"] { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+@container card (min-width: 185px) { [data-fit="1"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 210px) { [data-fit="2"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 240px) { [data-fit="3"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 280px) { [data-fit="4"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 330px) { [data-fit="5"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 400px) { [data-fit="6"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 480px) { [data-fit="7"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 560px) { [data-fit="8"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
+@container card (min-width: 640px) { [data-fit="9"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
 .segs button { min-height: 24px; padding: 2px 3px; border: 0; border-radius: 6px; font-size: 12px; line-height: 1.15; font-weight: 500; background: transparent; color: var(--text-2); }   /* a long choice takes two lines */
 .segs button.on { background: var(--accent-fill); color: #FFF; }
 .segs button.off, .segs button.off:hover { color: var(--text-3); opacity: 0.55; text-decoration: line-through; cursor: not-allowed; background: transparent; }
-/* the rate bar: 384 kHz, capture only, on a row of its own under the three rates, never struck through; why it is greyed under it */
-[data-panel="rate"] .segs button[data-v="384000"], [data-panel="rate"] .segs button[data-off="384000"] { grid-column: 1 / -1; white-space: nowrap; }
+/* the rate bar: 384 kHz, capture only, is never struck through; why it is greyed under it */
 [data-panel="rate"] .segs button.off[data-off="384000"] { text-decoration: none; opacity: 0.7; }
 .c384-why { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .segs.run button.on { background: var(--warn); color: var(--bg); }
@@ -823,9 +865,9 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .cr-stephead .field { flex: 1 1 100%; min-width: 0; order: 1; }       /* the step's name on a line of its own, its full width */
 .cr-stephead select { flex: 0 1 220px; }
 .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; }
-.cr-grid .cr-wide { grid-column: 1 / -1; }
+.cr-grid .cr-wide { grid-column: 1 / -1; } .cr-box > .cr-grid { grid-template-columns: minmax(0, 1fr); }      /* (a row a field: label at the left, app.css "a settings row") */
 .cr-gh { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12.5px; } .cr-gh b { font-weight: 600; color: var(--text); }
-.cr-hint { font-size: 11px; line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; } .cr-hint.bad { color: var(--danger); } .cr-f .cr-hint { display: block; } .cr-grid .cr-wide > .field.cr-short { max-width: 220px; }
+.cr-hint { font-size: 11px; line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; } .cr-hint.bad { color: var(--danger); } .cr-f .cr-hint { display: block; }
 .cr-panels { align-items: start; }
 .row-label.cr-run { color: var(--warn); font-weight: 600; }
 .tag.page { background: transparent; color: var(--text-3); border: 1px solid var(--line); } .tag.tok { background: var(--ok-weak); color: var(--ok); }
@@ -1431,4 +1473,4 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 .dialog.hookup-dialog { padding-top: 0; }
 .hookup-dialog > h2:first-child { position: sticky; top: 0; z-index: 2; background: var(--panel); margin: 0; padding: 22px 0 10px; }
 .field .segs.temp-unit { margin: 0 0 0 6px; flex: 0 0 auto; padding: 1px; }
-.field .segs.temp-unit button { min-width: 36px; padding: 2px 8px; }
+.field .segs.temp-unit button { min-width: 36px; padding: 2px 8px; } .panel .field .segs.temp-unit { margin-left: 0; } .panel .field .segs.temp-unit button { min-width: 26px; padding: 2px 4px; }

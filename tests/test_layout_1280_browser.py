@@ -659,7 +659,7 @@ BACK_SHOWN = "!/Not connected/.test(document.getElementById('bar').textContent) 
 # (the name's whole text set apart in the same font, against the box that shows it: a name shortened with an ellipsis
 # is wider than its box); the layout menu shown in the bar, whole
 NAME_WHOLE = """(function () { var c = document.querySelector('#bar .chip.proj b'), bar = document.getElementById('bar'), s = document.createElement('span');
-  s.style.cssText = 'position: absolute; visibility: hidden; white-space: nowrap; font: ' + getComputedStyle(c).font; s.textContent = c.textContent;
+  s.style.cssText = 'position: absolute; visibility: hidden; white-space: nowrap; ' + ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'font-variant-numeric'].map(function (k) { return k + ': ' + getComputedStyle(c).getPropertyValue(k); }).join('; '); s.textContent = c.textContent;
   document.body.appendChild(s); var t = s.getBoundingClientRect().width, b = c.getBoundingClientRect().width; s.remove();
   var lp = document.getElementById('layoutPick'), r = lp ? lp.getBoundingClientRect() : null;
   return { whole: t <= b + 0.05, text: t, box: b, pick: !!r && r.width > 0 && r.right <= bar.getBoundingClientRect().right,

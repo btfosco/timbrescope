@@ -111,7 +111,7 @@ def test_the_walk_meets_every_setting_the_pages_show(walked):
     W, got = walked
     met = {k for g in got.values() for key in g["rows"] for k in key.split("+")}
     js = (ROOT / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
-    named = {f"{g}.{k}" for g, k in re.findall(r"R\.(?:sel|inp|seg|area)\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", js)}
+    named = {f"{g}.{k}" for g, k in re.findall(r"R\.(?:pick|inp|area)\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", js)}
     assert len(named) > 230 and not sorted(named - met), sorted(named - met)
     # (a step that runs with a DAC has the DAC page's rows in cards of its own)
     assert {"dac.level", "dac.capture", "dac.notchQ", "dac.gateMarginDb"} <= set(got["the editor, thd"]["rows"]), sorted(got["the editor, thd"]["rows"])

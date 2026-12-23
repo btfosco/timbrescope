@@ -124,7 +124,7 @@ def test_the_sequence_editor_s_other_settings_show_a_stored_choice_by_its_name(a
         assert name in h, name
     for raw in (">Measure<", ">Every harmonic bin<", ">Clear harmonics<"):
         assert raw not in h, raw
-    assert 'value="Measure"' in h and 'value="Every harmonic bin"' in h        # (stored as before)
+    assert 'data-set="thd.release" data-v="Measure" class="on"' in h and 'data-set="thd.thdCount" data-v="Every harmonic bin" class="on"' in h        # (stored as before)
 
 
 def _dac_run(**answers):

@@ -1798,7 +1798,7 @@ def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_u
               " QA.creator.stepField(4, 'series', 'first'); QA.creator.stepField(1, 'askAfterPrevious', 'no'); var off = QA.creator.body(cr);"
               " QA.creator.stepField(1, 'askAfterPrevious', 'yes'); QA.creator.stepField(4, 'series', ''); var on = QA.creator.body(cr);"
               " return { v1: v1, v0: v0, off: off, on: on };")
-    assert "The instruction undoes the step before" in ans["v1"] and '<option value="yes" selected>' in ans["v1"]
+    assert "The instruction undoes the step before" in ans["v1"] and re.search(r'data-cs="askAfterPrevious" data-i="1" data-v="yes" class="on"', ans["v1"])
     assert "The instruction undoes the step before" not in ans["v0"]                       # the first step has none before it
     assert "In a run at each entry in turn" in ans["v0"] and "Once, after the last round" in ans["v0"]
     assert ans["off"]["steps"][4]["series"] == "first" and "askAfterPrevious" not in ans["off"]["steps"][1]
@@ -4030,8 +4030,8 @@ def test_ccir_rms_is_offered_among_the_weightings_and_its_hint_names_aes17(app):
     c, ctl, tmp = app
     c.set(thd={"weight": "CCIR-RMS"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('thd');"))
-    btn = re.search(r'<button type="button" data-set="thd.weight" data-v="CCIR-RMS" class="on"[^>]*>CCIR-RMS</button>', h)
-    assert btn, "no CCIR-RMS weighting button, pressed"
+    sel = re.search(r'<select data-set="thd.weight"[^>]*>(.*?)</select>', h)
+    assert sel and '<option value="CCIR-RMS" selected>CCIR-RMS</option>' in sel.group(1), "no CCIR-RMS among the weightings, chosen"
     assert "CCIR-RMS is the same curve again, under AES17-2020’s name" in " ".join(HELP["topics"]["weight"]["paras"])
 
 

@@ -61,6 +61,11 @@
   },
   {
    "file": "app/ui/js/creator.js",
+   "text": "The device’s input",
+   "reason": "the side of the device that a sequence's level is set at, not the setting Input termination"
+  },
+  {
+   "file": "app/ui/js/creator.js",
    "text": "ends with Your own",
    "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
   },
@@ -15790,6 +15795,32 @@
    ]
   },
   {
+   "name": "Last project",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [],
+   "value": "Last project",
+   "shownInPlace": true
+  },
+  {
+   "name": "Projects",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [],
+   "value": "Projects",
+   "shownInPlace": true
+  },
+  {
    "name": "Dark",
    "kind": "choice",
    "status": "not yet decided",
@@ -24419,7 +24450,8 @@
     "gen.range"
    ],
    "lines": {
-    "Auto": "Measures first, then picks the range."
+    "Auto": "Measures first, then picks the range.",
+    "24": "From this range up, the attenuator is in."
    }
   },
   {

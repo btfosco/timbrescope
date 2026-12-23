@@ -110,11 +110,11 @@ def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(ap
     assert re.search(r'Set on <button type="button" class="linkish" data-act="nav" data-page="analyzer"[^>]*>Analyzer</button>', head)
     assert "This run 48 kHz → next run 96 kHz" in text(head)                # (no control here: both from the setting)
     # a row: its tag, both values as its control writes them, an Undo of that setting alone
-    row = re.search(r'<div class="row chg run" data-chg="thd.freq">.*?</div></div>', col).group(0)
+    row = re.search(r'<div class="row chg run" data-chg="thd.freq"[^>]*>.*?</div></div>', col).group(0)
     assert ">Next run<" in row and "This run 1000 Hz → next run 2000 Hz" in text(row)
     assert 'data-act="revert-one" data-g="thd" data-k="freq" data-tip="Put back 1000 Hz, as this run had it"' in row
-    rng = re.search(r'<div class="row chg run" data-chg="thd.range">.*?<div class="was">(.*?)</div>', col).group(1)
-    six = re.search(r'data-set="thd.range" data-v="6"[^>]*>([^<]*)<', col).group(1)
+    rng = re.search(r'<div class="row chg run" data-chg="thd.range"[^>]*>.*?<div class="was">(.*?)</div>', col).group(1)
+    six = re.search(r'<select data-set="thd.range"[^>]*>.*?<option value="6"[^>]*>([^<]*)<', col).group(1)
     assert six == "+6" and "This run +6 dBV → next run +18 dBV" in text(rng)   # the option's own name, with its unit
     # folded panels stay folded
     assert re.search(r'data-key="thd:Analysis" aria-expanded="false"', col)
@@ -122,7 +122,7 @@ def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(ap
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
     assert set(re.findall(r'data-chg="([^"]+)"', col)) == {"thd.freq", "thd.range", "thd.win", "thd.weight"} and "fold-count" not in col
     assert re.findall(r'data-chg-top="([^"]+)"', col) == ["analyzer.rate"] and "5 settings changed since" in text(top(col))
-    win = re.search(r'data-chg="thd.win">.*?<div class="was">(.*?)</div>', col).group(1)
+    win = re.search(r'data-chg="thd.win"[^>]*>.*?<div class="was">(.*?)</div>', col).group(1)
     assert "Was Hann → now Flat top" in text(win)                 # (a long name cut alike on both sides)
 
 
@@ -138,7 +138,7 @@ def test_the_tag_says_whether_the_readings_on_show_use_the_change(app):
     again = window_js(tmp, body % json.dumps("as measured"), st, c.schema(), {})
     st["changes"]["thd"]["applied"] = [item("thd", "win", "Hann", inReadings=False)]
     measured = window_js(tmp, body % json.dumps("analysed again"), st, c.schema(), {})
-    tag = lambda col, k: re.search(r'data-chg="thd\.%s">.*?<span class="tag [a-z]+"(?: id="[^"]*")? tabindex="0" data-tip="([^"]*)" aria-describedby="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
+    tag = lambda col, k: re.search(r'data-chg="thd\.%s"[^>]*>.*?<span class="tag [a-z]+"(?: id="[^"]*")? tabindex="0" data-tip="([^"]*)" aria-describedby="[^"]*">([^<]*)</span>' % k, col).groups()  # noqa: E731
     assert tag(again, "freq")[1] == "Next run" and tag(measured, "freq")[1] == "Next run"
     assert tag(again, "win") == ("Changed since this run: its results already use it", "Applied")
     assert tag(measured, "win") == ("Not in this run’s results yet: Recalculate applies it", "Not applied")
@@ -165,7 +165,7 @@ def test_a_recipe_steps_setting_has_no_undo_and_none_is_offered_while_a_recipe_r
     said = "Set by the sequence “Line stage”, step 2"
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0, recipe=said), item("thd", "fft", 131072)], "applied": [item("thd", "win", "Hann")]}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
-    row = re.search(r'data-chg="thd.freq">.*?<div class="was">(.*?)</div>', col).group(1)
+    row = re.search(r'data-chg="thd.freq"[^>]*>.*?<div class="was">(.*?)</div>', col).group(1)
     assert "set by the sequence “Line stage”, step 2" in text(row) and "was-undo" not in row
     assert 'data-act="revert-one" data-g="thd" data-k="fft"' in col and 'data-act="revert-one" data-g="thd" data-k="win"' in col
     head = text(top(col))
@@ -407,7 +407,7 @@ def test_a_dac_run_s_row_folded_as_not_used_stands_once_in_the_card(app):
 
 def test_the_settings_said_to_have_no_control_have_none_in_the_panels_code():
     """NO_CONTROL is a fixed claim ("no control in the window"): none of its keys is named by any control the panels draw
-    (R.sel, R.seg, R.inp, R.area) under its group or a group the page chooses, nor by a data-set anywhere in the window."""
+    (R.pick, R.inp, R.area) under its group or a group the page chooses, nor by a data-set anywhere in the window."""
     import pathlib
     js = {p.name: p.read_text(encoding="utf-8") for p in (pathlib.Path(__file__).resolve().parents[1] / "app" / "ui" / "js").glob("*.js")
           if p.name not in ("selftest.js", "creator.js")}
@@ -418,7 +418,7 @@ def test_the_settings_said_to_have_no_control_have_none_in_the_panels_code():
         g, k = gk.split(".")
         assert k in ST.SCHEMA[g], gk
         for name, src in js.items():
-            for m in re.finditer(r"R\.(?:sel|seg|inp|area)\(\s*([^,]+),\s*'" + k + "'", src):
+            for m in re.finditer(r"R\.(?:pick|inp|area)\(\s*([^,]+),\s*'" + k + "'", src):
                 grp = m.group(1).strip()
                 assert grp.startswith("'") and grp.strip("'") != g, (gk, name, m.group(0))
             assert not re.search(r'data-set="(?:' + g + r'|\$\{[^}]+\})\.' + k + '"', src), (gk, name)

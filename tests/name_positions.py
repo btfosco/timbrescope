@@ -17,6 +17,10 @@ PATTERNS = [
     re.compile(r"class=\"(?:char-what|detail-sub)\">([^<$`{}]+)<"),
     re.compile(r"class=\"rec-shared\"[^>]*><summary><b>([^<$`{}]+)</b>"),
     re.compile(r"aria-label=\"([^\"$`{}]+)\""),
+    # (a choice drawn by the one builder, QA.choice: the name its group or pulldown carries, `aria-label` in what it writes)
+    re.compile(r"QA\.choice\(\{[^{}]*?\bname: '((?:[^'\\]|\\.)+)'"),
+    re.compile(r"\bactRow\('((?:[^'\\]|\\.)+)'"),
+    re.compile(r"(?<![\w.])pick\('(?:[^'\\]|\\.)*', (?:`[^`]*`|'[^']*'), '((?:[^'\\]|\\.)+)'"),
     re.compile(r"data-name=\"([^\"$`{}]+)\""),
     re.compile(r"QA\.infoBtn\('\w+', '((?:[^'\\]|\\.)+)'\)"),
 ]

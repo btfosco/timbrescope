@@ -92,7 +92,8 @@ window.RULES = (() => {
     const off = facts(P);
     if (JSON.stringify(on) !== JSON.stringify(off)) say('facts and warnings differ with the descriptions off: ' + on.filter((x) => off.indexOf(x) < 0).concat(off.filter((x) => on.indexOf(x) < 0)).join(' | ').slice(0, 200));
   };
-  const page = (pg, contexts, exempt, creator) => {
+  // (with: what judges each state, this file's rules or the layout's, tests/rules_layout.js; picks: false for the contexts alone)
+  const page = (pg, contexts, exempt, creator, judgeWith, picks) => {
     const out = { states: 0, bad: [], rows: {}, seen: {} }, view = QA.S.server.view.page, seen = {};
     const real = clone(QA.S.server.settings);
     QA.S.server.view.page = creator ? view : pg;
@@ -100,13 +101,13 @@ window.RULES = (() => {
       contexts.forEach(([name, patch]) => {
         const B = put(clone(real), patch), queue = [[B, name]];
         draw(pg, B, true, creator);
-        controls(creator || document.getElementById('panels')).forEach((c) => c.picks.forEach((p) => queue.push([put(clone(B), p), name + ', ' + (Array.isArray(p) ? p.join(' = ') : JSON.stringify(p))])));
+        if (picks !== false) controls(creator || document.getElementById('panels')).forEach((c) => c.picks.forEach((p) => queue.push([put(clone(B), p), name + ', ' + (Array.isArray(p) ? p.join(' = ') : JSON.stringify(p))])));
         queue.forEach(([S, at]) => {
           // (a state whose lines and rows were seen already is not read again)
           const sig = draw(pg, S, true, creator).textContent.replace(/[−+]?\d[\d.,]*/g, '#');
           if (seen[sig]) return;
           seen[sig] = 1; out.states += 1;
-          judge(pg, S, at, exempt, out, creator);
+          (judgeWith || judge)(pg, S, at, exempt, out, creator);
         });
       });
     } finally { QA.S.server.view.page = view; }
@@ -139,5 +140,5 @@ window.RULES = (() => {
     });
     return { n: list.length, bad, names };
   };
-  return { page, infos, clone, draw };
+  return { page, infos, clone, draw, clean, shown };
 })(); true

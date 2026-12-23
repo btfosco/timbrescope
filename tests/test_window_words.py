@@ -803,7 +803,7 @@ EXEMPT_FILES = [
     # (a file a report writes beside its CSV, named so it can be found)
     ("a report's CSV", re.compile(r"\bthe CSV has\b"), re.compile(r"\b[\w.-]+\.csv\b")),
     # (a recording, a report or an export just made: where it went, to find it)
-    ("where a saved file went", re.compile(r"^(?:Recorded|Saved|Written|Wrote|Exported|Kept)\b|\bShow in Finder\b|(?:in|to) the project’s [\w/]+ folder|\bwrites it as a\b"),
+    ("where a saved file went", re.compile(r"^(?:Recorded|Saved|Written|Wrote|Exported|Kept)\b|\bReveal in Finder\b|(?:in|to) the project’s [\w/]+ folder|\bwrites it as a\b"),
      re.compile(r"(?<=[\s:(])" + _PATH + r"\.(?:wav|pdf|csv|png|txt|zip|qa403runs)\b|\b[\w .-]+\.(?:wav|pdf|csv|png|txt)\b|\b(?:recordings|reports)/[\w .-]+")),
     # (the project's own file and folder, and the folders the person chose or opens, each a path alone where the settings
     # column or a button names it)
@@ -848,7 +848,8 @@ def offences(text: str, where: str = "text", spot: str = "") -> list:
             if name == "unreadable" and s.startswith(("<", ">", "≤", "≥")) and where in ("cell", "graph"):
                 continue                                 # (a column's or an axis's unit is in its head)
             out.append((name, s))
-    if where == "text" and UNIT_ALONE.match(text.strip()):
+    # (an entry of a pulldown is a choice's whole name: the units of Level unit, the weighting A)
+    if where == "text" and UNIT_ALONE.match(text.strip()) and not re.search(r" (?:select|option)(?:\.[\w-]+)?$", spot):
         out.append(("unreadable", "a unit alone: " + text.strip()))
     # (since 0.38.0 what the program stores is said "saved": a "keep" word in another sense only, tests/saved_words.py)
     out += [("kept", w.strip()) for w in kept_words(text)]

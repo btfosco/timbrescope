@@ -2613,7 +2613,7 @@ def _settings_rows(rec: dict, m: str) -> List[List[str]]:
     return rows
 
 
-# a row of the settings panel (app/ui/js/panels.js): R.inp/sel/seg(group, key, label, ...), the group a word or a name
+# a row of the settings panel (app/ui/js/panels.js): R.inp/pick(group, key, label, ...), the group a word or a name
 # (`meas`: the page's own, whichever it is), the options a list in place or a list named before
 _PANEL_CALL = re.compile(r"R\.(\w+)\(\s*(?:'(\w+)'|\w+),\s*'(\w+)',\s*'((?:[^'\\]|\\.)*)'(?:,\s*(\[|\w+))?")
 _PANEL_LIST = re.compile(r"const (\w+) = \[")
@@ -2643,7 +2643,7 @@ def _panel() -> tuple:
     for m in _PANEL_CALL.finditer(js):
         g, k, lab = m.group(2) or "*", m.group(3), m.group(4).replace("\\'", "'")
         labels.setdefault((g, k), set()).add(lab)
-        if m.group(1) in ("seg", "sel") and m.group(5):
+        if m.group(1) == "pick" and m.group(5):
             body = _js_list(js, m.end()) if m.group(5) == "[" else lists.get(m.group(5), "")
             o = opts.setdefault((g, k), {})
             for x in _PANEL_OPT.finditer(body):

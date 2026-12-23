@@ -29,7 +29,10 @@ def text(h):
 
 
 def options(h, key):
+    """The choices of imd.<key> as offered, [(value, name)]: a pulldown's entries, or segmented buttons (two to four)."""
     sel = re.search(r'<select data-set="imd\.' + key + r'"[^>]*>(.*?)</select>', h, re.S)
+    if sel is None:
+        return re.findall(r'<button type="button" data-set="imd\.' + key + r'" data-v="([^"]*)"[^>]*>([^<]*)</button>', h) or None
     return re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', sel.group(1)) if sel else None
 
 
@@ -44,7 +47,7 @@ def test_maximum_imd_order_for_three_tones_offers_standard_and_2_and_reads_a_kep
     for kept, word in ((3, "3rd"), (7, "7th")):
         h = panel(c, ctl, tmp, maxOrder=kept)
         assert f"⚠ {word} is for another IMD type. Orders 2 and 3 are measured here." in text(h)
-        assert 'selected' not in re.search(r'<select data-set="imd\.maxOrder"[^>]*>(.*?)</select>', h, re.S).group(1)
+        assert not re.search(r'data-set="imd\.maxOrder" data-v="[^"]*" class="on"', h)                       # (neither is pressed)
 
 
 def test_a_three_tone_level_sweep_draws_the_triple_beats(app):

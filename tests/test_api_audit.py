@@ -333,7 +333,7 @@ def test_every_click_in_the_window_has_its_route_or_is_only_looks():
             assert any(m == method and re.fullmatch(pat, "/api/v1" + path) for m, pat, _, _ in ROUTES), (name, item)
     # the settings in the panels are all one route's: whatever carries data-set is in the schema, so PATCH /settings takes it
     js = "".join(p.read_text() for p in sorted((ROOT / "app" / "ui" / "js").glob("*.js")) if p.name != "selftest.js")
-    named = set(re.findall(r"R\.(?:sel|inp|seg|area)\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", js))
+    named = set(re.findall(r"R\.(?:pick|inp|area)\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", js))
     assert len(named) > 150 and [gk for gk in sorted(named) if gk[0] not in ST.SCHEMA or gk[1] not in ST.SCHEMA[gk[0]]] == []
 
 

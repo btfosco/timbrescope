@@ -127,7 +127,7 @@ def _planted_terms():
 
 def test_the_new_name_check_finds_a_label_that_is_not_on_the_list_and_names_where():
     js = {"panels.js": "rows.push(R.inp('dac', 'acquisitionS', 'Acquisition length', 's', 'dac_read'),\n"
-                       "  R.seg('thd', 'win', 'Window', ['Hann'], 'win'),\n  R.inp('thd', 'gizmo', 'Gizmo span', 'ms', 'x'));\n"
+                       "  R.pick('thd', 'win', 'Window', ['Hann'], 'win'),\n  R.inp('thd', 'gizmo', 'Gizmo span', 'ms', 'x'));\n"
                        "panel('Odd panel', 'x', rows);"}
     found = TC.collect_static(js=js, schema={}, titles={})
     bad = TC.findings_new(found, terms=_planted_terms())

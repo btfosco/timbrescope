@@ -612,7 +612,7 @@ def test_t5_three_tone_has_a_step_of_its_own_in_the_self_test_on_both_pages():
     assert shard("more").index(f"'{analogue}'") < shard("more").index("] },")
     assert shard("dac").index(f"'{dac}'") < shard("dac").index("] },")
     body = src[src.index(f"def('{analogue}'"):src.index("def('square and triangle")]
-    assert "imd.std\"][data-v=\"Three-tone\"" in body and "['t1', 't2', 't3']" in body
+    assert "choose('#panels select[data-set=\"imd.std\"]', 'Three-tone')" in body and "['t1', 't2', 't3']" in body
     assert re.search(r"present-view\"\]\[data-v=\"three\"", src[src.index(f"def('{dac}'"):])
 
 
