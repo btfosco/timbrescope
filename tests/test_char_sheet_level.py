@@ -23,6 +23,7 @@ from dac import capture as C
 from qa403 import protocol as P
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
+from conftest import quick_settle
 from test_window_js import app, window_js, window_js_async  # noqa: F401  (skips off macOS)
 
 LEVELS = (0.0, 10.0, 16.5)
@@ -40,7 +41,7 @@ def _native_dir(monkeypatch, tmp_path_factory):
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
-    c.patch_settings({"analyzer": {"settle": 0.1}})
+    quick_settle(c)
     c.connect()
     c.qa.settle_s = 0.0
     yield c

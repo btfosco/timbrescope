@@ -16,6 +16,7 @@ from app.controller import ApiError, Controller
 from app.server import AppServer
 from app.store import Store
 from qa403 import protocol as P
+from conftest import quick_settle
 from tests.test_check384_flow import Faulty, _dac_ready, _native_dir, _run, _short, _wait  # noqa: F401
 from tests.test_dac_controller import checked, confirm
 
@@ -34,7 +35,7 @@ def _ctl(tmp_path, which, **kw):
         which["made"].append(f)
         return f
     c = Controller(_store(tmp_path), demo=True, fake_realtime=False, fake_factory=make, reconnect_demo=True, **kw)
-    c.patch_settings({"analyzer": {"settle": 0.1}})
+    quick_settle(c)
     return c
 
 

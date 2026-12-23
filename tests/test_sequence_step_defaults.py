@@ -16,6 +16,7 @@ from app import recipes as RC
 from app import settings as ST
 from app.controller import ApiError
 from app.server import RECIPE_BODY
+from conftest import quick_settle
 
 ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "tests" / "fixtures"
@@ -30,7 +31,7 @@ THD = {"freq": 2000.0, "level": -20.0, "avg": 4, "fft": 32768}
 @pytest.fixture
 def ctl(tmp_path):
     c = MS.demo(tmp_path)
-    c.patch_settings({"analyzer": {"settle": 0.1}})
+    quick_settle(c)
     yield c
     c.shutdown()
 

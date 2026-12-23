@@ -24,9 +24,9 @@ def cols_hz(sg):
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Sweeps", {"dut": "none"})
     c.patch_settings({"analyzer": {"settle": 0.1, "demoDevice": "Push-pull amp"}})
     c.connect()
-    c.new_project("Sweeps", {"dut": "none"})
     yield c
     c.shutdown()
 

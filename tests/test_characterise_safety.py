@@ -15,6 +15,7 @@ from app import engine as E
 from app.controller import ApiError, Controller
 from app.store import Store
 from qa403.analyzer import QA403
+from conftest import quick_settle
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +39,7 @@ def _wait(c, jid, states, timeout=120.0):
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
-    c.patch_settings({"analyzer": {"settle": 0.1}})
+    quick_settle(c)
     c.connect()
     c.qa.settle_s = 0.0
     yield c

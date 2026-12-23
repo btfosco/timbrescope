@@ -11,6 +11,7 @@ import pytest
 from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
+from conftest import quick_settle
 
 GONE_VIEWS = ("Waterfall", "Burst decay")
 GONE_KEYS = ("csdSpan", "csdWin", "csdSlices", "burstPeriods")
@@ -20,7 +21,7 @@ OLD_FR = {"view": "Waterfall", "csdSpan": 5, "csdWin": 16, "csdSlices": 48, "bur
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
-    c.patch_settings({"analyzer": {"settle": 0.1}})
+    quick_settle(c)
     c.connect()
     yield c
     c.shutdown()

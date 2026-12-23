@@ -22,6 +22,7 @@ from app import client as CL
 from app import server as SV
 from app.controller import ApiError, Controller
 from app.store import Store
+from conftest import quick_settle
 from browser import need_browser
 from test_analyzer_place import READY, char, do, served, text  # noqa: F401  (served: a fixture)
 from test_window_js import app, window_js, window_js_async  # noqa: F401  (skips off macOS)
@@ -392,7 +393,7 @@ def paced(tmp_path):
     """The simulated analyzer at real time: a block lasts as long as the real one's."""
     ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c"), demo=True, fake_realtime=True)
     ctl.connect()
-    ctl.patch_settings({"analyzer": {"settle": 0.1}})
+    quick_settle(ctl)
     yield ctl
     ctl.shutdown()
 

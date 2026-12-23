@@ -72,6 +72,20 @@ def need_native(what="the compiled library"):
     pytest.fail(f"a C compiler ({compiler}) is here but {what} is not available: {N.unavailable_reason()}")
 
 
+def quick_settle(c, **analyzer):
+    """The simulated analyzer's wait after a change of input range short (0.1 s) on controller `c`, now and in every project
+    made on it from here (a new project starts at the default, 1.5 s on a unit not characterised). `analyzer`: other
+    settings of that group, for now only."""
+    made = c.new_project
+
+    def new_project(*a, **k):
+        out = made(*a, **k)
+        c.patch_settings({"analyzer": {"settle": 0.1}}, record=False)
+        return out
+    c.new_project = new_project
+    c.patch_settings({"analyzer": {"settle": 0.1, **analyzer}})
+
+
 def char_confirm(c, level=0.0):
     """The characterisation's own confirmation at `level`, as the sheet sends it once the person at the bench has read
     its checks (the only way to start one). c: a Controller or an app.client.Client."""

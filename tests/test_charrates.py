@@ -16,6 +16,7 @@ from app import characterise as CH
 from app import engine as E
 from app.controller import Controller
 from app.store import Store
+from conftest import quick_settle
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +29,7 @@ def _native_dir(monkeypatch, tmp_path_factory):
 
 def _ctl(tmp_path, rate=48000):
     c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
-    c.patch_settings({"analyzer": {"settle": 0.1, "rate": rate}})
+    quick_settle(c, rate=rate)
     c.connect()
     c.qa.settle_s = 0.0
     return c

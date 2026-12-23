@@ -16,6 +16,7 @@ import pytest
 from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
+from conftest import quick_settle
 
 GONE = {"imp": ("re", "sd", "mass"), "fr": ("gate", "gateMs")}
 OLD_IMP = {"re": 5.6, "sd": 132.0, "mass": 10.0}
@@ -31,7 +32,7 @@ def kept_fixture(name):
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
-    c.patch_settings({"analyzer": {"settle": 0.1}})
+    quick_settle(c)
     c.connect()
     yield c
     c.shutdown()

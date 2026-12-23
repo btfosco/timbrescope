@@ -869,7 +869,7 @@ def test_another_project_s_run_of_the_same_number_is_presented_from_its_own_reco
         rid = c.wait_job(c.run("thd")["id"], 180)["runIds"][-1]
         rec_a = c.run_record(rid)
         c.new_project("B", {"dut": "none"})
-        c.patch_settings({"thd": {"extGain": 20.0}})
+        c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "extGain": 20.0}})
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by=BY)
         assert c.wait_job(c.run("thd")["id"], 180)["runIds"][-1] == rid
         c.set_annotations(rid, [{"view": "spectrum", "x": 1000, "y": -20, "text": "B's note"}])
