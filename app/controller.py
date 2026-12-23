@@ -16446,9 +16446,42 @@ class Controller:
             self._noise_limit_as()
             self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
             self.place = "projects"                    # a project closed or deleted: the Projects page is on show
-        if self.session is not None and self.session is not sess:
+        left, was = self.session, self.settings
+        if left is not None and left is not sess:
             # the project left is no longer in use here: let go now, not when the last job that refers to it goes
-            self.session.release()
+            left.release()
+        try:
+            self._put_in(sess, keep_settings)
+        except BaseException:                          # whatever it was: never a project half in, nor its settings
+            self._none_open(sess, was, left)
+            raise
+
+    def _none_open(self, sess: Optional[Session], settings: dict, left: Optional[Session] = None) -> None:
+        """(the lock held) Putting `sess` in failed part of the way: no project is open instead, as after closing the one that
+        was open before it (`left`), whose `settings` stay on. The hookup's confirmation has ended."""
+        self.session = self.hookup = None
+        self.settings = settings
+        self.place = "projects"
+        if sess is not None:
+            sess.release()
+        if left is not None and isinstance(left.data.get("noiseLimitAs"), dict):
+            self._no_project["noiseLimitAs"] = dict(left.data["noiseLimitAs"])
+        with contextlib.suppress(Exception):           # (what failed may fail again: the failure to be told is the first)
+            self._put_in(None, True)
+        self._bump()
+
+    def _end_hookup(self, why: str) -> None:
+        """(the lock held) The hookup's confirmation ends, if there is one: the tone between runs stops first."""
+        if self.hookup is not None:
+            self._stop_live_and_idle(why)
+            self.hookup = None
+            with contextlib.suppress(Exception):
+                self._log("hookup", f"Hookup confirmation lapsed: {why}. Confirm it again before anything plays.")
+            self._bump()
+
+    def _put_in(self, sess: Optional[Session], keep_settings: bool) -> None:
+        """(the lock held) _switch's own part: everything here that is of the open project, made `sess`'s (None: no project's)."""
+        self.hookup = None                             # (first: whatever fails after it, nothing plays unconfirmed)
         self.session = sess
         self.project_change += 1
         if sess is not None:
@@ -16481,7 +16514,6 @@ class Controller:
         self._own_who = {}
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
-        self.hookup = None
         self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
@@ -16968,15 +17000,15 @@ class Controller:
             self._need_idle_analyzer(self._opening())  # checked before the archive is unpacked: a refusal leaves nothing
             self._need_no_report(self._opening())
             try:
-                dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
+                dest, made = self.store.unpack_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
             except (OSError, ValueError, zipfile.BadZipFile) as e:
                 raise ApiError(400, "bad_archive", f"Couldn't import {path}: "
                                                    f"{self._os_words(e) if isinstance(e, OSError) else e}")
             try:
                 return self.open_project(str(dest))
-            except ApiError:                           # (refused: what was unpacked for it goes again)
-                if self.session is None or self.session.path != dest:
-                    shutil.rmtree(dest, ignore_errors=True)
+            except BaseException:                      # refused, or anything else: what was unpacked for it goes again
+                self.store.take_back(dest, made)
+                self._end_hookup("a project could not be imported")
                 raise
 
     # What a new project never takes over from the settings in force: what describes the last project's device, or what stood
@@ -17248,9 +17280,17 @@ class Controller:
                 raise ApiError(409, "project_in_use", str(e))
             except SessionUnreadable as e:
                 raise ApiError(409, "session_unreadable", str(e))
-            self._switch(sess)
-            self._log("project", "Opened")
-            return self.project_info()
+            left, was = self.session, self.settings
+            try:
+                self._switch(sess)
+                self._log("project", "Opened")
+                return self.project_info()
+            except BaseException:                      # the project before it stays open, or none is (_switch); never this one
+                if self.session is sess:
+                    self._none_open(sess, was, left)
+                sess.release()
+                self._end_hookup("a project could not be opened")
+                raise
 
     def save_project_as(self, name: str, location: Optional[str] = None, include_runs: bool = True,
                         folder: Optional[str] = None) -> dict:
@@ -17423,7 +17463,8 @@ class Controller:
                 else:
                     no = None
                     try:
-                        with self.store.held_to_delete(path, p.get("who")) as there:
+                        # (an identity sent as null is that of no project: one the list could not read, whatever is there now)
+                        with self.store.held_to_delete(path, "" if "who" in p and p["who"] is None else p.get("who")) as there:
                             name = there.name
                             if p.get("confirm") != name:
                                 raise NotDeletable("confirm_name", f"its name is {name!r}, which is not the name you sent as confirm")

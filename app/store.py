@@ -157,7 +157,7 @@ class SessionUnreadable(Exception):
 
 
 class NotAProject(SessionUnreadable):
-    """A project file that isn't one: a file of another program with the same name, or one that holds no settings."""
+    """A project file that isn't one: what it holds is no project at all."""
 
 
 class NotDeletable(Exception):
@@ -675,26 +675,53 @@ def read_kept(path) -> Tuple[Raw, Optional[dict]]:
     return raw, rec
 
 
+DAMAGED_WORDS = "can't be opened: its project file was changed or damaged."
 RUN_ID, REFERENCE_ID = re.compile(r"r\d{1,9}"), re.compile(r"x\d{1,9}")      # the only names a run's and a curve's files have
 
 
+def _newer(data: dict) -> bool:
+    """Whether a project file is of a version this one doesn't read. SessionUnreadable where its version is no number."""
+    try:
+        return int(data.get("version", 1)) > SESSION_VERSION
+    except (TypeError, ValueError, OverflowError):
+        raise SessionUnreadable(DAMAGED_WORDS) from None
+
+
 def check_project(data) -> None:
-    """A project file's contents, checked as opening needs them: NotAProject where it isn't one, SessionUnreadable where it
-    is of a newer version, or names a run or a curve by anything but its number (those names are where its files are
-    looked for, moved and deleted). The words are what follows "The project at ..."."""
-    s = data.get("settings") if isinstance(data, dict) else None
-    version = data.get("version", 1) if isinstance(data, dict) else None
-    if not isinstance(s, dict) or not isinstance(s.get("session"), dict) or isinstance(version, bool) or not isinstance(version, int):
+    """A project file's contents, checked for all that opening (Controller._switch) and the state the window is drawn from
+    take without looking: NotAProject where it isn't one, SessionUnreadable where it is of a newer version, where
+    something of it is of the wrong kind, a run doesn't say which measurement it is of, or a run or a curve is named by
+    anything but its number (those names are where its files are looked for, moved and deleted). What may be missing is at its
+    default: the settings, the lists. The words are what follows "The project at ..."."""
+    if not isinstance(data, dict):
         raise NotAProject("isn't one: its project file holds no project settings.")
-    if version > SESSION_VERSION:
-        raise SessionUnreadable(f"was written by a newer version of the app (format {version}); this one reads format {SESSION_VERSION}.")
+    if _newer(data):
+        raise SessionUnreadable(f"was written by a newer version of the app (format {data['version']}); this one reads format {SESSION_VERSION}.")
+    s = data.get("settings") or {}
+    if (not isinstance(s, dict) or not isinstance(s.get("session", {}), dict)
+            or any(not isinstance(data.get(k, []), list) for k in ("runs", "trash", "references", "log"))
+            or not isinstance(data.get("recipeRuns") or [], list) or not isinstance(data.get("logCount", 0), (int, float))
+            or any(isinstance(e, dict) and not isinstance(e.get("meas"), str) for e in data.get("runs", []))):
+        raise SessionUnreadable(DAMAGED_WORDS)
     for key, what in (("runs", RUN_ID), ("trash", RUN_ID), ("references", REFERENCE_ID)):
-        lst = data.get(key)
-        for e in lst if isinstance(lst, list) else [] if lst is None else [None]:
+        for e in data.get(key, []):
             if not isinstance(e, dict) or not isinstance(e.get("id"), str) or not what.fullmatch(e["id"]):
                 raise SessionUnreadable("can't be opened: its project file names a "
                                         f"{'simulation' if key == 'references' else 'run'} in a way this app never does, so it was "
                                         "changed or damaged.")
+
+
+def is_this_apps(folder: Path, data) -> bool:
+    """Whether a folder with a project file is a project of this app's, not another program's folder whose file has the same
+    name: by the folder's own ending, or by what every version wrote into the file as it made the project, and only then
+    (`created`; a file opened since has the lists too). Only such a folder is listed, and deleted."""
+    return folder.suffix.lower() == PROJECT_EXT or (isinstance(data, dict) and "version" in data and isinstance(data.get("created"), str)
+                                                    and isinstance(data.get("runs"), list) and isinstance(data.get("log"), list))
+
+
+def _project_file(folder: Path) -> Path:
+    """Where the project file of a folder is, or would be: under its name, or the one it had before projects."""
+    return folder / PROJECT_FILE if (folder / PROJECT_FILE).exists() else folder / LEGACY_FILE
 
 
 def read_project(path) -> "Session":
@@ -704,7 +731,7 @@ def read_project(path) -> "Session":
     p = Path(path).expanduser().absolute()
     if not p.is_dir():
         raise KeyError(str(p))
-    f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
+    f = _project_file(p)
     if not f.exists():
         raise SessionUnreadable(f"{p} isn't a project: there is no {PROJECT_FILE} in it.")
     try:
@@ -1384,21 +1411,28 @@ class Store:
     @contextlib.contextmanager
     def held_to_delete(self, path, who: Optional[str] = None, held: Optional[Session] = None):
         """The project at `path`, checked and held in use by this process for as long as the block lasts, so that no other
-        process opens it between the check and the move: a folder, not a link, whose project file opening would take, with
-        no other project anywhere inside it, open nowhere (but in `held`, the session it is open in here), and, with `who`,
-        the project of that identity still. NotDeletable otherwise."""
+        process opens it between the check and the move: a folder, not a link, whose project file is its own, not a link
+        either, one that opening would take and this app's (is_this_apps), with no other project anywhere inside it, open
+        nowhere (but in `held`, the session it is open in here), and, with `who`, the project of that identity still.
+        NotDeletable otherwise."""
         path = Path(path)
         if path.is_symlink() or not path.is_dir():
             raise NotDeletable("not_a_project", "it is a link to a folder elsewhere" if path.is_symlink() else "its folder is not there")
 
         def read(fn):
             try:
-                return fn()
+                got = fn()
             except (KeyError, NotAProject):
                 raise NotDeletable("not_a_project", "its folder doesn't hold a project") from None
             except SessionUnreadable:
                 raise NotDeletable("not_a_project", "this version can't read its project file. You can delete its folder in the Finder") from None
-        sess = read(lambda: read_project(path))
+            s = got or sess
+            if (path / s.file).is_symlink():
+                raise NotDeletable("not_a_project", "its project file is a link to a file elsewhere")
+            if not is_this_apps(path, s.data):
+                raise NotDeletable("not_a_project", "its project file was not made by this app. You can delete its folder in the Finder")
+            return s
+        sess = read(lambda: read_project(path))        # (before the hold: nothing is put in a folder that is no project)
         if held is None and project_in_use(path):
             raise NotDeletable("project_in_use", "it is open in another running program")
         if not sess.hold():
@@ -1416,12 +1450,18 @@ class Store:
             sess.release()
 
     def _project_inside(self, path: Path) -> Optional[Path]:
-        """A project's folder somewhere inside `path`, or None. NotDeletable where a folder of it can't be looked into."""
+        """A project's folder somewhere inside `path`, or None: each folder in it asked as opening asks (a volume that ignores
+        case finds Project.json too). One whose project file is a link holds no project of its own. NotDeletable where a
+        folder of it can't be looked into."""
         def unread(e: OSError):
             raise NotDeletable("not_deleted", f"{Path(e.filename or path).name} in its folder can't be read")
-        for d, _, files in os.walk(path, onerror=unread):
-            if Path(d) != path and (PROJECT_FILE in files or LEGACY_FILE in files) and self.describe(Path(d)) is not None:
-                return Path(d)
+        for d, _, _ in os.walk(path, onerror=unread):
+            p = Path(d)
+            try:
+                if p != path and not _project_file(p).is_symlink() and self.describe(p) is not None:
+                    return p
+            except OSError as e:
+                unread(e)
         return None
 
     @staticmethod
@@ -1429,7 +1469,7 @@ class Store:
         """The identity (identity()) of the project at `path`; None where none can be read."""
         p = Path(path)
         try:
-            with open(p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE, encoding="utf-8") as fh:
+            with open(_project_file(p), encoding="utf-8") as fh:
                 return identity(json.load(fh), p.stat())
         except (OSError, ValueError, AttributeError):
             return None
@@ -1464,8 +1504,8 @@ class Store:
 
     def describe(self, p: Path) -> Optional[dict]:
         """What the welcome screen shows of a project folder, or None for a folder that isn't one, a file of another
-        program's named like a project's in it or not. `who`: its identity; None where its file can't be read."""
-        f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
+        program's named like a project's in it or not (is_this_apps). `who`: its identity; None where its file can't be read."""
+        f = _project_file(p)
         if not f.exists():
             return None
         try:
@@ -1474,14 +1514,16 @@ class Store:
             who = identity(d, p.stat()) if isinstance(d, dict) else None
         except (OSError, ValueError) as e:             # listed, not hidden: the folder is still there
             return {"id": p.name, "path": str(p), "name": p.stem, "who": None, "created": None, "opened": None, "runs": 0, "error": f"unreadable: {e}"}
-        why = None
+        if not is_this_apps(p, d):
+            return None
+        why, newer = None, False
         try:
+            newer = isinstance(d, dict) and _newer(d)
             check_project(d)
         except NotAProject:
             return None
         except SessionUnreadable:
-            why = f"written by a newer version of the app (format {d['version']})" if d.get("version", 1) > SESSION_VERSION else \
-                "unreadable: its project file was changed or damaged"
+            why = f"written by a newer version of the app (format {d['version']})" if newer else "unreadable: its project file was changed or damaged"
         # when it was last opened, by its own log: the last line that says so, else its last line of any kind
         log = d.get("log") if isinstance(d.get("log"), list) else []
         log = [e for e in log if isinstance(e, dict)]
@@ -1937,9 +1979,13 @@ class Store:
         return dest
 
     def import_project(self, src: Path, folder: Optional[Path] = None) -> Path:
-        """A project zip unpacked into the projects folder (or `folder`), under a name of its own if that one is taken. It is
-        unpacked beside its place, in a folder of its own, checked there as opening checks it, and only then moved: an
-        archive that is no project (ValueError) leaves nothing."""
+        """unpack_project's, its folder alone."""
+        return self.unpack_project(src, folder)[0]
+
+    def unpack_project(self, src: Path, folder: Optional[Path] = None) -> Tuple[Path, tuple]:
+        """A project zip unpacked into the projects folder (or `folder`), under a name of its own if that one is taken: its
+        folder, and which folder that is (take_back). It is unpacked beside its place, in a folder of its own, checked there
+        as opening checks it, and only then moved: an archive that is no project (ValueError) leaves nothing."""
         import zipfile
         src, base = Path(src), Path(folder) if folder else self.root
         with zipfile.ZipFile(src) as z:
@@ -1969,6 +2015,7 @@ class Store:
                 while os.path.lexists(dest):
                     dest = base / f"{Path(top).stem} ({k}){Path(top).suffix}"
                     k += 1
+                st = got.stat()
                 got.rename(dest)
             except BaseException:
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -1977,7 +2024,16 @@ class Store:
                         d.rmdir()
                 raise
             tmp.rmdir()
-        return dest
+        return dest, (st.st_dev, st.st_ino)
+
+    def take_back(self, dest: Path, made: tuple) -> None:
+        """What unpack_project put at `dest` removed again, as it could not be opened, and off the recent list. Only that folder
+        (`made`): another one there by now is left."""
+        with contextlib.suppress(OSError):
+            st = os.lstat(dest)
+            if (st.st_dev, st.st_ino) == tuple(made):
+                shutil.rmtree(dest, ignore_errors=True)
+                self.forget(str(dest))
 
     def recent(self) -> List[dict]:
         """The projects opened most recently, up to ten, each saying whether it is still where it was."""
