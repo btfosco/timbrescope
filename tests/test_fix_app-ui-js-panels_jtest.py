@@ -48,10 +48,12 @@ def test_24_bits_asked_on_a_16_bit_stream_is_described_as_the_16_bit_adaptation(
     c, ctl, tmp = app
     assert _played(16, 24) == 16                                          # what the program plays
     page = _line(c, ctl, tmp, 16, 24)
-    assert "⚠ 24 bits do not fit the 16-bit stream. The 16-bit form is played: an adaptation of the 24-bit test, noted with the result." in page, page
+    assert "⚠ 24 bits asked on a 16-bit stream: the 16-bit form is played, an adaptation of the 24-bit test, noted with the result." in page, page
+    assert "The J-test as defined: 24 bits." not in page, page
     # on a 24-bit stream, 24 bits asked is the J-test as defined; 16 asked is the adaptation, as the setting's topic says
     assert _played(24, 24) == 24 and _played(24, 16) == 16
-    for asked in (24, 16):
-        assert "do not fit" not in _line(c, ctl, tmp, 24, asked)
+    assert "The J-test as defined: 24 bits." in _line(c, ctl, tmp, 24, 24)
+    p16 = _line(c, ctl, tmp, 24, 16)
+    assert "⚠ Made at 16 bits: an adaptation of the 24-bit test" in p16 and "The J-test as defined" not in p16
     topic = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["jtest_bits"]["paras"][0]
     assert "is defined at 24 bits" in topic and "16 bits is made too and labelled as an adaptation" in topic

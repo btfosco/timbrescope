@@ -97,8 +97,12 @@ What a setting can do to the device, to the analyzer or to a reading is no expla
 while the value that does it is chosen, and it is in the (i)'s popover before anything else. It is never only in a
 popover, a hover text or an explanation, which can be hidden.
 
+A warning or a refusal keeps its words, those of version 0.57.0, unless the program does something else than they say:
+`tests/fixtures/warnings_0_57_0.json` holds them all, and the test lists each exception with its reason.
+
 *`test_ui_rules_text.py` checks how the texts are drawn, in the states it reaches. `test_ui_rules_protection.py` checks that
-each warning, refusal and risk in `tests/fixtures/ui_protection.json` is in its place: a new one has to be added there.*
+each warning, refusal and risk in `tests/fixtures/ui_protection.json` is in its place: a new one has to be added there. It also
+holds every warning and refusal of 0.57.0 to its words.*
 
 ## 4. The (i)
 

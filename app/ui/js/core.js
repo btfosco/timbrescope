@@ -806,7 +806,7 @@ window.QA = (() => {
   // stay at or under 0 whatever it says; only a level reached from a measured gain goes above.
   QA.ceiling = () => { const s = (QA.settings() || {}).session || {}; return s.dut === 'jig' ? 0 : Math.max(0, Math.min(17.5, +s.ceiling || 0)); };
   QA.ceilingText = () => (QA.ceiling() > 0 ? '+' + QA.ceiling() : '0') + ' dBV';
-  QA.over0 = () => 'Above 0 dBV, the highest level you can enter here. ' + (QA.ceiling() > 0 ? 'Set the level at the device’s output to go higher, up to this project’s ' + QA.ceilingText() + ' limit.' : 'The app won’t play it.');
+  QA.over0 = () => (QA.ceiling() > 0 ? 'Above 0 dBV: a level typed here stays at 1 V RMS. Set the level at the device’s output to go higher, as far as this project’s ' + QA.ceilingText() + ' ceiling.' : 'Above the 0 dBV ceiling at the device: the app won’t play it.');
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
   // (0.54.0) the place on show with no project open: 'projects' (the Projects page) or 'analyzer' (the Analyzer page,
   // less what a project saves); null with a project open
@@ -894,7 +894,6 @@ window.QA = (() => {
   QA.vParts = (v) => (!isFinite(v) || v === null ? ['—', 'V'] : v >= 1 ? [v.toFixed(3), 'V'] : v >= 0.001 ? [(v * 1000).toPrecision(4), 'mV'] : [QA.plain(v * 1e6, 3), 'µV']);
   QA.outText = (x, d) => (d.unit === 'V' ? QA.vParts(x).join(' ') + ' RMS' : QA.wParts(x).join(' ') + ' into ' + d.R + ' Ω');
   QA.probeLevel = (targetDbv, below) => Math.max(QA.PROBE.min, Math.min(QA.PROBE.max, targetDbv - (below || QA.PROBE.below)));
-  QA.NEEDS_LOAD = 'Watts need a load. Enter it on the Project page.';
   QA.drive = (meas, settings) => {
     const s = settings || QA.settings();
     const g = s && s[meas];
@@ -904,12 +903,12 @@ window.QA = (() => {
     const own = meas === 'tvl' && g.plan === 'Custom' ? (QA.parseList(g.list) || []).filter((x) => x > 0).sort((a, b) => a - b) : null;
     const lo = own ? own[0] : sw ? g['from' + unit] : g['out' + unit], hi = own ? own[own.length - 1] : sw ? g['to' + unit] : g['out' + unit];
     const d = { by: g.drive, unit, R, lo, hi, err: null, fromDbv: NaN, targetDbv: NaN };
-    if (!V && !(R > 0)) { d.err = QA.NEEDS_LOAD; return d; }
+    if (!V && !(R > 0)) { d.err = 'Watts need the load: name the device and its load on the Project page.'; return d; }
     const dbv = (x) => (V ? 20 * Math.log10(x) : 10 * Math.log10(x * R));
     d.fromDbv = dbv(lo); d.targetDbv = dbv(hi); d.text = QA.outText(hi, d);
     const peak = QA.inputPeak(d.targetDbv, s);           // at the analyzer's inputs, after whatever sits before them
     d.peakV = peak;
-    if (peak > QA.PROBE.peakV + 1e-9) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the inputs, above the ' + QA.PROBE.peakV + ' V limit.';
+    if (peak > QA.PROBE.peakV + 1e-9) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the analyzer’s inputs, above the ' + QA.PROBE.peakV + ' V the app drives to.';
     return d;
   };
   // How a setting has changed since the run on show: 'run' (amber), 'applied' (blue) or null.

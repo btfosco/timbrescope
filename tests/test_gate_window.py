@@ -458,7 +458,7 @@ def test_answers_waiting_are_dropped_when_the_page_on_show_has_no_window(app):
 def _tvf_hint(app, extra=""):
     c, ctl, tmp = app
     h = html.unescape(js(app, extra + " return QA.panels('tvf');"))
-    m = re.search(r"⚠ (The tones of an external source fall between the bins, and this window’s skirts read as noise[^<]*)", h)
+    m = re.search(r"⚠ (An outside source’s tones fall between the bins[^<]*)", h)
     return m.group(1) if m else None
 
 
@@ -468,13 +468,13 @@ def test_the_sweep_s_hint_for_a_leaky_window_names_the_recommended_one_the_selec
     rec = c.schema()["groups"]["tvf"]["win"]["recommended"]
     assert "Equiripple" in rec and "Kaiser 14" not in rec
     hint = _tvf_hint(app)
-    assert hint.endswith("this window’s skirts read as noise. Choose Equiripple, recommended for the smallest lines of all."), hint
+    assert hint == "An outside source’s tones fall between the bins, and this window’s skirts read as noise: choose Equiripple, recommended for the smallest lines of all.", hint
     assert "Kaiser 14" not in hint
     # the same list the select uses: with another list, the hint follows it
     hint = _tvf_hint(app, "QA.S.schema.groups.tvf.win.recommended = ['Hann', 'Blackman-Harris', 'Flat top'];")
-    assert "Choose Blackman-Harris, recommended" in hint, hint
+    assert "choose Blackman-Harris, recommended for small lines beside a big one." in hint, hint
     hint = _tvf_hint(app, "QA.S.schema.groups.tvf.win.recommended = []; QA.S.winRecommended = null;")
-    assert hint.endswith("Choose a window whose skirts fall further."), hint
+    assert hint.endswith("choose a window whose skirts fall further."), hint
     # a window that doesn't leak: no such hint
     c.set(tvf={"win": "Equiripple"})
     assert _tvf_hint(app) is None

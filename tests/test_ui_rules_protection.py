@@ -25,6 +25,7 @@ pytestmark = need_browser
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBES = json.loads((ROOT / "tests" / "fixtures" / "ui_protection.json").read_text(encoding="utf-8"))
+WARNINGS = json.loads((ROOT / "tests" / "fixtures" / "warnings_0_57_0.json").read_text(encoding="utf-8"))
 LOOK = (ROOT / "tests" / "rules_protection.js").read_text(encoding="utf-8")
 OPEN = "(async function () { await QA.creator.open({}); for (var i = 0; i < 80 && !document.querySelector('.cr-panels'); i++) { QA.render(); await new Promise(function (r) { setTimeout(r, 50); }); } return !!document.querySelector('.cr-panels'); })()"
 # every settings write of the window noted, and answered when the test says so: window.__sent, window.__answer(i, refusal)
@@ -69,6 +70,24 @@ def test_every_warning_refusal_and_consequence_of_0_57_0_is_where_it_belongs(ser
         bad += out[-1]
     assert not bad, f"{len(bad)} of {len(PROBES)}:\n" + "\n".join(bad)
     assert len(PROBES) > 240 and {p["place"] for p in PROBES} == {"warn", "bad", "fact", "text", "choice", "popover"}
+
+
+# where the words of 0.57.0 are not the window's any more, each with its reason
+RATING = ("0.57.0 said that a level set at the generator shows in red once it exceeds the rating; the engine reports it only from 0.1 dB over "
+          "(app/engine.py, _parts_words), and the text says so")
+NOT_AS_IT_WAS = {("panels.js 1625", "Load power rating"): RATING, ("panels.js 1752", "Divider voltage rating"): RATING}
+
+
+def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
+    """tests/fixtures/warnings_0_57_0.json: each text of the settings that 0.57.0 showed as a warning, as a refusal or only in a
+    certain state, and the refusals that Check shows, cut where a figure or a name stands in it, with the line of 0.57.0. Each
+    piece is in the window's scripts word for word, but for the exceptions above (that it is drawn, where and when, is the
+    test before this one)."""
+    code = "\n".join((ROOT / "app" / "ui" / "js" / f"{f}.js").read_text(encoding="utf-8") for f in ("core", "panels", "pages", "creator")).replace("\\'", "'").replace("\u00a0", " ")
+    lost = [(w["at"], w["control"], t) for w in WARNINGS for t in w["text"] if t not in code]
+    assert [x for x in lost if x[:2] not in NOT_AS_IT_WAS] == []
+    assert {x[:2] for x in lost} == set(NOT_AS_IT_WAS), "an exception that is none any more"
+    assert "it by more than 0.1 dB shows in red after the run." in code and len(WARNINGS) > 165
 
 
 def test_what_to_know_before_a_change_is_of_a_setting_the_topic_serves():

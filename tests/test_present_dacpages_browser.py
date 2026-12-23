@@ -110,5 +110,5 @@ def test_a_dsd_run_s_settings_column_folds_what_it_does_not_read(browser, tmp_pa
         ctl.shutdown()
         srv.stop()
     assert 'data-set="lowlevel.offsetPlan"' in got["all"] and 'data-set="lowlevel.offsetPlan"' not in got["open"]
-    assert 'data-set="lowlevel.what"' not in got["open"] and "A DSD run plays a set of its own. It takes nothing from this page, and its format and level from the DAC page" in got["open"]
+    assert 'data-set="lowlevel.what"' not in got["open"] and "A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page." in got["open"]
     assert 'data-set="lowlevel.offsetPlan"' in got["pcm"] and "Settings a DAC run does not take" not in got["pcm"]

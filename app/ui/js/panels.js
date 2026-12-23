@@ -15,22 +15,27 @@
   // it in the run): DSD, its own points; ISO, every 2/3 octave, AES17's octaves; your list and the choices per octave, tones
   // added and left out. (ISO, every 1/3 octave, is played as chosen; that Start and Stop frequency are not used is said on them)
   // ref: whether 997 Hz is among the tones added (the Stepped frequency sweep's; crosstalk's has none, and no DSD form)
-  QA.dacPointsWarn = (g, d, ref) => (d && d.format === 'DSD' ? (ref ? 'A DAC playing DSD plays its own octave points from 20 Hz. The points chosen are not used.' : 'Not measured from a DAC playing DSD.')
-    : g.pts === 'ISO' ? 'From a DAC: AES17’s octave points from 20 Hz, in place of every 2/3 octave.'
-    : g.pts === 'ISO3' ? '' : 'From a DAC: ' + (g.pts === 'Custom' ? 'your list sorted, doubles dropped' : 'these points') + ', none above the band edge. A low and a top tone' + (ref ? ' and 997 Hz are' : ' are') + ' added where none is near.');
+  QA.dacPointsWarn = (g, d, ref) => (d && d.format === 'DSD' ? (ref ? 'From a DAC playing DSD: its own octave points from 20 Hz; the points chosen are not used.' : 'Not measured from a DAC playing DSD.')
+    : g.pts === 'ISO' ? 'From a DAC: AES17’s octave points from 20 Hz, in place of every 2/3 octave; Start and Stop frequency are not used.'
+    : g.pts === 'ISO3' ? '' : g.pts === 'Custom' ? 'From a DAC: your list sorted, doubles dropped, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.'
+      : 'From a DAC: these points from Start to Stop frequency, none above the band edge; a low and a top tone' + (ref ? ' and 997 Hz' : '') + ' added where none is near.');
   // Data logging's duration on a DAC run: the plan's logged samples and their spacing, or its refusal
   // (files the person plays: nothing holds them to the spacing, so none is said)
   // (A10, 0.39.0: each sample plays as a part of its own, so the samples lie further apart than the spacing asked and the run
   // can last longer than Measurement duration: said with the program's own estimate of a part, QA.dacPartS)
-  QA.dacLogged = (plan, S) => (plan && plan.refused ? { bad: plan.refused } : plan && plan.samples ? { fact: plan.samples + ' logged samples' + (S && S.dac && S.dac.source === 'Test files' && S.dac.player === 'I play them' ? '' : QA.dacLogSpan(plan, S)) }
-    : { warn: 'At most 120 logged samples from a DAC. A time too long for them is refused when you press Run.' });
+  // (after the duration as a clock, in one line with it)
+  QA.dacLogged = (plan, S) => {
+    const at = S && S.trend ? QA.clock(S.trend.duration) : '';
+    return plan && plan.refused ? { bad: at + ' · ' + plan.refused } : plan && plan.samples ? { fact: at + ' · from a DAC: ' + plan.samples + ' logged samples' + (S && S.dac && S.dac.source === 'Test files' && S.dac.player === 'I play them' ? '.' : QA.dacLogSpan(plan, S)) }
+      : { warn: at + ' · from a DAC, at most 120 logged samples; a time too long for them is refused when Run is pressed.' };
+  };
   // (fix 2, item 8) the samples' spacing and span as the plan and the route give them: a file each where test files are
   // played, so never closer than a part takes; "longer than Measurement duration" only where the span is
   QA.dacLogSpan = (plan, S) => {
     const files = !!(S && S.dac && S.dac.source === 'Test files');
     const gap = Math.max(+plan.spacingS || 0, files && S ? QA.dacPartS(S) : 0), span = Math.max(0, plan.samples - 1) * gap;
     const asked = S && S.trend ? +S.trend.duration : NaN;
-    return ', about ' + QA.secs(gap) + ' apart' + (files && gap > (+plan.spacingS || 0) + 1e-9 ? ', each a file of its own' : '') + ' · about ' + QA.secs(span) + ' from first to last' + (isFinite(asked) && span > asked + 1e-6 ? ', longer than Measurement duration' : '');
+    return ', about ' + QA.secs(gap) + ' apart' + (files && gap > (+plan.spacingS || 0) + 1e-9 ? ' (each plays as its own file)' : '') + ': about ' + QA.secs(span) + ' from first to last' + (isFinite(asked) && span > asked + 1e-6 ? ', longer than Measurement duration.' : '.');
   };
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
   // A typed list of numbers ("20, 50, 1k"): the numbers, or null when something in it isn't one.
@@ -265,7 +270,7 @@
   const offRow = (h) => h.replace(/<(input|select) data-set=/g, '<$1 disabled aria-disabled="true" data-set=').replace(/<button type="button" data-set=/g, '<button type="button" disabled aria-disabled="true" data-set=');
   // (a DAC run takes no Start and Stop frequency with the ISO choices, a list of your own, or DSD: its plan sets them)
   const isoDac = (g) => !cr && QA.isDigital(S) && (S[g].pts === 'ISO' || S[g].pts === 'ISO3' || S[g].pts === 'Custom' || S.dac.format === 'DSD');
-  const notFromDac = (g) => ({ warn: S.dac.format === 'DSD' ? 'Not used by a DSD run. It plays its own octave points.' : S[g].pts === 'Custom' ? 'Not used by a DAC run. Your list sets the frequencies.' : 'Not used by a DAC run. Sweep points set the frequencies.' });
+  const notFromDac = (g) => ({ warn: S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points set the frequencies.' : S[g].pts === 'Custom' ? 'Not used by a DAC run: your list sets the frequencies.' : 'Not used by a DAC run: the points chosen set the frequencies.' });
   const startStop = (g) => (isoDac(g) ? [offRow(R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range', notFromDac(g))), offRow(R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range', notFromDac(g)))]
     : [R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range')]);
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
@@ -374,8 +379,8 @@
     if (A.demo || (rw && rw.source === 'demo')) return { fact: 'Not used in demo mode' };
     if (A.relock !== 'Measured') {
       const s = +A.relock;
-      return !(s > 0) ? { warn: 'No wait: measurements start at once. THD+N can read up to 15 dB high for the first 40 s or so.' }
-        : { warn: s < 45 ? secs(s) + ' may be too short: one QA403 needed 36 s. THD+N can read up to 15 dB high.' : 'If this analyzer’s clock needs longer than ' + secs(s) + ', THD+N can read up to 15 dB high.' };
+      return !(s > 0) ? { warn: 'No wait: measurements start at once. THD+N can be up to 15 dB high for the first 40 s or so.' }
+        : { warn: secs(s) + ': the time you chose. ' + (s >= 45 ? 'If this analyzer’s clock needs longer, THD+N can be up to 15 dB high.' : 'One QA403 needed 36 s, so THD+N may still be high when a measurement starts.') };
     }
     if (!rw) return { fact: '1.5 × the time that the clock took to settle, at least 45 s' };
     const least = secs(rw.seconds) + ', the minimum';
@@ -384,11 +389,11 @@
       // (the clock's time as the wait was worked out from it: whole seconds unless 1.5 times them would not be the wait)
       const ck = Math.round(1.5 * Math.round(rs)) === Math.round(+rw.seconds) || !over ? Math.round(rs) + ' s' : rs.toFixed(1) + ' s';
       // (a later timing that was not used: said beside the figure that stands)
-      const later = rw.gaveUpAt ? ' · a timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used'
-        : rw.notUsedAt ? ' · a timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used, as the longest is' : '';
-      return { fact: (over ? secs(rw.seconds) : least) + ' · the clock settled in ' + ck + ' at ' + khz(rw.rate) + (rw.relockAt ? ', timed on ' + QA.fmtDay(rw.relockAt) : '') + later };
+      const later = rw.gaveUpAt ? 'A timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used.'
+        : rw.notUsedAt ? 'A timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used: the longest figure stands.' : '';
+      return { fact: [(over ? secs(rw.seconds) : least) + ' · the clock settled in ' + ck + ' at ' + khz(rw.rate) + (rw.relockAt ? ', timed on ' + QA.fmtDay(rw.relockAt) : ''), later] };
     }
-    if (rw.source === 'gaveUp') return { fact: least, warn: (rw.gaveUpAt ? 'On ' + QA.fmtDay(rw.gaveUpAt) + ' ' : '') + 'THD+N did not hold steady within 120 s at ' + khz(rw.rate) + ', so the clock was not timed. Check the loopback, then run Characterise with Sample-rate settling time ticked again.' };
+    if (rw.source === 'gaveUp') return { warn: secs(rw.seconds) + ', the minimum: on ' + QA.fmtDay(rw.gaveUpAt) + ' THD+N did not hold steady within 120 s at ' + khz(rw.rate) + ', so the clock was not timed. Check the loopback, then run Characterise with Sample-rate settling time ticked again.' };
     if (rw.source === 'capture') return { fact: least + ' · no tone can time the clock at ' + khz(rw.rate) };
     return { fact: least + ' · the clock has not been timed at ' + khz(rw.rate) };
   };
@@ -465,8 +470,8 @@
   // entry can show none, and a button's own hover line needs a pointer
   const offSaid = (opts) => {
     const by = [];
-    opts.filter((o) => o.off).forEach((o) => { const n = o.label.split(' · ')[0].replace(/ \([^()]*\)$/, ''), x = by.find((y) => y.off === o.off); if (x) x.names.push(n); else by.push({ off: o.off, names: [n] }); });
-    return by.map((x) => x.names.slice(0, -1).join(', ') + (x.names.length > 1 ? ' and ' : '') + x.names[x.names.length - 1] + (x.names.length > 1 ? ' are' : ' is') + ' not available. ' + x.off);
+    opts.filter((o) => o.off && !o.offSaid).forEach((o) => { const n = o.label.split(' · ')[0].replace(/ \([^()]*\)$/, ''), x = by.find((y) => y.off === o.off); if (x) x.names.push(n); else by.push({ off: o.off, names: [n] }); });
+    return by.map((x) => x.names.slice(0, -1).join(', ') + (x.names.length > 1 ? ' and ' : '') + x.names[x.names.length - 1] + (x.names.length > 1 ? ' are' : ' is') + ' not available. ' + x.off).concat(opts.filter((o) => o.off && o.offSaid).map((o) => o.offSaid));
   };
   // Whether a field's name already says the unit ("Generator level (Vpp)"): a screen reader then hears it once, with the name
   const unitIn = (name, unit) => !!unit && (' ' + name + ' ').replace(/[(),]/g, ' ').indexOf(' ' + unit + ' ') >= 0;
@@ -696,26 +701,25 @@
     return `<div class="hint win-note" data-win-note="${esc(meas)}">${esc(text)}</div>`;
   };
 
-  const NOT_A_NUMBER = 'An entry in this list is not a number.';
-  const OVER_LOWER = 'It must be above the lower tone.';
+  const NOT_A_NUMBER = 'Something in the list isn’t a number.';
+  const OVER_LOWER = 'Above the lower tone.';
   // how many levels a sweep plays; set at the output (d), fewer where the gain would take the top ones past the limit
-  const levelsFact = (n, d) => n + ' level' + (n === 1 ? '' : 's') + (d ? ', fewer if the top ones exceed the ' + QA.ceilingText() + ' limit' : '');
+  const levelsFact = (n, d) => n + ' level' + (n === 1 ? '' : 's') + (d ? ', fewer if the gain puts the top ones above the ' + QA.ceilingText() + ' ceiling.' : '');
   // how many tones a sweep plays, and between which: "31 tones from 20 Hz to 20 kHz"
   // (a list of your own is played in the order typed: its lowest and highest, wherever they stand in it)
-  const tonesFact = (list, after) => (!list.length ? { bad: 'No tones. Check Start frequency and Stop frequency.' }
+  const tonesFact = (list, after) => (!list.length ? { bad: 'Check Start frequency and Stop frequency.' }
     : { fact: list.length + ' tone' + (list.length === 1 ? '' : 's') + (after || (list.length > 1 ? ' from ' + QA.hzShort(Math.min.apply(null, list)) + ' to ' + QA.hzShort(Math.max.apply(null, list)) : ' at ' + QA.hzShort(list[0]))) });
   // -- shared pieces ------------------------------------------------------------------------------------------------------
   const vt = (dbv) => QA.volts(dbv);
-  const MOST_IN = 'Connect nothing over ±40 V (peak, DC included)';
   // the ceiling is a peak: a sine's at that level (a square at the same peak carries up to 3 dB more RMS)
   const PEAK_DB = 20 * Math.log10(Math.SQRT2);
-  const ceilPeak = (top) => 'No higher than ' + vt(top + PEAK_DB) + ' peak at the device, the peak of a ' + QA.sg(top, top % 1 ? 1 : 0).replace(/^[+−]0$/, '0') + ' dBV sine';
-  const ceilLine = () => ceilPeak(QA.ceiling()) + ' · set on the Project page';
-  const RAISED = 'Raised above 0 dBV. The app goes there only after it has measured the gain: for a level set at the device’s output, or in the Maximum output search. The hookup check asks about it.';
+  const ceilPeak = (top) => 'The analyzer’s outputs play no signal past ' + vt(+top + PEAK_DB) + ' peak at the device (the peak of a ' + (+top > 0 ? '+' : '') + top + ' dBV sine)';
+  // (where the limit is read and not set: its colour and its sign say that it is raised)
+  const ceilText = (colour) => { const top = QA.ceiling(); return R.txt('Generator level limit', top > 0 ? QA.signed('warn', ceilPeak(top.toFixed(1)) + ', raised for this project on its Project page') : ceilPeak(top.toFixed(1)), top > 0 ? 'var(--warn)' : colour, 'ceiling'); };
   // What a rating does (the load's power, a divider's voltage; app/engine.py, parts_limit and its stops): a level set at the
   // output is refused before it plays; a sweep stops at the step before or the first over it; a level set at the generator,
-  // whose output is not known until it is read, is reported after the run
-  const overRating = (volts) => 'A level set at the output above ' + volts + ' V RMS is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it shows in red after the run';
+  // whose output is not known until it is read, is reported after the run (_parts_words: past the rating by more than 0.1 dB)
+  const overRating = (volts) => 'A level set at the output above ' + volts + ' V RMS is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it by more than 0.1 dB shows in red after the run.';
   // The project's ceiling, on its Project page: 0 dBV unless raised for a device that needs more than 1 V in
   // The bench's own parts: choose one (its values go onto the page), keep the page's values as one, or remove one.
   const partsRow = (kind) => {
@@ -732,7 +736,7 @@
   const reveal = (p) => (p ? `<div><button type="button" class="linkish" data-act="reveal" data-path="${esc(p)}" aria-label="${esc('Reveal ' + baseName(p) + ' in Finder')}">Reveal in Finder</button></div>` : '');
   const known = (p) => { const root = String((QA.S.server.app || {}).dataDir || ''); return !!root && (p === root || String(p).indexOf(root.replace(/\/+$/, '') + '/') === 0); };
   const ceilRow = () => { const top = +QA.settings().session.ceiling || 0; return R.inp('session', 'ceiling', 'Generator level limit', 'dBV', 'ceiling',
-    { fact: ceilPeak(top) + (top > 0 ? ' · raised for this project' : ''), warn: top > 0 ? RAISED : '' }, (v) => (v > 0 ? '+' + v : '0')); };
+    top > 0 ? { warn: 'The analyzer’s outputs play no signal past ' + vt(top + PEAK_DB) + ' peak at the device (the peak of a +' + top + ' dBV sine). Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.' } : { fact: ceilPeak('0') + '.' }, (v) => (v > 0 ? '+' + v : '0')); };
   function common() {
     const w = QA.wiring(S.path);
     const rate = QA.rate();
@@ -743,7 +747,7 @@
     const legText = (lv) => (!isFinite(lv) ? 'Set from the probe’s gain: never above ' + QA.ceilingText() + ' at the device' : (w.bal ? vt(lv + pad - 6.0206) + ' on each leg (' + m(lv + pad - 6.02, 1) + ' dBV), ' + vt(lv + pad) + ' across ' + (w.outs.length === 2 ? 'each pair' : 'the pair') : vt(lv + pad) + ' on ' + (w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open') + padNote(lv));
     // (eq: a level given as the equivalent sine, the RMS of a sine with the same peak, not the waveform's own RMS)
     const plays = (lv) => (pad ? ' · the analyzer plays ' + QA.sg(lv + pad, 1) + ' dBV' : '');
-    const levelHint = (lv, eq) => (!isFinite(lv) ? { bad: 'Enter a level in dBV.' } : lv > 0 ? { bad: QA.over0() }
+    const levelHint = (lv, eq) => (!isFinite(lv) ? { bad: 'Type a level in dBV.' } : lv > 0 ? { bad: QA.over0() }
       : { fact: (eq ? 'Same peak as a ' + vt(lv) + ' RMS sine' : vt(lv) + ' RMS at the device' + (w.bal ? ', ' + vt(lv - 6.0206) + ' on each leg' : '')) + plays(lv) });
     const modeOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'OUT+ to the device, its output back to IN+, terminators on IN−' },
       { v: 'Balanced', label: 'Balanced', tip: 'OUT+ and OUT− to the device, its + and − back to IN+ and IN−' },
@@ -752,11 +756,11 @@
       { v: 'Balanced', label: 'Balanced', tip: 'The device’s + and − to IN+ and IN−' }, modeOpts[2]];
     // (the two ends where they differ; and on a DAC project what a DAC run connects, which is not what the choice says of a run
     // that the analyzer plays: nothing goes to its outputs)
-    const DAC_WIRED = 'DAC run: the DAC’s ' + (w.balIn ? '+ and − to IN+ and IN−' : 'output to IN+, a terminator on IN−') + ', nothing from OUT';
+    const DAC_WIRED = 'A DAC run: the DAC’s ' + (w.balIn ? '+ and − to IN+ and IN−' : 'output to IN+, a terminator on IN−') + (w.mixed ? ', nothing from OUT.' : ', nothing from OUT. Pages the analyzer plays: ' + (w.bal ? 'OUT+ and OUT− to the device, its + and − back.' : 'OUT+ to the device, its output back to IN+.'));
     const wired = (listen) => ({ fact: [w.mixed ? (listen ? 'Inputs ' + w.in : 'Outputs ' + w.out + ', inputs ' + w.in) : '', QA.isDigital(S) && !listen ? DAC_WIRED : ''], lines: listen ? 'path.mode, inputs only' : '' });
     const wiringRows = (listen) => [R.pick('path', 'mode', 'Signal path configuration', listen ? listenOpts : modeOpts, 'wiring', wired(listen))];
     // a level on a page whose next run has a quiet first reading (0.45.0): said with it
-    const quiet = (pg, h) => (QA.quietFirst && QA.quietFirst(pg) && !(h || {}).bad ? Object.assign({}, h, { fact: texts((h || {}).fact).concat('A quiet first reading 40 dB lower plays before it') }) : h);
+    const quiet = (pg, h) => (QA.quietFirst(pg) && QA.quietWords() && !(h || {}).bad ? Object.assign({}, h, { fact: texts((h || {}).fact).concat(QA.quietWords()) }) : h);
     // (upTo: a page that steps its level up, whose line gives the top step's: said so)
     const outRows = (lv, text, upTo) => wiringRows().concat([R.pick('path', 'chan', 'Generator channels', ['Left', 'Right', 'Both'], 'channels'), R.txt('Generator output', text || (upTo && isFinite(lv) ? 'Up to ' : '') + legText(lv), 'var(--text-2)', 'legs')]);
     const rangeOpts = (auto) => (auto ? [{ v: 'Auto', label: 'Auto', tip: 'Measure first, then pick the range' }] : []).concat(RANGES.map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') })));
@@ -769,20 +773,20 @@
       // the signal (a level at the device) as it reaches the analyzer's inputs, after the gain before them: the range reads that
       if (sig !== null && isFinite(sig)) {
         const at = sig + QA.extMaxDb(S), room = r - at;
-        if (room < 0) bad.push('Too small for the ' + QA.sg(at, 1) + ' dBV signal. It will clip.');
-        else if (room < 1) warn.push('Only ' + room.toFixed(1) + ' dB above the signal. Any gain in the device will clip it.');
+        if (room < 0) bad.push('Too small for the ' + m(at, 1) + ' dBV signal: it will clip.');
+        else if (room < 1) warn.push('Only ' + room.toFixed(1) + ' dB above the signal: any gain in the device will clip it.');
         // (the run on show clipped on this page: never advised to go lower, whatever the generator's level; a higher range
         // offered only where there is one above both this setting and the range the run clipped on)
         else if (results && results.overloaded === true) {
-          const on = +results.inputRange, top = Math.max.apply(null, RANGES);
-          warn.push(r > on ? 'This run clipped on ' + (on === 0 ? '0' : '+' + on) + ' dBV. This range is higher.'
-            : r >= top ? 'This run clipped the input on the highest range.' : 'This run clipped the input. Choose a higher range.');
+          const on = +results.inputRange, top = Math.max.apply(null, RANGES), run = Number.isFinite(on) ? (on === 0 ? '0' : '+' + on) + ' dBV range' : 'its range';
+          warn.push(r > on ? 'This run clipped the input on the ' + run + '; this range is higher.'
+            : r >= top ? 'This run clipped the input on the highest range.' : 'This run clipped the input: a higher range reads it.');
         }
-        else if (room > 12) warn.push(Math.round(room) + ' dB above the ' + QA.sg(at, 1) + ' dBV signal expected at the inputs. A lower range has a lower noise floor.');
+        else if (room > 12) warn.push(Math.round(room) + ' dB above the ' + m(at, 1) + ' dBV signal expected at the inputs: a lower range has a lower noise floor.');
         else spare = ' · ' + Math.round(room) + ' dB to spare for the ' + QA.sg(at, 1) + ' dBV signal';
       }
       // a range's full scale is what the converter reads, not what the inputs may be driven with: 40 V at most, on any range
-      if (r >= 30) warn.push(MOST_IN + ': this range reads further, as headroom for peaks, not room for more signal.');
+      if (r >= 30) warn.push('Connect nothing over ±40 V (peak, DC included): this range reads further, as headroom for peaks, not room for more signal.');
       return { fact: 'Reads up to ' + vt(r) + ' RMS' + (r >= 24 ? ' · attenuator in' : '') + spare, warn, bad };
     };
     const rangeRow = (meas, sig) => R.pick(meas, 'range', 'Analyzer input range (dBV)', rangeOpts(true), 'range', rangeHint(meas, sig));
@@ -797,9 +801,10 @@
       { v: '20-30k', label: '20 Hz – 30 kHz' + (0.45 * rate < 30000 ? ' (96 kHz and up)' : ''), disabled: 0.45 * rate < 30000 }, { v: '20-80k', label: '20 Hz – 80 kHz' + (0.45 * rate < 80000 ? ' (192 kHz)' : ''), disabled: 0.45 * rate < 80000 }, { v: 'Custom', label: 'Custom' }];
     const span = (pts) => QA.hzShort(pts[0][0]) + ' to ' + QA.hzShort(pts[pts.length - 1][0]);
     const weightHint = (meas) => (S[meas].weight !== 'User' ? {} : S.userWeighting ? { fact: S.userWeighting.name + ' · ' + S.userWeighting.points.length + ' points, ' + span(S.userWeighting.points) }
-      : { warn: 'No curve yet. Import a file with two columns, Hz and dB.' });
+      : { warn: 'No curve yet: import one (two columns, Hz and dB).' });
     // (ITU-R 468's own meter is quasi-peak: read otherwise, the figure is not the standard's)
-    const asRms = (meas) => (S[meas].weight === '468' && S[meas].detector !== 'Quasi-peak' ? { warn: 'Read as ' + (S[meas].detector === 'Average' ? 'an average' : 'RMS') + ' here. The standard’s own meter is quasi-peak.' } : {});
+    const W468 = 'ITU-R 468: peaks 12 dB at 6.3 kHz, where hiss is most annoying; the broadcast and European spec. Read as RMS here (the standard’s meter is quasi-peak).';
+    const asRms = (meas) => (S[meas].weight === '468' && S[meas].detector !== 'Quasi-peak' ? { warn: S[meas].detector === 'Average' ? W468.replace('as RMS', 'as an average') : W468 } : {});
     const bandPanel = (meas) => panel('Bandwidth & weighting', 'band', [R.pick(meas, 'band', 'Measurement bandwidth', bandOpts, 'band', S[meas].band === 'Custom' ? { fact: QA.hzShort(S[meas].lo) + ' to ' + QA.hzShort(S[meas].hi) } : {})]
       .concat(S[meas].band === 'Custom' ? [R.inp(meas, 'lo', 'High-pass', 'Hz', 'band'), R.inp(meas, 'hi', 'Low-pass', 'Hz', 'band')] : [],
         [R.pick(meas, 'weight', 'Weighting', [{ v: 'None', label: 'None', tip: 'Unweighted: every frequency in the band counts alike' }, { v: 'A', label: 'A', tip: 'A-weighting: the ear at low levels' }, { v: 'C', label: 'C', tip: 'C-weighting: flat from 31.5 Hz to 8 kHz, hum kept' }, { v: '468', label: QA.termChoice(meas, 'weight', '468'), tip: 'ITU-R 468: the broadcast noise curve, peaking at 6.3 kHz' }, { v: 'ARM', label: QA.termChoice(meas, 'weight', 'ARM'), tip: 'CCIR-ARM: the 468 curve set 0 dB at 2 kHz, read average' }, { v: 'RIAA', label: 'RIAA', tip: 'The phono playback curve' }, { v: 'RIAA inv', label: QA.termChoice(meas, 'weight', 'RIAA inv'), tip: 'The phono recording curve: RIAA upside down' }, { v: 'User', label: 'User', tip: 'Your own curve, imported from a file' }, { v: 'CCIR-RMS', label: 'CCIR-RMS', tip: 'The CCIR-ARM curve read RMS: AES17’s noise weighting' }], 'weight',
@@ -815,7 +820,7 @@
     // FFT size have come, its side lobes and noise bandwidth; under it what the chosen window costs at the page's FFT
     // size and rate (and `longest`, the longest block a step runs where that is more)
     // (what the window chosen does to a reading, where it is a thing to know before using it)
-    const WIN_WARN = { Rectangle: 'No taper: sharpest for tones that fit the block, worst for anything else. A tone that does not fit it leaks into the other results.', Bartlett: 'Its skirts fall slowly, so the tone spills into THD+N.' };
+    const WIN_WARN = { Rectangle: 'No taper: sharpest for tones that fit the block, worst for anything else.', Bartlett: 'A triangle: its skirts fall slowly, so the tone spills into THD+N.' };
     const winRow = (meas, h, longest) => {
       const g = S[meas], n = +g.fft, f = (((QA.S.schema || {}).groups || {})[meas] || {}).win || {};
       const names = Array.isArray(f.choices) && f.choices.length ? f.choices : winOpts;
@@ -837,10 +842,17 @@
     };
     const avgOpts = [{ v: 1, label: 'None' }].concat([2, 4, 8, 16, 32, 64, 100].map((v) => ({ v, label: String(v) })));
     const avgHint = (meas) => {
-      const n = +S[meas].avg || 1, sync = meas === 'thd' && S.thd.avgType === 'Synchronous' && n > 1;
-      return { fact: QA.secs(n * S[meas].fft / rate) + ' per result' + (sync ? ' · random noise ' + (10 * Math.log10(n)).toFixed(1) + ' dB lower' : '') };
+      const n = +S[meas].avg || 1, t = QA.secs(n * S[meas].fft / rate), kind = n > 1 ? S[meas].avgType : '';
+      if (kind === 'Cross-correlation') return { fact: n + ' blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls. ' + t + ' per reading.' };
+      if (kind === 'Synchronous' && meas === 'thd' && !syncOff()) return { fact: n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear. This applies to the spectrum, level, THD, harmonics, waveform and transfer characteristic. THD+N, SNR and the noise results use the power average, in which the noise does not fall. ' + t + ' per reading.' };
+      return { fact: t + ' per result' };
     };
-    const CROSS = { warn: 'Cross-correlation needs one device output on both inputs, through a splitter. Each run stops first for you to connect it. Put the inputs back before an ordinary run.' };
+    // Synchronous averaging as app/engine.py does it (sync_asked, sync): only while the generator plays its tone on a bin; the
+    // spectra are averaged by power without that ('' where nothing stands in its way)
+    const syncOff = () => (S.thd.wave !== 'Sine' ? 'The generator is off' : S.thd.round !== 'On' ? 'Round to FFT bin is Off' : '');
+    const syncHint = () => { const off = syncOff(), needs = 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to FFT bin On.';
+      return off ? { warn: needs + ' ' + off + ', so the spectra are averaged by power instead.' } : { fact: needs }; };
+    const CROSS = { warn: 'One device output to both inputs by a splitter: shared figures added. Each run stops for the splitter first; put the inputs back for an ordinary run.' };
     const dwellOpts = [{ v: 0, label: 'None' }, { v: 0.1, label: '0.1 s' }, { v: 0.5, label: '0.5 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }];
     const dwellRow = (meas) => R.pick(meas, 'dwell', 'Dwell time', dwellOpts, 'dwell');
     const settleRow = (meas) => R.pick(meas, 'settle', 'Settling tolerance', [{ v: null, label: 'Off' }, { v: 0.1, label: 'Until two readings agree within 0.1 dB' }, { v: 0.05, label: 'Until two readings agree within 0.05 dB' }, { v: 0.01, label: 'Until two readings agree within 0.01 dB' }], 'settling',
@@ -855,8 +867,8 @@
       if (!d) return rows;
       const U = d.unit, at = (dbv) => (U === 'W' ? QA.volts(dbv) + ' RMS across ' + d.R + ' Ω' : m(dbv, 2) + ' dBV');
       // (the quiet tones that read the gain first: from 80 dB under the target, no higher than 40 dB under it)
-      const one = (x) => m(x, 1).replace(/\.0$/, ''), p = (below) => QA.probeLevel(d.targetDbv, below);
-      const ph = d.err ? { bad: d.err } : { fact: (tvl ? 'Up to ' : '') + at(d.targetDbv) + ' · a quiet tone at ' + one(p(80)) + ' to ' + one(p(40)) + ' dBV plays first' + (meas === 'fr' || meas === 'tvf' ? ', at 1 kHz' : '') };
+      const p = (below) => m(QA.probeLevel(d.targetDbv, below), 1);
+      const ph = d.err ? { bad: d.err } : { fact: (tvl ? 'Up to ' : '') + at(d.targetDbv) + '. The probe starts at ' + p(80) + ' dBV and climbs no higher than ' + p(40) + ' dBV' + (meas === 'fr' || meas === 'tvf' ? ', at 1 kHz.' : '.') };
       if (tvl) {
         if (meas === 'tvl' && S.tvl.plan === 'Custom') { if (d.err) rows.push(R.txt('Level', QA.signed('bad', d.err), 'var(--danger)', 'drive')); return rows; }
         rows.push(R.inp(meas, 'from' + U, 'Start DUT output level', U, 'drive', isFinite(d.fromDbv) ? { fact: at(d.fromDbv) } : {}));
@@ -889,12 +901,12 @@
     const outPin = S.analyzer.outRange === undefined || S.analyzer.outRange === 'Auto' ? 18 : +S.analyzer.outRange;
     const outLimit = outPin - 0.5 + (w.bal ? 6.0206 : 0) - pad;      // the most the analyzer can give the device (engine.output_limit_dbv)
     // Generator EQ: the level is the one at 1 kHz, and the top of the band plays well above it
-    const shaped = (g) => (g.emph === 'RIAA inv' ? { warn: 'Plays 20 dB more at 20 kHz and 19 dB less at 20 Hz than the level set, which is the level at 1 kHz.' } : {});
+    const shaped = (g, sweep) => (g.emph !== 'RIAA inv' ? {} : { warn: sweep ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'As a cartridge sends it, for a phono stage: 19 dB less at 20 Hz, 20 dB more at 20 kHz than the level set, which is the level at 1 kHz.' });
     // Level unit: watts into the load, or none to put them into
-    const unitsHint = (meas) => (S[meas].units !== 'W' ? {} : QA.loadOhms() ? { fact: 'Watts into ' + QA.loadOhms() + ' Ω' } : { warn: QA.NEEDS_LOAD });
+    const unitsHint = (meas) => (S[meas].units !== 'W' ? {} : QA.loadOhms() ? { fact: 'Watts into ' + QA.loadOhms() + ' Ω' } : { warn: 'Watts need a load: name it on the Project page.' });
     // a sweep's points on a DAC run: the plan's count, or its refusal; what it plays where that is not what is chosen
     const fromDac = (plan, g, ref) => Object.assign(QA.dacCounted(plan), { warn: QA.dacPointsWarn(g, S.dac, ref) });
-    return { w, wired, quiet, shaped, fromDac, rate, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, winRow, NO_WINDOW, avgOpts, avgHint, CROSS, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows, sgRows, sgFrameRow, unitsHint, span };
+    return { w, wired, quiet, shaped, fromDac, rate, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, winRow, NO_WINDOW, avgOpts, avgHint, syncHint, CROSS, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows, sgRows, sgFrameRow, unitsHint, span };
   }
 
   // -- a DAC fed codes [design 12.2, 12.7]: the dac group's panels -------------------------------------------------------------
@@ -950,7 +962,7 @@
     const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
     const byMe = d.player === 'I play them';
     // (a page that only a DAC plays, with the analyzer's outputs chosen: nothing of it can run)
-    const h = only && QA.DAC_DIGITAL.indexOf(d.source) < 0 ? { warn: 'This page measures a DAC. Choose Audio device or File playback.' } : {};
+    const h = only && QA.DAC_DIGITAL.indexOf(d.source) < 0 ? { warn: 'This page measures a DAC from digital signals: choose an audio device or test files.' } : {};
     const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.pick('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal; a DAC is not measured' },
       { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed to a DAC on this computer as they play' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h)];
     // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
@@ -959,8 +971,8 @@
     if (d.source === 'Test files') {
       rows.push(R.pick('dac', 'player', 'Playback mode', choicesOf('dac', 'player'), 'dac_player',
         // (no playback device of the app's own to choose: the files go wherever the computer's sound goes)
-        byMe ? {} : { warn: [d.format === 'DSD' ? 'Automatic plays PCM only. Choose Manual for DSD.' : '',
-          !itself && st.computerPlays && st.computerPlays !== 'simulated' ? 'This computer plays each file to its sound output as Audio MIDI Setup has it. Choose the DAC there, as the hookup sheet asks.' : ''] }));
+        byMe ? {} : { warn: [d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.' : '',
+          !itself && st.computerPlays && st.computerPlays !== 'simulated' ? 'This computer plays each file to its sound output as Audio MIDI Setup has it: choose the DAC there, as the hookup sheet asks.' : ''] }));
     }
     if (d.source === 'Audio device' || itself) {
       const list = st.devices || [], dev = list.find((x) => x.id === d.device) || null;
@@ -971,10 +983,10 @@
       else if (list.length) {
         const opts = (dev ? [] : [{ v: d.device || '', label: d.device ? 'Not attached' : 'Choose one', none: true, gone: !!d.device }])
           .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : busy(x)), disabled: !!x.speakers && x.id !== d.device })));
-        const said = !dev ? { warn: d.device ? 'The device chosen is not attached. Plug it in, or choose the output connected to the DAC.' : 'Choose the output connected to the DAC.' }
-          : { fact: [dev.default ? 'Default output · other sounds are silent during a run' : '', st.computerPlays === 'device' ? 'Not yet confirmed exact on a real DAC at the bench' : ''],
-            warn: [dev.speakers ? 'This output is the computer’s own loudspeakers, not a DAC to measure. Choose the output connected to the DAC.' : dev.heldElsewhere ? 'Another program has sole use of ' + dev.name + '. Quit it, or have it release the device, before a run.'
-              : dev.inUse ? 'Another program is playing through ' + dev.name + '. Stop its sound before a run.' : '', dev.drives ? 'Anything connected to this output plays the test signals at full level.' : ''] };
+        const said = !dev ? { warn: d.device ? 'The device chosen is not attached: plug it in, or choose the output the DAC is on.' : 'Choose the output the DAC is on.' }
+          : { fact: [dev.default ? 'This computer’s default output: its other sound is silent while a run plays.' : '', st.computerPlays === 'device' ? 'Not yet confirmed exact on a real DAC at the bench.' : ''],
+            warn: [dev.speakers ? 'This computer reports this output as its own loudspeakers, which are not a DAC to measure: choose the output the DAC is on.' : dev.heldElsewhere ? 'Another program holds sole use of ' + dev.name + ': quit it, or have it let go, before a run.'
+              : dev.inUse ? 'Another program is playing through ' + dev.name + ': stop its sound before a run.' : '', dev.drives ? 'Whatever it drives plays the test signals at full level.' : ''] };
         rows.push(R.pick('dac', 'device', 'Playback device', opts, 'dac_device', said));
       } else rows.push(R.txt('Playback device', st.words || 'No audio device is listed.', 'var(--text-2)', 'dac_device'));
     }
@@ -988,7 +1000,7 @@
   const NO_VOLTS = NO_GAIN + ', or Rated full-scale output is entered on the DAC page';
   const levelWords = (dbfs) => {
     const fs = lastFullScale();
-    if (!isFinite(dbfs)) return { bad: 'Enter a level in dBFS.' };
+    if (!isFinite(dbfs)) return { bad: 'Type a level in dBFS.' };
     if (S.dac.format === 'DSD') return {};                    // (read against 0 dB SA-CD: the topic says so)
     if (!fs) return { fact: NO_GAIN };
     const v = fs.v * Math.pow(10, dbfs / 20);
@@ -1006,16 +1018,16 @@
   // its emphasis setting [AES17 4.4], with the hints beside them [design 6.3]
   const inputBitsHint = () => {
     const d = S.dac, n = +d.inputBits;
-    if (!(n > 0)) return { warn: 'Not entered. The length that the DAC check finds is used.' };
+    if (!(n > 0)) return { warn: 'Not entered: the word length the DAC check finds is used. AES17 dithers its signals at the DAC’s own input word length.' };
     // a stated length over the stream's can't be carried: dithered at the stream's, and the results say so
     // [AES17 5.1.3; design errata E8] (app/dacsource.py _word, INPUT_WORD_OVER_WORDS)
-    if (n > +d.bits) return { warn: n + ' bits do not fit the ' + d.bits + '-bit stream. The signals are dithered at the stream’s ' + d.bits + ' bits, not at the DAC’s own word length as AES17 asks, and the results state the departure.' };
+    if (n > +d.bits) return { warn: 'AES17 dithers its signals at the DAC’s own word length, but ' + n + ' bits don’t fit in the ' + d.bits + '-bit stream: they are dithered at the stream’s ' + d.bits + ' bits, and the results state the departure.' };
     return { fact: 'Dithered at the DAC’s own ' + n + ' bits' + (n !== +d.bits ? ', not at the ' + d.bits + ' bits played' : '') };
   };
   // the filter, mode and firmware an earlier version kept in one field (dac.shows), where the three fields hold nothing
   const oneField = (d) => (String(d.shows || '').trim() ? `<div class="row one-field"><div class="hint fact typed">${esc('Entered earlier in one field: “' + String(d.shows) + '”')}</div>`
     + `<button type="button" class="linkish" data-act="dac-shows-clear" title="Empty the one field of earlier versions: the three above are what the DAC shows">Clear</button></div>` : '');
-  const emphasisHint = () => { const e = String(S.dac.emphasis || 'Not stated'); return e === 'Not stated' ? { warn: 'Not entered. The results that AES17 asks for at each de-emphasis setting are marked as departing from AES17.' } : /\(supplementary\)$/.test(e) ? { warn: 'Not the recommended setting. The results are supplementary.' } : {}; };
+  const emphasisHint = () => { const e = String(S.dac.emphasis || 'Not stated'); return e === 'Not stated' || /\(supplementary\)$/.test(e) ? { warn: SHEET_EMPHASIS[e] } : {}; };
   // The room's temperature, typed in °C or °F (the owner, 17 December 2026): the unit chosen for one entry; a value typed
   // in °F is read in °F, turned into °C to a tenth (main.js) and is °C from then on (dac.temperatureC): the box shows
   // the stored value in °C, never in °F, and goes back to °C after an entry
@@ -1024,12 +1036,12 @@
   const temperatureHint = () => {
     const t = +S.dac.temperatureC, F = QA.tempUnit() === 'F';
     // (typed in °F: what the box takes, and what is stored now)
-    const box = F ? 'Enter 32.1 to 140 °F' + (t > 0 ? ' · ' + QA.sig(t) + ' °C saved' : '') : '';
-    if (!(t > 0)) return { fact: box, warn: 'Not entered. AES17 measures at 23 ± 5 °C' + (F ? ' (64.4 to 82.4 °F)' : '') + ' unless the maker says otherwise.' };
+    const box = F ? 'Enter 32.1 to 140 °F · ' + QA.sig(t) + ' °C saved' : '';
+    if (!(t > 0)) return { warn: (F ? 'AES17 measures at 23 ± 5 °C (64.4 to 82.4 °F)' : 'AES17 measures at 23 ± 5 °C') + ' unless the maker says otherwise.' + (F ? ' Type 32.1 to 140 °F.' : '') };
     // [AES17 4.1]: the maker may give other conditions, which then stand instead
     return t < 18 || t > 28 ? { fact: box, warn: QA.sig(t) + ' °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware).' } : { fact: ['Within AES17’s 23 ± 5 °C', box] };
   };
-  const warmupHint = () => (+S.dac.warmupMin > 0 ? { fact: 'As entered. The program does not time it' } : { warn: 'Not entered. AES17 asks for the maker’s warm-up time, or 5 minutes.' });
+  const warmupHint = () => (+S.dac.warmupMin > 0 ? { fact: QA.sig(+S.dac.warmupMin) + ' min, as entered: the program does not time it. AES17 asks for the maker’s warm-up, or 5 minutes when none is given.' } : { warn: 'AES17 asks for the maker’s warm-up, or 5 minutes when none is given.' });
   // the room temperature's box with its unit choice at its right end (°C / °F): the same setting wherever it is drawn;
   // after an entry in °F, one line says what was done ("72 °F entered · 22.2 °C saved")
   const temperatureRow = () => {
@@ -1104,13 +1116,13 @@
     // [design 4.3]
     const d = S.dac, dev = d.source === 'Audio device' ? QA.dacDevice(S) : null, dsd = d.format === 'DSD';
     const offers = (r) => !dev || (dev.rates || []).indexOf(+r) >= 0;
-    const rows = [R.pick('dac', 'format', 'Format', ['PCM', 'DSD'], 'dac_format', dsd && dev && !dev.dop ? { warn: dev.name + ' does not take DSD by DoP.' } : {})];
+    const rows = [R.pick('dac', 'format', 'Format', ['PCM', 'DSD'], 'dac_format', dsd && dev && !dev.dop ? { warn: dev.name + ' doesn’t take DSD by DoP.' } : {})];
     if (!dsd) {
       rows.push(R.pick('dac', 'rate', 'PCM sample rate', choicesOf('dac', 'rate').map((r) => ({ v: r, label: kHz(+r) + (offers(r) ? '' : ' (not offered by ' + dev.name + ')'), disabled: !offers(r) })), 'dac_rate',
-        offers(d.rate) ? {} : { warn: dev.name + ' does not list ' + kHz(+d.rate) + '.' }),
+        offers(d.rate) ? {} : { warn: dev.name + ' doesn’t list ' + kHz(+d.rate) + '.' }),
       R.pick('dac', 'bits', 'Word length', choicesOf('dac', 'bits').map((b) => ({ v: b, label: b + ' bits' })), 'dac_bits'),
       R.inp('dac', 'inputBits', 'DUT input word length', 'bits', 'dac_input_bits', inputBitsHint()),
-      R.pick('dac', 'dither', 'Dither', ['Triangular', 'Off'], 'dac_dither', d.dither === 'Off' ? { warn: 'Undithered: the quantisation error stays tied to the signal. Signals that need dither keep it.' } : {}),
+      R.pick('dac', 'dither', 'Dither', ['Triangular', 'Off'], 'dac_dither', d.dither === 'Off' ? { warn: 'Undithered codes: the quantiser’s error stays tied to the signal. Signals that need dither keep it.' } : {}),
       R.pick('dac', 'zero', 'Digital zero', choicesOf('dac', 'zero'), 'dac_zero'));
     } else {
       const dop = (r) => +r / 16;                    // DoP carries 16 one-bit samples of a channel in each 24-bit PCM frame [DoP 1.1 §2]
@@ -1136,7 +1148,7 @@
     // (shown, not folded: the IMD page takes it from here)
     const three = dsd ? null : R.pick('dac', 'threeTones', 'Three-tone frequencies', choicesOf('dac', 'threeTones').map((v) => ({ v, label: v, tip: THREE_SAID[v] || v })), 'dac_three_tones',
       // (the first choice's low products stand beside the hum of 50 Hz mains)
-      String(d.threeTones).indexOf('9, ') === 0 ? { [S.noise && +S.noise.mains === 50 ? 'warn' : 'fact']: 'Four low products lie on multiples of 50 Hz' + (S.noise && +S.noise.mains === 50 ? ', where 50 Hz mains hum adds to them.' : '') } : {});
+      { [String(d.threeTones).indexOf('9, ') === 0 && S.noise && +S.noise.mains === 50 ? 'warn' : 'fact']: (THREE_SAID[d.threeTones] ? THREE_SAID[d.threeTones] + ' ' : '') + 'Played last on the IMD page, their peaks meeting at −1 dBFS.' });
     const unread = page === 'dac' ? [level].concat(dsd && d.source !== 'Test files' ? [R.pick('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file')] : []) : [];
     const inIds = [];
     if (chg) unread.join('').replace(/ data-chg="([^"]+)"/g, (a, id) => { if (inIds.indexOf(id) < 0) inIds.push(id); chg.folded[id] = 1; return a; });
@@ -1155,7 +1167,7 @@
     const reach = 0.45 * (+d.capture || 192000);
     const rows = [R.pick('dac', 'capture', 'Analyzer sample rate', capOpts, 'dac_capture', { fact: 'Reads up to ' + kHz(reach) }),
       R.inp('dac', 'acquisitionS', 'Acquisition length', 's', 'dac_read'),
-      ...(d.source === 'Audio device' || (d.source === 'Test files' && d.format !== 'DSD' && d.player !== 'I play them') ? [R.inp('dac', 'settleS', 'Settling time', 's', 'dac_settle', +d.settleS > 0 ? {} : { warn: 'Off. A recording may start while the input still settles.' })] : []),
+      ...(d.source === 'Audio device' || (d.source === 'Test files' && d.format !== 'DSD' && d.player !== 'I play them') ? [R.inp('dac', 'settleS', 'Settling time', 's', 'dac_settle', +d.settleS > 0 ? {} : { warn: 'Off: an acquisition may start while the input still settles.' })] : []),
       R.inp('dac', 'bandEdge', 'Upper band-edge frequency', 'Hz', 'dac_band_edge', { fact: 'Up to ' + kHz(reach) + ' at this sample rate' })];
     if (withChecks) rows.push(R.pick('dac', 'checks', 'Signal path checks', choicesOf('dac', 'checks'), 'dac_checks'));
     return rows;
@@ -1166,10 +1178,10 @@
   const formatLine = (pg) => {
     const d = S.dac;
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
-      S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? { warn: 'This page has no DSD form. Choose PCM on the DAC page.' }
-        : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? { fact: 'A DSD run plays a set of its own. It takes nothing from this page, and its format and level from the DAC page' }
+      S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? { warn: 'This page has no DSD form: choose PCM on the DAC page to run it.' }
+        : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? { fact: 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.' }
         // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
-        : S.dac.format === 'DSD' && pg === 'imd' ? { fact: 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD. The other types are PCM only. It takes nothing from this page, and its format from the DAC page' }
+        : S.dac.format === 'DSD' && pg === 'imd' ? { fact: 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD; the other pairs, the multitone and Three-tone are PCM only. It takes its format from the DAC page and nothing from this page.' }
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
         : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page, the rest from the DAC page' : 'Takes all its settings from the DAC page' }),
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
@@ -1184,14 +1196,14 @@
     const d = S.dac;
     const last = lastFullScale();
     // (worked out where the check measured no gain: from the maximum input level and the output there, so not said as measured)
-    const fsHint = { fact: last ? (last.from === 'gain' ? 'Measured ' + QA.si(last.v, 'V') + ' in the last check' : 'Worked out as ' + QA.si(last.v, 'V') + ' from L1 and L2 of the last check') : '', warn: +d.fullScaleV > 0 ? '' : 'Not entered. The level check relies on its own reading alone.' };
+    const fsHint = { fact: last ? (last.from === 'gain' ? 'Measured ' + QA.si(last.v, 'V') + ' in the last check' : 'Worked out as ' + QA.si(last.v, 'V') + ' from L1 and L2 of the last check') : '', warn: +d.fullScaleV > 0 ? '' : 'Not entered: the level check rests on what it measures alone.' };
     return [signalPanel('dac'),
       panel('Format', 'dac_format', formatRows()),
       panel('Acquisition', 'dac_capture', captureRows(true)),
       panel('Analysis', 'dac_notch', analysisRows()),
       panel('DUT specifications', 'dac_full_scale', [R.inp('dac', 'fullScaleV', 'Rated full-scale output', 'V', 'dac_full_scale', fsHint),
         R.pick('dac', 'output', 'DUT output configuration', choicesOf('dac', 'output'), 'dac_output'),
-        R.pick('dac', 'control', 'DUT volume control', choicesOf('dac', 'control'), 'dac_control', d.control === 'No volume control' ? {} : { warn: 'Set it to 0 dB for the session and put it back afterwards.' }),
+        R.pick('dac', 'control', 'DUT volume control', choicesOf('dac', 'control'), 'dac_control', d.control === 'No volume control' ? {} : { warn: 'Set to 0 dB for the session, and put back afterwards.' }),
         R.pick('dac', 'emphasis', 'DUT de-emphasis', choicesOf('dac', 'emphasis'), 'dac_emphasis', emphasisHint())]),
       panel('DUT display', 'dac_answers', [R.inp('dac', 'shownRate', 'DUT sample rate', '', 'dac_answers'),
         R.pick('dac', 'shownFormat', 'DUT audio format', choicesOf('dac', 'shownFormat'), 'dac_answers'),
@@ -1222,8 +1234,8 @@
       // the word played is never longer than the stream's (app/dacsource.py _jtest_plans) [design 5.3, 10.2 X14]
       const asked = +S.jtest.bits, stream = +S.dac.bits, cut = S.dac.format !== 'DSD' && stream < asked;
       return [signalPanel('jtest'), panel('Test', 'jtest_bits', [R.pick('jtest', 'bits', 'Word length', choicesOf('jtest', 'bits').map((b) => ({ v: b, label: b + ' bits' })), 'jtest_bits',
-        cut ? { warn: asked + ' bits do not fit the ' + stream + '-bit stream. The ' + stream + '-bit form is played: an adaptation of the 24-bit test, noted with the result.' }
-          : asked === 24 ? {} : { warn: 'Made at 16 bits: an adaptation of the 24-bit test, noted with the result.' })])];
+        cut ? { warn: asked + ' bits asked on a ' + stream + '-bit stream: the ' + stream + '-bit form is played, an adaptation of the 24-bit test, noted with the result.' }
+          : asked === 24 ? { fact: 'The J-test as defined: 24 bits.' } : { warn: 'Made at 16 bits: an adaptation of the 24-bit test, noted with the result.' })])];
     },
     thd(c) {
       const T = S.thd, lv = T.level, lh = c.levelHint(lv);
@@ -1233,14 +1245,13 @@
       const bandWant = T.band === 'Custom' ? +T.hi : { '22-22k': 22000, '10-24k': 24000, '20-30k': 30000, '20-80k': 80000 }[T.band] || 20000;
       const bandTop = Math.min(bandWant, 0.45 * c.rate);
       const hTop = QA.harmTopOf(T.harm, bandTop, c.rate, fr);
-      const hText = (top) => (top > 2 ? 'H2 to H' + top : 'H2 only');
-      // (none counted: H2 lies above the band's top, or above what the analyzer captures at this rate)
-      const NONE = 'No harmonics to count in THD. H2 is above ' + (T.harm === 'Band' ? 'the top of the band, ' + QA.hzShort(bandTop) : QA.hzShort(0.45 * c.rate) + ', the highest that the analyzer captures at this rate') + '.';
+      const hStop = T.harm === 'Band' ? 'the band’s top (' + QA.hzShort(bandTop) + ')' : 'what the analyzer captures at this rate (' + QA.hzShort(0.45 * c.rate) + ')';
+      const hText = (top) => (top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'nothing: H2 is above ' + hStop);
       const listen = T.wave !== 'Sine';
       const gen = [R.pick('thd', 'wave', 'Generator signal', [{ v: 'Sine', label: 'Sine' }, { v: 'Off: listen only', label: 'Off (listen only)' }], 'gen_signal')];
       if (!listen) {
-        gen.push(R.inp('thd', 'freq', 'Generator frequency', 'Hz', 'gen_freq', { fact: 'Plays ' + (T.round === 'On' ? fr.toFixed(fr < 100 ? 3 : 2) : f) + ' Hz' + (hTop >= 2 ? ' · THD counts ' + hText(hTop) : ''), warn: hTop < 2 ? NONE : '' }),
-          R.pick('thd', 'round', 'Round to FFT bin', ['On', 'Off'], 'gen_round', T.round === 'On' ? {} : { warn: 'Played exactly as entered, between FFT bins. Do not use the Rectangular window with it, as it can’t hide the leakage.' }),
+        gen.push(R.inp('thd', 'freq', 'Generator frequency', 'Hz', 'gen_freq', { fact: 'Plays ' + (T.round === 'On' ? fr.toFixed(fr < 100 ? 3 : 2) : f) + ' Hz' + (hTop >= 2 ? ' · THD counts ' + hText(hTop) : ''), warn: hTop < 2 ? 'THD counts ' + hText(hTop) + '.' : '' }),
+          R.pick('thd', 'round', 'Round to FFT bin', ['On', 'Off'], 'gen_round', T.round === 'On' ? {} : { warn: 'Exactly as typed: the window has to hide the leakage, and Rectangular can’t.' }),
           ...c.driveRows('thd'));
         if (!QA.drive('thd')) gen.push(R.inp('thd', 'level', 'Generator level', 'dBV', 'gen_level', lh, (v) => m(v, 1)));
       }
@@ -1249,7 +1260,7 @@
       const res = results;
       const f0 = res && res.tone ? res.tone.hz : null;
       const fundHint = !res || fund === 'Typed' ? {} : fund === 'Generator' ? (f0 ? { fact: QA.hz(f0) + ' in this run' } : {})
-        : res.noSignal ? { warn: 'No tone was clear of the noise in this run.' } : { fact: QA.hz(res.fundamentalHz) + ' in this run' };
+        : res.noSignal ? { warn: 'Whatever is largest in the band: nothing stood clear of the noise.' } : { fact: QA.hz(res.fundamentalHz) + ' in this run' };
       const topHere = QA.harmTopOf(T.harm, bandTop, c.rate, f0 || fr);
       // a run whose input clipped gives no figure of the device's to quote (its THD+N and level are the analyzer's clipping)
       const unclipped = res && res.channels && res.overloaded !== true;
@@ -1268,14 +1279,15 @@
           c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? { warn: c.NO_WINDOW } : {}),
           R.pick('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
           .concat(T.view === 'Spectrogram' ? [c.sgFrameRow('thd')] : [])
-          .concat(T.avg > 1 ? [R.pick('thd', 'avgType', 'Averaging type', ['Power', 'Synchronous', 'Exponential'], 'avg')] : [],
+          .concat(T.avg > 1 ? [R.pick('thd', 'avgType', 'Averaging type', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Synchronous' ? c.syncHint() : {})] : [],
             [R.pick('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental frequency', 'Hz', 'fund')] : [],
             [R.inp('thd', 'hFrom', 'Harmonic group minimum order', '', 'harm_groups'), R.inp('thd', 'hTo', 'Harmonic group maximum order', '', 'harm_groups', { fact: 'The group card sums H' + T.hFrom + ' to H' + T.hTo }),
-          R.pick('thd', 'harm', 'Maximum harmonic order', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', topHere >= 2 ? { fact: 'Counts ' + hText(topHere) } : { warn: NONE }),
+          R.pick('thd', 'harm', 'Maximum harmonic order', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', topHere >= 2 ? { fact: 'Counts ' + hText(topHere) }
+            : { warn: T.harm === 'Band' ? 'Every harmonic below the top of the band: ' + hText(topHere) + ' here.' : 'To ' + T.harm + ' (here nothing: H2 is above ' + hStop + ')' + (T.harm === 'H5' ? ', as some datasheets do, wherever they fall.' : ', as far as the analyzer captures, whatever the band.') }),
               R.pick('thd', 'thdUnit', 'Distortion unit', ['dB', '%'], 'thdunit', ex === null ? {} : { fact: m(ex, 1) + ' dB is ' + QA.pct(ex) }),
-              R.pick('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'thd_xtalk', T.xtalk !== 'On' ? {} : xt ? { fact: 'Adds two acquisitions' } : { warn: 'Not measured. Both outputs must play.' }),
-              R.pick('thd', 'snr', 'SNR method', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Generator off' }], 'snr_measured', T.snr === 'Measured' ? { fact: 'Adds two acquisitions to each run. Not in continuous mode' } : {})]))),
+              R.pick('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'thd_xtalk', !xt ? { warn: 'Measured when both channels play.' } : T.xtalk === 'On' ? { fact: 'Adds two acquisitions' } : {}),
+              R.pick('thd', 'snr', 'SNR method', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Generator off' }], 'snr_measured', T.snr === 'Measured' ? { fact: 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in continuous mode.' } : {})]))),
         // (a DAC run's tone is drawn in dBFS, one pane, no waveform: its markers and its frequency axis alone are read)
         panel('Display', 'display', digShown('thd', ['markers', 'fscale'], [R.pick('thd', 'units', 'Level unit', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint),
           ...(T.view === 'Bands' ? [R.pick('thd', 'rta', 'Octave resolution', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta')] : [])]
@@ -1311,7 +1323,7 @@
         R.pick('fr', 'navg', 'Averages', [4, 8, 16, 32, 64, 128].map((n) => ({ v: n, label: String(n) })), 'fr_noise', { fact: QA.secs(nLen / c.rate) + ' of noise' }));
       else gen.push(R.pick('fr', 'sweeps', 'Sweep averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: no averaging' : String(v) })), 'fr_sweeps', F.sweeps > 1 ? { fact: 'Noise is ' + m(10 * Math.log10(F.sweeps), 0) + ' dB lower' } : {}),
         R.pick('fr', 'len', 'Sweep length', lenOpts, 'fr_len'),
-        R.pick('fr', 'fade', 'Sweep fade', [{ v: 0, label: 'None' }, { v: 1, label: '1 ms' }, { v: 5, label: '5 ms' }, { v: 10, label: '10 ms' }], 'fr_fade', F.fade ? {} : { warn: 'Starts and stops abruptly. Some energy splashes across the band.' }));
+        R.pick('fr', 'fade', 'Sweep fade', [{ v: 0, label: 'None' }, { v: 1, label: '1 ms' }, { v: 5, label: '5 ms' }, { v: 10, label: '10 ms' }], 'fr_fade', F.fade ? {} : { warn: 'Starts and stops abruptly: some energy splashes across the band.' }));
       return [
         panel('Generator', 'generator', gen.concat(c.outRows(dFr ? NaN : lv))),
         c.inputPanel('fr', c.driveSig('fr', lv)),
@@ -1321,25 +1333,25 @@
           ...(() => {
             const fc = S.frCorrection || {}, cal = fc.cal, cv = fc.curve;
             return [R.pick('fr', 'cal', 'Path calibration', ['Off', 'On'], 'fr_cal', cal ? { fact: 'Stored from ' + cal.runId + ', ' + QA.fmtDay(cal.created) + ' ' + (cal.created || '').slice(11, 16) + ', at ' + (cal.rate / 1000) + ' kHz' + (F.cal === 'On' ? ' · taken out of every response' : '') }
-                : F.cal === 'On' ? { warn: 'Nothing stored yet. Measure the path without the device first, then store that run.' } : {}),
+                : F.cal === 'On' ? { warn: 'Nothing stored yet: measure the path without the device, then store that run.' } : {}),
               `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response shown becomes what later measurements are read against"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Forget it', 'fr-cal-clear') : ''}</div></div>`,
               R.pick('fr', 'target', 'Target curve', [{ v: 'Flat', label: 'Flat' }, { v: 'RIAA', label: 'The RIAA curve' }, { v: 'RIAA + IEC 7950 µs', label: 'RIAA + IEC 7950 µs' }], 'fr_target'),
-              R.pick('fr', 'corr', 'Correction curve', ['Off', 'On'], 'fr_curve', cv ? { fact: cv.name + ' · ' + cv.points.length + ' points, ' + c.span(cv.points) + (cv.points[0].length > 2 ? ', with phase' : '') + (F.corr === 'On' ? ' · taken out of every response' : '') } : F.corr === 'On' ? { warn: 'No curve yet. Import one.' } : {}),
-              ...(F.corr === 'On' ? [R.pick('fr', 'corrOn', 'Correction channels', ['Both inputs', 'IN L', 'IN R'], 'fr_curve', rel && F.corrOn !== 'IN L' && F.corrOn !== 'IN R' ? { warn: 'Applied to both inputs, it cancels in L over R. Choose one input.' } : {})] : []),
+              R.pick('fr', 'corr', 'Correction curve', ['Off', 'On'], 'fr_curve', cv ? { fact: cv.name + ' · ' + cv.points.length + ' points, ' + c.span(cv.points) + (cv.points[0].length > 2 ? ', with phase' : '') + (F.corr === 'On' ? ' · taken out of every response' : '') } : F.corr === 'On' ? { warn: 'No curve yet: import one.' } : {}),
+              ...(F.corr === 'On' ? [R.pick('fr', 'corrOn', 'Correction channels', ['Both inputs', 'IN L', 'IN R'], 'fr_curve', rel && F.corrOn !== 'IN L' && F.corrOn !== 'IN R' ? { warn: 'On both inputs it cancels in L over R: choose the input whose path it belongs to.' } : {})] : []),
               `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button(cv ? 'Another curve' : 'Import a correction curve', 'fr-curve-import', 'title="A text file: frequency in Hz, gain in dB, and optionally phase in degrees"')}${cv ? R.button('Remove the curve', 'fr-curve-clear') : ''}</div></div>`];
           })(),
           ...(F.view === 'Spectrogram' && F.method === 'Chirp' ? [c.sgFrameRow('fr')] : []),
           R.pick('fr', 'smooth', 'Smoothing', [{ v: 'None', label: 'None' }, { v: '48', label: '1/48 octave' }, { v: '24', label: '1/24 octave' }, { v: '12', label: '1/12 octave' }, { v: '6', label: '1/6 octave' }, { v: '3', label: '1/3 octave' }], 'smooth',
-            stepped ? { warn: 'Not used. Stepped sine measures single tones.' } : {})]),
+            stepped ? { warn: 'The stepped method measures single tones: no smoothing.' } : {})]),
         panel('LTspice', 'ltspice', [
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Import from LTspice', 'lt-import', 'title="The simulation’s .raw file, or File, Export data as text, with the AC analysis plot open"')}</div></div>`]
           .concat((QA.S.server.references || []).filter((r) => r.kind !== 'tran').map((r) => `<div class="row"><div class="trow2"><label class="rl" style="display: flex; gap: 6px; align-items: center"><input type="checkbox" data-act="lt-toggle" data-id="${esc(r.id)}" ${r.shown ? 'checked' : ''}> <b>${esc(r.name)}</b></label><small class="muted grow">${esc(r.traces.map((t) => t.name + (t.step ? ' ' + t.step : '')).slice(0, 4).join(', ') + (r.traces.length > 4 ? '…' : ''))}</small><button type="button" class="tool" data-act="lt-delete" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}" title="Delete it">✕</button></div></div>`))),
-        panel('Display', 'display', [R.pick('fr', 'view', 'Graph', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(noise || (F.method === 'Chirp' && F.sweeps > 1) ? ['Coherence'] : []), 'fr_view', F.method !== 'Chirp' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(F.view) >= 0 ? { warn: 'This view needs the log sweep. Choose it under Method.' } : {})]
+        panel('Display', 'display', [R.pick('fr', 'view', 'Graph', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(noise || (F.method === 'Chirp' && F.sweeps > 1) ? ['Coherence'] : []), 'fr_view', F.method !== 'Chirp' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(F.view) >= 0 ? { warn: 'It needs the log sweep.' } : {})]
           .concat(F.view === 'Spectrogram' ? c.sgRows('fr') : [])
           .concat((F.loop === 'On' && ['Gain', 'Phase', 'Bode'].indexOf(F.view) >= 0) || F.view === 'Nyquist' || F.view === 'Nichols' ? [] : F.view === 'Gain' || F.view === 'Bode' ? [R.pick('fr', 'norm', 'Gain normalisation', [{ v: '1 kHz', label: 'Relative' }, { v: 'Absolute', label: 'Absolute' }], 'fr_norm'),
               R.inp('fr', 'normHz', 'Reference frequency', 'Hz', 'fr_norm'),
               R.inp('fr', 'marks', 'Spot frequencies', 'Hz', 'fr_marks', QA.parseList(F.marks) ? {} : { bad: NOT_A_NUMBER })]
-            : [R.pick('fr', 'delay', 'Analyzer delay', ['Removed', 'Included'], 'fr_delay', rel ? { warn: 'No effect. The delay cancels in L over R.' } : {})]))];
+            : [R.pick('fr', 'delay', 'Analyzer delay', ['Removed', 'Included'], 'fr_delay', rel ? { warn: 'Both inputs share it, so it cancels in L over R.' } : {})]))];
     },
     noise(c) {
       const N = S.noise;
@@ -1347,7 +1359,7 @@
         panel('Generator', 'noise_gen', [R.txt('Generator', 'Generator off', 'var(--text)', 'noise_gen'),
           // what the device's input sees, kept with the run and printed with the result: a noise figure means little without it
           R.pick('noise', 'input', 'Input termination', ['Not stated', 'Shorted', 'Terminated', 'Generator, silent'], 'noise_input',
-            N.input === 'Not stated' ? { warn: 'Not stated. A noise reading means little without it. Say how the device’s input is terminated, and the result says so.' } : {}),
+            N.input === 'Not stated' ? { warn: 'Say how the device’s input is terminated, and the result says so. A noise reading means little without it.' } : {}),
           ...(N.input === 'Terminated' ? [R.inp('noise', 'inputOhms', 'Source impedance', 'Ω', 'noise_input')] : [])], ['Off']),
         c.inputPanel('noise', null, 'set'),
         c.bandPanel('noise'),
@@ -1355,7 +1367,7 @@
           c.winRow('noise'),
           R.pick('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', off: v * N.fft > 8388608 ? 'One run holds at most 8,388,608 samples, the averages times the FFT size. Choose a smaller FFT size.' : '' }))), 'avg', c.avgHint('noise')),
           ...(N.avg > 1 ? [R.pick('noise', 'avgType', 'Averaging type', ['Power', 'Exponential', 'Cross-correlation'], 'avg', N.avgType === 'Cross-correlation' ? c.CROSS : {})] : []), c.liveRow('noise'),
-          R.pick('noise', 'detector', 'Detector', ['RMS', 'Quasi-peak', 'Average'], 'detector', N.detector === 'Quasi-peak' && (+N.avg || 1) * N.fft / c.rate < 2 ? { warn: 'Quasi-peak needs a recording of 2 s or more. With a shorter one, RMS is read instead.' } : {}),
+          R.pick('noise', 'detector', 'Detector', ['RMS', 'Quasi-peak', 'Average'], 'detector', N.detector === 'Quasi-peak' ? { warn: 'As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.' } : {}),
           ...(N.detector === 'Quasi-peak' ? [R.pick('noise', 'qpRead', 'Quasi-peak statistic', ['Mean', 'Highest'], 'detector')] : []),
           R.pick('noise', 'mains', 'Mains frequency', [{ v: 50, label: '50 Hz' }, { v: 60, label: '60 Hz' }], 'mains', { fact: QA.isDigital(S) ? 'Reads ' + [1, 2, 3, 4].map((k) => k * N.mains).join(', ') + ' and ' + 5 * N.mains + ' Hz' : 'Counts multiples of ' + N.mains + ' Hz up to 3 kHz' }),
           R.pick('noise', 'floors', 'Analyzer noise floor by range', ['On', 'Off', 'Every range'], 'floors', N.floors === 'Off' ? {} : { fact: 'Adds ' + (N.floors === 'On' ? 'two' : 'eight') + ' short acquisitions' })])),
@@ -1365,7 +1377,7 @@
           R.pick('noise', 'panes', 'Second graph pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram'].filter((v) => v !== N.view), 'panes'),
           R.inp('noise', 'extGain', 'DUT gain (input-referred)', 'dB', 'extgain', egHint('Noise', N.extGain, false, N.units, 'noise')),
           R.inp('noise', 'snrRef', 'SNR reference level', 'dBV', 'snrref', { fact: 'SNR is ' + QA.fig.level(N.snrRef, 1) + ' dBV minus the noise' }, (v) => m(v, 1)),
-          R.pick('noise', 'density', 'Spectral density', ['Off', 'On'], 'noise_density', N.density === 'On' ? { warn: 'Read the noise floor on this graph, not tones. A tone’s height changes with the FFT size.' } : {}),
+          R.pick('noise', 'density', 'Spectral density', ['Off', 'On'], 'noise_density', N.density === 'On' ? { warn: 'dBV/√Hz, each column’s power mean: the noise floor reads the same whatever the FFT size; tones don’t.' } : {}),
           R.pick('noise', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold')]
           .concat(N.view === 'Spectrogram' || N.panes === 'Spectrogram' ? c.sgRows('noise') : [])))];
     },
@@ -1386,12 +1398,12 @@
       const larger = R1 > 0 && R2 > R1;
       const w2 = (x) => QA.wParts(x).join(' ');
       // (the power not known, the level being the generator's: what to rate the load for is said all the same)
-      const p2fact = !isFinite(p2) ? 'Rate it for the power that the drive puts into it' : larger ? 'At least ' + w2(p2) + ' into it at this level, up to ' + w2(p2 * (R2 / R1) * (R2 / R1)) + ' with the output’s own impedance · the run stops if it passes the rating Saved loads gives it' : 'About ' + w2(p2) + ' into it at this level. Use a load rated for twice that';
-      const p2warn = R1 > 0 && R2 < R1 ? 'A smaller load takes more power at the same level.' : '';
+      const p2fact = !isFinite(p2) ? 'Rate it for the power the drive puts into it.' : larger ? 'At least ' + w2(p2) + ' into it at this drive, more with the output’s own impedance (up to ' + w2(p2 * (R2 / R1) * (R2 / R1)) + '): the run stops if it passes the rating Saved loads gives it.' : 'About ' + w2(p2) + ' into it at this drive: rate it for twice that.';
+      const p2warn = R1 > 0 && R2 < R1 ? 'A smaller load takes more power at the same drive.' : '';
       const loads = [R.txt('First load', dut ? ld(R1) + (R1 > 0 ? ', from the Project page' : '') : '✗ Name the device first', dut ? 'var(--text)' : 'var(--danger)', 'zout_loads'),
-        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? { bad: 'The same as the first load. The two must differ.' } : R2 > 0 ? { fact: [p2fact, 'After the first pass, ' + (R1 > 0 ? 'replace the first load with it' : 'connect it') + ', on its own wires'], warn: p2warn } : { fact: 'No load: the analyzer’s input alone' }, (v) => (v > 0 ? String(v) : '0')),
+        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? { bad: 'The same as the first: it must differ.' } : R2 > 0 ? { fact: [p2fact, 'After the first pass, ' + (R1 > 0 ? 'replace the first load with it' : 'connect it') + ', on its own wires.'], warn: p2warn } : { fact: 'No load: the analyzer’s input alone' }, (v) => (v > 0 ? String(v) : '0')),
         R.pick('zout', 'openOk', 'Open-circuit measurement', [{ v: false, label: 'Off' }, { v: true, label: 'On (line stages only)' }], 'zout_open',
-          Z.openOk ? { warn: 'Never use this with a valve amplifier’s output transformer, which can flash over unloaded.' } : open ? { bad: 'A load is missing. Enter it, or allow the open-circuit pass. A load on both passes is the safe choice for amplifiers.' } : {})];
+          Z.openOk ? { warn: 'Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.' } : open ? { bad: 'A load on both passes: the safe choice for amplifiers.' } : {})];
       const sweep = [R.inp('zout', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('zout', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
         R.pick('zout', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', tonesFact(QA.stepPoints(zg, 'tvf'), ', two passes')),
         ...c.driveRows('zout')].concat(d ? [] : [R.inp('zout', 'level', 'Generator level', 'dBV', 'gen_level', lh, (v) => m(v, 1))]);
@@ -1404,7 +1416,7 @@
         const zr = (QA.resultsOn('zout') || {}).results, ch = ((QA.S.server.changes || {}).zout) || {};
         const moved = ch.extras || (ch.applied || []).concat(ch.run || []).some((x) => x.group === 'zout' && x.key === 'spk');
         if (!zr) return {};
-        return { fact: zr.speaker && !moved ? 'In this run · see Loaded response on the graph' : 'Not in this run. Recalculate or the next run adds it' };
+        return { fact: zr.speaker && !moved ? 'In this run · see Loaded response on the graph' : 'Not in this run, shown as measured: Recalculate works it out, or the next run.' };
       };
       return [
         input ? panel('Series resistor', 'zin', series, [QA.ohms(Z.rs), 'var(--accent-weak)', 'var(--accent)'])
@@ -1414,9 +1426,9 @@
           R.pick('zout', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft')]),
         panel('Results', 'zout_show', [R.inp('zout', 'nominal', 'Nominal load impedance', 'Ω', 'zout_df', { fact: 'Damping factor is ' + Z.nominal + ' Ω ÷ the output impedance' }),
           R.pick('zout', 'rin', 'Analyzer input impedance', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin',
-            +Z.rin === 100000 && c.w.in === 'balanced' ? { warn: 'The inputs are balanced. Choose 200 kΩ if the output drives IN+ and IN−.' } : {}),
+            +Z.rin === 100000 && c.w.in === 'balanced' ? { warn: 'Signal path has balanced inputs: choose 200 kΩ if the output drives both IN+ and IN−.' } : {}),
           R.pick('zout', 'spk', 'Loudspeaker load model', [{ v: 'Off', label: 'Off' }, { v: 'Simulated 8 Ω', label: 'Simulated 8 Ω two-way' }, { v: 'Simulated 4 Ω', label: 'Simulated 4 Ω two-way' }, { v: 'Imported', label: S.speaker ? 'Imported: ' + S.speaker.name : 'Imported' }], 'zout_spk',
-            Z.spk === 'Off' ? {} : Z.spk === 'Imported' && !S.speaker ? { bad: 'None imported yet. Import a ZMA text file or use an Impedance run of this project.' } : spkSaid()),
+            Z.spk === 'Off' ? {} : Z.spk === 'Imported' && !S.speaker ? { bad: 'None imported yet: a ZMA text file, or an Impedance run of this project.' } : spkSaid()),
           `<div class="row"${fitAttr('wide')}><div class="row-label"><span>Loudspeaker impedance</span>${QA.infoBtn('zout_spk', 'About your loudspeaker', { name: 'Loudspeaker impedance' })}</div><div style="display: flex; gap: 6px; flex-wrap: wrap"><button type="button" class="tool" data-act="speaker-import" title="A text file: frequency, ohms, degrees on each line (ZMA)">Import a file</button><button type="button" class="tool" data-act="speaker-run" ${QA.S.server.current.imp ? '' : 'disabled'} title="${QA.S.server.current.imp ? 'Take the Impedance page’s run, ' + QA.S.server.current.imp + ', as the loudspeaker' : 'Run Impedance on the loudspeaker first, with the impedance jig'}">Use a run of the Impedance page</button>${S.speaker ? '<button type="button" class="tool" data-act="speaker-remove">Remove</button>' : ''}</div></div>`,
           R.pick('zout', 'show', 'Graph', Z.side === 'Input' ? ['Impedance', 'Phase', 'R and X'] : ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker'], 'zout_show')]),
       ];
@@ -1427,7 +1439,7 @@
       return [
         panel('Impedance jig', 'imp', [R.txt('Jig series resistance', jig ? S.session.rs + ' Ω, from the Project page' : '✗ Choose Test configuration: Impedance jig on the Project page', jig ? 'var(--text)' : 'var(--danger)', 'imp_rs'),
           R.txt('DUT name', jig ? (S.session.device || 'not named') : '— (no jig chosen)', 'var(--text-2)', 'imp'),
-          R.pick('path', 'mode', 'Signal path configuration', c.modeOpts, 'wiring', ub ? {} : { bad: 'The jig is wired unbalanced at both ends. Choose Unbalanced.' }),
+          R.pick('path', 'mode', 'Signal path configuration', c.modeOpts, 'wiring', ub ? {} : { bad: 'The jig is wired unbalanced at both ends: choose Unbalanced.' }),
           R.txt('Jig wiring', 'OUT L+ → resistor → node → part → ground. IN L+ at OUT L+, IN R+ at the node; IN L− and IN R− to ground', 'var(--text-2)', 'imp')], [jig ? 'Jig ' + S.session.rs + ' Ω' : 'No jig', jig ? 'var(--accent-weak)' : 'var(--danger-weak)', jig ? 'var(--accent)' : 'var(--danger)']),
         panel('Sweep', 'fr_method', [R.inp('imp', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('imp', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
           R.inp('imp', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('imp', jig && lh.fact ? { fact: QA.volts(I.level) + ' RMS at OUT L' + (S.session.rs > 0 ? ' · at most ' + QA.si(Math.pow(10, I.level / 20) / S.session.rs, 'A') + ' through the part' : '') } : lh), (v) => m(v, 1)),
@@ -1441,15 +1453,15 @@
     gen(c) {
       const G = S.gen, k = G.signal, tonal = ['White noise', 'Pink noise', 'File'].indexOf(k) < 0, lh = c.levelHint(G.level, true);
       // a tone moved onto a bin of the FFT block: as it plays, and a warning where that is more than 1 % off
-      const asPlayed = (f) => { const p = QA.binCentred(f, c.rate, G.fft), t = 'Plays ' + m(p, p < 10 ? 3 : 1) + ' Hz'; return Math.abs(p / f - 1) > 0.01 ? { warn: t + ', more than 1 % from the value entered. Choose a larger FFT size.' } : { fact: t }; };
+      const asPlayed = (f, why, dp) => { const p = QA.binCentred(f, c.rate, G.fft), t = 'Plays ' + m(p, dp ? dp(p) : p < 10 ? 3 : 1); return Math.abs(p / f - 1) > 0.01 ? { warn: t + why + m(c.rate / G.fft, 3) + ' Hz); a larger FFT size brings it nearer.' } : { fact: t + ' Hz' }; };
       const sig = [R.pick('gen', 'signal', 'Waveform', ['Sine', 'Square', 'Triangle', 'Sawtooth', 'Two tones', 'White noise', 'Pink noise', { v: 'Burst', label: 'Tone burst' }, { v: 'AM', label: 'Amplitude modulation' }, { v: 'FM', label: 'Frequency modulation' }, { v: 'File', label: 'A WAVE file' }], 'sig_gen')]
         .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Generator frequency', 'Hz', 'sig_gen')] : [],
-          k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone frequency', 'Hz', 'sig_gen', asPlayed(G.f2)), R.inp('gen', 'ratio', 'Amplitude ratio', ':1', 'sig_gen')] : [],
-          k === 'Burst' ? [R.inp('gen', 'on', 'Burst length', '', 'sig_gen'), R.inp('gen', 'period', 'Burst period', 'cycles', 'sig_gen', G.on < G.period ? { fact: m(G.on / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 2) + ' ms on in every ' + m(G.period / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 1) + ' ms' } : { bad: 'It must be longer than Burst length.' }),
+          k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone frequency', 'Hz', 'sig_gen', asPlayed(G.f2, ' Hz: on a bin of the FFT block, as the first (steps of ', (p) => (p < 100 ? 2 : 1))), R.inp('gen', 'ratio', 'Amplitude ratio', ':1', 'sig_gen')] : [],
+          k === 'Burst' ? [R.inp('gen', 'on', 'Burst length', '', 'sig_gen'), R.inp('gen', 'period', 'Burst period', 'cycles', 'sig_gen', G.on < G.period ? { fact: m(G.on / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 2) + ' ms on in every ' + m(G.period / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 1) + ' ms' } : { bad: 'More than the cycles on.' }),
             R.pick('gen', 'down', 'Interburst attenuation', [{ v: 'Silent', label: 'Silent' }, { v: 10, label: '10 dB down' }, { v: 20, label: '20 dB down' }, { v: 35, label: '35 dB down' }, { v: 40, label: '40 dB down' }], 'sig_gen')]
             .concat(G.down !== 'Silent' ? [R.pick('gen', 'timing', 'Attack and release timing criterion', ['Within 1 dB', 'ANSI S3.22', 'Time constant'], 'dynamics')] : []) : [],
-          k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulation frequency', 'Hz', 'sig_gen', asPlayed(G.modHz)), k === 'AM' ? R.inp('gen', 'depth', 'Amplitude modulation (AM) depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Frequency modulation (FM) deviation', 'Hz', 'sig_gen')] : [],
-          k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? { fact: 'Looped · two minutes at most · must be at ' + (c.rate / 1000) + ' kHz' } : { warn: 'No file chosen.' }),
+          k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulation frequency', 'Hz', 'sig_gen', asPlayed(G.modHz, ' Hz: a whole number of cycles in the FFT block (steps of ')), k === 'AM' ? R.inp('gen', 'depth', 'Amplitude modulation (AM) depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Frequency modulation (FM) deviation', 'Hz', 'sig_gen')] : [],
+          k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? { fact: 'Looped · two minutes at most · must be at ' + (c.rate / 1000) + ' kHz' } : { warn: 'Choose a WAVE file, or type its path.' }),
             `<div class="row"><div style="display: flex; gap: 8px">${R.button('Choose a file', 'gen-file', 'title="A WAVE file: PCM 16, 24 or 32 bits, or 32-bit float"')}</div></div>`] : [],
           [R.inp('gen', 'level', 'Generator level (equivalent sine)', 'dBV', 'sig_gen_level', c.quiet('gen', lh), (v) => m(v, 1)),
             R.inp('gen', 'duration', 'Generator duration', 's', 'sig_gen_duration', { fact: 'Plays for about ' + QA.secs(QA.genPlays(G, c.rate).s) })]);
@@ -1476,7 +1488,7 @@
       return [
         panel('Test signal', 'wf', [R.pick('wf', 'source', 'Signal source', QA.isDigital(S) ? ['Outside source'] : ['Outside source', 'The analyzer'], 'wf_source'),
           R.pick('wf', 'carrier', 'Carrier frequency', [{ v: 3150, label: '3150 Hz' }, { v: 3000, label: '3000 Hz' }], 'wf'),
-          R.inp('wf', 'duration', 'Acquisition length', 's', 'wf', +X.duration < 7 ? { warn: 'Too short. Enter 7 s or more.' } : {})]
+          R.inp('wf', 'duration', 'Acquisition length', 's', 'wf', { [+X.duration < 7 ? 'warn' : 'fact']: QA.isDigital(S) ? 'Ten seconds or more is best; 7 s at the least.' : 'Ten seconds or more is best (7 s at the least): a platter at 33⅓ turns once in 1.8 s.' })]
           .concat(own ? [R.inp('wf', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('wf', {})), R.inp('wf', 'depth', 'Test flutter depth (peak)', '%', 'wf_source', +X.depth > 0 ? { fact: 'The tone swings ±' + X.depth + ' %' } : {}),
             R.pick('wf', 'rate', 'Test flutter rate', [0.5, 1, 2, 4, 10, 20].map((v) => ({ v, label: v + ' Hz' })), 'wf_source')] : [])
           .concat([c.rangeRow('wf')])),
@@ -1489,7 +1501,7 @@
       return [
         panel('Acquisition', 'pop', [R.inp('pop', 'duration', 'Acquisition length', 's', 'pop', isFinite(+X.duration) && +X.duration > 0 ? { fact: 'Records for ' + QA.secs(Math.ceil(+X.duration * QA.rate() / 8192) * 8192 / QA.rate()) } : {}),
           R.pick('pop', 'range', 'Analyzer input range (dBV)', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
-            { fact: 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V', warn: [MOST_IN + (pk > 40 ? ': this range’s scale reaches past that. Put a divider before the inputs for more.' : '.'), 'The range is fixed for the run. Start on +42 and come down if the pop is small.'] }),
+            { warn: [pk > 40 ? 'Its scale reaches ±' + m(pk, 0) + ' V, past ±40 V: connect nothing over ±40 V (peak, DC included), or put a divider before the inputs.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V; connect nothing over ±40 V (peak, DC included).', 'Fixed for the run: start on +42 and come down if the pop is small.'] }),
           R.txt('Generator', 'Generator off', 'var(--text-2)', 'pop')].concat(c.wiringRows(true))),
         panel('Graph', 'pop_view', [R.pick('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view'),
           R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')]),
@@ -1519,9 +1531,9 @@
         panel('Generator', 'trend', [R.pick('trend', 'signal', 'Generator signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Off (listen only)' }], 'trend')]
           .concat(tone ? [R.inp('trend', 'freq', 'Generator frequency', 'Hz', 'st_freq'), R.inp('trend', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('trend', lh), (v) => m(v, 1))] : [], tone ? c.outRows(X.level) : c.wiringRows())),
         panel('Sampling', 'trend_time', digShown('trend', ['duration', 'every'], [R.pick('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand')]
-          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? { warn: 'Not measured from a DAC playing DSD.' } : QA.dacLogged(QA.dacPlan('trend', S, cr), S))
-            : n > 20000 ? { bad: 'Too long. A log holds at most 20 000 samples.' } : { fact: QA.clock(X.duration) + ' · about ' + n + ' logged samples' }),
-          R.pick('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? { warn: 'A block takes longer than that. Every block is logged.' } : {}),
+          .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? { warn: QA.clock(X.duration) + ' · not made from a DAC playing DSD.' } : QA.dacLogged(QA.dacPlan('trend', S, cr), S))
+            : n > 20000 ? { bad: QA.clock(X.duration) + ': more than 20 000 logged samples, too many.' } : { fact: QA.clock(X.duration) + ' · about ' + n + ' logged samples' }),
+          R.pick('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? { warn: 'A block takes longer than that: every block, then.' } : {}),
           ], [R.pick('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft'),
           c.rangeRow('trend', tone ? X.level : NaN),
           c.winRow('trend')]))),
@@ -1538,8 +1550,8 @@
         .concat([R.pick('maxout', 'metric', 'Target metric', ['THD+N', 'THD'], 'maxout_target'),
           R.pick('maxout', 'target', 'Target distortion', [0.1, 0.3, 0.5, 1, 2, 3, 5, 10].map((v) => ({ v, label: v + ' % (' + m(20 * Math.log10(v / 100), 1) + ' dB)' })), 'maxout_target'),
           R.inp('maxout', 'startLevel', 'Start generator level', 'dBV', 'maxout_levels', {}, (v) => m(v, 1)),
-          R.inp('maxout', 'top', 'Stop generator level', 'dBV', 'maxout_levels', X.top < X.startLevel ? { bad: 'Below Start generator level. The search has no levels to play.' }
-          : { fact: 'No higher than ' + QA.volts(Math.min(X.top, QA.ceiling())) + ' RMS', warn: X.top > QA.ceiling() ? 'Above this project’s Generator level limit, ' + QA.ceilingText() + '. The search stops there. For a device that needs more, raise the limit on the Project page.' : '' }, (v) => m(v, 1))]);
+          R.inp('maxout', 'top', 'Stop generator level', 'dBV', 'maxout_levels', X.top < X.startLevel ? { bad: 'At least the Start generator level, or the search has nowhere to go.' }
+          : { fact: 'No higher than ' + QA.volts(Math.min(X.top, QA.ceiling())) + ' RMS', warn: X.top > QA.ceiling() ? 'Above this project’s Generator level limit, ' + QA.ceilingText() + ': the search stops there. For a device that needs more, raise Generator level limit on the Project page.' : '' }, (v) => m(v, 1))]);
       return [
         panel('Search', 'maxout', rows.concat(c.outRows(X.top, '', true)), ['≈ ' + QA.secs(QA.estimate('maxout'))]),
         panel('Each step', 'stepped', [c.rangeRow('maxout', NaN),
@@ -1586,14 +1598,14 @@
       // Three-tone: each tone as played (on its bin), and why a run would refuse it (app/imd.py three_refusal): above 0.45 of
       // the rate, or the lower one under 20 Hz or 9 bins from 0 Hz
       const tbin = c.rate / I.fft, tb = three ? [I.tf1, I.tf2, I.tf3].map((f) => QA.binCentred(+f, c.rate, I.fft)) : [];
-      const tbad = tb.map((f, i) => (f >= 0.45 * c.rate ? 'Above ' + QA.hzShort(0.45 * c.rate) + ', the highest that ' + QA.hzShort(c.rate) + ' reads. Choose a lower frequency, or a higher sample rate on the Analyzer page.'
-        : i === 0 && (f < 20 - tbin / 2 || Math.round(f / tbin) < 9) ? 'Below ' + QA.hzShort(Math.max(20, 9 * tbin)) + ', the lowest at this FFT size and rate. Nearer 0 Hz the tone meets its own image and reads low.' : ''));
+      const tbad = tb.map((f, i) => (f >= 0.45 * c.rate ? 'Above what ' + QA.hzShort(c.rate) + ' reads (0.45 of the rate): choose a lower frequency, or a higher sample rate on the Analyzer page.'
+        : i === 0 && (f < 20 - tbin / 2 || Math.round(f / tbin) < 9) ? 'At least ' + QA.hzShort(Math.max(20, 9 * tbin)) + ' at this FFT size and rate: nearer 0 Hz its lobe meets its own image and it reads low.' : ''));
       // SMPTE reads every pair to about 750 Hz from the low tone as played, as Audio Precision does (bin-centred, as
       // app/imd.py standard_max_order): 50 Hz on a 131k block at 48 kHz plays 50.17 Hz and reads to the 15th, 49.80 Hz to
       // the 16th; RP 120's own reach is the pairs to 400 Hz
       const smpteLow = QA.binCentred(I.lowTone === 'Off the mains' && S.noise && +S.noise.mains === 60 ? 50 : 60, c.rate, I.fft);
       const smpteOrder = Math.max(2, Math.floor(750 / smpteLow) + 1), rp120Order = Math.max(2, Math.floor(400 / smpteLow) + 1);
-      const rows = [R.pick('imd', 'std', 'IMD type', [{ v: 'SMPTE', label: 'SMPTE' }, { v: 'DIN', label: 'DIN' }, { v: 'CCIF', label: 'CCIF' }, { v: 'DIM30', label: 'DIM 30' }, { v: 'DIM100', label: 'DIM 100' }, { v: 'Custom', label: 'Custom' }, { v: 'Multitone', label: 'Multitone', tip: 'Many tones at once; the products land between them' }, { v: 'NPR', label: 'NPR', tip: 'Noise power ratio: noise with notches, the products fill them' }, { v: 'Three-tone', label: 'Three-tone', tip: 'Three tones at once; every product of orders 2 and 3 read on its own' }], 'imd_std', (I.std === 'DIM30' || I.std === 'DIM100') && c.rate < 96000 ? { bad: 'Needs 96 kHz or more. Set the sample rate on the Analyzer page.' }
+      const rows = [R.pick('imd', 'std', 'IMD type', [{ v: 'SMPTE', label: 'SMPTE' }, { v: 'DIN', label: 'DIN' }, { v: 'CCIF', label: 'CCIF' }, { v: 'DIM30', label: 'DIM 30' }, { v: 'DIM100', label: 'DIM 100' }, { v: 'Custom', label: 'Custom' }, { v: 'Multitone', label: 'Multitone', tip: 'Many tones at once; the products land between them' }, { v: 'NPR', label: 'NPR', tip: 'Noise power ratio: noise with notches, the products fill them' }, { v: 'Three-tone', label: 'Three-tone', tip: 'Three tones at once; every product of orders 2 and 3 read on its own' }], 'imd_std', (I.std === 'DIM30' || I.std === 'DIM100') && c.rate < 96000 ? { bad: 'It needs 96 kHz or more: set the sample rate on the Analyzer page.' }
           : I.std === 'Multitone' ? { fact: (I.mtSpacing === 'Number of tones' ? String(I.mtCount) : { 3: '31', 6: '61', 12: '121' }[I.mtDensity || 3]) + ' tones' } : {}),
         // the low tone the warning about the mains points to: the setting it names, where it can be changed
         ...(I.std === 'SMPTE' && !QA.isDigital(S) ? [R.pick('imd', 'lowTone', 'SMPTE low tone', [{ v: 'As the standard', label: '60 Hz (standard)', tip: '60 Hz, as SMPTE asks' }, { v: 'Off the mains', label: 'Away from mains', tip: '50 Hz on 60 Hz mains; 60 Hz on 50 Hz mains' }], 'imd_std',
@@ -1606,12 +1618,12 @@
         // app/imd.py three_refusal)
         ...(three ? [R.inp('imd', 'tf1', 'Lower tone frequency', 'Hz', 'imd_three', tbad[0] ? { bad: tbad[0] } : { fact: 'Plays ' + QA.hzShort(tb[0]) }),
           R.inp('imd', 'tf2', 'Middle tone frequency', 'Hz', 'imd_three', !(I.tf2 > I.tf1) || tbad[1] ? { bad: I.tf2 > I.tf1 ? tbad[1] : OVER_LOWER } : { fact: 'Plays ' + QA.hzShort(tb[1]) + ' · f2 − f1 at ' + QA.hzShort(tb[1] - tb[0]) }),
-          R.inp('imd', 'tf3', 'Upper tone frequency', 'Hz', 'imd_three', !(I.tf3 > I.tf2) || tbad[2] ? { bad: I.tf3 > I.tf2 ? tbad[2] : 'It must be above the middle tone.' }
+          R.inp('imd', 'tf3', 'Upper tone frequency', 'Hz', 'imd_three', !(I.tf3 > I.tf2) || tbad[2] ? { bad: I.tf3 > I.tf2 ? tbad[2] : 'Above the middle tone.' }
             : { fact: 'Plays ' + QA.hzShort(tb[2]) + (Math.abs(tb[2] - tb[1] - tb[0]) < 8.5 * tbin ? '' : ' · ' + (tb[2] > tb[1] + tb[0] ? 'f3 − f2 − f1' : 'f2 + f1 − f3') + ' at ' + QA.hzShort(Math.abs(tb[2] - tb[1] - tb[0]))) }),
           R.inp('imd', 'tl2', 'Middle tone level', 'dB', 'imd_three', {}, (v) => QA.sg(v, 1)),
           R.inp('imd', 'tl3', 'Upper tone level', 'dB', 'imd_three', {}, (v) => QA.sg(v, 1))] : []),
         R.pick('imd', 'mode', 'Measurement mode', [{ v: 'Single', label: 'Single level' }, { v: 'Sweep', label: 'Level sweep' }, three ? { v: 'Frequency', label: 'Frequency sweep', off: 'Three tones have no rule for moving together across the band.' } : { v: 'Frequency', label: 'Frequency sweep' }], 'imd_mode', { fact: sweep && plan.length ? plan.length + ' levels, ' + I.step + ' dB apart' : '',
-          warn: [sweep && !plan.length ? 'No levels. Check the levels and the step size.' : '', I.mode === 'Frequency' && periodic ? 'For two tones. Multitone and NPR fill the band already.' : ''] }),
+          warn: [sweep && !plan.length ? 'Check the levels.' : '', I.mode === 'Frequency' && periodic ? 'For two tones: Multitone and NPR fill the band already.' : ''] }),
         ...c.driveRows('imd')];
       if (I.std === 'Multitone') {
         // the tones' spacing: three to an octave (the usual minimum for a sparse multitone) as before, or denser; on coarse bins the lowest fall in equal steps of 4 bins
@@ -1624,10 +1636,10 @@
         const coarse = QA.mtPlace(c.rate, I.fft, nT, span)[1];
         const most = byCount ? QA.mtMost(c.rate, I.fft) : 0;
         rows.push(R.pick('imd', 'mtSpacing', 'Multitone spacing', [{ v: 'Tones per octave', label: 'Tones per octave' }, { v: 'Number of tones', label: 'Number of tones' }], 'imd_mtdensity'));
-        const COARSE = coarse ? 'The lowest tones fall in equal steps. The FFT bins are too coarse. Choose a larger FFT size.' : '';
-        if (byCount) rows.push(R.inp('imd', 'mtCount', 'Number of tones', '', 'imd_mtdensity', nT > most ? { bad: 'At most ' + most + ' fit at this FFT size and rate. More would leave too few gaps between the tones for the distortion to be read. Choose a larger FFT size or fewer tones.' } : { fact: 'Up to ' + most + ' fit at this FFT size and rate', warn: COARSE }));
+        if (byCount) rows.push(R.inp('imd', 'mtCount', 'Number of tones', '', 'imd_mtdensity', nT > most ? { bad: 'At most ' + most + ' fit at this FFT size and rate: more would leave too few gaps between the tones for the distortion to be read. Choose a larger FFT size, or fewer tones.' }
+          : { fact: 'Up to ' + most + ' fit at this FFT size and rate', warn: coarse ? 'The lowest fall in equal steps: the bins are too coarse for their spacing.' : '' }));
         if (!byCount) rows.push(R.pick('imd', 'mtDensity', 'Tones per octave', [{ v: 3, label: '3' }, { v: 6, label: '6' }, { v: 12, label: '12' }], 'imd_mtdensity',
-          { warn: COARSE }));
+          { warn: coarse ? 'The bins are too coarse here for the lowest tones to keep the spacing: they fall in equal steps. A larger FFT keeps it.' : '' }));
       }
       if (I.std === 'Multitone' && I.mode === 'Single') rows.push(R.pick('imd', 'mtExtra', 'Multitone crosstalk and SNR', ['On', 'Off'], 'imd_multi', I.mtExtra === 'On' ? { fact: 'Adds three blocks' } : {}));
       if (I.mode === 'Frequency') rows.push(R.inp('imd', 'fStart', 'Start frequency', 'Hz', 'imd_mode'), R.inp('imd', 'fStop', 'Stop frequency', 'Hz', 'imd_mode'),
@@ -1635,19 +1647,19 @@
         R.pick('imd', 'floor', 'Noise-floor trace', ['On', 'Off'], 'imd_mode'));
       if (!d && !sweep) rows.push(R.inp('imd', 'level', 'Generator level (equivalent sine)', 'dBV', 'imd_level', lh, (v) => m(v, 1)));
       if (!d && sweep) rows.push(R.inp('imd', 'from', 'Start generator level', 'dBV', 'imd_level', {}, (v) => m(v, 1)), R.inp('imd', 'to', 'Stop generator level', 'dBV', 'imd_level', top > 0 ? { bad: QA.over0() } : {}, (v) => m(v, 1)));
-      if (sweep) rows.push(R.inp('imd', 'step', 'Step size', 'dB', 'st_step', plan.length ? { fact: levelsFact(plan.length, d) } : {}), R.pick('imd', 'stopAt', 'IMD stop threshold', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop'),
+      if (sweep) rows.push(R.inp('imd', 'step', 'Step size', 'dB', 'st_step', plan.length ? { fact: levelsFact(plan.length, d) } : {}), R.pick('imd', 'stopAt', 'IMD stop threshold', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop', I.stopAt === 'Off' ? {} : { fact: 'Stops at the first step above ' + I.stopAt + ' % whose result isn’t falling.' }),
         R.pick('imd', 'floor', 'Noise-floor trace', ['On', 'Off'], 'imd_mode'));
       return [
         panel('Generator', 'imd', rows.concat(c.outRows(d ? NaN : top, '', sweep)), [I.std]),
         c.inputPanel('imd', sig),
         panel('Analysis', 'analysis', ([R.pick('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', { fact: 'Analysed with a ' + (periodic ? 'Rectangular' : 'Blackman-Harris') + ' window' })]
           // (Three-tone: orders 2 and 3, or 2 alone; an order set for another IMD type (3rd, 5th, ...) is read as Standard, app/imd.py three_max_order)
-          .concat(three ? [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: orders 2 and 3' }, { v: 2, label: '2nd only' }], 'imd_orders', String(I.maxOrder) === '2' || I.maxOrder === 'Standard' ? {} : { warn: (isFinite(+I.maxOrder) ? (+I.maxOrder === 3 ? '3rd' : I.maxOrder + 'th') : '“' + I.maxOrder + '”') + ' is for another IMD type. Orders 2 and 3 are measured here.' })] : [])
+          .concat(three ? [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: orders 2 and 3' }, { v: 2, label: '2nd only' }], 'imd_orders', String(I.maxOrder) === '2' || I.maxOrder === 'Standard' ? {} : { warn: 'The ' + (isFinite(+I.maxOrder) ? (+I.maxOrder === 3 ? '3rd' : I.maxOrder + 'th') + ' order' : '“' + I.maxOrder + '”') + ' set for another IMD type is read as Standard here: orders 2 and 3, the triple beats among them.' })] : [])
           .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: I.std === 'SMPTE' && !diff ? 'Audio Precision’s: ' + smpteOrder + 'th, to ±750 Hz' : 'The standard’s: ' + (diff || I.std === 'DIN' ? '3rd' : '5th') }].concat(I.std === 'SMPTE' ? [{ v: 'RP 120 (to 400 Hz)', label: 'SMPTE RP 120’s: ' + rp120Order + 'th, to ±400 Hz' }] : [], [{ v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }]), 'imd_orders')])
-          .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'sum', 'IMD summation method', diff ? ['Voltages', 'Powers'] : ['Voltages', 'Powers', 'AM only (RP120)'], 'imd_sum', diff && I.sum === 'AM only (RP120)' ? { warn: 'AM only (RP120) reads sidebands. Difference tones are added as powers instead, 3 dB lower for an equal pair.' } : {})])
+          .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'sum', 'IMD summation method', diff ? ['Voltages', 'Powers'] : ['Voltages', 'Powers', 'AM only (RP120)'], 'imd_sum', diff && I.sum === 'AM only (RP120)' ? { warn: 'AM only (RP120) reads sidebands: difference tones add as powers, 3 dB lower for an equal pair.' } : {})])
           .concat(diff ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'Both tones, RMS: √(V1² + V2²)' }, { v: 'Both tones', label: 'Both tones, summed: V1 + V2' }, { v: 'One tone', label: 'One tone: V1' }], 'imd_ref')] : [])
           .concat(three ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'All three tones, RMS: √(V1² + V2² + V3²)' }, { v: 'One tone', label: 'One tone: the loudest as played (the upper if equal)' }].concat(I.ccifRef === 'Both tones' ? [{ v: 'Both tones', label: 'All three, summed: V1 + V2 + V3' }] : []), 'imd_ref', { lines: 'imd.ccifRef, three tones' })] : [])
-          .concat(I.std === 'Multitone' ? [R.pick('imd', 'mtHum', 'Multitone hum inclusion', ['Included', 'Left out'], 'imd_mthum', I.mtHum === 'Left out' ? { warn: 'The mains hum lines are taken out of TD+N, the noise and the SNR. Other analyzers’ TD+N holds them. Use it for hum from the bench, not the device.' } : {})] : [])
+          .concat(I.std === 'Multitone' ? [R.pick('imd', 'mtHum', 'Multitone hum inclusion', ['Included', 'Left out'], 'imd_mthum', I.mtHum === 'Left out' ? { warn: 'The mains’ hum lines taken out of TD+N, the noise and the SNR too: for hum from the bench, not the device. Other analyzers’ TD+N holds it.' } : {})] : [])
           .concat(sweep ? [R.pick('imd', 'dist', 'Distortion unit', ['dB', '%'], 'st_dist')] : []))),
       ];
     },
@@ -1659,15 +1671,15 @@
       const sig = by ? probeDbv : 20 * Math.log10(W.vpp / (2 * Math.SQRT2));
       const sigRows = [R.pick('wave', 'shape', 'Waveform', ['Square', 'Triangle'], 'wave_shape',
         W.shape === 'Square' ? { fact: 'Edges smoothed over ' + edgeUs.toFixed(1) + ' µs at this rate' } : {}),
-        R.inp('wave', 'freq', 'Generator frequency', 'Hz', 'wave_freq', W.freq > top ? { bad: 'At most ' + top + ' Hz at this sample rate. A square wave needs its 9th harmonic.' } : { fact: 'Plays ' + fsq.toFixed(fsq < 100 ? 2 : 1) + ' Hz' }),
-        R.pick('wave', 'drive', 'Level control', [{ v: 'Generator', label: 'Generator' }, { v: 'Output volts', label: 'DUT output voltage' }], 'wave_drive', by && W.shape === 'Square' ? { warn: 'The step between the flat tops comes near the voltage entered. Overshoot and sag come on top of it.' } : {})];
+        R.inp('wave', 'freq', 'Generator frequency', 'Hz', 'wave_freq', W.freq > top ? { bad: 'At most ' + top + ' Hz at this rate: a square needs its 9th harmonic.' } : { fact: 'Plays ' + fsq.toFixed(fsq < 100 ? 2 : 1) + ' Hz' }),
+        R.pick('wave', 'drive', 'Level control', [{ v: 'Generator', label: 'Generator' }, { v: 'Output volts', label: 'DUT output voltage' }], 'wave_drive', by && W.shape === 'Square' ? { warn: 'Peak to peak at the device’s output, at the gain a sine probe reads first: the step between the flat tops comes near it, and overshoot and sag come on top.' } : {})];
       // the run's own rule (app/wave.py past_the_line): the flat top (a triangle's peak) on the inputs, behind the input
       // with the most gain before it, with a square's overshoot budgeted on top
       const waveFlat = W.outVpp / 2 * Math.pow(10, QA.extMaxDb(S) / 20), waveBad = QA.waveFlatPast(waveFlat, W.shape);
-      const waveMost = waveFlat * QA.wavePeakFactor(W.shape);
-      if (by) sigRows.push(R.inp('wave', 'outVpp', 'DUT output voltage (Vpp)', 'Vpp', 'drive', waveBad ? { bad: 'About ' + waveMost.toFixed(1) + ' V peak at the inputs' + (W.shape === 'Square' ? ' with its overshoot' : '') + ', above the 40 V limit.' }
+      const wavePast = W.shape === 'Square' ? ', and a square’s overshoot (budgeted at ' + Math.round(100 * QA.OVERSHOOT_BUDGET) + ' % of the step) could take that past the 40 V they may take.' : ', past the 40 V they may take.';
+      if (by) sigRows.push(R.inp('wave', 'outVpp', 'DUT output voltage (Vpp)', 'Vpp', 'drive', waveBad ? { bad: String(+W.outVpp) + ' V peak to peak at the device’s output puts about ' + waveFlat.toFixed(1) + ' V peak on the inputs' + wavePast }
         : { fact: (W.outVpp / 2).toFixed(3) + ' V peak · the probe starts at ' + m(QA.probeLevel(probeDbv, 80), 1) + ' dBV' }));
-      else sigRows.push(R.inp('wave', 'vpp', 'Generator level (Vpp)', 'Vpp', 'wave_level', W.vpp > 2.8284 ? { bad: QA.ceiling() > 0 ? 'Above 2.83 Vpp, the highest level you can enter here (1 V RMS as a sine, as the limit is a peak). Set Level control to DUT output voltage to go higher.' : 'Above 2.83 Vpp, the highest that this project’s Generator level limit (0 dBV) allows. The limit is a peak.' } : { fact: (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ' across each pair, ' + (W.vpp / 4).toFixed(3) + ' V on each leg' : '') }));
+      else sigRows.push(R.inp('wave', 'vpp', 'Generator level (Vpp)', 'Vpp', 'wave_level', W.vpp > 2.8284 ? { bad: QA.ceiling() > 0 ? 'Above 2.83 Vpp, the most a level typed here may be (1 V RMS as a sine; it’s a peak). Set Level control to DUT output voltage to go higher.' : 'Above 2.83 Vpp, the most this project’s Generator level limit (0 dBV) allows: the limit is a peak.' } : { fact: (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ' across each pair, ' + (W.vpp / 4).toFixed(3) + ' V on each leg' : '') }));
       const blockOpts = [16384, 32768, 65536, 131072, 262144].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) }));
       return [
         panel('Generator', 'wave', sigRows.concat(c.outRows(NaN, by ? '' : (c.w.bal ? m(W.vpp / 2, 3) + ' V peak to peak on each leg, ' + m(W.vpp, 3) + ' V across ' + (c.w.outs.length === 2 ? 'each pair' : 'the pair') : m(W.vpp, 3) + ' V peak to peak on ' + (c.w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open'))), [W.shape]),
@@ -1681,7 +1693,7 @@
     tvl(c) { return stepped('tvl', c); },
     session(c) {
       const s = S.session, info = QA.S.server.project, ui = QA.S.ui, P = QA.S.projects || {};
-      const none = s.dut === 'none', LOAD_FIRST = 'Enter the load impedance first.';
+      const none = s.dut === 'none', LOAD_FIRST = 'Name the load first.';
       const ratedNoLoad = s.rated > 0 && s.ratedUnit !== 'V' && (!(s.load > 0) || s.ratedLoad < 0);
       // a rating in watts into the load named with it, while a recipe's step left another above: editing the rating keeps
       // it into that one, and only naming a load changes it, so the hint says which, and Rated into names the one above
@@ -1714,19 +1726,20 @@
           R.txt('Created', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)', 'project'),
           R.txt('Location', baseName(info.path), 'var(--text-2)', 'session_saved', null, reveal(info.path)),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Close project', 'project-close', `${shut}title="${esc(QA.closeTip('Closes this project and shows the Projects page.'))}"`)}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete', 'project-delete', 'title="Moves the project and its runs to the Trash, after a second click"')}</div></div>`]),
-        panel('Device under test', 'session_dut', [R.pick('session', 'kind', 'Test sequence', kindOpts, 'session_kind', kindGone ? { warn: 'This sequence is not in the sequence folder on this Mac. It comes back when the file does.' } : {}), ...(runJob ? [`<div class="row">${partOf('warn', heldWhy)}</div>`] : []), held(R.pick('session', 'dut', 'Test configuration', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'DUT' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut', none ? { fact: 'Cables only: ' + cables } : {}))]
+        panel('Device under test', 'session_dut', [R.pick('session', 'kind', 'Test sequence', kindOpts, 'session_kind', kindGone ? { warn: 'Its sequence isn’t in the sequence folder on this Mac: it comes back when the file does.' } : {}), ...(runJob ? [`<div class="row">${partOf('warn', heldWhy)}</div>`] : []), held(R.pick('session', 'dut', 'Test configuration', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'DUT' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut', none ? { fact: 'Cables only: ' + cables } : {}))]
           .concat(none ? [R.txt('Signal path configuration', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring'), ceilRow()]
             : s.dut === 'jig' ? [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'rs', 'Jig series resistance', 'Ω', 'imp_rs')]
             : [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial number', '', 'session_serial'), R.inp('session', 'tubes', 'Valve or op-amp types', '', 'session_tubes'),
-              held(R.inp('session', 'load', 'Load impedance', 'Ω', 'load_ohms', s.load > 0 ? { fact: 'Power is worked out across ' + s.load + ' Ω' } : { warn: 'Not entered. Output power and levels in watts need a load.' }, (v) => (v > 0 ? String(v) : '0'))),
-              R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', !(s.load > 0) ? { warn: LOAD_FIRST } : s.loadWatts > 0 ? { fact: overRating(m(Math.sqrt(s.loadWatts * s.load), 2)) } : { warn: 'Not entered. With a rating, the app checks the output against it and stops on an overload it finds. The load can still be overdriven.' }, (v) => (v > 0 ? String(v) : '0')),
+              held(R.inp('session', 'load', 'Load impedance', 'Ω', 'load_ohms', s.load > 0 ? { fact: 'Power is worked out across ' + s.load + ' Ω' } : { warn: 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.' }, (v) => (v > 0 ? String(v) : '0'))),
+              R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', !(s.load > 0) ? { warn: LOAD_FIRST } : s.loadWatts > 0 ? { fact: overRating(m(Math.sqrt(s.loadWatts * s.load), 2)) } : { warn: 'With a rating, the app checks the output against it and stops on an overload it finds; the load can still be overdriven.' }, (v) => (v > 0 ? String(v) : '0')),
               R.inp('session', 'loadTol', 'Load impedance tolerance', '%', 'load_ohms', !(s.load > 0) ? { warn: LOAD_FIRST } : +s.loadTol > 0 ? { fact: 'Power is uncertain by ±' + m(Math.abs(10 * Math.log10(1 + s.loadTol / 100)), 2) + ' dB' } : {}),
               // the device's rated output, as its maker states it: results are stated against it (SNR, maximum output, power bandwidth, headroom).
               // A rating in watts with no load to put them into: none named, or none named when a recipe's step connected the
               // one above (ratedLoad -1), which never stands in for it; a button names that one as the rating's, as it does
               // while the rating is into the load named with it and a step left another above (ratedElse)
-              held(R.inp('session', 'rated', 'DUT rated output', s.ratedUnit === 'V' || s.ratedUnit === 'mW' ? s.ratedUnit : 'W', 'rated', ratedNoLoad ? { warn: (s.ratedUnit === 'mW' ? 'Milliwatts' : 'Watts') + (s.load > 0 ? ' need a load of their own. The ' + s.load + ' Ω above was connected by a sequence’s step. Enter the rating’s load, or enter the rating in volts.' : ' need a load. Enter it, or enter the rating in volts.') }
-                : ratedElse ? { fact: 'Rated into ' + s.ratedLoad + ' Ω. The ' + s.load + ' Ω above was connected by a sequence’s step' + (runJob ? '' : '. Naming a load puts the rating into it; Rated into ' + s.load + ' Ω names that one') } : {})),
+              held(R.inp('session', 'rated', 'DUT rated output', s.ratedUnit === 'V' || s.ratedUnit === 'mW' ? s.ratedUnit : 'W', 'rated', ratedNoLoad ? { warn: (s.ratedUnit === 'mW' ? 'Milliwatts' : 'Watts') + (s.load > 0 ? ' need the load they’re into, and the ' + s.load + ' Ω above was connected by a sequence’s step, which doesn’t stand in for it: name the load the rating is into, or give the rating in volts.' : ' need the load above: name it, or give the rating in volts.') }
+                : { fact: ratedElse ? 'Into the ' + s.ratedLoad + ' Ω named with it: the ' + s.load + ' Ω above was connected by a sequence’s step.' + (runJob ? '' : ' Naming a load puts the rating into it; Rated into ' + s.load + ' Ω names that one.') : '',
+                  warn: runJob && s.rated > 0 ? 'Held while the sequence runs: stop it to change it.' : '' })),
               ...((ratedNoLoad && s.load > 0) || ratedElse ? [held(`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Rated into ' + s.load + ' Ω', 'rated-into', 'title="The rating is into the load above"')}</div></div>`)] : []),
               held(R.pick('session', 'ratedUnit', 'DUT rated output unit', ['W', 'mW', 'V'], 'rated')),
               held(partsRow('loads')), ceilRow()]),
@@ -1754,7 +1767,7 @@
       // as opening one puts back its own (Controller._switch): said in one line, naming exactly what is left out
       const bare = !!QA.place();
       const follows = (QA.S.server.prefs || {}).followRuns !== false;
-      const rateHint = { fact: 'Reads up to ' + QA.hzShort(0.45 * A.rate), warn: A.rate === 384000 ? 'The generator is silent at 384 kHz. Only the measurements that listen can run.' : '' };
+      const rateHint = { fact: 'Reads up to ' + QA.hzShort(0.45 * A.rate), warn: A.rate === 384000 ? 'Measurements reach 172.8 kHz. The generator is silent at this rate, so only the measurements that listen run.' : '' };
       const out = [
         // this unit's own figures, the baseline beside the characterisation so they can't be mistaken for each other
         // (the owner, 25 November): per unit, not per project, so here under Hardware
@@ -1771,7 +1784,7 @@
         // the reason until this analyzer's own 384 kHz check has passed in both parts, the way to the check beside it;
         // chosen, it writes what the switch it replaced wrote: the rate, and 384 kHz capture on
         bare ? '' : panel('Analyzer sample rate', 'rate', [R.pick('analyzer', 'rate', 'Analyzer sample rate', [48000, 96000, 192000].map((r) => ({ v: r, label: r / 1000 + ' kHz', patch: { analyzer: { rate: r, capture384: 'Off' } } })).concat([
-          c384.available ? { v: 384000, label: C384_CHOICE, tip: 'Measurements reach 172.8 kHz; nothing plays at this rate.', patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN }]), 'rate',
+          c384.available ? { v: 384000, label: C384_CHOICE, tip: 'Measurements reach 172.8 kHz; nothing plays at this rate.', patch: { analyzer: { rate: 384000, capture384: 'On' } } } : { v: 384000, label: C384_CHOICE, off: QA.reDay(c384.words) + '. ' + C384_WHEN, offSaid: C384_CHOICE + ' is greyed out: ' + QA.lowerFirst(QA.reDay(c384.words)) + '. ' + C384_WHEN }]), 'rate',
           rateHint,
           // (greyed: why, in view under the bar (R.pick), and the way to the check under that)
           c384.available || c384.case === 'noAnalyzer' ? '' : `<div class="c384-why">${R.button('Go to the 384 kHz check', 'c384-go', 'title="The check that makes 384 kHz selectable"')}</div>`),
@@ -1781,15 +1794,15 @@
             QA.rateWait(st.connected ? st.rateWait : null, A))]
           .concat(st.connected && QA.left(st.clockSettling) > 0 ? [R.txt('Sample clock', 'Settling after the rate change: ' + QA.leftSecs(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),
         panel('384 kHz check', 'check384', c384Rows()),
-        bare ? '' : panel('Generator safety', 'ceiling', [R.txt('Generator level limit', ceilLine(), 'var(--text)', 'ceiling', QA.ceiling() > 0 ? { warn: RAISED } : {}),
+        bare ? '' : panel('Generator safety', 'ceiling', [ceilText('var(--text)'),
           R.pick('analyzer', 'outRange', 'Generator output range', [{ v: 'Auto', label: 'Auto' }, { v: -12, label: '−12 dBV, pinned' }, { v: -2, label: '−2 dBV, pinned' }, { v: 8, label: '+8 dBV, pinned' }, { v: 18, label: '+18 dBV, pinned' }], 'out_range',
-            A.outRange === 'Auto' ? {} : { warn: 'A signal that does not fit ' + QA.sg(+A.outRange, 0) + ' dBV is refused.' }),
-          R.pick('analyzer', 'idle', 'Idle output', [{ v: 'Off', label: 'Generator off' }, { v: 'Keep playing', label: 'Generator on' }], 'idle', A.idle === 'Off' ? {} : { warn: 'The Level & distortion tone keeps playing after a run. The output pill stays red.' })]),
+            A.outRange === 'Auto' ? {} : { warn: 'Stays on ' + (A.outRange > 0 ? '+' : '') + A.outRange + ' dBV: no clicks in a sweep; a signal that doesn’t fit is refused.' }),
+          R.pick('analyzer', 'idle', 'Idle output', [{ v: 'Off', label: 'Generator off' }, { v: 'Keep playing', label: 'Generator on' }], 'idle', A.idle === 'Off' ? {} : { warn: 'The Level & distortion tone carries on after a run; the output pill stays red.' })]),
         bare ? '' : panel('Analyzer settling', 'settle', [R.pick('analyzer', 'settle', 'Range settling time', [{ v: 'Measured', label: 'Measured' }, { v: 0.1, label: '0.1 s' }, { v: 0.3, label: '0.3 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }], 'settle',
-          A.settle !== 'Measured' && A.settle <= 0.1 ? { warn: 'Quick: the DC is still settling, which shows below 20 Hz.' } : {})]),
+          A.settle !== 'Measured' && A.settle <= 0.1 ? { warn: 'Quick; the DC is still settling, which shows below 20 Hz.' } : {})]),
         panel('Demo mode', 'demo', [R.pick('analyzer', 'demo', 'Demo mode', [{ v: false, label: 'Off' }, { v: true, label: 'On' }], 'demo')]
           .concat(A.demo && !bare ? [R.pick('analyzer', 'demoDevice', 'Demo device', ['Loopback', 'Line stage', 'Push-pull amp', 'Single-ended amp', 'Feedback loop', 'Loudspeaker driver'].map((v) => ({ v, label: { 'Loopback': 'Loopback', 'Line stage': 'Valve line stage', 'Push-pull amp': 'Push-pull amplifier', 'Single-ended amp': 'Single-ended amplifier', 'Feedback loop': 'Feedback loop', 'Loudspeaker driver': 'Loudspeaker driver' }[v] })), 'demo_device')] : [])),
-        panel('Diagnostics', 'diagnostics', [`<div class="row">${partOf('warn', 'It holds your project’s names and notes. Look inside before you send it.')}</div>`,
+        panel('Diagnostics', 'diagnostics', [`<div class="row">${partOf('warn', 'Look inside before you send it: it holds your project’s names and notes.')}</div>`,
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make a diagnostics bundle', 'diag-bundle')}</div></div>`]),
         panel('Scripts and the API', 'api_follow', [R.txt('API address', location.origin + '/api/v1', 'var(--text)', 'api'),
           R.txt('Projects folder', baseName((QA.S.server.app || {}).dataDir), 'var(--text-2)', 'api', null, reveal((QA.S.server.app || {}).dataDir)), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'api'),
@@ -1826,14 +1839,14 @@
           R.txt('Generator signal', QA.isDigital(S) ? 'nothing from the analyzer: the DAC plays its own signals' : S.thd.wave !== 'Sine' ? 'nothing: listen only' : ((dr) => (dr && !dr.err ? QA.hzShort(S.thd.freq) + ' for ' + dr.text + ' out, the generator set from the gain read first'
             : dr ? QA.hzShort(S.thd.freq) + ', set at the output: ' + dr.err : QA.hzShort(S.thd.freq) + ' at ' + m(lv, 1) + ' dBV at the device'))(QA.drive('thd', S)), 'var(--text)', 'gen_signal'),
           R.txt('Generator output', QA.isDigital(S) ? 'silent while a DAC run plays' : ((dr) => (S.thd.wave === 'Sine' && dr && !dr.err ? 'set from the gain read first, for ' + dr.text + ' out' : c.legText(lv)))(QA.drive('thd', S)), 'var(--text-2)', 'legs'),
-          ...(S.session.dut === 'jig' ? [] : [R.inp('path', 'pad', 'External attenuation', 'dB', 'pad', +S.path.pad > 0 ? { fact: 'The analyzer plays ' + m(+S.path.pad, +S.path.pad % 1 ? 1 : 0) + ' dB more, ' + (+Math.pow(10, +S.path.pad / 20).toPrecision(3)) + ' times the voltage',
-            warn: 'Every level is the device’s, after the attenuator, which gives the device ' + QA.sg(c.outLimit, 1) + ' dBV at most. The hookup check asks whether it is fitted.' } : {})]),
-          R.txt('Generator level limit', ceilLine(), 'var(--text-2)', 'ceiling', QA.ceiling() > 0 ? { warn: RAISED } : {})], [w.bal ? 'Balanced' : 'Unbalanced', w.bal ? 'var(--accent-weak)' : 'transparent', w.bal ? 'var(--accent)' : 'var(--text-3)']),
+          ...(S.session.dut === 'jig' ? [] : [R.inp('path', 'pad', 'External attenuation', 'dB', 'pad', +S.path.pad > 0
+            ? { warn: 'Every level is the device’s, after the attenuator: the analyzer plays ' + m(+S.path.pad, +S.path.pad % 1 ? 1 : 0) + ' dB more, ' + (+Math.pow(10, +S.path.pad / 20).toPrecision(3)) + ' times the voltage, and can give the device ' + QA.sg(c.outLimit, 1) + ' dBV at most. The hookup check asks whether it is fitted.' } : {})]),
+          ceilText('var(--text-2)')], [w.bal ? 'Balanced' : 'Unbalanced', w.bal ? 'var(--accent-weak)' : 'transparent', w.bal ? 'var(--accent)' : 'var(--text-3)']),
         panel('Analyzer inputs', 'input', [w.mixed ? R.pick('path', 'in', 'Analyzer input configuration', ['Unbalanced', 'Balanced'], 'measures') : R.txt('Analyzer input configuration', (w.balIn ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'measures'),
           R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures'),
           // (0.52.0) one value: the one Output & input impedance and Impedance take off their results (their own setting)
           ((zr, ir) => R.txt('Analyzer input impedance', QA.rinWords(zr) + ', each channel' + (ir !== zr ? '; Impedance takes ' + QA.rinWords(ir) : ''), 'var(--text-3)', 'load'))(+S.zout.rin, +S.imp.rin),
-          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', !(S.path.extMaxV > 0) ? {} : S.path.extL < 0 || S.path.extR < 0 ? { fact: overRating(S.path.extMaxV) } : { warn: 'Not used. It applies only when a gain below is negative.' }, (v) => (v > 0 ? String(v) : '0')),
+          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 && (S.path.extL < 0 || S.path.extR < 0) ? { fact: overRating(S.path.extMaxV) } : { [S.path.extMaxV > 0 ? 'warn' : 'fact']: 'Counts once a gain before the inputs is negative.' }, (v) => (v > 0 ? String(v) : '0')),
           partsRow('dividers'),
           R.inp('path', 'extL', 'Probe / preamp gain (L)', 'dB', 'ext_in'), R.inp('path', 'extR', 'Probe / preamp gain (R)', 'dB', 'ext_in',
             !(S.path.extL || S.path.extR) ? {} : { fact: QA.sg(-S.path.extL, 1) + ' dB added to results on IN L' + (S.path.extL === S.path.extR ? ' and on IN R' : ', ' + QA.sg(-S.path.extR, 1) + ' dB on IN R') })], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
@@ -1867,30 +1880,30 @@
     // SWEEP_WHOLE_WORDS and SWEEP_ADDED_WORDS say it in the run): no count of the analogue plan's tones for it)
     const dp = tvf ? QA.dacPlan('tvf', S, cr) : null;
     const ptsHint = !tvf ? {} : QA.isDigital(S) ? c.fromDac(dp, F, true) : n ? tonesFact(plan)
-      : { bad: 'No tones. ' + (ownPts ? 'Check the list.' : F.pts === 'PPO' || F.pts === 'N' ? 'Check Start frequency, Stop frequency and the number: 400 tones at most.' : 'Check Start frequency and Stop frequency.') };
+      : { bad: ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.') };
     const listRow = () => R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', !QA.parseList(F.list) ? { bad: NOT_A_NUMBER } : QA.isDigital(S) ? c.fromDac(dp, F, true) : {});
     const isoPts = F.pts === 'ISO' || F.pts === 'ISO3';
-    const spacingRow = () => (isoDac('tvf') || isoPts ? offRow(R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', { warn: isoDac('tvf') && S.dac.format === 'DSD' ? 'Not used by a DSD run. It plays its own octave points.'
-      : F.pts === 'Custom' ? 'Not used by a DAC run. Your list is played as written.' : 'Not used. The ISO frequencies are already log-spaced.' })) : R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing'));
+    const spacingRow = () => (isoDac('tvf') || isoPts ? offRow(R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', { warn: isoDac('tvf') && S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points.'
+      : F.pts === 'Custom' ? 'Not used: your list is played as written.' : 'Not used: the ISO frequencies are log-spaced already.' })) : R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing'));
     const perOctRow = () => R.inp('tvf', 'perOct', 'Points per octave', '', 'points');
     const planRows = tvf ? (ownPts ? [] : startStop('tvf')).concat([
       R.pick('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, countIn)], F.pts === 'PPO' ? [perOctRow()] : [], [ownPts ? listRow() : spacingRow()]) : [];
     const sweepRows = tvf ? srcRow.concat(ownPts ? [] : startStop('tvf')).concat([
       R.pick('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, countIn),
-      R.pick('tvf', 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', c.shaped(F))],
+      R.pick('tvf', 'emph', 'Generator EQ', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', c.shaped(F, true))],
       F.pts === 'PPO' ? [perOctRow()] : [], [ownPts ? listRow() : spacingRow(),
-      ...c.driveRows('tvf')]).concat(dr && F.emph !== 'RIAA inv' ? [R.pick('tvf', 'regulate', 'Output regulation', ['Off', 'On'], 'st_regulate', F.regulate === 'On' ? { fact: 'Within 0.1 dB of the target, up to the ' + QA.ceilingText() + ' limit' } : {})] : []).concat(dr ? [R.pick('tvf', 'approach', 'Generator level increments', ['Normal', 'Careful'], 'st_approach')] : []).concat(dr ? [] : [R.inp('tvf', 'level', 'Generator level', 'dBV', 'gen_level', lh, (v) => m(v, 1))])
+      ...c.driveRows('tvf')]).concat(dr && F.emph !== 'RIAA inv' ? [R.pick('tvf', 'regulate', 'Output regulation', ['Off', 'On'], 'st_regulate', F.regulate === 'On' ? { fact: 'At each step the generator is moved until the output is back within 0.1 dB of the target, up to the ceiling: for a device whose gain changes across the band.' } : {})] : []).concat(dr ? [R.pick('tvf', 'approach', 'Generator level increments', ['Normal', 'Careful'], 'st_approach')] : []).concat(dr ? [] : [R.inp('tvf', 'level', 'Generator level', 'dBV', 'gen_level', lh, (v) => m(v, 1))])
       : [R.inp('tvl', 'freq', 'Generator frequency', 'Hz', 'st_freq'),
         ...c.driveRows('tvl'),
         // (a list of one's own: the field inside the Levels row, after Level control, which says what the levels are)
         R.pick('tvl', 'plan', 'Sweep levels', [{ v: 'Steps', label: 'Uniform steps' }, { v: 'Custom', label: 'Custom list' }], 'st_levels', {},
-          F.plan === 'Custom' ? nest(R.inp('tvl', 'list', '', dr ? dr.unit : 'dBV', null, !QA.parseList(F.list) ? { bad: NOT_A_NUMBER } : !n ? { bad: 'No levels. ' + (dr ? 'Enter levels above 0.' : 'Check the list.') }
-            : top > 0 ? { bad: 'The top level is above 0 dBV, the highest level you can enter here.' } : { fact: levelsFact(n, dr) }), 'Level list') : '')].concat(dr || F.plan === 'Custom' ? [] : [
+          F.plan === 'Custom' ? nest(R.inp('tvl', 'list', '', dr ? dr.unit : 'dBV', null, !n ? { bad: 'Check the list: numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.' }
+            : top > 0 ? { bad: n + ' levels: the top one is above 0 dBV, the most a level typed here may be.' } : { fact: levelsFact(n, dr) }), 'Level list') : '')].concat(dr || F.plan === 'Custom' ? [] : [
         R.inp('tvl', 'from', 'Start generator level', 'dBV', 'gen_level', {}, (v) => m(v, 1)),
         R.inp('tvl', 'to', 'Stop generator level', 'dBV', 'gen_level', top > 0 ? { bad: QA.over0() } : isFinite(top) ? { fact: 'Up to ' + vt(top) + ' RMS at the device' } : {}, (v) => m(v, 1))], [
-        ...(F.plan === 'Custom' ? [] : [R.inp('tvl', 'step', 'Step size', 'dB', 'st_step', n ? { fact: levelsFact(n, dr) } : { bad: 'No levels. Check the step size.' })]),
+        ...(F.plan === 'Custom' ? [] : [R.inp('tvl', 'step', 'Step size', 'dB', 'st_step', n ? { fact: levelsFact(n, dr) } : { bad: 'Check the step.' })]),
         R.pick('tvl', 'stopAt', 'THD+N stop threshold', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop',
-          F.stopAt !== 'Off' ? { fact: F.stopAt + ' % is ' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB' } : dr ? { warn: 'Runs to the end whatever the distortion. For an amplifier, a stop at 3 % or 10 % spares it hard clipping.' } : {})]);
+          F.stopAt !== 'Off' ? { fact: 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.' } : dr ? { warn: 'Runs to the end whatever the distortion: for an amplifier, a stop at 3 % or 10 % spares it hard clipping.' } : {})]);
     const showOpts = ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v }));
     const perStep = F.avg > 1 ? { fact: F.avg + ' blocks per step, ' + F.avg + ' × the time' } : {};
     if (QA.isDigital(S)) {
@@ -1904,7 +1917,7 @@
       panel('Sweep', 'stepped', sweepRows.concat([(() => {
         const l = QA.parseList(F.nest), k = l ? l.length : 0, unit = tvf ? (dr ? dr.unit : 'dBV') : 'Hz';
         return R.inp(kind, 'nest', tvf ? 'Nested sweep levels' : 'Nested sweep frequencies', unit, 'st_nest',
-          !l ? { bad: NOT_A_NUMBER } : k > 4 ? { bad: 'Four ' + (tvf ? 'levels' : 'frequencies') + ' at most.' } : k ? { fact: (k + 1) + ' sweeps in one run' } : {});
+          !l ? { bad: NOT_A_NUMBER } : k > 4 ? { bad: 'Four at most.' } : k ? { fact: (k + 1) + ' sweeps in one run' } : {});
       })()], c.outRows(top, '', !tvf)), time ? [time] : null),
       panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.dwellRow(kind), c.settleRow(kind),
         R.pick(kind, 'floor', 'Noise-floor trace', ['On', 'Off'], 'sweep_floor'),
@@ -1917,8 +1930,8 @@
       panel('Display', 'st_show', [R.pick(kind, 'show', 'Graph', showOpts, 'st_show'),
         R.pick(kind, 'dist', 'Distortion unit', tvf ? ['dB', '%'] : ['dB', '%', 'dBV'], 'st_dist')].concat(tvf ? [] : [
         R.pick('tvl', 'xAxis', 'X-axis', ['As set', 'Generator level', 'Output level', 'Output volts', 'Output watts'], 'st_xaxis',
-          F.show === 'Output level' ? { warn: 'Not used. DUT output level is always drawn against generator level.' }
-            : F.xAxis === 'Output watts' && !(S.session.load > 0) ? { warn: 'Watts need a load. Volts are shown until you enter one.' } : {})])),
+          F.show === 'Output level' ? { warn: 'Output level is always drawn against the generator.' }
+            : F.xAxis === 'Output watts' && !(S.session.load > 0) ? { warn: 'Watts need the load, named on the Project page: volts until then.' } : {})])),
     ];
     if (!outside) return panels;
     // the tones come from outside: what to listen for, each step's reading, and a test file of this sweep's tones
@@ -1930,19 +1943,19 @@
         R.inp('tvf', 'quiet', 'Silence timeout', 's', 'st_outside'),
         R.inp('tvf', 'silence', 'Silence threshold', 'dBV', 'st_outside'),
         R.inp('tvf', 'ref', 'Reference frequency', 'Hz', 'st_outside'),
-        R.txt('Minimum tone duration', m(need, 1) + ' s or more', 'var(--text-2)', 'st_outside', { fact: 'A smaller FFT size or fewer averages need less', warn: 'Shorter tones are passed over. One that ends is cut where it ended.' })]),
+        R.txt('Minimum tone duration', m(need, 1) + ' s or more: shorter ones are passed over, and one that ends is cut where it ended (the next tone, or silence, is never read into it). A smaller FFT size or fewer averages need less.', 'var(--text-2)', 'st_outside')]),
         ['up to ' + QA.secs(+F.listen)]),
       panel('Each step', 'stepped', [c.rangeRow('tvf'),
         R.pick('tvf', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft'),
         R.pick('tvf', 'avg', 'Averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', perStep),
         R.pick('tvf', 'fit', 'Resample to FFT bin', [{ v: 'Resample', label: 'On' }, { v: 'Window', label: 'Off' }], 'fit_resample'),
-        c.winRow('tvf', F.fit === 'Window' && leaky ? { warn: 'The tones of an external source fall between the bins, and this window’s skirts read as noise. ' + (calm ? 'Choose ' + calm + ', recommended' + (WIN_JOBS[calm] ? ' for ' + WIN_JOBS[calm] : '') + '.' : 'Choose a window whose skirts fall further.') } : F.fit !== 'Window' && F.win === 'Rectangle' ? { warn: c.NO_WINDOW } : {}),
+        c.winRow('tvf', F.fit === 'Window' && leaky ? { warn: 'An outside source’s tones fall between the bins, and this window’s skirts read as noise: ' + (calm ? 'choose ' + calm + ', recommended' + (WIN_JOBS[calm] ? ' for ' + WIN_JOBS[calm] : '') + '.' : 'choose a window whose skirts fall further.') } : F.fit !== 'Window' && F.win === 'Rectangle' ? { warn: c.NO_WINDOW } : {}),
         R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')]),
       panels[2], panels[3],
       panel('Test file', 'st_testfile', planRows.concat([
         R.pick('tvf', 'fileRate', 'Test file: sample rate', [44100, 48000, 96000, 192000].map((v) => ({ v, label: (v / 1000) + ' kHz' })), 'st_testfile', { fact: 'Tones above ' + QA.hzShort(0.45 * F.fileRate) + ' are left out' }),
         R.pick('tvf', 'fileBits', 'Test file: word length', [{ v: 16, label: '16' }, { v: 24, label: '24' }], 'st_testfile'),
-        R.inp('tvf', 'fileTone', 'Tone duration', 's', 'st_testfile', short ? { bad: 'Too short. This sweep needs ' + m(need, 1) + ' s.' } : { fact: 'This sweep needs ' + m(need, 1) + ' s' }),
+        R.inp('tvf', 'fileTone', 'Tone duration', 's', 'st_testfile', short ? { bad: 'Shorter than the ' + m(need, 1) + ' s this sweep needs to record a tone.' } : { fact: 'This sweep needs ' + m(need, 1) + ' s' }),
         R.inp('tvf', 'fileGap', 'Inter-tone interval', 's', 'st_testfile'),
         R.inp('tvf', 'fileLevel', 'Test file: level', 'dBFS', 'st_testfile'),
         `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make the test file', 'tvf-testfile', 'title="A WAV file of these tones, to play through a DAC or burn to a CD"' + (n ? '' : ' disabled'))}</div></div>`]),
@@ -2186,7 +2199,7 @@
     const typed = QA.nameAsKept(ui.pName);           // (as the program keeps it: two spaces read as one, as saving does)
     const nameSays = QA.isDigital(S) ? 'for example, 44.1 kHz, sharp filter' : 'for example, 1 W into 8 Ω';
     return panel('Presets', 'presets', rows.concat([
-      `<div class="row"${fitAttr(QA.fitOf(QA.textPx(nameSays, 13.5) + 24))}><div class="row-label"><label class="rl" for="pName">Name</label>${QA.infoBtn('presets', 'About the preset’s name', { name: 'Name of the preset' })}</div><div class="field"><input type="text" id="pName" data-ui="pName" aria-describedby="s-h-preset-name-w s-h-preset-name" value="${esc(ui.pName || '')}" placeholder="${nameSays}" maxlength="60" autocomplete="off" spellcheck="false"></div>${rowWhy('pName', 's-h-preset-name-w')}${list.some((p) => p.name === typed) ? partOf('warn', 'A preset with this name exists. Saving replaces it.', 's-h-preset-name') : ''}</div>`,
+      `<div class="row"${fitAttr(QA.fitOf(QA.textPx(nameSays, 13.5) + 24))}><div class="row-label"><label class="rl" for="pName">Name</label>${QA.infoBtn('presets', 'About the preset’s name', { name: 'Name of the preset' })}</div><div class="field"><input type="text" id="pName" data-ui="pName" aria-describedby="s-h-preset-name-w s-h-preset-name" value="${esc(ui.pName || '')}" placeholder="${nameSays}" maxlength="60" autocomplete="off" spellcheck="false"></div>${rowWhy('pName', 's-h-preset-name-w')}${list.some((p) => p.name === typed) ? partOf('warn', 'There is one of that name: saving replaces it.', 's-h-preset-name') : ''}</div>`,
       `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save these settings', 'preset-save', 'title="Save this page’s settings under the name"')}</div></div>`]));
   }
 })();

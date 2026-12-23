@@ -423,7 +423,7 @@
     "wave.avg": "Every period in every block is averaged into the one shown, so noise and hum that are not locked to the generator drop out. More blocks lower them further."
    },
    "risks": {
-    "thd.avgType": "Synchronous averaging takes random noise out of the spectrum alone. THD+N, SNR and the noise results are read from a power average of the same blocks, as with Power."
+    "thd.avgType": "Synchronous averaging lowers random noise in the spectrum, level, THD, harmonics, waveform and transfer characteristic. THD+N, SNR and the noise results are read from a power average of the same blocks, as with Power. With Round to FFT bin Off, or with the generator off, the spectra are averaged by power instead."
    }
   },
   "fund": {
@@ -2613,7 +2613,7 @@
     "Loads you use often can be saved under Saved loads below, with their ratings; choosing one sets both. When a sequence’s step has you connect another load, the rating follows from that list, or, for the load named here with its rating when the run began, from that rating (the smaller where both give one): it holds to it when a step connects it again after another, or the lower one you type here while the run goes on (a run that plays stops there and plays nothing more, as the hookup has changed). Any other load that isn’t in the list has no rating, and so no protection, until you give it one."
    ],
    "risks": {
-    "session.loadWatts": "A level set at the output above the voltage that puts this power into the load is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays, and shows in red after the run. The load can still be overdriven."
+    "session.loadWatts": "A level set at the output above the voltage that puts this power into the load is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays. It shows in red after the run when it is over by more than 0.1 dB. The load can still be overdriven."
    }
   },
   "ext_max": {
@@ -2624,7 +2624,7 @@
     "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, a level set at the output beyond it is refused, sweeps and searches stop before a step that would exceed it or right after one that does, and a level set at the generator that exceeds it is shown in red after the run, as for the load’s rating."
    ],
    "risks": {
-    "path.extMaxV": "A level set at the output above this voltage is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays, and shows in red after the run. It counts only while a gain before the inputs is negative."
+    "path.extMaxV": "A level set at the output above this voltage is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it plays. It shows in red after the run when it is over by more than 0.1 dB. It counts only while a gain before the inputs is negative."
    }
   },
   "parts": {

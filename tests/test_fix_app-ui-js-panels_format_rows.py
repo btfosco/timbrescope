@@ -27,11 +27,11 @@ def test_the_format_choices_follow_the_route_both_ways(app):
     assert "not offered" not in files and "disabled>" not in files
     assert re.search(r'<option value="384000">384 kHz</option>', files)
     dsd, _ = _format(c, ctl, tmp, format="DSD")
-    assert "not offered" not in dsd and "does not take DSD by DoP" not in dsd
+    assert "not offered" not in dsd and "doesn’t take DSD by DoP" not in dsd
     back, _ = _format(c, ctl, tmp, source="Audio device", format="PCM")
     assert re.search(r'<option value="384000" disabled>384 kHz \(not offered by ', back)
     back_dsd, _ = _format(c, ctl, tmp, format="DSD")
-    assert "does not take DSD by DoP" in back_dsd
+    assert "doesn’t take DSD by DoP" in back_dsd
 
 
 def _hint(c, ctl, tmp, bits, input_bits):
@@ -43,7 +43,7 @@ def test_the_dither_hint_says_the_width_the_stream_is_dithered_at(app):
     c, ctl, tmp = app
     over = _hint(c, ctl, tmp, 16, 24)               # the planner dithers at the stream's 16 bits (dacsource._word)
     assert "Dithered at the DAC’s own" not in over
-    assert "⚠ 24 bits do not fit the 16-bit stream. The signals are dithered at the stream’s 16 bits, not at the DAC’s own word length as AES17 asks, and the results state the departure." in over
+    assert "⚠ AES17 dithers its signals at the DAC’s own word length, but 24 bits don’t fit in the 16-bit stream: they are dithered at the stream’s 16 bits, and the results state the departure." in over
     under = _hint(c, ctl, tmp, 24, 16)              # the planner dithers at the DAC's 16 bits
     assert "Dithered at the DAC’s own 16 bits" in under
     same = _hint(c, ctl, tmp, 24, 24)

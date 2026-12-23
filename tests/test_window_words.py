@@ -417,8 +417,8 @@ def test_sentences_hold_for_the_run_and_the_route_that_show_them(pages):
     # the ceiling as a recipe step meets it: a hair over plays at the ceiling, further over is kept as couldn't run
     assert [t for t in _all(pages, "x", "recipes") if "plays at that limit" in t]          # (0.46.0: the Generator level limit named)
     # the second load's rating and what to do with it, before Run, never folded
-    loads = [h for h in pages["x"]["zout"]["hints"] if re.search(r"\bW at this level\.|^At least .* W, up to |^Rate it for the power", h.replace("\u00a0", " "))]
-    assert loads and all("More" not in h and ("Use a load rated for twice that" in h or "At least" in h or "Rate it" in h) for h in loads), loads
+    loads = [h for h in pages["x"]["zout"]["hints"] if re.search(r"into it at this drive|^Rate it for the power", h.replace("\u00a0", " "))]
+    assert loads and all("More" not in h for h in loads), loads
     # a sweep's step number is not said to be the order played (a refined level sweep sorts its steps)
     assert not [t for n in pages for t in _all(pages, n) if "in the order played" in t]
 

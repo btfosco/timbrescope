@@ -819,11 +819,11 @@ def test_the_window_says_the_wait_in_force_as_a_figure_and_warns_with_its_cause(
     js = (root / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
     assert "QA.rateWait = " in js and js.count("QA.rateWait(") == 1
     part = js[js.index("QA.rateWait = "):js.index("const C384_CHOICE")]
-    for words in ("fact: 'Not used in demo mode'", "warn: 'No wait: measurements start at once. THD+N can read up to 15 dB high for the first 40 s or so.'",
-                  "' may be too short: one QA403 needed 36 s. THD+N can read up to 15 dB high.'",
-                  "'If this analyzer’s clock needs longer than ' + secs(s) + ', THD+N can read up to 15 dB high.'",
+    for words in ("fact: 'Not used in demo mode'", "warn: 'No wait: measurements start at once. THD+N can be up to 15 dB high for the first 40 s or so.'",
+                  "': the time you chose. '", "'If this analyzer’s clock needs longer, THD+N can be up to 15 dB high.'",
+                  "'One QA403 needed 36 s, so THD+N may still be high when a measurement starts.'",
                   "fact: '1.5 × the time that the clock took to settle, at least 45 s'", "', the minimum'",
-                  "' · the clock settled in ' + ck + ' at '", "'THD+N did not hold steady within 120 s at '",
+                  "' · the clock settled in ' + ck + ' at '", "', the minimum: on ' + QA.fmtDay(rw.gaveUpAt) + ' THD+N did not hold steady within 120 s at '",
                   "', so the clock was not timed. Check the loopback, then run Characterise with Sample-rate settling time ticked again.'", "', timed on '",
                   "' · no tone can time the clock at '"):
         assert words in part, words
@@ -917,8 +917,8 @@ def test_the_latest_attempt_that_was_not_used_is_said():
     assert info["notUsedAt"] == "2026-12-04T10:00:00" and info["notUsedS"] == 20.0
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
-    assert "' · a timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used, as the longest is'" in js
-    assert "' · a timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used'" in js
+    assert "'A timing on ' + QA.fmtDay(rw.notUsedAt) + ' found ' + secs(rw.notUsedS) + ' and was not used: the longest figure stands.'" in js
+    assert "'A timing on ' + QA.fmtDay(rw.gaveUpAt) + ' did not hold steady and was not used.'" in js
 
 
 # ---- N2: the API route's timing holds its hookup and its wait ------------------------------------------------------

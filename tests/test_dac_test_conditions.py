@@ -171,7 +171,7 @@ def test_an_empty_temperature_or_zero_is_not_entered_in_either_unit(app):
     c, ctl, tmp = app
     for ui in (None, {"tempUnit": "F"}):
         page = _js(c, ctl, tmp, "return QA.panels('dac');", ui)
-        assert "outside AES17’s" not in page and "Within AES17’s" not in page and "0: not entered" not in page
+        assert "⚠ AES17 measures at 23 ± 5 °C" in page.replace("\u00a0", " ") and "outside AES17’s" not in page and "Within AES17’s" not in page and "0: not entered" not in page
         assert re.search(r'<input data-set="dac\.temperatureC"[^>]*value=""[^>]*placeholder="not entered"', page)
 
 

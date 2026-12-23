@@ -1008,7 +1008,7 @@ def test_an_import_names_its_project_and_says_what_is_now_in_force(app):  # noqa
     got = run({"path": {"mode": "Unbalanced"}}, dict(base, changed=1, ignored=["thd.x"]))
     assert "1 setting changed." in got["text"] and "Pages with the level set" not in got["text"] and "Left out thd.x" in got["text"] and got["rows"]["path"][0] == ["Signal path configuration", "Unbalanced"]
     got = run({"thd": {"drive": "Output watts", "outW": 5}, "session": {"load": 0}}, dict(base, changed=0))
-    assert "No setting changed." in got["text"] and "Watts need a load" in got["rows"]["levels"][0][1] and "0 Ω" not in got["rows"]["levels"][0][1]
+    assert "No setting changed." in got["text"] and "Watts need the load" in got["rows"]["levels"][0][1] and "0 Ω" not in got["rows"]["levels"][0][1]
     # a curve or a limit changed: said by its name, and not that nothing changed
     says = lambda **k: run({}, dict(base, **k))["text"]      # noqa: E731
     assert "Project settings imported The weighting curve changed. You must confirm" in says(changed=0, also=["weighting curve"])

@@ -441,7 +441,7 @@ def test_signal_from_is_on_every_page_a_dac_can_play_and_on_no_other(app):
     # a DAC-only page with the analyzer's outputs asks for a digital source
     c.set(dac={"source": "Analyzer outputs"})
     ans = window_js(tmp, body, ctl.state(), c.schema())
-    assert "⚠ This page measures a DAC. Choose Audio device or File playback." in ans["nmod"] and "Choose Audio device" not in ans["thd"]
+    assert "⚠ This page measures a DAC from digital signals: choose an audio device or test files." in ans["nmod"] and "choose an audio device" not in ans["thd"]
     for p in ("nmod", "oob", "lowlevel"):
         assert f'data-set="{p}.what"' in ans[p]
     assert 'data-set="jtest.bits"' in ans["jtest"]

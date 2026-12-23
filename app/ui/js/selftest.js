@@ -1039,7 +1039,7 @@
     def('an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device', async () => {
       await nav('signal');
       await type('input[data-set="path.pad"]', '40');
-      await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /The analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /gives the device [+−-]?[\d.]+ dBV at most/.test($('#panels').textContent));
+      await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /the analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /can give the device [+−-]?[\d.]+ dBV at most/.test($('#panels').textContent));
       await nav('thd');
       const lv = QA.settings().thd.level;
       await until('the level’s note names what the analyzer plays', () => /· the analyzer plays [+−-]?[\d.]+ dBV/.test($('#panels').textContent));
@@ -1061,7 +1061,7 @@
       if (Math.abs(ch.gain) > 0.05 || Math.abs(ch.level + 30) > 0.05) throw new Error('through the simulated attenuator the gain read ' + ch.gain + ' dB and the level ' + ch.level + ' dBV');
       await nav('signal');
       await type('input[data-set="path.pad"]', '0');
-      await until('taken out again', () => QA.settings().path.pad === 0 && !/The analyzer plays \d+ dB more/.test($('#panels').textContent));
+      await until('taken out again', () => QA.settings().path.pad === 0 && !/the analyzer plays \d+ dB more/.test($('#panels').textContent));
       await nav('thd');
       await type('input[data-set="thd.level"]', String(lv));
       await until('the level as it was', () => QA.settings().thd.level === lv);
@@ -1638,7 +1638,7 @@
       const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, start: QA.settings().maxout.startLevel };
       await nav('session');
       await type('input[data-set="session.ceiling"]', '6');
-      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /No higher than 2\.822 V peak at the device, the peak of a \+6 dBV sine · raised for this project/.test($('#panels').textContent));
+      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /play no signal past 2\.822 V peak at the device \(the peak of a \+6 dBV sine\)\. Above 0 dBV the app goes only where it has measured the gain first/.test($('#panels').textContent));
       await nav('maxout');
       await type('input[data-set="maxout.startLevel"]', '-6');
       await type('input[data-set="maxout.top"]', '12');

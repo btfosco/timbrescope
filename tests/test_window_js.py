@@ -608,7 +608,7 @@ def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load
     c.set(session={"rated": 7})                                                           # the rating edited: still into the 8 Ω
     se = _shown(run(tmp, c, ctl, "return QA.panels('session');"))
     # the review's S1: a button names the 4 Ω above as the rating's, as with none named
-    assert "Rated into 8 Ω. The 4 Ω above was connected by a sequence’s step. Naming a load puts the rating into it; Rated into 4 Ω names that one" in se.replace("\u00a0", " ") and 'data-act="rated-into"' in se
+    assert "Into the 8 Ω named with it: the 4 Ω above was connected by a sequence’s step. Naming a load puts the rating into it; Rated into 4 Ω names that one." in se.replace("\u00a0", " ") and 'data-act="rated-into"' in se
     assert ">Rated into 4 Ω<" in se
     c.set(session={"load": 16})                                                           # a load named: the rating is into it
     se = run(tmp, c, ctl, "return QA.panels('session');")
@@ -640,8 +640,8 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
         assert len(re.findall(r'<button type="button" disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se)) == 3, key
     assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Saved loads too
     assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
-    # the rating says which load it is into, held as the others are
-    assert "Rated into 8 Ω. The 4 Ω above was connected by a sequence’s step" in se.replace("\u00a0", " ")
+    # the rating says that it is held and which load it is into, and no longer offers Rated into beside a button that can't be pressed
+    assert "⚠ Held while the sequence runs: stop it to change it." in se and "Into the 8 Ω named with it: the 4 Ω above" in se.replace("\u00a0", " ") and "names that one" not in se
     assert re.search(r'<input data-set="session.device"', se) and re.search(r'<input data-set="session.model"', se)
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
     ctl.wait_job(job["id"], 60)
@@ -660,16 +660,16 @@ def test_a_watts_rating_into_no_load_says_so_beside_a_step_s_load_and_offers_to_
     c.set(session={"load": 0, "rated": 6, "ratedUnit": "W"})
     ctl.patch_settings({"session": {"load": 4.0, "ratedLoad": -1.0}})                   # as a recipe's step leaves it
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert ("⚠ Watts need a load of their own. The 4 Ω above was connected by a sequence’s step. Enter the rating’s load, or enter "
-            "the rating in volts.") in se.replace("\u00a0", " ")
+    assert ("⚠ Watts need the load they’re into, and the 4 Ω above was connected by a sequence’s step, which doesn’t stand in for it: name "
+            "the load the rating is into, or give the rating in volts.") in se.replace("\u00a0", " ")
     assert 'data-act="rated-into"' in se and ">Rated into 4 Ω</button>" in se
     c.set(session={"load": 4})                                                            # what the button sends
     assert ctl.settings["session"]["ratedLoad"] == 0.0
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "Watts need a load" not in se and 'data-act="rated-into"' not in se
+    assert "Watts need the load" not in se and 'data-act="rated-into"' not in se
     c.set(session={"load": 0})                                                            # none named, nothing connected: as before
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "⚠ Watts need a load. Enter it, or enter the rating in volts." in se and 'data-act="rated-into"' not in se
+    assert "⚠ Watts need the load above: name it, or give the rating in volts." in se and 'data-act="rated-into"' not in se
 
 
 def test_a_live_page_s_tiles_never_shrink_between_updates(app):
@@ -1088,7 +1088,7 @@ def test_am_only_can_be_chosen_in_the_window_for_sidebands_and_says_what_it_read
     btns, txt = seg(std="Custom", kind="Difference", f1=19000.0, f2=20000.0, ratio=1.0, sum="Voltages")
     assert btns == ["Voltages", "Powers"], btns                    # difference tones: nothing to demodulate
     btns, txt = seg(sum="AM only (RP120)")
-    assert "⚠ AM only (RP120) reads sidebands. Difference tones are added as powers instead, 3 dB lower for an equal pair." in txt
+    assert "⚠ AM only (RP120) reads sidebands: difference tones add as powers, 3 dB lower for an equal pair." in txt
 
 
 def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):
@@ -2192,7 +2192,7 @@ def test_the_wave_and_generator_hints_give_the_frequency_played(app):
     ans = run(tmp, c, ctl, "return { w: QA.panels('wave'), g: QA.panels('gen'), bc: [QA.binCentred(3000, 48000, 16384), QA.binCentred(6000, 96000, 16384), QA.binCentred(997, 48000, 32768)], run: QA.pages.runLine('gen') };")
     assert ans["bc"] == pytest.approx([signals.bin_centred(3000, 48000, 16384), signals.bin_centred(6000, 96000, 16384), signals.bin_centred(997, 48000, 32768)])
     assert "Plays 1497.1 Hz" in ans["w"] and "Plays 1500.0 Hz" not in ans["w"] and "511 whole periods in each block" in ans["w"]
-    assert "⚠ Plays 5.859 Hz, more than 1 % from the value entered. Choose a larger FFT size." in ans["g"] and "AM at 5.9 Hz" in ans["run"]
+    assert "⚠ Plays 5.859 Hz: a whole number of cycles in the FFT block" in ans["g"] and "AM at 5.9 Hz" in ans["run"]
     c.set(gen={"signal": "Burst", "down": 35})
     assert re.search(r'<button[^>]*class="on"[^>]*data-v="35"|<button[^>]*data-v="35"[^>]*class="on"|<option value="35" selected', run(tmp, c, ctl, "return QA.panels('gen');"))
     c.set(gen={"signal": "Sine", "phaseR": 90.0})
@@ -2258,13 +2258,15 @@ def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_ke
         ans = run(tmp, c, ctl, "return { an: QA.panels('analyzer'), pa: QA.panels('path'), se: QA.panels('session') };")
         for k, v in ans.items():
             assert "V RMS at the device" not in v and "dBV at the device (" not in v, (top, k)
-        assert f"No higher than {peak} at the device, the peak of a {dbv.replace('0.0', '0').replace('.0', '')} dBV sine · set on the Project page" in ans["an"].replace("\u00a0", " "), (top, dbv)
-        assert ("The app goes there only after it has measured the gain: for a level set at the device’s output, or in the Maximum output search." in ans["an"]) is (top > 0)
-    assert "No higher than 2.822 V peak at the device, the peak of a +6 dBV sine · raised for this project" in ans["se"].replace("\u00a0", " ")
+        said = f"The analyzer’s outputs play no signal past {peak} at the device (the peak of a {dbv} dBV sine)"
+        assert (f"⚠ {said}, raised for this project on its Project page" if top else said) in ans["an"].replace("\u00a0", " "), (top, dbv)
+    assert ("⚠ The analyzer’s outputs play no signal past 2.822 V peak at the device (the peak of a +6 dBV sine). Above 0 dBV the app goes only where it "
+            "has measured the gain first: a level set at the device’s output, or the Maximum output search.") in ans["se"].replace("\u00a0", " ")
     c.set(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8, "loadWatts": 1})
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    # (what a level set at the output meets, under the setting; what a sweep and a generator level do with the rating, in its topic)
-    assert "A level set at the output above 2.83 V RMS is refused" in se
+    # (what each way of setting a level meets, under the setting; the engine reports one past the rating by more than 0.1 dB)
+    assert ("A level set at the output above 2.83 V RMS is refused. A sweep stops before a step that would exceed it, or right after one that does. "
+            "A level set at the generator that exceeds it by more than 0.1 dB shows in red after the run.") in se.replace("\u00a0", " ")
     topic = HELP["topics"]["load_rating"]["paras"][1]
     assert "A sweep or a search for maximum output stops before a step it expects to pass the rating, or after the first step that does" in topic
     assert "Sweeps stop short" not in se
@@ -3894,12 +3896,12 @@ def test_the_dac_page_shows_the_input_word_length_emphasis_and_temperature(app):
     assert h.index('data-set="dac.warmupMin"') < h.index('data-set="dac.temperatureC"')
     assert h.index('data-set="dac.control"') < h.index('data-set="dac.emphasis"') < h.index('data-set="dac.shownFilter"')
     assert "Dithered at the DAC’s own 16 bits" in h and "⚠ 31 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware)." in h
-    assert "⚠ Not the recommended setting. The results are supplementary." in h
+    assert "⚠ Not the recommended setting: the results are labelled supplementary." in h
     assert _select_options(h, "dac.emphasis") == ["Not stated", "No emphasis control", "Off, as the maker recommends", "On, as the maker recommends",
                                            "Off (supplementary)", "On (supplementary)"]
     c.set(dac={"inputBits": 0, "temperatureC": 0})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('dac');"))
-    assert "⚠ Not entered. The length that the DAC check finds is used." in h and "0: not entered" not in h
+    assert "⚠ Not entered: the word length the DAC check finds is used." in h and "AES17 measures at 23 ± 5 °C" in h and "0: not entered" not in h
     c.set(dac={"format": "DSD"})                                    # a DSD stream has no word length
     assert 'data-set="dac.inputBits"' not in run(tmp, c, ctl, "return QA.panels('dac');")
 
@@ -4166,7 +4168,7 @@ def test_a_preset_name_typed_with_two_spaces_is_one_the_window_says_it_replaces(
     st = ctl.state()
     st["view"]["page"] = "thd"
     html_ = window_js(tmp, "QA.S.ui.pName = 'A  B'; return QA.panels('thd');", st, c.schema(), {"pName": "A  B"})
-    assert "⚠ A preset with this name exists. Saving replaces it." in html_
+    assert "⚠ There is one of that name: saving replaces it." in html_
 
 
 def test_a_field_put_back_unchanged_keeps_no_project_for_a_later_edit(tmp_path):
@@ -4833,16 +4835,16 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     js = window_js(tmp_path, "var c = QA.dacCounted; return [c({points: 9}), c({refused: 'No.'}), c(null),"
                    " QA.dacLogged({samples: 61, spacingS: 10}), QA.dacLogged({refused: 'Shorten it.'}), QA.dacLogged(null)];", {}, {}, {})
     assert js[0] == {"fact": "9 tones"} and js[1] == {"bad": "No."} and js[2] == {}
-    assert js[3]["fact"] == "61 logged samples, about 10.0 s apart · about 10.0 min from first to last" and js[4] == {"bad": "Shorten it."}
+    assert js[3]["fact"] == " · from a DAC: 61 logged samples, about 10.0 s apart: about 10.0 min from first to last." and js[4] == {"bad": " · Shorten it."}
     # (fix 2, item 8) the span said against Measurement duration only where it is longer, and files only where files play:
     # 60 s at 10 s from an audio device is seven samples over 60 s; from test files each sample a file, further apart
     lg = window_js(tmp_path, "var S = function (src) { return { dac: { source: src, player: 'This computer', format: 'PCM', rate: 48000, acquisitionS: 1.4, waitS: 2 }, trend: { duration: 60, every: 10 } }; };"
                    " return [QA.dacLogged({samples: 7, spacingS: 10}, S('Audio device')), QA.secs(10), QA.secs(60), QA.dacPartS(S('Test files')),"
                    " QA.dacLogged({samples: 7, spacingS: 1}, S('Test files')), QA.secs(QA.dacPartS(S('Test files'))), QA.secs(6 * QA.dacPartS(S('Test files')))];", {}, {}, {})
-    assert lg[0] == {"fact": f"7 logged samples, about {lg[1]} apart · about {lg[2]} from first to last"}, lg
+    assert lg[0] == {"fact": f"1:00 · from a DAC: 7 logged samples, about {lg[1]} apart: about {lg[2]} from first to last."}, lg
     if lg[3] > 1:
-        tail = ", longer than Measurement duration" if 6 * lg[3] > 60 else ""
-        assert lg[4] == {"fact": f"7 logged samples, about {lg[5]} apart, each a file of its own · about {lg[6]} from first to last{tail}"}, lg
+        tail = ", longer than Measurement duration." if 6 * lg[3] > 60 else "."
+        assert lg[4] == {"fact": f"1:00 · from a DAC: 7 logged samples, about {lg[5]} apart (each plays as its own file): about {lg[6]} from first to last{tail}"}, lg
     # (review F8) DSD Data logging says the plan's own refusal, and that marks it red
     st = {"project": {"path": "/p"}, "settings": json.loads(json.dumps(d)), "view": {"page": "trend"}, "analyzer": {"rate": 48000, "connected": True},
           "dac": {"plan": {"trend": DS.plan_summary("trend", d)}}, "changes": {}, "current": {}, "presets": {}, "stamps": {}}
@@ -4850,7 +4852,7 @@ def test_a_converter_run_s_plan_before_run_is_the_planner_s_own_count_and_refusa
     i = html_.index('data-set="trend.duration"')
     row = html_[html_.rindex('<div class="row', 0, i):html_.index('<div class="row', i)]
     assert "Data logging has no DSD form yet: choose PCM for it." in row and re.search(r'class="[^"]*\bbad\b', row), row[:1200]
-    assert js[5] == {"warn": "At most 120 logged samples from a DAC. A time too long for them is refused when you press Run."}
+    assert js[5] == {"warn": " · from a DAC, at most 120 logged samples; a time too long for them is refused when Run is pressed."}
 
 
 def test_undo_and_the_other_settings_replies_install_their_plan_and_a_converter_level_sweep_has_no_time(app):
@@ -4872,7 +4874,7 @@ def test_undo_and_the_other_settings_replies_install_their_plan_and_a_converter_
     assert ans[0] == r["dacPlan"]["tvf"] and ans[1] == {}, ans
     js = window_js(tmp, "return [QA.estimate('tvl'), QA.dacLogged({samples: 5, spacingS: 60}, {dac: {source: 'Test files', player: 'I play them'}}),"
                    " QA.dacPlan('tvf', QA.settings(), {})];", ctl.state(), c.schema(), {})
-    assert js[0] is None and js[1] == {"fact": "5 logged samples"} and js[2] is None, js
+    assert js[0] is None and js[1] == {"fact": " · from a DAC: 5 logged samples."} and js[2] is None, js
 
 
 def test_a_dac_sweep_s_narrow_valid_span_is_not_marked_and_its_hint_counts_the_plan(app):
@@ -4948,7 +4950,7 @@ def test_a_dac_sweep_s_points_are_the_plan_s_for_each_choice(tmp_path):
     topic = " ".join(HELP["topics"]["points"]["paras"])
     assert "AES17" in topic, topic
     panels = (JS / "panels.js").read_text(encoding="utf-8")
-    assert f"At most {DS.STAB_MOST} logged samples" in panels
+    assert f"at most {DS.STAB_MOST} logged samples" in panels and "not made from a DAC playing DSD" in panels
 
 
 def test_a_sequence_step_s_dut_input_word_length_cleared_is_not_entered(app):
@@ -5078,8 +5080,8 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
       """ + json.dumps(waves) + """.forEach(function (k) {
         var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.wave.drive = 'Output volts'; s.wave.outVpp = k.vpp; s.wave.shape = k.shape;
         QA.S.server.settings = s;
-        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /About\\s+(\\S+)\\s+V\\s+peak at the inputs(?: with its overshoot)?, above the\\s+40\\s+V\\s+limit\\./.exec(h);
-        out.wave.push(f ? f[1] : null);
+        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /puts about\\s+(\\S+)\\s+V\\s+peak on the inputs,([^.]*\\.)/.exec(h);
+        out.wave.push(f ? [f[1], f[2].replace(/\\s+/g, ' ').replace(/’/g, "'")] : null);
       });
       """ + json.dumps(sweeps) + """.forEach(function (k) {
         var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.tvl.drive = 'Output volts'; s.tvl.plan = 'Custom'; s.tvl.list = k.list;
@@ -5113,9 +5115,8 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
         s["wave"].update(drive="Output volts", outVpp=k["vpp"], shape=k["shape"])
         why = WV.level_problem(s, None)
         assert (fig is not None) == (why is not None and "puts about" in why), (k, fig, why)
-        if fig is not None:                                                # the same figure, the square's overshoot in it (30 % of the step, twice its peak)
-            at = float(re.search(r"puts about ([0-9.]+) V peak on the inputs", why).group(1))
-            assert float(fig) == pytest.approx(at * (1.6 if k["shape"] == "Square" else 1.0), rel=0.02), (k, fig, why)
+        if fig is not None:                                                # the same figure and the same words
+            assert f"puts about {fig[0]} V peak on the inputs,{fig[1]}" in why, (k, fig, why)
     for k, w in zip(sweeps, got["tvl"]):                                  # a level sweep, its own levels typed with a unit
         s = with_ext(k)
         s["tvl"].update(drive="Output volts", plan="Custom", list=k["list"])
@@ -5205,4 +5206,4 @@ def test_the_creator_s_preview_carries_a_load_forward_as_the_run_does(app):
                     refused = True
                 assert (w["err"] is not None) == refused, (st, w)
             else:
-                assert w["err"] and "need a load" in w["err"]
+                assert w["err"] and "need the load" in w["err"]

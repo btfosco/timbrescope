@@ -89,7 +89,7 @@ def test_the_choice_is_always_there_and_selectable_exactly_where_the_check_allow
             assert title.startswith(words + ". ") and "both parts of this analyzer’s 384 kHz check have passed" in title, title
             # (its reason in view under the bar, one sentence, the way to the check beside it: the fix round)
             why = [html.unescape(x) for x in re.findall(r'<div class="hint warn"[^>]*>([^<]*)</div>', h)]
-            assert [x for x in why if "384 kHz" in x] == [f"⚠ 384 kHz is not available. {words}. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed."], (case, why)
+            assert [x for x in why if "384 kHz" in x] == [f"⚠ {CHOICE} is greyed out: {words[0].lower() + words[1:]}. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed."], (case, why)
             assert ('data-act="c384-go"' in h) is (case != "noAnalyzer"), case
     # chosen already: shown chosen, carrying what choosing it means as every choice does (pressed again it sends nothing:
     # tests/test_ui_rules_protection.py)

@@ -214,9 +214,9 @@ def test_a_clipped_run_is_never_advised_a_lower_range_nor_one_it_has_and_a_gain_
             body = ("QA.S.results.thd = { runId: 'r0009', results: { overloaded: true, inputRange: " + str(on) + ", channels: {} } };"
                     " return QA.panels('thd');")
             out[rng] = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", window_js(tmp_path, body, st, c.schema(), {})))
-        assert "⚠ This run clipped the input. Choose a higher range." in out[6] and "A lower range has less noise" not in out[6], out[6][:600]
-        assert "⚠ This run clipped on +6 dBV. This range is higher." in out[12].replace("\u00a0", " ").replace("+6 dBV .", "+6 dBV.")
-        assert "⚠ This run clipped the input on the highest range." in out[42] and "Choose a higher range" not in out[42]
+        assert "⚠ This run clipped the input: a higher range reads it." in out[6] and "a lower range has a lower noise floor" not in out[6], out[6][:600]
+        assert "⚠ This run clipped the input on the +6 dBV range; this range is higher." in out[12].replace("\u00a0", " ")
+        assert "⚠ This run clipped the input on the highest range." in out[42] and "a higher range" not in out[42]
         assert "Not applied yet. Recalculate applies it" in out[6]
     finally:
         ctl.shutdown()

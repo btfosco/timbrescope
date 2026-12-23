@@ -537,7 +537,7 @@ def test_t4b_spacing_is_off_with_its_cause_for_an_iso_list(win):
     c.set(tvf={"pts": "ISO"})
     html = _js(win, "return QA.panels('tvf');")
     row = html[html.index('data-set="tvf.spacing"') - 400: html.index('data-set="tvf.spacing"') + 400]
-    assert "disabled" in row and "⚠ Not used. The ISO frequencies are already log-spaced." in html
+    assert "disabled" in row and "⚠ Not used: the ISO frequencies are log-spaced already." in html
     c.set(tvf={"pts": "PPO"})
     html = _js(win, "return QA.panels('tvf');")
     i = html.index('data-set="tvf.spacing"')
