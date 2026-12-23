@@ -2021,7 +2021,7 @@
       + step(at, 4, 'Create the project', '', (dis, needs) => `<button type="button" class="run" data-act="project-new"${dis}${needs}>Create the project</button>`)
       + '</ol>'
       + `<div class="wnotes">${at.next > 2 ? `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>` : ''}`
-      + `<p class="muted wnote">${chosen ? 'The test sequence opens when the project is created. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.</p></div>`
+      + `<p class="muted wnote">${chosen ? 'The test sequence opens when the project is created. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. The project starts with the default settings.</p></div>`
       + `<div class="wfoot"><span class="muted">On startup</span><div class="seg" role="radiogroup" aria-label="On startup">${[[false, 'Projects'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" role="radio" aria-checked="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
       + `</section>` + QA.charCard('welcome');
   }

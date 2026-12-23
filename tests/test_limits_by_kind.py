@@ -65,20 +65,20 @@ def test_a_new_project_of_a_kind_starts_with_its_defaults_and_limits_off(ctl):
     assert ctl.settings["limits"] == UNIVERSAL
 
 
-def test_a_new_project_of_the_same_sequence_carries_its_limits_and_of_another_takes_its_own(ctl):
-    """(A2) a new project of the Test sequence of the project open carries its limits, as 0.26.0 did; of another, it
-    takes its own kind's defaults (0.26.0 carried −100 dB from a valve project into a solid-state one)."""
+def test_a_new_project_takes_its_own_sequence_s_limits_whatever_was_open(ctl):
+    """(0.59.0) a new project takes its kind's defaults, of the Test sequence of the project open too (0.27.0 to 0.58.1
+    carried that project's limits then)."""
     ctl.new_project("Valve", {"dut": "device", "kind": "line-valve"})
     ctl.patch_settings({"limits": {"thd": -60.0, "on": True}})
     ctl.new_project("Valve 2", {"dut": "device", "kind": "line-valve"})
-    assert ctl.settings["limits"]["thd"] == -60.0 and ctl.settings["limits"]["on"] is False
+    assert ctl.settings["limits"]["thd"] == -46.0 and ctl.settings["limits"]["on"] is False
     ctl.new_project("Solid", {"dut": "device", "kind": "line-solid"})
     assert ctl.settings["limits"] == dict(UNIVERSAL, thd=-80.0, fr=0.1, tvf=-74.0, xtalk=-80.0)
     ctl.patch_settings({"limits": {"fr": 0.3}})
     ctl.new_project("Manual", {"dut": "device", "kind": ""})
     ctl.patch_settings({"limits": {"fr": 0.2}})
     ctl.new_project("Manual 2", {"dut": "device", "kind": ""})
-    assert ctl.settings["limits"]["fr"] == 0.2
+    assert ctl.settings["limits"] == UNIVERSAL
 
 
 def test_a_template_s_limits_win_in_a_new_project(ctl):

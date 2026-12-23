@@ -1010,7 +1010,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_projects(self):
         self._json(200, self.ctl.delete_projects(self._body().get("projects")))
 
-    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name, shown? (since 0.56.0): what the form that asked for the wiring showed, {kind, dac, changed?}: 409 sequence_changed if that sequence is now for another kind of device}. With a template, the answer's ignored lists the settings of the template that were not used, each with the reason.")
+    @route("POST", r"/api/v1/projects", "Make a new project, with the default settings, and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?} (if left out, the default wiring), location?: its folder, or folder?: the folder to put it in, template?: a template's name, shown? (since 0.56.0): what the form that asked for the wiring showed, {kind, dac, changed?}: 409 sequence_changed if that sequence is now for another kind of device}. With a template, the answer's ignored lists the settings of the template that were not used, each with the reason.")
     def post_projects(self):
         b = self._body()
         made = self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"), b.get("folder"), b.get("template"),

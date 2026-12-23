@@ -200,8 +200,8 @@ mode, which has a USB identity of its own.
   complete. For Mixed, you choose the wiring of each end. No wiring is chosen for you.
 - In a new project for a DAC, Signal source is File playback, Playback mode is Automatic and no Playback device is chosen.
   In every other new project, Signal source is Generator.
-- A new project starts with the last project's measurement settings. External attenuation, Probe / preamp gain, DUT gain
-  and the DAC settings start at their defaults.
+- A new project starts with the default settings. Creating it sets only its name, its test sequence, its wiring and, for
+  a DAC, Signal source. A project that you open again has the settings it was left with.
 - With a project open, the top bar shows its name. Click Projects beside it to close the project and return to the
   Projects page. With no project open, the top bar has two pages: Projects and Analyzer.
 - You can use the Analyzer page without a project. It has the connection, the characterisation, the 384 kHz check, demo

@@ -4435,26 +4435,11 @@ class Controller:
         self._seq_limits = (key, got)
         return got
 
-    def _new_project_limits(self, was: dict, now: dict) -> Dict[str, Any]:
-        """The change of settings a new project starts with (`now`, its settings; `was`, those in force as it is made):
-        of the same Test sequence as the project it is made from, nothing (its limits, as 0.26.0 carried them); of
-        another, its own kind's defaults, every limit ({"limits": ...}); where Noise & hum is judged by the S/N and the
-        new sequence gives no S/N figure, it is judged by the level with the level's default ({"noise": {"grade":
-        "Level"}} too). A template's or a setup's limits, applied after, win."""
-        if (was.get("session") or {}).get("kind") == (now.get("session") or {}).get("kind"):
-            return {}
-        ld = self.limit_defaults(now)
-        out: Dict[str, Any] = {}
-        if (now.get("noise") or {}).get("grade") != "Level" and "noise" not in ld["values"]:
-            # graded by the S/N, and the new sequence gives no S/N figure: Noise & hum is judged by the level, with the
-            # level's default (its sequence's figure, else the program's), never the open project's S/N limit and metric
-            # kept under another sequence (0.31.0)
-            ld = self.limit_defaults(dict(now, noise=dict(now.get("noise") or {}, grade="Level")))
-            out["noise"] = {"grade": "Level"}
-        lim = {k: v for k, v in ld["values"].items() if (now.get("limits") or {}).get(k) != v}
-        if lim:
-            out["limits"] = lim
-        return out
+    def _new_project_limits(self, now: dict) -> Dict[str, Any]:
+        """The limits a new project (`now`, its settings: the defaults and its Test sequence) starts with, whatever project
+        was open before: its kind's own defaults (limit_defaults), limits off. Noise & hum is judged by its level, the
+        default. A template's limits, applied after, win."""
+        return dict(self.limit_defaults(now)["values"], on=False)
 
     def _check_kind(self, kind: Any, holds: Optional[str]) -> None:
         if not self._kind_ok(kind, holds):
@@ -16996,21 +16981,17 @@ class Controller:
                 self._end_hookup("a project could not be imported")
                 raise
 
-    # What a new project never takes over from the settings in force: what describes the last project's device, or what stood
-    # between it and the analyzer. Each starts at its default, whoever makes the project: an attenuation taken over with no
-    # attenuator there would play that much more, unseen. How to measure (each page's settings, its generator level among
-    # them) is taken over. This table and new_project are the only places that decide it; a template goes over both.
-    NEW_PROJECT_CLEAN: Dict[str, Tuple[str, ...]] = {
-        "path": ("pad", "extL", "extR", "extMaxV", "genUnit", "genRef"),
-        "dac": tuple(ST.SCHEMA["dac"]),
-        "thd": ("extGain", "dbrRef", "dbrVal"), "gen": ("extGain", "dbrRef", "dbrVal"),
-        "noise": ("extGain", "snrRef", "input", "inputOhms"),
-        "fr": ("cal", "corr"),                         # (their figures are among NEW_PROJECT_CLEAN_BESIDE)
-        "tvf": ("source",),                            # an external source is a choice of Signal source too
-        "zout": ("openOk", "cin"), "imp": ("cin",)}    # the last device could run with no load; the last cable's capacitance
-    # ... and these only at a choice that points at what is among NEW_PROJECT_CLEAN_BESIDE (a page's setting otherwise)
-    NEW_PROJECT_CLEAN_CHOICES: Dict[Tuple[str, str], Tuple[str, ...]] = {("zout", "spk"): ("Imported",)}
-    NEW_PROJECT_CLEAN_BESIDE = ("frCorrection", "speaker")     # saved beside the settings: the path's calibration, a loudspeaker
+    # Choices of a template that point at data saved beside a project's settings, which no template holds (an imported
+    # loudspeaker's impedance): never taken from one
+    TEMPLATE_LACKS: Dict[Tuple[str, str], Tuple[str, ...]] = {("zout", "spk"): ("Imported",)}
+
+    def _new_project_base(self) -> dict:
+        """The settings every new project is made from: the defaults, whatever project was open before, with nothing saved
+        beside them (the owner's decision of 23 December 2026). Only demo mode stays as it is: it says which analyzer the
+        app is on, not how a project measures (opening a project leaves it too)."""
+        s = ST.defaults()
+        s["analyzer"]["demo"] = self.settings["analyzer"]["demo"]
+        return s
 
     @staticmethod
     def _new_project_path(path: Any) -> Dict[str, Any]:
@@ -17030,20 +17011,15 @@ class Controller:
         return out
 
     def _new_project_start(self, dac: bool, path: Optional[dict]) -> Dict[str, Any]:
-        """The change of settings a new project starts with: NEW_PROJECT_CLEAN at its defaults; Signal source by the kind of
-        device its Test sequence is for (`dac`: test files, played by this computer, no playback device chosen; any
-        other, and Manual mode: the analyzer's outputs); the wiring `path` as given. Without it the wiring stays as it is
-        in force, the DAC's own output with it."""
-        d = ST.defaults()
-        out: Dict[str, Any] = {g: {k: copy.deepcopy(d[g][k]) for k in ks} for g, ks in self.NEW_PROJECT_CLEAN.items()}
-        for (g, k), vs in self.NEW_PROJECT_CLEAN_CHOICES.items():
-            if self.settings[g][k] in vs:
-                out[g][k] = d[g][k]
+        """What the making of a project states of its settings besides the Project page's fields, over the defaults
+        (_new_project_base): Signal source by the kind of device its Test sequence is for (`dac`: test files, played by this
+        computer, no playback device chosen; any other, and Manual mode: the analyzer's outputs), and the wiring `path`
+        where it was given, a DAC's own output with it. The whole `dac` group is stated, so that a template's setting that
+        doesn't fit it is left out, never the DAC's rate moved for it (_with_template)."""
+        out: Dict[str, Any] = {"dac": copy.deepcopy(ST.defaults()["dac"])}
         out["dac"].update(source="Test files" if dac else "Analyzer outputs", player="This computer", device="")
-        if path is None:
-            del out["dac"]["output"]
-        else:
-            out["path"].update(path)
+        if path is not None:
+            out["path"] = dict(path)
             if dac:                                    # its outputs are the end that `out` is about: the hookup check states them
                 out["dac"]["output"] = self._dac_end(path)
         return out
@@ -17053,12 +17029,12 @@ class Controller:
         """How a DAC's own outputs are wired, by a whole wiring {mode, out, in}: its first end."""
         return path["out"] if path["mode"] == "Mixed" else path["mode"]
 
-    def _with_template(self, start: Dict[str, Any], tpl: dict, dac: bool, wired: Optional[dict],
+    def _with_template(self, base: dict, start: Dict[str, Any], tpl: dict, dac: bool, wired: Optional[dict],
                        fields: Optional[dict]) -> Tuple[dict, int, List[str]]:
-        """(the lock held) The settings of a project made from `start` (_new_project_start and the Project page's fields, `fields`
-        those sent) with a template's settings over it, checked together: (the settings, how many of them the template
-        gave, what of it was left out). A template that holds a whole wiring decides it, the DAC's own output with it, as
-        the Projects page shows it (_template_starts). Where it holds none and the person was asked, the answer stands
+        """(the lock held) The settings of a project made from `base` (_new_project_base) and `start` (_new_project_start and the
+        Project page's fields, `fields` those sent) with a template's settings over them, checked together: (the settings, how
+        many of them the template gave, what of it was left out). A template that holds a whole wiring decides it, the DAC's
+        own output with it, as the Projects page shows it (_template_starts). Where it holds none and the person was asked, the answer stands
         whole: half a wiring in the template never goes over part of it. A setting of the template that can't be used here
         (384 kHz on an analyzer without it, a choice this version doesn't have) is left out. The rest is used whole where
         it fits together; where it doesn't, _one_by_one leaves out what doesn't fit."""
@@ -17069,7 +17045,7 @@ class Controller:
             if wired is not None and whole is None and (g, k) in (("path", "mode"), ("path", "out"), ("path", "in"), ("dac", "output")):
                 ignored.append(f"{g}.{k}: not used, because you chose the wiring for this project")
                 continue
-            if v in self.NEW_PROJECT_CLEAN_CHOICES.get((g, k), ()):
+            if v in self.TEMPLATE_LACKS.get((g, k), ()):
                 ignored.append(f"{g}.{k}: {v!r} needs data that a template does not include")
                 continue
             try:
@@ -17091,9 +17067,9 @@ class Controller:
         if unit:
             out["session"]["ratedUnit"] = unit
         try:
-            return self._vp(self.settings, out, yields=True), len(given), ignored
+            return self._vp(base, out, yields=True), len(given), ignored
         except ST.SettingsError:
-            new, taken = self._one_by_one(start, out, given, ignored)
+            new, taken = self._one_by_one(base, start, out, given, ignored)
             return new, taken, ignored
 
     # what a template says of where the signal comes from, at what rate, and how it is wired: never left out for a frequency,
@@ -17101,22 +17077,23 @@ class Controller:
     TEMPLATE_FIRST = (("path", "mode"), ("path", "out"), ("path", "in"), ("dac", "source"), ("dac", "output"), ("dac", "player"),
                       ("dac", "format"), ("dac", "rate"), ("dac", "capture"), ("analyzer", "capture384"), ("analyzer", "rate"))
 
-    def _one_by_one(self, start: Dict[str, Any], change: Dict[str, Any], given: List[Tuple[str, str]], ignored: List[str]) -> Tuple[dict, int]:
+    def _one_by_one(self, base: dict, start: Dict[str, Any], change: Dict[str, Any], given: List[Tuple[str, str]],
+                    ignored: List[str]) -> Tuple[dict, int]:
         """The settings of a project made from a template whose settings (`given`, among `change`) don't fit together: (the
         settings, how many of the template's are among them). The project's own start with the template's wiring, Signal
-        source and rates, to which what is only taken over gives way; then the template's other settings one after another, as
+        source and rates, to which the defaults (`base`) give way; then the template's other settings one after another, as
         apply_setup takes them: each that doesn't fit what is there is left out and said in `ignored`. One that fits once a
-        later one is in (a start above the stop in force) is taken then. Never refused: what no template gives stays as in `start`."""
+        later one is in (a start above the default stop) is taken then. Never refused: what no template gives stays as in `start`."""
         first = [key for key in self.TEMPLATE_FIRST if key in given]
-        base = {g: dict(kv) for g, kv in start.items()}
-        base.setdefault("path", {}).update({k: v for k, v in change["path"].items() if k in ("mode", "out", "in")})
-        base["dac"]["output"] = change["dac"]["output"] if "output" in change["dac"] else base["dac"].get("output", self.settings["dac"]["output"])
-        base["session"]["ratedUnit"] = change["session"]["ratedUnit"]
-        now, why = self._vp(self.settings, base, yields=True), {}
+        own = {g: dict(kv) for g, kv in start.items()}
+        own.setdefault("path", {}).update({k: v for k, v in (change.get("path") or {}).items() if k in ("mode", "out", "in")})
+        own["dac"]["output"] = change["dac"]["output"]
+        own["session"]["ratedUnit"] = change["session"]["ratedUnit"]
+        now, why = self._vp(base, own, yields=True), {}
         for g, k in first:
-            more = dict(base, **{g: dict(base.get(g) or {}, **{k: change[g][k]})})
+            more = dict(own, **{g: dict(own.get(g) or {}, **{k: change[g][k]})})
             try:
-                now, base = self._vp(self.settings, more, yields=True), more
+                now, own = self._vp(base, more, yields=True), more
             except ST.SettingsError as e:
                 why[(g, k)] = e
         taken: Dict[str, Any] = {}
@@ -17164,8 +17141,9 @@ class Controller:
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None,
                     shown: Optional[dict] = None) -> dict:
-        """Make a project and open it. `path`: how it is wired, {mode, out?, in?} (the window always asks); without it the
-        wiring in force is taken over. What else it takes over and what it doesn't: _new_project_start. A template's
+        """Make a project and open it, at the default settings (_new_project_base) but for what its making states: the name
+        and the Project page's `fields`; `path`, how it is wired, {mode, out?, in?} (the window always asks; without it the
+        default wiring); what follows from the Test sequence's kind (_new_project_start, _new_project_limits). A template's
         settings go over all of it (_with_template); what of it was left out is `ignored` in what this returns. `shown`:
         what the form that asked for the wiring showed (_need_as_shown): the sequence checked against it is the one the
         project is made with."""
@@ -17184,47 +17162,36 @@ class Controller:
                 tpl = self.store.templates().get(template)
                 if tpl is None:
                     raise ApiError(404, "no_template", f"No template {template!r}.")
-            # Limits start off in a new project (their figures carry over); a template puts its own back below
-            start = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name), "limits": {"on": False}}
+            base = self._new_project_base()
+            start = {"session": dict(base["session"], **(fields or {}), name=name)}
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)
             self._need_as_shown(shown, str(start["session"].get("kind") or ""))
             dac = self._kind_device(start["session"].get("kind"))[0] == "dac"
             try:
-                # what is taken over gives way to what this project is given (ST.settled): two settings that don't fit
-                # together are refused only where both were given
+                # a default gives way to what this project is given (ST.settled): two settings that don't fit together are
+                # refused only where both were given
                 wired = None if path is None else self._new_project_path(path)
                 start.update(self._new_project_start(dac, wired))
-                settings = self._vp(self.settings, start, yields=True)
+                settings = self._vp(base, start, yields=True)
                 unit = self._unit_for_kind(settings["session"], None, fields)     # the rating's unit follows the kind
                 if unit:
                     start["session"]["ratedUnit"] = unit
-                # a new project starts with its kind's limits, but of the Test sequence of the project it is made from,
-                # with that one's (as 0.26.0 carried them); a template's, below, win
-                limits = self._new_project_limits(self.settings, settings)
-                for g, kv in limits.items():
-                    start.setdefault(g, {}).update(kv)
-                settings = self._vp(self.settings, start, yields=True)
+                start["limits"] = self._new_project_limits(settings)     # its kind's; a template's, below, win
+                settings = self._vp(base, start, yields=True)
                 # a template's settings and the start's, checked together
-                made = None if tpl is None else self._with_template(start, tpl, dac, wired, fields)
+                made = None if tpl is None else self._with_template(base, start, tpl, dac, wired, fields)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
-            for s in [settings] + ([made[0]] if made else []):
-                for k in self.NEW_PROJECT_CLEAN_BESIDE:
-                    s.pop(k, None)
             try:
                 sess = self.store.new_project(name, settings, location)
             except ProjectExists as e:
                 raise ApiError(409, "project_exists", str(e))
             except OSError as e:
                 raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
-            self._noise_limit_as()                     # the limits carried over keep what the noise limit was set as
-            carried = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
-            if "noise" in limits:                      # (judged by the level from here: the limit set as a level)
-                carried = {"limit": settings["limits"].get("noise"), "level": True}
             self.settings = settings
             self._switch(sess, keep_settings=True)
-            sess.data["noiseLimitAs"] = carried
+            self._noise_limit_as()                     # (no record yet: its default is set as the page grades by default)
             info = {}
             if tpl is not None:
                 info["ignored"] = self.apply_setup(tpl, made)["ignored"]

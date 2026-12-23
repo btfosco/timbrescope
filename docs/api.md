@@ -788,11 +788,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     that carries one a run takes (a run takes a limit of 0 as none, so it gives no default), else the schema's `default` (in Manual mode, `""`, and for a sequence not in the folder too).
     Noise & hum's belongs to a metric (a step's effective one: its own `noise.grade`, else its saved setup's, else
     `Level`; none where its saved setup is not here): with `noise.grade` `Level`, the sequence's level figure, else
-    −110 dBV; with `S/N against the reference`, the sequence's S/N figure, else none. `POST /projects`: a project of
-    the same Test sequence as the settings in force (the open project's) keeps their limits, as 0.26.0 did; of another,
-    each limit takes its kind's default, but a noise limit with no default in its metric, which keeps what it was;
-    `limits.on` is false, but with a `template`, whose limits (`on` among them, which may be true) are applied after
-    and win. A change of `session.kind` (by `PATCH /settings`, a setup or a template) moves no limit by itself. `POST /settings/defaults` puts a limit to its kind's default,
+    −110 dBV; with `S/N against the reference`, the sequence's S/N figure, else none. `POST /projects`: each limit
+    starts at its kind's default (since 0.59.0, whatever project was open before), Noise & hum is judged by the level,
+    and `limits.on` is false. The limits of a `template` (`on` among them, which may be true) are applied after and win.
+    A change of `session.kind` (by `PATCH /settings`, a setup or a template) moves no limit by itself. `POST /settings/defaults` puts a limit to its kind's default,
     worked out with the settings as the call leaves them (`noise.grade` put back in the same call counts), and leaves a
     limit with no default alone. `GET /schema` keeps every `default` as it was and gives `defaultsNow` beside it, the
     limits whose default for the project is other than the schema's: `{"limits.thd": {"default": -46.0, "sequence":
@@ -915,9 +914,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   report (a run saved before 0.31.0 has none: it shows one fewer, as it did); `PATCH /settings` writes the change into
   the project file before it is made, and one the file can't take is 500 `not_saved` with nothing of it made (it was
   made and left unsaved). A sequence step's `limit: 0` is a limit the run takes and a default it gives (it was run as
-  none); `limit: true` is refused (400 `bad_recipe`). A new project of another Test sequence made while
-  Noise & hum is judged by the S/N, where that sequence gives no S/N figure, is judged by the level (`noise.grade`
-  "Level") with the level's default (its sequence's figure, else −110 dBV), not the open project's S/N limit. A
+  none); `limit: true` is refused (400 `bad_recipe`). A new project is
+  judged by the level (`noise.grade` "Level") with the level's default (its sequence's figure, else −110 dBV). A
   sequence step of several runs (`runs`) has its warnings (`checks`) read from every one of its runs, and again when
   one goes to the Trash or comes back. A converter check's `present.asPlayed` row `shownFormat` for a format not asked
   has `run` "Not asked" and `why` null (it was `run` null, `why` "not asked"). A converter run recalculated
@@ -1565,8 +1563,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
 
   Since 0.39.0, what a program meets (every change a program can observe, by route and member):
   - Settings: `dac.warmupMin`'s default is 0 ("not entered"; it was 5). A project file holds every setting it was
-    made with, so an existing project keeps its 5. Since 0.55.0, a new project starts at 0. In earlier versions it started
-    with the settings in force when it was made (those of the project open or last closed). A DAC run made with it at 0 records
+    made with, so an existing project keeps its 5. Since 0.55.0, a new project starts at 0. A DAC run made with it at 0 records
     `warmUp.statedMin` 0 and carries the departure it carried for a 0 before (stored as "AES17 4.5: the DAC's warm-up
     before measuring is not stated"). The labels of `dac.inputBits`, `dac.fullScaleV`, `dac.mainsV`, `dac.warmupMin`
     and `dac.temperatureC` end "(0: not entered)" (they said "not stated", "not given" or "not known"); a refused
@@ -6811,27 +6808,21 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     end `Unbalanced` or `Balanced`. It sets `path.mode`, `path.out` and `path.in`. In a project for a DAC, `out` is the DAC's
     own output, and `dac.output` is set to match. Use `out` and `in` only with `Mixed`. Anything else is refused (400
     `bad_request` or `invalid_setting`) and nothing is made. The window always asks for the wiring, and sends no `template`, `location` or `folder` (since 0.56.0). If a script leaves `path` out, the
-    project starts with the wiring in force, including `dac.output`, as before.
+    project has the default wiring (since 0.59.0): `path.mode` is `Balanced` and `dac.output` is `Unbalanced`.
   - Signal source depends on the device of the Test sequence (`fields.kind`). For a DAC, `dac.source` is `Test files`,
     `dac.player` is `This computer` and `dac.device` is empty (no playback device is chosen). For every other sequence and
     for Manual mode, `dac.source` is `Analyzer outputs` and `tvf.source` is `The analyzer`. A later change of
     `session.kind` does not change the source.
-  - The settings that describe the device, or its connection to the analyzer, start at their defaults: External
-    attenuation (`path.pad`), Probe / preamp gain and the divider's rating (`path.extL`, `path.extR`, `path.extMaxV`), the
-    dBrG reference (`path.genUnit`, `path.genRef`), every other setting of the `dac` group, the DUT gain and the typed
-    dBr reference (`thd.extGain`, `thd.dbrRef`, `thd.dbrVal`, `gen.extGain`, `gen.dbrRef`, `gen.dbrVal`, `noise.extGain`),
-    the SNR reference and the input termination of Noise & hum (`noise.snrRef`, `noise.input`, `noise.inputOhms`), the
-    stored path calibration and the correction curve (`frCorrection`, with `fr.cal` and `fr.corr` Off), the loudspeaker
-    (`GET /speaker`, with `zout.spk` Off if it was `Imported`), the shunt capacitance (`imp.cin`, `zout.cin`) and the
-    permission to measure with no load (`zout.openOk`). In earlier versions, a new project started with
-    the last project's values. With an External attenuation set and no attenuator
-    fitted, the level at the device was then higher by that amount.
-  - Every other setting starts at its value in the settings in force, including the generator level of each page, with the
-    exceptions below.
-  - The limits are turned off (`limits.on` is false). If the new project has the same Test sequence as the settings in
-    force, the limit figures do not change. If it has another one, each limit starts at the default for the new sequence.
-    If Noise & hum was judged by the S/N and the new sequence has no S/N figure, it is judged by the level, with the
-    level's default.
+  - Since 0.59.0, every other setting starts at its default, the `default` that `GET /schema` gives (the limits: see
+    below), whatever project was open before and whatever the settings in force are. This includes the generator level of each page, External
+    attenuation (`path.pad`) and the settings of the `analyzer` group: a connected analyzer that runs at another sample
+    rate is connected again at 48 kHz, as when a project is opened. Nothing is saved beside the settings: no weighting
+    curve (`userWeighting`), path calibration or correction curve (`frCorrection`), limit curves or limits on other
+    readings (`moreLimits`), and no loudspeaker (`GET /speaker`). Only `analyzer.demo` stays as it is, because it says
+    which analyzer the app uses. In earlier versions, most settings started at their values in force. Make the
+    settings a script needs after the project is made, with `PATCH /settings`.
+  - The limits are turned off (`limits.on` is false). Each limit starts at the default for the Test sequence, and Noise &
+    hum is judged by the level (`noise.grade`).
   - The settings of a `template` replace all of these, including Signal source. A template with complete wiring also
     replaces `path`. If it has no `dac.output`, a DAC's own output follows the output end of that wiring. An
     `analyzer.demoDevice` in the template does not change the wiring or the Project page's fields. If the template
@@ -6847,25 +6838,17 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
     without the template. A template never prevents a project from being made.
   - With a `template`, each setting that was left out is listed in `ignored` in the answer, `["group.key: why", ...]` as in
     `POST /setup`. The list is empty if every setting was used. The project's log has the same list.
-  - A setting taken from the settings in force changes if it conflicts with a setting from this request, from the template
-    or from the lists above. The new value is the nearest that fits. This applies to every rule by which
-    `PATCH /settings` refuses one setting because of another:
-    - a frequency that the sample rate limits (`thd.freq`, `thd.fundHz`, `gen.freq`, `trend.freq`, `tvl.freq`,
-      `maxout.freq`, `wave.freq`, `imd.f2`, `imd.tf3`, and `stop` of `fr`, `tvf`, `zout`, `xtalk`, `imp`, `cmrr` and
-      `maxout`) starts at the highest value that the rate allows, rounded down to three figures. For a DAC, `tvf.stop` and
-      `xtalk.stop` depend on `dac.rate`, which starts at 48 kHz, so 40 kHz becomes 23.5 kHz;
+  - A default changes if it conflicts with a setting from this request or from the template. The new value is the nearest
+    that fits. This applies to every rule by which `PATCH /settings` refuses one setting because of another:
     - if the template gives one end of a sweep or of a custom band and the other end does not fit it, the other end starts just
-      beside it: one step of its third figure away, or 0.1 dB for a level in dBV. With `tvl.from` at −20 dBV, a `tvl.to` of
-      −30 dBV becomes −19.9 dBV. The tones of Intermodulation do the same. `gen.on` and `gen.period` do so in whole cycles.
-      `maxout.startLevel` and `maxout.top` become equal;
-    - a level, a power or a voltage that is played, or reached at the device's output, starts no louder than it was or than its
-      default, whichever is the louder. If no such value fits, the template's setting is left out. With `tvl.drive` at
-      `Output watts`, a `tvl.fromW` of 20 W is left out if `tvl.toW` was 5 W, because its default is 10 W;
-    - `noise.avgType` `Cross-correlation` becomes `Power` in a project for a DAC, because a DAC run has its own averaging;
-    - `thd.avgType` and `thd.round`; the weighting `CCIR-RMS` and the detector of Noise & hum; and the signal and mode of
-      Intermodulation start at their defaults if the template gives the other setting of the pair and the two do not fit;
-    - a sample rate from the settings in force is raised if the template has a frequency above what it allows, and an FFT
-      size if a custom band holds none of its bins.
+      beside it: one step of its third figure away, or 0.1 dB for a level in dBV. With `tvl.to` at −60 dBV, `tvl.from`,
+      −40 dBV by default, becomes −60.1 dBV. The tones of Intermodulation do the same. `gen.on` and `gen.period` do so in
+      whole cycles. `maxout.startLevel` and `maxout.top` become equal;
+    - a level, a power or a voltage that is played, or reached at the device's output, starts no louder than its default. If
+      no such value fits, the template's setting is left out. With `tvl.drive` at `Output watts`, a `tvl.fromW` of 20 W is
+      left out, because `tvl.toW` is 10 W by default;
+    - the analyzer's sample rate is raised if the template has a frequency above what 48 kHz allows, and an FFT size if a
+      custom band holds none of its bins.
 
     A generator signal, a mode or a Level control (`drive`) never changes to make frequencies or levels fit.
 

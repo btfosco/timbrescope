@@ -31,7 +31,6 @@ def test_a_template_keeps_the_generator_file_but_not_the_audio_device(ctl, tmp_p
     assert kept["gen"]["file"] == path                     # the earlier rule stands: a template keeps the file
     assert "device" not in kept.get("dac", {})
     ctl.patch_settings({"gen": {"signal": "Sine", "file": ""}})
-    ctl.settings["dac"]["device"] = ""                     # a new project starts from the settings in force: clear both
     ctl.new_project("From the template", template="Mine")
     assert ctl.settings["gen"]["file"] == path             # the template brings the file back
     assert ctl.settings["dac"]["device"] == ""             # but not the device

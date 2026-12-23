@@ -468,9 +468,9 @@ and feedback are queued in issue #6.
     - [ ] after a record that overloaded, the next capture of the same signal starts one range too high
     - [ ] a template applied to an open project is checked one setting after another, and a demo device in it
           can change the wiring there (a new project is cured; the import of settings follows in item 6a)
-    - [ ] open for the owner (issue #6): a new project still copies each page's settings (its generator level,
-          Level control and Generator EQ among them), the analyzer's idle setting, a pinned output range and the
-          user weighting; the divider's rating starts at its default with the divider
+    - [x] (0.59.0, the owner's answer of 23 December) a new project still copies each page's settings (its generator
+          level, Level control and Generator EQ among them), the analyzer's idle setting, a pinned output range and the
+          user weighting: it starts with the default settings
   - Left from 0.54.0 (the analyzer's own place; Characterise… asks how loud it may play); for later, or the owner's:
     - [x] (0.55.0) a tone up to 0.3 dB above the place where a DAC run changes input range can be "not judged"
           on a unit whose clip point is measured more than 0.5 dB over the range's name (a 2 V DAC's −0.5 dBFS
@@ -478,7 +478,7 @@ and feedback are queued in issue #6.
           a DAC run's range chosen with the clip point taken no higher than the name plus 0.5 dB
     - [ ] open for the owner (issue #6): the sheet's second tick says "the level chosen on this sheet" also where
           no level is asked for; the quiet check stays the existing one at −8 dBV, not a probe at −20 dBV; Projects
-          in the bar closes the project; Reopen does not survive quitting; what a new project takes over
+          in the bar closes the project; Reopen does not survive quitting
     - [ ] a request already on its way when another window changes the project is answered for the project then
           open (a hookup confirmation, a Start of the characterisation): the window could send `projectChange`
           with each and the program refuse a stale one

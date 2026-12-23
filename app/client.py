@@ -1021,9 +1021,9 @@ class Client:
 
     def new_project(self, name: str, location: Optional[str] = None, folder: Optional[str] = None,
                     template: Optional[str] = None, path: Optional[dict] = None, **fields):
-        """Make a new project and open it: {name, fields?: the Project page's settings (dut: none|device|jig, kind,
-        device, model, serial, tubes, load, loadWatts, loadTol, rated, ratedUnit, ceiling, rs, operator, notes),
-        path?: its wiring, {mode: Unbalanced|Balanced|Mixed, out?, in?} (if left out, the wiring in force),
+        """Make a new project, with the default settings, and open it: {name, fields?: the Project page's settings
+        (dut: none|device|jig, kind, device, model, serial, tubes, load, loadWatts, loadTol, rated, ratedUnit, ceiling, rs, operator, notes),
+        path?: its wiring, {mode: Unbalanced|Balanced|Mixed, out?, in?} (if left out, the default wiring),
         location?: the project's own folder (.qa403 added), or folder?: the folder to put it in (named after the
         project), template?: a template's name}. A relative location or folder is taken from this program's working
         folder."""
