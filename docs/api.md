@@ -6759,7 +6759,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   measurement, and as measured the view it was made with), `"all"` (every view the measurement has, the others two to a
   page after the run's own), a list of views (wherever they apply), or `{measurement: [views]}` (by the plot's name,
   as `plot.png?view=` takes, or the setting's label); the response's `views` says what each run got. A view a run has
-  no data for says so in its place. `theme` `bw`: black and white, the right channel dashed. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
+  no data for says so in its place. `theme` `bw`: black and white, the right channel dashed. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder (400 `bad_request` without a path).
 - A report's `grades` entries also carry `failed` (the limits on readings that failed, by the reading's name, and
   `the limit curve` when it did), `more` (how many limits on readings were graded) and `morePassed` (how many of them
   passed); `byDb` is `null` for a run with no limit of the measurement's own.

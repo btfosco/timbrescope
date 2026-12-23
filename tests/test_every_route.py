@@ -6,7 +6,6 @@ thing: the project, the runs on file, the curves, the recipes, the window's own 
 import re
 import threading
 import time
-import types
 from pathlib import Path
 
 import pytest
@@ -14,7 +13,6 @@ import pytest
 pytest.importorskip("matplotlib")                    # the plots and reports need the app extras (pip install -e '.[app]')
 
 from app import dacsource as DS  # noqa: E402
-from app import server as SV  # noqa: E402
 from app.client import Client, ClientError  # noqa: E402
 from app.controller import Controller  # noqa: E402
 from app.server import ROUTES, AppServer  # noqa: E402
@@ -24,7 +22,7 @@ from conftest import char_confirm  # noqa: E402
 BY = "the route walk, on the simulated analyzer"
 
 
-def test_every_route_answers_over_http(tmp_path, monkeypatch):
+def test_every_route_answers_over_http(tmp_path, monkeypatch, no_finder):
     ctl = Controller(Store(tmp_path / "data"), demo=True, fake_realtime=False)
     srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
     c = Client(api_file=tmp_path / "api.json")
@@ -35,8 +33,6 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         called.append((method, path))
         return plain(method, path, *a, **k)
     c.request = request
-    revealed = []
-    monkeypatch.setattr(SV, "subprocess", types.SimpleNamespace(Popen=lambda argv, *a, **k: revealed.append(argv)))    # no Finder window from a test
     srv.dialog = lambda start, kind="folder", types=None, name=None: str(tmp_path / "chosen")     # the person's answer to a dialog
     try:
         # -- the app, the analyzer, a project --------------------------------------------------------------------------------
@@ -116,7 +112,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert mine["note"] == "a note" and mine["name"] == "the first"
         assert c.set_annotations(r1, [{"view": "Spectrum", "x": 1000.0, "y": -40.0, "text": "here"}])["annotations"][0]["text"] == "here"
         png = c.export_png(run_id=r1, theme="light", stamp=True)
-        assert Path(png["path"]).exists() and c.reveal(png["path"])["revealed"] and revealed
+        assert Path(png["path"]).exists() and c.reveal(png["path"])["revealed"] and no_finder == [str(Path(png["path"]).resolve())]
         assert c.download(png["path"])[:4] == b"\x89PNG"
         c.delete_run(rn)
         assert [r["id"] for r in c.trash()] == [rn]

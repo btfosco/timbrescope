@@ -38,6 +38,13 @@ M_LIST = "|".join(ST.MEASUREMENTS)        # every measurement's key, for the rou
 M_RE = "(" + M_LIST + ")"
 
 
+def show_in_finder(path: str) -> None:
+    """The Finder, on a file or a folder. No test reaches it: tests/conftest.py puts a stand-in here, and an app that a test
+    starts as a process of its own is told not to open it (TIMBRESCOPE_FINDER=off)."""
+    if os.environ.get("TIMBRESCOPE_FINDER", "").strip().lower() != "off":
+        subprocess.Popen(["open", "-R", path])
+
+
 # GET /windows [design F4/F5 2]: the transform lengths it works the costs out at (the program's bounds). 64 points is
 # the shortest at which every window's main lobe lies inside half the length (the flat top's is 10 bins wide); 1,048,576
 # the longest FFT the program offers (FFT_ALL).
@@ -1183,12 +1190,15 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the sequence folder).")
     def post_reveal(self):
-        p = Path(str(self._body().get("path", ""))).resolve()
+        asked = self._body().get("path")
+        if not isinstance(asked, str) or not asked.strip():       # (nothing is no place: never the folder the program runs in)
+            raise ApiError(400, "bad_request", "path is the file or folder to show in the Finder, as the app gave it.")
+        p = Path(asked).resolve()
         if not self._allowed(p):
             raise ApiError(404, "no_such_file", "No such file in the projects folder or the open project.")
         if sys.platform != "darwin":
             raise ApiError(501, "not_supported", "Showing files works on macOS only.")
-        subprocess.Popen(["open", "-R", str(p)])
+        show_in_finder(str(p))
         self._json(200, {"revealed": str(p)})
 
     @route("POST", r"/api/v1/selftest", "The window posts its self-test result here (python -m app --smoke): {mode, done, ok, steps, errors?, beat?, current?, peek?, visibility?, userAgent?}.")

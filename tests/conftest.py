@@ -7,7 +7,10 @@ test process gets a temporary folder of its own for it, removed when the process
 import atexit
 import os
 import shutil
+import sys
 import tempfile
+
+import pytest
 
 if not os.environ.get("TIMBRESCOPE_NATIVE_DIR", "").strip():
     _native_dir = tempfile.mkdtemp(prefix="timbrescope-native-")
@@ -25,12 +28,25 @@ if not os.environ.get("TIMBRESCOPE_TRASH", "").strip():
     os.environ["TIMBRESCOPE_TRASH"] = tempfile.mkdtemp(prefix="timbrescope-trash-")
     atexit.register(shutil.rmtree, os.environ["TIMBRESCOPE_TRASH"], True)
 
+# Nor the Finder: an app that a test starts as a process of its own opens nothing there (app.server.show_in_finder), and in
+# this process the function is a stand-in for every test (no_finder, below).
+os.environ["TIMBRESCOPE_FINDER"] = "off"
+
 # The run's one folder for the compiled library, as the run began (the folder made above in the process that started
 # the run, which pytest-xdist's workers inherit, or the caller's): the library is built there once and every test that
 # only needs it uses it (run_native_dir()). A test about the build itself (tests/test_dac_native*.py,
 # tests/test_fix_dac-native-*.py, the ones that switch it off, break the compiler or check the skip rule) keeps a fresh
 # folder of its own, so that building from nothing is still what it tests.
 RUN_NATIVE_DIR = os.environ["TIMBRESCOPE_NATIVE_DIR"]
+
+
+@pytest.fixture(autouse=True)
+def no_finder(monkeypatch):
+    """The function that starts the Finder, replaced for every test: the list of the paths it was asked to show."""
+    shown = []
+    if "app.server" in sys.modules:
+        monkeypatch.setattr(sys.modules["app.server"], "show_in_finder", shown.append)
+    return shown
 
 
 def run_native_dir() -> str:
@@ -86,7 +102,6 @@ def whole_characterisation(rate, wiring, firmware, noise_dbv=-118.0, **over):
 def pytest_sessionfinish(session, exitstatus):
     """The test process's shared Chrome and its driver (tests/browser.py), if it started them, stopped as the session
     ends (by their pids; at exit as well, should this not run)."""
-    import sys
     b = sys.modules.get("browser")
     if b is not None and hasattr(b, "_SHARED"):
         b._SHARED.stop()

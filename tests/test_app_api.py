@@ -183,7 +183,7 @@ def test_a_body_nobody_reads_doesnt_spoil_the_connection(app):
     conn.close()
 
 
-def test_readings_overlays_selftest_and_quit(app):
+def test_readings_overlays_selftest_and_quit(app, no_finder):
     c, ctl, srv, tmp = app
     c.connect(demo=True)
     c.confirm_hookup(key=c.hookup()["key"], by="test")
@@ -212,6 +212,12 @@ def test_readings_overlays_selftest_and_quit(app):
     with pytest.raises(ClientError) as e:
         c.reveal("/etc/hosts")
     assert e.value.code == "no_such_file"
+    for body in ({}, {"path": ""}, {"path": "  "}, {"path": None}):        # nothing named: refused, never the folder the program runs in
+        with pytest.raises(ClientError) as e:
+            c.request("POST", "/api/v1/reveal", body)
+        assert e.value.status == 400 and e.value.code == "bad_request", body
+    import app.server as SV
+    assert no_finder == [] and SV.show_in_finder.__self__ is no_finder     # (the stand-in every test has: tests/conftest.py)
     called = []
     srv.on_quit = lambda: called.append(True)
     assert c.quit() == {"quitting": True}
