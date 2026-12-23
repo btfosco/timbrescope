@@ -1942,6 +1942,9 @@ class Controller:
                 if self._dac_held is not None:         # before the new connection is tried [design 4.1]: the held DAC
                     self._dac_settle_hold("demo mode was switched")     # let go of, the records waiting tried
                 self._dac_restore_at_start(bool(new["analyzer"].get("demo")))
+            if patch:                                  # a change asked with it is in force from here, connected or not: saved
+                with contextlib.suppress(OSError):     # (tried again below, and said there)
+                    self._save_settings()
             a = self.settings["analyzer"]
             try:
                 if a["demo"]:
@@ -2503,6 +2506,11 @@ class Controller:
             # a person's change written into the project before anything of it is made, the driver and live among it:
             # one the file can't take is no change (0.31.0); with it saved, the change is made and said as made
             presaved = self.session is not None
+            by_recipe = self._setting_for is not None
+            limit_was = None
+            if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
+                self._noise_limit_as()                 # (saved with the change: a project that held no record of it)
+                limit_was = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             if presaved:
                 self._saved_first(old, new, without=named384)
             self._drop_wanted(named384)
@@ -2525,12 +2533,7 @@ class Controller:
                 if stop_reason:
                     self._stop_live_and_idle(stop_reason)
                     self.error = "Continuous mode stopped: " + stop_reason
-            by_recipe = self._setting_for is not None
             touched = self._undo_keys(old, new) if record and not by_recipe else []
-            limit_was = None
-            if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
-                self._noise_limit_as()
-                limit_was = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             kept_as = copy.deepcopy(self.session.data.get("noiseLimitAs")) if self.session is not None else None
             self._demo_withdraw(old, new)
             self.settings = new

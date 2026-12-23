@@ -304,6 +304,39 @@ def test_what_an_older_projects_file_does_not_hold_comes_from_the_defaults(ctl):
     assert _whole(ctl)["noiseLimitAs"] == {"limit": -110.0, "level": True}
 
 
+def test_what_an_older_projects_noise_limit_was_set_as_is_saved_at_the_first_change(ctl):
+    """A project of a version that did not save what the noise limit was set as: read as its page graded when first looked
+    at, and saved so. (It was held in memory only: the project opened again read a level in dBV as an S/N floor.)"""
+    a = ctl.new_project("A", path={"mode": "Balanced"})["path"]
+    ctl.close_project()
+    f = Path(a) / "project.json"
+    data = json.loads(f.read_text(encoding="utf-8"))
+    data.pop("noiseLimitAs", None)
+    f.write_text(json.dumps(data), encoding="utf-8")
+    ctl.open_project(a)
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference"}})
+    was = _whole(ctl)
+    assert was["noiseLimitAs"] == {"limit": -110.0, "level": True} == _file(ctl)["noiseLimitAs"]
+    ctl.new_project("B", path={"mode": "Balanced"})
+    ctl.open_project(a)
+    assert _whole(ctl) == was
+
+
+def test_a_sample_rate_chosen_as_the_analyzer_is_connected_is_saved_though_it_does_not_connect(tmp_path):
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "config"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: (_ for _ in ()).throw(OSError("no analyzer")))
+    try:
+        a = c.new_project("A", path={"mode": "Balanced"})["path"]
+        with pytest.raises(ApiError):
+            c.connect(rate=96000)
+        assert c.settings["analyzer"]["rate"] == 96000
+        c.new_project("B", path={"mode": "Balanced"})
+        c.open_project(a)
+        assert c.settings["analyzer"]["rate"] == 96000
+    finally:
+        c.shutdown()
+
+
 def test_any_settings_are_the_same_when_the_project_is_opened_again(ctl, monkeypatch):
     """Settings at random, 384 kHz among them, each opened again after another project with others."""
     monkeypatch.setattr(Controller, "capture_384_state", lambda self: {"available": True, "words": "", "case": ""})
