@@ -14,7 +14,7 @@ PICK = """
   var pick = function () {
     var h = QA.charRows();
     return { on: (h.match(/data-act="char-pick" data-v="(\\w+)"[^>]*aria-checked="true"/) || [])[1],
-             go: (h.match(/data-act="char-open" data-wiring="(\\w+)"/) || [])[1], closes: (h.match(/input wiring: (\\w+) inputs/) || [])[1] };
+             go: (h.match(/data-act="char-open" data-wiring="(\\w+)"/) || [])[1], closes: (h.match(/opens with (\\w+) inputs selected/) || [])[1] };
   };
   var at = function (project, path) {
     QA.S.server.project = project ? { name: 'P', path: '/p/P.qa403' } : null;
