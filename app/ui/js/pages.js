@@ -1485,7 +1485,8 @@
         + `<span class="num pwhen" id="prow${i}">${open ? 'open now' : when(p.opened)}</span>${more ? `<div class="pmore">${more}</div>` : ''}</div>`;
     };
     const k = x.arm ? x.arm.list.length : 0, many = k + ' project' + (k === 1 ? '' : 's') + ' and ' + (k === 1 ? 'its' : 'their') + ' runs';
-    const failed = (x.failed || []).map((f) => `<p>${esc(f.name + ' was not deleted because ' + f.say + '.')}</p>`).join('');
+    const failed = (x.lost || []).map((name) => name + ' cannot be deleted here because its project file cannot be read. Delete its folder in the Finder.')
+      .concat((x.failed || []).map((f) => f.name + ' was not deleted because ' + f.say + '.')).map((t) => `<p>${esc(t)}</p>`).join('');
     return `<div class="dialog wide projects-dialog" role="dialog" aria-modal="true" aria-label="Browse / Open Recent Project"><h2>Browse / Open Recent Project</h2>`
       + `<p>To open a project, tick it and click Open. To delete projects, tick them and click Delete. They go to the Trash with their runs. Import adds a project from a folder or a .zip file.</p>`
       + `<div class="phead" aria-hidden="true"><span>Project</span><span>Last opened</span></div>`
@@ -1516,9 +1517,11 @@
   };
   function importedSheet() {
     const r = QA.S.ui.imported, x = QA.importedRows(), n = r.changed, k = r.ignored.length;
+    // (the curves and limits saved beside the settings, by their names: "The weighting curve and the correction curve changed.")
+    const the = r.also.map((w) => 'the ' + w), also = the.length ? 'T' + (the.slice(0, -1).join(', ') + (the.length > 1 ? ' and ' : '') + the[the.length - 1]).slice(1) + ' changed.' : '';
     const list = (rows) => `<dl class="irows">${rows.map((a) => `<div><dt>${esc(a[0])}</dt><dd>${QA.keepUnits(esc(a[1]))}</dd></div>`).join('')}</dl>`;
     return `<div class="dialog imported-dialog" role="dialog" aria-modal="true" aria-label="Project settings imported"><h2>Project settings imported</h2>`
-      + `<p>${n ? n + ' setting' + (n === 1 ? '' : 's') + ' changed.' : 'No setting changed.'} You must confirm the hookup again before anything plays.</p>`
+      + `<p>${esc([n ? n + ' setting' + (n === 1 ? '' : 's') + ' changed.' : also ? '' : 'No setting changed.', also].filter(Boolean).join(' '))} You must confirm the hookup again before anything plays.</p>`
       + `<h3>Signal path now</h3>${list(x.path)}`
       + (x.levels.length ? `<h3>Pages with Level control by the device’s output</h3>${list(x.levels)}` : '')
       + (k ? `<h3>Left out</h3><ul class="ileft">${r.ignored.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '')
@@ -1927,6 +1930,10 @@
     const a = ui.wWired || {}, mode = a.mode || '', out = a.out || '', inn = a.in || '';
     return { dac, mode, out, in: inn, path: mode === 'Mixed' ? (out && inn ? { mode, out, in: inn } : null) : mode ? { mode } : null };
   };
+  // What the question about the wiring was drawn for, as POST /projects takes it (`shown`): the sequence and when it was saved
+  // last, and whether it asks about a DAC's outputs; and the same as one mark, which each of its buttons carries
+  QA.newShown = () => { const r = QA.newSequence(); return { kind: r ? r.id : '', dac: QA.newWiring().dac, changed: (r && (r.changed || r.made)) || null }; };
+  QA.wiringMark = () => JSON.stringify(QA.newShown());
   // A new project's folder in the projects folder, as the program names it (store.py project_folder_name); and whether a
   // project has it already (the program refuses that name in any case, this says it while it is typed)
   const folderName = (name) => (String(name).trim().replace(/\s*[/:\\\x00-\x1f]+\s*/g, ' - ').replace(/^[ .-]+|[ .-]+$/g, '').slice(0, 80) || 'Untitled') + '.qa403';
@@ -1952,9 +1959,9 @@
   };
   const wiringAsk = (dis, needs) => {
     const now = QA.newWiring(), w = dis ? { dac: now.dac, mode: '', out: '', in: '' } : now;      // (not reached: nothing looks answered)
-    const ends = [['Unbalanced', 'Unbalanced (RCA)'], ['Balanced', 'Balanced (XLR)']];
+    const ends = [['Unbalanced', 'Unbalanced (RCA)'], ['Balanced', 'Balanced (XLR)']], mark = esc(QA.wiringMark());
     const seg = (key, name, v, opts) => `<div class="seg wseg" role="radiogroup" aria-required="true" aria-label="${esc(name)}"${needs}${dis ? ' aria-disabled="true"' : ''}>`
-      + opts.map(([id, words]) => `<button type="button" data-act="new-wiring" data-key="${key}" data-v="${id}" class="${v === id ? 'on' : ''}" role="radio" aria-checked="${v === id}"${dis}>${words}</button>`).join('') + '</div>';
+      + opts.map(([id, words]) => `<button type="button" data-act="new-wiring" data-key="${key}" data-v="${id}" class="${v === id ? 'on' : ''}" data-q="${mark}" role="radio" aria-checked="${v === id}"${dis}>${words}</button>`).join('') + '</div>';
     const end = (key, name, v) => `<div class="wend"><span>${esc(name)}</span>${seg(key, name, v, ends)}</div>`;
     return `<p class="wlead">${w.dac ? 'How the DAC’s outputs are connected to the analyzer’s inputs.' : 'How the analyzer’s outputs and inputs are wired.'} Choose Mixed if the two ends are wired differently.</p>`
       + seg('mode', 'Signal path configuration', w.mode, ends.concat([['Mixed', 'Mixed']]))

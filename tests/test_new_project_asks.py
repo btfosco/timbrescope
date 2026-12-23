@@ -840,7 +840,7 @@ def test_with_no_playback_device_chosen_a_dac_run_is_refused_as_before(tmp_path)
 FORM = """
   QA.setTerms(%s); var posts = []; QA.renderNow = function () {};
   QA.post = function (p, b) { posts.push([p, JSON.parse(JSON.stringify(b || {}))]); return Promise.resolve({ project: { name: b.name } }); };
-  var act = function (a, d) { return QA.actions[a]({ dataset: d || {} }); };
+  var act = function (a, d) { return QA.actions[a]({ dataset: Object.assign(a === 'new-wiring' ? { q: QA.wiringMark() } : {}, d) }); };      // (a wiring button of the page as it is now)
   var look = function () {
     var h = QA.pages.welcome();
     return { html: h, text: QA.unesc(h.replace(/<option[\\s\\S]*?<\\/option>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/[\\s\\u00a0]+/g, ' '),

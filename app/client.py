@@ -648,7 +648,7 @@ class Client:
 
     def apply_setup(self, setup=None, path=None):
         """Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied,
-        changed, ignored}."""
+        changed, also, ignored}."""
         return self.request("POST", "/api/v1/setup", {"path": self._whole(path)} if path else {"setup": setup})
 
     def export_setup(self, path: str):

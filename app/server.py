@@ -990,7 +990,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_projects(self):
         self._json(200, self.ctl.projects())
 
-    @route("DELETE", r"/api/v1/projects", "Move projects that are not open to the Trash, runs and all (since 0.56.0): {projects: [{path: its folder, confirm: its name, who?: its identity, as known in GET /projects gives it}]}. Returns {deleted: [paths], failed: [{path, name, code, say}]}: a project that can't be deleted is named there and the others are still deleted. 409 busy while anything measures, continuous mode included.")
+    @route("DELETE", r"/api/v1/projects", "Move projects that are not open to the Trash, runs and all (since 0.56.0): {projects: [{path: its folder, confirm: its name, who?: its identity, as known in GET /projects gives it (null matches no project)}]}. Returns {deleted: [paths], failed: [{path, name, code, say}]}: a project that can't be deleted is named there and the others are still deleted. 409 busy while anything measures, continuous mode included.")
     def delete_projects(self):
         self._json(200, self.ctl.delete_projects(self._body().get("projects")))
 
@@ -1102,7 +1102,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_setup(self):
         self._json(200, self.ctl.setup())
 
-    @route("POST", r"/api/v1/setup", "Apply a setup to the open project: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored, settings, changes}. Since 0.56.0, in each of the three forms, the hookup has to be confirmed again, Open-circuit measurement is never turned on, and it is refused (409 busy) while anything measures, continuous mode included. project?, who? (since 0.56.0): the folder and identity of the project it is meant for, from project in GET /state (409 project_changed if another is open).")
+    @route("POST", r"/api/v1/setup", "Apply a setup to the open project: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, also (since 0.56.0: the curves and limits that changed, by name), ignored, settings, changes}. Since 0.56.0, in each of the three forms, the hookup has to be confirmed again, Open-circuit measurement is never turned on, and it is refused (409 busy) while anything measures, continuous mode included. project?, who? (since 0.56.0): the folder and identity of the project it is meant for, from project in GET /state (409 project_changed if another is open). With path and neither of them, it is meant for the project that is open when the request arrives.")
     def post_setup(self):
         b = self._body()
         meant = {"project": b.get("project"), "who": b.get("who")}

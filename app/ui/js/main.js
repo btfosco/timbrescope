@@ -960,7 +960,7 @@
   function projectsFollow(changed) {
     const x = QA.S.ui.projects;
     if (!x) return;
-    if (changed) x.arm = null;
+    if (changed) x.arm = x.lost = null;
     const keep = {};
     QA.projectsTicked().forEach((p) => { keep[p.path] = x.pick[p.path]; });
     x.pick = keep;
@@ -1969,7 +1969,7 @@
     const r = await call(() => QA.post('/api/v1/setup', { path: d.path, project: p.path, who: p.who }));
     if (!r) return;
     QA.takeSettings(r);
-    QA.S.ui.imported = { changed: r.changed, ignored: r.ignored };  // (what is in force now, said in one window: pages.js importedSheet)
+    QA.S.ui.imported = { changed: r.changed, also: r.also || [], ignored: r.ignored };  // (what is in force now, said in one window: pages.js importedSheet)
     QA.render();
   });
   QA.on('imported-close', () => { QA.S.ui.imported = null; QA.render(); });
@@ -2366,6 +2366,7 @@
   // its step 3, the wiring, an answer at a time (QA.newWiring says for which question); another way of wiring clears its ends
   QA.on('new-wiring', (t) => {
     if (QA.newSteps().next < 3) return;
+    if (t.dataset.q !== QA.wiringMark()) { QA.render(); return; }   // (drawn for another question than the one asked now: no answer to it)
     const w = QA.newWiring(), k = t.dataset.key, v = t.dataset.v;
     QA.S.ui.wWired = k === 'mode' ? { dac: w.dac, mode: v, out: v === w.mode ? w.out : '', in: v === w.mode ? w.in : '' }
       : { dac: w.dac, mode: 'Mixed', out: k === 'out' ? v : w.out, in: k === 'in' ? v : w.in };
@@ -2374,11 +2375,10 @@
   let making = false;                                               // one press, one project: another while it is made does nothing
   QA.on('project-new', async () => {
     if (making || QA.newSteps().next !== 4) return;                 // (however it was pressed: no project with a step unanswered)
-    const w = QA.newWiring(), name = String(QA.S.ui.wName).trim(), body = { name, path: w.path };
+    const w = QA.newWiring(), name = String(QA.S.ui.wName).trim(), body = { name, path: w.path, shown: QA.newShown() };
     const rcp = QA.newSequence(), kind = rcp ? rcp.id : '', dut = rcp && rcp.session ? rcp.session.dut : '';
+    // (shown, what was asked: refused if that sequence is for another kind of device by now, and the wiring is then asked again)
     if (kind) body.fields = dut ? { kind, dut } : { kind };
-    // (what was asked: refused if that sequence is for another kind of device by now, and the wiring is then asked again)
-    body.shown = { kind, dac: w.dac, changed: (rcp && (rcp.changed || rcp.made)) || null };
     making = true;
     let r = null;
     try { r = await QA.post('/api/v1/projects', body); } catch (e) {
@@ -2413,7 +2413,7 @@
     const x = projectsAt(), p = QA.projectsKnown().find((y) => y.path === t.dataset.path);
     if (!x || x.busy || !p) return;
     if (QA.projectsTicked().indexOf(p) >= 0) delete x.pick[p.path]; else x.pick[p.path] = p.who || true;
-    x.arm = null; x.failed = null;
+    x.arm = null; x.failed = null; x.lost = null;
     QA.render();
   });
   QA.on('projects-open', async () => {
@@ -2425,7 +2425,9 @@
   QA.on('projects-delete', async () => {
     const x = projectsAt(), ticked = QA.projectsTicked();
     if (!x || x.busy || !ticked.length) return;
-    x.failed = null;
+    x.failed = null; x.lost = null;
+    const lost = ticked.filter((p) => !p.who);                      // (nothing says which project it is: it may be another by the second click)
+    if (lost.length) { x.lost = lost.map((p) => p.name); x.arm = null; QA.render(); return; }
     if (!x.arm) {
       // (these projects and no others, by their identities: whatever changes until the second click ends the question)
       const arm = x.arm = { at: Date.now(), list: ticked.map((p) => ({ path: p.path, confirm: p.name, who: p.who || null })) };

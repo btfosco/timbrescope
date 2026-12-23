@@ -1069,7 +1069,7 @@ window.QA = (() => {
   // words. QA.focusKey(el) -> {sel, nth, of, region}: the selector, which of the controls alike it is, of how many.
   // (every data- attribute names what a control is of, a new one too, but those that change as it is pressed or that the
   // window puts on it: a toggle's or a choice's value is held apart, a patch, the hover line, marks of drawing)
-  const NOT_KEY = ['data-v', 'data-patch', 'data-tip', 'data-ax', 'data-ax-pos', 'data-tabbed', 'data-grid-role', 'data-x'];
+  const NOT_KEY = ['data-v', 'data-patch', 'data-tip', 'data-ax', 'data-ax-pos', 'data-tabbed', 'data-grid-role', 'data-x', 'data-q'];
   const keyAttrs = (el) => Array.prototype.filter.call(el.attributes, (a) => (a.name.indexOf('data-') === 0 && NOT_KEY.indexOf(a.name) < 0) || a.name === 'name' || a.name === 'id').map((a) => a.name);
   const isChoice = (el) => el.type === 'radio' || /^(radio|tab|menuitemradio)$/.test(el.getAttribute('role') || '') || !!(el.closest && el.closest(QA.ROVE));
   const regionOf = (el) => { for (let x = el.parentElement; x; x = x.parentElement) if (x.id && QA.REGIONS.indexOf(x.id) >= 0) return x; return null; };

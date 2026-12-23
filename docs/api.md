@@ -6415,12 +6415,17 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   - It never turns on `zout.openOk` (Open-circuit measurement). `ignored` says so.
   - `project` (the folder of the project it is meant for) and `who` (its identity) are optional, both as `project` in `GET /state`
     gives them. If another project is open, or none, the request is refused (409 `project_changed`). The window sends both.
+    A request with `{path}` and neither of them is for the project that is open when it arrives. If another project is opened while
+    the file is read, the request is refused in the same way.
   - The answer also has `settings` and `changes`, as `PATCH /settings` gives them.
+  - `also` in the answer names the curves and limits that changed, as the window names them: `weighting curve`, `path calibration`,
+    `correction curve`, `limit curve of Frequency response` and `limits on other readings`, for example. They are saved beside the
+    settings, and `changed` does not count them.
   Messages and the log say "project settings" where they said "template" (400 `not_a_setup`, for example), except those of the
   `/templates` routes. A message that names a button of the window gives the name without an ellipsis ("Characterise", "Your
   own").
   `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting
-  checked on its own → `{applied, changed, ignored: ["group.key: why", ...], settings, changes}`. What it carries beside the settings
+  checked on its own → `{applied, changed, also, ignored: ["group.key: why", ...], settings, changes}`. What it carries beside the settings
   (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
   `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
   `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays (`null` is no curve and
@@ -6745,7 +6750,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   projects folder and any other on the recent list whose folder exists, each as in `projects`, the one opened last first.
   `who` is the project's identity, a text that stays the same whatever is saved in the project. Another project made later in the
   same folder under the same name has another. It is `null` if the project file can't be read. A folder whose `project.json`
-  belongs to another program is not listed.
+  belongs to another program is not listed. A folder is this app's if its name ends in `.qa403`, or if its project file has
+  the `version`, the `created` date and the lists `runs` and `log` that every version writes into a new project.
 - `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?, shown?}` → `{project, ignored?}`: make one and open it.
   `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
@@ -6833,6 +6839,9 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   project's `analyzer.rate` (and, in demo mode, its `analyzer.demoDevice`) when that differs from the one in use, and
   otherwise takes the project's `analyzer.outRange`, `analyzer.settle` and `analyzer.relock` at once. If it can't be
   opened at that rate the project still opens, the analyzer is left disconnected and `status.error` says why.
+  A setting that the project file doesn't have starts at its default. If a value in the file is of the wrong kind, or a run has no
+  `meas`, the project is refused (409 `session_unreadable`) and the open project stays open. If opening fails later for any
+  other reason, the hookup must be confirmed again, and the project that was open either stays open or is closed.
 - `PATCH /api/v1/project` `{name?, dut?, device?, load?, ...}` → `{project}`: edit its fields, any of those
   `POST /projects` takes, as `PATCH /settings` `{session: {...}}` would (the folder keeps its name; while a sequence
   runs, its rating, the rating's unit and load, the load and `dut` are held: 409 `busy`, see `PATCH /settings`).
@@ -6860,16 +6869,18 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
 - `DELETE /api/v1/project` `{confirm: its name}`: close it
   and move its folder, runs and all, to the Trash (400 `confirm_name` if the name doesn't match). Before 0.56.0 the folder
   was erased. If it can't be moved, the project is closed, nothing is deleted and the answer is 500 `not_deleted`. Since
-  0.56.0, a project whose folder is a link (409 `not_a_project`) or has another project inside it (409 `holds_a_project`) is
+  0.56.0, a project whose folder or project file is a link (409 `not_a_project`) or has another project inside it (409 `holds_a_project`) is
   not deleted and stays open.
 - `DELETE /api/v1/projects` `{projects: [{path, confirm: its name, who?}]}` → `{deleted: [path], failed: [{path, name, code, say}]}`
   (since 0.56.0): move projects that are not open to the Trash, runs and all. `path`, the name and `who`
   are those `known` gives. A project that can't be deleted is in `failed`, and the others are still deleted. `code` is one of:
   - `no_such_project`: it is not in `known`;
   - `project_open`, `project_in_use`: it is open here, or in another running program;
-  - `project_changed`: `who` is not the identity of the project that is there now;
+  - `project_changed`: `who` is not the identity of the project that is there now. A `who` of `null` matches no project. If you
+    leave `who` out, the identity is not checked;
   - `confirm_name`: the name is not its name;
-  - `not_a_project`: it is a link, or a folder whose project file this version can't open;
+  - `not_a_project`: it is a link, or a folder whose project file is a link, belongs to another program or can't be opened by
+    this version;
   - `holds_a_project`: another project is inside its folder;
   - `not_deleted`: it could not be moved.
 
@@ -7131,7 +7142,7 @@ shown to a person.
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a sequence runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
 | 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
-| 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |
+| 409 | `session_unreadable` | the project's file can't be read, was changed or damaged, or is from a newer version |
 | 409 | `project_in_use` | the project is held by another running process (another Timbrescope, or a command saving a run in it) |
 | 409 | `project_changed` | a run recalculated through the programming interface was to be saved, but the project was closed or opened again during the analysis: nothing was saved; or a run moved to the trash or back, the trash emptied or the project deleted after waiting for an archive being written, while another project was opened: nothing was done |
 | 409 | `no_such_run` | a run recalculated through the programming interface was to be saved, but it went to the trash during the analysis: nothing was saved, and no run number was used |
@@ -7177,7 +7188,7 @@ shown to a person.
 | 409 | `still_playing` | the characterisation sheet was not opened, or the project was not closed, because the outputs had not stopped within a few seconds |
 | 409 | `sequence_changed` | the wiring of a new project was chosen for a sequence that is now for another kind of device (since 0.56.0) |
 | 409 | `outside_project` | the folder `runs` or `trash` of the project is a link to another folder, so nothing in it is moved or deleted (since 0.56.0) |
-| 409 | `not_a_project`, `holds_a_project` | the open project is not deleted: its folder is a link, or another project is inside it (since 0.56.0) |
+| 409 | `not_a_project`, `holds_a_project` | the open project is not deleted: its folder or its project file is a link, its project file belongs to another program, or another project is inside its folder (since 0.56.0) |
 | 409 | `project_changed` | the request names one project to close (since 0.54.0) or to import settings into (since 0.56.0), but another is open |
 | 409 | `offer_gone` | the offer in the state's `reopen` is no longer valid (since 0.54.0) |
 

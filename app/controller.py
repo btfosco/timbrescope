@@ -1564,6 +1564,7 @@ class Controller:
                 self._file_log = None
         self._canned_pub: Optional[List[dict]] = None   # the built-in recipes as listed (they don't change while the app runs)
         self._canned_steps: Optional[Dict[str, list]] = None    # and their steps as written
+        self._own_held: Optional[tuple] = None           # (that stamp, the recipes, the unreadable) while a project is made: _sequences_held
         self._own_cache: Optional[tuple] = None          # (the folder's stamp, the user's recipes checked, the unreadable, as listed)
         self._series_cache: Optional[tuple] = None       # (what the series previews were worked out from, the previews): _series_listed
         self._log_recipe_sync(getattr(store, "recipe_sync", None) or {})
@@ -4356,8 +4357,25 @@ class Controller:
     def _own_recipes(self) -> Tuple[Dict[str, dict], List[dict]]:
         """The user's recipes as kept ({id: the stored form, checked}), and the files in the recipe folder that can't be
         read as one ([{file, error}]; a recipe that fails the check among them, in the check's words)."""
-        own, bad, _ = self._own_cached()
+        held = self._own_held
+        own, bad = held[1:] if held is not None else self._own_cached()[:2]
         return dict(own), [dict(b) for b in bad]
+
+    @contextlib.contextmanager
+    def _sequences_held(self):
+        """(the lock held) The person's sequences as they are now, for all that is worked out in the block: one replaced
+        meanwhile (a file dropped into the folder) is not half used."""
+        stamp = self.store.recipes_stamp()             # (first: one that changes now is another stamp by the next look)
+        self._own_held = (stamp, *self._own_cached()[:2])
+        try:
+            yield
+        finally:
+            self._own_held = None
+
+    def _recipes_stamp(self):
+        """Which state of the sequence folder _own_recipes speaks of."""
+        held = self._own_held
+        return held[0] if held is not None else self.store.recipes_stamp()
 
     def _recipe_ids(self) -> set:
         return set(canned.ids()) | set(self._own_recipes()[0])
@@ -4404,7 +4422,7 @@ class Controller:
             pre_stamp = (st.st_mtime_ns, st.st_size) if st is not None else json.dumps(self.store._mem.get("presets"), sort_keys=True, default=str)
         except (OSError, AttributeError):
             pre_stamp = None
-        key = (kind, repr(self.store.recipes_stamp()), repr(pre_stamp))
+        key = (kind, repr(self._recipes_stamp()), repr(pre_stamp))
         hit = getattr(self, "_seq_limits", None)
         if hit is not None and hit[0] == key:
             return hit[1]
@@ -16713,6 +16731,7 @@ class Controller:
             for k, v in checked.items():
                 self.settings[k] = v
             moved = {k for k in checked if checked[k] != extras.get(k)}
+            also = self._extras_changed(extras, dict(extras, **checked))
             stamps0 = dict(self._stamps)
             if patch:
                 try:
@@ -16744,8 +16763,20 @@ class Controller:
                                  + (f", {len(ignored)} left out" if ignored else "")
                                  + (": " + "; ".join(ignored) if ignored and made is not None else ""))
             self._bump()                               # (one that changed nothing has ended the confirmation all the same)
-            return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored,
+            return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "also": also, "ignored": ignored,
                     "settings": self.get_settings(), "changes": self.all_changes()}
+
+    @staticmethod
+    def _extras_changed(was: dict, now: dict) -> List[str]:
+        """What differs of all that is saved beside the settings (userWeighting, frCorrection, moreLimits), by the window's
+        names: apply_setup's `also`."""
+        def part(d, g, k):
+            return (d.get(g) or {}).get(k) or None
+        a, b = (part(d, "moreLimits", "curves") or {} for d in (was, now))
+        return ([w for g, k, w in (("userWeighting", "points", "weighting curve"), ("frCorrection", "cal", "path calibration"),
+                                   ("frCorrection", "curve", "correction curve")) if part(was, g, k) != part(now, g, k)]
+                + [f"limit curve of {ST.TITLES.get(m, m)}" for m in sorted({*a, *b}) if a.get(m) != b.get(m)]
+                + (["limits on other readings"] if part(was, "moreLimits", "rules") != part(now, "moreLimits", "rules") else []))
 
     def _need_this_project(self, project: Any, who: Any, nothing: str) -> None:
         """(the lock held) Refused (409 project_changed) where the open project isn't the one a request is meant for:
@@ -16786,15 +16817,24 @@ class Controller:
     def import_setup(self, path: str, project: Optional[str] = None, who: Optional[str] = None) -> dict:
         """A settings file applied to the open project, whose device's details stay as they are: every setting of the
         Project page, whatever the file holds of them (Test sequence, load, rated output, Generator level limit). The
-        hookup is then confirmed again before anything plays. `project`, `who`: apply_setup's."""
+        hookup is then confirmed again before anything plays. `project`, `who`: apply_setup's. With neither, it is meant for
+        the project that is open as it starts: another opened while the file is read gets nothing of it."""
         p = Path(str(path)).expanduser()
+        with self.lock:
+            named = project is not None or who is not None
+            if not named and self.session is not None:
+                project, who = str(self.session.path), self.session.who
+            none = not named and self.session is None
         try:
             if p.stat().st_size > 2_000_000:
                 raise ApiError(400, "too_big", "That file is too big to hold project settings.")
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise ApiError(400, "bad_file", f"Couldn't read project settings from {p}: {e}")
-        return self.apply_setup(data, file=True, project=project, who=who)
+        with self.lock:
+            if none and self.session is not None:
+                raise ApiError(409, "project_changed", f"The project {self.session.name} was opened during the import. Nothing was imported.")
+            return self.apply_setup(data, file=True, project=project, who=who)
 
     def apply_template(self, name: str, project: Optional[str] = None, who: Optional[str] = None) -> dict:
         t = self.store.templates().get(name)
@@ -17182,8 +17222,9 @@ class Controller:
         """Make a project and open it. `path`: how it is wired, {mode, out?, in?} (the window always asks); without it the
         wiring in force is taken over. What else it takes over and what it doesn't: _new_project_start. A template's
         settings go over all of it (_with_template); what of it was left out is `ignored` in what this returns. `shown`:
-        what the form that asked for the wiring showed (_need_as_shown)."""
-        with self.lock:
+        what the form that asked for the wiring showed (_need_as_shown): the sequence checked against it is the one the
+        project is made with."""
+        with self.lock, self._sequences_held():
             if name is not None and not isinstance(name, str):
                 raise ApiError(400, "bad_request", "name is the project's name, as text.")
             name = (name or "").strip()

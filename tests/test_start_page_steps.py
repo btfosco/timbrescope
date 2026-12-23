@@ -29,7 +29,7 @@ FORM = r"""
   QA.S.projects = { projects: [{ id: 'Line stage.qa403', path: '/p/Line stage.qa403', name: 'Line stage' }, { id: 'A - B.qa403', path: '/p/A - B.qa403', name: 'A/B' }], prefs: {} };
   var act = function (a, d) { return QA.actions[a]({ dataset: d || {} }); };
   var how = function (v) { return act('new-how', { v: v }); }, seq = function (v) { return act('new-seq', { v: v }); };
-  var wire = function (k, v) { return act('new-wiring', { key: k, v: v }); };
+  var wire = function (k, v) { return act('new-wiring', { key: k, v: v, q: QA.wiringMark() }); };      // (a button of the page as it is now)
   var look = function () {
     var h = QA.pages.welcome(), out = { html: h, steps: {} };
     (h.match(/<li class="wstep[\s\S]*?<\/li>/g) || []).forEach(function (x) {
@@ -275,6 +275,61 @@ def test_a_wiring_answered_for_another_kind_of_device_makes_no_project(ctl):
     assert ctl.new_project("Q", {"kind": rid}, path={"mode": "Balanced"})["name"] == "Q"     # a script that sends none of it: as before
 
 
+def test_a_project_is_made_with_the_sequence_that_was_checked(ctl, monkeypatch):
+    """The sequence replaced between the check of what the form showed and the making: the one that was checked is used whole."""
+    got = _own_sequence(ctl, "Mine", "dac")
+    rid, seen, need = got["id"], [], ctl._need_as_shown
+
+    def then_replaced(shown, kind):
+        need(shown, kind)
+        seen.append(kind)
+        _own_sequence(ctl, "Mine", "amp", rid)
+    monkeypatch.setattr(ctl, "_need_as_shown", then_replaced)
+    want = ctl.new_project("As shown", {"kind": rid}, path={"mode": "Unbalanced"}, shown={"kind": rid, "dac": True, "changed": got.get("changed") or got.get("made")})
+    assert seen == [rid] and want["name"] == "As shown"
+    assert (ctl.settings["dac"]["source"], ctl.settings["dac"]["output"], ctl.settings["path"]["mode"]) == ("Test files", "Unbalanced", "Unbalanced")
+    monkeypatch.undo()
+    # and nothing of it is used after: the sequence, its device and its limits are the new one's
+    assert ctl._kind_device(rid)[0] != "dac" and ctl.limit_defaults()["fromSequence"] == ctl.limit_defaults(dict(ctl.settings))["fromSequence"]
+    from app import recipes as RC
+    assert ctl._sequence_limits(rid)[1] == RC.limit_defaults(ctl._stored_recipe(rid), ctl.store.presets())
+
+
+@need_browser
+def test_a_wiring_button_answers_only_the_question_it_was_drawn_for(served):
+    """The sequence is replaced by one for another kind of device from elsewhere, and a button drawn before that is activated."""
+    ctl, b, url = served
+    rid = _own_sequence(ctl, "Mine", "amp")["id"]
+    old = "window.old = $('[data-act=new-wiring][data-v=Unbalanced]'); window.drawn = QA.S.server.rev; QA.render = function () {};"
+    steps = [do("$('#wName').focus(); document.execCommand('insertText', false, 'Unit 7'); await until(function () { return !$('[data-act=new-how]').disabled; }); click('[data-act=new-how][data-v=sequence]');"
+                " await until(function () { return $('[data-act=new-seq]') && !$('[data-act=new-seq]').disabled; }); click('[data-act=new-seq][data-v=existing]'); await until(function () { return $('#wKind') && !$('#wKind').disabled; });"
+                " var k = $('#wKind'); k.value = '%s'; k.dispatchEvent(new Event('change', { bubbles: true })); await until(function () { return !$('[data-act=new-wiring]').disabled; });"
+                " window.draw = QA.render; %s return $('.wlead').textContent;" % (rid, old))]
+    first = b.run(url, 1280, 800, READY, steps + [
+        # (another client saves it as one for a DAC; the state arrives, the page not drawn again yet)
+        do("var r = await QA.get('/api/v1/recipes/%s?raw=1'), dac = await QA.get('/api/v1/recipes/%s?raw=1');"
+           " ['device', 'session', 'levels', 'steps', 'every', 'everyFormat', 'needs', 'about'].forEach(function (x) { delete r[x]; if (dac[x] !== undefined) r[x] = dac[x]; }); ['id', 'kind', 'file', 'format', 'version', 'changed', 'made', 'from'].forEach(function (x) { delete r[x]; });"
+           " await QA.api('PUT', '/api/v1/recipes/%s', r); await until(function () { return QA.newSequence() && QA.newSequence().device === 'dac'; }); return $('.wlead').textContent;" % (rid, DACS[0], rid)),
+        do("QA.actions['new-wiring'](window.old); var a = JSON.stringify(QA.S.ui.wWired || null); QA.render = window.draw; QA.render(); QA.renderNow(); return [a, $('.wlead').textContent];"),
+        do("click('[data-act=new-wiring][data-v=Balanced]'); await until(function () { return QA.S.ui.wWired; }); return JSON.stringify(QA.S.ui.wWired);")])
+    got = [x for x in first if x is not None and x is not True]
+    assert got[0].startswith("How the analyzer’s outputs") and got[1] == got[0]                       # (the question on the page is the old one still)
+    assert got[2][0] == "null" and got[2][1].startswith("How the DAC’s outputs"), got                 # ignored, and asked again
+    assert json.loads(got[3]) == {"dac": True, "mode": "Balanced", "out": "", "in": ""}
+
+
+def test_a_wiring_button_carries_its_question(app):  # noqa: F811
+    """What the button was drawn for, as POST /projects' `shown` says it; one drawn for another sequence, or none, answers nothing."""
+    got = form(app, """
+      var mark = function () { var h = QA.pages.welcome(), m = h.match(/data-act="new-wiring"[^>]*data-q="([^"]*)"/); return m ? QA.unesc(m[1]) : null; }, drawn = 0, was = QA.render;
+      QA.render = function () { drawn += 1; };
+      QA.S.ui.wName = 'P'; how('manual'); out.manual = mark(); how('sequence'); seq('existing'); QA.S.ui.wKind = '%s'; out.dac = mark(); QA.S.ui.wKind = '%s'; out.amp = mark();
+      drawn = 0; [out.manual, out.dac, undefined].forEach(function (q) { QA.actions['new-wiring']({ dataset: { key: 'mode', v: 'Balanced', q: q } }); });
+      out.ignored = [QA.S.ui.wWired || null, drawn]; QA.actions['new-wiring']({ dataset: { key: 'mode', v: 'Balanced', q: out.amp } }); out.taken = QA.S.ui.wWired.mode; QA.render = was;""" % (DACS[0], AMP))
+    assert [json.loads(got[k]) for k in ("manual", "dac", "amp")] == [{"kind": "", "dac": False, "changed": None}, {"kind": DACS[0], "dac": True, "changed": None}, {"kind": AMP, "dac": False, "changed": None}]
+    assert got["ignored"] == [None, 3] and got["taken"] == "Balanced"
+
+
 @need_browser
 def test_step_2_by_the_arrow_keys_and_what_it_needs_said(served):
     """The arrows change a radio button: what the page shows is what it keeps, and Create a custom sequence opens nothing by
@@ -480,16 +535,17 @@ def test_open_takes_exactly_one_and_goes_into_it(app):  # noqa: F811
 
 
 def test_delete_asks_once_more_in_place_and_names_the_one_that_stays(app):  # noqa: F811
+    readable = dict(LIST, known=[dict(p, who=p["who"] or "c1") for p in LIST["known"]])
     got = sheet(app, """
       var t0 = 1e12; Date.now = function () { return t0; };
       ['/p/A.qa403', '/p/B.qa403', '/away/C.qa403'].forEach(pick); await act('delete'); out.armed = look(); await act('delete'); out.dbl = posts.length;
       pick('/away/C.qa403'); out.changed = look(); pick('/away/C.qa403'); await act('delete'); t0 += 1000;
       said.del = { deleted: ['/p/A.qa403', '/p/B.qa403'], failed: [{ path: '/away/C.qa403', name: 'Cable', code: 'not_deleted', say: "it couldn't be moved to the Trash (Permission denied)" }] };
       await act('delete'); out.after = look(); pick('/p/A.qa403'); out.next = look();
-      await act('browse'); pick('/p/B.qa403'); await act('delete'); out.one = look(); t0 += 1000; said.del = { deleted: ['/p/B.qa403'], failed: [] }; await act('delete');""")
+      await act('browse'); pick('/p/B.qa403'); await act('delete'); out.one = look(); t0 += 1000; said.del = { deleted: ['/p/B.qa403'], failed: [] }; await act('delete');""", readable)
     assert got["armed"]["delete"] == "Click again to delete 3 projects and their runs" and got["dbl"] == 0
     assert got["changed"]["delete"] == "Delete"                                                                          # another tick: asked afresh
-    want = {"projects": [{"path": p["path"], "confirm": p["name"], "who": p["who"]} for p in LIST["known"]]}
+    want = {"projects": [{"path": p["path"], "confirm": p["name"], "who": p["who"]} for p in readable["known"]]}
     said = "Cable was not deleted because it couldn't be moved to the Trash (Permission denied)."
     assert got["posts"][0] == ["/api/v1/projects", want] and said in got["after"]["text"] and said not in got["next"]["text"]      # the window stays, naming it
     assert got["one"]["delete"] == "Click again to delete 1 project and its runs"
@@ -516,6 +572,19 @@ def test_what_delete_asked_about_is_what_is_deleted_or_nothing(app):  # noqa: F8
     assert got["same"][:2] == [arm, arm] and got["opened"][:2] == [arm, "Delete"] and got["replaced"][:2] == [arm, "Delete"]
     assert got["elsewhere"] == [arm, "Delete", ["Amp", "Buffer ticked", "Cable"]]
     assert got["opened"][2][:2] == ["Amp ticked", "Buffer ticked"] and got["replaced"][2][:2] == ["Amp", "Buffer ticked"] and got["posts0"] == 0
+
+
+def test_a_project_that_cannot_be_read_is_not_deleted_from_the_window(app):  # noqa: F811
+    """No identity to delete it by: Delete says why and asks nothing, till it is no longer ticked. It can still be ticked and opened."""
+    got = sheet(app, """
+      var t0 = 1e12; Date.now = function () { return t0 += 1000; }; said.del = { deleted: ['/p/A.qa403'], failed: [] };
+      pick('/p/A.qa403'); pick('/away/C.qa403'); await act('delete'); out.no = look(); await act('delete'); out.again = look(); out.none = posts.length;
+      pick('/away/C.qa403'); out.left = look(); await act('delete'); out.armed = look().delete; await act('delete');""")
+    why = "Cable cannot be deleted here because its project file cannot be read. Delete its folder in the Finder."
+    for k in ("no", "again"):
+        assert got[k]["delete"] == "Delete" and got[k]["text"].count(why) == 1 and got[k]["rows"] == ["Amp ticked", "Buffer", "Cable ticked"]
+    assert got["none"] == 0 and why not in got["left"]["text"] and got["armed"] == "Click again to delete 1 project and its runs"
+    assert got["posts"] == [["/api/v1/projects", {"projects": [{"path": "/p/A.qa403", "confirm": "Amp", "who": "a1"}]}]]
 
 
 def test_import_takes_a_folder_or_a_zip(app):  # noqa: F811
@@ -795,6 +864,70 @@ def test_an_import_goes_into_the_project_it_was_started_for(ctl, tmp_path):
         assert e.value.code == "bad_request"
 
 
+@pytest.mark.parametrize("open_first", (True, False), ids=("another open before", "none open before"))
+def test_an_import_by_path_goes_into_the_project_that_was_open_when_it_started(ctl, tmp_path, monkeypatch, open_first):
+    """A script names no project: another opened while the file is read gets nothing of it."""
+    _amplifier(ctl)
+    f = ctl.export_setup(str(tmp_path / "all"))["path"]
+    b = ctl.new_project("B", path={"mode": "Balanced"})["path"]
+    ctl.patch_settings({"thd": {"freq": 1234.0}})
+    a = ctl.new_project("A", path={"mode": "Balanced"})["path"]
+    read, reading, go = Path.read_text, threading.Event(), threading.Event()
+
+    def held(self, *args, **k):
+        text = read(self, *args, **k)
+        if str(self) == f and threading.current_thread() is not threading.main_thread():
+            reading.set()
+            assert go.wait(20)
+        return text
+    monkeypatch.setattr(Path, "read_text", held)
+
+    def while_reading(do, **meant):
+        reading.clear(), go.clear()
+        got = []
+
+        def run():
+            try:
+                got.append(ctl.import_setup(f, **meant))
+            except ApiError as e:
+                got.append(e)
+        t = threading.Thread(target=run)
+        t.start()
+        assert reading.wait(20)
+        do()
+        go.set()
+        t.join(20)
+        return got[0]
+    if not open_first:
+        ctl.close_project()
+    e = while_reading(lambda: ctl.open_project(b))
+    assert isinstance(e, ApiError) and (e.status, e.code) == (409, "project_changed") and "B" in e.message and "Nothing was imported." in e.message
+    assert ctl.session.name == "B" and ctl.settings["thd"]["freq"] == 1234.0
+    if open_first:
+        # the same project, closed and opened again meanwhile, is the one it was started for; closed for good, there is none
+        ctl.open_project(a)
+        assert while_reading(lambda: (ctl.close_project(), ctl.open_project(a)))["settings"]["thd"]["freq"] == 440.0
+        assert while_reading(ctl.close_project).code == "project_changed"
+        ctl.open_project(a)
+    # named, it goes by the name alone, as before
+    assert while_reading(lambda: ctl.open_project(b), project=b)["settings"]["thd"]["freq"] == 440.0 and ctl.session.name == "B"
+
+
+def test_an_import_says_which_curves_and_limits_changed(ctl, tmp_path):
+    """They are saved beside the settings, so `changed` doesn't count them: `also` names them."""
+    ctl.new_project("One", path={"mode": "Balanced"})
+    whole = ctl.setup()
+    flat = [[20.0, 0.0], [1000.0, 0.0], [20000.0, 0.0]]
+    curve = {"name": "Mask", "points": [[20, -1, 1], [20000, -1, 1]]}
+    rule = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -60}
+    for more, also in (({"userWeighting": {"name": "Flat", "points": flat}}, ["weighting curve"]), ({"frCorrection": {"curve": {"name": "Mic", "points": flat}}}, ["correction curve"]),
+                       ({"moreLimits": {"rules": [], "curves": {"fr": curve}}}, ["limit curve of Frequency response"]), ({"moreLimits": {"rules": [rule], "curves": {}}}, ["limit curve of Frequency response", "limits on other readings"])):
+        r = ctl.apply_setup(dict(whole, **more))
+        assert (r["changed"], r["ignored"], r["also"]) == (0, [], also)
+        assert ctl.apply_setup(dict(whole, **more))["also"] == []                                    # (as it is already)
+    assert ctl.apply_setup(dict(whole, userWeighting=None, frCorrection=None, moreLimits=None))["also"] == []
+
+
 def test_a_file_that_is_no_settings_file_changes_nothing(ctl, tmp_path):
     ctl.connect()
     ctl.new_project("One", {"dut": "none"}, path={"mode": "Balanced"})
@@ -873,6 +1006,11 @@ def test_an_import_names_its_project_and_says_what_is_now_in_force(app):  # noqa
     assert "1 setting changed." in got["text"] and "Level control" not in got["text"] and "Left out thd.x" in got["text"] and got["rows"]["path"][0] == ["Signal path configuration", "Unbalanced"]
     got = run({"thd": {"drive": "Output watts", "outW": 5}, "session": {"load": 0}}, dict(base, changed=0))
     assert "No setting changed." in got["text"] and "Watts need the load" in got["rows"]["levels"][0][1] and "0 Ω" not in got["rows"]["levels"][0][1]
+    # a curve or a limit changed: said by its name, and not that nothing changed
+    says = lambda **k: run({}, dict(base, **k))["text"]      # noqa: E731
+    assert "Project settings imported The weighting curve changed. You must confirm" in says(changed=0, also=["weighting curve"])
+    assert "2 settings changed. The weighting curve and the correction curve changed. You must" in says(changed=2, also=["weighting curve", "correction curve"])
+    assert "The path calibration, the correction curve and the limits on other readings changed." in says(changed=0, also=["path calibration", "correction curve", "limits on other readings"])
     # refused, another project being open by then: the reason, and no such message
     got = run({}, dict(base, no="Another project, B, is open now. Nothing was imported."))
     assert got["text"] == "" and got["toasts"] == ["Another project, B, is open now. Nothing was imported."]
