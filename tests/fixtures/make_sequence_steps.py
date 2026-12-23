@@ -1,7 +1,8 @@
 """make_sequence_steps.py out.json: what every step of every built-in sequence is set up with on a project whose pages are
 at the app's defaults, as the check before a run sets it up. sequence_steps_0550.json was made by it at 0.55.0, the last
 version whose steps took what they did not set from the measurement's page; tests/test_sequence_step_defaults.py makes
-the same again with the program as it is and compares."""
+the same again with the program as it is and compares. Quick check's rows alone are 0.57.0's: its first two steps play at
+the sequence's level since then, 100 mV unless another entry is chosen, where they played 1 V."""
 import copy
 import json
 import sys

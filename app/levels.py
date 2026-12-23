@@ -743,15 +743,15 @@ def level_loads(steps: Any, each: bool = False) -> Dict[str, Any]:
     return {pid: (s[0] if len(s) == 1 else 0.0) for pid, s in seen.items() if s != [None]}
 
 
-def second_loads(steps: Any, presets: Optional[dict] = None) -> Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]]:
+def second_loads(steps: Any, group: Optional[Any] = None) -> Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]]:
     """Output impedance's second loads, by the level its step's output level follows: {level: [(the load the step runs
     into first, as level_loads() has it, None for the Project page's; its second load, a number or {"timesLoad": x};
     its side)]}, each once. The second pass plays the generator level the first set, into the second load: a level in
     watts is that power into the first load only (twice it into half the load). `steps` as level_loads() takes them.
 
-    The second load and the side are the ones the step will actually set (final pass, L3): its own, else its preset's
-    where a file of an earlier version names one (`presets`: Output impedance's presets by name, {name: {"settings":
-    {...}}}), else the app's defaults, which every step starts from."""
+    The second load and the side are the ones the step will actually set (final pass, L3): `group`, a function that
+    gives a step's own group as it is set up (recipes.group_as_written); without one, or for a step it can't read, the
+    app's defaults and the step's own."""
     from . import settings as ST
     out: Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]] = {}
     load: Optional[float] = None
@@ -768,13 +768,14 @@ def second_loads(steps: Any, presets: Optional[dict] = None) -> Dict[str, List[T
         held = st.get("settingsTpl") if isinstance(st.get("settingsTpl"), dict) else st.get("settings")
         g = (held or {}).get("zout") if isinstance(held, dict) else None
         g = g if isinstance(g, dict) else {}
-        saved = (((presets or {}).get(st.get("preset")) or {}).get("settings") or {}) if st.get("preset") else {}
         cur = {k: ST.SCHEMA["zout"][k].default for k in ("load2", "side")}
-        for k in cur:
-            if isinstance(saved, dict) and k in saved:
-                cur[k] = saved[k]
-            if k in g and not is_token(g[k]):
-                cur[k] = g[k]
+        cur.update({k: g[k] for k in cur if k in g and not is_token(g[k])})
+        if group is not None and any(is_token(g.get(k)) for k in ("outW", "outV")):
+            try:
+                as_set = group(dict(st, settings=held))
+                cur.update({k: as_set[k] for k in cur if not is_token(as_set[k])})
+            except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+                pass                                   # (a draft of any shape: the sequence's problem says what is wrong)
         for k in ("outW", "outV"):
             if is_token(g.get(k)):
                 item = (load, cur["load2"], cur["side"])

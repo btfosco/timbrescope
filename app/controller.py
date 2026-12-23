@@ -53,6 +53,7 @@ from . import headline as HL
 from . import hookupdraw as HD
 from . import jsonin
 from . import levels as LV
+from . import older as OL
 from . import limits as LM
 from . import present as PR
 from . import reads as RD
@@ -4626,14 +4627,16 @@ class Controller:
         """A recipe as the creator has it, checked without saving: the first thing the check refuses (`problem`), the
         values that don't fit their settings (`problems`), the id and file saving would take and what is in the way
         (`clash`), the change summary (against `original`: an id, read as written, or a recipe), each step's level and
-        relative values in words with what they work out at now (`steps`), and its words at `levels` (`text`). Needs
-        no project and no analyzer."""
+        relative values in words with what they work out at now (`steps`), what each step runs with (its `setup`, from
+        the function that sets a step up for a run: _setups), its words at `levels` (`text`), and, for a sequence of an
+        earlier version that names a preset, the steps as saving it would make them and what that changes (`older`:
+        app/older.py). Needs no project and no analyzer."""
         if not isinstance(recipe, dict):
             raise ApiError(400, "bad_request", "recipe is the sequence to check: {recipe: {...}, original?, editing?, levels?}")
         if editing is not None and not isinstance(editing, str):
             raise ApiError(400, "bad_request", "editing is the id of the sequence being edited, as text, or left out")
         out: dict = {"ok": False, "problem": None, "problems": [], "id": "", "file": "", "clash": None, "changes": None,
-                     "steps": [], "picks": {}, "levelText": {}, "worked": {}}
+                     "steps": [], "picks": {}, "levelText": {}, "worked": {}, "older": None}
         try:                                             # a NaN or a nesting too deep: the problem alone, nothing echoed back
             RC.sound(recipe)
         except RC.RecipeError as e:
@@ -4645,8 +4648,18 @@ class Controller:
             except RC.RecipeError as e:
                 raise ApiError(400, "bad_request", f"original: {e}") from None
         clean = None
+        presets = self._presets_now()
+        with self.lock:
+            here, project = copy.deepcopy(self.settings), self.session is not None
+            rec = (self.session.data if self.session is not None else self._no_project).get("noiseLimitAs")
+        # (what the project's noise limit was set as, a level or an SNR: _noise_limit_as)
+        level = rec["level"] if isinstance(rec, dict) and rec.get("limit") == here["limits"].get("noise") and isinstance(rec.get("level"), bool) else here["noise"].get("grade") == "Level"
         try:
-            clean = RC.with_preset_values(RC.check(recipe), self._presets_now())     # (as saving it would)
+            out["older"] = OL.convert(RC.check(recipe, idle=True), here, self._vp, presets, self._playback_name, project, level)
+        except (RC.RecipeError, ST.SettingsError):       # (the problem below says what is wrong)
+            pass
+        try:
+            clean = RC.with_preset_values(RC.check(recipe), presets)     # (as saving it would)
         except RC.RecipeError as e:
             out["problem"] = {"step": e.step, "field": e.field, "message": str(e)}
         if clean is None and isinstance(recipe, dict) and isinstance(recipe.get("steps"), list):
@@ -4683,7 +4696,7 @@ class Controller:
             except (ValueError, ArithmeticError, TypeError):   # RecipeError, or an original of any shape: compared as sent
                 pass
         try:
-            out["changes"] = RC.changes(work, orig, self.store.presets())
+            out["changes"] = RC.changes(work, orig, presets)
         except Exception:                                # noqa: BLE001
             out["changes"] = None
         bound, unbound = None, ""
@@ -4696,8 +4709,9 @@ class Controller:
             bound, unbound = None, str(e)
         decl = (bound or {}).get("levels") or (work.get("levels") if isinstance(work.get("levels"), dict) else {})
         s = settings
+        setups = self._setups(work, bound, settings)
         for i, st in enumerate(work.get("steps") or [] if isinstance(work.get("steps"), list) else []):
-            entry: dict = {"tokens": {}, "preview": {}, "why": {}}
+            entry: dict = {"tokens": {}, "preview": {}, "why": {}, "setup": setups[i]}
             st = st if isinstance(st, dict) else {}
             if st.get("load") is not None:
                 try:
@@ -4738,6 +4752,83 @@ class Controller:
             out["text"] = {"about": bound.get("about") or "", "needs": bound.get("needs") or "", "before": bound.get("before") or "",
                            "steps": [{"name": (st or {}).get("name") or "", "ask": (st or {}).get("ask") or ""} for st in bound.get("steps") or []]}
         return out
+
+    def _setups(self, work: dict, bound: Optional[dict], settings: dict) -> List[Optional[dict]]:
+        """What each step of a draft runs with, from the project as it stands: set up one after the other by the function
+        that sets a step up for a run (RC.set_up). [{settings: {the measurement's group, path, and dac for a step that
+        runs with a DAC}, setBy: {"group.key": {step, name}} (the settings of the project, RC.PROJECT_OWN, that an earlier
+        step of the sequence sets), dac: whether it runs with a DAC}, or None for a step that can't be read]. What can't be
+        worked out now (a value that needs the load) is left at the default."""
+        out: List[Optional[dict]] = []
+        by: Dict[str, dict] = {}
+        s = settings
+        steps = work.get("steps") if isinstance(work.get("steps"), list) else []
+        for i, st in enumerate(steps):
+            try:
+                m = st["meas"]
+                if m not in ST.MEASUREMENTS:
+                    out.append(None)
+                    continue
+                own = {g: kv for g, kv in ((bound["steps"][i] if bound else st).get("settings") or {}).items()
+                       if g in ST.SCHEMA and isinstance(kv, dict)}
+                step = {"meas": m, "settings": own, "limit": st.get("limit")}
+                if st.get("load") is not None:
+                    s = LV.with_load(s, float(st["load"]))
+                elif bound and bound["steps"][i].get("noLoad"):
+                    s = dict(s, session=dict(s["session"], load=0.0, loadWatts=0.0))
+                x = None
+                for tried in (step, dict(step, settings={g: {k: v for k, v in kv.items() if not isinstance(v, dict)} for g, kv in own.items()}),
+                              dict(step, settings={}, limit=None)):
+                    try:
+                        x, _ = RC.set_up(tried, s, self._vp, {"l1Dbfs": self._l1_of}, None, _held_to_ceiling)
+                        break
+                    except (ST.SettingsError, RC.RecipeError):
+                        continue
+                if x is None:
+                    out.append(None)
+                    continue
+                stated = {f"{g}.{k}" for g, kv in own.items() for k in kv if k in RC.PROJECT_OWN.get(g, ())}
+                dac = RC.runs_with_dac(step, s)
+                out.append({"settings": {g: copy.deepcopy(x[g]) for g in dict.fromkeys((m, "path") + (("dac",) if dac else ()))},
+                            "setBy": {k: dict(v) for k, v in by.items() if k not in stated}, "dac": dac})
+                by.update({k: {"step": i, "name": str(st.get("name") or ST.TITLES[m])} for k in stated})
+                s = x
+            except Exception:                            # noqa: BLE001  (a draft of any shape: the problem says what is wrong)
+                out.append(None)
+        return out
+
+    def _playback_name(self, uid: str) -> str:
+        """A playback device's name from its id, or the id where it isn't attached."""
+        try:
+            with self.lock:
+                return next((str(d["name"]) for d in self._dac_devices(bool(self.settings["analyzer"]["demo"])) if d.get("id") == uid), uid)
+        except Exception:                                # noqa: BLE001  (no list to be had: the id says which)
+            return uid
+
+    def load_step_preset(self, step: Any, name: Any) -> dict:
+        """A step of a sequence (as a draft or a file has it) with a preset's values in place of its measurement's own
+        settings (RC.preset_values), what follows the level included: {step, limitRemoved, text}. Nothing in it names
+        the preset, and nothing is saved. The preset's limit is not loaded. The step's own limit stays while it is
+        checked on the same reading; one that would mean something else (Noise & hum's, a noise level or an SNR:
+        RC.limit_unit) is removed, and `text` says so. 404 no_preset for a preset that isn't there."""
+        if not isinstance(step, dict) or step.get("meas") not in ST.MEASUREMENTS or not isinstance(step.get("settings") or {}, dict):
+            raise ApiError(400, "bad_request", "step is a step of a sequence: {meas, settings, limit, …}")
+        m, name = step["meas"], str(name or "")
+        kept = (self._presets_now().get(m) or {}).get(name)
+        if kept is None:
+            raise ApiError(404, "no_preset", f"No preset {name!r} for {ST.TITLES[m]}.")
+        own = {g: copy.deepcopy(kv) for g, kv in (step.get("settings") or {}).items() if g != m}
+        values = RC.preset_values(m, kept)
+        out = {k: copy.deepcopy(v) for k, v in step.items() if k not in RC.READ_ONLY_KEYS}
+        out["settings"] = dict({m: values} if values else {}, **own)
+        text, removed = "The step’s limit did not change.", False
+        if RC.takes_limit(step) and m in ST.SCHEMA["limits"]:
+            was, now = RC.limit_unit(m, step.get("settings")), RC.limit_unit(m, out["settings"])
+            if was != now:                               # (only Noise & hum's limit has two meanings: engine.verdict)
+                out["limit"], removed = None, True
+                words = {"dB": ("an SNR in dB", "its SNR in dB"), "dBV": ("a noise level in dBV", "its noise level in dBV")}
+                text = f"The step’s limit was removed, because it was {words[was][0]} and the step is now checked on {words[now][1]}."
+        return {"step": out, "limitRemoved": removed, "text": f"Loaded “{name}”. {text}"}
 
     @staticmethod
     def _full_path(path: Any, code: str, what: str) -> Path:
@@ -4823,9 +4914,12 @@ class Controller:
         without its marker and place in the list, saying which it came from)."""
         src = self.recipe(rid, raw=True)
         try:
-            clean = RC.with_preset_values(RC.check(src), self._presets_now())
+            presets = self._presets_now()
+            clean = RC.with_preset_values(RC.check(src), presets)
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
+        with self.lock:                                  # (a file of an earlier version: what its export does otherwise)
+            older = OL.convert(RC.check(src), copy.deepcopy(self.settings), self._vp, presets, self._playback_name, self.session is not None)
         if src.get("kind") == "builtin":
             meta = {"from": src["name"]}
         else:
@@ -4848,7 +4942,7 @@ class Controller:
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write {p}: {self._os_words(e)}.") from None
         self._log("app", f"Exported the sequence “{src['name']}” to {p}")
-        return {"path": str(p), "bytes": len(data)}
+        return dict({"path": str(p), "bytes": len(data)}, **({"changes": older["changes"]} if older and older["changes"] else {}))
 
     def recipe_runs(self) -> List[dict]:
         """The open project's runs of recipes, oldest first: {id, recipe, name, started, finished, state, steps: [...]}."""
@@ -4966,10 +5060,10 @@ class Controller:
         return out
 
     def _second_loads(self, steps: Any) -> dict:
-        """LV.second_loads of a recipe's steps as written (the lock held), with the presets that a step of an earlier
-        version's file names."""
+        """LV.second_loads of a recipe's steps as written (the lock held), each step's group as it is set up (RC.set_up)."""
         named = isinstance(steps, list) and any(isinstance(st, dict) and st.get("meas") == "zout" and st.get("preset") for st in steps)
-        return LV.second_loads(steps, self.store.presets().get("zout") if named else None)
+        presets = self.store.presets() if named else None
+        return LV.second_loads(steps, lambda st: RC.group_as_written(st, self.settings, self._vp, presets))
 
     def _written_steps(self) -> Dict[str, list]:
         """Each recipe's steps as written (levels, tokens and plain values as its file has them), by id (the lock held):
@@ -5045,7 +5139,7 @@ class Controller:
         tick = self._kept_every(rid, decl)
         own = src.get("every")
         level = tick if isinstance(tick, str) and tick in multi else own if own in multi else multi[0]
-        clean = RC.check(src)
+        clean = RC.check(src, idle=True)
         entries = [ch["id"] for ch in decl[level]["choices"]]
         passes = [LV.apply(clean, dict(kept, **{level: cid})) for cid in entries]
         keep, skipped, sigs, pairs = self._same_level_rounds(passes, level, self.settings)
@@ -5209,7 +5303,7 @@ class Controller:
             raise ApiError(400, "bad_request", "levels is an object: {level: choice id, or a number in the level's own unit}")
         raw = self.recipe(rid, raw=True)
         try:
-            clean = dict(RC.check(raw), id=raw["id"], kind=raw.get("kind", "user"))
+            clean = dict(RC.check(raw, older=True), id=raw["id"], kind=raw.get("kind", "user"))
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
         n_steps = len(clean["steps"])
@@ -5472,7 +5566,7 @@ class Controller:
         for r in recipes:
             if isinstance(kept, dict) and r.get("id") in kept and r.get("kind") in ("builtin", "user"):
                 try:                                   # (the steps as written: a tick names a step by its name as written)
-                    steps = RC.check(self._stored_recipe(r["id"]))["steps"]
+                    steps = RC.check(self._stored_recipe(r["id"]), idle=True)["steps"]
                 except (ApiError, RC.RecipeError):
                     continue
                 k = self._kept_off(r["id"], steps)
@@ -5484,7 +5578,7 @@ class Controller:
         """The steps the open project keeps turned off for a recipe, and which steps use which one's result."""
         src = self._stored_recipe(rid)
         try:
-            clean = RC.check(src)
+            clean = RC.check(src, idle=True)
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
         with self.lock:
@@ -5506,7 +5600,7 @@ class Controller:
         rid = str(rid)
         src = self._stored_recipe(rid)
         try:
-            clean = RC.check(src)
+            clean = RC.check(src, idle=True)
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
         steps = clean["steps"]
@@ -5627,8 +5721,8 @@ class Controller:
         connected or, with no load on the Project page, taken off (`noLoad`) (the rating's words staying the Project
         page's while a level from it is a power into that load, the load's power rating the parts list's for a load that
         changes, and the Project page's own for the load it named with one as the run began, the smaller where both give
-        one), the app's defaults first (RC.defaults_patch: nothing comes from the measurement's page), then the preset
-        that a file of an earlier version names, then its settings worked out against the project, then the checks made
+        one), its settings as the run puts them in force (RC.set_up: the app's defaults, the preset that a file of an
+        earlier version names, then its own, worked out against the project), then the checks made
         before anything plays that need no analyzer. A step recorded once and referred to each other round's level
         (`refer`, recorded in round once_in[step]) plays nothing there: only its analysis settings follow. A value the
         project can't give (the load, the rated output, a gain no step before measures) is 409 level_unmet; a setting
@@ -5699,37 +5793,18 @@ class Controller:
                 conn = (r, i, st["name"])
             if i in refer:                             # the round that records it: the load its recording is made into
                 rec_load[i] = float(s["session"].get("load") or 0.0)
-            preset_keys: Any = ()                      # what its saved setup sets
+            why = self._states_other_bench(st, s)
+            if why:
+                return unfit(why)
+            if st.get("preset") and presets is None:
+                presets = self.store.presets()
             try:
-                s = self._vp(s, RC.defaults_patch(m))
-                if st.get("preset"):
-                    if presets is None:
-                        presets = self.store.presets()
-                    kept = (presets.get(m) or {}).get(st["preset"])
-                    if kept is None:
-                        return unfit(f"no preset “{st['preset']}” for {ST.TITLES[m]}.")
-                    preset_keys = set(kept.get("settings") or {})
-                    for k, v in (kept.get("settings") or {}).items():       # as apply_preset puts it: what no longer fits is left out
-                        if k in ST.SCHEMA[m]:
-                            try:
-                                s = self._vp(s, {m: {k: v}})
-                            except ST.Refused384 as e:  # 384 kHz where it is not offered: refused, saying which case
-                                return unfit(e)
-                            except ST.SettingsError:
-                                pass
-            except ST.SettingsError as e:
+                # as the run sets it up, by the same function; within 0.1 dB of the ceiling: at it
+                s, _ = RC.set_up(dict(st, settings=given), s, self._vp, {"l1Dbfs": self._l1_of}, presets, _held_to_ceiling)
+            except (RC.PresetGone, ST.SettingsError) as e:
                 return unfit(e)
-            try:
-                # within 0.1 dB of the ceiling: at it; a step's own level alone, flat, from the analyzer (RC.alone)
-                patch = _held_to_ceiling(RC.step_patch(dict(st, settings=given), s, {"l1Dbfs": self._l1_of}, preset_keys))
             except RC.RecipeError as e:
                 return unmet(e)
-            if RC.takes_limit(st):
-                patch = dict(patch, limits={m: st["limit"], "on": True})
-            try:
-                s = self._vp(s, patch)
-            except ST.SettingsError as e:
-                return unfit(e)
             for g, kv in (cst.get("settings") or {}).items():               # a level token that does nothing as the step is set up
                 for k, v in kv.items() if isinstance(kv, dict) else ():
                     if RC._holds_token(v):
@@ -5782,6 +5857,20 @@ class Controller:
                     return unfit(why)
             if m == "thd":
                 gain_before = True
+        return None
+
+    @staticmethod
+    def _states_other_bench(st: dict, s: dict) -> Optional[str]:
+        """Why a step of an earlier version's file can't run that states a setting which only the project states since
+        0.57.0 (RC.NOT_IN_STEPS: the mains frequency, the path calibration, the correction curve), where the project (`s`)
+        has it otherwise, or None: the step would be read at another value than its file says."""
+        for g, kv in (st.get("settings") or {}).items():
+            for k, v in kv.items() if isinstance(kv, dict) else ():
+                if k in RC.NOT_IN_STEPS.get(g, ()) and not _same_value(v, s[g].get(k), False):
+                    f = ST.SCHEMA[g][k]
+                    said = lambda x, f=f: f"{x} {f.unit}".strip()
+                    return (f"the step's file sets {f.label} to {said(v)}, and the project has {said(s[g].get(k))}. Since version 0.57.0 every step uses "
+                            f"the project's {f.label}. Set it on the {ST.TITLES[g]} page, or open the sequence in the sequence editor and save it.")
         return None
 
     @staticmethod
@@ -5987,8 +6076,8 @@ class Controller:
         """Which of a bound recipe's steps drive the device to its limits (the lock held; `s`: the project as it stands):
         every Maximum output search, and a level sweep (Stepped level sweep, or Intermodulation measured against level)
         that runs to a distortion stop (stopAt), or to the inputs' limit or the ceiling: its top an inputMax or a ceiling
-        value, or set by the generator at the ceiling. Each step's settings: the app's defaults, the preset that it
-        names (a file of an earlier version), then its own."""
+        value, or set by the generator at the ceiling. Each step's settings: as it is set up (RC.set_up), what is worked
+        out when it runs as written."""
         presets = None
         out: List[bool] = []
         for st in steps:
@@ -5996,16 +6085,12 @@ class Controller:
             if m not in self.LIMIT_STOPS:
                 out.append(m == "maxout")
                 continue
-            g = dict(RC.defaults_patch(m)[m])
-            if st.get("preset"):
-                if presets is None:
-                    try:
-                        presets = self.store.presets()
-                    except Exception:                  # noqa: BLE001  (no saved setups to read: the step's own settings decide)
-                        presets = {}
-                g.update((((presets.get(m) or {}).get(st["preset"]) or {}).get("settings") or {}))
-            own = (st.get("settings") or {}).get(m) or {}
-            g.update(own)
+            if st.get("preset") and presets is None:
+                try:
+                    presets = self.store.presets()
+                except Exception:                      # noqa: BLE001  (no saved setups to read: the step's own settings decide)
+                    presets = {}
+            g = RC.group_as_written(st, s, self._vp, presets)
             if m == "imd" and g.get("mode") != "Sweep":
                 out.append(False)
                 continue
@@ -6755,29 +6840,22 @@ class Controller:
                     # the project's noise limit means what the page graded by when it was set: a level (dBV) or an S/N
                     # floor (dB), as the project keeps it (_noise_limit_as), across runs and a grade switched since
                     self._noise_limit_as(save=True)
-                    # the app's defaults first, whatever the page holds: only what is away from them is changed (and marked
-                    # as the sequence's, and left out of Undo)
-                    reset = {m: {k: v for k, v in RC.defaults_patch(m)[m].items() if self.settings[m].get(k) != v}}
-                    if st.get("preset"):               # (a file of an earlier version: looked up by its name as it runs)
-                        if reset[m]:                   # the defaults first, then the preset, then the step's own
-                            self.patch_settings(reset)
-                        reset = {}
-                        self.apply_preset(m, st["preset"])
                     # a level the generator plays within 0.1 dB above the ceiling plays at it (decision W-07), and the run
                     # says so (R12); a top the analyzer's inputs set, below what the recipe would allow, is said too (R11)
                     held: List[dict] = []
                     tops = self._input_tops(st, self.settings)
-                    # a step that sets its own level plays it alone, flat, from the analyzer (RC.alone), but for what its
-                    # saved setup sets
-                    keep = ((self.store.presets().get(m) or {}).get(st["preset"]) or {}).get("settings") or {} if st.get("preset") else {}
-                    patch = _held_to_ceiling(RC.step_patch(st, self.settings, self._step_prior(job), set(keep)), held)
-                    if reset.get(m):                   # the defaults under the step's own settings, as one change
-                        patch = dict(patch, **{m: dict(reset[m], **patch.get(m, {}))})
-                    if RC.takes_limit(st):
-                        patch = dict(patch, limits={m: st["limit"], "on": True})
+                    # set up as the check before the run set it up, by the same function, and put in force as one change:
+                    # what differs from the pages, and what the step states (marked as the sequence's, and left out of Undo)
+                    new, own = RC.set_up(st, self.settings, self._vp, self._step_prior(job), self.store.presets() if st.get("preset") else None,
+                                         lambda p: _held_to_ceiling(p, held))
+                    patch = {g: {k: v for k, v in kv.items() if self.settings[g].get(k) != v or k in (own.get(g) or {})}
+                             for g, kv in new.items() if g in ST.SCHEMA}
+                    patch = {g: kv for g, kv in patch.items() if kv}
                     if patch:
-                        self.patch_settings(patch)
+                        self.patch_settings(patch, whole=new)
                         self._save_settings()
+                    if st.get("preset"):
+                        self._log("project", f"{ST.TITLES[m]}: the preset {st['preset']!r} applied")
                     if family is not None and self.hookup is None and self._hookup_key() == family[0]:
                         by = getattr(job, "continued_by", "the window")
                         self.hookup = {"key": family[0], "at": _now(),
@@ -6802,7 +6880,7 @@ class Controller:
                     if top:                            # only the one the step plays by (toW while the drive is in watts)
                         job.step_meta["inputTop"] = top
                 self._need_tone_ok(m)
-            except (ApiError, RC.RecipeError) as e:
+            except (ApiError, RC.RecipeError, ST.SettingsError) as e:
                 if isinstance(e, ApiError) and e.code == "hookup_not_confirmed":   # the API's wording names routes: this is read in the window
                     raise _HookupLost(f"{where}: the hookup isn't confirmed (it was withdrawn, or the wiring or what's connected "
                                       "changed), so nothing more was played. Confirm the hookup, then run the sequence again.") from None
@@ -7177,7 +7255,8 @@ class Controller:
                     snap = self._vp(copy.deepcopy(record["settings"]), {m: own}) if own else copy.deepcopy(record["settings"])
                 except ST.SettingsError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
-                page = {k: snap[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis" and self.settings[m].get(k) != snap[m].get(k)}
+                page = {k: snap[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis" and self.settings[m].get(k) != snap[m].get(k)
+                        and k not in RC.PROJECT_OWN.get(m, ())}
                 if page:                               # the page says what the run on show was analysed with
                     with self._set_by(job, i, rstep):
                         self.patch_settings({m: page})
@@ -7298,9 +7377,8 @@ class Controller:
 
     def _step_page(self, job: Job, st: dict) -> Tuple[dict, Optional[str]]:
         """The settings as a recipe's step's setup will leave them, from those in force (the lock not held): its load
-        connected, or taken off, the app's defaults, the preset that it names, then its own settings, worked out with the
+        connected, or taken off, then set up as the run does it (RC.set_up), worked out with the
         gain measured so far. (the settings, None), or (the page so far, why the step can't be set up so)."""
-        m = st["meas"]
         with self.lock:
             s = copy.deepcopy(self.settings)
             prior = self._step_prior(job)
@@ -7312,25 +7390,7 @@ class Controller:
             elif st["load"] is None and st.get("noLoad") and now > 0:
                 s["session"]["load"], s["session"]["loadWatts"] = 0.0, 0.0
             try:
-                s = self._vp(s, RC.defaults_patch(m))
-                keep: Any = ()
-                if st.get("preset"):
-                    kept = (self.store.presets().get(m) or {}).get(st["preset"])
-                    if kept is None:
-                        return s, f"no preset “{st['preset']}” for {ST.TITLES[m]}."
-                    keep = set(kept.get("settings") or {})
-                    for k, v in (kept.get("settings") or {}).items():   # as apply_preset puts it: what no longer fits is left out
-                        if k in ST.SCHEMA[m]:
-                            try:
-                                s = self._vp(s, {m: {k: v}})
-                            except ST.Refused384 as e:  # 384 kHz where it is not offered: refused, saying which case
-                                return s, str(e)
-                            except ST.SettingsError:
-                                pass
-                patch = _held_to_ceiling(RC.step_patch(st, s, prior, keep))
-                if RC.takes_limit(st):
-                    patch = dict(patch, limits={m: st["limit"], "on": True})
-                s = self._vp(s, patch)
+                s, _ = RC.set_up(st, s, self._vp, prior, self.store.presets() if st.get("preset") else None, _held_to_ceiling)
             except (ST.SettingsError, RC.RecipeError) as e:
                 return s, str(e)
         return s, None

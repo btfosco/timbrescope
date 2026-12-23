@@ -251,9 +251,15 @@
 [0, 4, "maxout", {"maxout.metric": "THD", "maxout.startLevel": -72.0, "maxout.top": -26.0, "limits.on": true, "limits.thd": -40.0, "limits.fr": 0.5, "limits.noise": 60.0, "limits.tvf": -35.0}],
 [0, 5, "xtalk", {"xtalk.pts": "1", "xtalk.level": -66.0, "limits.on": true, "limits.thd": -40.0, "limits.fr": 0.5, "limits.noise": 60.0, "limits.tvf": -35.0, "limits.xtalk": -40.0}]],
 "quick, single": [
-[0, 0, "thd", {}],
-[0, 1, "fr", {}],
+[0, 0, "thd", {"thd.level": -20.0}],
+[0, 1, "fr", {"fr.level": -20.0}],
 [0, 2, "noise", {}]],
+"quick, every level": [
+[0, 0, "thd", {"thd.level": -20.0}],
+[0, 1, "fr", {"fr.level": -20.0}],
+[0, 2, "noise", {}],
+[1, 0, "thd", {}],
+[1, 1, "fr", {}]],
 "dac-aes17, single": [
 [0, 0, "dac", {"dac.source": "Audio device", "dac.device": "sim-slow-filter"}],
 [0, 2, "thd", {}],

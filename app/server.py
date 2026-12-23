@@ -368,6 +368,10 @@ class Handler(BaseHTTPRequestHandler):
                          "levelSides": {f"{g}.{k}": v for (g, k), v in ST.LEVEL_SIDE.items()},
                          # what a recipe's step that sets its own level plays beside it (RC.alone; the app's defaults, as every step's)
                          "alone": RC.ALONE,
+                         # (since 0.57.0) what a sequence's step leaves as the project has it unless it states it itself
+                         # (RC.PROJECT_OWN), and what of that a step can't state (RC.NOT_IN_STEPS)
+                         "steps": {"projectOwn": {g: list(v) for g, v in RC.PROJECT_OWN.items()},
+                                   "notInSteps": {g: list(v) for g, v in RC.NOT_IN_STEPS.items()}},
                          "isoPoints": {k: list(v) for k, v in ISO_POINTS.items()},
                          # (a setting named otherwise as the settings stand: the noise limit is the SNR limit, in dB,
                          # where Noise & hum's limit metric is the SNR)
@@ -468,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
 
-    @route("POST", r"/api/v1/recipes/check", "Check a sequence without saving it: {recipe, original?: an id or a sequence, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project.")
+    @route("POST", r"/api/v1/recipes/check", "Check a sequence without saving it: {recipe, original?: an id or a sequence, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text, older}. Needs no project. Each step's setup is what it runs with. older: for a sequence that names a preset, the steps as saving it would make them, and what that changes.")
     def post_recipe_check(self):
         b = self._body()
         out = self.ctl.check_recipe(b.get("recipe"), b.get("original"), b.get("editing"), b.get("levels"))
@@ -477,6 +481,11 @@ class Handler(BaseHTTPRequestHandler):
             out = dict(out, ok=False, problem={"step": None, "field": unknown[0],
                                                "message": unknown_fields_words("A sequence", unknown, RECIPE_BODY, "")})
         self._json(200, out)
+
+    @route("POST", r"/api/v1/recipes/load-preset", "A step of a sequence with a preset's values in place of its measurement's own settings: {step, preset: a name} -> {step, limitRemoved, text}. Saves nothing. The step's limit is removed where it would mean another reading (a noise level or an SNR). 404 no_preset.")
+    def post_recipe_load_preset(self):
+        b = self._body()
+        self._json(200, self.ctl.load_step_preset(b.get("step"), b.get("preset")))
 
     @route("POST", r"/api/v1/recipes/import", "Read a sequence file in as one of your own: {path, ifExists?: refuse (the default) | replace | rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the sequence keeps the name its file gives) and is ignored.")
     def post_recipe_import(self):
@@ -1348,6 +1357,7 @@ BODY: Dict[str, tuple] = {
     "post_sequence": ("measurements", "show"),
     "post_recipes": RECIPE_BODY + ("ifExists",),
     "post_recipe_check": ("recipe", "original", "editing", "levels"),
+    "post_recipe_load_preset": ("step", "preset"),
     "post_recipe_import": ("path", "ifExists", "save", "name"),
     "put_speaker": ("points", "name", "path", "run"),
     "put_parts": ("loads", "dividers"),

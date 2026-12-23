@@ -277,12 +277,19 @@ class Client:
 
     def check_recipe(self, recipe: dict, original=None, editing: Optional[str] = None, levels: Optional[dict] = None):
         """Check a recipe without keeping it: {ok, problem, problems, id, file, clash, changes, steps, picks, levelText,
-        text}. original: an id or a recipe to set it against; editing: the id of the recipe being edited."""
+        text, older}. original: an id or a recipe to set it against; editing: the id of the recipe being edited. Each of
+        steps has its setup, what the step runs with; older: for a recipe that names a preset, its steps as keeping it would
+        make them, and what that changes (since 0.57.0)."""
         body: Dict[str, Any] = {"recipe": recipe}
         for k, v in (("original", original), ("editing", editing), ("levels", levels)):
             if v is not None:
                 body[k] = v
         return self.request("POST", "/api/v1/recipes/check", body)
+
+    def load_step_preset(self, step: dict, preset: str):
+        """A step of a recipe with a preset's values in place of its measurement's own settings: {step, limitRemoved,
+        text}. Nothing is kept (since 0.57.0)."""
+        return self.request("POST", "/api/v1/recipes/load-preset", {"step": step, "preset": preset})
 
     @staticmethod
     def _whole(path):

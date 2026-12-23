@@ -5,14 +5,42 @@
  "order": 120,
  "name": "Quick check",
  "device": null,
- "about": "Level & distortion, Frequency response and Noise & hum, each with the app’s default settings: the three that say most, in under a minute.",
- "needs": "A device, or cables only. The generator plays 1 V (0 dBV) in the first two steps, so check that the device can take it.",
+ "about": "Level & distortion, Frequency response and Noise & hum: the three that say most, in under a minute. The generator plays {level} in the first two steps. Every other setting is the app’s default.",
+ "needs": "A device, or cables only. Check that the device can take {level} at its input.",
  "session": {},
+ "levels": {
+  "level": {
+   "label": "Measurement level",
+   "default": "100mv",
+   "side": "input",
+   "custom": "V",
+   "choices": [
+    {
+     "id": "100mv",
+     "label": "100 mV (−20 dBV)",
+     "short": "100 mV",
+     "mv": 100.0
+    },
+    {
+     "id": "1v",
+     "label": "1 V (0 dBV)",
+     "short": "1 V",
+     "volts": 1.0
+    }
+   ]
+  }
+ },
  "steps": [
   {
    "name": "Level and distortion",
    "meas": "thd",
-   "settings": {},
+   "settings": {
+    "thd": {
+     "level": {
+      "level": "dBV"
+     }
+    }
+   },
    "load": null,
    "ask": "",
    "note": "",
@@ -22,7 +50,13 @@
   {
    "name": "Response",
    "meas": "fr",
-   "settings": {},
+   "settings": {
+    "fr": {
+     "level": {
+      "level": "dBV"
+     }
+    }
+   },
    "load": null,
    "ask": "",
    "note": "",
