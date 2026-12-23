@@ -3,6 +3,26 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.58.1, 23 December 2026: the buttons of the Projects page look like buttons
+
+On the Projects page, Browse / Open Recent Project in step 1 and the three wiring buttons in step 3 (Unbalanced (RCA),
+Balanced (XLR) and Mixed) had the fill of the card behind them. In the dark appearance they were black, and Browse /
+Open Recent Project looked like the Name box beside it. They now have a grey fill of their own in both appearances.
+The chosen wiring button is blue, as before, and so is Create the project.
+
+**What does not change.** What the buttons do, their names and their places. The buttons of the other pages.
+
+**Why.** The owner reported on 23 December 2026 that these buttons were not the colour of a button.
+
+**How far readings move.** No reading moves.
+
+**What programs read now.** Nothing changes.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The page
+was drawn in the dark and the light appearance before and after the change and the pictures were compared. The tests
+of the Projects page and the accessibility tests of every page passed (74 tests), and so did the short check of the
+whole program (119 tests). The whole check was not run again for a change of two colours.
+
 ## Version 0.58.0, 23 December 2026: shorter text under every setting, Show descriptions, and one layout for every row
 
 **What changed.** The text under a setting now has three separate parts:

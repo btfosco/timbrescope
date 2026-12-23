@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 23 December 2026, at version 0.58.0.
+Last updated: 23 December 2026, at version 0.58.1.
 
 ## Next, in this order (decided 4 December)
 

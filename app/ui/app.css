@@ -1,10 +1,10 @@
 :root { color-scheme: dark light; }
 html, body { margin: 0; min-height: 100%; }
-#app { --bg:#0E1014; --chrome:#13161B; --panel:#171A20; --panel-2:#1E222A; --line:#262A33; --line-strong:#363C48; --grid:#1D2129; --grid-major:#2B313C; --text:#E8EAEE; --text-2:#A6ACB8; --text-3:#8B929F; --accent:#4C9AFF; --accent-weak:rgba(76,154,255,0.14); --trace-l:#5AA8FF; --trace-r:#F2A541; --ov1:#B48CFF; --ov2:#3CC6B6; --ov3:#E86FA6; --ov4:#9BD35A; --danger:#FF6B5D; --danger-weak:rgba(255,107,93,0.15); --accent-fill:#2A6BD1; --danger-fill:#CC3527; --trace-r-text:#F2A541; --ok:#3EC28F; --ok-weak:rgba(62,194,143,0.13); --warn:#E8B64C; --warn-weak:rgba(232,182,76,0.10); --overlay:rgba(5,7,10,0.62); --shadow:0 12px 40px rgba(0,0,0,0.45);
+#app { --bg:#0E1014; --chrome:#13161B; --panel:#171A20; --panel-2:#1E222A; --button:#30343C; --line:#262A33; --line-strong:#363C48; --grid:#1D2129; --grid-major:#2B313C; --text:#E8EAEE; --text-2:#A6ACB8; --text-3:#8B929F; --accent:#4C9AFF; --accent-weak:rgba(76,154,255,0.14); --trace-l:#5AA8FF; --trace-r:#F2A541; --ov1:#B48CFF; --ov2:#3CC6B6; --ov3:#E86FA6; --ov4:#9BD35A; --danger:#FF6B5D; --danger-weak:rgba(255,107,93,0.15); --accent-fill:#2A6BD1; --danger-fill:#CC3527; --trace-r-text:#F2A541; --ok:#3EC28F; --ok-weak:rgba(62,194,143,0.13); --warn:#E8B64C; --warn-weak:rgba(232,182,76,0.10); --overlay:rgba(5,7,10,0.62); --shadow:0 12px 40px rgba(0,0,0,0.45);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
   height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
 /* The header and the footer stay put: the navigator, the page and the guide each scroll on their own between them. */
-#app.light { --bg:#F4F6F9; --chrome:#EEF1F5; --side:#E6EAF0; --panel:#FFFFFF; --panel-2:#EFF2F7; --line:#CDD3DC; --line-strong:#B4BCC8; --grid:#EAEEF3; --grid-major:#D3D9E2; --text:#171B22; --text-2:#414A59; --text-3:#5A6474; --accent:#0A5FD0; --accent-weak:rgba(10,95,208,0.12); --trace-l:#0A5FD0; --trace-r:#C2660A; --ov1:#7A4FD6; --ov2:#128C80; --ov3:#B8326F; --ov4:#4E8A1A; --danger:#B8261E; --danger-weak:rgba(184,38,30,0.10); --accent-fill:#0A5FD0; --danger-fill:#B8261E; --trace-r-text:#A85600; --ok:#17703A; --ok-weak:rgba(23,112,58,0.11); --warn:#8A5200; --warn-weak:rgba(138,82,0,0.10); --overlay:rgba(18,21,27,0.38); --shadow:0 12px 40px rgba(18,21,27,0.18); }
+#app.light { --bg:#F4F6F9; --chrome:#EEF1F5; --side:#E6EAF0; --panel:#FFFFFF; --panel-2:#EFF2F7; --button:#E4E8EE; --line:#CDD3DC; --line-strong:#B4BCC8; --grid:#EAEEF3; --grid-major:#D3D9E2; --text:#171B22; --text-2:#414A59; --text-3:#5A6474; --accent:#0A5FD0; --accent-weak:rgba(10,95,208,0.12); --trace-l:#0A5FD0; --trace-r:#C2660A; --ov1:#7A4FD6; --ov2:#128C80; --ov3:#B8326F; --ov4:#4E8A1A; --danger:#B8261E; --danger-weak:rgba(184,38,30,0.10); --accent-fill:#0A5FD0; --danger-fill:#B8261E; --trace-r-text:#A85600; --ok:#17703A; --ok-weak:rgba(23,112,58,0.11); --warn:#8A5200; --warn-weak:rgba(138,82,0,0.10); --overlay:rgba(18,21,27,0.38); --shadow:0 12px 40px rgba(18,21,27,0.18); }
 /* Light, rebuilt for contrast: the list at the left a step darker than the window, the top bar between the two, white
    cards with a line that shows and a trace of shadow, so the three regions and the cards on them read apart. */
 #app.light { color-scheme: light; }
@@ -627,7 +627,7 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 .welcome .wneed { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--accent); } .welcome .wneed.bad { color: var(--warn); }
 .welcome .wlead { margin: 0 0 7px; font-size: 12.5px; color: var(--text-2); }
 .welcome .wname { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; } .welcome .wname .wfield { flex: 0 1 420px; flex-direction: row; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
-.welcome .wname .field { flex: 1 1 auto; min-width: 0; } .welcome .wname .tool { height: 34px; font-size: 13px; color: var(--text); border-color: var(--line-strong); }
+.welcome .wname .field { flex: 1 1 auto; min-width: 0; } .welcome .wname .tool { height: 34px; font-size: 13px; color: var(--text); border-color: var(--line-strong); background: var(--button); }     /* a button, never the look of the box beside it */
 .welcome .wradios { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; }
 .welcome .wradio { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; min-height: 24px; } .welcome .wradio input { margin: 0; width: 15px; height: 15px; flex: none; accent-color: var(--accent); }
 .welcome .wradio b { font-weight: 600; } .welcome .wradio.off { cursor: not-allowed; }
@@ -651,7 +651,7 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 input::placeholder { color: var(--text-3); opacity: .7; }
 .welcome .wbuttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .welcome .wseg { max-width: 100%; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: transparent; }
-.welcome .wseg button { height: 32px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; }
+.welcome .wseg button { height: 32px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--button); color: var(--text); font-size: 13px; }
 .welcome .wseg button.on { border-color: var(--accent-fill); background: var(--accent-fill); color: #FFF; }
 .welcome .wend { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; }
 .welcome .wend > span { flex: 0 0 15.5em; max-width: 100%; }
