@@ -2586,8 +2586,8 @@
   "step_project": {
    "title": "What a step takes from the project",
    "paras": [
-    "These settings are the same for every step. To change one, change it in the project: the wiring, the gains and the attenuation on the Signal path page, the analyzer’s sample rate on the Analyzer page, the device on the Project page, Mains frequency on the Noise & hum page, the path calibration and the correction curve on the Frequency response page, and the DAC and Sequence formats on the DAC page.",
-    "A step uses the values that the project has when the step runs."
+    "The step uses the project’s values of these settings, and the sequence editor has no control for them. To change one, change it in the project: the wiring, the gains and the attenuation on the Signal path page, the analyzer’s sample rate on the Analyzer page, the device on the Project page, Mains frequency on the Noise & hum page, the path calibration and the correction curve on the Frequency response page, and the DAC and Sequence formats on the DAC page.",
+    "The values are those that the project has when the step runs. If an earlier step of the sequence sets one of them, the steps after it use that value, and the card names the step."
    ]
   },
   "baseline": {

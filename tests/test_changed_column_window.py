@@ -110,10 +110,10 @@ def test_the_count_is_every_marked_row_folded_or_not_and_every_row_of_its_own(ap
     assert re.search(r'Set on <button type="button" class="linkish" data-act="nav" data-page="analyzer"[^>]*>Analyzer</button>', head)
     assert "This run 48 kHz → next run 96 kHz" in text(head)                # (no control here: both from the setting)
     # a row: its tag, both values as its control writes them, an Undo of that setting alone
-    row = re.search(r'<div class="row chg run" data-chg="thd.freq"[^>]*>.*?</div></div>', col).group(0)
+    row = re.search(r'<div class="row chg run(?: away)?" data-chg="thd.freq"[^>]*>.*?</div></div>', col).group(0)
     assert ">Next run<" in row and "This run 1000 Hz → next run 2000 Hz" in text(row)
     assert 'data-act="revert-one" data-g="thd" data-k="freq" data-tip="Put back 1000 Hz, as this run had it"' in row
-    rng = re.search(r'<div class="row chg run" data-chg="thd.range"[^>]*>.*?<div class="was">(.*?)</div>', col).group(1)
+    rng = re.search(r'<div class="row chg run(?: away)?" data-chg="thd.range"[^>]*>.*?<div class="was">(.*?)</div>', col).group(1)
     six = re.search(r'<select data-set="thd.range"[^>]*>.*?<option value="6"[^>]*>([^<]*)<', col).group(1)
     assert six == "+6" and "This run +6 dBV → next run +18 dBV" in text(rng)   # the option's own name, with its unit
     # folded panels stay folded

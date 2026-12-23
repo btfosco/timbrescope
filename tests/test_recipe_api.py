@@ -2033,8 +2033,8 @@ def test_a_step_s_series_and_ask_after_previous_are_checked_kept_and_summed_up(a
     chg = c.check_recipe(off, original=saved["id"])["changes"]["fromOriginal"]["steps"]
     texts = [f["text"] for s in chg for f in s["fields"]]
     # in the creator's own words: the field's label and its options
-    assert "In a run at each entry in turn: where the app puts it (Was: once, after the last round)" in texts
-    assert "The instruction undoes the step before: no, shown whenever the step runs (Was: yes, shown only right after the step before)" in texts
+    assert "Position in a run at all levels: Automatic (Was: After the last round)" in texts
+    assert "Instruction shown: Whenever the step runs (Was: Only right after the step before)" in texts
 
 
 def test_the_state_and_the_level_answers_say_which_entries_a_run_at_every_level_would_leave_out(app):

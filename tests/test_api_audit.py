@@ -224,7 +224,8 @@ ACTIONS = {
     "creator-reset-all": "draft: POST /recipes",       # every modified setting back to its default, on a second click
     "creator-preset-drop": "draft: POST /recipes",     # a missing preset let go: the step has its own settings
     "creator-step-add": "draft: POST /recipes", "creator-step-del": "draft: POST /recipes", "creator-step-dup": "draft: POST /recipes",
-    "creator-step-move": "draft: POST /recipes", "creator-step-open": LOOKS, "creator-step-defaults": "draft: POST /recipes",
+    "creator-step-move": "draft: POST /recipes", "creator-before": LOOKS, "creator-limit-add": "draft: POST /recipes",
+    "creator-step-open": LOOKS, "creator-step-defaults": "draft: POST /recipes",
     "creator-unset": "draft: POST /recipes", "creator-follow": "draft: POST /recipes",
     "creator-plain": "draft: POST /recipes", "creator-level-add": "draft: POST /recipes", "creator-level-del": "draft: POST /recipes",
     "creator-level-menu": LOOKS,                       # opens the level's choice menu in the creator: nothing of the draft changes
@@ -254,7 +255,7 @@ ACTIONS = {
     "lt-delete": "DELETE /references/x0001", "lt-import": "POST /dialog; POST /references", "lt-toggle": "PUT /references/x0001",
     "marker": LOOKS, "marker-close": LOOKS, "mono": LOOKS, "nav": "PUT /view",
     "note-cancel": LOOKS, "note-edit": "draft: PUT /runs/r0001/note", "note-save": "PUT /runs/r0001/note; PUT /runs/r0001/name",
-    "outputs-off": "POST /outputs/off", "overlay-remove": "PUT /overlays/thd", "panel-defaults": "POST /settings/defaults", "panel-fold": LOOKS,
+    "outputs-off": "POST /outputs/off", "overlay-remove": "PUT /overlays/thd", "panel-defaults": "POST /settings/defaults", "setting-reset": "POST /settings/defaults", "panel-fold": LOOKS,
     "part-keep": "PUT /parts", "part-remove": "PUT /parts", "peak-reset": "POST /live/peak/reset", "pin-remove": LOOKS,
     "png": "POST /export/png", "pref-open-last": "PATCH /prefs", "pref-follow": "PATCH /prefs",
     "preset-apply": "POST /presets/thd/apply", "preset-delete": "DELETE /presets/thd/a name", "preset-save": "PUT /presets/thd",
@@ -298,7 +299,7 @@ LOOKS_BY = {"descriptions": "descriptions", "pop-more": None, "axes-apply": "zoo
             "panel-fold": "fold", "run-mode": "run-mode", "pin-remove": "pin-remove", "snap-toggle": "snap", "sort": "sort", "theme": "theme-toggle",
             "tile-toggle": "tile", "tiles-all": "tiles-all", "toggle-ch": "channel", "topic-close": "topic-close", "zoom-back": "zoom-back",
             "zoom-reset": "zoom-reset",
-            "creator-close": None, "creator-rename": None, "creator-older-back": None, "creator-step-open": None, "creator-summary": None, "creator-level-menu": None,
+            "creator-close": None, "creator-rename": None, "creator-older-back": None, "creator-step-open": None, "creator-before": None, "creator-summary": None, "creator-level-menu": None,
             "curve-cancel": None, "dismiss": None, "film-all": None, "film-more": None, "guide-all": None, "hookup-cancel": None,
             "hookup-why": None, "note-cancel": None, "rs-cancel": None, "step-close": None, "steps-sort": None, "stretch-close": None, "listen-stop": None, "tiles-edit": None,
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None, "projects-cancel": None, "imported-close": None,

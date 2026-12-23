@@ -286,6 +286,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 @container card (min-width: 828px) { :is(.row, .cr-f)[data-fit="7"] { display: grid; align-items: start; gap: 0; --line-gap: 4px; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
 @container card (min-width: 966px) { :is(.row, .cr-f)[data-fit="8"] { display: grid; align-items: start; gap: 0; --line-gap: 4px; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
 @container card (min-width: 1104px) { :is(.row, .cr-f)[data-fit="9"] { display: grid; align-items: start; gap: 0; --line-gap: 4px; --row-top: 5px; --row-end: 10px; --chg-out: -8px; --chg-in: 8px; } }
+@container card (min-width: 320px) { .row { --chg-out: -8px; --chg-in: 8px; } }      /* (a marked row's edge, the same whichever way its label stands) */
 [data-fit] > .row-label { align-items: flex-start; flex-wrap: wrap; padding: var(--row-top, 0px) var(--row-end, 0px) 0 0; overflow-wrap: break-word; }
 /* (its (i) stays beside its words, never alone on a line of its own) */
 [data-fit] > .row-label:not(:has(.tag)) { flex-wrap: nowrap; }
@@ -300,9 +301,9 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .axes-field input { width: 84px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font-size: 12px; }
 .hrow { display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }      /* things side by side (.row is a field under its label) */
 .row-label { display: flex; align-items: center; gap: 4px; min-height: 18px; font-size: 11.5px; color: var(--text-2); }
-.row-label:is(.changed-run, .changed-applied) { color: var(--warn); font-weight: 600; }
+.row-label.changed-run, .row-label.changed-applied { color: var(--warn); font-weight: 600; }
 .tag { margin-left: auto; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 7px; white-space: nowrap; }
-.tag:is(.run, .applied) { background: var(--warn-weak); color: var(--warn); }
+.tag.run, .tag.applied { background: var(--warn-weak); color: var(--warn); }
 /* Two marks on a row, two colours (docs/ui-rules.md, rule 6), each with a bar at its left and words under the control, never
    the colour alone. Amber: a setting changed since the run on show, in a measurement's column, with its tag, the run on show's
    value and an Undo of its own. Blue: a setting away from its default (.away), with the default and Reset. A row that is both
@@ -342,7 +343,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .field.numeric, .cr-box .field.cr-short { max-width: var(--num-most); }
 .field input { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 13.5px; }
 .field span { color: var(--text-3); font-size: 12px; }
-.field:is(.run, .applied) { border-color: var(--warn); } .field:is(.run, .applied) input { color: var(--warn); }
+.field.run, .field.applied { border-color: var(--warn); } .field.run input, .field.applied input { color: var(--warn); }
 .field.away { border-color: var(--accent); }
 .field.bad { border-color: var(--danger); }
 /* a Project page setting held while a recipe runs (what its run was checked against): shown, not changed */
@@ -352,10 +353,10 @@ select.held:disabled { background: transparent; border-color: transparent; paddi
 .segs button.on[aria-disabled="true"] { opacity: 1; }     /* the choice in force keeps its white on the filled blue at full contrast */
 select { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 13px; min-width: 0; }
 /* a changed select keeps its words in the text colour, readable on any background; the change is its border and a bar */
-select:is(.run, .applied) { border-color: var(--warn); color: var(--text); box-shadow: inset 3px 0 0 var(--warn); }
+select.run, select.applied { border-color: var(--warn); color: var(--text); box-shadow: inset 3px 0 0 var(--warn); }
 select.away { border-color: var(--accent); }
 .segs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
-.segs:is(.run, .applied) { border-color: var(--warn); } .segs.away { border-color: var(--accent); }
+.segs.run, .segs.applied { border-color: var(--warn); } .segs.away { border-color: var(--accent); }
 /* where the card is too narrow for every choice on one line at equal widths: side by side as they are, their words on two lines; two by
    two; or one under the other (panels.js, segsLook), one line again from the width that holds them */
 .segs[data-form="two"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -379,7 +380,7 @@ select.away { border-color: var(--accent); }
 [data-panel="rate"] .segs button.off[data-off="384000"] { text-decoration: none; opacity: 0.7; }
 .c384-why { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .segs button.gone, .segs button.gone:hover { text-decoration: none; opacity: 1; color: var(--text-2); border: 1px dashed var(--line-strong); }      /* (chosen, and no longer there: a playback device unplugged) */
-.segs:is(.run, .applied) button.on { background: var(--warn); color: var(--bg); }
+.segs.run button.on, .segs.applied button.on { background: var(--warn); color: var(--bg); }
 .text { font-size: 12.5px; overflow-wrap: anywhere; }
 .hint { font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
 .hint.expl, .hint.fact, .hint.warn, .hint.bad { overflow-wrap: anywhere; } .hookup-dialog .hint { overflow-wrap: inherit; }

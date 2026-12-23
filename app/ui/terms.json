@@ -24927,7 +24927,7 @@
   "sequences": "Runs a complete set of measurements on a device, step by step.",
   "projects": "A project saves the settings, the runs and the reports for one device.",
   "characterise": "This analyzer’s own noise and distortion, measured and saved.",
-  "fromProject": "Set in the project, the same for every step."
+  "fromProject": "Set in the project, not in the step."
  },
  "knownRetired": {
   "app/engine.py|Mains": 5,

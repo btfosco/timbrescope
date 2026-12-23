@@ -725,7 +725,7 @@ def test_the_editor_opens_a_step_at_the_defaults_and_marks_what_was_changed(ctl,
     assert all(got["S"][k] == D[k].default for k in THD)
     assert got["mark"] == ["default", 1000] and got["none"] is None and "Default 1000 Hz · Reset" in got["marked"]
     assert got["own"] == {"thd": {"freq": 3000, "avg": 2}} and got["after"] == {"thd": {"avg": 2}} and got["last"] == {}
-    assert "From project" in got["first"] and "Set in the project, the same for every step." in got["first"] and " · Reset" not in got["first"]
+    assert "From project" in got["first"] and "Set in the project, not in the step." in got["first"] and " · Reset" not in got["first"]
     for gone in ("Settings this step does not set", "Take the page", "The page’s", "Start from a preset", "Set here", "as set on"):
         assert gone not in got["first"] and gone not in got["html"], gone
 
