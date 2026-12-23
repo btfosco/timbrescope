@@ -1096,7 +1096,7 @@
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
       .concat(counts.length ? counts : [`<span>${esc(L.head === 'No checks made' ? 'No checks made' : 'Nothing to report: the after-run checks found nothing to say')}</span>`])
-      .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${esc(L.limit)}${basisOf(page) ? ` <span class="muted">(${esc(basisOf(page))})</span>` : ''}</span>`] : []).filter(Boolean)
+      .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${escNb(L.limit)}${basisOf(page) ? ` <span class="muted">(${esc(basisOf(page))})</span>` : ''}</span>`] : []).filter(Boolean)
       .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';
