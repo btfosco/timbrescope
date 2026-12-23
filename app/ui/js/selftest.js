@@ -962,7 +962,7 @@
       await until('the listening panels', () => QA.settings().tvf.source === 'Outside source' && /Acquisition timeout/.test($('#panels').textContent) && /Test file: sample rate/.test($('#panels').textContent));
       if (!/listens for up to/.test(document.body.textContent)) throw new Error('the next-run line still says what it would play');
       await QA.set('tvf', 'fileTone', 1);
-      await until('a tone too short for the sweep, said', () => /Too short\. This sweep needs/.test($('#panels').textContent));
+      await until('a tone too short for the sweep, said', () => /Shorter than the/.test($('#panels').textContent));
       await QA.set('tvf', 'fileTone', 3);
       await click('[data-set="dac.source"][data-v="Analyzer outputs"]');
       await until('back to playing its own tones', () => QA.settings().tvf.source === 'The analyzer' && !/Acquisition timeout/.test($('#panels').textContent));
