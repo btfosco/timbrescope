@@ -214,12 +214,31 @@
   QA.signed = (kind, text) => (SIGN[kind] && String(text).indexOf(SIGN[kind]) !== 0 ? SIGN[kind] + ' ' + text : String(text));
   const partOf = (kind, text, id) => `<div class="hint ${kind}"${id ? ` id="${id}"` : ''}>${QA.keepUnits(esc(QA.signed(kind, QA.fig.signedLevels(text))))}</div>`;
   const under = (g, k, h) => {
+    if (idPre === 'hk-') return sheetHint(g, k, h);
     const P = h || {}, ids = [], out = [];
     const put = (kind, what, list) => texts(list).forEach((t, i) => { const id = tie(what + (i || ''), g, k); ids.push(id); out.push(partOf(kind, t, id)); });
     if (QA.showWhy()) put('expl', 'y', QA.termHint(g, k));
     put('fact', 'h', P.fact); put('warn', 'v', P.warn); put('bad', 'b', P.bad);
     return { html: out.join(''), ids, bad: texts(P.bad).length > 0 };
   };
+  // The hookup sheet's Test conditions are a part of the hookup confirmation, which stays word for word as it was: under
+  // each box one line of its own, whatever Show descriptions says, the longer ones folded after their first sentence
+  const SHEET_EMPHASIS = { 'Not stated': 'Not entered: the results AES17 asks for at each de-emphasis setting are marked as departing from AES17.', 'No emphasis control': 'Recorded with every result.',
+    'Off, as the maker recommends': 'The standard’s setting: as the maker recommends.', 'On, as the maker recommends': 'The standard’s setting: as the maker recommends.',
+    'Off (supplementary)': 'Not the recommended setting: the results are labelled supplementary.', 'On (supplementary)': 'Not the recommended setting: the results are labelled supplementary.' };
+  const sheetTemperature = () => {
+    const t = +S.dac.temperatureC, F = QA.tempUnit() === 'F', said = QA.S.ui.tempSaid && !F ? QA.S.ui.tempSaid + '. ' : '';
+    const now = F && t > 0 ? ' Saved now: ' + QA.sig(t) + ' °C.' : '';
+    if (!(t > 0)) return [said + 'AES17 measures at 23 ± 5 °C' + (F ? ' (64.4 to 82.4 °F)' : '') + ' unless the maker says otherwise.' + (F ? ' Type 32.1 to 140 °F.' : ''), ''];
+    return t < 18 || t > 28 ? [said + QA.sig(t) + ' °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware).' + now, 'warn']
+      : [said + QA.sig(t) + ' °C: within AES17’s 23 ± 5 °C' + (F ? ' (64.4 to 82.4 °F).' : '.') + now, ''];
+  };
+  const SHEET_HINT = { supply: () => ['What powers the DAC, as typed.', ''], emphasis: () => [SHEET_EMPHASIS[S.dac.emphasis] || '', ''], temperatureC: sheetTemperature,
+    warmupMin: () => [(+S.dac.warmupMin > 0 ? QA.sig(+S.dac.warmupMin) + ' min, as entered: the program does not time it. ' : '') + 'AES17 asks for the maker’s warm-up, or 5 minutes when none is given.', ''] };
+  function sheetHint(g, k, h) {
+    const bad = texts((h || {}).bad)[0], [t, cls] = bad ? [bad, 'bad'] : SHEET_HINT[k](), id = tie('h', g, k), words = QA.fig.signedLevels(t);
+    return { html: words ? `<div class="hint ${cls}" id="${id}">${cls ? QA.keepUnits(esc(words)) : QA.oneLine('hint:' + page + ':' + words.slice(0, 32), words, 110)}</div>` : '', ids: [id], bad: !!bad };
+  }
   // (`lines`: the choice lines of the list of names that hold on this page, where the setting's own are another page's)
   const linesOf = (h) => (h && h.lines ? ` data-lines="${esc(h.lines)}"` : '');
   // a setting refused as it was changed: the reason beside it in place of its facts; what is warned of stays
@@ -905,7 +924,7 @@
     // (fix 2, item 5: "72 °F entered: 22.2 °C" goes whenever the stored temperature is changed by any other way)
     if (QA.S.ui.tempSaid && !(+S.dac.temperatureC === QA.S.ui.tempSaidC)) { delete QA.S.ui.tempSaid; delete QA.S.ui.tempSaidC; }
     const F = QA.tempUnit() === 'F', h = temperatureHint();
-    if (QA.S.ui.tempSaid && !F) h.fact = [QA.S.ui.tempSaid].concat(h.fact || []);
+    if (QA.S.ui.tempSaid && !F) h.fact = [QA.S.ui.tempSaid.replace(': ', ' · ') + ' saved'].concat(h.fact || []);
     const pend = QA.S.ui.tempPending;                  // (the person's °F text, until the app has taken the write)
     const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, () => (pend ? pend.raw : ''))
       : R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', h);

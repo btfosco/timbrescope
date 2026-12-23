@@ -2744,7 +2744,7 @@
       QA.set(g, k, c).then((r) => {
         if (QA.revOf(g + '.' + k) !== rev) return;              // (a newer edit decides)
         delete QA.S.ui.tempPending;
-        if (r) { QA.S.ui.tempUnit = 'C'; QA.S.ui.tempSaid = QA.sig(f) + ' °F entered · ' + c.toFixed(1) + ' °C saved'; QA.S.ui.tempSaidC = c; }
+        if (r) { QA.S.ui.tempUnit = 'C'; QA.S.ui.tempSaid = QA.sig(f) + ' °F entered: ' + c.toFixed(1) + ' °C'; QA.S.ui.tempSaidC = c; }
         else if (QA.S.ui.fieldErr[g + '.' + k]) Object.assign(QA.S.ui.fieldErr[g + '.' + k], { typed: raw, unit: 'F' });
         QA.render();
       });

@@ -131,12 +131,40 @@ def test_the_temperature_box_takes_either_unit_on_the_page_and_in_the_sheet(app)
         f_ = _js(c, ctl, tmp, where, {"tempUnit": "F"})
         # (the °F box is for typing one entry: it never shows the stored value in °F)
         assert re.search(r'<input data-set="dac\.temperatureC" data-fahrenheit="1"[^>]*data-unit="°F"[^>]*value=""', f_), where
-        assert "Enter 32.1 to 140 °F · 22.2 °C saved" in re.sub(r"<[^>]+>", "", f_).replace("\u00a0", " ") and "72" not in re.search(r'<input data-set="dac\.temperatureC"[^>]*>', f_).group(0)
+        plain = re.sub(r"<[^>]+>", "", f_).replace("\u00a0", " ")
+        # (the hookup sheet keeps its own words, the page has the shorter ones)
+        assert ("Enter 32.1 to 140 °F · 22.2 °C saved" in plain) is ("panels" in where) and ("Saved now: 22.2 °C." in plain) is ("sheet" in where)
+        assert "72" not in re.search(r'<input data-set="dac\.temperatureC"[^>]*>', f_).group(0)
     # the API is unchanged: °C, the limits on the value in °C
     c.set(dac={"temperatureC": 30.0})
     assert c.settings()["dac"]["temperatureC"] == 30.0
     with pytest.raises(Exception):
         c.set(dac={"temperatureC": 65.6})            # 150 °F: past the 60 °C the setting takes
+
+
+SHEET_WORDS = {      # what the hookup sheet's Test conditions say under each box, as they did before the settings' texts were shortened
+    "supply": {"": "What powers the DAC, as typed."},
+    "warmupMin": {0: "AES17 asks for the maker’s warm-up, or 5 minutes when none is given.",
+                  7: "7 min, as entered: the program does not time it. AES17 asks for the maker’s warm-up, or 5 minutes when none is given."},
+    "temperatureC": {0: "AES17 measures at 23 ± 5 °C unless the maker says otherwise.", 22: "22 °C: within AES17’s 23 ± 5 °C.",
+                     31: "31 °C is outside AES17’s 23 ± 5 °C: a departure, unless the maker specifies other conditions (say so under DUT filter, mode and firmware)."},
+    "emphasis": {"Not stated": "Not entered: the results AES17 asks for at each de-emphasis setting are marked as departing from AES17.",
+                 "No emphasis control": "Recorded with every result.", "Off (supplementary)": "Not the recommended setting: the results are labelled supplementary."}}
+
+
+def test_the_hookup_sheet_s_test_conditions_keep_their_words_whatever_show_descriptions_says(app):
+    """The hookup confirmation is not touched by the shorter texts or by Show descriptions: one line under each box, as it was."""
+    c, ctl, tmp = app
+    sheet = "return QA.condRows({ supply: true, warmupMin: true, temperatureC: true, emphasis: true });"
+    for key, by in SHEET_WORDS.items():
+        for v, words in by.items():
+            c.set(dac={"source": "Test files", "player": "This computer", key: v})
+            both = [_js(c, ctl, tmp, sheet, {"why": on}) for on in (True, False)]
+            assert both[0] == both[1], (key, v)
+            row = re.search(r'<div class="cond-box" data-cond="' + key + r'">(.*?)(?=<div class="cond-box"|$)', both[0], re.S).group(1)
+            said = re.sub(r"<summary>More</summary>", "", row)
+            said = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", said[said.index('<div class="hint'):])).replace("\u00a0", " ").strip()
+            assert said == words and row.count('class="hint') == 1, (key, v, said)
 
 
 def test_an_empty_temperature_or_zero_is_not_entered_in_either_unit(app):
