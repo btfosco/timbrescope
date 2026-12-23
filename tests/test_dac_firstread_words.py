@@ -95,7 +95,7 @@ def test_a_dac_page_s_fft_sizes_give_their_bins_at_the_dac_capture_rate(app):
     page = _js(c, ctl, tmp, "return QA.panels('thd');")
     sel = re.search(r'<select data-set="thd\.fft".*?</select>', page, re.S).group(0)
     assert "128k · 1.5 Hz bins at 192 kHz" in sel and "128k · 0.366 Hz bins" not in sel
-    assert "bins 1.46 Hz apart at 192 kHz" in page
+    assert "bins 2.73" not in page and "per acquisition" not in page      # (the pulldown alone gives them)
 
 
 # -- B: one head per by-tone column; D: the noted mark; Clock timing ------------------------------------------------------

@@ -131,7 +131,7 @@ def test_the_temperature_box_takes_either_unit_on_the_page_and_in_the_sheet(app)
         f_ = _js(c, ctl, tmp, where, {"tempUnit": "F"})
         # (the °F box is for typing one entry: it never shows the stored value in °F)
         assert re.search(r'<input data-set="dac\.temperatureC" data-fahrenheit="1"[^>]*data-unit="°F"[^>]*value=""', f_), where
-        assert "64.4 to 82.4 °F" in f_ and "Saved now: 22.2 °C." in f_ and "72" not in re.search(r'<input data-set="dac\.temperatureC"[^>]*>', f_).group(0)
+        assert "Enter 32.1 to 140 °F · 22.2 °C saved" in re.sub(r"<[^>]+>", "", f_).replace("\u00a0", " ") and "72" not in re.search(r'<input data-set="dac\.temperatureC"[^>]*>', f_).group(0)
     # the API is unchanged: °C, the limits on the value in °C
     c.set(dac={"temperatureC": 30.0})
     assert c.settings()["dac"]["temperatureC"] == 30.0
@@ -143,7 +143,7 @@ def test_an_empty_temperature_or_zero_is_not_entered_in_either_unit(app):
     c, ctl, tmp = app
     for ui in (None, {"tempUnit": "F"}):
         page = _js(c, ctl, tmp, "return QA.panels('dac');", ui)
-        assert "AES17 measures at 23 ± 5 °C" in page and "0: not entered" not in page
+        assert "outside AES17’s" not in page and "Within AES17’s" not in page and "0: not entered" not in page
         assert re.search(r'<input data-set="dac\.temperatureC"[^>]*value=""[^>]*placeholder="not entered"', page)
 
 

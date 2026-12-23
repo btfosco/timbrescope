@@ -179,7 +179,7 @@ def test_a_dac_level_and_distortion_s_column_speaks_of_the_dac_page_s_readings_a
         st["view"]["page"] = "thd"
         col = window_js(tmp_path, "return QA.panels('thd');", st, c.schema(), {})
         words = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", col))
-        assert "The acquisitions are the DAC page’s, 0.25 s or longer each" in words and "per reading" not in words, words[:400]
+        assert "acquisitions of 0.25 s or longer at 192 kHz" in words and "Takes FFT size and Window from this page, the rest from the DAC page" in words and "per reading" not in words, words[:400]
         assert "a new reading every" not in words and "Logging interval" not in words and " ms · " not in words
         assert 'data-set="thd.panes"' not in col and "Another view of the same run" not in words
         assert "Two extra acquisitions, each output alone" not in words
@@ -214,10 +214,10 @@ def test_a_clipped_run_is_never_advised_a_lower_range_nor_one_it_has_and_a_gain_
             body = ("QA.S.results.thd = { runId: 'r0009', results: { overloaded: true, inputRange: " + str(on) + ", channels: {} } };"
                     " return QA.panels('thd');")
             out[rng] = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", window_js(tmp_path, body, st, c.schema(), {})))
-        assert "This run clipped the input: a higher range reads it." in out[6] and "a lower range would read less noise" not in out[6], out[6][:600]
-        assert "This run clipped the input on the +6 dBV range; this range is higher." in out[12]
-        assert "This run clipped the input on the highest range." in out[42] and "a higher range" not in out[42]
-        assert "Once applied (Recalculate)" in out[6]
+        assert "⚠ This run clipped the input. Choose a higher range." in out[6] and "A lower range has less noise" not in out[6], out[6][:600]
+        assert "⚠ This run clipped on +6 dBV. This range is higher." in out[12].replace("\u00a0", " ").replace("+6 dBV .", "+6 dBV.")
+        assert "⚠ This run clipped the input on the highest range." in out[42] and "Choose a higher range" not in out[42]
+        assert "Not applied yet. Recalculate applies it" in out[6]
     finally:
         ctl.shutdown()
         srv.stop()

@@ -19,7 +19,7 @@ def _panels(c, ctl, tmp, **dac):
 def test_the_row_is_drawn_where_the_wait_acts_and_nowhere_else(app):
     c, ctl, tmp = app
     mine = _panels(c, ctl, tmp, source="Test files", player="This computer", format="PCM", settleS=2)
-    assert ROW in mine and "each file is longer to match" in mine
+    assert ROW in mine
     assert ROW not in _panels(c, ctl, tmp, source="Test files", player="I play them", format="PCM")
     assert ROW not in _panels(c, ctl, tmp, source="Test files", player="This computer", format="DSD")
     assert ROW not in _panels(c, ctl, tmp, source="Analyzer outputs", format="PCM")

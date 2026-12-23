@@ -5,6 +5,7 @@ channel unjudged, the match's largest difference, the span flatness read over, t
 method's delay, one channel's run with no match, is held by tests/test_present_analog.py.)"""
 import copy
 import json
+import re
 
 import numpy as np
 import pytest  # noqa: F401
@@ -33,12 +34,13 @@ def test_the_response_s_hints_and_readings_name_what_they_read(app):  # noqa: F8
     b = copy.deepcopy(fr)
     b["results"]["refHz"] = 100.0
     p = _panel(tmp, c, ctl, b, {"bwRef": "1 kHz", "normHz": 100.0})
-    assert "against the gain at 100 Hz, the reference frequency" in p and "100 Hz to 10 kHz" not in p
+    p = re.sub(r"<[^>]+>", "", p).replace("\u00a0", " ")
+    assert "Relative to the gain at 100 Hz" in p and "100 Hz to 10 kHz" not in p
     # against the RIAA curve (with the IEC pole): the target can be chosen
     d = copy.deepcopy(fr)
     d["results"]["target"] = "RIAA + IEC 7950 µs"
     p = _panel(tmp, c, ctl, d, {"target": "RIAA + IEC 7950 µs"})
-    assert "RIAA + IEC 7950 µs" in p and "built to the IEC amendment" in p
+    assert 'data-v="RIAA + IEC 7950 µs" class="on"' in p
     # the group delay at 20 Hz in the readings, to the precision it holds near the sweep's start, about 10 us
     g = copy.deepcopy(fr)
     g["results"]["channels"]["L"]["gd20us"] = 3978.94

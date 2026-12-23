@@ -259,7 +259,7 @@ def test_a_loudspeaker_taken_from_an_impedance_run_by_the_window_leaves_the_run_
         ctl.shutdown()
         srv.stop()
     assert got["spk"] == "Imported" and got["mode"] == "as measured", got
-    assert "Not in this run, shown as measured: Recalculate works it out" in got["said"], got["said"][-600:]
+    assert "Not in this run. Recalculate adds it" in got["said"].replace("\u00a0", " "), got["said"][-600:]
     assert res["analysis"] == "as measured" and not res["results"].get("speaker") and not seen, (res["analysis"], seen)
 
 
