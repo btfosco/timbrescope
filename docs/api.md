@@ -2153,7 +2153,9 @@ sequence. The settings of kind `view` and `label` stay as they are.
 A step is set up the same way whatever the pages hold: no other measurement's page is looked at, and an automatic choice (the
 window for an outside source read with `tvf.fit` `Window`) is made as on a page at its defaults. The check before a run, the
 run and `POST /recipes/check` use the same function. The pages are left as the last steps set them. A page that no longer
-fits what a step set of the project (a sweep's stop above what the DAC's rate allows) gives way, as in a new project.
+fits what a step set of the project (a sweep's stop above what the DAC's rate allows) gives way: the setting changes to one
+that fits. No level on such a page goes up. A sweep on it whose start is above its stop gets a start below the stop, or both
+at the lower of the two if the lowest level leaves no room.
 
 A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious?, note?, limit?, marginal?, onFail?, series?, switch?}`:
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted. Since 0.52.0 a step may instead
@@ -2163,7 +2165,8 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   (`steps.notInSteps` in `GET /api/v1/schema`) is refused, 400 `bad_recipe`: `dac.device`, the audio device, which is left out
   of anything shared; `dac.formats`, which a run reads as it starts; and, since 0.57.0, `noise.mains`, `fr.cal`, `fr.corr` and
   `fr.corrOn`. A file in the sequence folder that states one of those four is still listed and opened. Its run is 409
-  `step_unfit` where the project has another value. The settings are applied to the project before the step runs, as if set on its page, so
+  `step_unfit` where the project has another value. A choice may be written in any case, and a number among choices as text
+  (`"audio device"`, `"8192"`): since 0.57.0 it is saved, and answered, as `GET /api/v1/schema` writes it. The settings are applied to the project before the step runs, as if set on its page, so
   the page shows what was measured. Where the step's `path` needs another hookup than the one in force (the outputs'
   or inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs), the run stops before
   the step, the outputs off (`prompt.step` `wiring`): the text says what changes and each check of the new hookup the
@@ -2218,6 +2221,8 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
     was with the preset named, without its limit and without what only the project states (`steps.notInSteps`). A preset that
     isn't there is 400 `bad_recipe`, with the `step`. `POST /recipes/check` does the same,
     and gives a missing preset as its `problem` (`field` `preset`). Its `older` says what saving changes: ask it before you save.
+    Since 0.57.0, saving, copying or importing a sequence that names a preset is carried out, and the answer also has `older`:
+    `{changes, missing}`, as in the check's answer (`missing` empty: a preset that isn't there is refused).
   - A file in the sequence folder, written before 0.57.0, may still name one. `GET` then gives the step's `preset` as the
     file has it. Its run looks the preset up by name as it did: the defaults, then the preset, whole, and its limit, then the
     step's own settings. The check before the run does the same, so a step that can't be set up, or whose preset isn't there,
@@ -2770,7 +2775,10 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   - `older` is for a sequence that names a preset, or states what only the project states since 0.57.0; `null` for any other.
     `{steps, changes, missing}`: `steps` as saving it would make them, `changes` every difference between what the stored
     steps do when run and what the saved ones will do, `[{step, name, meas, preset, items: [{group, key, label, was, now,
-    main, aside, text}]}]` (`"THD+N limit: the project’s, −70 dB (Was: −90 dB)"`), and `missing` the steps whose preset
+    main, aside, text}]}]` (`"THD+N limit: the project’s, −70 dB (Was: −90 dB)"`). A value that a step works out when it
+    runs is worked out as the check before a run does, at `levels`. If that isn't possible (`{"rated": 0}` with no rated
+    output), the rest of the step is compared, and its first item has `group` and `key` `null`, `main` `"Could not be
+    compared"` and the reason as its `aside`: take it as a difference. `missing` is the steps whose preset
     isn't there, `[{step, name, meas, preset}]`, which keep its name in `steps`.
 - `POST /api/v1/recipes/load-preset` `{step, preset}` (since 0.57.0) gives a step of a sequence with a preset's values in place
   of its measurement's own settings: `{step, limitRemoved, text}`. Nothing is saved, and nothing in the answer names the
