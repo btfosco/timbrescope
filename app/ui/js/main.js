@@ -430,6 +430,7 @@
       else if (prev && prev.view) st.view = !prev.project && st.project ? { page: viewAsked } : prev.view;
     }
     QA.S.server = st;
+    QA.askedDrawn();
     QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
     QA.tell(prev, st);
     rev = st.rev;
@@ -2535,28 +2536,29 @@
     pressChoice(t);
   });
   // A press of one of a choice's segmented buttons (panels.js QA.choice). The choice made already does nothing, as choosing a
-  // pulldown's own entry again does: nothing is sent, the sequence's draft is as it was. Two exceptions: one whose last write
-  // was refused is sent again (data-refused); and while a press is on its way, the choice made is the one pressed last
-  // (sentNow), so that pressing the one still drawn as chosen takes it back
-  const sentNow = new WeakMap();
+  // pulldown's own entry again does: nothing is sent, the sequence's draft is as it was. What is made already is never told
+  // from what is drawn:
+  // - on a page, it is the value last asked for while its write is on its way (QA.valueNow), so that pressing the one still
+  //   drawn as chosen takes the change back; with none on its way, the value stored, unless it stands there with a refusal;
+  // - in the sequence editor, a setting's value is made only where the step itself states it: one that it only shows, the
+  //   project's or the app's default, is written. A field of the draft's own is drawn at once, so what is drawn is what it holds
   const pressChoice = (t) => {
     if (t.dataset.v === undefined) return;
-    const seg = t.closest('.segs[data-form]'), v = t.dataset.v;
-    if (seg && (sentNow.has(seg) ? sentNow.get(seg) === v : t.getAttribute('aria-checked') === 'true' && !seg.dataset.refused)) return;
-    let sent = null;
-    if (t.dataset.patch !== undefined && !t.closest('[data-creator-step]')) {
-      // one choice that writes more than one setting (the Stepped frequency sweep's Signal source): all at once, or none
-      const p = JSON.parse(t.dataset.patch || '{}');
-      if (!Object.keys(p).length) return;
-      sent = QA.writeChoice(p);
-    } else if (QA.S.ui.creator && t.closest('.cr-f, [data-creator-step]')) { if (!creatorWrite(t, v)) return; } else if (t.dataset.set) {
-      const [g, k] = t.dataset.set.split('.');
-      sent = QA.writeChoice({ [g]: { [k]: v } }, g, k, v);
-    } else return;
-    if (!seg) return;
-    sentNow.set(seg, v);
-    const done = () => setTimeout(() => { if (sentNow.get(seg) === v) sentNow.delete(seg); }, 60);      // (drawn again by then, or as it was: refused)
-    if (sent) sent.then(done, done); else done();
+    const seg = t.closest('.segs[data-form]'), v = t.dataset.v, step = t.closest('[data-creator-step]');
+    if (QA.S.ui.creator && (step || t.closest('.cr-f'))) {
+      if (seg && !seg.dataset.refused && (step && t.dataset.set ? QA.creator.states(+step.dataset.creatorStep, t.dataset.set, v) : t.getAttribute('aria-checked') === 'true')) return;
+      if (creatorWrite(t, v)) QA.renderNow();
+      return;
+    }
+    if (seg && seg.dataset.ck && madeAlready(seg.dataset.ck, v, t.dataset.patch !== undefined)) return;
+    if (t.dataset.patch !== undefined) QA.writeChoice(JSON.parse(t.dataset.patch));      // (one choice that writes more than one setting: all at once, or none)
+    else if (t.dataset.set) { const [g, k] = t.dataset.set.split('.'); QA.writeChoice({ [g]: { [k]: v } }, g, k, v); }
+  };
+  const madeAlready = (ck, v, more) => {
+    if (QA.moving) return false;                              // (an Undo or Defaults on its way: what it leaves is not known)
+    const two = more && ck === 'dac.source', now = two ? QA.sweepSourceNow(QA.valueNow('dac', 'source'), QA.valueNow('tvf', 'source')) : QA.valueNow(...ck.split('.'));
+    const of = two ? ['dac.source', 'tvf.source'] : [ck];
+    return String(now) === v && (of.some((gk) => QA.S.asked[gk]) || !of.some((gk) => QA.S.ui.fieldErr[gk]));
   };
   // Every choice is written this way, whichever form it has, segmented buttons or a pulldown (fix 2, item 3): each is its
   // setting's latest edit, so an earlier write's late answer, a refusal among them, never decides over it

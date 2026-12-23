@@ -112,11 +112,13 @@ def test_a_press_on_the_choice_already_made_leaves_a_sequence_as_it_is(served):
             d.steps = [{ meas: 'noise', settings: { noise: { snrRef: { level: 'dBV' } } }, limit: -90, onFail: 'stop' }]; c.open = 0; c.dirty = false; window.__rev = c.rev; window.__draft = JSON.stringify(d); QA.render(); QA.renderNow(); return true; })()"""},
         ev("[document.querySelector('#creator button[data-cs=\"graded\"].on').dataset.v, document.querySelector('#creator button[data-cl=\"side\"].on').dataset.v]"),
         press('#creator button[data-cs="graded"].on'), press('#creator button[data-cl="side"].on'), press('#creator button[data-cs="onFail"].on'), press('#creator button[data-creator="dut"].on'),
-        press('#creator .cr-panels .segs[data-form] button.on'), {"eval": "QA.render(); QA.renderNow(); true"},
+        {"eval": "QA.render(); QA.renderNow(); true"},
         ev("[JSON.stringify(QA.S.ui.creator.draft) === __draft, QA.S.ui.creator.rev === __rev, QA.S.ui.creator.draft.steps[0].limit]"),
+        # (a setting that the step does not state is written by a press, as it was in 0.57.0: at the app's default, the draft is as it was)
+        press('#creator .cr-panels .segs[data-form] button.on'), ev("JSON.stringify(QA.S.ui.creator.draft) === __draft"),
         press('#creator button[data-cs="graded"][data-v="no"]'), {"eval": "QA.render(); QA.renderNow(); true"}, ev("QA.S.ui.creator.draft.steps[0].limit")], timeout=300)
-    on, same, off = got(out)
-    assert on == ["yes", "output"] and same == [True, True, -90] and off is False, (on, same, off)
+    on, same, default, off = got(out)
+    assert on == ["yes", "output"] and same == [True, True, -90] and default is True and off is False, (on, same, default, off)
 
 
 def test_the_later_of_two_quick_choices_decides_whatever_the_earlier_one_answers(served):
@@ -167,6 +169,127 @@ def test_a_pulldown_open_while_its_choices_change(served):
     assert held == "SELECT" and shut == "DIV" and at == ["zout.show", "BUTTON"] and tabbed == "DIV", (held, shut, at, tabbed)
     assert gone[0] == 0 and "“Damping factor” is no longer available. Not changed." in gone[1] and after == "DIV", (gone, after)
     assert json.loads(sent) == [{"zout": {"show": "Phase"}}]
+
+
+def test_a_choice_pressed_while_an_earlier_one_is_on_its_way_is_never_lost(served):
+    """A press is judged by the choice last asked for, not by what is drawn: the column drawn again before the answer (Show
+    descriptions turned off and on) loses nothing, and the choice still drawn as made carries what choosing it means, so that
+    pressing it takes the change back. A choice of one setting, of two at once, and a pulldown drawn again meanwhile."""
+    b, srv, ctl = served
+    seg = lambda k, v: press(f'#panels button[data-set="{k}"][data-v="{v}"]')  # noqa: E731
+    again = {"eval": "QA.actions.descriptions(); QA.renderNow(); QA.actions.descriptions(); QA.renderNow(); true"}
+    sent = ev("JSON.stringify(__sent)")
+    one = ev("(function () { var s = document.querySelector('#panels select[data-set=\"thd.units\"]'), was = s.value; s.value = 'dBu'; s.dispatchEvent(new Event('change', { bubbles: true })); return was; })()")
+    back = {"eval": "(function () { var s = document.querySelector('#panels select[data-set=\"thd.units\"]'); if (s.value !== 'dBV') { s.value = 'dBV'; s.dispatchEvent(new Event('change', { bubbles: true })); } return true; })()"}
+    out = b.run(srv.url + "/", 1440, 900, T.READY, [
+        T.go("thd"), {"eval": HOLD}, seg("thd.round", "Off"), again, seg("thd.round", "Off"), seg("thd.round", "On"), again, seg("thd.round", "On"), sent,
+        {"eval": "__answer(0).then(function () { return __answer(1); })"}, ev("QA.settings().thd.round"), seg("thd.round", "On"), sent,
+        {"eval": HOLD}, one, again, back, sent, FREE,
+        T.go("analyzer"), {"eval": HOLD}, ev("QA.settings().analyzer.rate"), seg("analyzer.rate", 96000), seg("analyzer.rate", 48000), seg("analyzer.rate", 48000), sent, FREE,
+        T.go("tvf"), {"eval": HOLD}, seg("dac.source", "Audio device"), seg("dac.source", "Analyzer outputs"), sent, FREE], timeout=300)
+    drawn, value, made, was, pulldown, rate, rates, sources = got(out)
+    off, on = {"thd": {"round": "Off"}}, {"thd": {"round": "On"}}
+    assert json.loads(drawn) == [off, on] and value == "On" and json.loads(made) == [off, on], (drawn, value, made)
+    assert was == "dBV" and json.loads(pulldown) == [{"thd": {"units": "dBu"}}, {"thd": {"units": "dBV"}}], pulldown
+    assert rate == 48000 and json.loads(rates) == [{"analyzer": {"rate": r, "capture384": "Off"}} for r in (96000, 48000)], rates
+    assert json.loads(sources) == [{"dac": {"source": s}, "tvf": {"source": "The analyzer"}} for s in ("Audio device", "Analyzer outputs")], sources
+
+
+def test_a_refused_choice_can_be_sent_again(served):
+    """The one refused, and the one that stands; a choice asked for before an Undo that is on its way is asked for again; and
+    while an Undo of the app's own is on its way, the choice drawn as made is sent, as what the Undo leaves is not known yet."""
+    b, srv, ctl = served
+    seg = lambda k, v: press(f'#panels button[data-set="{k}"][data-v="{v}"]')  # noqa: E731
+    back = {"eval": "(function () { var t = document.createElement('button'); t.dataset.patch = JSON.stringify({ dac: { source: 'Analyzer outputs' }, tvf: { source: 'Outside source' } }); QA.actions['set-many'](t); return true; })()"}
+    out = b.run(srv.url + "/", 1440, 900, T.READY, [
+        T.go("thd"), {"eval": HOLD}, seg("thd.round", "Off"), {"eval": "__answer(0, 'thd.round: refused for the test')"}, seg("thd.round", "Off"),
+        {"eval": "__answer(1, 'thd.round: refused again')"}, seg("thd.round", "On"), ev("JSON.stringify(__sent)"), FREE,
+        T.go("tvf"), {"eval": HOLD}, seg("dac.source", "Audio device"), back, seg("dac.source", "Audio device"), ev("__sent.length"), FREE,
+        T.go("thd"), {"eval": HOLD}, {"eval": "(function () { var f = window.fetch; window.fetch = function (u, o) { return /settings\\/revert/.test(u) ? new Promise(function (a, b) { window.__drop = function () { window.fetch = f; b(new Error('held')); }; }) : f(u, o); }; "
+            "QA.actions['revert-one']({ dataset: { g: 'thd', k: 'round' } }); return true; })()"}, press('#panels button[data-set="thd.round"].on'), ev("__sent.length"),
+        {"eval": "__drop(); new Promise(function (r) { setTimeout(r, 200); })"}, {"eval": "__answer(0)"}, press('#panels button[data-set="thd.round"].on'), ev("__sent.length"), FREE], timeout=300)
+    sent, undone, held, after = got(out)
+    assert [held, after] == [1, 1], (held, after)
+    assert json.loads(sent) == [{"thd": {"round": "Off"}}, {"thd": {"round": "Off"}}, {"thd": {"round": "On"}}] and undone == 3, (sent, undone)
+
+
+def test_a_value_that_a_step_only_shows_is_stated_by_a_press(served):
+    """In the sequence editor: Format shows the project's PCM; pressing PCM states it in the step, so that the step keeps it
+    whatever the project's format is by then, and pressing it again changes nothing."""
+    b, srv, ctl = served
+    pcm = press('#creator .cr-panels button[data-set="dac.format"][data-v="PCM"]')
+    now = ev("[JSON.stringify((QA.S.ui.creator.draft.steps[0].settings || {}).dac || {}), QA.S.ui.creator.rev]")
+    out = b.run(srv.url + "/", 1440, 900, T.READY, [
+        {"eval": OPEN},
+        {"eval": "(function () { var c = QA.S.ui.creator; c.draft.steps = [{ meas: 'dac', settings: {} }]; c.open = 0; QA.render(); QA.renderNow(); return true; })()"},
+        ev("document.querySelector('#creator .cr-panels [data-ck=\"dac.format\"] .on').dataset.v"), now, pcm, now, pcm, now], timeout=300)
+    shown, before, stated, again = got(out)
+    assert shown == "PCM" and before[0] == "{}" and json.loads(stated[0]) == {"format": "PCM"} and again == stated, (shown, before, stated, again)
+
+
+# -- a pulldown whose stored value is not offered ------------------------------------------------------------------------------------
+PICKED = "[].map.call(document.querySelectorAll('#panels select[data-ck=\"%s\"]'), function (s) { var o = s.options[s.selectedIndex]; return [o.value, o.textContent.trim(), o.disabled, [].filter.call(s.options, function (x) { return !x.disabled; }).map(function (x) { return x.value; })]; })[0]"
+
+
+def test_a_pulldown_shows_a_stored_value_that_is_no_longer_offered(served):
+    """Frequency response, Graph: Coherence chosen with the Noise source, then the Stepped one. The pulldown still says
+    Coherence, as an entry that cannot be chosen, and choosing Gain is a change and is sent."""
+    b, srv, ctl = served
+    out = b.run(srv.url + "/", 1440, 900, T.READY, [
+        T.go("fr"), {"eval": STATE}, {"eval": "__set('fr', { method: 'Noise', view: 'Coherence' })"}, ev(PICKED % "fr.view"), {"eval": "__set('fr', { method: 'Stepped' })"}, {"eval": HOLD}, ev(PICKED % "fr.view"),
+        {"eval": "(function () { var s = document.querySelector('#panels select[data-ck=\"fr.view\"]'), was = s.selectedIndex; s.value = 'Gain'; if (s.selectedIndex !== was) s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()"},
+        ev("JSON.stringify(__sent)"), FREE], timeout=300)
+    offered, gone, sent = got(out)
+    assert offered[:3] == ["Coherence", "Coherence", False], offered
+    assert gone[:3] == ["Coherence", "Coherence", True] and "Coherence" not in gone[3] and "Gain" in gone[3], gone
+    assert json.loads(sent) == [{"fr": {"view": "Gain"}}], sent
+
+
+# every pulldown of a page in every state one choice away: where the choices of a setting depend on the state, each value that a
+# state does not offer is stored and drawn in that state
+STORED = """(function (pg, contexts) {
+  var clone = RULES.clone, bad = [], met = {}, lists = {}, P = document.getElementById('panels'), real = clone(QA.S.server.settings);
+  var pulls = function () { return [].filter.call(P.querySelectorAll('select[data-set]'), function (s) { return s.dataset.set.indexOf(pg + '.') === 0; }); };
+  var offered = function (s) { return [].filter.call(s.options, function (o) { return !o.disabled; }).map(function (o) { return o.value; }); };
+  var states = [];
+  contexts.forEach(function (c) {
+    var B = clone(real); Object.keys(c[1]).forEach(function (g) { Object.assign(B[g], c[1][g]); }); states.push(B);
+    RULES.draw(pg, B, true);
+    [].forEach.call(P.querySelectorAll('select[data-set^="' + pg + '."] option:not(:disabled), button[data-set^="' + pg + '."][data-v]'), function (o) {
+      var k = (o.closest('[data-set]')).dataset.set.split('.')[1], S = clone(B), v = o.tagName === 'OPTION' ? o.value : o.dataset.v, f = QA.S.schema.groups[pg][k];
+      S[pg][k] = (f.choices || []).filter(function (x) { return String(x) === v; })[0]; if (S[pg][k] !== undefined) states.push(S); });
+  });
+  states.forEach(function (S) { RULES.draw(pg, S, true); pulls().forEach(function (s) { var l = lists[s.dataset.set] = lists[s.dataset.set] || {}; offered(s).forEach(function (v) { l[v] = 1; }); }); });
+  states.forEach(function (S) {
+    RULES.draw(pg, S, true);
+    pulls().map(function (s) { return [s.dataset.set, offered(s)]; }).forEach(function (x) {
+      Object.keys(lists[x[0]]).filter(function (v) { return x[1].indexOf(v) < 0; }).forEach(function (v) {
+        var k = x[0].split('.')[1], T = clone(S), f = QA.S.schema.groups[pg][k]; T[pg][k] = (f.choices || []).filter(function (c) { return String(c) === v; })[0];
+        if (T[pg][k] === undefined) return;
+        RULES.draw(pg, T, true);
+        var s = P.querySelector('select[data-set="' + x[0] + '"]'); if (!s) return;
+        var o = s.options[s.selectedIndex]; met[x[0]] = (met[x[0]] || 0) + 1;
+        if (!o || o.value !== v || !o.disabled || !o.textContent.trim() || offered(s).indexOf(v) >= 0) bad.push(x[0] + ' = ' + v + ' shows ' + (o ? o.value + (o.disabled ? ', off' : '') : 'nothing'));
+      });
+    });
+  });
+  return { bad: bad.filter(function (x, i) { return bad.indexOf(x) === i; }), met: met };
+})(%s, %s)"""
+
+
+VIEWS = {"noise": ("Spectrum", "Bands", "Hum"), "thd": ("Spectrum", "Residual"), "gen": ("Spectrum", "Waveform")}    # (chosen over the graph, not in the settings)
+
+
+def test_every_pulldown_shows_the_value_stored_whatever_it_offers(served):
+    b, srv, ctl = served
+    bad, met = [], {}
+    for page in ("thd", "fr", "noise", "zout", "imd", "gen", "trend", "tvf", "tvl"):
+        out = b.run(srv.url + "/", 1440, 900, T.READY, [T.go(page), {"eval": T.WALK}, {"eval": STORED % (json.dumps(page), json.dumps([list(c) for c in T.CONTEXTS[:1] + T.DEEP.get(page, [])] + [[v, {**T.DEVICE, page: {"view": v}}] for v in VIEWS.get(page, [])]))}], timeout=300)[-1]
+        bad += out["bad"]
+        met.update(out["met"])
+    assert not bad, "\n".join(bad[:40])
+    # (the settings that are a pulldown in a state which does not offer one of their values; noise.avg's is there, greyed out)
+    assert {"fr.view", "noise.panes", "noise.avg", "imd.maxOrder"} <= set(met), met
 
 
 # -- the hookup sheet and the popover ------------------------------------------------------------------------------------------------

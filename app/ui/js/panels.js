@@ -318,7 +318,7 @@
       const on = isOn(o), dsc = said || o.tip ? ` aria-describedby="${[o.tip ? QA.tipId(o.tip) : ''].concat(said.replace(/^ aria-describedby="|"$/g, '').split(' ')).filter(Boolean).join(' ')}"` : '';
       if (o.gone) return `<button type="button" class="off gone" disabled aria-disabled="true" role="radio" aria-checked="true">${esc(o.label)}</button>`;
       if (o.off || o.disabled) return `<button type="button" class="off" disabled aria-disabled="true" role="radio" aria-checked="${on}" data-off="${esc(String(o.v))}" title="${esc(o.off || o.label)}">${esc(o.label)}</button>`;
-      return `<button type="button" ${o.attrs || C.attrs} data-v="${esc(String(o.v))}"${o.patch ? ` data-patch="${esc(JSON.stringify(on ? {} : o.patch))}"` : ''} class="${on ? 'on' : ''}" role="radio" aria-checked="${on}"${dsc} ${o.tip ? `data-tip="${esc(o.tip)}"` : `title="${esc(o.label)}"`}>${esc(o.label)}</button>`;
+      return `<button type="button" ${o.attrs || C.attrs} data-v="${esc(String(o.v))}"${o.patch ? ` data-patch="${esc(JSON.stringify(o.patch))}"` : ''} class="${on ? 'on' : ''}" role="radio" aria-checked="${on}"${dsc} ${o.tip ? `data-tip="${esc(o.tip)}"` : `title="${esc(o.label)}"`}>${esc(o.label)}</button>`;
     }).join('');
     const L = segsLook(list.map((o) => o.label));
     return { html: `<div class="segs ${C.cls || ''}" data-form="${L.form}"${ck}${C.refused ? ' data-refused="1"' : ''}${C.lines || ''} role="radiogroup" aria-label="${esc(C.name)}">${btns}</div>`, fit: L.fit };
@@ -477,7 +477,16 @@
     pick(g, k, lbl, options, topic, h, extra) {
       if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, '', topic, options, fx); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) h = refused(h, fe.text); }
       else if ((QA.S.ui.fieldErr || {})[g + '.' + k]) h = refused(h, QA.S.ui.fieldErr[g + '.' + k].text);    // (a refused choice: its reason beside it, fix 2 item 3)
-      const v = S[g][k], st = markFor(g, k), opts = options.map((o) => Object.assign({}, o !== null && typeof o === 'object' ? o : {}, { v: optV(o), label: optLabel(g, k, o) }));
+      const st = markFor(g, k), opts = options.map((o) => Object.assign({}, o !== null && typeof o === 'object' ? o : {}, { v: optV(o), label: optLabel(g, k, o) }));
+      // (a pulldown drawn again while a choice of it is on its way shows that choice, as it did: choosing the one before it is
+      // then a change; the page's own settings alone, never those of a step or of another page read for their words)
+      let v = S[g][k];
+      if (QA.isPulldown(opts)) {
+        if (!cr && idPre !== 'hk-' && S === (QA.S.server || {}).settings) v = QA.valueNow(g, k);
+        // (a stored value that is not among the choices, as another setting has changed: said as chosen, by its own name, and not
+        // to be chosen, so that each entry offered is a change)
+        if (!opts.some((o) => String(o.v) === String(v))) opts.unshift({ v, label: QA.choiceAsWritten(g, k, QA.termChoice(g, k, v)), none: true, disabled: true });
+      }
       const why = offSaid(opts);
       const U = under(g, k, why.length ? Object.assign({}, h, { warn: texts((h || {}).warn).concat(why) }) : h);
       const C = QA.choice({ attrs: `data-set="${g}.${k}"`, value: v, options: opts, cls: st || '', lines: linesOf(h), name: lbl, said: told(g, k, '', U), ck: idPre === 'hk-' ? '' : g + '.' + k, refused: !!(cr ? cr.err(g, k) : (QA.S.ui.fieldErr || {})[g + '.' + k]) });
@@ -908,9 +917,11 @@
   // changed since the run on show, the app lists the pair (app.settings.changes) and the column counts it once
   // (QA.panels: the tvf.source item rides on the dac.source one): the row says the run's source from both, and its Undo
   // puts both back in one change.
+  // (which of the four the two settings make together: the button's value, and its name)
+  QA.sweepSourceNow = (src, tv) => (QA.DAC_DIGITAL.indexOf(src) >= 0 ? src : tv === 'Outside source' ? tv : 'Analyzer outputs');
   const sweepSource = (h) => {
     const d = S.dac, T = S.tvf, dig = QA.DAC_DIGITAL.indexOf(d.source) >= 0;
-    const word = (src, tv) => (QA.DAC_DIGITAL.indexOf(src) >= 0 ? QA.termChoice('dac', 'source', src) : tv === 'Outside source' ? QA.termChoice('tvf', 'source', 'Outside source') : QA.termChoice('dac', 'source', 'Analyzer outputs'));
+    const word = (src, tv) => { const v = QA.sweepSourceNow(src, tv); return QA.termChoice(v === 'Outside source' ? 'tvf' : 'dac', 'source', v); };
     const nowWord = word(d.source, T.source), ext = !dig && T.source === 'Outside source';
     const both = (src, tv) => ({ dac: { source: src }, tvf: { source: tv } });
     const opts = [['dac.source', 'Analyzer outputs', 'The analyzer’s outputs play each tone', both('Analyzer outputs', 'The analyzer')],

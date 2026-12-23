@@ -307,8 +307,9 @@ def test_the_stepped_frequency_sweep_has_one_signal_source_row_with_four_choices
     c.set(dac={"source": "Analyzer outputs"}, tvf={"source": "The analyzer"})
     h = window_js(tmp, body, ctl.state(), c.schema())
     assert _row_labels(h, "Signal source") == 1, h.count("Signal source")
-    # (every choice sends both keys, its own values; the one pressed sends nothing)
-    want = {"Analyzer outputs": ("dac.source", {}), "Audio device": ("dac.source", {"dac": {"source": "Audio device"}, "tvf": {"source": "The analyzer"}}),
+    # (every choice carries both keys, its own values, the one made too: whether a press sends them is judged by what was asked
+    # for last, main.js pressChoice)
+    want = {"Analyzer outputs": ("dac.source", {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "The analyzer"}}), "Audio device": ("dac.source", {"dac": {"source": "Audio device"}, "tvf": {"source": "The analyzer"}}),
             "Test files": ("dac.source", {"dac": {"source": "Test files"}, "tvf": {"source": "The analyzer"}}),
             "Outside source": ("tvf.source", {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "Outside source"}})}
     for v, (gk, patch) in want.items():
@@ -318,8 +319,7 @@ def test_the_stepped_frequency_sweep_has_one_signal_source_row_with_four_choices
     # each patch, applied as the window sends it, gives the choice pressed; the external source writes back to the generator
     for v, (gk, patch) in want.items():
         c.set(dac={"source": "Analyzer outputs"}, tvf={"source": "The analyzer"})
-        if patch:
-            c.set(**patch)
+        c.set(**patch)
         h = window_js(tmp, body, ctl.state(), c.schema())
         assert btn(h, v).group(3) == "on" and sum(1 for x in want if btn(h, x).group(3)) == 1, v
         assert _row_labels(h, "Signal source") == 1, v

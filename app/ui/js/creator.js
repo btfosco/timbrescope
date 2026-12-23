@@ -498,6 +498,8 @@
     tidy(own, g);
     C.changed();
   };
+  // whether the step itself states this value of a setting (one it takes from the project or from the app's defaults, it only shows)
+  C.states = (i, gk, v) => { const [g, k] = gk.split('.'), st = stepOf(i), own = st && (st.settings || {})[g]; return has(own, k) && !isTok(own[k]) && String(own[k]) === String(v); };
   // A field of the step itself: its name, measurement, load, what it asks and notes down, its limit
   C.stepField = (i, k, raw) => {
     const c = cur(), st = stepOf(i);

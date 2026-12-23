@@ -66,7 +66,10 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   two by two, or one under the other. The tabs over a graph are not a setting, so the rule does not apply to them. The
   other exceptions, each with its reason, are in `EXEMPT` in `test_ui_rules_layout.py`.
 - **Both forms do the same.** The choice already made is inert, as a pulldown's own entry is: a press sends nothing, unless
-  its last write was refused. Every choice is written by `QA.writeChoice` (`main.js`), or by the sequence editor's own
+  its last write was refused. What is already made is told from the value last asked for, never from what is drawn. In the
+  sequence editor a value that the step takes from the project or from the app's defaults is only shown, and a press writes it into
+  the step. A pulldown whose stored value is not among its choices shows that value as an entry that cannot be chosen, so that
+  every choice offered is a change. Every choice is written by `QA.writeChoice` (`main.js`), or by the sequence editor's own
   writer. A choice that changes form keeps the keyboard, and an entry that is no longer offered is never sent: the window
   finds the choice again by `data-ck`, which `QA.choice` writes. *Checked by `test_ui_rules_protection.py`.*
 - **A number's field is at most 200 px wide** (`--num-most` in the style sheet), and its unit stands inside the box, after

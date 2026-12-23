@@ -76,7 +76,7 @@ def test_the_choice_is_always_there_and_selectable_exactly_where_the_check_allow
         bar = _bar(h)
         assert [b[0] for b in bar] == [48000, 96000, 192000, 384000], case
         # (each rate writes 384 kHz capture with it: Off below, On at 384 kHz)
-        assert [b[4] for b in bar[:3]] == [{}] + [{"analyzer": {"rate": r, "capture384": "Off"}} for r in (96000, 192000)], case   # (48 kHz on)
+        assert [b[4] for b in bar[:3]] == [{"analyzer": {"rate": r, "capture384": "Off"}} for r in (48000, 96000, 192000)], case
         v, label, enabled, title, patch = bar[3]
         assert label == CHOICE and enabled is available, case
         # the switch is gone, whatever the case
@@ -91,9 +91,10 @@ def test_the_choice_is_always_there_and_selectable_exactly_where_the_check_allow
             why = [html.unescape(x) for x in re.findall(r'<div class="hint warn"[^>]*>([^<]*)</div>', h)]
             assert [x for x in why if "384 kHz" in x] == [f"⚠ 384 kHz is not available. {words}. It becomes selectable once both parts of this analyzer’s 384 kHz check have passed."], (case, why)
             assert ('data-act="c384-go"' in h) is (case != "noAnalyzer"), case
-    # chosen already: shown chosen, and pressed again it writes nothing
+    # chosen already: shown chosen, carrying what choosing it means as every choice does (pressed again it sends nothing:
+    # tests/test_ui_rules_protection.py)
     on = _bar(window_js(tmp_path, DRAW % (json.dumps({"passed": CASES["passed"]}), 384000), ctl.state(), _schema(ctl, tmp_path))["passed"])[3]
-    assert on[2] and on[4] == {}
+    assert on[2] and on[4] == BODY
 
 
 @pytest.mark.parametrize("case", [k for k in CASES if k != "passed"])

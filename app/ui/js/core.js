@@ -7,7 +7,14 @@ window.QA = (() => {
   QA.token = meta ? meta.getAttribute('content') : '';
 
   // -- the API ----------------------------------------------------------------------------------------------------------
-  QA.api = async (method, path, body) => {
+  // (an Undo, Defaults, a preset or a setup on its way: which settings it moves is known once it has answered)
+  QA.moving = 0;
+  QA.api = (method, path, body) => {
+    const p = ask(method, path, body);
+    if (method === 'POST' && /^\/api\/v1\/(settings\/|setup$|presets\/.*\/apply$)/.test(path)) { QA.moving += 1; const done = () => { QA.moving -= 1; }; p.then(done, done); }
+    return p;
+  };
+  const ask = async (method, path, body) => {
     const opts = { method, headers: { Authorization: 'Bearer ' + QA.token } };
     if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     let r;
@@ -1353,6 +1360,7 @@ window.QA = (() => {
   QA.takeSettings = (r) => {
     if (!QA.S.server || !r || !r.settings) return;
     QA.S.server.settings = r.settings;
+    QA.askedDrawn();
     if (r.changes) QA.S.server.changes = r.changes;
     if (r.stamps) QA.S.server.stamps = r.stamps;
     if (r.history) QA.S.server.history = r.history;
@@ -1364,6 +1372,12 @@ window.QA = (() => {
   QA._rev = {};
   QA.bumpRev = (key) => { QA._rev[key] = (QA._rev[key] || 0) + 1; return QA._rev[key]; };
   QA.revOf = (key) => QA._rev[key] || 0;
+  // The value last asked for of each setting while its write is on its way ({'group.key': {v, by: the write, answered}}): what a
+  // choice is judged by when it is pressed (main.js pressChoice), and what a pulldown drawn again meanwhile shows. It ends when
+  // the write is refused, or with the first settings to come after its answer
+  QA.S.asked = {};
+  QA.askedDrawn = () => { Object.keys(QA.S.asked).forEach((gk) => { if (QA.S.asked[gk].answered) delete QA.S.asked[gk]; }); };
+  QA.valueNow = (g, k) => (QA.S.asked[g + '.' + k] ? QA.S.asked[g + '.' + k].v : ((QA.settings() || {})[g] || {})[k]);
   // every settings write under way (QA.settled waits for them all: the hookup sheet's Confirm before it confirms)
   QA._pending = new Set();
   QA.settled = async () => { while (QA._pending.size) await Promise.allSettled(Array.from(QA._pending)); };
@@ -1374,9 +1388,11 @@ window.QA = (() => {
     }
     const mine = (QA._setSeq = (QA._setSeq || 0) + 1);       // (a reply that comes after a later change's is not drawn over it)
     const revs = {};
-    Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { revs[g + '.' + k] = QA.revOf(g + '.' + k); }));
+    Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { revs[g + '.' + k] = QA.revOf(g + '.' + k); QA.S.asked[g + '.' + k] = { v: body[g][k], by: mine }; }));
+    const asked = (fn) => Object.keys(revs).forEach((gk) => { const a = QA.S.asked[gk]; if (a && a.by === mine) fn(gk, a); });
     try {
       const r = await QA.patch('/api/v1/settings', body);
+      asked((gk, a) => { a.answered = true; });
       // (each field's error put right by its own latest write, whatever was sent since for other fields)
       Object.keys(revs).forEach((key) => { if (QA.revOf(key) === revs[key]) delete QA.S.ui.fieldErr[key]; });
       if (mine !== QA._setSeq) { QA.render(); return r; }
@@ -1386,6 +1402,7 @@ window.QA = (() => {
       QA.render();
       return r;
     } catch (e) {
+      asked((gk) => { delete QA.S.asked[gk]; });
       // the reason stays under the control until it is changed, and the toast names the control
       // (the setting a refusal names, where it is one of those sent; one not sent, named by its label: "Stop frequency: …";
       // never its key)
