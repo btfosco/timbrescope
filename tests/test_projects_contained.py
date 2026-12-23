@@ -74,7 +74,7 @@ def test_a_link_to_a_project_is_not_deleted(ctl, tmp_path):
     link.symlink_to(real, target_is_directory=True)
     ctl.store._write("recent", [])
     r = ctl.delete_projects(ask(ctl, link))
-    assert r["deleted"] == [] and codes(r) == [("Real", "not_a_project")] and "link" in r["failed"][0]["say"]
+    assert r["deleted"] == [] and codes(r) == [("Real", "not_a_project")] and "a link to a folder" in r["failed"][0]["say"]
     assert link.is_symlink() and (real / "project.json").is_file()
     with pytest.raises(OSError):
         SR.to_trash(link, tmp_path / "Trash")
@@ -121,7 +121,7 @@ def test_the_project_is_held_from_the_check_until_it_is_moved(ctl, tmp_path, mon
     assert ctl.delete_projects(ask(ctl, at["One"]))["deleted"] == [str(at["One"])] and tried == ["refused"]
     ctl.open_project(str(at["Two"]))
     ctl.delete_project("Two")
-    assert tried == ["refused", "refused"] and SR._HELD == {}
+    assert tried == ["refused", "refused"] and not [k for k in SR._HELD if str(ctl.store.root.resolve()) in k]      # (let go of)
     # held by another process at the check: named, and nothing moved
     three = made(ctl, "Three")["Three"]
     fd = os.open(three / SR.IN_USE_FILE, os.O_RDWR | os.O_CREAT)

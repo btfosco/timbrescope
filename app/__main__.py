@@ -896,14 +896,15 @@ def _crash_log(folder: Path) -> None:
 
 
 def _project_panel(panel, start: str):
-    """The dialog for a project to import: one that takes a project's folder (Name.qa403) or a project exported as a .zip
-    (the window's other dialogs take either folders or files). The path chosen, or None. On the main thread."""
+    """The dialog for a project to import: one that takes a project's folder, whatever its name (one from before projects
+    has no .qa403), or a project exported as a .zip (the window's other dialogs take either folders or files). The path
+    chosen, or None. On the main thread."""
     import Foundation
     panel.setCanChooseFiles_(True)
     panel.setCanChooseDirectories_(True)
     panel.setAllowsMultipleSelection_(False)
-    panel.setAllowedFileTypes_(["zip", "qa403"])
-    panel.setMessage_("Choose a project folder (Name.qa403) or a project exported as a .zip.")
+    panel.setAllowedFileTypes_(["zip", "qa403", "public.folder"])
+    panel.setMessage_("Choose a project folder or a project exported as a .zip.")
     panel.setPrompt_("Import")
     panel.setDirectoryURL_(Foundation.NSURL.fileURLWithPath_(start))
     if panel.runModal() != 1:                          # (NSModalResponseOK)

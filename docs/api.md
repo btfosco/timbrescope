@@ -400,7 +400,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `rev` | A number that goes up at every change |
 | `app` | `{version, dataDir, projectsFolder}` |
 | `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS, unitLabel, rateWait` |
-| `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` with no project open |
+| `project` (also as `session`) | `{id, name, path, who, created, fields, runs}`, or `null` with no project open |
 | `closeRefused` | Since 0.54.0: why `POST /project/close` would be refused now, as `{code, say}`, or `null`. `say` is the message that the refusal would give (a measurement runs, a report is being written). It is `null` with no project open. The window's Projects button is off while it is set. The same checks run again when you close the project |
 | `reopen` | Since 0.54.0: the project closed to characterise the analyzer (`POST /project/close` with `reopen`), which the Analyzer page offers to open again: `{id, name, path, wiring, refused}`, or `null`. `id` names this offer, for `POST /projects/open` `{reopen: id}`. `wiring` is the project's input wiring (`unbalanced` or `balanced`), which the characterisation sheet starts with. `refused` is why opening it would be refused now, as `{code, say}` (for example, the characterisation is running), or `null`. The offer is checked against the project itself each time the state is read. The offer ends when any project is opened, or when the project's folder is moved, renamed, unreadable or holds another project. If only the project's name was changed, the offer shows the new name. The offer is lost when the app quits |
 | `projectChange` | Since 0.54.0: a number that goes up each time a project is opened, made, copied, closed or deleted, including when the same project is opened again. When it moves, the window closes the characterisation sheet and any hookup sheet of another project, and clears the ticks of a hookup sheet whose project was opened again, with one line that says why |
@@ -6403,15 +6403,24 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   saved on this computer, keeps `gen.file`).
   Since 0.56.0, the file that `POST /setup/export` writes (the window's Export all project settings) also leaves out the whole
   `session` group, the Project page's details of the device: `dut`, `kind`, `device`, `model`, `tubes`, `load`, `loadWatts`,
-  `loadTol`, `rated`, `ratedUnit`, `ratedLoad`, `ceiling` and `rs`. `POST /setup {path}` (the window's Import all project settings) never changes
-  that group, even if a file written by an earlier version holds it, and it never turns on `zout.openOk`. The hookup's confirmation
-  lapses, so the hookup is confirmed again before anything plays, and the request is refused (409 `busy`) while a measurement
-  runs. `GET /setup`, and `POST /setup` with `{setup}` or `{template}`, handle the `session` group as before.
+  `loadTol`, `rated`, `ratedUnit`, `ratedLoad`, `ceiling` and `rs`. It leaves out `analyzer.demoDevice` too, the simulated device
+  of demo mode. `POST /setup {path}` (the window's Import all project settings) never changes any of these, even if a file
+  written by an earlier version holds them. `GET /setup`, and `POST /setup` with `{setup}` or `{template}`, handle them as
+  before, except that a new `analyzer.demoDevice` no longer fills in the Project page's empty fields or changes the wiring.
+  Since 0.56.0, `POST /setup` treats `{path}`, `{setup}` and `{template}` alike:
+  - The hookup's confirmation ends, even if no setting changes, and `rev` moves. You confirm the hookup again before anything
+    plays.
+  - The request is refused (409 `busy`), and nothing of it is applied, while a measurement or a sequence runs, in continuous
+    mode, while the sample-rate settling time is measured and while a report is written.
+  - It never turns on `zout.openOk` (Open-circuit measurement). `ignored` says so.
+  - `project` (the folder of the project it is meant for) and `who` (its identity) are optional, both as `project` in `GET /state`
+    gives them. If another project is open, or none, the request is refused (409 `project_changed`). The window sends both.
+  - The answer also has `settings` and `changes`, as `PATCH /settings` gives them.
   Messages and the log say "project settings" where they said "template" (400 `not_a_setup`, for example), except those of the
   `/templates` routes. A message that names a button of the window gives the name without an ellipsis ("Characterise", "Your
   own").
   `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting
-  checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. What it carries beside the settings
+  checked on its own → `{applied, changed, ignored: ["group.key: why", ...], settings, changes}`. What it carries beside the settings
   (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
   `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
   `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays (`null` is no curve and
@@ -6426,12 +6435,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (at start-up too, as `openLastAtStart` opens it) (a limit on a reading or a limit curve
   that fails is left out on its own, the others kept), and the log and `error` say what was left out (`error` after
   the analyzer has followed the project's sample rate, and kept through a Connect that succeeds, as the launch's own; where an error of the analyzer's is on show, the log alone).
-  While a sequence runs, a setup that would
-  change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
-  `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
-  response correction and limits on readings neither); one that leaves them as they stand is applied as ever.
   `POST /api/v1/setup/export {path}`
-  writes the file (no `path`, or a blank one: 400 `bad_path`, nothing written). Templates (saved in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
+  writes the file (no `path`, or a blank one: 400 `bad_path`, nothing written). The Project page's fields (the `session`
+  group) are not in the file. Templates (saved in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
   {name}` (from the open project), `DELETE /api/v1/templates/{name}`, and `POST /api/v1/projects` takes `template`
   (checked before the project is made); `state.templates` lists them. The window does not use templates since 0.56.0. Those it
   saved before are still stored, and these routes read, apply and delete them.
@@ -6463,9 +6469,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   whose reports name the analyzer by its serial. Any other value is 400 `bad_request`. `serialIncluded` in the reply
   says which was written (the client's `export_project(path, serial=True)` and `export_runs(run_ids, path,
   serial=True)`). `POST /api/v1/projects/import {path, folder?}` unpacks one into the projects folder (a
-  name of its own if taken; paths that would land outside are refused) and opens it.
-- `POST /api/v1/dialog` `{kind: folder|open|save, types?, name?, start?}`: a native dialog in the window (a folder, a
-  file to open, where to save one).
+  name of its own if taken; paths that would land outside are refused) and opens it. The archive is checked before it becomes
+  a project of that folder. It must hold one folder with a project file that this version can open (400 `bad_archive`). A
+  refused archive leaves nothing behind.
+- `POST /api/v1/dialog` `{kind: folder|open|save|project, types?, name?, start?}`: a native dialog in the window (a folder, a
+  file to open, where to save one, or a project to import: its folder or its `.zip`).
 - Runs between projects: `POST /api/v1/runs/export` `{runIds, path, serial?}` → `{path, bytes, runs, serialIncluded}` writes those runs,
   records and recordings, to one archive (`.qa403runs.zip` is added unless the path ends in `.zip`).
   `POST /api/v1/runs/import` `{path, runIds?}` → `{from, imported: [{id, from, measurement}]}` copies runs into the open
@@ -6728,14 +6736,17 @@ The app starts on the **Projects** page, with no project open, unless `--project
 preference `openLastAtStart` is on (off by default). The analyzer connects without a project, and settings can be
 changed, but measuring, live mode, reports and runs need one: they answer 409 `no_project` until a project is open.
 
-- `GET /api/v1/project` → `{project}`: the open project `{id, name, path, created, fields, runs}` (`fields`: its
-  `session` settings, every one of them; `runs`: how many it holds), or `null`.
+- `GET /api/v1/project` → `{project}`: the open project `{id, name, path, who, created, fields, runs}` (`fields`: its
+  `session` settings, every one of them; `runs`: how many it holds; `who`, since 0.56.0: its identity, see `known` below), or `null`.
 - `GET /api/v1/projects` → `{folder, projects, recent, known, prefs}`: the projects in the projects folder (`[{id, path, name,
-  created, opened, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
+  who, created, opened, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
   opened most recently (`[{path, name, opened, exists}]`) and the preferences. Since 0.56.0, `opened` is when a project
   was last opened, or `null` if its own log does not say, and `known` is what the window's Browse / Open Recent Project lists: the projects in the
   projects folder and any other on the recent list whose folder exists, each as in `projects`, the one opened last first.
-- `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?}` → `{project, ignored?}`: make one and open it.
+  `who` is the project's identity, a text that stays the same whatever is saved in the project. Another project made later in the
+  same folder under the same name has another. It is `null` if the project file can't be read. A folder whose `project.json`
+  belongs to another program is not listed.
+- `POST /api/v1/projects` `{name, fields?, path?, location? | folder?, template?, shown?}` → `{project, ignored?}`: make one and open it.
   `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a sequence's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
@@ -6746,6 +6757,10 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   unless sent with it: `W` for a power amplifier's sequence, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
   folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
   projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
+  `shown` (since 0.56.0) says what the window's form showed when it asked for the wiring: `{kind, dac, changed?}`, the id of
+  the sequence (empty in Manual mode), whether the question was about a DAC's outputs, and the sequence's `changed` or `made`.
+  If that sequence is now for another kind of device, the answer is 409 `sequence_changed` and nothing is made. A sequence
+  that was changed and is still for the same kind of device is accepted. A script can leave `shown` out.
   Since 0.55.0, whether the window or a script makes the project:
   - `path` is the project's wiring: `{mode: "Unbalanced"}`, `{mode: "Balanced"}`, or `{mode: "Mixed", out, in}` with each
     end `Unbalanced` or `Balanced`. It sets `path.mode`, `path.out` and `path.in`. In a project for a DAC, `out` is the DAC's
@@ -6844,19 +6859,29 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   without `reopen` offers nothing.
 - `DELETE /api/v1/project` `{confirm: its name}`: close it
   and move its folder, runs and all, to the Trash (400 `confirm_name` if the name doesn't match). Before 0.56.0 the folder
-  was erased. If it can't be moved, the project is closed, nothing is deleted and the answer is 500 `not_deleted`.
-- `DELETE /api/v1/projects` `{projects: [{path, confirm: its name}]}` → `{deleted: [path], failed: [{path, name, code, say}]}`
-  (since 0.56.0): move projects that are not open to the Trash, runs and all. `path` and the name are those `known` gives.
-  A project that can't go is in `failed`, and the others still go: `no_such_project` (it is not in `known`), `project_open`,
-  `project_in_use`, `confirm_name` or `not_deleted` (it could not be moved). Refused as a whole, 409 `busy`, while a
-  measurement runs or a report is written.
+  was erased. If it can't be moved, the project is closed, nothing is deleted and the answer is 500 `not_deleted`. Since
+  0.56.0, a project whose folder is a link (409 `not_a_project`) or has another project inside it (409 `holds_a_project`) is
+  not deleted and stays open.
+- `DELETE /api/v1/projects` `{projects: [{path, confirm: its name, who?}]}` → `{deleted: [path], failed: [{path, name, code, say}]}`
+  (since 0.56.0): move projects that are not open to the Trash, runs and all. `path`, the name and `who`
+  are those `known` gives. A project that can't be deleted is in `failed`, and the others are still deleted. `code` is one of:
+  - `no_such_project`: it is not in `known`;
+  - `project_open`, `project_in_use`: it is open here, or in another running program;
+  - `project_changed`: `who` is not the identity of the project that is there now;
+  - `confirm_name`: the name is not its name;
+  - `not_a_project`: it is a link, or a folder whose project file this version can't open;
+  - `holds_a_project`: another project is inside its folder;
+  - `not_deleted`: it could not be moved.
+
+  No other program can open a project between these checks and the move. The whole request is refused, 409 `busy`, while a
+  measurement runs, in continuous mode, or while a report is written.
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched. The path as the
   list gives it, or one that comes to the same place; 404 `no_such_project` when none on the list is there (nothing is
   taken off).
 - `PATCH /api/v1/prefs` `{openLastAtStart?: bool, followRuns?: bool}`. `followRuns` (on unless turned off; in the window
   under Scripts and the API on the Analyzer page): the window goes to whatever starts running. The state carries the
   preferences as `prefs`.
-- `POST /api/v1/dialog` `{start?, kind?, types?, name?}` → `{path}` (`null` if cancelled): ask the person at the window to
+- `POST /api/v1/dialog` `{start?, kind?, types?, name?}` → `{path}` (`null` if cancelled; for `project`, `{path, folder}`, with `folder` true if it is a folder): ask the person at the window to
   choose a folder (`kind` `folder`, the default), a file to open (`open`), where to save one (`save`) or, since 0.56.0, a project's folder or
   its `.zip` (`project`). Only with a window (409 `no_window` when headless): from a script, give paths.
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
@@ -7150,7 +7175,10 @@ shown to a person.
 | 409 | `level_above_ceiling` | characterising the analyzer at a level above the open project's Generator level limit |
 | 409 | `unit_unknown` | characterising an analyzer whose serial can't be read |
 | 409 | `still_playing` | the characterisation sheet was not opened, or the project was not closed, because the outputs had not stopped within a few seconds |
-| 409 | `project_changed` | the request names one project to close, but another is open (since 0.54.0) |
+| 409 | `sequence_changed` | the wiring of a new project was chosen for a sequence that is now for another kind of device (since 0.56.0) |
+| 409 | `outside_project` | the folder `runs` or `trash` of the project is a link to another folder, so nothing in it is moved or deleted (since 0.56.0) |
+| 409 | `not_a_project`, `holds_a_project` | the open project is not deleted: its folder is a link, or another project is inside it (since 0.56.0) |
+| 409 | `project_changed` | the request names one project to close (since 0.54.0) or to import settings into (since 0.56.0), but another is open |
 | 409 | `offer_gone` | the offer in the state's `reopen` is no longer valid (since 0.54.0) |
 
 Every other code is named where its call is described, and all of them, with their statuses, are listed in

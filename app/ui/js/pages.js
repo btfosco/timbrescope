@@ -1473,24 +1473,56 @@
   // Every project the app knows, the one opened last first, each with a tick: one ticked opens, one or more go to the
   // Trash (asked once more, in place), and Import brings one in from elsewhere (main.js, projects-...)
   QA.projectsKnown = () => (QA.S.projects || {}).known || [];
-  QA.projectsTicked = () => { const x = QA.S.ui.projects, now = (QA.S.server.project || {}).path; return x ? QA.projectsKnown().filter((p) => x.pick[p.path] && p.path !== now) : []; };
+  // (a tick is for the project it was given to, by its identity: another one at the same place has none)
+  QA.projectsTicked = () => { const x = QA.S.ui.projects, now = (QA.S.server.project || {}).path; return x ? QA.projectsKnown().filter((p) => x.pick[p.path] === (p.who || true) && p.path !== now) : []; };
   function projectsSheet() {
     const x = QA.S.ui.projects, st = QA.S.server, now = (st.project || {}).path, list = QA.projectsKnown(), ticked = QA.projectsTicked(), n = ticked.length;
     const when = (s) => (s ? QA.fmtDay(s, true) + ' ' + String(s).slice(11, 16) : '—'), home = String((QA.S.projects || {}).folder || '') + '/';
     const row = (p, i) => {
       const open = p.path === now, away = p.path.indexOf(home) !== 0;
-      const more = (p.error ? `<small class="bad">${esc(p.error)}</small>` : '') + (away ? `<small>${esc(p.path)}</small>` : '');
-      return `<div class="prow"><label title="${esc(p.path)}"><input type="checkbox" data-act="projects-pick" data-path="${esc(p.path)}" aria-describedby="prow${i}"${x.pick[p.path] && !open ? ' checked' : ''}${open || x.busy ? ' disabled' : ''}><span>${esc(p.name)}</span></label>`
+      const more = (p.error ? `<small class="bad">${esc(p.error)}</small>` : '') + (away ? '<small>in another folder</small>' : '');
+      return `<div class="prow"><label title="${esc(p.path)}"><input type="checkbox" data-act="projects-pick" data-path="${esc(p.path)}" aria-describedby="prow${i}"${ticked.indexOf(p) >= 0 ? ' checked' : ''}${open || x.busy ? ' disabled' : ''}><span>${esc(p.name)}</span></label>`
         + `<span class="num pwhen" id="prow${i}">${open ? 'open now' : when(p.opened)}</span>${more ? `<div class="pmore">${more}</div>` : ''}</div>`;
     };
-    const many = n + ' project' + (n === 1 ? '' : 's') + ' and ' + (n === 1 ? 'its' : 'their') + ' runs';
+    const k = x.arm ? x.arm.list.length : 0, many = k + ' project' + (k === 1 ? '' : 's') + ' and ' + (k === 1 ? 'its' : 'their') + ' runs';
+    const failed = (x.failed || []).map((f) => `<p>${esc(f.name + ' was not deleted because ' + f.say + '.')}</p>`).join('');
     return `<div class="dialog wide projects-dialog" role="dialog" aria-modal="true" aria-label="Browse / Open Recent Project"><h2>Browse / Open Recent Project</h2>`
       + `<p>To open a project, tick it and click Open. To delete projects, tick them and click Delete. They go to the Trash with their runs. Import adds a project from a folder or a .zip file.</p>`
       + `<div class="phead" aria-hidden="true"><span>Project</span><span>Last opened</span></div>`
       + `<div class="plist" role="group" aria-label="Projects">${!QA.S.projects ? '<p class="pnone">Loading the list.</p>' : list.length ? list.map(row).join('') : '<p class="pnone">There are no projects yet.</p>'}</div>`
+      + (failed ? `<div class="pfailed" role="alert">${failed}</div>` : '')
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="projects-import"${x.busy ? ' disabled' : ''}>Import</button><span class="grow"></span>`
       + `<button type="button" class="plain${x.arm ? ' danger' : ''}" data-act="projects-delete"${n && !x.busy ? '' : ' disabled'}>${x.arm ? 'Click again to delete ' + many : 'Delete'}</button>`
       + `<button type="button" class="plain" data-act="projects-cancel">Cancel</button><button type="button" class="primary" data-act="projects-open"${n === 1 && !x.busy ? '' : ' disabled'}>Open</button></div></div>`;
+  }
+
+  // All project settings imported: what is now in force that decides what plays and how it is read, by the names of the
+  // controls themselves (the wiring, what stands before the outputs' device and the inputs, each page whose level is set at
+  // the device's output). Read from the settings in force, so it is never of a file
+  QA.importedRows = () => {
+    const s = QA.settings(), G = QA.S.schema.groups, name = (g, k) => G[g][k].label, dB = (v) => m(+v, +v % 1 ? 1 : 0) + ' dB';
+    const mode = s.path.mode, path = [[name('path', 'mode'), mode]], dac = QA.isDigital(s);
+    if (dac) path.push([name('dac', 'output'), s.dac.output]);
+    if (mode === 'Mixed') path.push(...(dac ? [] : [[name('path', 'out'), s.path.out]]), [name('path', 'in'), s.path.in]);
+    path.push([name('path', 'pad'), dB(s.path.pad)], [name('path', 'extL'), dB(s.path.extL)], [name('path', 'extR'), dB(s.path.extR)]);
+    const levels = QA.MEAS.filter((g) => s[g] && s[g].drive && s[g].drive !== 'Generator' && !QA.dacRun(g, s)).map((g) => {
+      const d = QA.drive(g), by = QA.termChoice(g, 'drive', s[g].drive);
+      if (g === 'wave') return [QA.titles[g], by + ', ' + s.wave.outVpp + ' Vpp'];
+      if (!d) return null;                                            // (Level & distortion that only listens: no level)
+      // (as its field has it: the figure entered, not rounded)
+      return [QA.titles[g], by + ', ' + (d.lo !== d.hi ? +d.lo + ' to ' : '') + +d.hi + ' ' + d.unit + (d.unit === 'V' ? ' RMS' : d.R > 0 ? ' into ' + d.R + ' Ω' : '') + (d.err ? '. ' + d.err : '')];
+    }).filter(Boolean);
+    return { path, levels };
+  };
+  function importedSheet() {
+    const r = QA.S.ui.imported, x = QA.importedRows(), n = r.changed, k = r.ignored.length;
+    const list = (rows) => `<dl class="irows">${rows.map((a) => `<div><dt>${esc(a[0])}</dt><dd>${QA.keepUnits(esc(a[1]))}</dd></div>`).join('')}</dl>`;
+    return `<div class="dialog imported-dialog" role="dialog" aria-modal="true" aria-label="Project settings imported"><h2>Project settings imported</h2>`
+      + `<p>${n ? n + ' setting' + (n === 1 ? '' : 's') + ' changed.' : 'No setting changed.'} You must confirm the hookup again before anything plays.</p>`
+      + `<h3>Signal path now</h3>${list(x.path)}`
+      + (x.levels.length ? `<h3>Pages with Level control by the device’s output</h3>${list(x.levels)}` : '')
+      + (k ? `<h3>Left out</h3><ul class="ileft">${r.ignored.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '')
+      + `<div class="dialog-buttons"><span class="grow"></span><button type="button" class="primary" data-act="imported-close">Close</button></div></div>`;
   }
 
   // Runs out to a file, or in from one: tick which
@@ -1830,6 +1862,7 @@
     if (qa) return quitSheet(qa);
     if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
     if (QA.S.ui.projects) return projectsSheet();
+    if (QA.S.ui.imported && QA.S.server.project) return importedSheet();
     if (QA.S.ui.xfer) return xferSheet();
     if (QA.S.ui.charView) return charReadoutSheet();
     if (QA.S.ui.c384Open && QA.c384Sheet) return QA.c384Sheet();
@@ -1906,23 +1939,24 @@
   QA.newSteps = () => {
     const ui = QA.S.ui, name = String(ui.wName || '').trim();
     if (!name) return { next: 1, need: 'Give the project a name first.' };
-    if (QA.newNameTaken(name)) return { next: 1, need: 'The projects folder already has a project with this name. Enter another name.', bad: true };
+    if (QA.newNameTaken(name)) return { next: 1, need: 'A project with this name already exists. Enter a different name.', bad: true };
     if (ui.wHow !== 'manual') {
       if (ui.wHow !== 'sequence') return { next: 2, need: 'Choose Manual mode or Test sequence.' };
-      if (ui.wSeq !== 'existing') return { next: 2, need: 'Use an existing sequence or create one.' };
+      if (ui.wSeq === 'custom') return { next: 2, need: 'Click Create a sequence, then save your sequence in the editor.' };
+      if (ui.wSeq !== 'existing') return { next: 2, need: 'Choose an existing sequence or create a custom one.' };
       if (!QA.newSequence()) return { next: 2, need: 'Choose a sequence from the list.' };
     }
     const w = QA.newWiring();
-    if (!w.path) return { next: 3, need: w.mode === 'Mixed' ? 'Choose Unbalanced or Balanced for each end first.' : 'Choose a signal path configuration first.' };
+    if (!w.path) return { next: 3, need: w.mode === 'Mixed' ? 'Choose Unbalanced or Balanced for each end first.' : 'Choose how the signal path is wired.' };
     return { next: 4, need: 'Click the button to create the project and open it.' };
   };
-  const wiringAsk = (dis) => {
-    const w = QA.newWiring();
+  const wiringAsk = (dis, needs) => {
+    const now = QA.newWiring(), w = dis ? { dac: now.dac, mode: '', out: '', in: '' } : now;      // (not reached: nothing looks answered)
     const ends = [['Unbalanced', 'Unbalanced (RCA)'], ['Balanced', 'Balanced (XLR)']];
-    const seg = (key, name, v, opts) => `<div class="seg wseg" role="radiogroup" aria-required="true" aria-label="${esc(name)}"${dis ? ' aria-disabled="true"' : ''}>`
+    const seg = (key, name, v, opts) => `<div class="seg wseg" role="radiogroup" aria-required="true" aria-label="${esc(name)}"${needs}${dis ? ' aria-disabled="true"' : ''}>`
       + opts.map(([id, words]) => `<button type="button" data-act="new-wiring" data-key="${key}" data-v="${id}" class="${v === id ? 'on' : ''}" role="radio" aria-checked="${v === id}"${dis}>${words}</button>`).join('') + '</div>';
     const end = (key, name, v) => `<div class="wend"><span>${esc(name)}</span>${seg(key, name, v, ends)}</div>`;
-    return `<p class="wlead">${w.dac ? 'How the DAC’s outputs are connected to the analyzer’s inputs.' : 'How the analyzer’s outputs and inputs are wired.'}</p>`
+    return `<p class="wlead">${w.dac ? 'How the DAC’s outputs are connected to the analyzer’s inputs.' : 'How the analyzer’s outputs and inputs are wired.'} Choose Mixed if the two ends are wired differently.</p>`
       + seg('mode', 'Signal path configuration', w.mode, ends.concat([['Mixed', 'Mixed']]))
       + (w.mode === 'Mixed' ? end('out', w.dac ? 'DUT output configuration' : 'Generator output configuration', w.out) + end('in', 'Analyzer input configuration', w.in) : '');
   };
@@ -1933,39 +1967,41 @@
       : 'Signal source: ' + say('Analyzer outputs') + '.';
   };
   // One step: its number in a circle, its heading (`info`: the heading's (i)), its controls. The one to do next is marked, with a line that says
-  // what it needs; those after it are greyed, their controls disabled (`body` is given what their markup then carries).
+  // what it needs, tied to its controls; those after it are greyed, their controls disabled (`body` is given what their markup
+  // then carries, and what ties them to that line), but the (i): what a step is about may be read before it is reached.
   const step = (at, n, head, info, body) => {
-    const off = n > at.next, now = n === at.next, dis = off ? ' disabled' : '';
-    return `<li class="wstep${off ? ' off' : now ? ' now' : ' done'}" data-step="${n}"${now ? ' aria-current="step"' : ''}${off ? ' aria-disabled="true"' : ''}><span class="wnum" aria-hidden="true">${n}</span><div class="wbody">`
-      + `<div class="${n === 4 ? 'sr' : 'whead'}"><h3 id="wStep${n}"><span class="sr">Step ${n}: </span>${head}${off ? '<span class="sr"> (not available yet)</span>' : ''}</h3>${info.replace('<button ', '<button' + dis + ' ')}</div>${body(dis)}`
-      + (now ? `<p class="wneed${at.bad ? ' bad' : ''}" id="wNeed"${at.bad ? ' role="alert"' : ''}>${esc(at.need)}</p>` : '') + '</div></li>';
+    const off = n > at.next, now = n === at.next, dis = off ? ' disabled' : '', needs = now ? ' aria-describedby="wNeed"' : '';
+    return `<li class="wstep${off ? ' off' : now ? ' now' : ' done'}" data-step="${n}"${now ? ' aria-current="step"' : ''}><span class="wnum" aria-hidden="true">${n}</span><div class="wbody">`
+      + `<div class="${n === 4 ? 'sr' : 'whead'}"><h3 id="wStep${n}"><span class="sr">Step ${n}: </span>${head}${off ? '<span class="sr"> (not available yet)</span>' : ''}</h3>${info}</div><div class="wdo" role="group" aria-labelledby="wStep${n}"${needs}${off ? ' aria-disabled="true"' : ''}>${body(dis, needs)}</div>`
+      + (now ? `<p class="wneed${at.bad ? ' bad' : ''}" id="wNeed" aria-live="polite">${esc(at.need)}</p>` : '') + '</div></li>';
   };
   function welcome() {
     const ui = QA.S.ui, P = QA.S.projects || {}, at = QA.newSteps();
     // step 2: Manual mode, or a sequence: every one of the list, built in and the person's own; what the chosen one is about
     // and needs under it
-    const G = QA.recipeGroups(), chosen = QA.newSequence(), listed = QA.recipeOf(ui.wKind);
-    const making = !!(ui.creator && ui.creator.origin === 'welcome'), seq = ui.wHow === 'sequence';
+    const G = QA.recipeGroups(), chosen = QA.newSequence(), seq = ui.wHow === 'sequence';
+    const existing = seq && ui.wSeq === 'existing', custom = seq && ui.wSeq === 'custom', listed = existing ? chosen : null;     // (none looks chosen otherwise)
     const opt = (r) => `<option value="${esc(r.id)}"${listed && r.id === listed.id ? ' selected' : ''}>${esc(r.name)}</option>`;
     const kinds = (dis) => `<select id="wKind" data-ui-select="wKind" aria-label="Test sequence"${dis}><option value=""${listed ? '' : ' selected'}>Choose a sequence</option>`
       + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
     const about = !chosen ? '' : `<div class="wabouts">${[['', chosen.about], ['Needs:', chosen.needs], ['Before it starts:', chosen.before]].filter((x) => x[1])
       .map(([k, v]) => `<p class="muted wabout">${k ? '<b>' + k + '</b> ' : ''}${esc(v)}</p>`).join('')}</div>`;
     const radio = (name, v, on, act, words, dis) => `<label class="wradio${dis ? ' off' : ''}"><input type="radio" name="${name}" data-act="${act}" data-v="${v}"${on ? ' checked' : ''}${dis}><span>${words}</span></label>`;
-    const how = (dis) => {
+    const how = (dis, needs) => {
       const sub = seq ? dis : ' disabled';
-      return `<div class="wradios" role="radiogroup" aria-labelledby="wStep2" aria-required="true">`
+      return `<div class="wradios" role="radiogroup" aria-labelledby="wStep2" aria-required="true"${needs}>`
         + radio('wHow', 'manual', ui.wHow === 'manual', 'new-how', '<b>Manual mode</b>: you run each measurement yourself', dis)
         + radio('wHow', 'sequence', seq, 'new-how', '<b>Test sequence</b>: the app runs a set of measurements in order', dis) + '</div>'
-        + `<div class="wradios wsub" role="radiogroup" aria-label="Test sequence" aria-required="true"${sub ? ' aria-disabled="true"' : ''}>`
-        + `<div class="wpick">${radio('wSeq', 'existing', ui.wSeq === 'existing' && !making, 'new-seq', 'Use an existing sequence', sub)}${kinds(ui.wSeq === 'existing' && !making ? sub : ' disabled')}</div>`
+        + `<div class="wradios wsub" role="radiogroup" aria-label="Test sequence" aria-required="true"${seq ? needs : ''}${sub ? ' aria-disabled="true"' : ''}>`
+        + `<div class="wpick">${radio('wSeq', 'existing', existing, 'new-seq', 'Use an existing sequence', sub)}${kinds(existing ? sub : ' disabled')}</div>`
         + (seq ? about : '')
-        + radio('wSeq', 'custom', making, 'new-seq', 'Create a custom sequence', sub) + '</div>';
+        + radio('wSeq', 'custom', custom, 'new-seq', 'Create a custom sequence', sub)
+        + (custom ? `<button type="button" class="tool wmake" data-act="new-seq-make"${sub}>Create a sequence</button>` : '') + '</div>';
     };
     // "Its measurements and limits are for one kind of device" holds for a built-in recipe that names a kind of device and grades
     // a step against a limit of its own; not for one that names no kind, grades nothing, or is one's own
     const kindOf = !!chosen && chosen.kind === 'builtin' && !!chosen.device && (chosen.steps || []).some((s) => typeof s.limit === 'number');
-    const project = () => `<div class="wname"><label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" data-live value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${at.next === 1 ? ' aria-describedby="wNeed"' : ''}${at.bad ? ' aria-invalid="true"' : ''}></div></label><span>or</span><button type="button" class="tool" data-act="projects-browse">Browse / Open Recent Project</button></div>`;
+    const project = (dis, needs) => `<div class="wname"><label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" data-live value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${needs}${at.bad ? ' aria-invalid="true"' : ''}></div></label><span>or</span><button type="button" class="tool" data-act="projects-browse">Browse / Open Recent Project</button></div>`;
     return jobOverList() + `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
       + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">Everything about one device is saved in its project: its settings, runs, reports and log</span></div>`
@@ -1973,7 +2009,7 @@
       + step(at, 1, 'Project', '', project)
       + step(at, 2, 'How do you want to measure?', QA.infoBtn('session_kind', 'About what you are testing'), how)
       + step(at, 3, 'How is the signal path wired?', QA.infoBtn('wiring', 'About the signal path’s configuration'), wiringAsk)
-      + step(at, 4, 'Create the project', '', (dis) => `<button type="button" class="run" data-act="project-new"${dis}${dis ? '' : ' aria-describedby="wNeed"'}>Create the project</button>`)
+      + step(at, 4, 'Create the project', '', (dis, needs) => `<button type="button" class="run" data-act="project-new"${dis}${needs}>Create the project</button>`)
       + '</ol>'
       + `<div class="wnotes">${at.next > 2 ? `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>` : ''}`
       + `<p class="muted wnote">${chosen ? 'The test sequence opens when the project is created. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. The project starts with the last project’s measurement settings. External attenuation, Probe / preamp gain and the DAC settings start at their defaults.</p></div>`

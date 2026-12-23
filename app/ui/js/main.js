@@ -440,7 +440,8 @@
     // (the same project closed and opened again between two states is a change too: the program counts them)
     const switched = prev && (pid(prev) !== pid(st) || prev.projectChange !== st.projectChange);
     if (prev && (prev.view.page !== page || switched)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
-    if (switched) { QA.S.ui.refused = null; QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; QA.S.ui.emptyAsk = false; QA.S.ui.recipeAsk = null; if (QA.S.ui.creator) QA.S.ui.creator.cancelArm = false; }
+    if (switched) { QA.S.ui.refused = null; QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; QA.S.ui.emptyAsk = false; QA.S.ui.recipeAsk = null; if (QA.S.ui.creator) QA.S.ui.creator.cancelArm = false; QA.S.ui.imported = null; QA.S.ui.wWired = null; projectsFollow(true); }
+    QA.newWiring();                                                // (the chosen sequence changed or gone: a wiring answered for another kind of device goes at once)
     sheetsFollow(prev, st, switched);
     levelsKept(st, switched);
     charFollows(prev, st);
@@ -949,8 +950,20 @@
     QA.render();
   }
   async function fetchProjects() {
+    const was = JSON.stringify(QA.projectsKnown());
     try { QA.S.projects = await QA.get('/api/v1/projects'); } catch (e) { QA.report('projects', e); }
+    projectsFollow(JSON.stringify(QA.projectsKnown()) !== was);
     QA.render();
+  }
+  // The window of projects after its list, or the open project, changed: a tick stays only with the project it was given to, and
+  // Delete, if it asked to be clicked again, asks afresh (what it named is no longer what is shown)
+  function projectsFollow(changed) {
+    const x = QA.S.ui.projects;
+    if (!x) return;
+    if (changed) x.arm = null;
+    const keep = {};
+    QA.projectsTicked().forEach((p) => { keep[p.path] = x.pick[p.path]; });
+    x.pick = keep;
   }
 
   // -- rendering ---------------------------------------------------------------------------------------------------------------
@@ -1032,6 +1045,16 @@
   // Whether the Guide is shown: asked for, the parts explained, or a topic open that was not opened in a dialog (one opened
   // there is shown in it); the one expression, for the Guide and for where the settings column stands
   QA.guideShown = () => !!(QA.S.ui.guide || QA.S.ui.explain || (QA.S.ui.topic && !QA.S.ui.topicIn));
+  // What the new project's form needs next, said to a screen reader as it changes (QA.say: the line itself is drawn anew with
+  // the page, which a reader may not hear); not as the page is first shown, nor at every letter of a name
+  let needSaid = null, needT = 0;
+  function sayNeed() {
+    const need = QA.newSteps().need, first = needSaid === null;
+    if (need === needSaid) return;
+    needSaid = need;
+    clearTimeout(needT);
+    if (!first) needT = setTimeout(() => { if (QA.place() === 'projects' && QA.newSteps().need === need) QA.say(need); }, 600);
+  }
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
@@ -1055,7 +1078,7 @@
     ['titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
     const offline = QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '';
     if (place) {                                                   // no project open: one of the two places and the footer
-      if (welcome) QA.setHTML($('welcome'), QA.pages.welcome());
+      if (welcome) { QA.setHTML($('welcome'), QA.pages.welcome()); sayNeed(); }
       else {
         QA.setHTML($('titlebar'), QA.pages.titlebar());
         QA.setHTML($('banners'), offline + QA.pages.banners());
@@ -1119,7 +1142,7 @@
     }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     QA.setHTML($('foot'), QA.pages.foot());
-    const sheetOn = !!st.quitAsk || !!QA.S.ui.projects || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
+    const sheetOn = !!st.quitAsk || !!QA.S.ui.projects || !!QA.S.ui.imported || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
     if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), sheetWithTopic());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
@@ -1911,7 +1934,6 @@
   });
   QA.on('reveal', (t) => call(() => QA.post('/api/v1/reveal', { path: t.dataset.path })));
   // All project settings in one file, and project archives
-  const setupResult = (r) => QA.toast('Applied ' + r.changed + ' change' + (r.changed === 1 ? '' : 's') + (r.ignored.length ? '; left out ' + r.ignored.length + ': ' + r.ignored.slice(0, 3).join(', ') + (r.ignored.length > 3 ? '…' : '') : '') + '.', 10000);
   const dialog = (kind, types, name) => call(() => QA.post('/api/v1/dialog', { kind, types, name, start: QA.S.server.app.dataDir }));
   // A measurement's saved setups
   QA.on('preset-save', async () => {
@@ -1940,11 +1962,17 @@
     if (r) QA.toast('Saved ' + r.path.split('/').pop() + ': ' + r.tones + ' tones, ' + QA.clock(r.seconds) + (r.short ? '. Each tone is shorter than the ' + r.needS + ' s this sweep needs to record one.' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
   QA.on('setup-import', async () => {
+    const p = QA.S.server.project;                                  // (the project it is started for: refused if another is open by then)
+    if (!p) return;
     const d = await dialog('open', ['Project settings (*.json)']);
     if (!d || !d.path) return;
-    const r = await call(() => QA.post('/api/v1/setup', { path: d.path }));
-    if (r) setupResult(r);
+    const r = await call(() => QA.post('/api/v1/setup', { path: d.path, project: p.path, who: p.who }));
+    if (!r) return;
+    QA.takeSettings(r);
+    QA.S.ui.imported = { changed: r.changed, ignored: r.ignored };  // (what is in force now, said in one window: pages.js importedSheet)
+    QA.render();
   });
+  QA.on('imported-close', () => { QA.S.ui.imported = null; QA.render(); });
   QA.on('project-export', async () => {
     const d = await dialog('save', ['Zip archives (*.zip)'], QA.S.server.project.name.replace(/[\/:]/g, '-') + '.zip');
     if (!d || !d.path) return;
@@ -2324,15 +2352,17 @@
   QA.on('topic-close', () => { QA.closeTopic(); });
   QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
   // -- projects
-  // the form's step 2: Manual mode or a sequence; of a sequence, one of the list, or one to be made in the sequence editor
-  // (saved there, it is the one chosen here, creator.js; cancelled, what was chosen before stays). A step not reached takes no answer.
-  QA.on('new-how', (t) => { if (QA.newSteps().next < 2) return; QA.S.ui.wHow = t.dataset.v; QA.render(); });
+  // the form's step 2: Manual mode or a sequence; of a sequence, one of the list, or one to be made: its button then opens the
+  // sequence editor (saved there, it is the one chosen here, creator.js). A step not reached takes no answer. Each answer
+  // is taken as the radio button changes too (the arrow keys), so the page never shows one and keeps another; the wiring
+  // answered for another kind of device goes with it (QA.newWiring).
+  QA.on('new-how', (t) => { if (QA.newSteps().next < 2) return; QA.S.ui.wHow = t.dataset.v; QA.newWiring(); QA.render(); });
   QA.on('new-seq', (t) => {
     if (QA.newSteps().next < 2 || QA.S.ui.wHow !== 'sequence') return;
-    if (t.dataset.v === 'custom') return QA.creator.open({});
-    QA.S.ui.wSeq = 'existing';
+    QA.S.ui.wSeq = t.dataset.v; QA.newWiring();
     QA.render();
   });
+  QA.on('new-seq-make', () => { if (QA.newSteps().next >= 2 && QA.S.ui.wHow === 'sequence' && QA.S.ui.wSeq === 'custom') return QA.creator.open({}); return null; });
   // its step 3, the wiring, an answer at a time (QA.newWiring says for which question); another way of wiring clears its ends
   QA.on('new-wiring', (t) => {
     if (QA.newSteps().next < 3) return;
@@ -2344,12 +2374,16 @@
   let making = false;                                               // one press, one project: another while it is made does nothing
   QA.on('project-new', async () => {
     if (making || QA.newSteps().next !== 4) return;                 // (however it was pressed: no project with a step unanswered)
-    const name = String(QA.S.ui.wName).trim(), body = { name, path: QA.newWiring().path };
+    const w = QA.newWiring(), name = String(QA.S.ui.wName).trim(), body = { name, path: w.path };
     const rcp = QA.newSequence(), kind = rcp ? rcp.id : '', dut = rcp && rcp.session ? rcp.session.dut : '';
     if (kind) body.fields = dut ? { kind, dut } : { kind };
+    // (what was asked: refused if that sequence is for another kind of device by now, and the wiring is then asked again)
+    body.shown = { kind, dac: w.dac, changed: (rcp && (rcp.changed || rcp.made)) || null };
     making = true;
     let r = null;
-    try { r = await call(() => QA.post('/api/v1/projects', body)); } finally { making = false; }
+    try { r = await QA.post('/api/v1/projects', body); } catch (e) {
+      if (e && e.code === 'sequence_changed') { QA.S.ui.wWired = null; QA.toast(e.message, 15000); } else QA.fail(e);
+    } finally { making = false; }
     if (r) {
       Object.assign(QA.S.ui, { wName: '', wHow: '', wSeq: '', wKind: '', wWired: null });
       if (kind) {                                                   // its recipe, opened and marked: the next thing to do
@@ -2373,9 +2407,15 @@
     x.busy = true; QA.render();
     try { return await call(fn); } finally { x.busy = false; QA.render(); }
   };
-  QA.on('projects-browse', async () => { QA.S.ui.projects = { pick: {}, arm: 0 }; QA.render(); await fetchProjects(); });
+  QA.on('projects-browse', async () => { QA.S.ui.projects = { pick: {}, arm: null }; QA.render(); await fetchProjects(); });
   QA.on('projects-cancel', () => { QA.S.ui.projects = null; QA.render(); });
-  QA.on('projects-pick', (t) => { const x = projectsAt(); if (!x || x.busy) return; x.pick[t.dataset.path] = !x.pick[t.dataset.path]; x.arm = 0; QA.render(); });
+  QA.on('projects-pick', (t) => {
+    const x = projectsAt(), p = QA.projectsKnown().find((y) => y.path === t.dataset.path);
+    if (!x || x.busy || !p) return;
+    if (QA.projectsTicked().indexOf(p) >= 0) delete x.pick[p.path]; else x.pick[p.path] = p.who || true;
+    x.arm = null; x.failed = null;
+    QA.render();
+  });
   QA.on('projects-open', async () => {
     const ticked = QA.projectsTicked();
     if (ticked.length !== 1) return;
@@ -2385,27 +2425,31 @@
   QA.on('projects-delete', async () => {
     const x = projectsAt(), ticked = QA.projectsTicked();
     if (!x || x.busy || !ticked.length) return;
+    x.failed = null;
     if (!x.arm) {
-      const at = x.arm = Date.now();
+      // (these projects and no others, by their identities: whatever changes until the second click ends the question)
+      const arm = x.arm = { at: Date.now(), list: ticked.map((p) => ({ path: p.path, confirm: p.name, who: p.who || null })) };
       QA.render();
-      setTimeout(() => { if (x.arm === at) { x.arm = 0; QA.render(); } }, 6000);
+      setTimeout(() => { if (x.arm === arm) { x.arm = null; QA.render(); } }, 6000);
       return;
     }
-    if (Date.now() - x.arm < 400) return;                           // (the second click of a double click confirms nothing)
-    x.arm = 0;
-    const r = await projectsBusy(() => QA.del('/api/v1/projects', { projects: ticked.map((p) => ({ path: p.path, confirm: p.name })) }));
+    if (Date.now() - x.arm.at < 400) return;                        // (the second click of a double click confirms nothing)
+    const list = x.arm.list;
+    x.arm = null;
+    const r = await projectsBusy(() => QA.del('/api/v1/projects', { projects: list }));
+    if (r) x.failed = r.failed;                                     // (named in the window, which then stays)
     await fetchProjects();
     if (!r) return;
-    QA.S.ui.projects = null;
+    if (!r.failed.length && projectsAt() === x) QA.S.ui.projects = null;
     const n = r.deleted.length;
-    QA.toast((n ? ['Moved ' + (n === 1 ? ticked.find((p) => p.path === r.deleted[0]).name : n + ' projects') + ' to the Trash.'] : [])
-      .concat(r.failed.map((f) => f.name + ' was not deleted: ' + f.say + '.')).join(' '), r.failed.length ? 15000 : 5000);
+    if (n) QA.toast('Moved ' + (n === 1 ? list.find((p) => p.path === r.deleted[0]).confirm : n + ' projects') + ' to the Trash.');
+    QA.render();
   });
   QA.on('projects-import', async () => {
     const d = await projectsBusy(() => QA.post('/api/v1/dialog', { kind: 'project', start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;
-    // (a folder is opened where it is; a .zip is unpacked into the projects folder and opened)
-    const zip = /\.zip$/i.test(d.path);
+    // (a folder is opened where it is, whatever its name; a .zip is unpacked into the projects folder and opened)
+    const zip = !d.folder;
     const r = await projectsBusy(() => (zip ? QA.post('/api/v1/projects/import', { path: d.path }) : QA.post('/api/v1/projects/open', { path: d.path })));
     if (r) { QA.S.ui.projects = null; QA.toast((zip ? 'Imported and opened ' : 'Opened ') + r.project.name + '.'); }
   });
@@ -2591,6 +2635,7 @@
         return;
       }
     }
+    if (t.type === 'radio' && t.dataset && (t.dataset.act === 'new-how' || t.dataset.act === 'new-seq')) { QA.actions[t.dataset.act](t, e); return; }      // (the arrow keys change it without a click)
     if (t.id === 'layoutPick') { QA.arrange(t.value); return; }
     if (t.dataset && t.dataset.recipeLevel !== undefined) {
       if (t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });
@@ -2648,7 +2693,7 @@
     }
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
     if (t.dataset && t.dataset.rsTitle && QA.S.ui.report) { QA.S.ui.report.title = t.value; return; }
-    if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
+    if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; if (t.id === 'wKind') QA.newWiring(); QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
     if (QA.S.ui.dropCond && t.closest && t.closest('#sheet .conds')) return;       // (Cancel or Escape: the edit dropped)
     // (held while the mouse is down on Cancel, a moment at most: see mouseup)
@@ -2756,6 +2801,7 @@
       else if (QA.S.ui.creator) { QA.creator.close(); return; }
       else if (QA.S.ui.sheet) { QA.dropConds(); QA.closeSheet(); }
       else if (QA.S.ui.projects) QA.S.ui.projects = null;
+      else if (QA.S.ui.imported) QA.S.ui.imported = null;
       else if (QA.S.ui.xfer) QA.S.ui.xfer = null;
       else if (QA.S.ui.charView) QA.S.ui.charView = null;
       else if (QA.S.ui.c384Open) QA.S.ui.c384Open = false;

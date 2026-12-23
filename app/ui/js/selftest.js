@@ -170,7 +170,7 @@
       await until('a valve power amplifier chosen, what it is about and what it needs under it', () => QA.S.ui.wKind === 'amp-valve' && $('#wKind').value === 'amp-valve' && /The test sequence opens/.test($('#welcome').textContent)
         && $$('#welcome .wabout').length === 3 && $('#welcome').textContent.indexOf(amp.needs) >= 0 && $('#welcome').textContent.indexOf(amp.before) >= 0);
       await choose('#wKind', '');
-      await until('no sequence again', () => !QA.S.ui.wKind && !/Its sequence opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
+      await until('no sequence again', () => !QA.S.ui.wKind && !/The test sequence opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
       return canned.length + ' built-in sequences; choosing one shows what it is about and needs';
     });
     def('a new project from the welcome screen', async () => {
@@ -219,6 +219,7 @@
     const mineNamed = (name) => (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === name) || null;
     const openBlank = async () => {
       await click('#welcome [data-act="new-seq"][data-v="custom"]');
+      await click('#welcome [data-act="new-seq-make"]');
       await until('a new sequence in the sequence editor', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.mode === 'new' && !QA.S.ui.creator.originalId && QA.S.ui.creator.draft.steps.length === 1);
     };
     const save = async () => {
@@ -235,6 +236,7 @@
       await nameIt('Self-test sequences');
       await toSequences();
       await click('#welcome [data-act="new-seq"][data-v="custom"]');
+      await click('#welcome [data-act="new-seq-make"]');
       await until('the sequence editor', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator);
       const src = QA.recipeOf('line-solid');
       await choose('#creator select[data-creator="copyFrom"]', 'line-solid');

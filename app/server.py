@@ -990,15 +990,15 @@ class Handler(BaseHTTPRequestHandler):
     def get_projects(self):
         self._json(200, self.ctl.projects())
 
-    @route("DELETE", r"/api/v1/projects", "Move projects that are not open to the Trash, runs and all (since 0.56.0): {projects: [{path: its folder, confirm: its name}]}. Returns {deleted: [paths], failed: [{path, name, code, say}]}: one that can't go is named there and the others still go.")
+    @route("DELETE", r"/api/v1/projects", "Move projects that are not open to the Trash, runs and all (since 0.56.0): {projects: [{path: its folder, confirm: its name, who?: its identity, as known in GET /projects gives it}]}. Returns {deleted: [paths], failed: [{path, name, code, say}]}: a project that can't be deleted is named there and the others are still deleted. 409 busy while anything measures, continuous mode included.")
     def delete_projects(self):
         self._json(200, self.ctl.delete_projects(self._body().get("projects")))
 
-    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}. With a template, the answer's ignored lists the settings of the template that were not used, each with the reason.")
+    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, path?: its wiring, {mode, out?, in?}, location?: its folder, or folder?: the folder to put it in, template?: a template's name, shown? (since 0.56.0): what the form that asked for the wiring showed, {kind, dac, changed?}: 409 sequence_changed if that sequence is now for another kind of device}. With a template, the answer's ignored lists the settings of the template that were not used, each with the reason.")
     def post_projects(self):
         b = self._body()
         made = self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"), b.get("folder"), b.get("template"),
-                                    b.get("path"))
+                                    b.get("path"), b.get("shown"))
         left = made.pop("ignored", None)
         self._json(200, {"project": made} if left is None else {"project": made, "ignored": left})
 
@@ -1030,7 +1030,7 @@ class Handler(BaseHTTPRequestHandler):
     def patch_prefs(self):
         self._json(200, self.ctl.set_prefs(self._body()))
 
-    @route("POST", r"/api/v1/dialog", "Ask the person at the window to choose: {start?, kind?: folder|open|save|project (a project folder, or a project exported as a .zip), types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only.")
+    @route("POST", r"/api/v1/dialog", "Ask the person at the window to choose: {start?, kind?: folder|open|save|project (a project folder, or a project exported as a .zip), types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled); for project, {path, folder: whether it is a folder} (since 0.56.0). Window only.")
     def post_dialog(self):
         if self.app.dialog is None:
             raise ApiError(409, "no_window", "There is no window to show a dialog in (the app is headless): give the path.")
@@ -1040,7 +1040,8 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "bad_request", "kind is folder, open, save or project")
         start = str(b.get("start") or "")
         path = self.app.dialog(start) if kind == "folder" else self.app.dialog(start, kind, b.get("types"), b.get("name"))
-        self._json(200, {"path": path})
+        # (a project's folder or a .zip: told by what it is, never by its name)
+        self._json(200, {"path": path, "folder": Path(path).is_dir()} if kind == "project" and path else {"path": path})
 
     @route("POST", r"/api/v1/references", "Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion.")
     def post_references(self):
@@ -1101,17 +1102,18 @@ class Handler(BaseHTTPRequestHandler):
     def get_setup(self):
         self._json(200, self.ctl.setup())
 
-    @route("POST", r"/api/v1/setup", "Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}.")
+    @route("POST", r"/api/v1/setup", "Apply a setup to the open project: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored, settings, changes}. Since 0.56.0, in each of the three forms, the hookup has to be confirmed again, Open-circuit measurement is never turned on, and it is refused (409 busy) while anything measures, continuous mode included. project?, who? (since 0.56.0): the folder and identity of the project it is meant for, from project in GET /state (409 project_changed if another is open).")
     def post_setup(self):
         b = self._body()
+        meant = {"project": b.get("project"), "who": b.get("who")}
         if b.get("path"):
-            self._json(200, self.ctl.import_setup(b["path"]))
+            self._json(200, self.ctl.import_setup(b["path"], **meant))
         elif b.get("template"):
-            self._json(200, self.ctl.apply_template(str(b["template"])))
+            self._json(200, self.ctl.apply_template(str(b["template"]), **meant))
         else:
-            self._json(200, self.ctl.apply_setup(b.get("setup")))
+            self._json(200, self.ctl.apply_setup(b.get("setup"), **meant))
 
-    @route("POST", r"/api/v1/setup/export", "Write the open project's setup to a file: {path}.")
+    @route("POST", r"/api/v1/setup/export", "Write the open project's settings to a file: {path}. The Project page's fields (session) and the demo device (analyzer.demoDevice) are not in the file (since 0.56.0).")
     def post_setup_export(self):
         self._json(200, self.ctl.export_setup(str(self._body().get("path") or "")))
 
@@ -1390,7 +1392,7 @@ BODY: Dict[str, tuple] = {
     "put_view": ("page",),
     "post_window": ("command", "args", "timeout", "done", "ok", "looks"),
     "patch_project": Family(ST.SCHEMA["session"], "a session setting (the Project page's fields)"),
-    "post_projects": ("name", "fields", "path", "location", "folder", "template"),
+    "post_projects": ("name", "fields", "path", "location", "folder", "template", "shown"),
     "post_project_open": ("path", "reopen"),
     "post_project_save_as": ("name", "location", "folder", "includeRuns"),
     "post_project_close": ("reopen", "project"),
@@ -1405,7 +1407,7 @@ BODY: Dict[str, tuple] = {
     "post_fr_calibration": ("runId",),
     "put_fr_curve": ("name", "points", "path"),
     "post_generator_reference": ("dbv", "runId", "measurement"),
-    "post_setup": ("setup", "path", "template"),
+    "post_setup": ("setup", "path", "template", "project", "who"),
     "post_setup_export": ("path",),
     "post_templates": ("name",),
     "post_project_export": ("path", "serial"),

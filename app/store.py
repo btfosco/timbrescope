@@ -161,7 +161,7 @@ class NotAProject(SessionUnreadable):
 
 
 class NotDeletable(Exception):
-    """A folder that Delete doesn't move: `code` (as the API gives it) and why, in words that follow "it was not deleted:"."""
+    """A folder that Delete doesn't move: `code` (as the API gives it) and why, in words that follow "it was not deleted because"."""
 
     def __init__(self, code: str, why: str):
         super().__init__(why)
@@ -907,6 +907,14 @@ class Session:
         return self.path.name
 
     @property
+    def who(self) -> Optional[str]:
+        """The project's identity (identity()), as the list of projects gives it; None where its folder is not there."""
+        try:
+            return identity(self.data, self.path.stat())
+        except OSError:
+            return None
+
+    @property
     def runs(self) -> List[dict]:
         return self.data["runs"]
 
@@ -1389,7 +1397,7 @@ class Store:
             except (KeyError, NotAProject):
                 raise NotDeletable("not_a_project", "its folder doesn't hold a project") from None
             except SessionUnreadable:
-                raise NotDeletable("not_a_project", "this version can't read its project file, so you can only delete it in the Finder") from None
+                raise NotDeletable("not_a_project", "this version can't read its project file. You can delete its folder in the Finder") from None
         sess = read(lambda: read_project(path))
         if held is None and project_in_use(path):
             raise NotDeletable("project_in_use", "it is open in another running program")
@@ -1399,7 +1407,7 @@ class Store:
         try:
             read(sess.reread)                          # (what is there now, the hold taken)
             if who is not None and who != self.identity(path):
-                raise NotDeletable("project_changed", "another project has taken its place since the list was shown")
+                raise NotDeletable("project_changed", "another project is in its folder now")
             inside = self._project_inside(path)
             if inside is not None:
                 raise NotDeletable("holds_a_project", f"another project, {inside.stem}, is inside its folder")

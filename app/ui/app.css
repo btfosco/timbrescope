@@ -533,6 +533,11 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 .projects-dialog .pwhen { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .projects-dialog .pmore { grid-column: 1 / -1; margin: -4px 0 8px 26px; font-size: 11.5px; color: var(--text-3); overflow-wrap: anywhere; } .projects-dialog .pmore small { display: block; font-size: inherit; } .projects-dialog .pmore .bad { color: var(--danger); }
 .projects-dialog .pnone { padding: 14px 12px; }
+.projects-dialog .pfailed { color: var(--danger); font-size: 12.5px; } .projects-dialog .pfailed p { margin: 0 0 4px; color: inherit; overflow-wrap: anywhere; }
+/* what is in force after all project settings were imported */
+.imported-dialog h3 { font-size: 12.5px; font-weight: 600; margin: 0 0 -6px; } .imported-dialog .irows { margin: 0; border: 1px solid var(--line); border-radius: 8px; }
+.imported-dialog .irows > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; padding: 6px 12px; font-size: 13px; border-bottom: 1px solid var(--line); } .imported-dialog .irows > div:last-child { border-bottom: 0; }
+.imported-dialog .irows dt { color: var(--text-2); } .imported-dialog .irows dd { margin: 0; } .imported-dialog .ileft { margin: 0; padding-left: 18px; font-size: 12.5px; max-height: 160px; overflow-y: auto; }
 .dialog-buttons .plain.danger { color: var(--danger); border-color: var(--danger); }
 /* a new project, in four steps: the number of each in a circle; the one to do next stands out, those after it are greyed */
 .welcome .wsteps { list-style: none; margin: 0; padding: 8px 18px 0; }
@@ -543,7 +548,7 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 .welcome .wstep.done .wnum { border-color: var(--accent); color: var(--accent); }
 .welcome .whead { display: flex; align-items: center; gap: 4px; min-height: 26px; }
 .welcome h3 { font-size: 14px; font-weight: 600; margin: 0; color: var(--text); }
-.welcome .wstep.off .wbody > * { opacity: .5; } .welcome .wstep.off .wbody > * :disabled { opacity: 1; }
+.welcome .wstep.off h3, .welcome .wstep.off .wdo { opacity: .5; } .welcome .wstep.off .wdo :disabled { opacity: 1; }
 .welcome .wneed { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--accent); } .welcome .wneed.bad { color: var(--warn); }
 .welcome .wlead { margin: 0 0 7px; font-size: 12.5px; color: var(--text-2); }
 .welcome .wname { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; } .welcome .wname .wfield { flex: 0 1 420px; flex-direction: row; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
@@ -554,6 +559,7 @@ main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; a
 .welcome .wsub { margin: 6px 0 0 23px; } .welcome .wstep:not(.off) .wradio.off { opacity: .5; }
 .welcome .wpick { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; max-width: 100%; }
 .welcome .wpick select { height: 32px; font-size: 13px; width: 300px; max-width: 100%; } .welcome .wstep:not(.off) .wpick select:disabled { opacity: .5; }
+.welcome .wmake { margin-left: 23px; height: 32px; font-size: 13px; color: var(--text); border-color: var(--line-strong); }
 .welcome .wabouts { margin-left: 23px; max-width: 900px; }
 .welcome .wnotes { padding: 0 18px 0 71px; } .welcome .wstep.off .run { background: var(--text-3); }
 .welcome .wfield { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-3); min-width: 0; }

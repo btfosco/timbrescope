@@ -33,8 +33,9 @@ FORM = r"""
   var look = function () {
     var h = QA.pages.welcome(), out = { html: h, steps: {} };
     (h.match(/<li class="wstep[\s\S]*?<\/li>/g) || []).forEach(function (x) {
-      var n = x.match(/data-step="(\d)"/)[1], ctl = x.match(/<(button|input|select)\b[^>]*>/g) || [];
-      out.steps[n] = { cls: x.match(/class="wstep ?([a-z]*)"/)[1], current: /^<li[^>]*aria-current="step"/.test(x), off: /^<li[^>]*aria-disabled="true"/.test(x),
+      var n = x.match(/data-step="(\d)"/)[1], all = x.match(/<(button|input|select)\b[^>]*>/g) || [], ctl = all.filter(function (c) { return !/class="info"/.test(c); });
+      out.steps[n] = { cls: x.match(/class="wstep ?([a-z]*)"/)[1], current: /^<li[^>]*aria-current="step"/.test(x), off: /<div class="wdo"[^>]*aria-disabled="true"/.test(x), tied: /<div class="wdo"[^>]*aria-describedby="wNeed"/.test(x),
+        info: all.filter(function (c) { return /class="info"/.test(c) && !/ disabled/.test(c); }).length,
         num: (x.match(/class="wnum"[^>]*>(\d)</) || [])[1], n: ctl.length, live: ctl.filter(function (c) { return !/ disabled/.test(c); }).length,
         checked: ctl.filter(function (c) { return / checked| class="on"/.test(c); }).map(function (c) { return (c.match(/data-key="(\w+)"/) || ['', c.match(/data-act="([\w-]+)"/)[1]])[1] + ':' + c.match(/data-v="([^"]*)"/)[1]; }),
         need: QA.unesc((x.match(/id="wNeed"[^>]*>([^<]*)</) || [])[1] || ''), text: QA.unesc(x.replace(/<option[\s\S]*?<\/option>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/[\s ]+/g, ' ') };
@@ -78,11 +79,14 @@ def test_each_step_opens_only_when_the_one_before_it_is_answered(app):  # noqa: 
         assert [st[n]["num"] for n in "1234"] == list("1234")
         for n in range(1, 5):
             assert closed(st[str(n)]) == (n > nxt), (k, n, st[str(n)])
-            assert bool(st[str(n)]["need"]) == (n == nxt), (k, n)                            # one line, beside the step to do next
+            assert bool(st[str(n)]["need"]) == st[str(n)]["tied"] == (n == nxt), (k, n)      # one line, beside the step to do next, tied to it
+            assert st[str(n)]["info"] == (1 if n in (2, 3) else 0), (k, n)                   # (what a step is about can be read before it)
+            assert not (n == 3 and nxt < 3 and st["3"]["checked"]), k                        # (not reached: nothing looks answered)
     assert got["blank"] == "1"
     assert got["a"]["steps"]["1"]["need"] == "Give the project a name first."
     assert got["b"]["steps"]["2"]["need"] == "Choose Manual mode or Test sequence."
-    assert got["c"]["steps"]["3"]["need"] == "Choose a signal path configuration first."
+    assert got["c"]["steps"]["3"]["need"] == "Choose how the signal path is wired."
+    assert "Choose Mixed if the two ends are wired differently." in got["c"]["steps"]["3"]["text"]
     assert not got["b"]["steps"]["2"]["checked"] and not got["c"]["steps"]["3"]["checked"]      # nothing chosen for the person
     assert got["again"]["steps"]["2"]["checked"] == ["new-how:manual"] and got["again"]["steps"]["3"]["checked"] == ["mode:Balanced"]   # answers stay
 
@@ -90,7 +94,7 @@ def test_each_step_opens_only_when_the_one_before_it_is_answered(app):  # noqa: 
 def test_a_name_that_is_taken_is_said_at_the_first_step(app):  # noqa: F811
     got = form(app, """
       ['Line stage', ' line STAGE ', 'A/B', 'A : B', 'Line stage 2'].forEach(function (n) { QA.S.ui.wName = n; var l = look(); out[n] = [l.next, l.steps[1].need, / aria-invalid="true"/.test(l.html)]; });""")
-    said = "The projects folder already has a project with this name. Enter another name."
+    said = "A project with this name already exists. Enter a different name."
     for n in ("Line stage", " line STAGE ", "A/B", "A : B"):
         assert got[n] == ["1", said, True], n
     assert got["Line stage 2"] == ["2", "", False]
@@ -106,7 +110,7 @@ def test_manual_mode_makes_a_project_without_a_sequence(app):  # noqa: F811
     got = form(app, """
       QA.S.ui.wName = ' Bench '; how('manual'); wire('mode', 'Unbalanced'); out.f = look(); await act('project-new'); out.after = look();""")
     assert "Manual mode : you run each measurement yourself" in got["f"]["steps"]["2"]["text"]
-    assert got["posts"] == [["/api/v1/projects", {"name": "Bench", "path": {"mode": "Unbalanced"}}]] and got["toasts"] == ["Created Bench."]
+    assert got["posts"] == [["/api/v1/projects", {"name": "Bench", "path": {"mode": "Unbalanced"}, "shown": {"kind": "", "dac": False, "changed": None}}]] and got["toasts"] == ["Created Bench."]
     assert got["after"]["next"] == "1" and not any(s["checked"] for s in got["after"]["steps"].values())       # the form is empty again
 
 
@@ -118,25 +122,40 @@ def test_an_existing_sequence_is_chosen_from_the_list(app):  # noqa: F811
     amp = next(r for r in canned.load() if r["id"] == AMP)
     assert got["early"] == ""
     assert [got[k]["next"] for k in "abc"] == ["2", "2", "3"] and got["gone"]["next"] == "2"
-    assert got["a"]["steps"]["2"]["need"] == "Use an existing sequence or create one."
+    assert got["a"]["steps"]["2"]["need"] == "Choose an existing sequence or create a custom one."
     assert got["b"]["steps"]["2"]["need"] == "Choose a sequence from the list."
     assert '<select id="wKind" data-ui-select="wKind" aria-label="Test sequence" disabled>' in got["a"]["html"]
     assert '<select id="wKind" data-ui-select="wKind" aria-label="Test sequence">' in got["b"]["html"]
     assert " ".join(amp["about"].split("{")[0].split()) in got["c"]["text"] and "The test sequence opens when the project is created." in got["c"]["text"]
     assert got["posts"][0][1]["fields"]["kind"] == AMP and got["page"] == AMP
+    assert got["posts"][0][1]["shown"] == {"kind": AMP, "dac": False, "changed": None}
 
 
-def test_a_custom_sequence_saved_is_the_one_chosen_and_cancelled_changes_nothing(app):  # noqa: F811
+def test_in_manual_mode_no_existing_sequence_looks_chosen(app):  # noqa: F811
+    got = form(app, """
+      QA.S.ui.wName = 'P'; how('sequence'); seq('existing'); QA.S.ui.wKind = '%s'; out.on = look(); how('manual'); out.manual = look();
+      how('sequence'); out.back = look(); seq('custom'); out.custom = look();""" % AMP)
+    assert f'value="{AMP}" selected' in got["on"]["html"] and f'value="{AMP}" selected' in got["back"]["html"]
+    for k, on in (("manual", ["new-how:manual"]), ("custom", ["new-how:sequence", "new-seq:custom"])):
+        assert got[k]["steps"]["2"]["checked"] == on and f'value="{AMP}" selected' not in got[k]["html"] and '<option value="" selected>' in got[k]["html"], k
+
+
+def test_a_custom_sequence_is_chosen_then_made_and_is_the_one_chosen_once_saved(app):  # noqa: F811
     c, ctl, tmp = app
     got = form(app, """
-      QA.S.ui.wName = 'P'; how('sequence'); await seq('custom'); out.open = !!QA.S.ui.creator; out.while = look();
-      QA.creator.close(true); out.cancelled = look();
-      seq('existing'); QA.S.ui.wKind = '%s'; await seq('custom'); QA.creator.close(true); out.kept = look();
-      await seq('custom'); QA.S.ui.creator.draft.name = 'Mine';
+      var make = function () { return act('new-seq-make'); };
+      QA.S.ui.wName = 'P'; how('sequence'); await make(); out.early = !!QA.S.ui.creator; await seq('custom'); out.chosen = look(); out.shut = !QA.S.ui.creator;
+      await make(); out.open = !!QA.S.ui.creator; QA.creator.close(true); out.cancelled = look();
+      seq('existing'); QA.S.ui.wKind = '%s'; await make(); out.not = !!QA.S.ui.creator; out.kept = look();
+      seq('custom'); await make(); QA.S.ui.creator.draft.name = 'Mine';
       QA.post = function (p, b) { QA.S.server.recipes.push({ id: 'mine', name: 'Mine', kind: 'user', about: 'Made just now.', steps: [] }); return Promise.resolve({ id: 'mine', name: 'Mine' }); };
       await QA.creator.save(); out.saved = look(); out.closed = !QA.S.ui.creator;""" % AMP)
-    assert got["open"] and got["while"]["steps"]["2"]["checked"] == ["new-how:sequence", "new-seq:custom"] and got["while"]["next"] == "2"
-    assert got["cancelled"]["steps"]["2"]["checked"] == ["new-how:sequence"] and got["cancelled"]["next"] == "2"
+    assert not got["early"] and got["shut"] and got["open"] and not got["not"]                      # its button opens the editor, and only there
+    for k in ("chosen", "cancelled"):
+        st = got[k]["steps"]["2"]
+        assert st["checked"] == ["new-how:sequence", "new-seq:custom"] and got[k]["next"] == "2" and "Create a sequence" in st["text"], k
+        assert st["need"] == "Click Create a sequence, then save your sequence in the editor."
+    assert "Create a sequence" not in got["kept"]["steps"]["2"]["text"].replace(st["need"], "")
     assert got["kept"]["steps"]["2"]["checked"] == ["new-how:sequence", "new-seq:existing"] and f'value="{AMP}" selected' in got["kept"]["html"]
     assert got["closed"] and got["saved"]["next"] == "3" and '<option value="mine" selected>' in got["saved"]["html"] and "Made just now." in got["saved"]["text"]
 
@@ -166,6 +185,16 @@ def test_nothing_makes_a_project_with_a_step_unanswered(app):  # noqa: F811
     assert got["none"] == 0 and got["how"] == "" and got["wired"] is None and got["twice"] == 1
 
 
+def test_a_wiring_refused_as_answered_for_another_question_is_asked_again(app):  # noqa: F811
+    got = form(app, """
+      var e = new Error('The sequence “Mine” is no longer for a DAC.'); e.code = 'sequence_changed';
+      QA.post = function (p, b) { posts.push([p, b]); return Promise.reject(e); };
+      QA.S.server.recipes.push({ id: 'mine', name: 'Mine', kind: 'user', device: 'dac', made: '2026-12-01T10:00:00', changed: '2026-12-02T10:00:00', steps: [] });
+      QA.S.ui.wName = 'P'; how('sequence'); seq('existing'); QA.S.ui.wKind = 'mine'; wire('mode', 'Balanced'); await act('project-new'); out.after = look();""")
+    assert got["posts"][0][1]["shown"] == {"kind": "mine", "dac": True, "changed": "2026-12-02T10:00:00"}
+    assert got["after"]["next"] == "3" and got["after"]["steps"]["3"]["checked"] == [] and got["toasts"] == ["The sequence “Mine” is no longer for a DAC."]
+
+
 def test_the_page_has_no_place_on_disk_and_no_unnumbered_question(app):  # noqa: F811
     got = form(app, "QA.S.ui.wName = 'P'; how('manual'); wire('mode', 'Balanced'); out.f = look();",
                lambda k: (k.new_project("Old", path={"mode": "Balanced"}), k.save_template("Mine")))
@@ -181,7 +210,7 @@ READY = "!!(window.QA && QA.S && QA.S.server && QA.S.projects && document.queryS
 WAIT = ("var until = async function (f) { for (var i = 0; i < 200; i++) { if (f()) return true; await new Promise(function (r) { setTimeout(r, 50); }); } throw new Error('waited for ' + f); };"
         " var $ = function (s) { return document.querySelector(s); }; var click = function (s) { var b = $(s); if (!b) throw new Error('no ' + s); if (b.disabled) throw new Error('off: ' + s); b.click(); };")
 AT = "(function () { var a = document.activeElement; return a.id || (a.dataset.act ? a.dataset.act + ':' + (a.dataset.v || '') : a.tagName); })()"
-KEY = {"Tab": {"key": "Tab", "vk": 9}, "Enter": {"key": "Enter", "vk": 13, "text": "\r"}, "Space": {"key": " ", "code": "Space", "vk": 32, "text": " "}}
+KEY = {"Down": {"key": "ArrowDown", "code": "ArrowDown", "vk": 40}, "Up": {"key": "ArrowUp", "code": "ArrowUp", "vk": 38}, "Tab": {"key": "Tab", "vk": 9}, "Enter": {"key": "Enter", "vk": 13, "text": "\r"}, "Space": {"key": " ", "code": "Space", "vk": 32, "text": " "}}
 
 
 def do(js):
@@ -200,11 +229,11 @@ def served(tmp_path):
 
 @need_browser
 def test_the_form_by_the_keyboard_alone(served):
-    """Typed, step 2 opens with the letters, the keyboard left in the name; Tab never stops on a step not reached; Enter in the
+    """Typed, step 2 opens with the letters, the keyboard left in the name; Tab stops on none of the answers of a step not reached; Enter in the
     name makes nothing; Enter twice on the button makes one project."""
     ctl, b, url = served
     typed = "(function () { var e = document.getElementById('wName'); e.focus(); document.execCommand('insertText', false, 'Unit 7'); return new Promise(function (r) { setTimeout(function () { r(%s); }, 300); }); })()" % AT
-    live = "Array.prototype.map.call(document.querySelectorAll('.wstep'), function (s) { return s.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)').length > 0; })"
+    live = "Array.prototype.map.call(document.querySelectorAll('.wstep'), function (s) { return s.querySelectorAll('button:not(:disabled):not(.info), input:not(:disabled), select:not(:disabled)').length > 0; })"
     got = b.run(url, 1280, 800, READY, [
         {"eval": live}, {"eval": typed}, {"eval": live}, KEY["Enter"], do("await new Promise(function (r) { setTimeout(r, 300); }); return !!QA.S.server.project;"),
         do("$('#wName').focus();"), KEY["Tab"], KEY["Tab"], KEY["Tab"], {"eval": AT}, KEY["Space"], do("await until(function () { return QA.S.ui.wHow === 'manual'; }); QA.renderNow(); return " + AT + ";"),
@@ -215,6 +244,78 @@ def test_the_form_by_the_keyboard_alone(served):
     assert False in out                                                               # (Enter in the name: no project)
     assert "new-how:manual" in out and "new-wiring:Unbalanced" in out and "project-new:" in out and out[-1] == "Unit 7"
     assert len(ctl.projects()["projects"]) == 1
+
+
+def _own_sequence(ctl, name, device, rid=None):
+    r = dict(next(x for x in canned.load() if x["id"] == (DACS[0] if device == "dac" else AMP)))
+    r = {k: v for k, v in r.items() if k in ("about", "needs", "device", "session", "levels", "steps", "every", "everyFormat")}
+    return ctl.save_recipe(dict(r, name=name), rid=rid)
+
+
+def test_a_wiring_answered_for_another_kind_of_device_makes_no_project(ctl):
+    """The form showed a sequence for a DAC; it was replaced by one for an amplifier before the project was made."""
+    got = _own_sequence(ctl, "Mine", "dac")
+    rid, mark = got["id"], got.get("changed") or got.get("made")
+    ask = lambda dac, changed=mark, kind=rid: ctl.new_project("P", {"kind": kind} if kind else None, path={"mode": "Unbalanced"},      # noqa: E731
+                                                              shown={"kind": kind, "dac": dac, "changed": changed})
+    _own_sequence(ctl, "Mine", "amp", rid)
+    with pytest.raises(ApiError) as e:
+        ask(True)
+    assert (e.value.status, e.value.code) == (409, "sequence_changed") and "“Mine”" in e.value.message and "no longer for a DAC" in e.value.message
+    assert ctl.session is None and ctl.projects()["projects"] == []
+    assert ask(False)["name"] == "P"                                                 # (changed, but asked about the same thing)
+    ctl.close_project()
+    for bad in ({}, 5, {"kind": rid}, {"kind": rid, "dac": 1}, {"kind": AMP, "dac": False}, {"kind": rid, "dac": False, "more": 1}, {"kind": rid, "dac": False, "changed": 1}):
+        with pytest.raises(ApiError) as e:
+            ctl.new_project("Q", {"kind": rid}, path={"mode": "Balanced"}, shown=bad)
+        assert e.value.code == "bad_request", bad
+    with pytest.raises(ApiError) as e:
+        ctl.new_project("Q", path={"mode": "Balanced"}, shown={"kind": "", "dac": True})
+    assert e.value.code == "sequence_changed"
+    assert ctl.new_project("Q", {"kind": rid}, path={"mode": "Balanced"})["name"] == "Q"     # a script that sends none of it: as before
+
+
+@need_browser
+def test_step_2_by_the_arrow_keys_and_what_it_needs_said(served):
+    """The arrows change a radio button: what the page shows is what it keeps, and Create a custom sequence opens nothing by
+    itself. The line that says what is needed is said to a screen reader as it changes."""
+    ctl, b, url = served
+    ui = "[QA.S.ui.wHow || '', QA.S.ui.wSeq || '', !!QA.S.ui.creator, Array.prototype.map.call(document.querySelectorAll('.wstep input:checked'), function (x) { return x.dataset.v; }), %s]" % AT
+    look = do("await new Promise(function (r) { setTimeout(r, 250); }); QA.renderNow(); return " + ui + ";")
+    got = b.run(url, 1280, 800, READY, [
+        do("$('#wName').focus(); document.execCommand('insertText', false, 'Unit 7'); await until(function () { return !$('[data-act=new-how]').disabled; }); $('[data-act=new-how][data-v=manual]').focus();"),
+        KEY["Space"], look, KEY["Down"], look, KEY["Tab"], look, KEY["Space"], look, KEY["Down"], look, KEY["Tab"], look, KEY["Enter"], look,
+        {"key": "Escape", "vk": 27}, do("await until(function () { return !QA.S.ui.creator; }); $('[data-act=new-seq][data-v=custom]').focus();"), KEY["Up"], look,
+        # (a window whose arrow keys change a radio button without a click, as the app's own does)
+        do("var r = $('[data-act=new-how][data-v=manual]'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(function (r) { setTimeout(r, 250); }); return QA.S.ui.wHow;"),
+        do("await new Promise(function (r) { setTimeout(r, 900); }); return [QA.saidLog, $('#wNeed').getAttribute('aria-live')];")])
+    got = [x for x in got if x is not None and x is not True]
+    assert got[:4] == [["manual", "", False, ["manual"], "new-how:manual"], ["sequence", "", False, ["sequence"], "new-how:sequence"],
+                       ["sequence", "", False, ["sequence"], "new-seq:existing"], ["sequence", "existing", False, ["sequence", "existing"], "new-seq:existing"]]
+    assert got[4] == ["sequence", "custom", False, ["sequence", "custom"], "new-seq:custom"] and got[5][-1] == "new-seq-make:"
+    assert got[6][2] is True and got[7][:4] == ["sequence", "existing", False, ["sequence", "existing"]] and got[8] == "manual"
+    said, live = got[9]
+    assert live == "polite" and said == ["Click Create a sequence, then save your sequence in the editor.", "Choose how the signal path is wired."]      # (not what was answered at once)
+
+
+def test_a_wiring_answer_goes_at_once_with_its_question_or_the_project(app):  # noqa: F811
+    """A sequence replaced twice before the page is drawn again, one left for another in the list, and a project opened or
+    closed while the form is half filled."""
+    got = form(app, """
+      QA.get = function (p) { return Promise.resolve(p === '/api/v1/projects' ? QA.S.projects : {}); }; QA.render = function () {};
+      var mine = function (device) { return { id: 'mine', name: 'Mine', kind: 'user', device: device, made: 'x', steps: [] }; };
+      var state = function (over) { var s = JSON.parse(JSON.stringify(QA.S.server)); s.rev += 1; Object.assign(s, over); return s; };
+      var list = function (device) { return QA.S.server.recipes.filter(function (r) { return r.id !== 'mine'; }).concat([mine(device)]); };
+      var wired = function () { QA.S.ui.wWired = { dac: QA.newWiring().dac, mode: 'Unbalanced', out: '', in: '' }; };
+      QA.S.server.recipes = list('dac'); QA.S.ui.wName = 'P'; how('sequence'); seq('existing'); QA.S.ui.wKind = 'mine'; wired();
+      QA.applyState(state({ recipes: list('dac') })); out.kept = !!QA.S.ui.wWired;
+      QA.applyState(state({ recipes: list('amp') })); out.amp = !!QA.S.ui.wWired; QA.applyState(state({ recipes: list('dac') })); out.twice = !!QA.S.ui.wWired;
+      wired(); how('manual'); how('sequence'); out.left = !!QA.S.ui.wWired;
+      wired(); QA.onFieldChange({ target: { id: 'wKind', dataset: { uiSelect: 'wKind' }, value: '%s' } }); QA.onFieldChange({ target: { id: 'wKind', dataset: { uiSelect: 'wKind' }, value: 'mine' } }); out.chosen = !!QA.S.ui.wWired;
+      wired(); QA.applyState(state({ project: { name: 'X', path: '/p/X.qa403' }, projectChange: 100, view: { page: 'session' } })); out.opened = !!QA.S.ui.wWired;
+      wired(); QA.applyState(state({ project: null, projectChange: 101, view: { page: 'projects' } })); out.closed = !!QA.S.ui.wWired; out.name = QA.S.ui.wName;""" % AMP)
+    assert got["kept"] is True and got["name"] == "P"
+    assert {k: got[k] for k in ("amp", "twice", "left", "chosen", "opened", "closed")} == dict.fromkeys(("amp", "twice", "left", "chosen", "opened", "closed"), False)
 
 
 # -- part 2: one window to open, delete and import projects ------------------------------------------------------------------------
@@ -338,9 +439,9 @@ def test_reopen_ends_when_its_project_is_deleted(ctl):
 
 
 SHEET = """
-  var posts = [], toasts = [], asked = null, said = {}; QA.toast = function (t) { toasts.push(t); }; QA.renderNow = function () {};
+  var posts = [], toasts = [], asked = null, folder = false, said = {}; QA.toast = function (t) { toasts.push(t); }; QA.renderNow = function () {};
   QA.get = function (p) { return Promise.resolve(p === '/api/v1/projects' ? KNOWN : {}); };
-  QA.post = function (p, b) { posts.push([p, b]); if (p === '/api/v1/dialog') return Promise.resolve({ path: asked }); if (said.no) return Promise.reject(new Error(said.no)); return Promise.resolve({ project: { name: 'It' } }); };
+  QA.post = function (p, b) { posts.push([p, b]); if (p === '/api/v1/dialog') return Promise.resolve({ path: asked, folder: folder }); if (said.no) return Promise.reject(new Error(said.no)); return Promise.resolve({ project: { name: 'It' } }); };
   QA.del = function (p, b) { posts.push([p, b]); return Promise.resolve(said.del); };
   var KNOWN = %s, act = function (a, d) { return QA.actions['projects-' + a]({ dataset: d || {} }); }, pick = function (p) { act('pick', { path: p }); };
   var look = function () { if (!QA.S.ui.projects) return null; var h = QA.pages.sheet(), out = { html: h, text: QA.unesc(h.replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ') };
@@ -350,8 +451,8 @@ SHEET = """
   %s
   out.posts = posts; out.toasts = toasts; done(out);"""
 LIST = {"folder": "/p", "projects": [], "recent": [], "prefs": {}, "known": [
-    {"id": "A", "path": "/p/A.qa403", "name": "Amp", "opened": "2026-12-22T09:05:00"}, {"id": "B", "path": "/p/B.qa403", "name": "Buffer", "opened": "2026-12-21T10:00:00"},
-    {"id": "C", "path": "/away/C.qa403", "name": "Cable", "opened": None, "error": "unreadable: no"}]}
+    {"id": "A", "path": "/p/A.qa403", "name": "Amp", "who": "a1", "opened": "2026-12-22T09:05:00"}, {"id": "B", "path": "/p/B.qa403", "name": "Buffer", "who": "b1", "opened": "2026-12-21T10:00:00"},
+    {"id": "C", "path": "/away/C.qa403", "name": "Cable", "who": None, "opened": None, "error": "unreadable: no"}]}
 
 
 def sheet(app_, script, known=LIST, open_=False):
@@ -370,7 +471,7 @@ def test_open_takes_exactly_one_and_goes_into_it(app):  # noqa: F811
       said.no = null; await act('open'); out.closed = look();""")
     f = got["first"]
     assert f["rows"] == ["Amp", "Buffer", "Cable"] and (f["import"], f["delete"], f["cancel"], f["open"]) == ("Import", "Delete (off)", "Cancel", "Open (off)")
-    assert "Browse / Open Recent Project" in f["text"] and "09:05" in f["text"] and "/away/C.qa403" in f["text"] and "/p/A.qa403" not in f["text"] and "unreadable: no" in f["text"]
+    assert "Browse / Open Recent Project" in f["text"] and "09:05" in f["text"] and f["text"].count("in another folder") == 1 and "/away/C.qa403" not in f["text"] and 'title="/away/C.qa403"' in f["html"] and "unreadable: no" in f["text"]
     assert got["one"]["open"] == "Open" and got["one"]["delete"] == "Delete" and got["one"]["rows"][0] == "Amp ticked"
     assert got["two"]["open"] == "Open (off)" and got["two"]["delete"] == "Delete" and got["none"] == 0
     assert got["refused"]["open"] == "Open" and got["refused"]["rows"] == ["Amp", "Buffer ticked", "Cable"]              # refused: still there, said
@@ -384,24 +485,66 @@ def test_delete_asks_once_more_in_place_and_names_the_one_that_stays(app):  # no
       ['/p/A.qa403', '/p/B.qa403', '/away/C.qa403'].forEach(pick); await act('delete'); out.armed = look(); await act('delete'); out.dbl = posts.length;
       pick('/away/C.qa403'); out.changed = look(); pick('/away/C.qa403'); await act('delete'); t0 += 1000;
       said.del = { deleted: ['/p/A.qa403', '/p/B.qa403'], failed: [{ path: '/away/C.qa403', name: 'Cable', code: 'not_deleted', say: "it couldn't be moved to the Trash (Permission denied)" }] };
-      await act('delete'); out.after = look();
+      await act('delete'); out.after = look(); pick('/p/A.qa403'); out.next = look();
       await act('browse'); pick('/p/B.qa403'); await act('delete'); out.one = look(); t0 += 1000; said.del = { deleted: ['/p/B.qa403'], failed: [] }; await act('delete');""")
     assert got["armed"]["delete"] == "Click again to delete 3 projects and their runs" and got["dbl"] == 0
     assert got["changed"]["delete"] == "Delete"                                                                          # another tick: asked afresh
-    want = {"projects": [{"path": p["path"], "confirm": p["name"]} for p in LIST["known"]]}
-    assert got["posts"][0] == ["/api/v1/projects", want] and got["after"] is None
+    want = {"projects": [{"path": p["path"], "confirm": p["name"], "who": p["who"]} for p in LIST["known"]]}
+    said = "Cable was not deleted because it couldn't be moved to the Trash (Permission denied)."
+    assert got["posts"][0] == ["/api/v1/projects", want] and said in got["after"]["text"] and said not in got["next"]["text"]      # the window stays, naming it
     assert got["one"]["delete"] == "Click again to delete 1 project and its runs"
-    assert got["toasts"] == ["Moved 2 projects to the Trash. Cable was not deleted: it couldn't be moved to the Trash (Permission denied).", "Moved Buffer to the Trash."]
+    assert got["toasts"] == ["Moved 2 projects to the Trash.", "Moved Buffer to the Trash."]
+
+
+def test_what_delete_asked_about_is_what_is_deleted_or_nothing(app):  # noqa: F811
+    """Another list, another tick or another open project between the two clicks: asked afresh; a tick is for one project."""
+    got = sheet(app, """
+      var t0 = 1e12; Date.now = function () { return t0 += 1000; }; said.del = { deleted: [], failed: [] };
+      var again = async function (change) { ['/p/A.qa403', '/p/B.qa403'].forEach(function (p) { if (!QA.projectsTicked().some(function (x) { return x.path === p; })) pick(p); });
+        await act('delete'); var armed = look().delete; await change(); return [armed, look().delete, look().rows]; };
+      var refresh = function () { return QA.actions['pref-open-last']({ dataset: { v: 'false' } }).then(async function () { for (var i = 0; i < 20; i++) await null; }); };
+      QA.patch = function () { return Promise.resolve({}); };
+      out.same = await again(refresh); await act('cancel'); await act('browse');
+      out.opened = await again(function () { KNOWN = JSON.parse(JSON.stringify(KNOWN)); KNOWN.known[1].opened = '2026-12-22T11:00:00'; return refresh(); });
+      out.replaced = await again(function () { KNOWN = JSON.parse(JSON.stringify(KNOWN)); KNOWN.known[0].who = 'another'; return refresh(); });
+      // one of them opened from another window and closed again, in time for the second click
+      var state = function (over) { var s = JSON.parse(JSON.stringify(QA.S.server)); s.rev += 1; return Object.assign(s, over); };
+      out.elsewhere = await again(function () { QA.applyState(state({ project: { name: 'Amp', path: '/p/A.qa403' }, projectChange: 100, view: { page: 'session' } }));
+        QA.applyState(state({ project: null, projectChange: 101, view: { page: 'projects' } })); });
+      out.posts0 = posts.length;""")
+    arm = "Click again to delete 2 projects and their runs"
+    assert got["same"][:2] == [arm, arm] and got["opened"][:2] == [arm, "Delete"] and got["replaced"][:2] == [arm, "Delete"]
+    assert got["elsewhere"] == [arm, "Delete", ["Amp", "Buffer ticked", "Cable"]]
+    assert got["opened"][2][:2] == ["Amp ticked", "Buffer ticked"] and got["replaced"][2][:2] == ["Amp", "Buffer ticked"] and got["posts0"] == 0
 
 
 def test_import_takes_a_folder_or_a_zip(app):  # noqa: F811
     got = sheet(app, """
       await act('import'); out.cancelled = look();
-      asked = '/away/Old amp.qa403'; await act('import'); await act('browse'); asked = '/dl/Old amp.ZIP'; await act('import'); out.closed = look();""")
+      asked = '/away/Old amp'; folder = true; await act('import'); await act('browse'); asked = '/away/Odd.zip'; await act('import');     // (told by what it is)
+      await act('browse'); asked = '/dl/Old amp'; folder = false; await act('import'); out.closed = look();""")
     assert got["cancelled"]["rows"] and got["closed"] is None
     ask = ["/api/v1/dialog", {"kind": "project", "start": got["posts"][0][1]["start"]}]
-    assert got["posts"] == [ask, ask, ["/api/v1/projects/open", {"path": "/away/Old amp.qa403"}], ask, ["/api/v1/projects/import", {"path": "/dl/Old amp.ZIP"}]]
-    assert got["toasts"] == ["Opened It.", "Imported and opened It."]
+    assert got["posts"] == [ask, ask, ["/api/v1/projects/open", {"path": "/away/Old amp"}], ask, ["/api/v1/projects/open", {"path": "/away/Odd.zip"}],
+                            ask, ["/api/v1/projects/import", {"path": "/dl/Old amp"}]]
+    assert got["toasts"] == ["Opened It.", "Opened It.", "Imported and opened It."]
+
+
+def test_the_dialog_says_whether_it_is_a_folder(ctl, tmp_path):
+    from app.client import Client
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    (tmp_path / "Odd.zip").mkdir()
+    (tmp_path / "Old amp").write_text("x")
+    try:
+        for name, folder in (("Odd.zip", True), ("Old amp", False)):
+            srv.dialog = lambda *a, p=str(tmp_path / name): p
+            assert c.request("POST", "/api/v1/dialog", {"kind": "project"}) == {"path": str(tmp_path / name), "folder": folder}
+            assert c.request("POST", "/api/v1/dialog", {"kind": "open"}) == {"path": str(tmp_path / name)}
+        srv.dialog = lambda *a: None
+        assert c.request("POST", "/api/v1/dialog", {"kind": "project"}) == {"path": None}
+    finally:
+        srv.stop()
 
 
 def test_the_window_with_no_projects_and_with_one_open(app):  # noqa: F811
@@ -441,7 +584,7 @@ def test_the_dialog_takes_a_folder_and_a_file_at_once(app):  # noqa: F811
             return url
     p = Panel()
     assert _project_panel(p, "/x") == "/x/Name.qa403"
-    assert set_["setCanChooseFiles_"] is True and set_["setCanChooseDirectories_"] is True and "zip" in set_["setAllowedFileTypes_"]
+    assert set_["setCanChooseFiles_"] is True and set_["setCanChooseDirectories_"] is True and set(set_["setAllowedFileTypes_"]) == {"zip", "qa403", "public.folder"}      # (a folder of any name)
     p.ok = 0
     assert _project_panel(p, "/x") is None
     c, k, tmp = app
@@ -548,6 +691,110 @@ def test_after_an_import_the_hookup_is_confirmed_again_and_nothing_is_imported_d
     assert e.value.code == "busy" and ctl.settings["thd"]["freq"] == 1000.0
 
 
+def _setups(ctl, tmp_path):
+    """The three ways of applying all project settings to the open project, each holding what _amplifier set."""
+    _amplifier(ctl)
+    f = ctl.export_setup(str(tmp_path / "all"))["path"]
+    data = ctl.setup()
+    ctl.save_template("Mine")
+    return {"path": lambda: ctl.import_setup(f), "setup": lambda: ctl.apply_setup(data), "template": lambda: ctl.apply_template("Mine")}
+
+
+@pytest.mark.parametrize("way", ("path", "setup", "template"))
+def test_each_way_of_applying_settings_asks_for_the_hookup_again_and_waits_for_what_runs(ctl, tmp_path, monkeypatch, way):
+    ctl.connect()
+    do = _setups(ctl, tmp_path)[way]
+    ctl.new_project("Line stage", {"dut": "device", "load": 8.0}, path={"mode": "Balanced"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    r = do()
+    assert not ctl.hookup_info()["confirmed"] and ctl.settings["thd"]["freq"] == 440.0
+    assert ctl.settings["zout"]["openOk"] is False and any(x.startswith("Open-circuit measurement was not turned on") for x in r["ignored"])
+    # one that changes nothing still ends the confirmation, and every window hears of it
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    rev = ctl.rev
+    assert do()["changed"] == 0 and not ctl.hookup_info()["confirmed"] and ctl.rev > rev
+    ctl.patch_settings({"thd": {"freq": 1000.0}})
+    for held in ({"_relocking": threading.Event()}, {"reports_writing": 1}):
+        with monkeypatch.context() as m:
+            for k, v in held.items():
+                m.setattr(ctl, k, v)
+            with pytest.raises(ApiError) as e:
+                do()
+        assert (e.value.status, e.value.code) == (409, "busy") and ctl.settings["thd"]["freq"] == 1000.0
+
+
+@pytest.mark.parametrize("way", ("path", "setup", "template"))
+@pytest.mark.parametrize("meas", ("noise", "thd"))
+def test_settings_are_not_applied_nor_projects_deleted_in_continuous_mode(ctl, tmp_path, way, meas):
+    """Noise & hum runs continuously without a confirmation, so ending one never stopped it."""
+    ctl.connect()
+    do = _setups(ctl, tmp_path)[way]
+    ctl.new_project("Line stage", {"dut": "none"}, path={"mode": "Balanced"})
+    if meas == "thd":
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+    ctl.patch_settings({"thd": {"freq": 1000.0, "drive": "Generator"}})
+    freq = ctl.settings["thd"]["freq"]
+    ctl.live_start(meas)
+    gone = ctl.store.root / "Valve amp.qa403"
+    try:
+        for act in (do, lambda: ctl.delete_projects([{"path": str(gone), "confirm": "Valve amp"}])):
+            with pytest.raises(ApiError) as e:
+                act()
+            assert (e.value.status, e.value.code) == (409, "busy") and "Continuous mode" in e.value.message
+        assert ctl.live is not None and ctl.settings["thd"]["freq"] == freq and gone.is_dir()
+        assert ctl.hookup_info()["confirmed"] is (meas == "thd")
+    finally:
+        ctl.live_stop()
+    assert do()["applied"] > 0
+
+
+@pytest.mark.parametrize("demo", (True, False))
+def test_a_settings_file_never_reaches_the_device_or_the_wiring_through_the_demo_device(ctl, tmp_path, demo):
+    ctl.new_project("Amp", {"dut": "device"}, path={"mode": "Balanced"})
+    ctl.patch_settings({"analyzer": {"demoDevice": "Push-pull amp"}})
+    f = Path(ctl.export_setup(str(tmp_path / "all"))["path"])
+    held = json.loads(f.read_text())
+    assert "demoDevice" not in held["settings"]["analyzer"]
+    ctl.new_project("Line", {"dut": "device"}, path={"mode": "Balanced"})
+    ctl.patch_settings({"analyzer": {"demoDevice": "Loopback"}})
+    ctl.patch_settings({"session": {"dut": "device", "load": 0.0}})
+    ctl.settings["analyzer"]["demo"] = demo
+    was, wired = dict(ctl.settings["session"]), dict(ctl.settings["path"])
+    for dev in ("Push-pull amp", "Feedback loop"):
+        held["settings"]["analyzer"]["demoDevice"] = dev
+        f.write_text(json.dumps(held))
+        ctl.import_setup(str(f))
+        assert ctl.settings["session"] == was and ctl.settings["path"] == wired and ctl.settings["analyzer"]["demoDevice"] == "Loopback", dev
+    # {setup} holds a demo device as GET /setup gives it: used, but nothing is filled in or rewired for it
+    ctl.apply_setup({"format": "qa403-setup", "settings": {"analyzer": {"demoDevice": "Feedback loop"}}})
+    assert ctl.settings["analyzer"]["demoDevice"] == "Feedback loop" and ctl.settings["session"] == was and ctl.settings["path"] == wired
+
+
+def test_an_import_goes_into_the_project_it_was_started_for(ctl, tmp_path):
+    _amplifier(ctl)
+    f = ctl.export_setup(str(tmp_path / "all"))["path"]
+    ctl.new_project("A", path={"mode": "Balanced"})
+    a = ctl.state()["project"]
+    assert a["who"]
+    b = ctl.new_project("B", path={"mode": "Balanced"})["path"]
+    freq = ctl.settings["thd"]["freq"] = 1234.0
+    for meant in ({"project": a["path"], "who": a["who"]}, {"project": a["path"]}, {"who": a["who"]}, {"project": b, "who": a["who"]}):
+        with pytest.raises(ApiError) as e:
+            ctl.import_setup(f, **meant)
+        assert (e.value.status, e.value.code) == (409, "project_changed") and "B" in e.value.message and ctl.settings["thd"]["freq"] == freq
+    ctl.close_project()
+    with pytest.raises(ApiError) as e:
+        ctl.import_setup(f, project=a["path"], who=a["who"])
+    assert e.value.code == "project_changed" and "No project is open" in e.value.message
+    ctl.open_project(a["path"])
+    r = ctl.import_setup(f, project=a["path"], who=a["who"])
+    assert r["settings"]["thd"]["freq"] == 440.0 == ctl.settings["thd"]["freq"]
+    for bad in ({"project": 5}, {"who": 5}):
+        with pytest.raises(ApiError) as e:
+            ctl.import_setup(f, **bad)
+        assert e.value.code == "bad_request"
+
+
 def test_a_file_that_is_no_settings_file_changes_nothing(ctl, tmp_path):
     ctl.connect()
     ctl.new_project("One", {"dut": "none"}, path={"mode": "Balanced"})
@@ -589,6 +836,7 @@ def test_the_panel_has_two_buttons_and_no_page_says_template(app):  # noqa: F811
       await QA.actions['setup-export'](); await QA.actions['setup-import']();
       done({ panel: QA.unesc(h.slice(at, h.indexOf('Other projects', at)).replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' '), all: h, posts: posts });""", k.state(), c.schema())
     p = got["panel"]
+    assert "The file includes the signal path (wiring, External attenuation, Probe / preamp gain)." in p
     assert "Export all project settings" in p and "Import all project settings" in p and "Export the project (.zip)" in p
     assert "all measurement pages, the signal path and the limits" in p and "are not included" in p and "Its own device details do not change." in p
     assert "emplate" not in got["all"] and "Mine" not in got["all"]
@@ -596,6 +844,38 @@ def test_the_panel_has_two_buttons_and_no_page_says_template(app):  # noqa: F811
     root = Path(__file__).resolve().parent.parent
     for f in ("app/ui/help.json", "README.md"):
         assert "emplate" not in (root / f).read_text(encoding="utf-8"), f
+
+
+def test_an_import_names_its_project_and_says_what_is_now_in_force(app):  # noqa: F811
+    c, k, tmp = app
+    k.new_project("Valve amp", {"dut": "device", "load": 8.0}, path={"mode": "Balanced"})
+    run = lambda now, answer: window_js_async(tmp, """      // (noqa)
+      var posts = [], toasts = [], text = function () { return QA.unesc((QA.pages.sheet() || '').replace(/<[^>]+>/g, ' ')).replace(/[\\s ]+/g, ' ').trim(); };
+      QA.toast = function (t) { toasts.push(t); }; QA.fail = function (e) { toasts.push(e.message); };
+      var answer = %s; Object.keys(%s).forEach(function (g) { Object.assign(answer.settings[g], (%s)[g]); });
+      QA.post = function (p, b) { posts.push([p, b]); if (p === '/api/v1/dialog') return Promise.resolve({ path: '/x/a.json' });
+        return answer.no ? Promise.reject(new Error(answer.no)) : Promise.resolve(answer); };
+      await QA.actions['setup-import'](); var out = { text: text(), rows: QA.S.ui.imported ? QA.importedRows() : null };
+      QA.actions['imported-close'](); out.closed = text(); out.posts = posts; out.toasts = toasts; done(out);""".replace("      // (noqa)", "") % (json.dumps(answer), json.dumps(now), json.dumps(now)), k.state(), c.schema())      # noqa: E731
+    st = k.state()
+    base = {"changed": 3, "applied": 9, "ignored": [], "settings": st["settings"]}
+    got = run({"path": {"mode": "Mixed", "out": "Balanced", "in": "Unbalanced", "pad": 20, "extL": -10.5, "extR": 0}, "thd": {"drive": "Output watts", "outW": 5},
+               "tvl": {"drive": "Output volts", "fromV": 0.1, "toV": 2}, "wave": {"drive": "Output volts", "outVpp": 4}}, base)
+    assert got["posts"][-1] == ["/api/v1/setup", {"path": "/x/a.json", "project": st["project"]["path"], "who": st["project"]["who"]}]
+    assert got["rows"]["path"] == [["Signal path configuration", "Mixed"], ["Generator output configuration", "Balanced"], ["Analyzer input configuration", "Unbalanced"],
+                                   ["External attenuation", "20 dB"], ["Probe / preamp gain (L)", "−10.5 dB"], ["Probe / preamp gain (R)", "0 dB"]]
+    levels = {a: b.replace("\u00a0", " ") for a, b in got["rows"]["levels"]}
+    assert levels == {"Level & distortion": "Output watts, 5 W into 8 Ω", "Stepped level sweep": "Output volts, 0.1 to 2 V RMS", "Square & triangle response": "Output volts, 4 Vpp"}
+    assert "3 settings changed." in got["text"] and "You must confirm the hookup again before anything plays." in got["text"] and "Left out" not in got["text"]
+    assert got["closed"] == "" and got["toasts"] == []
+    # no page by the device's output: nothing said of it; what was left out is listed; the device's load not named: said
+    got = run({"path": {"mode": "Unbalanced"}}, dict(base, changed=1, ignored=["thd.x"]))
+    assert "1 setting changed." in got["text"] and "Level control" not in got["text"] and "Left out thd.x" in got["text"] and got["rows"]["path"][0] == ["Signal path configuration", "Unbalanced"]
+    got = run({"thd": {"drive": "Output watts", "outW": 5}, "session": {"load": 0}}, dict(base, changed=0))
+    assert "No setting changed." in got["text"] and "Watts need the load" in got["rows"]["levels"][0][1] and "0 Ω" not in got["rows"]["levels"][0][1]
+    # refused, another project being open by then: the reason, and no such message
+    got = run({}, dict(base, no="Another project, B, is open now. Nothing was imported."))
+    assert got["text"] == "" and got["toasts"] == ["Another project, B, is open now. Nothing was imported."]
 
 
 # -- part 4: no label ends in an ellipsis ----------------------------------------------------------------------------------------------

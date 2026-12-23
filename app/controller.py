@@ -2440,12 +2440,13 @@ class Controller:
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
     def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None, person: bool = False,
-                       whole: Optional[dict] = None) -> dict:
+                       whole: Optional[dict] = None, demo_fills: bool = True) -> dict:
         """Change settings. `person`: the route that answers a person's change (PATCH /settings): a reconnect that fails
         once the change is saved goes into the error line and the change is answered as made; every other caller (the
         program's own: a DAC run's change of rate, Undo, a sequence's step) gets that failure raised. `whole` (new_project):
         all the settings `patch` leads to, merged and checked already: they are put in force as they are, with nothing worked
-        out again from what differs (no window, unit or rate that follows another setting, no demo device's fills). Every change is
+        out again from what differs (no window, unit or rate that follows another setting, no demo device's fills). `demo_fills`
+        False (apply_setup): another demo device among them fills in and rewires nothing either. Every change is
         written into the open project before any of it is made (0.31.0): one the file can't take is 500 not_saved."""
         renamed: List[str] = []
         patch = ST.renamed_keys(patch, renamed)          # a key renamed since an earlier version: taken, and said
@@ -2477,7 +2478,7 @@ class Controller:
             old = self.settings
             a0, a1 = old["analyzer"], new["analyzer"]
             device_changed = a0.get("demoDevice") != a1.get("demoDevice")
-            if device_changed and whole is None:       # the demo device's own details fill the Project page's empty fields
+            if device_changed and whole is None and demo_fills:       # the demo device's own details fill the Project page's empty fields
                 extra = self._demo_fill(new, a0.get("demoDevice"), a1["demoDevice"], patch.get("session") if isinstance(patch, dict) else None)
                 if extra:
                     new = ST.validate_patch(new, extra)
@@ -16569,10 +16570,12 @@ class Controller:
         except ST.SettingsError:
             return False
 
-    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str], file: bool = False) -> List[Tuple[str, str, Any]]:
+    def _setup_values(self, setup: dict, holds: Optional[str], ignored: List[str], file: bool = False,
+                      into_open: bool = False) -> List[Tuple[str, str, Any]]:
         """(the lock held) The settings a setup holds that this app takes, [(group, key, value as written)]; the others are
         added to `ignored` as apply_setup lists them. `holds`: the kind of device the project has. `file`: they come from
-        a settings file, which never changes the device's details (import_setup)."""
+        a settings file, which never changes the device's details (import_setup), nor the demo device, which stands for them.
+        `into_open`: they go into the open project, whose device may not be the one they were set for."""
         out = []
         st384 = self.capture_384_state()               # whether this analyzer's 384 kHz check lets a setup ask for it
         cap384, why384 = bool(st384["available"]), st384["words"]
@@ -16586,13 +16589,13 @@ class Controller:
                 continue
             grp = ST.older_multitone(g, grp)            # (a multitone kept before Multitone spacing: Tones per octave)
             for k, v in grp.items():
-                if (g, k) in self.SETUP_SKIP or (g, k) == ("session", "loadList"):
+                if (g, k) in self.SETUP_SKIP or (g, k) == ("session", "loadList") or (file and (g, k) == ("analyzer", "demoDevice")):
                     continue
                 if k not in ST.SCHEMA[g]:
                     ignored.append(f"{g}.{k}")
                     continue
-                if file and (g, k) == ("zout", "openOk") and v and not self.settings[g][k]:
-                    # that the last device may be measured with no load says nothing of this one: a file never allows it
+                if into_open and (g, k) == ("zout", "openOk") and v and not self.settings[g][k]:
+                    # that the last device may be measured with no load says nothing of this one: only the person allows it
                     ignored.append(f"{ST.SCHEMA[g][k].label} was not turned on: it depends on the device")
                     continue
                 if ST.retired_choice(g, k, v):            # (a choice taken out since it was kept: not applied, said so)
@@ -16607,20 +16610,25 @@ class Controller:
                 out.append((g, k, v))
         return out
 
-    def apply_setup(self, setup, made: Optional[Tuple[dict, int, List[str]]] = None, file: bool = False) -> dict:
-        """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied. While a
-        recipe runs, one that would change what its run was checked against (_project_held) is refused as a whole, 409
-        busy, nothing of it applied. `made` (new_project): the settings already worked out with the setup's among them,
-        how many of them it gave, and what of it was left out. `file`: import_setup's, which says what that changes."""
+    def apply_setup(self, setup, made: Optional[Tuple[dict, int, List[str]]] = None, file: bool = False,
+                    project: Optional[str] = None, who: Optional[str] = None) -> dict:
+        """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied. Into the
+        open project, however they come (a settings file, a setup sent, a template): refused as a whole (409 busy) while
+        anything measures, plays continuously or is being written; the hookup's confirmation ends, whatever they change;
+        Open-circuit measurement is never turned on, nor anything filled in or rewired for the demo device among them.
+        `made` (new_project): the settings already worked out with the setup's among them, how many of them it gave, and
+        what of it was left out. `file`: import_setup's, which says what that changes. `project`, `who`: the folder and
+        the identity of the project they are meant for (409 project_changed where another is open)."""
         if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
             raise ApiError(400, "not_a_setup", "That doesn't hold project settings (format qa403-setup).")
         with self.lock:
             self._need_no_check384("apply project settings")
-            if file:
-                self._need_idle_analyzer("import project settings")
+            if made is None:
+                self._need_this_project(project, who, "Nothing was imported.")
+                self._need_nothing_running("import project settings")
                 if self.hookup is not None:
-                    # the levels in it were set for a device the file doesn't name: nothing plays them (continuous mode and
-                    # the tone between runs stop first) until the person has confirmed the hookup again
+                    # the levels in it were set for a device that may not be this one: nothing plays them (the tone between
+                    # runs stops first) until the person has confirmed the hookup again
                     self._stop_live_and_idle("project settings were imported")
                     self.hookup = None
                     self._log("hookup", "Hookup confirmation lapsed: project settings were imported. Confirm it again before anything plays.")
@@ -16629,7 +16637,7 @@ class Controller:
             else:
                 new, applied, ignored = copy.deepcopy(self.settings), 0, []
                 st384 = self.capture_384_state()
-                for g, k, v in self._setup_values(setup, self.settings["session"].get("kind"), ignored, file):
+                for g, k, v in self._setup_values(setup, self.settings["session"].get("kind"), ignored, file, True):
                     try:
                         new = ST.validate_patch(new, {g: {k: v}}, capture_384=bool(st384["available"]), why_384=st384["words"])
                         applied += 1
@@ -16676,7 +16684,7 @@ class Controller:
             stamps0 = dict(self._stamps)
             if patch:
                 try:
-                    self.patch_settings(patch, whole=None if whole is None else dict(copy.deepcopy(self.settings), **whole))
+                    self.patch_settings(patch, whole=None if whole is None else dict(copy.deepcopy(self.settings), **whole), demo_fills=False)
                 except ApiError:
                     for k in ("userWeighting", "frCorrection", "moreLimits"):
                         if k in extras:
@@ -16703,7 +16711,22 @@ class Controller:
             self._log("project", f"Project settings applied from {setup.get('from') or 'a file'}: {applied} settings"
                                  + (f", {len(ignored)} left out" if ignored else "")
                                  + (": " + "; ".join(ignored) if ignored and made is not None else ""))
-            return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
+            self._bump()                               # (one that changed nothing has ended the confirmation all the same)
+            return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored,
+                    "settings": self.get_settings(), "changes": self.all_changes()}
+
+    def _need_this_project(self, project: Any, who: Any, nothing: str) -> None:
+        """(the lock held) Refused (409 project_changed) where the open project isn't the one a request is meant for:
+        `project`, its folder, and `who`, its identity, each where it was sent. `nothing`: what was not done, in words."""
+        if any(x is not None and (not isinstance(x, str) or not x) for x in (project, who)):
+            raise ApiError(400, "bad_request", "project is the folder and who the identity of the project that is meant, as GET "
+                                               "/state's project gives them, or left out.")
+        if project is None and who is None:
+            return
+        if self.session is None:
+            raise ApiError(409, "project_changed", f"No project is open now. {nothing}")
+        if (project is not None and str(self.session.path) != project) or (who is not None and self.session.who != who):
+            raise ApiError(409, "project_changed", f"Another project, {self.session.name}, is open now. {nothing}")
 
     @staticmethod
     def _written_path(path, what: str) -> Path:
@@ -16715,22 +16738,23 @@ class Controller:
 
     def export_setup(self, path: str) -> dict:
         """All project settings (setup) written to a file, for any other project: without the Project page's, which
-        describe this project's device."""
+        describe this project's device, and the demo device, which stands for it."""
         p = self._written_path(path, "the settings file")
         if not p.name.endswith(".json"):
             p = p.with_name(p.name + ".qa403setup.json")
         data = self.setup()
         data["settings"].pop("session", None)
+        data["settings"]["analyzer"].pop("demoDevice", None)
         try:
             p.write_text(json.dumps(data, indent=1), encoding="utf-8")
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
         return {"path": str(p)}
 
-    def import_setup(self, path: str) -> dict:
+    def import_setup(self, path: str, project: Optional[str] = None, who: Optional[str] = None) -> dict:
         """A settings file applied to the open project, whose device's details stay as they are: every setting of the
         Project page, whatever the file holds of them (Test sequence, load, rated output, Generator level limit). The
-        hookup is then confirmed again before anything plays."""
+        hookup is then confirmed again before anything plays. `project`, `who`: apply_setup's."""
         p = Path(str(path)).expanduser()
         try:
             if p.stat().st_size > 2_000_000:
@@ -16738,13 +16762,13 @@ class Controller:
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise ApiError(400, "bad_file", f"Couldn't read project settings from {p}: {e}")
-        return self.apply_setup(data, file=True)
+        return self.apply_setup(data, file=True, project=project, who=who)
 
-    def apply_template(self, name: str) -> dict:
+    def apply_template(self, name: str, project: Optional[str] = None, who: Optional[str] = None) -> dict:
         t = self.store.templates().get(name)
         if t is None:
             raise ApiError(404, "no_template", f"No template {name!r}.")
-        return self.apply_setup(t)
+        return self.apply_setup(t, project=project, who=who)
 
     def templates(self) -> List[dict]:
         return [dict({"name": n, "from": t.get("from"), "made": t.get("made")}, **self._template_starts(t))
@@ -17100,11 +17124,33 @@ class Controller:
         ignored += [f"{g}.{k}: {why[(g, k)]}" for g, k in out]
         return new, len(given) - len(out)
 
+    def _need_as_shown(self, shown: Any, kind: str) -> None:
+        """Refused (409 sequence_changed) where the wiring was answered for another question than the project's: `shown`,
+        what the form showed: {kind: the sequence's id (empty: Manual mode), dac: whether it asked how a DAC's outputs are
+        connected, changed?: when the sequence was last saved, as the list of sequences gives it}. A sequence saved again
+        for the same kind of device still asks the same question. None: a script's request, which names its wiring itself."""
+        if shown is None:
+            return
+        if (not isinstance(shown, dict) or set(shown) - {"kind", "dac", "changed"} or not isinstance(shown.get("kind"), str)
+                or not isinstance(shown.get("dac"), bool) or not isinstance(shown.get("changed"), (str, type(None))) or shown["kind"] != kind):
+            raise ApiError(400, "bad_request", "shown is what the form showed: {kind: the Test sequence's id, as in fields, dac: whether "
+                                               "the wiring question was about a DAC, changed: the sequence's changed or made (optional)}.")
+        device, name = self._kind_device(kind)
+        if (device == "dac") == shown["dac"]:
+            return
+        own = self._own_recipes()[0].get(kind) or {}
+        saved = shown.get("changed") is not None and shown["changed"] != (own.get("changed") or own.get("made"))
+        raise ApiError(409, "sequence_changed", (f"The sequence “{name}” {'was changed and ' if saved else ''}is {'now' if device == 'dac' else 'no longer'} "
+                                                 "for a DAC. " if kind else "Manual mode is not for a DAC. ")
+                       + "No project was created. Choose again how the signal path is wired.")
+
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
-                    folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None) -> dict:
+                    folder: Optional[str] = None, template: Optional[str] = None, path: Optional[dict] = None,
+                    shown: Optional[dict] = None) -> dict:
         """Make a project and open it. `path`: how it is wired, {mode, out?, in?} (the window always asks); without it the
         wiring in force is taken over. What else it takes over and what it doesn't: _new_project_start. A template's
-        settings go over all of it (_with_template); what of it was left out is `ignored` in what this returns."""
+        settings go over all of it (_with_template); what of it was left out is `ignored` in what this returns. `shown`:
+        what the form that asked for the wiring showed (_need_as_shown)."""
         with self.lock:
             if name is not None and not isinstance(name, str):
                 raise ApiError(400, "bad_request", "name is the project's name, as text.")
@@ -17124,6 +17170,7 @@ class Controller:
             start = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name), "limits": {"on": False}}
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)
+            self._need_as_shown(shown, str(start["session"].get("kind") or ""))
             dac = self._kind_device(start["session"].get("kind"))[0] == "dac"
             try:
                 # what is taken over gives way to what this project is given (ST.settled): two settings that don't fit
@@ -17341,7 +17388,7 @@ class Controller:
                     self._switch(None)
                     self.store.delete_project(path)
             except NotDeletable as e:
-                raise ApiError(409, e.code, f"The project {sess.name} was not deleted: {e}.")
+                raise ApiError(409, e.code, f"The project {sess.name} was not deleted because {e}.")
             except OSError as e:
                 raise ApiError(500, "not_deleted", f"The project {sess.name} is closed, but it couldn't be moved to the Trash "
                                                    f"({self._os_words(e)}). Nothing was deleted.")
@@ -17413,7 +17460,7 @@ class Controller:
         sess = self.session
         if sess is None:
             return None
-        return {"id": sess.id, "name": sess.name, "path": str(sess.path), "created": sess.data.get("created"),
+        return {"id": sess.id, "name": sess.name, "path": str(sess.path), "who": sess.who, "created": sess.data.get("created"),
                 "fields": dict(self.settings["session"]), "runs": len(sess.runs)}
 
     session_info = project_info

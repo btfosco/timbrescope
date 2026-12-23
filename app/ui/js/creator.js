@@ -775,7 +775,7 @@
     if (cur() === c) { clearTimeout(checkT); QA.S.ui.creator = null; }
     const file = r.file || r.id + '.json';
     QA.toast(edit ? 'Saved “' + r.name + '” (' + file + ').' : 'Saved “' + r.name + '” as ' + file + ' in the sequence folder.', 7000);
-    if (c.origin === 'welcome' && QA.S.server && !QA.S.server.project) Object.assign(QA.S.ui, { wHow: 'sequence', wSeq: 'existing', wKind: r.id });      // chosen in step 2 of the form
+    if (c.origin === 'welcome' && QA.S.server && !QA.S.server.project) Object.assign(QA.S.ui, { wHow: 'sequence', wSeq: 'existing', wKind: r.id }) && QA.newWiring();      // chosen in step 2 of the form (a wiring answered for another kind of device goes)
     QA.S.ui.recipeFocus = r.id;
     C.last = r;
     QA.render();
