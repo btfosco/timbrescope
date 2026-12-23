@@ -35,7 +35,8 @@ the window and how Timbrescope names standards.
 
 ## What you need
 
-- A Mac with [Homebrew](https://brew.sh) installed. Timbrescope has been tested only on Apple silicon.
+- A Mac with macOS 13 or later and [Homebrew](https://brew.sh) installed. Timbrescope has been tested only on Apple
+  silicon.
 - A QA403 is optional: demo mode simulates the analyzer, so you can try every feature without one.
 - For a first measurement, BNC cables to connect the analyzer's outputs to its own inputs: two per channel for a
   balanced loopback, or one per channel and a shorting cap on each IN− for an unbalanced one.
