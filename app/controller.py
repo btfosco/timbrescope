@@ -4664,7 +4664,8 @@ class Controller:
             out["problem"] = {"step": e.step, "field": e.field, "message": str(e)}
         if clean is None and isinstance(recipe, dict) and isinstance(recipe.get("steps"), list):
             # (a draft that isn't sound is still compared and bound under today's keys: dac.readS read as dac.acquisitionS)
-            recipe = dict(recipe, steps=[dict(st, settings=ST.renamed_keys(st["settings"])) if isinstance(st, dict) and isinstance(st.get("settings"), dict)
+            # (and each choice as the program writes it: RC.as_kept)
+            recipe = dict(recipe, steps=[dict(st, settings=RC.as_kept(ST.renamed_keys(st["settings"]))) if isinstance(st, dict) and isinstance(st.get("settings"), dict)
                                          else st for st in recipe["steps"]])
         work = clean if clean is not None else recipe
         try:
@@ -4829,6 +4830,7 @@ class Controller:
                 words = {"dB": ("an SNR in dB", "its SNR in dB"), "dBV": ("a noise level in dBV", "its noise level in dBV")}
                 text = f"The step’s limit was removed, because it was {words[was][0]} and the step is now checked on {words[now][1]}."
         return {"step": out, "limitRemoved": removed, "text": f"Loaded “{name}”. {text}"}
+        step = dict(step, settings=RC.as_kept(ST.renamed_keys(step.get("settings") or {})))
 
     @staticmethod
     def _full_path(path: Any, code: str, what: str) -> Path:

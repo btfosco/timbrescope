@@ -652,6 +652,24 @@ def _placeholder_problem(text: str, names: Iterable[str], what: str, filled: boo
     return None
 
 
+def as_kept(settings: Any) -> Any:
+    """A step's settings with every choice, and every On or Off, as the program itself writes it ("audio device" is "Audio
+    device", "8192" is 8192): what compares with a choice then never meets another spelling. A value that is none of a
+    setting's choices, and anything that is no settings, stays as it is, for the check to refuse in its words."""
+    if not isinstance(settings, dict):
+        return settings
+
+    def one(g: str, k: str, v: Any) -> Any:
+        f = (ST.SCHEMA.get(g) or {}).get(k) if isinstance(g, str) and isinstance(k, str) else None
+        if f is None or isinstance(v, (dict, list)) or not (f.choices or f.type == "bool"):
+            return v
+        try:
+            return ST.check_value(g, k, v)
+        except ST.SettingsError:
+            return v
+    return {g: {k: one(g, k, v) for k, v in kv.items()} if isinstance(kv, dict) else kv for g, kv in settings.items()}
+
+
 def check(recipe: Any, idle: bool = False, older: Optional[bool] = None) -> dict:
     """A recipe as it will be kept: every step a known measurement setting only its own group and path, its settings ones
     that exist (their plain values are problems() when they don't fit, which saving refuses; relative values and level
@@ -707,7 +725,7 @@ def check(recipe: Any, idle: bool = False, older: Optional[bool] = None) -> dict
         if m == "imp":
             raise RecipeError(f"{where}: Impedance needs the jig in place of a device: it runs on its own", i, "meas")
         # (a recipe file of an earlier version: today's keys, and none it holds that this version took out)
-        settings = ST.without_retired(ST.renamed_keys(st.get("settings") or {}))
+        settings = as_kept(ST.without_retired(ST.renamed_keys(st.get("settings") or {})))
         if not isinstance(settings, dict):
             raise RecipeError(f"{where}: settings is an object of groups: {{\"{m}\": {{...}}}}", i, "settings")
         for g, kv in settings.items():
