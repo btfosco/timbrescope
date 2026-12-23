@@ -108,7 +108,7 @@ def test_noise_and_hum_says_of_the_window_what_0_57_0_said_and_warns_of_none(ser
     b, srv, ctl = served
     said = ("(function (pg) { return ['Rectangle', 'Bartlett', 'Hann'].map(function (w) { var S = RULES.clone(QA.S.server.settings); S[pg].win = w; RULES.draw(pg, S, false); "
             "var r = document.querySelector('#panels [data-ck=\"' + pg + '.win\"]').closest('.row'); "
-            "return [].filter.call(r.querySelectorAll('.hint'), function (h) { return !h.closest('details.fold'); }).map(function (h) { return [h.className, h.textContent.replace(/\\u00a0/g, ' ').trim()]; }); }); })('%s')")
+            "return [].filter.call(r.querySelectorAll('.hint'), function (h) { return !h.closest('details.fold') && !h.matches('.own-line'); }).map(function (h) { return [h.className, h.textContent.replace(/\\u00a0/g, ' ').trim()]; }); }); })('%s')")
     noise, thd = got(b.run(srv.url + "/", 1440, 900, T.READY, [T.go("noise"), {"eval": T.WALK}, ev(said % "noise"), T.go("thd"), {"eval": T.WALK}, ev(said % "thd")], timeout=300))
     assert noise == [[["hint fact", "For noise the window hardly matters; hum lines read best with Hann or flat top."]]] * 3, noise
     assert [[c for c, _ in x] for x in thd] == [["hint warn"], ["hint warn"], []], thd
@@ -146,7 +146,7 @@ def test_a_press_on_the_choice_already_made_sends_nothing(served):
 
 
 def test_a_press_on_the_choice_already_made_leaves_a_sequence_as_it_is(served):
-    """The two cases that lost something: a step's limit (Limit checking enabled, pressed again) and a level that a setting
+    """The two cases that lost something: a step's limit (Limit check, On pressed again) and a level that a setting
     follows (its side, pressed again); the draft stays clean."""
     b, srv, ctl = served
     out = b.run(srv.url + "/", 1440, 900, T.READY, [
@@ -257,17 +257,17 @@ def test_a_refused_choice_can_be_sent_again(served):
 
 
 def test_a_value_that_a_step_only_shows_is_stated_by_a_press(served):
-    """In the sequence editor: Format shows the project's PCM; pressing PCM states it in the step, so that the step keeps it
-    whatever the project's format is by then, and pressing it again changes nothing."""
+    """In the sequence editor: Format shows the project's PCM, its first entry; choosing PCM states it in the step, so that the step
+    keeps it whatever the project's format is by then, and choosing it again changes nothing."""
     b, srv, ctl = served
-    pcm = press('#creator .cr-panels button[data-set="dac.format"][data-v="PCM"]')
+    pcm = {"eval": "(function () { var s = document.querySelector('#creator .cr-panels select[data-set=\"dac.format\"]'), was = s.value; s.value = 'PCM'; if (was !== 'PCM') s.dispatchEvent(new Event('change', { bubbles: true })); QA.render(); QA.renderNow(); return true; })()"}
     now = ev("[JSON.stringify((QA.S.ui.creator.draft.steps[0].settings || {}).dac || {}), QA.S.ui.creator.rev]")
     out = b.run(srv.url + "/", 1440, 900, T.READY, [
         {"eval": OPEN},
         {"eval": "(function () { var c = QA.S.ui.creator; c.draft.steps = [{ meas: 'dac', settings: {} }]; c.open = 0; QA.render(); QA.renderNow(); return true; })()"},
-        ev("document.querySelector('#creator .cr-panels [data-ck=\"dac.format\"] .on').dataset.v"), now, pcm, now, pcm, now], timeout=300)
+        ev("(function () { var s = document.querySelector('#creator .cr-panels select[data-ck=\"dac.format\"]'); return [s.value, s.selectedOptions[0].textContent]; })()"), now, pcm, now, pcm, now], timeout=300)
     shown, before, stated, again = got(out)
-    assert shown == "PCM" and before[0] == "{}" and json.loads(stated[0]) == {"format": "PCM"} and again == stated, (shown, before, stated, again)
+    assert shown == ["*project", "Project · PCM"] and before[0] == "{}" and json.loads(stated[0]) == {"format": "PCM"} and again == stated, (shown, before, stated, again)
 
 
 # -- a pulldown whose stored value is not offered ------------------------------------------------------------------------------------

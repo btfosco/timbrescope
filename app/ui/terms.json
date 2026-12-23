@@ -46,7 +46,7 @@
   },
   {
    "file": "app/ui/help.json",
-   "text": "Add a “Your own” entry",
+   "text": "“Your own” entry",
    "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
   },
   {
@@ -61,17 +61,12 @@
   },
   {
    "file": "app/ui/js/creator.js",
-   "text": "The device’s input",
-   "reason": "the side of the device that a sequence's level is set at, not the setting Input termination"
-  },
-  {
-   "file": "app/ui/js/creator.js",
    "text": "ends with Your own",
    "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
   },
   {
    "file": "app/ui/js/creator.js",
-   "text": "Add a “Your own” entry",
+   "text": "“Your own” entry",
    "reason": "the entry of a sequence's level where any level is typed (its name since 0.24.0), not the IMD standard's choice Custom"
   },
   {
@@ -83,11 +78,6 @@
    "file": "docs/api.md",
    "text": "\"Each reading lasts\" before",
    "reason": "the history of the renamed key, for programs"
-  },
-  {
-   "file": "app/ui/js/creator.js",
-   "text": "opt('input', 'The device’s input'",
-   "reason": "the side of the DUT a sequence level is on (its input or its output), not the noise page's input termination"
   },
   {
    "file": "app/ui/help.json",
@@ -24936,7 +24926,8 @@
   "calibration": "The maker’s corrections, stored in the analyzer.",
   "sequences": "Runs a complete set of measurements on a device, step by step.",
   "projects": "A project saves the settings, the runs and the reports for one device.",
-  "characterise": "This analyzer’s own noise and distortion, measured and saved."
+  "characterise": "This analyzer’s own noise and distortion, measured and saved.",
+  "fromProject": "Set in the project, the same for every step."
  },
  "knownRetired": {
   "app/engine.py|Mains": 5,
@@ -26664,6 +26655,19 @@
   "theme": "Light, dark, or the same as the Mac.",
   "dates": "How dates are written.",
   "check384_quiet": "Inputs shorted: noise, largest line, lost blocks, true rate.",
-  "check384_dac": "A DAC’s tone read at 192 and 384 kHz: they must agree."
+  "check384_dac": "A DAC’s tone read at 192 and 384 kHz: they must agree.",
+  "stepLoad": "The sequence asks for it before the step.",
+  "stepAsk": "Shown before the step, with the outputs off.",
+  "stepBench": "Shows the cable change under the instruction.",
+  "stepShown": "When the instruction appears.",
+  "stepUses": "Whether this step depends on that result.",
+  "stepNote": "What you type in before the step, such as the mains voltage.",
+  "stepSeries": "When a step that ignores the level runs.",
+  "stepMost": "The result passes at or below this.",
+  "stepLeast": "The result passes at or above this.",
+  "stepWithin": "The response passes within ± this.",
+  "stepRest": "How long the outputs stay silent.",
+  "stepPreset": "Its values replace the settings below.",
+  "stepPresetNone": "Save presets on the measurement’s page, under Presets."
  }
 }

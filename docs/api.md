@@ -804,7 +804,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     limits whose default for the project is other than the schema's: `{"limits.thd": {"default": -46.0, "sequence":
     "Line stage, valve"}}`. The state carries `limitDefaults` `{kind, name, values, differs, fromSequence}`: `values`
     each limit's default (no `noise` where it has none), `differs` whether the limit in force differs from it, exactly
-    (the window says the default and offers Defaults only there), `name` "Manual mode" for none. A project saved earlier
+    (the window says the default and offers Reset only there), `name` "Manual mode" for none. A project saved earlier
     opens with exactly the limits it had. A sequence step's own limit judges by its figure, as before; no saved run's
     verdict changes.
   - An IMD sweep's check "R: …, so the sweep's worst isn't known and R is not judged." (or "… not graded." in an
@@ -1709,7 +1709,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
 | kind | Effect after a run | In the window |
 |---|---|---|
 | `run` | Needs a new acquisition (range, FFT size, level, wiring …) | its row tinted amber in the settings column, "Next run" |
-| `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | its row tinted blue, "Applied" ("Not applied" where `inReadings` is false) |
+| `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | its row tinted amber, "Applied" ("Not applied" where `inReadings` is false) |
 | `view` | What is shown or checked (graph view, limits) | not marked |
 | `label` | Describes the project | not marked |
 
@@ -6989,7 +6989,7 @@ Every measurement is started the same way and gives its data the same way:
 | Overlay, note, name, notes on the graph, delete, restore | `PUT /api/v1/overlays/{m}`, `PUT /api/v1/runs/{id}/note`, `/name`, `/annotations`, `DELETE /api/v1/runs/{id}`, `POST /api/v1/trash/{id}/restore` |
 | Limits and PASS/FAIL | `limits.*` in the settings; `verdict` beside every result |
 | More limits: a limit on any reading, a limit curve typed, imported or drawn on the graph | `PUT /api/v1/limits/rules`; `PATCH /api/v1/limits/rules` (one edit); `PUT`/`DELETE /api/v1/limits/curve/{fr\|tvf}` (`{points: [[Hz, lowest, highest]]}` or `{path}`); `GET /api/v1/limits` |
-| Undo, redo, a panel's Defaults, the Undo on a changed setting's row and Undo all | `POST /api/v1/settings/undo`, `/redo`, `/defaults` `{keys}`, `/revert` (`{group, key}`; `{kind: "all"}`) |
+| Undo, redo, a card's Reset card, the Reset under a setting, the Undo on a changed setting's row and Undo all | `POST /api/v1/settings/undo`, `/redo`, `/defaults` `{keys}`, `/revert` (`{group, key}`; `{kind: "all"}`) |
 | A spectrum on a linear frequency axis | the setting `fscale` (`thd`, `noise`); the columns of `graph.spectrum` follow it (`lin`) |
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
 | Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |

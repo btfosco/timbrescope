@@ -126,7 +126,7 @@ firmware.
   - The Guide, and any prompt to rewire the bench, show the same drawing.
 - **Finding and typing**: a search box finds a measurement by any of its settings. Fields accept values as you would
   write them, such as 1k or 100 mV.
-- **Undo**: undo and redo for settings, and Defaults on every panel.
+- **Undo**: undo and redo for settings, and Reset card on every card.
 - **Guide**: a searchable Guide holds a first measurement step by step, the words used, and a handbook for testing
   line stages, power amplifiers and other devices.
 - **Menus and keys**: the menu bar greys out items that would do nothing, and keyboard shortcuts cover the main

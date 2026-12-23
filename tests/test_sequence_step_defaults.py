@@ -705,7 +705,7 @@ def js(ctl, tmp_path, body):
         srv.stop()
 
 
-TEXT = """var words = function () { return QA.unesc(QA.creator.view().replace(/<!--[\\s\\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' '); };
+TEXT = "QA.setTerms(" + (Path(__file__).resolve().parents[1] / "app" / "ui" / "terms.json").read_text(encoding="utf-8") + "); " + """var words = function () { return QA.unesc(QA.creator.view().replace(/<!--[\\s\\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' '); };
 """
 
 
@@ -716,16 +716,16 @@ def test_the_editor_opens_a_step_at_the_defaults_and_marks_what_was_changed(ctl,
       QA.creator.open({}); var cr = QA.S.ui.creator, out = {};
       out.step = QA.creator.body(cr).steps[0]; out.S = QA.creator.ctx(cr, 0).S.thd; out.first = words(); out.html = QA.creator.view();
       QA.creator.write(0, 'thd', 'freq', '3k'); QA.creator.write(0, 'thd', 'avg', '2');
-      var t = QA.creator.ctx(cr, 0).tag('thd', 'freq'); out.tag = [t.text, t.title, t.unset]; out.none = QA.creator.ctx(cr, 0).tag('thd', 'fft');
+      var t = QA.creator.ctx(cr, 0).mark('thd', 'freq'); out.mark = [t.kind, t.def]; out.none = QA.creator.ctx(cr, 0).mark('thd', 'fft'); out.marked = words();
       out.own = JSON.parse(JSON.stringify(cr.draft.steps[0].settings));
       QA.creator.unset(0, 'thd', 'freq'); out.after = JSON.parse(JSON.stringify(cr.draft.steps[0].settings));
       QA.creator.write(0, 'thd', 'avg', String(QA.S.schema.groups.thd.avg.default)); out.last = cr.draft.steps[0].settings; return out;""")
     assert not set(got["step"]) & {"base", "preset"} and got["step"]["settings"] == {}
     D = ST.SCHEMA["thd"]
     assert all(got["S"][k] == D[k].default for k in THD)
-    assert got["tag"] == ["Not the default", "Default: 1000 Hz", "Reset it to the app’s default"] and got["none"] is None
+    assert got["mark"] == ["default", 1000] and got["none"] is None and "Default 1000 Hz · Reset" in got["marked"]
     assert got["own"] == {"thd": {"freq": 3000, "avg": 2}} and got["after"] == {"thd": {"avg": 2}} and got["last"] == {}
-    assert "The step runs with the settings shown here. Each one is the app’s default until you change it, except settings tagged “The project’s”, which come from the project." in got["first"]
+    assert "From project" in got["first"] and "Set in the project, the same for every step." in got["first"] and " · Reset" not in got["first"]
     for gone in ("Settings this step does not set", "Take the page", "The page’s", "Start from a preset", "Set here", "as set on"):
         assert gone not in got["first"] and gone not in got["html"], gone
 
@@ -737,8 +737,8 @@ def test_every_measurement_s_presets_are_listed_in_its_own_steps_alone(ctl, tmp_
     got = js(ctl, tmp_path, TEXT + """
       QA.creator.open({}); var cr = QA.S.ui.creator, out = {};
       QA.MEAS.filter(function (m) { return m !== 'imp'; }).forEach(function (m) { cr.draft.steps[0].meas = m; cr.draft.steps[0].settings = {}; var h = QA.creator.view();
-        var s = (h.match(/<label[^>]*><span>[^<]*<\\/span><select data-cs="preset"[\\s\\S]*?<\\/label>/) || [''])[0];
-        out[m] = { label: QA.unesc((s.match(/<span>([^<]*)</) || [])[1] || ''), options: (s.match(/<option[^>]*>[^<]*/g) || []).map(function (x) { return QA.unesc(x.replace(/<[^>]*>/, '')); }),
+        var s = (h.match(/<div class="cr-presets">[\\s\\S]*?<\\/div>/) || [''])[0];
+        out[m] = { label: QA.unesc((s.match(/<label[^>]*>([^<]*)</) || [])[1] || ''), options: (s.match(/<option[^>]*>[^<]*/g) || []).map(function (x) { return QA.unesc(x.replace(/<[^>]*>/, '')); }),
           off: /<select[^>]* disabled/.test(s), text: QA.unesc(s.replace(/<select[\\s\\S]*?<\\/select>/, ' ').replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim(), title: QA.titles[m] }; });
       return out;""")
     assert got["thd"]["label"] == "Load Level & distortion presets" and got["fr"]["label"] == "Load Frequency response presets" and got["noise"]["label"] == "Load Noise & hum presets"
@@ -746,18 +746,18 @@ def test_every_measurement_s_presets_are_listed_in_its_own_steps_alone(ctl, tmp_
     for m, x in got.items():
         assert x["label"] == f"Load {x['title']} presets"
         if m not in ("thd", "fr"):
-            assert x["off"] and x["options"] == ["No presets saved"] and x["text"].endswith(f"You can save presets in the Presets panel of the {x['title']} page."), m
+            assert x["off"] and x["options"] == ["No presets saved"] and x["text"].endswith("Save presets on the measurement’s page, under Presets."), m
 
 
 @needs_js
 def test_the_editor_has_the_program_s_own_list_of_what_a_step_leaves_to_the_project(ctl, tmp_path):
     ctl.patch_settings({"dac": {"rate": 96000, "seed": 9}})
     got = js(ctl, tmp_path, """QA.creator.open({}); var cr = QA.S.ui.creator; cr.draft.steps[0].meas = 'dac';
-      var x = QA.creator.ctx(cr, 0), t = x.tag('dac', 'rate'); QA.creator.write(0, 'dac', 'rate', '48000');
-      return { own: QA.S.schema.steps, rate: x.S.dac.rate, seed: x.S.dac.seed, tag: t.text, set: cr.draft.steps[0].settings, after: QA.creator.ctx(cr, 0).tag('dac', 'rate').text };""")
+      var x = QA.creator.ctx(cr, 0), t = x.project('dac', 'rate'); QA.creator.write(0, 'dac', 'rate', '48000');
+      return { own: QA.S.schema.steps, rate: x.S.dac.rate, seed: x.S.dac.seed, tag: [t.v, t.stated], set: cr.draft.steps[0].settings, after: [QA.creator.ctx(cr, 0).mark('dac', 'rate').kind, QA.creator.ctx(cr, 0).project('dac', 'rate').v] };""")
     assert got["own"] == {"projectOwn": {k: list(v) for k, v in RC.PROJECT_OWN.items()}, "notInSteps": {k: list(v) for k, v in RC.NOT_IN_STEPS.items()}}
-    assert (got["rate"], got["seed"], got["tag"]) == (96000, 1, "The project’s")
-    assert got["set"] == {"dac": {"rate": 48000}} and got["after"] == "Set in this step"
+    assert (got["rate"], got["seed"], got["tag"]) == (96000, 1, [96000, False])
+    assert got["set"] == {"dac": {"rate": 48000}} and got["after"] == ["project", 96000]
 
 
 # -- the editor in a browser, answered by the program ---------------------------------------------------------------------------------------
@@ -865,9 +865,9 @@ def test_no_control_of_the_editor_writes_what_a_step_can_t_state(served):
     ctl.patch_settings({"noise": {"mains": 50}, "fr": {"corr": "On", "corrOn": "IN L"}, "dac": {"source": "Audio device", "device": "sim-slow-filter", "formats": "44.1k/16, 48k/24"}})
     got = drive("""const c = await C.open({}), out = {};
       for (const m of QA.MEAS.filter((x) => x !== 'imp')) { C.stepField(0, 'meas', m); await still();
-        const all = (s) => Array.prototype.map.call(document.querySelectorAll('#creator [data-creator-step] ' + s), (e) => e.dataset.set || e.dataset.crKey);
+        const all = (s) => Array.prototype.map.call(document.querySelectorAll('#creator [data-creator-step] ' + s), (e) => e.dataset.set);
         out[m] = { controls: Array.from(new Set(all('[data-set]'))), text: {} };
-        document.querySelectorAll('#creator [data-creator-step] [data-cr-key]').forEach((e) => { out[m].text[e.dataset.crKey] = [e.querySelector('.text').innerText, (e.querySelector('.tag') || {}).innerText, e.querySelectorAll('input, select, textarea, [data-act]:not(.info)').length]; }); }
+        document.querySelectorAll('#creator .cr-from .cr-fact').forEach((e) => { out[m].text[e.dataset.fact] = [e.querySelector('dd').innerText, e.querySelectorAll('input, select, textarea, button').length]; }); }
       return out;""")
     assert set(got) == set(ST.MEASUREMENTS) - {"imp"}
     for m, x in got.items():
@@ -876,9 +876,9 @@ def test_no_control_of_the_editor_writes_what_a_step_can_t_state(served):
             g, k = key.split(".")
             assert g in (m, "dac"), (m, key)
             RC.check({"name": "x", "steps": [{"meas": m, "settings": {g: {k: ctl.settings[g][k]}}}]})
-    assert got["noise"]["text"]["noise.mains"] == ["50 Hz", "The project’s", 0]
-    assert {k: v[0] for k, v in got["fr"]["text"].items()} == {"fr.cal": "Off", "fr.corr": "On", "fr.corrOn": "IN L"}
-    assert got["dac"]["text"]["dac.device"][0] and got["dac"]["text"]["dac.device"][1:] == ["The project’s", 0] and got["dac"]["text"]["dac.formats"][0] == "44.1k/16, 48k/24"
+    assert got["noise"]["text"]["noise.mains"] == ["50 Hz", 0]
+    assert {k: v[0] for k, v in got["fr"]["text"].items() if k.startswith("fr.")} == {"fr.cal": "Off", "fr.corr": "On", "fr.corrOn": "IN L"}
+    assert got["dac"]["text"]["dac.device"][0] and got["dac"]["text"]["dac.device"][1:] == [0] and got["dac"]["text"]["dac.formats"][0] == "44.1k/16, 48k/24"
     assert "gen.file" in drive("""const c = await C.open({}); C.stepField(0, 'meas', 'gen'); C.write(0, 'gen', 'signal', 'File'); await still();
       return Array.prototype.map.call(document.querySelectorAll('#creator [data-creator-step] [data-set]'), (e) => e.dataset.set);""")
     # a step that runs with a DAC shows the DAC page's settings that it reads, at the defaults; one that doesn't shows none
@@ -892,11 +892,11 @@ def test_a_later_step_shows_the_format_that_an_earlier_dac_check_set(served):
     ctl.patch_settings({"dac": {"source": "Audio device", "device": "sim-slow-filter", "level": -40.0}})
     raw = {"name": "D", "steps": [{"meas": "dac", "name": "Check", "settings": {"dac": {"rate": 96000}}}, {"meas": "dac", "name": "Again"}, {"meas": "thd", "name": "Reading", "settings": {"dac": {"level": -20.0}}}]}
     got = drive("""const c = C.openImport(%s, null, 'a.json'); await still(); const out = [];
-      for (let i = 0; i < 3; i++) { C.stepOpen(i); QA.renderNow(); const x = C.ctx(c, i), r = x.tag('dac', 'rate'), l = x.tag('dac', 'level'); out.push([x.S.dac.rate, r && r.text, r && r.title, x.S.dac.level, l && l.text, $('#creator [data-set="dac.rate"]').value]); }
+      for (let i = 0; i < 3; i++) { C.stepOpen(i); QA.renderNow(); const x = C.ctx(c, i), r = $('#creator [data-set="dac.rate"]'), l = x.mark('dac', 'level'); out.push([x.S.dac.rate, words('#creator .own-line'), r.closest('.row').innerText.replace(/\\s+/g, ' '), x.S.dac.level, l && l.kind, [r.value, r.options[0].textContent]]); }
       return out;""" % json.dumps(raw))
-    assert [x[0] for x in got] == [96000] * 3 and [x[5] for x in got] == ["96000"] * 3
-    assert got[0][1] == "Set in this step" and got[1][1] == got[2][1] == "Set by step 1" and got[1][2] == "Step 1, Check, sets it, and the steps after it use it"
-    assert [x[3] for x in got] == [-1, -1, -20] and got[2][4] == "Not the default" and got[1][4] is None
+    assert [x[0] for x in got] == [96000] * 3 and [x[5] for x in got] == [["96000", "Project · 48 kHz"], ["*project", "Step 1 · 96 kHz"], ["*project", "Step 1 · 96 kHz"]]
+    assert got[0][1] == "Set in this step · Use project" and all("Set by step 1, Check" in x[2] for x in got[1:])
+    assert [x[3] for x in got] == [-1, -1, -20] and got[2][4] == "default" and got[1][4] is None
 
 
 @need_browser

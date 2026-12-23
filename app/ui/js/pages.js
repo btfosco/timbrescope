@@ -642,7 +642,7 @@
       notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report</button>`);
     } else if (page === 'session') {
       const s = st.settings.session;
-      sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs' + (st.project.runs ? '' : ' · next: wire it as Signal path shows, then open a measurement on the left and press Run');
+      sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' run' + (st.project.runs === 1 ? '' : 's') + (st.project.runs ? '' : ' · next: wire it as Signal path shows, then open a measurement on the left and press Run');
     } else if (page === 'analyzer') {
       const a = st.analyzer;
       // (with no project open the simulated analyzer is a bare loopback, whatever the last project's device or source)
@@ -1154,13 +1154,13 @@
     // (the limit with every digit its field takes, down to 0.0001: 0.04 % never shown as 0.0 %)
     const limDp = (v, dp) => { for (let d = dp; d < 4; d++) if (Math.abs(+v - +(+v).toFixed(d)) < 1e-9) return d; return 4; };
     // where the limit differs from the default its project's kind of device gives it (its Test sequence's figure, or
-    // the program's own in Manual mode: the state's limitDefaults, worked out by the app), that default, and the panels'
-    // Defaults control to put it back (one step for Undo)
+    // the program's own in Manual mode: the state's limitDefaults, worked out by the app), that default, and Reset
+    // to put it back (one step for Undo)
     // (whether it differs is the app's answer, limitDefaults.differs; a limit with no default in its metric has none)
     const ld = st.limitDefaults || null, dv = ld && ld.values ? ld.values[page] : undefined;
     const ownDefault = !ownLabel || dv === undefined || dv === null || !(ld.differs && ld.differs[page]) ? ''
       : `<div class="hrow own-limit-default"><span class="muted" style="font-size: 12px">Default for ${esc(ld.name)}: ${esc(m(dv, limDp(dv, page === 'fr' ? 3 : 1)))} ${ownUnit}</span>`
-        + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" title="Back to ${esc(ld.name)}’s default; Undo brings it back">Defaults</button></div>`;
+        + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" aria-label="${esc('Reset ' + QA.lowerFirst(ownLabel))}" title="Resets it to the default for ${esc(ld.name)}. Undo brings it back.">Reset</button></div>`;
     const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (QA.showWhy() ? `<div class="hrow own-limit-say">${QA.cardLine('ownLimit')}</div>` : '')

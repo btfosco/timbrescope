@@ -146,10 +146,10 @@ def test_the_creator_shows_what_a_step_plays_beside_its_level_whatever_the_page_
       cr.draft.steps = [{ meas: 'tvf', name: 'At the level', settings: { tvf: { drive: 'Output volts', outV: { level: 'V' } } } },
                         { meas: 'tvf', name: 'The default’s level', settings: { tvf: { pts: '3' } } },
                         { meas: 'tvf', name: 'Its own other level', settings: { tvf: { outV: 0.5, nest: '0.3' } } }];
-      return [0, 1, 2].map(function (i) { var x = QA.creator.ctx(cr, i), S = x.S.tvf, t = x.tag('tvf', 'nest'), e = x.tag('tvf', 'emph');
-        return [S.nest, S.emph, S.source, t && t.text, e && e.text]; });""")
+      return [0, 1, 2].map(function (i) { var x = QA.creator.ctx(cr, i), S = x.S.tvf, t = x.mark('tvf', 'nest'), e = x.mark('tvf', 'emph');
+        return [S.nest, S.emph, S.source, t && t.kind, e && e.kind]; });""")
     assert ans == [["", "None", "The analyzer", None, None], ["", "None", "The analyzer", None, None],
-                   ["0.3", "None", "The analyzer", "Not the default", None]]
+                   ["0.3", "None", "The analyzer", "default", None]]
     alone = c.schema()["alone"]
     assert alone == {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
     assert all(c.schema()["groups"][g][k]["default"] == v for g, kv in alone.items() for k, v in kv.items())      # the defaults
@@ -172,10 +172,10 @@ def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_i
     raw = {"name": "Noise limits", "session": {"dut": "none"}, "steps": steps}
     seen = dict(raw, steps=c.check_recipe(raw)["older"]["steps"])       # (the preset's values in its step, as the program gives them to the editor)
     ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(seen) + ", null, 'a.json'); QA.S.ui.creator = cr;"
-              " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /id=\"crUnitLimit\"[^>]*>([^<]*)</.exec(v);"
-              " var x = QA.creator.ctx(cr, i), t = x.tag('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.text]; });")
-    assert ans == [["dBV", "Level", None], ["dB", "S/N against the reference", "Not the default"],
-                   ["dB", "S/N against the reference", "Not the default"], ["dBV", "Level", None]]
+              " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /id=\"crLimit-u\"[^>]*>([^<]*)</.exec(v);"
+              " var x = QA.creator.ctx(cr, i), t = x.mark('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.kind]; });")
+    assert ans == [["dBV", "Level", None], ["dB", "S/N against the reference", "default"],
+                   ["dB", "S/N against the reference", "default"], [None, "Level", None]]        # (the last has no limit of its own: a note, no field)
     assert [RC.limit_unit("noise", s.get("settings") or {}) for s in RC.with_preset_values(RC.check(raw), ctl.store.presets())["steps"][:3]] == ["dBV", "dB", "dB"]
     # and the run grades each as the creator says
     rid = c.save_recipe(dict(raw, steps=steps[:3]))["id"]
@@ -1653,7 +1653,7 @@ def test_a_round_s_table_keeps_every_step_the_ones_run_once_muted_saying_where(a
 
 def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_brings_them_back(app):
     """Made the device's input, a level's entries from the rated output (or the same as an output level) are set
-    aside, not offered nor sent, with the hint to set This level is to the device's output to use a level from its
+    aside, not offered nor sent, with the hint to set Level location to Device output to use a level from its
     rating; made the output again, they are back where they were, the dot and the tick with them. A level with nothing
     else stays the output."""
     c, ctl, tmp = app
@@ -1664,7 +1664,7 @@ def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_
               " QA.creator.levelField('level', 'side', 'output'); return { body: body, view: view, toast: toast, back: QA.creator.body(cr) };")
     lv = ans["body"]["levels"]["level"]
     assert lv["side"] == "input" and [x["id"] for x in lv["choices"]] == ["1v", "0.5v", "2v"] and lv["default"] == "1v"
-    assert "Set This level is to the device’s output to use a level from its rating." in ans["view"]
+    assert "Set Level location to Device output to use a level from its rating." in ans["view"]
     assert "Set aside while it is the input, and back when it is the output again: “3 dB under the rated output (Project page)”." in ans["view"]
     assert 'value="rated-3"' not in ans["view"] and "set aside" in ans["toast"]
     assert c.check_recipe(ans["body"])["problem"] is None                              # what is sent is what an input level takes
@@ -1690,7 +1690,7 @@ def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_
     assert ans["body"]["levels"]["level"]["side"] == "output" and "Every entry of “Measurement level” is taken from the rated output" in ans["toast"]
     # one entry set aside: it comes back, said in the singular
     ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'e.json'); QA.creator.levelField('level', 'side', 'input'); return QA.S.ui.toast.text;")
-    assert ans.startswith("“3 dB under the rated output (Project page)” set aside") and "It comes back when This level is says the device’s output again" in ans
+    assert ans.startswith("“3 dB under the rated output (Project page)” set aside") and "It comes back when Level location is Device output again" in ans
     # the entries set aside count toward the twelve, so they all come back within it
     ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'f.json'); QA.creator.levelField('level', 'side', 'input');"
               " for (var i = 0; i < 12; i++) QA.creator.choiceAdd('level'); var n = cr.draft.levels.level.choices.length, toast = QA.S.ui.toast.text;"
@@ -1798,9 +1798,9 @@ def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_u
               " QA.creator.stepField(4, 'series', 'first'); QA.creator.stepField(1, 'askAfterPrevious', 'no'); var off = QA.creator.body(cr);"
               " QA.creator.stepField(1, 'askAfterPrevious', 'yes'); QA.creator.stepField(4, 'series', ''); var on = QA.creator.body(cr);"
               " return { v1: v1, v0: v0, off: off, on: on };")
-    assert "The instruction undoes the step before" in ans["v1"] and re.search(r'data-cs="askAfterPrevious" data-i="1" data-v="yes" class="on"', ans["v1"])
-    assert "The instruction undoes the step before" not in ans["v0"]                       # the first step has none before it
-    assert "In a run at each entry in turn" in ans["v0"] and "Once, after the last round" in ans["v0"]
+    assert ">Instruction shown</label>" in ans["v1"] and re.search(r'data-cs="askAfterPrevious" data-i="1" data-v="yes" class="on"', ans["v1"])
+    assert ">Instruction shown</label>" not in ans["v0"]                       # the first step has none before it
+    assert "Position in a run at all levels" in ans["v0"] and "After the last round" in ans["v0"]
     assert ans["off"]["steps"][4]["series"] == "first" and "askAfterPrevious" not in ans["off"]["steps"][1]
     assert ans["on"]["steps"][1]["askAfterPrevious"] is True and "series" not in ans["on"]["steps"][4]
     for body in (ans["off"], ans["on"]):
@@ -1893,7 +1893,7 @@ SEQUENCE = [
     "the bench’s parts: a load with its rating saved, chosen, and a level beyond it refused",
     "readings by hand: three typed and read, the balance, the table, and Finish ends it",
     "a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed",
-    "undo and redo of settings; a panel’s Defaults as one step",
+    "undo and redo of settings; Reset card as one step",
     "what the menu bar is told: the commands that would do nothing, and those in force",
     "typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason",
     "the Guide: searched, browsed, the tutorial and the glossary",
@@ -3189,7 +3189,7 @@ def _hints(html_):
     """Panels HTML -> {row label: (what the row says under its control, its class: "warn" or "bad" where it warns or refuses)}, less its explanation."""
     import html as H
     out = {}
-    for r in re.split(r'<div class="row"', html_)[1:]:
+    for r in re.split(r'<div class="row(?: away)?"', html_)[1:]:
         lab = re.search(r'<div class="row-label[^"]*"><span>(.*?)</span>', r)
         h = re.findall(r'<div class="hint (fact|warn|bad)"(?: id="[^"]*")?>(.*?)</div>', r, re.S)
         if lab and h:

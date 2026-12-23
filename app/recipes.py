@@ -1831,7 +1831,7 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
         a, b = (lw0.get(name) or {}).get("side") if isinstance(lw0.get(name), dict) else None, (ln0.get(name) or {}).get("side")
         if a and b and a != b:
             out.append({"field": f"levels.{name}.side", "was": a, "now": b,
-                        **summary_row(f"Level “{(ln0[name] or {}).get('label') or name}”: the device’s {b}", f"Was: the device’s {a}")})
+                        **summary_row(f"Level “{(ln0[name] or {}).get('label') or name}”, location: Device {b}", f"Was: Device {a}")})
     fw, fn = original.get("everyFormat") or None, draft.get("everyFormat") or None
     if fw != fn:
         def fwords(x):
@@ -1871,18 +1871,17 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
 
 
 STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"),
-               ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
-               ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"),
+               ("load", "Load to connect"), ("ask", "Instruction"), ("askAfterPrevious", "Instruction shown"),
+               ("note", "Manual reading"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On failure"), ("series", "Position in a run at all levels"),
                ("switch", "Switched on by"), ("noteRequired", "The reading must be typed"),
-               ("bench", "The bench change drawn with the instruction"), ("seconds", "Length of the rest, s"),
-               ("usesPrevious", "Uses the result of the step before"))
+               ("bench", "Instruction drawing"), ("seconds", "Length of the rest, s"),
+               ("usesPrevious", "Result of the step before"))
 STEP_FIELD_DEFAULTS = {"ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False,
                        "switch": "", "noteRequired": False, "bench": "", "usesPrevious": False}
 # the creator's own words for a step's bench, as the change summary says them
-BENCH_WORDS = {"": "none drawn", "swap": "the leads at the analyzer's inputs crossed, left for right",
-               "swapBack": "the leads at the analyzer's inputs put back"}
+BENCH_WORDS = {"": "None", "swap": "Input leads swapped", "swapBack": "Input leads put back"}
 # the creator's own words for a step's series and askAfterPrevious, as the change summary says them
-SERIES_WORDS = {"": "where the app puts it", "first": "once, in the first round", "last": "once, after the last round"}
+SERIES_WORDS = {"": "Automatic", "first": "In the first round", "last": "After the last round"}
 
 
 def _step_key(st: Any) -> str:
@@ -1944,9 +1943,10 @@ def _pair_changes(o: Any, d: Any) -> List[dict]:
                      "marginal": lambda x: "On" if x else "Off",
                      "series": lambda x: SERIES_WORDS.get(x, str(x)),
                      "switch": lambda x: f"the level “{x}”" if x else "none (it always runs)",
-                     "askAfterPrevious": lambda x: "yes, shown only right after the step before" if x is True else "no, shown whenever the step runs",
-                     "usesPrevious": lambda x: "yes, turned off and run again with it" if x is True else "no",
+                     "askAfterPrevious": lambda x: "Only right after the step before" if x is True else "Whenever the step runs",
+                     "usesPrevious": lambda x: "Used" if x is True else "Not used",
                      "bench": lambda x: BENCH_WORDS.get(x, str(x)),
+                     "onFail": lambda x: {"continue": "Carry on", "stop": "Stop the sequence"}.get(x, str(x)),
                      "load": lambda x: "as it is" if x is None else _fmt(x, "Ω")}.get(k, lambda x: f"“{x}”" if isinstance(x, str) else _fmt(x))
             out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), **summary_row(f"{label}: {words(now)}", f"Was: {words(was)}")})
     so = o.get("settings") if isinstance(o.get("settings"), dict) else {}

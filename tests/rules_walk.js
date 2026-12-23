@@ -11,14 +11,24 @@ window.RULES = (() => {
   // (nothing asked of the app while the walk draws: the windows' costs stay "being worked out")
   const get0 = QA.get;
   QA.get = (u, o) => (/\/windows\?/.test(u) ? new Promise(() => {}) : get0(u, o));
-  // a setting that only the project states, as the editor passes it (app/ui/js/creator.js, C.ctx)
-  const never = (g, k) => ((((QA.S.schema || {}).steps || {}).notInSteps || {})[g] || []).indexOf(k) >= 0 ? { hint: 'Set on ' + (g === 'dac' ? 'the DAC page' : 'its page') + ', for every step.' } : null;
+  // a step of the sequence editor as the editor gives it to its cards (app/ui/js/creator.js, C.ctx), over the settings S: what
+  // differs from the default, or of the project's from the project, is what the step states
+  const listed = (which, g, k) => ((((QA.S.schema || {}).steps || {})[which] || {})[g] || []).indexOf(k) >= 0;
+  const never = (g, k) => listed('notInSteps', g, k);
+  let project = null;                                                        // (the project's own settings, while a page is walked)
+  const stepOf = (pg, S) => {
+    const P = project || S, dac = QA.isDigital(S), mine = (g, k) => listed('projectOwn', g, k) && (g === pg || (g === 'dac' && dac)), def = (g, k) => ((QA.S.schema.groups[g] || {})[k] || {}).default;
+    const states = (g, k) => String(S[g][k]) !== String(mine(g, k) ? P[g][k] : def(g, k));
+    return { step: 0, own: {}, S, levelWords: '', dac: dac && pg !== 'dac', fixed: never, tag: () => null, token: () => null, err: () => null, canFollow: () => '', sideOf: () => null,
+      project: (g, k) => (mine(g, k) && !never(g, k) ? { v: P[g][k], by: null, stated: states(g, k), none: false, typing: false } : null),
+      mark: (g, k) => (!states(g, k) ? null : mine(g, k) ? { kind: 'project' } : { kind: 'default', def: def(g, k) }) };
+  };
   // the page's settings drawn over S, in their own place in the window
   const draw = (pg, S, why, creator) => {
     const keep = [QA.settings, QA.S.ui.folded, QA.S.server.settings, QA.S.ui.why], P = creator || document.getElementById('panels');
     QA.S.ui.folded = {}; QA.S.ui.why = why; QA.settings = () => S; QA.S.server.settings = S;
     try {
-      P.innerHTML = creator ? QA.panels(pg, { creator: { step: 0, own: {}, S, levelWords: '', shown: {}, dac: QA.isDigital(S), fixed: never, tag: () => null, token: () => null, err: () => null, canFollow: () => '', sideOf: () => null } }) : QA.panels(pg);
+      P.innerHTML = creator ? QA.panels(pg, { creator: stepOf(pg, S) }) : QA.panels(pg);
       P.querySelectorAll('details').forEach((d) => { d.open = true; });
     } finally { [QA.settings, QA.S.ui.folded, QA.S.server.settings, QA.S.ui.why] = keep; }
     return P;
@@ -34,7 +44,7 @@ window.RULES = (() => {
       c.forEach((e) => {
         if (e.disabled) return;
         if (e.tagName === 'BUTTON') o.picks.push(e.dataset.patch && e.dataset.patch !== '{}' ? JSON.parse(e.dataset.patch) : [e.dataset.set, e.dataset.v]);
-        else if (e.tagName === 'SELECT') Array.prototype.forEach.call(e.options, (x) => { if (!x.disabled) o.picks.push([e.dataset.set, x.value]); });
+        else if (e.tagName === 'SELECT') Array.prototype.forEach.call(e.options, (x) => { if (!x.disabled && x.value.charAt(0) !== '*') o.picks.push([e.dataset.set, x.value]); });
         else {
           const [g, k] = e.dataset.set.split('.'), f = ((QA.S.schema.groups[g] || {})[k]) || {};
           if (f.type === 'number') [f.min, f.max, f.default, 0, 5, -10, 12, 1000].forEach((v) => { if (typeof v === 'number' && (f.min === undefined || v >= f.min) && (f.max === undefined || v <= f.max)) o.picks.push([e.dataset.set, v]); });
@@ -100,6 +110,7 @@ window.RULES = (() => {
     try {
       contexts.forEach(([name, patch]) => {
         const B = put(clone(real), patch), queue = [[B, name]];
+        project = B;
         draw(pg, B, true, creator);
         if (picks !== false) controls(creator || document.getElementById('panels')).forEach((c) => c.picks.forEach((p) => queue.push([put(clone(B), p), name + ', ' + (Array.isArray(p) ? p.join(' = ') : JSON.stringify(p))])));
         queue.forEach(([S, at]) => {
@@ -110,7 +121,7 @@ window.RULES = (() => {
           (judgeWith || judge)(pg, S, at, exempt, out, creator);
         });
       });
-    } finally { QA.S.server.view.page = view; }
+    } finally { QA.S.server.view.page = view; project = null; }
     return out;
   };
   // every (i) of a part of the window, one after the other: opened as the keyboard opens it, and closed by Escape

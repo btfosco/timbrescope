@@ -44,12 +44,14 @@ window.LAYOUT = (() => {
       (out.forms[key] = out.forms[key] || {})[n] = form;
       if (exempt[key]) return;
       if (c.dataset.ck === undefined) say('a choice made by hand, not by the builder: ' + key);
+      // (a setting that a step may override: its first entry takes the project's value, and it is a pulldown whatever their number)
+      if (c.tagName === 'SELECT' && c.options[0] && c.options[0].value === '*project') { (out.project = out.project || {})[key] = 1; if (!/^(?:Project · .|Project$|Step \d+ · .)/.test(c.options[0].textContent)) say(key + ': its first entry is not the project’s value'); return; }
       if ((n >= 5) !== (form === 'pulldown')) say(key + ', ' + n + ' choices, is ' + form);
     });
     root.querySelectorAll(CARDS).forEach((p) => {
       if (!shown(p)) return;
       const P = box(p), cs = getComputedStyle(p), left = P.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), right = P.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
-      const inner = right - left, isWide = P.width >= LEFT_FROM - 0.01, name = clean((p.querySelector('.panel-fold b, .cr-h b, .cr-gh b') || {}).textContent).slice(0, 30) || p.className;
+      const inner = right - left, isWide = P.width >= LEFT_FROM - 0.01, name = clean((p.querySelector('.panel-fold b, .cr-h b') || {}).textContent).slice(0, 30) || p.className;
       let any = false;
       p.querySelectorAll(ROWS).forEach((row) => {
         if (!shown(row) || row.closest(CARDS) !== p) return;
@@ -120,7 +122,7 @@ window.LAYOUT = (() => {
     const bad = [], say = (x) => { if (bad.indexOf(x) < 0) bad.push(x); };
     const n = figures(document.getElementById('app'), say), w = document.createTreeWalker(document.getElementById('app'), NodeFilter.SHOW_TEXT);
     let t;
-    while ((t = w.nextNode())) { const e = t.parentElement; if (e && shown(e) && !e.closest('#guide, #infoPop, .cr-where') && PATH.test(t.textContent)) say('a folder path in the window: ' + clean(t.textContent).slice(0, 90)); }
+    while ((t = w.nextNode())) { const e = t.parentElement; if (e && shown(e) && !e.closest('#guide, #infoPop') && PATH.test(t.textContent)) say('a folder path in the window: ' + clean(t.textContent).slice(0, 90)); }
     document.querySelectorAll('#main .row-label, #creator .cr-f > span:first-child, #main button, #creator button, #main summary, #main h1, #main h2, #main .panel-head b').forEach((e) => { if (shown(e) && /(?:…|\.\.\.)$/.test(clean(e.textContent)) && !e.closest('.film, .fcard')) say('a label that ends in “…”: ' + clean(e.textContent).slice(-60)); });
     return { bad, figures: n };
   };

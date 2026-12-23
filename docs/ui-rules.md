@@ -41,6 +41,13 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
 - Every card has a title and one short sentence under it that says what the card is for. *Checked for the cards of settings
   by `test_ui_rules_text.py`; not for the others.*
 - The settings column of a measurement page is one stack of cards.
+- **The sequence editor's cards stand in two stacks**, each a column of its own, so that no card waits for a taller one beside
+  it: what is played and its format at the left; the input, the acquisition, the analysis and the display at the right. What
+  comes from the project stands over both. `stacksOf()` in `panels.js` places them by the card's title: the lists `LEFT` and
+  `RIGHT` give the side and the order, and a title that is in neither goes to the right. A card is at least 350 px wide at 1440
+  and 1280; where two of that width do not fit (a CSS container named `step`), there is one stack.
+- A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
+  *Checked by `test_ui_rules_pattern.py`.*
 
 ## 2. Rows
 
@@ -61,7 +68,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   font's characters (`QA.textPx`), so no row is measured after it is drawn.
 
 - **Two to four choices are segmented buttons. Five or more are a pulldown.** `QA.choice` decides by the number of choices
-  offered; the code that asks for the control never does. A setting whose number of choices depends on another
+  offered; the code that asks for the control never does. (A setting that a step may take from the project is a pulldown whatever
+  the number: rule 7.) A setting whose number of choices depends on another
   setting changes form with it. Segmented buttons that do not fit on one line keep their words on two lines, or stand
   two by two, or one under the other. The tabs over a graph are not a setting, so the rule does not apply to them. The
   other exceptions, each with its reason, are in `EXEMPT` in `test_ui_rules_layout.py`.
@@ -91,8 +99,9 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
 - **A fact** is worked out for the present values ("Plays 1999.88 Hz"). It is always shown, the result first. It
   wraps where it needs to and is never cut.
 - **A warning or a refusal** is always shown whole, with its cause, and starts with ⚠ or ✗ as well as having a colour.
-  A choice with `off` is greyed out, and `R.pick` writes the reason under the control as a warning, in both forms. (Where
-  the entry's own name gives the cause, "20 Hz – 80 kHz (192 kHz)", nothing more is written.)
+  A choice with `off` is greyed out, and `R.pick` writes the reason under the control, in both forms: as a fact while the choice
+  is only not to be had, as a warning once it is the one stored. (Where the entry's own name gives the cause, "20 Hz – 80 kHz
+  (192 kHz)", nothing more is written.)
 
 What a setting can do to the device, to the analyzer or to a reading is not an explanation. It is a warning under the control
 while the value that does it is chosen, and it is in the (i)'s popover before anything else. It is never only in a
@@ -116,18 +125,66 @@ and `test_ui_rules_protection.py`.*
 
 ## 5. Show descriptions
 
-One switch for the whole window, on by default and remembered. It hides the explanations and the cards' sentences, and
-nothing else. *Checked by `test_ui_rules_text.py`.*
+One switch for the whole window, on by default and remembered. It is above the settings on every page, and at the head of the
+step's settings in the sequence editor. It hides the explanations and the cards' sentences, and nothing else. *Checked by `test_ui_rules_text.py`.*
 
-## 6. Files and folders
+## 6. A setting that is not at its default, and one changed since the run
+
+Two meanings, two colours, each with a bar at the left of the row and words under the control:
+
+- **Blue: the setting is not at its default.** The line under the control reads "Default 1.4 s · Reset", the default muted and
+  written as the control writes it. It is a fact, so it is always shown. `ownOf()` in `panels.js` says whether a row is marked,
+  `ownLine()` draws the line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
+- **Amber: the setting was changed since the run on show.** The row keeps its tag and its line with both values and Undo
+  (`wasLine()`). A row that is both is amber and has both lines, the run's first.
+
+The blue mark is on in the sequence editor and on the pages listed in `MARKS_DEFAULT` in `panels.js`. **To add a page**, put
+its id in that list, and add it to the pages of `test_the_mark_is_on_for_the_pages_listed_alone`. A page marks its own settings
+but for those that only say how a result is shown (kind `view`): the ones that its cards' Reset card puts back.
+
+*Checked by `test_ui_rules_pattern.py`.*
+
+## 7. What a step takes from the project
+
+- **A setting that a step may change is a pulldown whose first entry takes the project's value**: "Project · 48 kHz", or "Step 1 ·
+  48 kHz" where an earlier step of the sequence sets it. Any other entry states its value in the step, the one that equals the
+  project's too. Then the line under the control reads "Set in this step · Use project". A typed setting has the entries Project
+  and Other value; the second opens its field. The list of these settings is the program's own (`PROJECT_OWN` in `app/recipes.py`,
+  given to the window by `GET /schema`).
+- **A setting that a step can never change is a line of the card From project**: `NOT_IN_STEPS` in `app/recipes.py`, and the wiring,
+  the device and the analyzer's sample rate (`projectFacts` in `creator.js`). `crFixed()` in `panels.js` takes the row out of its
+  card.
+
+*Checked by `test_ui_rules_pattern.py`.*
+
+## 8. Headers and resets
+
+- The sequence editor's header has the title, the badge Draft or Unsaved, and no path. The step's header is one row.
+- **Before the step runs** is one line while it holds nothing. It opens by itself when it holds something, and stays open while
+  something in it is wrong (`beforeOpen()` in `creator.js`).
+- **Pass or fail** is a note beside the heading of the step's settings until the step has a limit; then it is a bar
+  (`limitOpen()`).
+- **The names of resets**: "Reset" for one setting, "Reset card", "Reset step", and "Reset all" for everything under Modified
+  settings. Each is a link at the right of its header, never a filled button. Undo is another thing: it goes back to what the
+  run had.
+- **One filled button** in a window: the main action, here Save the sequence.
+
+*Checked by `test_ui_rules_pattern.py`.*
+
+## 9. Lists of changes
+
+One form: "Generator frequency: 2000 Hz (Default: 1000 Hz)" under a heading for each step, the bracket muted. A row never
+repeats what its heading says. The words are the program's (`summary_row` in `app/recipes.py`). *Checked by
+`test_ui_rules_pattern.py`.*
+
+## 10. Files and folders
 
 A file or a folder is shown by its name, never by its path. Where a person may want to open the location, the link "Reveal
 in Finder" stands under the name (`reveal()` in `panels.js`). The app opens only these locations: its projects
-folder, the open project and the folder of sequences. Three places still show a path: the header of the sequence editor,
-until its new header is built; the field File on Signal generator, where the path is what is typed; and the hover text of a
-project in a list. *`test_ui_rules_layout.py` checks the text of the measurement and settings pages.*
+folder, the open project and the folder of sequences. Two places still show a path: the field File on Signal generator, where the path is what is
+typed, and the hover text of a project in a list. *`test_ui_rules_layout.py` checks the text of the measurement and settings pages.*
 
-## 7. Words
+## 11. Words
 
 - A label is a short noun phrase in ordinary English. No label ends in "…". *Checked by `test_ui_rules_layout.py`.*
 - One thing has one name. Settings and readings have the names that the industry uses
@@ -147,18 +204,8 @@ stands over it.*
 
 ## Decided, not built yet
 
-- **Two stacks of cards** in the sequence editor and on the Project, Signal path and Analyzer pages, with related cards
-  together, in place of rows that wait for their tallest card. An empty card is not shown, and a card that holds one
-  fact becomes part of another.
-- **A setting that is not at its default** has a tinted row with a blue bar at its left, and the line "Default 1.4 s ·
-  Reset" under its control. A setting changed since the run shown keeps its own words and has an amber bar.
-- **What a step takes from the project.** A setting that a step may change is a pulldown that starts with "Project ·
-  48 kHz". Once the step has its own value, the line under it reads "Set in this step · Use project". A setting that a
-  step cannot change is a line in one block, "From project".
-- **Headers.** The sequence editor's header has the title and a badge ("Draft", "Unsaved"), with no path. The step's
-  header is one row. "Before the step runs" is one line while it is empty. "Pass or fail" is a quiet note until the
-  step has a limit.
-- **The names of resets**: "Reset" for one setting, "Reset card", "Reset step", and "Reset all" for everything under
-  Modified settings. Each is a link at the right of its header.
-- **Lists of changes** in one form: "Generator frequency: 2000 Hz (Default: 1000 Hz)" under a heading for each step.
-- **One primary button** in each window.
+- **Two stacks of cards** on the Project, Signal path and Analyzer pages, as in the sequence editor (rule 1).
+- **The blue mark** of rule 6 on the measurement pages other than Level & distortion: each page is added to `MARKS_DEFAULT` with the
+  release that arranges it.
+- **One filled button** in every other window (rule 8).
+- Settling tolerance has short choices in the sequence editor ("Within 0.1 dB"); the sweep pages take them with their own release.

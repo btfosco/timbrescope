@@ -24,6 +24,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_layout_1280_browser as L  # noqa: E402
+from app import recipes as RC  # noqa: E402
 import test_ui_rules_text as T  # noqa: E402
 from browser import Browser, need_browser  # noqa: E402
 
@@ -40,11 +41,15 @@ EXEMPT = {
     "copyFrom": "the sequences and a file to start from: choosing one replaces the draft",
     "unit": "the unit of the number beside it, a part of that field",
     "the pulldown as the card shows it": "a picture of the pulldown on the sequence's card, not to be used here",
-    "meas": "the step's measurement, in the step's header (the header is built later)",
+    "meas": "the step's measurement, in the step's header",
     "addMeas": "the measurement of the step to add, beside its button",
     "temp-unit": "the unit of the room temperature, two buttons inside its field",
     "char-pick": "the wiring to characterise, a part of the procedure on that card and not a setting",
 }
+# A setting that a step may take from the project is a pulldown whatever the number of its choices (docs/ui-rules.md, rule 7): its first
+# entry is the project's present value, "Project · 48 kHz", beside the choices, so that the step can go back to it; buttons would have
+# to say one value twice. tests/rules_layout.js knows it by that entry and lists it in `project`; these are the ones there are.
+PROJECT_FIRST = {f"{g}.{k}" for g, ks in RC.PROJECT_OWN.items() for k in ks if k not in RC.NOT_IN_STEPS.get(g, ())}
 # Not walked, as they are no settings: the tabs over a graph and the graph's own pulldown of views (navigation between
 # views), the window's layout in the top bar (it shows the same page arranged in another way), the cells of the table of
 # limits (each row's choices follow the reading in its first cell), and the level on a sequence's card (the sequence's own
@@ -75,7 +80,7 @@ FULL = """(async function () {
   var c = QA.S.ui.creator, d = c.draft;
   d.levels = { level: { label: 'Level', side: 'output', default: 'a', custom: 'V', choices: [{ id: 'a', label: '1 V', volts: 1 }, { id: 'b', label: '2 V', volts: 2 }] } };
   d.steps.push(JSON.parse(JSON.stringify(d.steps[0])));
-  Object.assign(d.steps[1], { ask: 'Short the inputs', note: 'Bias current', usesPrevious: true, askAfterPrevious: true });
+  Object.assign(d.steps[1], { ask: 'Short the inputs', note: 'Bias current', usesPrevious: true, askAfterPrevious: true, limit: -80, onFail: 'stop' });
   c.open = 1; c.rev += 1; QA.render(); QA.renderNow();
   await new Promise(function (r) { setTimeout(r, 400); });
   return document.querySelectorAll('#creator .cr-f').length; })()"""
@@ -152,7 +157,9 @@ def test_a_choice_has_the_form_its_number_of_choices_gives_it(walked):
     met = {k for key in forms for k in key.split("+")}
     named = {f"{g}.{k}" for g, k in re.findall(r"R\.pick\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", JS["panels.js"])}
     assert len(named) > 130 and not sorted(named - met), sorted(named - met)
-    both = {k for k, by in forms.items() if len(set(by.values())) > 1 and k not in EXEMPT}
+    first = {k for g in got.values() for k in g.get("project", {})}
+    assert first == PROJECT_FIRST - {"dac.dsdFile"} or first == PROJECT_FIRST, (first ^ PROJECT_FIRST)       # (DSD file format: with a file route alone)
+    both = {k for k, by in forms.items() if len(set(by.values())) > 1 and k not in EXEMPT and k not in first}
     assert both | BY_WHAT_THERE_IS == CHANGES_FORM, both
     assert {"range", "weight"} <= {k.split(".")[1] for k, by in forms.items() if "." in k and set(by.values()) == {"pulldown"}}
     for key in ("side", "dut", "graded", "onFail", "usesPrevious", "askAfterPrevious"):              # (the editor's own)
@@ -187,12 +194,12 @@ def test_a_press_on_a_choice_of_the_editor_s_own_writes_it(served):
     press = lambda key, v: {"eval": f"document.querySelector('#creator .segs button[data-cs=\"{key}\"][data-v=\"{v}\"]').click(); QA.render(); QA.renderNow(); true"}  # noqa: E731
     state = {"eval": "(function () { var c = QA.S.ui.creator.draft, s = c.steps[0], on = document.querySelector('#creator .segs button[data-cs=\"graded\"].on'); return { limit: s.limit, onFail: s.onFail, dut: (c.session || {}).dut, on: on && on.dataset.v }; })()"}
     out = b.run(srv.url + "/", 1440, 900, T.READY, [
-        {"eval": OPEN}, state, press("onFail", "stop"), state, press("graded", "no"), state,
+        {"eval": OPEN}, {"eval": "QA.creator.limitAdd(0); QA.render(); QA.renderNow(); true"}, state, press("onFail", "stop"), state, press("graded", "yes"), state,
         {"eval": "document.querySelector('#creator .segs button[data-creator=\"dut\"][data-v=\"none\"]').click(); QA.render(); QA.renderNow(); true"}, state,
-        {"eval": "Array.prototype.find.call(document.querySelectorAll('#creator .cr-f > span'), function (x) { return x.textContent === 'Limit check'; }).click(); QA.render(); QA.renderNow(); true"}, state])
-    first, fail, off, dut, words = [x for x in out if isinstance(x, dict)]
-    assert first["on"] == "yes" and first["limit"] is not False
-    assert fail["onFail"] == "stop" and off["limit"] is False and off["on"] == "no"
+        {"eval": "Array.prototype.find.call(document.querySelectorAll('#creator .cr-f > span'), function (x) { return x.textContent === 'Runs with'; }).click(); QA.render(); QA.renderNow(); true"}, state])
+    first, fail, same, dut, words = [x for x in out if isinstance(x, dict)]
+    assert first["on"] == "yes" and first["limit"] is None
+    assert fail["onFail"] == "stop" and same == fail                    # (Off closes the bar: tests/test_ui_rules_pattern.py)
     assert dut["dut"] == "none" and words == dut
 
 
@@ -274,7 +281,7 @@ def test_a_unit_is_heard_once_and_the_temperature_s_unit_by_the_arrows(served):
         {"eval": "QA.S.ui.sheet = null; QA.render(); QA.renderNow(); (function () { var g = document.querySelector('#panels .temp-unit'), b = g.querySelector('[aria-checked=\"true\"]'); b.focus(); return [g.getAttribute('role'), b.dataset.u, b.tabIndex, g.querySelectorAll('button')[1].tabIndex]; })()"},
         {"key": "ArrowRight", "code": "ArrowRight", "vk": 39}, {"eval": "[document.activeElement.dataset.u, document.activeElement.tabIndex]"},
         {"eval": OPEN}, {"eval": FULL}, {"eval": "__heard(document.getElementById('creator'))"},
-        {"eval": "(function () { var c = QA.S.ui.creator; c.draft.steps.push({ meas: 'rest', seconds: 60 }); c.open = c.draft.steps.length - 1; QA.render(); QA.renderNow(); var e = document.querySelector('#creator input[data-cs=seconds]'); return [e.closest('.cr-f').firstElementChild.textContent, document.getElementById(e.getAttribute('aria-describedby')).textContent]; })()"}], timeout=300)
+        {"eval": "(function () { var c = QA.S.ui.creator; c.draft.steps.push({ meas: 'rest', seconds: 60 }); c.open = c.draft.steps.length - 1; QA.render(); QA.renderNow(); var e = document.querySelector('#creator input[data-cs=seconds]'); return [e.closest('.cr-f').firstElementChild.textContent, document.getElementById(e.getAttribute('aria-describedby').split(' ')[0]).textContent]; })()"}], timeout=300)
     lists = [x for x in out if isinstance(x, list)]
     assert lists[:6] == [[]] * 6, lists[:6]
     assert lists[6] == ["radiogroup", "C", 0, -1] and lists[7] == ["F", 0], lists[6:8]
@@ -315,7 +322,7 @@ def test_no_caller_chooses_a_control_s_form():
     assert js.count('class="segs ') == 4 and js.count('class="segs held ') == 1 and 'class="segs temp-unit"' in js
     # (no caller gives a form; each names what the choice is of, by which the window finds it again in its other form)
     calls = [x for f in ("panels.js", "creator.js", "pages.js", "main.js") for x in re.findall(r"QA\.choice\(\{.*?\}\)", JS[f], re.S)]
-    assert len(calls) == 4 and all(not re.search(r"\bform\b", x) and "ck:" in x for x in calls), calls
+    assert len(calls) == 6 and all(not re.search(r"\bform\b", x) and "ck:" in x for x in calls), calls
     fields = set(re.findall(r"<select data-(?:cs|cl|cc|creator)=\"(\w+)\"", JS["creator.js"]))
     assert fields == {"unit", "copyFrom", "addMeas", "preset", "meas"} and fields <= set(EXEMPT)
 

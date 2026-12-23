@@ -1,5 +1,5 @@
 """The limits by the project's kind of device, in the window (0.27.0): the page's limit row says the kind's default
-where the limit differs from it, with the panels' Defaults control to put it back; nothing more where it stands at it.
+where the limit differs from it, with Reset to put it back; nothing more where it stands at it.
 In Manual mode the default is the program's own. The window draws what the app works out (the state's limitDefaults),
 never a copy of the rule. The window's scripts run as tests/test_window_js.py runs them."""
 import html
@@ -26,7 +26,7 @@ def test_a_limit_away_from_its_kind_s_default_says_it_and_offers_defaults(app):
     c.set(limits={"thd": -60.0})
     h = html.unescape(run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; return QA.pages.moreLimits('thd');"))
     words, el = _row(h)
-    assert words.startswith("Default for Line stage, valve: −46.0 dB") and words.endswith("Defaults"), words
+    assert words.startswith("Default for Line stage, valve: −46.0 dB") and words.endswith("Reset"), words
     assert 'class="panel-defaults" data-act="panel-defaults" data-keys="limits.thd"' in el
     # the response tolerance, three places as its field
     c.set(limits={"fr": 0.25})

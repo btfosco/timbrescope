@@ -1,0 +1,2784 @@
+{
+ "a device": {
+  "trace": [
+   [
+    "[data-creator=\"dut\"] = none",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "none"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "[data-creator=\"dut\"] = device",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.freq = 2k",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "freq": 2000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.avg = 4",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "freq": 2000,
+         "avg": 4
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.avgType = Exponential",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "freq": 2000,
+         "avg": 4,
+         "avgType": "Exponential"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.win = Flat top",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "freq": 2000,
+         "avg": 4,
+         "avgType": "Exponential",
+         "win": "Flat top"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.round = Off",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "freq": 2000,
+         "avg": 4,
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.range = 18",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "freq": 2000,
+         "avg": 4,
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "back thd.avg",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "freq": 2000,
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.freq = 1000",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.freq = 3000",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "ask = Short the inputs\nThen wait",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "note = Bias current",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "limit = -80",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "onFail = stop",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      }
+     ]
+    }
+   ],
+   [
+    "creator-step-dup",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      }
+     ]
+    }
+   ],
+   [
+    "limit = ",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": null,
+       "onFail": "stop"
+      }
+     ]
+    }
+   ],
+   [
+    "graded = no",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop"
+      }
+     ]
+    }
+   ],
+   [
+    "askAfterPrevious = yes",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true
+      }
+     ]
+    }
+   ],
+   [
+    "usesPrevious = yes",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true
+      }
+     ]
+    }
+   ],
+   [
+    "bench = swap",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      }
+     ]
+    }
+   ],
+   [
+    "name = Again",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.level = -10",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000,
+         "level": -10
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      }
+     ]
+    }
+   ],
+   [
+    "creator-step-defaults",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      }
+     ]
+    }
+   ],
+   [
+    "[data-creator=\"addMeas\"] = noise",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      }
+     ]
+    }
+   ],
+   [
+    "creator-step-add",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {},
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "load = 8",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {},
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "noise.avg = 8",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "noise.detector = Quasi-peak",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "limit = -95",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": -95,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "noise.grade = S/N against the reference",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak",
+         "grade": "S/N against the reference"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "limit = 90",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak",
+         "grade": "S/N against the reference"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": 90,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "back noise.grade",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "creator-level-add",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000,
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ],
+     "levels": {
+      "level": {
+       "label": "Measurement level",
+       "default": "1v",
+       "side": "output",
+       "choices": [
+        {
+         "id": "1v",
+         "label": "1 V",
+         "short": "1 V",
+         "volts": 1
+        }
+       ]
+      }
+     }
+    }
+   ],
+   [
+    "creator-step-add",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000,
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {},
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ],
+     "levels": {
+      "level": {
+       "label": "Measurement level",
+       "default": "1v",
+       "side": "output",
+       "choices": [
+        {
+         "id": "1v",
+         "label": "1 V",
+         "short": "1 V",
+         "volts": 1
+        }
+       ]
+      }
+     }
+    }
+   ],
+   [
+    "meas = fr",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000,
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "fr",
+       "settings": {},
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ],
+     "levels": {
+      "level": {
+       "label": "Measurement level",
+       "default": "1v",
+       "side": "output",
+       "choices": [
+        {
+         "id": "1v",
+         "label": "1 V",
+         "short": "1 V",
+         "volts": 1
+        }
+       ]
+      }
+     }
+    }
+   ],
+   [
+    "fr.start = 30",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000,
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "fr",
+       "settings": {
+        "fr": {
+         "start": 30
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ],
+     "levels": {
+      "level": {
+       "label": "Measurement level",
+       "default": "1v",
+       "side": "output",
+       "choices": [
+        {
+         "id": "1v",
+         "label": "1 V",
+         "short": "1 V",
+         "volts": 1
+        }
+       ]
+      }
+     }
+    }
+   ],
+   [
+    "fr.method = Stepped",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000,
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "fr",
+       "settings": {
+        "fr": {
+         "start": 30,
+         "method": "Stepped"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ],
+     "levels": {
+      "level": {
+       "label": "Measurement level",
+       "default": "1v",
+       "side": "output",
+       "choices": [
+        {
+         "id": "1v",
+         "label": "1 V",
+         "short": "1 V",
+         "volts": 1
+        }
+       ]
+      }
+     }
+    }
+   ],
+   [
+    "back fr.start",
+    {
+     "name": "Edited in the window",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "avgType": "Exponential",
+         "win": "Flat top",
+         "round": "Off",
+         "range": 18,
+         "freq": 3000,
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": -80,
+       "onFail": "stop"
+      },
+      {
+       "name": "Again",
+       "meas": "thd",
+       "settings": {
+        "thd": {
+         "outV": {
+          "level": "V"
+         },
+         "drive": "Output volts"
+        }
+       },
+       "load": null,
+       "ask": "Short the inputs\nThen wait",
+       "note": "Bias current",
+       "limit": false,
+       "onFail": "stop",
+       "askAfterPrevious": true,
+       "usesPrevious": true,
+       "bench": "swap"
+      },
+      {
+       "name": "",
+       "meas": "noise",
+       "settings": {
+        "noise": {
+         "avg": 8,
+         "detector": "Quasi-peak"
+        }
+       },
+       "load": 8,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "fr",
+       "settings": {
+        "fr": {
+         "method": "Stepped"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ],
+     "levels": {
+      "level": {
+       "label": "Measurement level",
+       "default": "1v",
+       "side": "output",
+       "choices": [
+        {
+         "id": "1v",
+         "label": "1 V",
+         "short": "1 V",
+         "volts": 1
+        }
+       ]
+      }
+     }
+    }
+   ]
+  ],
+  "file": "{\n \"format\": \"timbrescope-recipe\",\n \"version\": 1,\n \"name\": \"Edited in the window\",\n \"device\": null,\n \"about\": \"\",\n \"needs\": \"\",\n \"session\": {\n  \"dut\": \"device\"\n },\n \"levels\": {\n  \"level\": {\n   \"label\": \"Measurement level\",\n   \"default\": \"1v\",\n   \"choices\": [\n    {\n     \"id\": \"1v\",\n     \"label\": \"1 V\",\n     \"short\": \"1 V\",\n     \"volts\": 1\n    }\n   ],\n   \"side\": \"output\"\n  }\n },\n \"steps\": [\n  {\n   \"name\": \"Level & distortion\",\n   \"meas\": \"thd\",\n   \"settings\": {\n    \"thd\": {\n     \"avgType\": \"Exponential\",\n     \"win\": \"Flat top\",\n     \"round\": \"Off\",\n     \"range\": 18,\n     \"freq\": 3000,\n     \"outV\": {\n      \"level\": \"V\"\n     },\n     \"drive\": \"Output volts\"\n    }\n   },\n   \"load\": null,\n   \"ask\": \"Short the inputs\\nThen wait\",\n   \"note\": \"Bias current\",\n   \"limit\": -80.0,\n   \"onFail\": \"stop\"\n  },\n  {\n   \"name\": \"Again\",\n   \"meas\": \"thd\",\n   \"settings\": {\n    \"thd\": {\n     \"outV\": {\n      \"level\": \"V\"\n     },\n     \"drive\": \"Output volts\"\n    }\n   },\n   \"load\": null,\n   \"ask\": \"Short the inputs\\nThen wait\",\n   \"note\": \"Bias current\",\n   \"limit\": false,\n   \"onFail\": \"stop\",\n   \"askAfterPrevious\": true,\n   \"bench\": \"swap\",\n   \"usesPrevious\": true\n  },\n  {\n   \"name\": \"Noise & hum\",\n   \"meas\": \"noise\",\n   \"settings\": {\n    \"noise\": {\n     \"avg\": 8,\n     \"detector\": \"Quasi-peak\"\n    }\n   },\n   \"load\": 8.0,\n   \"ask\": \"\",\n   \"note\": \"\",\n   \"limit\": null,\n   \"onFail\": \"continue\"\n  },\n  {\n   \"name\": \"Frequency response\",\n   \"meas\": \"fr\",\n   \"settings\": {\n    \"fr\": {\n     \"method\": \"Stepped\"\n    }\n   },\n   \"load\": null,\n   \"ask\": \"\",\n   \"note\": \"\",\n   \"limit\": null,\n   \"onFail\": \"continue\"\n  }\n ],\n \"made\": \"…\",\n \"changed\": \"…\"\n}\n"
+ },
+ "a DAC": {
+  "trace": [
+   [
+    "meas = dac",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {},
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.format = PCM",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.rate = 48000",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM",
+         "rate": 48000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.bits = 16",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM",
+         "rate": 48000,
+         "bits": 16
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.inputBits = 20",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM",
+         "rate": 48000,
+         "bits": 16,
+         "inputBits": 20
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.dither = Off",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM",
+         "rate": 48000,
+         "bits": 16,
+         "inputBits": 20,
+         "dither": "Off"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.capture = 192000",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM",
+         "rate": 48000,
+         "bits": 16,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.player = I play them",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM",
+         "rate": 48000,
+         "bits": 16,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "back dac.bits",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "format": "PCM",
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "back dac.format",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.format = DSD",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "format": "DSD"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.dsdRate = 3072000",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "format": "DSD",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "back dac.format",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "creator-step-add",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {},
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.level = -20",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "dac": {
+         "level": -20
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.rate = 96000",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "dac": {
+         "level": -20,
+         "rate": 96000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.win = Flat top",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "dac": {
+         "level": -20,
+         "rate": 96000
+        },
+        "thd": {
+         "win": "Flat top"
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "creator-step-defaults",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "dac": {
+         "level": -20,
+         "rate": 96000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "thd.fft = 65536",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "dac": {
+         "level": -20,
+         "rate": 96000
+        },
+        "thd": {
+         "fft": 65536
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "dac.acquisitionS = 2",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "dac": {
+         "level": -20,
+         "rate": 96000,
+         "acquisitionS": 2
+        },
+        "thd": {
+         "fft": 65536
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ],
+   [
+    "back dac.acquisitionS",
+    {
+     "name": "Edited for a DAC",
+     "about": "",
+     "needs": "",
+     "session": {
+      "dut": "device"
+     },
+     "steps": [
+      {
+       "name": "",
+       "meas": "dac",
+       "settings": {
+        "dac": {
+         "rate": 48000,
+         "inputBits": 20,
+         "dither": "Off",
+         "capture": 192000,
+         "player": "I play them",
+         "dsdRate": 3072000
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      },
+      {
+       "name": "",
+       "meas": "thd",
+       "settings": {
+        "dac": {
+         "level": -20,
+         "rate": 96000
+        },
+        "thd": {
+         "fft": 65536
+        }
+       },
+       "load": null,
+       "ask": "",
+       "note": "",
+       "limit": null,
+       "onFail": "continue"
+      }
+     ]
+    }
+   ]
+  ],
+  "file": "{\n \"format\": \"timbrescope-recipe\",\n \"version\": 1,\n \"name\": \"Edited for a DAC\",\n \"device\": null,\n \"about\": \"\",\n \"needs\": \"\",\n \"session\": {\n  \"dut\": \"device\"\n },\n \"steps\": [\n  {\n   \"name\": \"DAC: device and path\",\n   \"meas\": \"dac\",\n   \"settings\": {\n    \"dac\": {\n     \"rate\": 48000,\n     \"inputBits\": 20,\n     \"dither\": \"Off\",\n     \"capture\": 192000,\n     \"player\": \"I play them\",\n     \"dsdRate\": 3072000\n    }\n   },\n   \"load\": null,\n   \"ask\": \"\",\n   \"note\": \"\",\n   \"limit\": null,\n   \"onFail\": \"continue\"\n  },\n  {\n   \"name\": \"Level & distortion\",\n   \"meas\": \"thd\",\n   \"settings\": {\n    \"dac\": {\n     \"level\": -20,\n     \"rate\": 96000\n    },\n    \"thd\": {\n     \"fft\": 65536\n    }\n   },\n   \"load\": null,\n   \"ask\": \"\",\n   \"note\": \"\",\n   \"limit\": null,\n   \"onFail\": \"continue\"\n  }\n ],\n \"made\": \"…\",\n \"changed\": \"…\"\n}\n"
+ },
+ "reset all": {
+  "name": "Check",
+  "steps": [
+   {
+    "name": "",
+    "settings": {},
+    "meas": "thd",
+    "limit": null,
+    "note": "Bias"
+   },
+   {
+    "name": "",
+    "settings": {},
+    "meas": "noise",
+    "limit": null
+   }
+  ],
+  "about": "",
+  "needs": "",
+  "session": {}
+ },
+ "cards": {
+  "Generator": "thd.wave,thd.freq,thd.round,thd.drive,thd.level",
+  "Analyzer input": "thd.range",
+  "Bandwidth & weighting": "thd.band,thd.weight",
+  "Analysis": "thd.fft,thd.win,thd.avg,thd.fund,thd.hFrom,thd.hTo,thd.harm,thd.thdUnit,thd.xtalk,thd.snr",
+  "Display": "thd.units,thd.extGain,thd.scopeMs,thd.trig"
+ }
+}

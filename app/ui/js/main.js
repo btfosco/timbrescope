@@ -1242,7 +1242,16 @@
     if (!r) return;
     QA.takeSettings(r);
     QA.S.ui.fieldErr = {};
-    QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + ' back to the defaults. Undo brings ' + (r.changed === 1 ? 'it' : 'them') + ' back.' : t.dataset.title + ' is at its defaults.', 5000);
+    QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? ' was reset to the default. Undo brings it back.' : 's were reset to the defaults. Undo brings them back.') : t.dataset.title + ' is at its defaults.', 5000);
+  });
+  // one setting of the page put back to its default (the Reset of its row): as Reset card does for a card's
+  QA.on('setting-reset', async (t) => {
+    const gk = t.dataset.g + '.' + t.dataset.k, r = await call(() => QA.post('/api/v1/settings/defaults', { keys: [gk] }));
+    if (!r) return;
+    QA.takeSettings(r);
+    delete QA.S.ui.fieldErr[gk];
+    const f = (((QA.S.schema || {}).groups || {})[t.dataset.g] || {})[t.dataset.k] || {};
+    QA.toast((f.label || 'The setting') + ' was reset to the default. Undo brings it back.', 5000);
   });
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => {
@@ -1711,6 +1720,8 @@
   QA.on('creator-older-save', () => QA.creator.olderSave());
   QA.on('creator-older-back', () => QA.creator.olderBack());
   QA.on('creator-from-file', () => QA.creator.fromFile());
+  QA.on('creator-before', (t) => QA.creator.toggleBefore(t.dataset.i));
+  QA.on('creator-limit-add', (t) => QA.creator.limitAdd(+t.dataset.i));
   QA.on('creator-step-add', () => QA.creator.stepAdd());
   QA.on('creator-step-del', (t) => QA.creator.stepDel(t.dataset.i));
   QA.on('creator-step-dup', (t) => QA.creator.stepDup(t.dataset.i));

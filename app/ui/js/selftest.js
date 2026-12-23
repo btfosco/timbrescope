@@ -258,7 +258,7 @@
       const sel = '#creator [data-creator-step="1"] select[data-set="thd.fft"]';
       const fft = await until('step 2’s FFT size', () => $(sel));
       await choose(sel, +fft.value === 65536 ? 32768 : 65536);
-      await until('one change from the original, the field tagged Changed', () => QA.creator.checked() && stepChanges(QA.S.ui.creator) === 1 && $(sel) && $(sel).closest('.row').querySelector('.tag.run'));
+      await until('one change from the original, the row marked', () => QA.creator.checked() && stepChanges(QA.S.ui.creator) === 1 && $(sel) && $(sel).closest('.row').querySelector('[data-act="creator-unset"]'));
       const cut = QA.unreadable();                                    // the creator open, with a step's panels: nothing cut off
       if (cut.length) throw new Error('the sequence editor, not readable: ' + cut.slice(0, 4).join(' · '));
       // the steps' names at another level, as the app words them
@@ -1707,8 +1707,10 @@
       await click('#creator [data-act="creator-step-open"][data-i="2"]');
       await click('#creator [data-act="creator-step-del"][data-i="2"]');
       await click('#creator [data-act="creator-step-open"][data-i="0"]');
+      if (!$('#creator textarea[data-cs="ask"]')) await click('#creator [data-act="creator-before"]');
       await type('#creator textarea[data-cs="ask"][data-i="0"]', 'Is the self-test ready?');     // the instruction wraps: a textarea
       await type('#creator input[data-cs="note"][data-i="0"]', 'Bias, mA');
+      if (!$('#creator input[data-cs="limit"]')) await click('#creator [data-act="creator-limit-add"]');
       await type('#creator input[data-cs="limit"][data-i="0"]', '-60');
       await click('#creator [data-act="creator-step-open"][data-i="1"]');
       const span = '#creator [data-creator-step="1"] select[data-set="fr.len"]';
@@ -1878,7 +1880,7 @@
       await until('the curve gone', () => !QA.settings().moreLimits && QA.S.results.fr.verdict && !QA.S.results.fr.verdict.curve, 15000);
       return n + ' points from the run at ±0.3 dB passed it; a point clicked in on the graph and its corner dragged; 3 dB asked at 5 kHz failed it';
     });
-    def('undo and redo of settings; a panel’s Defaults as one step', async () => {
+    def('undo and redo of settings; Reset card as one step', async () => {
       await nav('thd');
       const f0 = QA.settings().thd.freq, fft0 = QA.settings().thd.fft;
       await type('input[data-set="thd.freq"]', '333');
@@ -1890,10 +1892,10 @@
       await click('.bar [data-act="settings-redo"]');
       await until('done again', () => QA.settings().thd.freq === 333);
       await click('[data-set="thd.view"][data-v="Spectrum"]');
-      // a panel's Defaults: its own changed settings back in one step
+      // Reset card: the card's own changed settings back in one step
       await choose('select[data-set="thd.fft"]', fft0 === 16384 ? 8192 : 16384);
       await choose('select[data-set="thd.win"]', 'Flat top');
-      const btn = await until('Defaults offered by the panel that holds them', () => { const b = $$('.panel-defaults:not([disabled])').find((x) => /thd\.fft/.test(x.dataset.keys) && /thd\.win/.test(x.dataset.keys)); return QA.settings().thd.win === 'Flat top' ? b : null; });
+      const btn = await until('Reset card offered by the card that holds them', () => { const b = $$('.panel-defaults:not([disabled])').find((x) => /thd\.fft/.test(x.dataset.keys) && /thd\.win/.test(x.dataset.keys)); return QA.settings().thd.win === 'Flat top' ? b : null; });
       btn.click();
       await until('the panel at its defaults', () => QA.settings().thd.win === 'Hann' && QA.settings().thd.fft === QA.S.schema.groups.thd.fft.default);
       await click('.bar [data-act="settings-undo"]');
@@ -1901,7 +1903,7 @@
       await QA.set('thd', 'win', 'Hann');
       await QA.set('thd', 'fft', fft0);
       await QA.set('thd', 'freq', f0);
-      return 'a frequency undone and made again with the view left alone; Defaults undone in one step';
+      return 'a frequency undone and made again with the view left alone; Reset card undone in one step';
     });
     def('what the menu bar is told: the commands that would do nothing, and those in force', async () => {
       await nav('thd');
@@ -2973,7 +2975,7 @@
                           await made('thd');
                           await made('thd');
                         }], steps: [
-        'undo and redo of settings; a panel’s Defaults as one step',
+        'undo and redo of settings; Reset card as one step',
         'what the menu bar is told: the commands that would do nothing, and those in force',
         'typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason',
         'the Guide: searched, browsed, the tutorial and the glossary',

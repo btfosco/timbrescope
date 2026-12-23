@@ -116,17 +116,40 @@
     return { fact: 'The ' + reading.toLowerCase() + (spec ? ' and the spectrum are ' : ' is ') + by };
   };
   const markFor = (group, key) => {
-    if (cr) { const t = cr.tag(group, key); return t && (t.cls === 'run' || t.cls === 'applied') ? t.cls : null; }
+    if (cr) return null;                                 // (a step has no run to differ from: ownOf says what it states)
     if (QA.isMeas(page)) return chg && chg.suppress[group + '.' + key] ? null : QA.changeOf(group, key, page);
     const ch = QA.S.server ? QA.S.server.changes : {};
     return QA.MEAS.some((mm) => ch[mm] && ch[mm].run.some((c) => c.group === group && c.key === key)) ? 'run' : null;
   };
-  // In the creator a setting's label is marked where its value isn't the app's default (or isn't the recipe copied's, is
-  // the project's, or is worked out when the step runs), with × to put the default back
+  // -- a setting that is not at its default (docs/ui-rules.md, rule 6) ---------------------------------------------------------
+  // The pages whose rows are marked where their setting is away from the default: a tinted row with a blue bar at its left, and
+  // under the control "Default 1.4 s · Reset". The sequence editor's are always marked; a page is added here with the release
+  // that gives it its arrangement. (Amber is another mark: a setting changed since the run on show, `chg` below)
+  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd'];
+  // How a row's setting stands to its default, or null where nothing is marked:
+  // {kind: 'default', def} away from the default, which Reset puts back; in the sequence editor also {kind: 'project'}, stated in
+  // the step in place of the project's, which Use project takes; {kind: 'token', def}, worked out when the step runs
+  // (a page marks what its cards' Reset card puts back: its own settings but the view's, which say how a result is shown)
+  const ownOf = (g, k) => {
+    if (cr) return cr.mark ? cr.mark(g, k) : null;
+    if (idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
+    const f = (((QA.S.schema || {}).groups || {})[g] || {})[k];
+    return f && f.kind !== 'view' && JSON.stringify(S[g][k]) !== JSON.stringify(f.default) ? { kind: 'default', def: f.default } : null;
+  };
+  // its line under the control. words: the default as the control writes it, with its unit
+  const ownLine = (g, k, lbl, own, words) => {
+    if (!own) return '';
+    const at = `data-g="${esc(g)}" data-k="${esc(k)}"`, name = QA.lowerFirst(lbl || 'this setting'), id = ` id="${tie('d', g, k)}"`;
+    const link = (act, text, say) => `<button type="button" class="linkish" data-act="${act}"${cr ? ` data-i="${cr.step}"` : ''} ${at} data-ck="${esc(g + '.' + k)}" aria-label="${esc(say)}">${text}</button>`;      // (data-ck: once pressed it is gone, and the keyboard goes to the choice it was of)
+    if (own.kind === 'project') return `<div class="hint fact own-line"${id}>Set in this step · ${link('creator-unset', 'Use project', 'Use project, ' + name)}</div>`;
+    const def = `<span class="own-def">Default ${QA.keepUnits(esc(words))}</span>`;
+    if (own.kind === 'token') return `<div class="hint fact own-line"${id}>${def}</div>`;
+    return `<div class="hint fact own-line"${id}>${def} · ${link(cr ? 'creator-unset' : 'setting-reset', 'Reset', 'Reset ' + name)}</div>`;
+  };
+  // In the sequence editor a value worked out when the step runs has a tag beside its label
   const crLabel = (lbl, topic, g, k) => {
     const t = cr.tag(g, k);
-    return `<div class="row-label${t ? ' cr-' + t.cls : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.about(lbl), { name: lbl, key: g + '.' + k }) : ''}${t ? `<span class="tag ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span>` : ''}`
-      + (t && t.unset ? `<button type="button" class="cr-unset" data-act="creator-unset" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="${esc(t.unset)}" aria-label="${esc(t.unset)}">×</button>` : '') + '</div>';
+    return `<div class="row-label"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, QA.about(lbl), { name: lbl, key: g + '.' + k }) : ''}${t ? `<span class="tag ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span>` : ''}</div>`;
   };
   const label = (lbl, topic, st, g, k) => (cr && g ? crLabel(lbl, topic, g, k) : plainLabel(lbl, topic, st, g, k));
   const plainLabel = (lbl, topic, st, g, k) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic && idPre === 'hk-' ? QA.sheetInfo(topic, QA.topicHover(topic) || QA.about(lbl)) : topic ? QA.infoBtn(topic, QA.about(lbl), { name: lbl, key: g && k ? g + '.' + k : '' }) : ''}${st ? chgTag(st, chg && g ? chg.items[g + '.' + k] : null, g && k ? g + '.' + k : null) : ''}</div>`;
@@ -159,9 +182,10 @@
   // card has it, the row's label stands at the left of the control, else over it: app.css, "a settings row". The hookup
   // sheet's boxes keep their own look)
   const fitAttr = (fit) => (idPre === 'hk-' ? '' : ` data-fit="${fit}"`);
-  const rowOpen = (g, k, st, fit) => {
-    const it = chg && st && chg.items[g + '.' + k];
-    return it ? `<div class="row chg ${st}" data-chg="${esc(it.id)}"${fitAttr(fit)}>` : `<div class="row"${fitAttr(fit)}>`;
+  // (own: ownOf's answer: a row away from its default is tinted; one changed since the run as well keeps the change's look)
+  const rowOpen = (g, k, st, fit, own) => {
+    const it = chg && st && chg.items[g + '.' + k], away = own ? ' away' : '';
+    return it ? `<div class="row chg ${st}${away}" data-chg="${esc(it.id)}"${fitAttr(fit)}>` : `<div class="row${away}"${fitAttr(fit)}>`;
   };
   // a number's field: one width at most, wherever it stands
   const numeric = (g, k) => (idPre !== 'hk-' && ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).type === 'number' ? ' numeric' : '');
@@ -223,7 +247,7 @@
   // reader says after the control's name, as the page writes it beside it; the creator's rows apart from the page's)
   let idPre = 's-';                       // (the hookup sheet's Test conditions draw the same settings with ids of their own)
   const tie = (what, g, k) => (cr ? 'cr-' : idPre) + what + '-' + g + '-' + k;
-  const told = (g, k, unit, U) => ` aria-describedby="${[unit ? tie('u', g, k) : '', tie('t', g, k), tie('w', g, k)].concat(U.ids).filter(Boolean).join(' ')}"`;
+  const told = (g, k, unit, U, own) => ` aria-describedby="${[unit ? tie('u', g, k) : '', tie('t', g, k), tie('w', g, k), own ? tie('d', g, k) : ''].concat(U.ids).filter(Boolean).join(' ')}"`;
   // The text under a control, its three kinds apart, each with an id of its own that the control names:
   // - the explanation, fixed, from the list of names alone (QA.termHint), drawn while Show descriptions is on;
   // - the facts, worked out for the present values, the result first: always drawn, whole;
@@ -233,6 +257,7 @@
   const SIGN = { warn: '⚠', bad: '✗' };
   QA.signed = (kind, text) => (SIGN[kind] && String(text).indexOf(SIGN[kind]) !== 0 ? SIGN[kind] + ' ' + text : String(text));
   const partOf = (kind, text, id) => `<div class="hint ${kind}"${id ? ` id="${id}"` : ''}>${QA.keepUnits(esc(QA.signed(kind, QA.fig.signedLevels(text))))}</div>`;
+  QA.lineUnder = partOf;
   const under = (g, k, h) => {
     if (idPre === 'hk-') return sheetHint(g, k, h);
     const P = h || {}, ids = [], out = [];
@@ -275,18 +300,26 @@
     : [R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range')]);
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place
-  const crToken = (g, k, lbl, unit, topic, tk) => {
+  const crToken = (g, k, lbl, unit, topic, tk, fmt) => {
     const shown = tk.preview === null || tk.preview === undefined || !isFinite(tk.preview) ? '—' : String(+(+tk.preview).toPrecision(4));
-    const words = cap(tk.words) + '.' + (shown === '—' && tk.why ? ' ' + cap(tk.why) + '.' : shown !== '—' ? ' As the project stands now.' : ''), U = under(g, k, { fact: words });
-    return `<div class="row" data-cr-key="${g}.${k}"${fitAttr(1)}>${crLabel(lbl, topic, g, k)}<div class="field tok numeric"><input class="num" value="${esc(shown)}" readonly aria-readonly="true" aria-label="${esc(lbl)}" tabindex="-1">${unit ? `<span>${esc(unit)}</span>` : ''}</div>${U.html}`
+    const words = cap(tk.words) + '.' + (shown === '—' && tk.why ? ' ' + cap(tk.why) + '.' : shown !== '—' ? ' As the project stands now.' : ''), own = ownOf(g, k), U = under(g, k, { fact: words });
+    return `<div class="row${own ? ' away' : ''}" data-cr-key="${g}.${k}"${fitAttr(1)}>${crLabel(lbl, topic, g, k)}<div class="field tok numeric"><input class="num" value="${esc(shown)}" readonly aria-readonly="true" aria-label="${esc(lbl)}" tabindex="-1">${unit ? `<span>${esc(unit)}</span>` : ''}</div>${ownLine(g, k, lbl, own, fieldWords(g, k, own && own.def, unit, null, fmt))}${U.html}`
       + `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`;
   };
-  // A setting that a step can't set (the project's alone): its value as text, with why, never a control
-  const crFixed = (g, k, lbl, unit, topic, options, fx) => {
-    const v = S[g][k], o = (options || []).find((x) => String(optV(x)) === String(v)), u = unit || ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).unit || '';
-    const shown = v === '' || v === null || v === undefined ? 'None' : o !== null && typeof o === 'object' ? o.label : QA.termChoice(g, k, v) + (u ? ' ' + u : '');
-    return `<div class="row" data-cr-key="${g}.${k}"${fitAttr(1)}>${crLabel(lbl, topic, g, k)}<div class="text">${esc(shown)}</div>${under(g, k, { fact: fx.hint }).html}</div>`;
+  // A setting that a step can't set (the project's alone) has no row: it is a line of the block From project (crFacts)
+  const crFixed = (g, k, lbl, unit, options) => {
+    const o = (options || []).find((x) => String(optV(x)) === String(S[g][k]));
+    if (g === page) cr.shown[k] = true;
+    cr.facts.push({ key: g + '.' + k, label: lbl, value: factWords(g, k, S[g][k], unit, o) });
+    return '';
   };
+  const factWords = (g, k, v, unit, o) => { const u = unit || ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).unit || '';
+    return v === '' || v === null || v === undefined ? 'None' : o !== null && typeof o === 'object' ? o.label : QA.termChoice(g, k, v) + (u ? ' ' + u : ''); };
+  // The entry of a pulldown that takes the project's value: "Project · 48 kHz", or "Step 1 · DSD" where an earlier step of the
+  // sequence sets it for the steps after it; the bare word where no project is open to have one
+  const PROJECT = QA.CR_PROJECT = '*project', OTHER = QA.CR_OTHER = '*other';
+  const projectEntry = (pr, words) => ({ v: PROJECT, project: true, label: pr.by ? 'Step ' + (pr.by.step + 1) + ' · ' + words : pr.none ? 'Project' : 'Project · ' + words });
+  const setBefore = (pr, h) => (pr && pr.by && !pr.stated ? Object.assign({}, h, { fact: ['Set by step ' + (pr.by.step + 1) + ', ' + pr.by.name].concat(texts((h || {}).fact)) }) : h);
   // Beside a level in volts, watts or dBV, in a recipe that has levels: make it follow the level instead
   const crFollow = (g, k) => { const u = cr.canFollow(g, k); if (!u) return ''; const sd = cr.sideOf ? cr.sideOf(g, k) : null; return `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays at the sequence’s measurement level${cr.levelWords ? ', now ' + esc(cr.levelWords) : ''}, as the device’s ${sd === 'input' ? 'input level (the generator)' : 'output level'} in ${esc(u)}: change the level and the step follows">Use the sequence’s level as the ${sd === 'input' ? 'generator level' : 'output level'}${cr.levelWords ? ': ' + esc(QA.lowerFirst(String(cr.levelWords).replace(/\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*$/, ''))) : ''}</button></div>`; };
   const optV = (o) => (o !== null && typeof o === 'object' ? o.v : o);
@@ -304,7 +337,8 @@
   // -> {html, fit}
   // (none with `gone`: what is chosen is no longer there; said as chosen, not to be pressed, in either form)
   QA.PULLDOWN_FROM = 5;
-  QA.isPulldown = (options) => options.filter((o) => !(o && o.none)).length >= QA.PULLDOWN_FROM;
+  // (and one that starts with the project's value, whatever their number: rule 7)
+  QA.isPulldown = (options) => options.filter((o) => !(o && o.none)).length >= QA.PULLDOWN_FROM || options.some((o) => o && o.project);
   QA.choice = (C) => {
     const said = C.said || '', ck = C.ck ? ` data-ck="${esc(C.ck)}"` : '', val = String(C.value), isOn = (o) => (o.on !== undefined ? o.on : String(o.v) === val);
     if (QA.isPulldown(C.options)) {
@@ -339,14 +373,19 @@
   QA.fitOf = (px) => { const i = FITS.findIndex((f) => px <= f); return i < 0 ? 'wide' : i + 1; };
   // Segmented buttons: the room that keeps every choice on one line at equal widths, and their form where the card is
   // narrower than that: side by side with their words on two lines ("line"), two by two ("two"), or one under the other
-  // ("one"), whichever comes first to keep each choice to two lines in the narrowest card (258 px, 228 inside)
+  // ("one"; "stack" where a card of 350 px takes them side by side), whichever comes first to keep each choice to two lines in
+  // the narrowest card (258 px, 228 inside)
   const segsLook = (labels) => {
     const n = labels.length, w = labels.map((l) => QA.textPx(l)), narrow = 228 - 6;
     const words = labels.map((l) => String(l).replace(/-/g, '- ').split(' ').map((x) => QA.textPx(x)));
     // (the least width at which a label takes two lines: the better of its breaks)
     const two = w.map((x, i) => { let best = x, a = 0; words[i].forEach((q, j) => { a += q + (j ? 3.3 : 0); best = Math.min(best, Math.max(a, x - a)); }); return Math.max(best, ...words[i]); });
     const sum = two.reduce((s, x) => s + x + 7, 2 * (n - 1));
-    return { fit: QA.fitOf(n * (Math.max(...w) * 1.03 + 7) + 2 * (n - 1) + 6), form: sum <= narrow ? 'line' : n === 4 && Math.max(...two) + 7 <= (narrow - 2) / 2 ? 'two' : 'one' };
+    // (side by side at equal widths only where the longest keeps to two lines in its share; else each as wide as its words. Choices
+    // that stand one under the other in the narrowest card stand side by side in one of 350 px where their words then take two lines)
+    const even = Math.max(...two) * 1.05 + 7 <= (narrow - 2 * (n - 1)) / n;
+    const form = sum <= narrow ? (even ? 'line' : 'own') : n === 4 && Math.max(...two) + 7 <= (narrow - 2) / 2 ? 'two' : sum <= 314 ? 'stack' : 'one';
+    return { fit: QA.fitOf(n * (Math.max(...w) * 1.03 + 7) + 2 * (n - 1) + 6), form };
   };
   // A row whose choice is the window's own, not a setting of the project's (Appearance, Date format, On startup, Script and
   // sequence runs): act, the action its buttons call; why, its row in the list of names; id, the lines' ids
@@ -361,7 +400,7 @@
   // A field that belongs to the row above it (the number of Sweep points, a list of Levels): drawn by R.inp with no label
   // of its own and put inside that row, named for a screen reader by the row's label; its change, was line and hint
   // its own
-  const nest = (html, lbl) => html.replace(/^<div class="row( chg [a-z]+)?"/, (a, c) => '<div class="row-in' + (c || '') + '"')
+  const nest = (html, lbl) => html.replace(/^<div class="row((?: [a-z]+)*)"/, (a, c) => '<div class="row-in' + c + '"')
     .replace('<div class="row-label"><span></span></div>', '').replace(/aria-label=""/g, () => 'aria-label="' + esc(lbl) + '"');
   // 384 kHz capture, as the app says it stands for the analyzer connected (GET /state's capture384): offered once the
   // analyzer's own 384 kHz check has passed in both parts with the firmware it runs (the owner, 15 December 2026)
@@ -473,6 +512,8 @@
     opts.filter((o) => o.off && !o.offSaid).forEach((o) => { const n = o.label.split(' · ')[0].replace(/ \([^()]*\)$/, ''), x = by.find((y) => y.off === o.off); if (x) x.names.push(n); else by.push({ off: o.off, names: [n] }); });
     return by.map((x) => x.names.slice(0, -1).join(', ') + (x.names.length > 1 ? ' and ' : '') + x.names[x.names.length - 1] + (x.names.length > 1 ? ' are' : ' is') + ' not available. ' + x.off).concat(opts.filter((o) => o.off && o.offSaid).map((o) => o.offSaid));
   };
+  // a typed value of the project's in an entry's words: its unit after it, a file by its name alone
+  const typedWords = (g, k, v, unit) => (v === '' || v === null || v === undefined || (QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && !(+v)) ? 'not entered' : typeof v === 'number' ? String(v).replace(/^-/, '−') + (unit ? ' ' + unit : '') : String(v).split('/').pop());
   // Whether a field's name already says the unit ("Generator level (Vpp)"): a screen reader then hears it once, with the name
   const unitIn = (name, unit) => !!unit && (' ' + name + ' ').replace(/[(),]/g, ' ').indexOf(' ' + unit + ' ') >= 0;
   const R = {
@@ -480,7 +521,7 @@
     // (an option with `off`, the reason, is greyed out: there, but not to be had; one with `patch` writes more than its own
     // setting, all at once: the 384 kHz choice, the rate and the 384 kHz capture with it)
     pick(g, k, lbl, options, topic, h, extra) {
-      if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, '', topic, options, fx); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) h = refused(h, fe.text); }
+      if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, '', options); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) h = refused(h, fe.text); }
       else if ((QA.S.ui.fieldErr || {})[g + '.' + k]) h = refused(h, QA.S.ui.fieldErr[g + '.' + k].text);    // (a refused choice: its reason beside it, fix 2 item 3)
       const st = markFor(g, k), opts = options.map((o) => Object.assign({}, o !== null && typeof o === 'object' ? o : {}, { v: optV(o), label: optLabel(g, k, o) }));
       // (a pulldown drawn again while a choice of it is on its way shows that choice, as it did: choosing the one before it is
@@ -492,14 +533,17 @@
         // to be chosen, so that each entry offered is a change)
         if (!opts.some((o) => String(o.v) === String(v))) opts.unshift({ v, label: QA.choiceAsWritten(g, k, QA.termChoice(g, k, v)), none: true, disabled: true });
       }
-      const why = offSaid(opts);
-      const U = under(g, k, why.length ? Object.assign({}, h, { warn: texts((h || {}).warn).concat(why) }) : h);
-      const C = QA.choice({ attrs: `data-set="${g}.${k}"`, value: v, options: opts, cls: st || '', lines: linesOf(h), name: lbl, said: told(g, k, '', U), ck: idPre === 'hk-' ? '' : g + '.' + k, refused: !!(cr ? cr.err(g, k) : (QA.S.ui.fieldErr || {})[g + '.' + k]) });
-      return `${rowOpen(g, k, st, C.fit)}${label(lbl, topic, st, g, k)}${C.html}${wasLine(g, k, ...wasChoice(g, k, options))}${U.html}${extra || ''}</div>`;
+      // (why a choice is greyed out: a fact while it is only not to be had, a warning once it is the one that is stored)
+      const why = offSaid(opts), as = opts.some((o) => o.off && String(o.v) === String(S[g][k])) ? 'warn' : 'fact';
+      const own = ownOf(g, k), pr = cr && cr.project ? cr.project(g, k) : null;
+      if (pr) { opts.unshift(projectEntry(pr, choiceWords(g, k, options, pr.v))); if (!pr.stated) v = PROJECT; h = setBefore(pr, h); }
+      const U = under(g, k, why.length ? Object.assign({}, h, { [as]: texts((h || {})[as]).concat(why) }) : h);
+      const C = QA.choice({ attrs: `data-set="${g}.${k}"`, value: v, options: opts, cls: st || (own ? 'away' : ''), lines: linesOf(h), name: lbl, said: told(g, k, '', U, own), ck: idPre === 'hk-' ? '' : g + '.' + k, refused: !!(cr ? cr.err(g, k) : (QA.S.ui.fieldErr || {})[g + '.' + k]) });
+      return `${rowOpen(g, k, st, C.fit, own)}${label(lbl, topic, st, g, k)}${C.html}${wasLine(g, k, ...wasChoice(g, k, options))}${ownLine(g, k, lbl, own, own && own.kind !== 'project' ? choiceWords(g, k, options, own.def) : '')}${U.html}${extra || ''}</div>`;
     },
     // (said: the field's name for a screen reader, where the label alone does not tell it from another)
     inp(g, k, lbl, unit, topic, h, fmt, said) {
-      if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, unit, topic, null, fx); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, unit, topic, tk); }
+      if (cr) { const fx = cr.fixed(g, k); if (fx) return crFixed(g, k, lbl, unit, null); const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, unit, topic, tk, fmt); if (cr.unused && cr.unused(g, k)) { cr.shown[k] = true; return ''; } }
       const v = S[g][k], st = markFor(g, k);
       // a generator level, with levels in dBrG: shown and typed against the reference, kept in dBV
       const rel = unit === 'dBV' && S.path.genUnit === 'dBrG' && GEN_LEVELS.indexOf(g + '.' + k) >= 0 ? +S.path.genRef : null;
@@ -507,6 +551,10 @@
       if (fe) h = refused(h, fe.text);
       // (against the reference: the level itself first, in dBV)
       else if (rel !== null) h = Object.assign({}, h, { fact: m(v, 1) + ' dBV' + (h && h.fact ? ' · ' + h.fact : '') });
+      // a typed setting of the project's that the step may state (DUT input word length, the generator's file): the pulldown
+      // Project · its value, or Other value with the field under it
+      const own = ownOf(g, k), pr = cr && cr.project ? cr.project(g, k) : null;
+      if (pr) h = setBefore(pr, h);
       const U = under(g, k, h);
       // (a field of the person's that 0 stands empty for: an empty box with "not entered" in it, never a "0")
       const zero = !fe && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && !(+v);
@@ -515,7 +563,12 @@
       // (a field's value as the field shows it, with its unit; the value kept, not one being typed or refused)
       const fw = (x, u) => fieldWords(g, k, x, u, rel, fmt);
       const was = it ? fw(it.was, QA.unitOf(g, k, runState()) || unit) : null, now = it ? fw(v, unit) : null;
-      return `${rowOpen(g, k, st, 1)}${label(lbl, topic, st, g, k)}<div class="field ${U.bad ? 'bad' : st || ''}${numeric(g, k)}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}"${zero ? ' placeholder="not entered"' : ''} aria-label="${esc(said || lbl)}"${told(g, k, idPre !== 'hk-' && unitIn(said || lbl, rel !== null ? 'dBrG' : unit) ? '' : unit, U)} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${U.html}${cr ? crFollow(g, k) : ''}</div>`;
+      const said_ = told(g, k, idPre !== 'hk-' && unitIn(said || lbl, rel !== null ? 'dBrG' : unit) ? '' : unit, U, own);
+      const C = pr ? QA.choice({ attrs: `data-set="${g}.${k}"`, ck: g + '.' + k, value: pr.stated || pr.typing || fe ? OTHER : PROJECT, name: lbl, cls: own ? 'away' : '', said: said_,
+        options: [projectEntry(pr, typedWords(g, k, pr.v, unit)), { v: OTHER, label: 'Other value' }] }) : null;
+      const mine = ownLine(g, k, lbl, own, own && own.kind !== 'project' ? fieldWords(g, k, own.def, unit, rel, fmt) : '');
+      if (C && !(pr.stated || pr.typing || fe)) return `${rowOpen(g, k, st, C.fit, own)}${label(lbl, topic, st, g, k)}${C.html}${mine}${U.html}</div>`;
+      return `${rowOpen(g, k, st, C ? C.fit : 1, own)}${label(lbl, topic, st, g, k)}${C ? C.html : ''}<div class="field ${U.bad ? 'bad' : st || (own ? 'away' : '')}${numeric(g, k)}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(pr && !pr.stated && !fe ? '' : shown)}"${zero || (pr && !pr.stated) ? ' placeholder="not entered"' : ''} aria-label="${esc(said || lbl)}"${said_} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${mine}${U.html}${cr ? crFollow(g, k) : ''}</div>`;
     },
     txt(lbl, text, color, topic, h, extra) {
       const P = h || {}, more = ['fact', 'warn', 'bad'].map((kd) => texts(P[kd]).map((t) => partOf(kd, t)).join('')).join('');
@@ -555,7 +608,7 @@
     let own = false;
     String(row).replace(/data-(?:set|cr-key)="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => {
       const f = ((QA.S.schema && QA.S.schema.groups[g]) || {})[k];
-      if ((g === page || (g === 'dac' && cr.dac && cr.dacRows)) && f && (f.kind === 'run' || f.kind === 'analysis')) { own = true; if (g === page) cr.shown[k] = true; }
+      if ((g === page || (g === 'dac' && cr.dac && cr.dacRows)) && f && (f.kind === 'run' || f.kind === 'analysis')) { own = true; cr.drawn[g + '.' + k] = true; if (g === page) cr.shown[k] = true; }
       return all;
     });
     return own;
@@ -586,7 +639,7 @@
     if (chg) String(html).replace(/ data-chg(?:-ids)?="([^"]+)"/g, (a, v) => { v.split(' ').forEach((id) => { chg.unusedIds[id] = label || 'Not used'; }); return a; });
     return String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
   };
-  const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" aria-label="${esc('Defaults, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
+  const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" aria-label="${esc('Reset card, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Resets this card’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' to the default' + (d.away === 1 ? '' : 's') + '. Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back.' : 'Every setting of this card is at its default'}">Reset card</button>` : ''; };
   // (ids: its rows' settings changed since the run on show; a folded panel says how many in its head, and keeps the ids)
   const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><h2 class="hd"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark" aria-hidden="true">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b>${shut && ids && ids.length ? foldCount(ids, 'in it') : ''}</button></h2>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About the ' + QA.lowerFirst(title) + ' card', { name: title, card: true })}</div>${shut ? '' : QA.sayLine(QA.cardSay(title, topic))}${rows.join('')}</div>`;
   // The head of a page's settings: over a measurement's column its name, and at the right, on every page, Show descriptions
@@ -794,7 +847,8 @@
     const inputPanel = (meas, sig, wiring) => {
       const rv = S[meas].range, att = rv !== 'Auto' && rv >= 24;
       return panel('Analyzer input', 'input', [rangeRow(meas, sig)].concat(wiring === 'set' ? wiringRows(meas === 'noise' && !QA.isDigital(S)) : wiring === 'said' ? [R.txt('Signal path configuration', w.mixed ? 'mixed: outputs ' + w.out + ', inputs ' + w.in : w.out + ', both ends', 'var(--text-2)', 'wiring')] : [], [R.txt('Analyzer input connections', inText, 'var(--text-2)', 'measures')]),
-        [rv === 'Auto' ? 'Range automatic' : att ? 'Attenuator in' : 'Attenuator out', att ? 'var(--warn-weak)' : 'transparent', att ? 'var(--warn)' : 'var(--text-3)']);
+        // (its usual state is said by the range alone)
+        att ? ['Attenuator in', 'var(--warn-weak)', 'var(--warn)'] : null);
     };
     // 30 and 80 kHz: the old THD+N bandwidths (specs quoted "80 kHz BW"), offered where the rate reaches them
     const bandOpts = [{ v: '20-20k', label: '20 Hz – 20 kHz' }, { v: '22-22k', label: '22 Hz – 22 kHz' }, { v: '10-24k', label: '10 Hz – 24 kHz, all of it' },
@@ -855,7 +909,8 @@
     const CROSS = { warn: 'One device output to both inputs by a splitter: shared figures added. Each run stops for the splitter first; put the inputs back for an ordinary run.' };
     const dwellOpts = [{ v: 0, label: 'None' }, { v: 0.1, label: '0.1 s' }, { v: 0.5, label: '0.5 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }];
     const dwellRow = (meas) => R.pick(meas, 'dwell', 'Dwell time', dwellOpts, 'dwell');
-    const settleRow = (meas) => R.pick(meas, 'settle', 'Settling tolerance', [{ v: null, label: 'Off' }, { v: 0.1, label: 'Until two readings agree within 0.1 dB' }, { v: 0.05, label: 'Until two readings agree within 0.05 dB' }, { v: 0.01, label: 'Until two readings agree within 0.01 dB' }], 'settling',
+    const settleRow = (meas) => R.pick(meas, 'settle', 'Settling tolerance', [{ v: null, label: 'Off' }].concat([0.1, 0.05, 0.01].map((v) => ({ v, label: (cr ? 'Within ' : 'Until two readings agree within ') + v + ' dB' }))), 'settling',      // (short in the sequence editor; the sweep pages take the short form with their own release)
+     
       S[meas].settle ? { fact: 'Up to five tries per step, at least twice the time' } : {});
     // Level control the generator, or at the device's output in volts or watts (a probe measures the gain first).
     const driveOpts = [{ v: 'Generator', label: 'Generator', tip: 'dBV at the DUT input: what the analyzer plays' },
@@ -991,6 +1046,13 @@
       } else rows.push(R.txt('Playback device', st.words || 'No audio device is listed.', 'var(--text-2)', 'dac_device'));
     }
     return rows;
+  };
+  // The playback device as it is named where it is only shown (a step takes the project's): '' where this computer plays nothing to one
+  QA.playbackNow = (S0) => {
+    const d = S0.dac, st = dacState(), itself = d.source === 'Test files' && d.player !== 'I play them' && (st.computerPlays === 'device' || st.computerPlays === 'failed');
+    if (d.source !== 'Audio device' && !itself) return '';
+    const dev = (st.devices || []).find((x) => x.id === d.device);
+    return dev ? dev.name : d.device ? 'Not attached' : 'None';
   };
   // This DAC's output at full scale as its last check found it: from the gain it measured, else from L1 and L2
   // [design 9.1]
@@ -2160,18 +2222,40 @@
   // over the settings the step would run with (c.S: the app's defaults, then its own values). While
   // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any
   // run or analysis setting no panel showed (a conditional one only when the step sets it).
+  // The cards stand in two stacks (docs/ui-rules.md, rule 1), each in the order given here: what is played and its format at the
+  // left; the input, the acquisition, the analysis and the display at the right, a card not named here among them, before Other
+  // settings. What only the project states stands over both, in the block From project
+  const LEFT = ['Signal source', 'Format', 'Generator', 'Generator outputs', 'Sweep', 'Search', 'Loads', 'Series resistor', 'Test signal', 'Test', 'Offsets', 'Offsets and the tone', 'Tone frequency', 'Test file'];
+  const RIGHT = ['Analyzer input', 'Each step', 'Acquisition', 'Sampling', 'Bandwidth & weighting', 'Analysis', 'Averaging', 'Results', 'Reading', 'Undriven channel', 'Graph', 'Display'];
+  const stacksOf = (cards) => {
+    const at = (list, t) => { const i = list.indexOf(t); return t === 'Other settings' ? 99 : i < 0 ? 98 : i; };
+    const all = cards.filter(Boolean).map((html) => ({ html, title: QA.unesc((/<b>([^<]*)<\/b>/.exec(html) || [])[1] || '') }));
+    const left = all.filter((x) => LEFT.indexOf(x.title) >= 0).sort((a, b) => at(LEFT, a.title) - at(LEFT, b.title));
+    const right = all.filter((x) => LEFT.indexOf(x.title) < 0).sort((a, b) => at(RIGHT, a.title) - at(RIGHT, b.title));
+    if (!left.length && right.length) left.push(right.shift());                  // (one card alone, or none played: never a hole at the left)
+    return left.length ? `<div class="cr-stacks">${[left, right].filter((x) => x.length).map((x) => `<div class="cr-stack">${x.map((y) => y.html).join('')}</div>`).join('')}</div>` : '';
+  };
+  // The block From project: what a step takes from the project and can never change, a line each; and under them what the
+  // step's file sets that no card shows
+  const factsBlock = () => {
+    const list = (cr.projectFacts ? cr.projectFacts() : []), more = cr.also ? cr.also(cr.drawn) : '';
+    cr.facts.forEach((x) => { if (!list.some((y) => y.key === x.key)) list.push(cr.noProject ? Object.assign({}, x, { value: 'Set in the project' }) : x); });
+    if (!list.length && !more) return '';
+    return `<section class="cr-box cr-from"><div class="cr-h"><b>From project</b>${QA.infoBtn('step_project', 'About the settings from the project', { name: 'From project' })}</div>${QA.cardLine('fromProject')}`
+      + `<dl class="cr-facts">${list.map((x) => `<div class="cr-fact" data-fact="${esc(x.key)}"><dt>${esc(x.label)}</dt><dd>${QA.keepUnits(esc(x.value))}</dd></div>`).join('')}</dl>${more ? partOf('fact', more, 'cr-also') : ''}</section>`;
+  };
   function creatorPanels(pg, c) {
     const real = QA.settings;
     cr = c;
-    cr.shown = {};
+    cr.shown = {}; cr.drawn = {}; cr.facts = [];
     S = c.S;
     results = null;
     QA.settings = () => c.S;
     try {
       if (!pages[pg] || !S[pg]) return '';
-      const out = pages[pg](common());
+      const out = [].concat(pages[pg](common()));
       const sch = (QA.S.schema && QA.S.schema.groups[pg]) || {}, own = ((c.own || {})[pg]) || {};
-      const rest = Object.keys(sch).filter((k) => (sch[k].kind === 'run' || sch[k].kind === 'analysis') && !cr.shown[k] && (!sch[k].conditional || Object.prototype.hasOwnProperty.call(own, k)));
+      const rest = Object.keys(sch).filter((k) => (sch[k].kind === 'run' || sch[k].kind === 'analysis') && !cr.shown[k] && !(cr.unused && cr.unused(pg, k)) && (!sch[k].conditional || Object.prototype.hasOwnProperty.call(own, k)));
       const row = (k) => {
         const f = sch[k], lbl = f.label || k;
         if (f.type === 'enum') return R.pick(pg, k, lbl + (f.unit ? ', ' + f.unit : ''), (f.choices || []).map((x) => ({ v: x, label: QA.termChoice(pg, k, x) })), f.topic);      // the tile's word: SNR
@@ -2183,7 +2267,7 @@
         cr.dacRows = true;
         out.push(panel('Format', 'dac_format', formatRows()), panel('Acquisition', 'dac_capture', captureRows(true).concat(analysisRows())));
       }
-      return out.join('');
+      return factsBlock() + stacksOf(out);
     } finally {
       QA.settings = real;
       cr = null;
