@@ -106,7 +106,7 @@ def main() -> int:
         plistlib.dump({"CFBundleName": "Timbrescope", "CFBundleDisplayName": "Timbrescope", "CFBundleExecutable": "Timbrescope",
                        "CFBundleIdentifier": "com.btfosco.timbrescope", "CFBundleIconFile": "Timbrescope",
                        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": _version(),
-                       "CFBundleVersion": _version(), "LSMinimumSystemVersion": "13.0",      # (the window's style sheet needs the WebKit of macOS 13)
+                       "CFBundleVersion": _version(), "LSMinimumSystemVersion": "13.3",      # (the window's scripts need the WebKit of Safari 16.4, which macOS 13.3 brings)
                        "NSHighResolutionCapable": True}, f)
     subprocess.run(["touch", str(app)])                  # so the Finder and Launchpad pick up the icon
     print("Built", app)
