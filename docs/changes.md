@@ -3,6 +3,141 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.55.0, 22 December 2026: a tone above a change of input range is judged; a new project asks for its wiring
+
+This version does four things. A DAC tone just above a change of input range is now judged. A new project asks how it
+is wired and no longer copies the last project's attenuator, gains and DAC settings. The Test sequence "Check the
+analyzer" is renamed "Analyzer baseline". About 130 sentences in the window, the help, the README and the API document
+are reworded.
+
+**What changed: a DAC tone just above a change of input range.** A DAC run captures each tone on the lowest input
+range that holds its peak with 1 dB to spare. Until now it used the range's clip point as measured on the unit. If a
+unit clips more than 0.5 dB above a range's name, a tone just above the change of range stayed on the lower range. The
+characterisation measures no harmonics that close to the top of a range. The tone's harmonics were therefore "not
+judged", even though the level chosen on the Characterise… sheet covered the tone. On the simulated analyzer, this
+happened to the −0.5 dBFS tone of a 2 V DAC (5.52 dBV).
+
+When a run chooses a range, it now takes the clip point as the measured value or 0.5 dB above the range's name,
+whichever is lower. This applies to each range for which the characterisation measured a harmonic 0.5 dB below the
+name. Such a tone is captured on the next range up and is judged.
+
+- The ranges change at −0.5 and 5.5 dBV (0.94 and 1.88 V RMS). With balanced inputs they also change at 11.5 dBV (3.76
+  V RMS).
+- With unbalanced inputs nothing changes on the +12 dBV range, because no harmonic is measured that near its top.
+- From +18 dBV up nothing changes.
+- The level limit for the pilot tones that time a DAC's clock is now the same as for the signal between them, or 1 dB
+  below the calibrated full scale if that is lower. A pilot is never louder than before.
+- The Characterise… sheet's help no longer says that a tone up to 0.3 dB above a change of range is "not judged".
+
+You do not need to repeat a saved characterisation. Only the way a run uses it has changed.
+
+**What changed: a new project.** Until now a new project copied nearly every setting of the last one, including its
+wiring, its Signal source, its attenuator and its DAC settings. The form on the Projects page now asks for what it
+needs, and the rest starts at the defaults.
+
+- **Wiring.** You must now choose the Signal path configuration, and nothing is selected in advance. The choices are
+  Unbalanced (RCA), Balanced (XLR), and Mixed, which has a separate choice for each end. For a DAC the question is how
+  the DAC's outputs reach the analyzer's inputs. If you click Make the project without an answer, the form says
+  "Choose how the signal path is wired first."
+- **Signal source.** A project with a Test sequence for a DAC starts with File playback, played by this computer, with
+  no playback device chosen. Every other project, Manual mode included, starts with Generator. One line under the form
+  shows which. Changing the Test sequence later does not change the Signal source.
+- **Settings that start at their defaults.** External attenuation, Probe / preamp gain, Divider voltage rating, the
+  dBrG reference, DUT gain, the dBr and SNR references, Input termination, the DAC settings, the path calibration and
+  correction curve, the loudspeaker's impedance, Shunt capacitance and Open-circuit measurement. These describe the
+  last device or what was connected between it and the analyzer. If an attenuation were copied and no attenuator were
+  fitted, the device would receive a signal louder by that amount.
+- **Settings that are still copied.** The measurement settings of each page, the sample rate and the generator
+  channels.
+- **A copied setting that does not fit.** It starts at the nearest value that fits. For example, a new project for a
+  DAC starts at a sample rate of 48 kHz, so a sweep that stopped at 40 kHz stops at 23.5 kHz, and Cross-correlation
+  becomes Power. A copied level, power or voltage never starts louder than it was, unless it is at its default. If the
+  only level that fits is louder than both the copied level and its default, the project is refused and nothing is
+  created.
+- **Templates.** A template's settings replace all of the above, and the form shows the template's wiring. If a
+  template holds only part of a wiring, the form asks, and your answer is used. The template is first checked as a
+  whole, together with the settings the new project starts with. If the whole template does not fit, its settings are
+  applied one at a time, as in earlier versions, and any setting that does not fit is left out. A template saved with
+  384 kHz capture therefore still makes a project on an analyzer that does not offer it. The log names every setting
+  that was left out. A demo device in a template no longer changes the wiring.
+- One click of Make the project makes one project. The form is empty afterwards.
+
+**What changed: names and words.**
+
+- The Test sequence "Check the analyzer" is now "Analyzer baseline", everywhere it is named. It saves the analyzer's
+  own noise on every input range and its distortion at 0 dBV, and analogue readings are judged against these figures.
+  Projects and scripts are not affected, because the sequence's id is unchanged. A run or a copy of the sequence saved
+  earlier keeps the old name.
+- On the Characterise… sheet the heading above the three levels is "Level". It was "How loud it may play".
+- In the Create a sequence window the field "Settings the step leaves alone" is now "Settings this step does not set".
+  Its choices are "Reset to the app's defaults" and, for a Noise & hum step, "Leave as set on the Noise & hum page".
+  The choice names the page of the step's own measurement. The Cancel button, when you have made changes, says "Click
+  again to discard changes".
+- Proofreading led to 92 reworded sentences from 0.54.0 and 38 from this version. The rewording changes no figures,
+  setting names or refusal codes.
+
+**One fault fixed in the window.** The sheet opened by Close the project and characterise… could for a moment show
+levels greyed by the Generator level limit of the project just closed. The sheet now uses what the app reads after the
+project has closed. Start could not act on the old levels, because the server checks the confirmation.
+
+**What does not change.** The characterisation's procedure, its tones and what it saves are unchanged. The voltages
+shown, the stop at the input limit and the peak check before a DAC plays use the measured clip points as before.
+Balanced is still the default wiring of the settings, and Unbalanced is never selected for you. The hookup
+confirmations, the DAC check before a DAC run and the refusal to play with no playback device chosen are unchanged. A
+new project's Generator level limit starts at 0 dBV.
+
+**Why.** The band above a change of range was a known limit of 0.54.0. The wiring question, and a Signal source that
+depends on the kind of device, were requested on 29 and 30 November 2026. Not copying the last project's attenuation,
+gains and DAC settings is a provisional choice, and it can be reversed.
+
+**How far readings move.** Readings change only for a DAC tone whose level is between 0.5 dB below a range's name and
+1 dB below its measured clip point, and only on a unit that clips more than 0.5 dB above the name. On the simulated
+analyzer these are tones from −0.50 to −0.42 dBV, from 5.50 to 5.57 dBV and, with balanced inputs, from 11.50 to 11.57
+dBV. Such a tone is captured one range higher, where the analyzer's noise is about 3 to 4 dB higher. For the −0.5 dBFS
+tone of the simulated 2 V DAC, on an analyzer with no distortion of its own:
+
+| Reading (left) | 0.54.0, on +6 dBV | 0.55.0, on +12 dBV |
+|---|---|---|
+| Noise beside the tone | −110.5 dBV | −107.7 dBV |
+| THD+N | −116.0 dB, limited by the analyzer | −113.2 dB, limited by the analyzer |
+| H2 | −149.5 dBc, not judged | at most −146.0 dBc |
+| H3 | −149.3 dBc, not judged | at most −144.1 dBc |
+| ENOB | 18.9 bits | 18.5 bits |
+
+The −1 dBFS reading of a 1, 2 or 4 V DAC does not move. No analogue reading moves. A new project that used to copy an
+attenuation, a gain or a reference now plays and shows its levels without it.
+
+**What programs read now.** `POST /api/v1/projects` takes an optional `path`, `{mode}` or `{mode: "Mixed", out, in}`.
+If `path` is left out, the wiring in force is copied as before. A request that gives `out` or `in` with a mode other
+than Mixed is refused (400 `bad_request`). A script's project also gets its Signal source from the Test sequence and
+starts the settings listed above at their defaults, so a script that relied on a copied setting must now set it. With
+a `template`, the answer gains `ignored`, a list of the template's settings that were not used, each with its reason.
+`templates` in the state and in `GET /api/v1/templates` gains `path`, `source` and `dacOutput`. `sheet.levelNotes` in
+`GET /api/v1/analyzer/characterisation` has three sentences for each wiring (it had four). The built-in sequence with
+id `analyzer` has the name `Analyzer baseline`. The labels and messages that were reworded have their new text. No key
+is renamed. The Python client's `new_project()` takes `path`.
+
+**Known limits.** The highest DAC output shown for a level does not hold on an analyzer whose inputs clip at a range's
+name or below it. No such unit is known: those measured clip 0.37 to 0.76 dB above the name. Earlier versions have the
+same limit. Applying a template to an open project still checks its settings one after another, and a demo device in
+it can still change the wiring there. A tone within about 0.04 dB of the voltage shown for a level can be captured one
+range higher, because the range is chosen from the measured peak, which includes noise.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used. The change was
+examined three times before release. The first examination led to these corrections: the lower clip point is used only
+for a range whose characterisation measured a harmonic 0.5 dB below the range's name; the pilot tones use the same
+limit as the signal; a copied setting that does not fit starts at the nearest value that fits; and the sheet opened
+after a project closes no longer shows that project's levels. The second led to these: a pilot tone is never louder
+than before; a setting that must change is changed by the smallest amount; the settings of a new project are checked
+and saved together; and a demo device no longer fills in a new project. The third led to the rule for templates
+described above. A test then made projects from 400 random templates, and none was refused. Other tests make a
+characterisation on simulated units that clip 0.02 to 1.4 dB above each range's name, at each level and wiring. The
+new text in the window, the help and the documents was proofread last, and so was this entry. The whole check then ran
+on the branch: 10,697 tests passed and 1 failed, and 12 of the 13 parts of the window's self-test passed. The part
+that failed waited for a sentence that proofreading had reworded. The self-test now waits for the new sentence, and
+that part passed. The test that failed depends on timing and passes when it is run alone. Both then passed together
+with every test that reads the self-test (492 tests).
+
 ## Version 0.54.1, 22 December 2026: the Characterise… sheet gives each level one line, the DAC output it covers
 
 The Characterise… sheet said too much beside each level. Each level now has one line:

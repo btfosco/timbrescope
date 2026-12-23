@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 22 December 2026, at version 0.54.1.
+Last updated: 22 December 2026, at version 0.55.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,8 +427,20 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.55.0 (the choice of input range; what a new project starts with); for later, or the owner's:
+    - [ ] on an analyzer whose inputs clip at a range's name or below it (none known), the highest DAC output
+          shown for a level does not hold. A cure: when a clip point is found under the name plus 0.5 dB, one more
+          harmonic at the clip point less 1 dB on that range and the next
+    - [ ] the peak that chooses the range is the largest raw fraction with the largest full scale, not each channel
+          converted first; with its noise, a tone within about 0.04 dB of a level's figure can go one range up
+    - [ ] after a record that overloaded, the next capture of the same signal starts one range too high
+    - [ ] a template applied to an open project is checked one setting after another, and a demo device in it
+          can change the wiring there (a new project is cured; the import of settings follows in item 6a)
+    - [ ] open for the owner (issue #6): a new project still copies each page's settings (its generator level,
+          Level control and Generator EQ among them), the analyzer's idle setting, a pinned output range and the
+          user weighting; the divider's rating starts at its default with the divider
   - Left from 0.54.0 (the analyzer's own place; Characterise… asks how loud it may play); for later, or the owner's:
-    - [ ] next build: a tone up to 0.3 dB above the place where a DAC run changes input range can be "not judged"
+    - [x] (0.55.0) a tone up to 0.3 dB above the place where a DAC run changes input range can be "not judged"
           on a unit whose clip point is measured more than 0.5 dB over the range's name (a 2 V DAC's −0.5 dBFS
           tone can fall there). The sheet says it. Cures: one more harmonic point at the clip point less 1 dB, or
           a DAC run's range chosen with the clip point taken no higher than the name plus 0.5 dB
@@ -1251,17 +1263,30 @@ and feedback are queued in issue #6.
       Undo notice; the recipe page opens on start; live status in the left column and the top bar; reset on any new
       run; result headline only; rerun failed or aborted steps; an end summary table; a timed rest with Skip
       (issue #6, Q5); "at skipped" and the step count. (Done so far: cards folded to a name, a line and Run, 0.9.2.)
-- [ ] **6. Defaults and pages**: the analyzer's own place, with characterisation as a task outside projects and
+- [x] **6. Defaults and pages**: the analyzer's own place, with characterisation as a task outside projects and
       a top bar that always shows where you are (Q7); the characterisation sheet with no pre-selected level,
       coverage in words and a quiet probe first (Q4); "Signal from" defaults to the DAC route in a DAC project;
       wiring asked when a project is made; the serial out of the top bar; "Check the analyzer" renamed
       - [x] (0.54.0) the analyzer's own place and the bar; the sheet's level and coverage in words (the quiet check
             is the existing one at −8 dBV); the serial out of the bar; Close the project and characterise…, Reopen
       - [x] (0.54.1) the sheet gives each level one line, the DAC output it covers; its notes are in the help
-      - [ ] the other sentences of 0.54.0 that the proofreading marked (about 115), reworded
-      - [ ] the band just above a change of input range where a tone is "not judged" (see "Left from 0.54.0")
-      - [ ] a new project asks for its wiring and the kind of signal source; "Signal from" by kind of device
-      - [ ] "Check the analyzer" renamed "Analyzer baseline"
+      - [x] (0.55.0) the other sentences of 0.54.0 that the proofreading marked, reworded (92), and those marked
+            in 0.55.0's own text (38)
+      - [x] (0.55.0) a DAC tone just above a change of input range is judged (the cap in the choice of range)
+      - [x] (0.55.0) a new project asks for its wiring; Signal source by kind of device; what described the last
+            device starts at its default
+      - [x] (0.55.0) "Check the analyzer" renamed "Analyzer baseline"
+- [ ] **6a. The start page as numbered steps** (asked 22 December): the project card in four steps, each greyed
+      until the one before it is complete (name or open; Manual mode or a Test sequence; the wiring; Create the
+      project); one window, Browse / Open Recent Project, to open, delete (to the Trash) and import projects; no
+      folder choice; the panel Settings & sharing with Export and Import all project settings in place of
+      templates; no label ending in an ellipsis
+- [ ] **6b. A sequence step is the app's defaults plus what the editor sets** (asked 22 December): nothing is
+      taken from a measurement page; the choice "Settings this step does not set" and Take the page's settings
+      go; "Load Level & distortion presets" (named by the step's measurement) loads a preset's values into the
+      step
+- [ ] **6c. The older text proofread, page by page** (asked 22 December): the window's strings and the help of
+      each page together, the sequence editor first; text written before 0.54.0 has never been proofread
 - [ ] **7. Tabled work**: the answers adopted for the 25 held questions (batches 38 and 39); the twelve changes an
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
 - [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
