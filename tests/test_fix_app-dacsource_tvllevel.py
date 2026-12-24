@@ -32,6 +32,7 @@ def _tvl_after_check(tmp_path, gain_db):
                                      RUN.Plan("lvl:-20", TA._sine(-20.0), 0.5, "one")], l1=0.0, l2=FULL_V)
     finally:
         b.close()
+    raw.meta["l2BasisRange"] = {"L": 12, "R": 12, "": 12}          # the range this run reads its 0 dBFS step on
     DA.clear_cache()
     return DA.analyse(raw, TA.settings())
 

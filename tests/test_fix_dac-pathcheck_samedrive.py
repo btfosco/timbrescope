@@ -27,7 +27,8 @@ def _level_check(res):
     return None
 
 
-def _thd_after_check(tmp_path, gain_db):
+def _thd_after_check(tmp_path, gain_db, basis=12):
+    """basis: the input range the check's L2 is on (this run's own tone at 0 dBFS is read on +12 dBV); None: not saved."""
     b = TA.Bench(tmp_path, fs=96000)
     b.dac.channel_gain_db = (gain_db, gain_db)
     try:
@@ -35,6 +36,8 @@ def _thd_after_check(tmp_path, gain_db):
                                      RUN.Plan("t20", TA._sine(-20.0), 0.5, "one")], l1=0.0, l2=FULL_V)
     finally:
         b.close()
+    if basis is not None:
+        raw.meta["l2BasisRange"] = {"L": basis, "R": basis, "": basis}
     DA.clear_cache()
     return DA.analyse(raw, TA.settings())
 
@@ -50,6 +53,9 @@ def test_a_level_dropped_after_the_device_check_fails_on_a_later_thd_run(tmp_pat
     assert same.word == "confirmed", same.detail
     for ch in ("L", "R"):
         assert abs(same.figures["channels"][ch]["earlierDb"]) < PC.LEVEL_CONFIRM_EARLIER_DB, same.figures
+    # an L2 whose range was not saved, the analyzer not characterised: the same level is not shown to be the same
+    older = _level_check(_thd_after_check(tmp_path / "older", 0.0, basis=None))
+    assert older.word == "cannot tell" and "a range its check did not save" in older.detail, older.detail
 
 
 def test_a_level_the_clock_gate_rejected_is_still_held_against_the_earlier_run(tmp_path):

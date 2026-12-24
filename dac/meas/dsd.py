@@ -533,36 +533,39 @@ def _sacd_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str]:
     return None, "the output at 0 dB SA-CD is not known in this run (no 1 kHz DSD tone)"
 
 
-def _pcm_fs_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str]:
-    """PCM full scale's output on channel ch, volts RMS of a full-scale sine: pcm:t0 of this run (its fitted line over
-    its amplitude as sent, where it stands over its noise: a dead channel's fit is noise and no scale), else the device
-    check's gain at a linear drive, which holds whatever the DAC does at L1, else L2 at L1 [design 9.1] from the run,
-    channel ch's own where the record has L2 by channel (none for ch: not the other channel's), else dac.fullScaleV as
-    the person gives it."""
+def _pcm_fs_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str, bool]:
+    """(PCM full scale's output on channel ch, volts RMS of a full-scale sine, where it came from in words, whether it was
+    measured at full scale). Measured: pcm:t0 of this run (its fitted line over its amplitude as sent, where it stands
+    over its noise: a dead channel's fit is noise and no scale), else L2 [design 9.1] where L1 is full scale. Else an
+    estimate: the device check's gain at a linear drive, which holds whatever the DAC does at L1, else L2 raised by L1.
+    L2 is channel ch's own where the record has L2 by channel (none for ch: not the other channel's). Last,
+    dac.fullScaleV as the person gives it, not measured."""
     from dac import pathcheck as _PC               # here, as s11_lock has it: dac.pathcheck reads this module too
     if inp.has("pcm:t0"):
         p = inp.part("pcm:t0")
         try:
             lf = _tone(p, ch)
         except _Dash as e:
-            return None, f"pcm:t0 could not be read: {e.reason}"
+            return None, f"pcm:t0 could not be read: {e.reason}", False
         if not _PC._Rec(p, ch).seen(float(lf.line.freq)):
-            return None, "pcm:t0 could not be read: its tone does not stand over its noise"
-        return _gain_v(lf) / math.sqrt(2.0), "PCM full scale read on pcm:t0, played on the same stream"
-    v = _PC._gain_scale(inp, ch)
-    if v:
-        return v, _PC.GAIN_SCALE_WORDS
+            return None, "pcm:t0 could not be read: its tone does not stand over its noise", False
+        return _gain_v(lf) / math.sqrt(2.0), "PCM full scale read on pcm:t0, played on the same stream", True
+    l2 = None
     if inp.l2_v and inp.l1_dbfs is not None:
         by = (inp.record or {}).get("l2VByChannel")
         by = _PC._per_channel(by) if isinstance(by, dict) else {}
         l2 = by.get(ch) if by else float(inp.l2_v)
-        if l2:
-            return l2 * 10.0 ** (-float(inp.l1_dbfs) / 20.0), "PCM full scale from L2 at L1 (9.1) of the device check"
+        words, measured = _PC.scale_words("L2 of the device check", float(inp.l1_dbfs))
+    v = None if l2 and measured else _PC._gain_scale(inp, ch)
+    if v:
+        return v, _PC.gain_scale_words(inp), False
+    if l2:
+        return l2 * 10.0 ** (-float(inp.l1_dbfs) / 20.0), words, measured
     given = _fin(((inp.settings or {}).get("dac") or {}).get("fullScaleV"))
     if given is not None and given > 0:
-        return given, "PCM full scale as given (dac.fullScaleV), not measured"
+        return given, "PCM full scale as given (dac.fullScaleV), not measured", False
     return None, ("PCM full scale's output is not known in this run: it is read on pcm:t0, which the DSD device check "
-                  "plays on the audio-device route")
+                  "plays on the audio-device route"), False
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -571,8 +574,9 @@ def _pcm_fs_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str]:
 
 def s1_reference(inp: MeasInput) -> Result:
     """[design 10.3 S1, 9.2]: the output at 0 dB SA-CD (1 kHz, dsd:t0) in volts, and the DSD-to-PCM offset, the
-    output at 0 dB SA-CD against the output at PCM full scale (pcm:t0; else the device check's gain, else its L2 at L1,
-    else dac.fullScaleV as given):
+    output at 0 dB SA-CD against the output at PCM full scale (_pcm_fs_v: pcm:t0, else the device check's L2 where L1 is
+    full scale, else an estimate by its gain or its L2, else dac.fullScaleV as given; record "pcmFullScale", by channel
+    {"v", "measured", "from"}):
     0 dB by the Scarlet Book's recommendation [SA-CD Part 2 E.1], about -6 dB on many DACs. The stream's own tone
     level as sent is printed beside. The record carries sacdV, sacdVByChannel, dsdOffsetDb and dsdOffsetDbByChannel,
     which app.dacanalyse keeps with the run [design 11.1]."""
@@ -604,10 +608,11 @@ def s1_reference(inp: MeasInput) -> Result:
         res.readings.append(Reading("sacdV", lab_v, v, "V", channel=ch, notes=tuple(notes)))
         res.readings.append(Reading("sacdDbv", "Output at 0 dB SA-CD (1 kHz), in dBV", _db20(v), "dBV", channel=ch,
                                     notes=(how,)))
-        fs_v, fs_how = _pcm_fs_v(inp, ch)
+        fs_v, fs_how, fs_measured = _pcm_fs_v(inp, ch)
         if fs_v is None or not fs_v > 0:
             res.readings.append(_M.dash("dsdOffsetDb", lab_off, "dB", fs_how, channel=ch))
             continue
+        res.record.setdefault("pcmFullScale", {})[ch] = {"v": fs_v, "measured": fs_measured, "from": fs_how}
         off = _db20(v / fs_v)
         offs[ch] = off
         near = min(PCM_OFFSETS_DB, key=lambda o: abs(off - o))
@@ -836,8 +841,11 @@ def s2_highest(inp: MeasInput) -> Result:
         under = False
         prev: Optional[Tuple[float, float, float]] = None
         stopped: Optional[float] = None
+        unread: Dict[float, str] = {}           # each level whose capture could not be read, with its reason: a gap too
+        # (one under every level read takes nothing from the search, which starts at the first read)
+        gaps = lambda: gone + [g for g in unread if levels and min(levels) < g not in levels]       # noqa: E731
         for lvl, n, p in pts:
-            gap = next((g for g in gone if (prev is None or g > prev[0]) and g < lvl), None)
+            gap = min((g for g in gaps() if (prev is None or g > prev[0]) and g < lvl), default=None)
             if gap is not None and found is None and stopped is None:
                 # the threshold is not searched for across the gap; the levels above it are read all the same
                 stopped = gap
@@ -846,6 +854,7 @@ def s2_highest(inp: MeasInput) -> Result:
             except _Dash as e:
                 res.readings.append(_M.dash(f"thdnLevel:{_key_num(lvl)}", "THD+N against level", "dB", e.reason,
                                             channel=ch))
+                unread[lvl] = e.reason
                 continue
             thdn = _db10(t["res"] / t["total"])
             out_db = _db20(t["tone"].amp_v / math.sqrt(2.0))
@@ -911,12 +920,13 @@ def s2_highest(inp: MeasInput) -> Result:
         elif found is not None:
             res.readings.append(Reading("dsdHighest", label, found[0], "dB SA-CD", channel=ch,
                                         bound="<" if under else None, notes=tuple([found[1]] + notes)))
-        elif stopped is not None or any(g > max(levels) for g in gone):
-            # a level left out of the run (not heard) stops the search: the level lies at least at the last one
-            # read under it, and nothing over the gap says more
-            gap = stopped if stopped is not None else min(g for g in gone if g > max(levels))
+        elif stopped is not None or any(g > max(levels) for g in gaps()):
+            # a level left out of the run (not heard), or one that could not be read, stops the search: the level lies at
+            # least at the last one read under it, and nothing over the gap says more
+            gap = stopped if stopped is not None else min(g for g in gaps() if g > max(levels))
             under_gap = [lv for lv in levels if lv < gap]
-            why = _W.minus(f"the level at {_W.db(gap, 'dB SA-CD', signed=True)} was left out of the run (not heard)")
+            why = _W.minus(f"the level at {_W.db(gap, 'dB SA-CD', signed=True)} "
+                           + (f"was not read ({unread[gap]})" if gap in unread else "was left out of the run (not heard)"))
             if not under_gap:
                 res.readings.append(_M.dash("dsdHighest", label, "dB SA-CD", f"{why}, and no level under it was read",
                                             channel=ch))
@@ -1965,9 +1975,9 @@ def s11_lock(inp: MeasInput) -> Result:
         res.readings = _absent("dopLock", "DoP lock: the decoded tone's THD+N", "dB")
     else:
         part = inp.part(cands[0])
-        fs_by, how_by = _PC._dop_scale(inp)
+        fs_by, how_by, est = _PC._dop_scale(inp)
         try:
-            pc = _PC.dop(part, None, fs_by)
+            pc = _PC._dop(part, None, fs_by, _PC.dop_silent(inp), est)
         except ValueError as e:
             res.readings.append(_M.dash("dopLock", "DoP lock: the decoded tone's THD+N", "dB", str(e)))
         else:

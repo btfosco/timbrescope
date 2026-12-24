@@ -227,12 +227,16 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         v = fs_own(c)
         if v is not None and v > 0:
             per[c or ("LR" if len(chs) > 1 else chs[0])] = _volts(
-                v, "from the gain at −20 dBFS" if (not c or c in levels.gain_by) and fs_from[c] == DV.FULL_SCALE_FROM_GAIN else
+                v, "from the gain" + levels.gain_at() if (not c or c in levels.gain_by) and fs_from[c] == DV.FULL_SCALE_FROM_GAIN else
                 "from the maximum input level and the output there: no gain measured")
+    for c in chs:
+        if per and own and c not in own:                # (never the other channel's: a dash, with its cause)
+            per[c] = _dash("not known: no gain or maximum output level of this channel's own was measured")
     if not per and dsd:
         # (a DSD check: the PCM full scale its DoP check held the decoded tone against, as that check kept it)
         dop = (_raw_checks(res).get("dop") or {}).get("figures") or {}
-        per = {c: _volts(float(x["fullScaleV"]), "the PCM full scale the DoP check held its tone against")
+        per = {c: _volts(float(x["fullScaleV"]), "the PCM full scale the DoP check held its tone against"
+                         + (", estimated or given, not measured" if x.get("fullScaleMeasured") is False else ""))
                for c, x in (dop.get("channels") or {}).items() if c in chs and _ok((x or {}).get("fullScaleV")) and float(x["fullScaleV"]) > 0}
     if not per:
         per = {"LR": _dash("not known: no PCM gain measured in this check" if dsd else
@@ -263,9 +267,14 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if not any(_ok((c or {}).get("value")) for c in per.values()):
             off = val("dsdOffsetDb")
             per = {"LR": _fig(off, "dB", signed=True) if _ok(off) else _dash("not measured in this check")}
-        for x in per.values():
+        scale = next((q["record"]["pcmFullScale"] for q in d.get("results") or []
+                      if isinstance((q.get("record") or {}).get("pcmFullScale"), dict)), {})
+        for c, x in per.items():
             if _ok(x.get("value")):
-                x["where"] = "0 dB SA-CD against PCM full scale"
+                # (an offset against a full scale that was not measured is an estimate, and says so)
+                said = [s for k, s in scale.items() if isinstance(s, dict) and (c == "LR" or k == c)]
+                x["where"] = ("0 dB SA-CD against PCM full scale"
+                              + (", itself estimated or given" if any(s.get("measured") is False for s in said) else ""))
         figs.insert(2, _figure("dsdOffsetDb", per, True, 0))
 
     # the clock: its offset against the analyzer's, then its drift and scatter over the check, as the run fitted them,
@@ -291,7 +300,7 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     per = {c: (dict(x, text=T.num(float(x["value"]), "dB(V/FS)", signed=True)) if _ok((x or {}).get("value")) else x)
            for c, x in per.items()}                         # (a gain over 0 dB keeps its plus sign)
     if per:
-        figs.append(_figure("gainDbVfs", per, False, next(order), [["Read from", "the tone at −20 dBFS, scaled up 20 dB"]]))
+        figs.append(_figure("gainDbVfs", per, False, next(order), [["Read from", levels.gain_from()]]))
     if dsd:
         per = _per_reading(by, "compressionFs") or {c: _fig(chans[c]["compressionFs"], "dB", signed=True)
                                                     for c in ("L", "R") if _ok((chans.get(c) or {}).get("compressionFs"))}
@@ -520,12 +529,17 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
         return f"toggles detected down to {_chan_words(last)}" if last else ""
     if fam == "wordlength":
         n, of = f.get("bitsInUse"), f.get("bits")
-        per = {c: int(x["bitsInUse"]) for c, x in ch.items() if _ok(x.get("bitsInUse"))}
+        # (each channel's count with its own "at least", from where that channel's count ended; toggles played on one
+        # channel give that channel's count, named)
+        per = {c: str(int(of)) if int(x["bitsInUse"]) >= int(of) else NM.toggle_count_words(x)
+               for c, x in ch.items() if _ok(x.get("bitsInUse"))} if _ok(of) else {}
         if _ok(n) and _ok(of):
             least = "" if f.get("bitsInUseFound") or int(n) >= int(of) else "at least "
             if len(set(per.values())) > 1:
-                return f"{least}{_chan_words({c: str(v) for c, v in per.items()})} of {int(of)} bits shown in use"
-            return f"{least}{int(n)} of {int(of)} bits shown in use"
+                return f"{_chan_words(per)} of {int(of)} bits shown in use"
+            one = f.get("channelsPlayed") or []
+            only = f", {'left' if one[0] == 'L' else 'right'} channel only" if len(one) == 1 else ""
+            return f"{least}{int(n)} of {int(of)} bits shown in use{only}"
         return f"no bits shown in use of {int(of)}" if _ok(of) and row.get("label") not in ("missing",) and "bitsInUse" in f else ""
     if fam == "sublsb":
         out = {c: T.num(float(x["toneDbfs"]), "dBFS") for c, x in ch.items() if _ok(x.get("toneDbfs"))} or (

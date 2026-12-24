@@ -204,6 +204,27 @@ def _gains(res: Optional[dict]) -> Dict[str, float]:
     return out
 
 
+_GAIN_READ_AT = re.compile(r"the output for the tone at ([−-]?\d+(?:\.\d+)?) dBFS")      # aes17.max_levels' note on it
+
+
+def _gain_level(res: Optional[dict]) -> Optional[float]:
+    """The level (dBFS) the gain was read at: the −20 dBFS tone, or the ladder's lowest step where that tone was not
+    read. From the record ("gainSource", {"part", "levelDbfs"}), else the gain reading's own note; None where neither
+    says."""
+    src = _record(res).get("gainSource")
+    v = _finite(src.get("levelDbfs")) if isinstance(src, dict) else None
+    if v is not None:
+        return v
+    for r in _results(res):
+        for x in _readings(r):
+            if x.get("key") == "gainDbVfs":
+                for n in x.get("notes") or ():
+                    m = _GAIN_READ_AT.search(str(n))
+                    if m:
+                        return float(m.group(1).replace("−", "-"))
+    return None
+
+
 class _Levels:
     """What the result knows of the volts a digital level makes: full scale from the gain the device check measured
     (else L2 raised by L1, per channel where known) for dBFS, the output at 0 dB SA-CD for DSD."""
@@ -220,6 +241,7 @@ class _Levels:
                     break
         self.l2_by = {c: _finite(v) for c, v in dict(by).items() if _finite(v) is not None and _finite(v) > 0}
         self.gain_by = _gains(res)
+        self.gain_level = _gain_level(res)
         sacd = _finite(_first(d.get("sacdV"), rec.get("sacdV")))
         offset = _finite(_first(d.get("dsdOffsetDb"), rec.get("dsdOffsetDb")))
         fs = self.full_scale_v("")
@@ -227,11 +249,15 @@ class _Levels:
             # [design 9.2]: the DSD-to-PCM offset is the output at 0 dB SA-CD against the output at PCM full scale
             sacd = fs * 10.0 ** (offset / 20.0)
         self.sacd = sacd if sacd is not None and sacd > 0 else None
-        # the DoP check (dac.pathcheck._dop) measures each channel's offset against the full-scale output it was given,
-        # that channel's own (the check's one figure in a run saved before each channel kept its own): the output at
-        # 0 dB SA-CD is that full scale moved by the offset [design 9.2]. Else the channel's own output at 0 dB SA-CD as
-        # the run read it (sacdVByChannel)
+        # each channel's own output at 0 dB SA-CD as the run read it (sacdVByChannel) comes first. Else the DoP check
+        # (dac.pathcheck._dop), which measures each channel's offset against the full-scale output it was given, that
+        # channel's own (the check's one figure in a run saved before each channel kept its own): the output at
+        # 0 dB SA-CD is that full scale moved by the offset [design 9.2]
         self.sacd_by: Dict[str, float] = {}
+        by = rec.get("sacdVByChannel")
+        for ch, v in (by.items() if isinstance(by, dict) else ()):
+            if _finite(v) is not None and float(v) > 0:
+                self.sacd_by[str(ch)] = float(v)
         for c in _checks_named(res, "dop"):
             figs = c.get("figures") or {}
             fs_dop = _finite(figs.get("fullScaleV"))
@@ -241,10 +267,6 @@ class _Levels:
                 base = own if own is not None and own > 0 else self.full_scale_v(str(ch))
                 if off is not None and base is not None:
                     self.sacd_by.setdefault(str(ch), base * 10.0 ** (off / 20.0))
-        by = rec.get("sacdVByChannel")
-        for ch, v in (by.items() if isinstance(by, dict) else ()):
-            if _finite(v) is not None and float(v) > 0:
-                self.sacd_by.setdefault(str(ch), float(v))
         if self.sacd is None and self.sacd_by:
             self.sacd = min(self.sacd_by.values())     # a reading of both channels: the lower, as L2's is
         # (0.50.0) Three-tone's tones are in dBFS against the full scale the run fitted (spectra.three_tone's
@@ -256,6 +278,17 @@ class _Levels:
                 self.three_fs = {str(c): float(v) for c, v in dict(t.get("fullScaleV") or {}).items()
                                  if _finite(v) is not None and float(v) > 0}
 
+    def gain_at(self) -> str:
+        """" at −20 dBFS": the level the gain was read at (the record's gainSource, else what the gain's own reading says of
+        it), or "" where the run does not hold it."""
+        return "" if self.gain_level is None else f" at {T.db(self.gain_level, 'dBFS')}"
+
+    def gain_from(self) -> str:
+        """What the gain was read from, in words."""
+        if self.gain_level is None:
+            return "a tone at a low level, scaled up to full scale"
+        return f"the tone{self.gain_at()}, scaled up {T.db(-self.gain_level)}"
+
     def full_scale_from(self, channel: str = "") -> Optional[str]:
         """Where full_scale_v takes its figure: FULL_SCALE_FROM_GAIN, FULL_SCALE_FROM_L2, or None when neither."""
         if self._gain(channel) is not None:
@@ -263,9 +296,12 @@ class _Levels:
         return FULL_SCALE_FROM_L2 if self._from_l2(channel) is not None else None
 
     def _gain(self, channel: str) -> Optional[float]:
-        # the channel's own, else the left, else the right (as the window's QA.dacFullScale takes the check's gain)
+        # the channel's own; a channel with none beside the other's is not given that one. No channel named, or one
+        # figure for both: the left, else the right, else that figure
         if channel in self.gain_by:
             return self.gain_by[channel]
+        if channel and ("L" in self.gain_by or "R" in self.gain_by):
+            return None
         return next((self.gain_by[c] for c in ("L", "R", "") if c in self.gain_by), None)
 
     def full_scale_v(self, channel: str) -> Optional[float]:
@@ -279,8 +315,8 @@ class _Levels:
         return self._from_l2(channel)
 
     def _from_l2(self, channel: str) -> Optional[float]:
-        l2 = self.l2_by.get(channel) if channel in self.l2_by else self.l2
-        if l2 is None and self.l2_by:
+        l2 = self.l2_by.get(channel) if channel and self.l2_by else self.l2
+        if l2 is None and self.l2_by and not channel:
             l2 = min(self.l2_by.values())              # the lower channel, as aes17.max_levels' own L2 is
         if l2 is None or not l2 > 0 or self.l1 is None:
             return None

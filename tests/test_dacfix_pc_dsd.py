@@ -2,7 +2,8 @@
 10.3 S1, S2, S11; design 6.1, 13.1].
 
 - A channel the record holds no level for is not given the other channel's; a PCM reference with no tone over its noise
-  gives no full scale; without that reference the gain at a linear drive comes before L2; the source said is the one used.
+  gives no full scale; the source said is the one used. A full scale that was not measured (worked out from the gain at a
+  low level, from L2 where L1 is under full scale, or as given) is marked so and never confirms.
 - Lock lost in the capture one range up, or in the first range's second reading, is not passed over.
 - THD+N and noise are each held against the stream's own and worded apart, with the floor of the silent DSD records
   beside noise that stands over the stream's.
@@ -17,6 +18,7 @@ import dataclasses
 import importlib
 import math
 
+import numpy as np
 import pytest
 
 from dac import names as NM
@@ -71,25 +73,76 @@ def test_a_pcm_reference_with_no_tone_over_its_noise_gives_no_full_scale(clean, 
     assert {r.channel: r.is_dash for r in off} == {"L": False, "R": True}, off
 
 
-def test_without_the_pcm_reference_the_gain_comes_before_l2(clean):
-    """A DAC whose output at L1 (0 dBFS) is compressed by 1 dB: L2 is 1 dB under full scale by the gain at -20 dBFS."""
-    gain = 20.0 * math.log10(FULL_V)
-    l2 = FULL_V * 10.0 ** (-1.0 / 20.0)
-    inp = _inp({"dsd:t20": clean["dsd:t20"], "dsd:t0": clean["dsd:t0"]}, l2_v=l2, l1_dbfs=0.0,
-               record={"l2VByChannel": {"L": l2, "R": l2}, "gainDbVfsByChannel": {"L": gain, "R": gain}})
-    pc, s11 = _both(inp)
-    for c in "LR":
-        assert pc.figures["channels"][c]["fullScaleV"] == pytest.approx(FULL_V), pc.figures
-        assert D.s1_reference(inp).reading("dsdOffsetDb", c).value == pytest.approx(0.0, abs=0.1)
-    assert "from the gain the device check measured" in s11.detail, s11.detail
+GAIN = {"gainDbVfsByChannel": {"L": 6.0206, "R": 6.0206}}          # 2 V at full scale by the gain at a low level
+
+
+def _tones(clean):
+    return {n: clean[n] for n in ("dsd:t20", "dsd:t0")}
+
+
+def _offsets(inp):
+    res = D.s1_reference(inp)
+    return [res.reading("dsdOffsetDb", c) for c in "LR"]
+
+
+def test_a_full_scale_worked_out_from_the_gain_places_the_tone_and_never_confirms(clean):
+    """The DAC decodes 0 dB SA-CD at 2 V. Its PCM gain at a low level makes 2 V at full scale too; whether its PCM output
+    really gets there (1.74 V would be an offset of +1.2 dB) was not read, so nothing is confirmed."""
+    inp = _inp(_tones(clean), record=GAIN)
+    for pc in _both(inp):
+        assert pc.word == "cannot tell", pc.detail
+        assert "estimated from the gain" in pc.detail and "not read at full scale" in pc.detail, pc.detail
+        for x in pc.figures["channels"].values():
+            assert x["fullScaleV"] == pytest.approx(2.0, abs=1e-4) and x["fullScaleMeasured"] is False, x
+        assert NM.path_reason("dop", pc.word, pc.figures) == "dop-level-estimated"
+    for r in _offsets(inp):                                  # the figure stays, marked
+        assert r.value == pytest.approx(0.0, abs=0.05) and r.notes[0].startswith("PCM full scale estimated from the gain"), r
+    assert D.s1_reference(inp).record["pcmFullScale"]["R"]["measured"] is False
+
+
+def test_an_output_measured_at_full_scale_comes_before_the_gain(clean):
+    """The same DAC, its PCM output read as 1.74 V at 0 dBFS (L1 at full scale): 20 lg (2 / 1.74) = +1.21 dB."""
+    inp = _inp(_tones(clean), l2_v=1.74, l1_dbfs=0.0, record=dict(GAIN, l2VByChannel={"L": 1.74, "R": 1.74}))
+    for pc in _both(inp):
+        assert pc.word == "cannot tell" and "neither 0 nor about −6 dB" in pc.detail, pc.detail
+        assert NM.path_reason("dop", pc.word, pc.figures) == "dop-level-off"
+    assert [r.value for r in _offsets(inp)] == pytest.approx([1.21, 1.21], abs=0.03)
+    # and where that measured output is 2 V, the check confirms, as it always did
+    ok = _inp(_tones(clean), l2_v=2.0, l1_dbfs=0.0, record=dict(GAIN, l2VByChannel={"L": 2.0, "R": 2.0}))
+    assert [pc.word for pc in _both(ok)] == ["confirmed", "confirmed"]
+
+
+@pytest.mark.parametrize("levels,given,said", (
+    # L1 3 dB under full scale, 1.4159 V there: raised by 3 dB, 2 V
+    ({"l2_v": 1.4159, "l1_dbfs": -3.0}, None, "estimated from L2 of the device check at −3 dBFS"),
+    ({}, 2.0, "as given")))
+def test_no_other_figure_that_was_not_read_at_full_scale_confirms(clean, levels, given, said):
+    inp = _inp(_tones(clean), **levels)
+    inp.settings["dac"]["fullScaleV"] = given
+    pc = _both(inp)[0]
+    assert pc.word == "cannot tell" and said in pc.detail, pc.detail
+    assert pc.figures["channels"]["L"]["toneDbfs"] == pytest.approx(-20.0, abs=0.05), pc.figures
+
+
+@pytest.mark.parametrize("src,said", (
+    ({}, "at a low level it did not save"),
+    ({"gainSource": {"part": "t20", "levelDbfs": -20.0}, "gainBasisRange": 0}, "at −20 dBFS on the 0 dBV input range"),
+    # the −20 dBFS tone was not read, so the gain is the ladder's lowest step's
+    ({"gainSource": {"part": "ladder:-60", "levelDbfs": -60.0}, "gainBasisRange": 6}, "at −60 dBFS on the +6 dBV input range")))
+def test_the_gain_is_said_at_the_level_it_was_read_at(clean, src, said):
+    inp = _inp(_tones(clean), record=dict(GAIN, **src))
+    for text in [pc.detail for pc in _both(inp)] + [_offsets(inp)[0].notes[0]]:
+        gain = text[text.index("estimated from the gain"):]
+        assert said in gain and ("−20 dBFS" in gain) == ("−20 dBFS" in said), text
 
 
 def test_the_source_said_is_the_one_the_full_scale_came_from(clean, streams):
     from dac import signals
     t20 = signals.make(spec("sine", CARRIER, bits=24, level=-20.0, freq=1000.0, dither="tpdf", seed=1))
     s11 = D.s11_lock(_inp({"dsd:t20": clean["dsd:t20"], "t20": Player(_dac()).part("t20", t20)})).checks[0]
+    assert s11.word == "cannot tell", s11.detail            # 20 dB under full scale: an estimate
     assert s11.figures["channels"]["L"]["fullScaleV"] == pytest.approx(FULL_V, rel=0.01), s11.figures
-    assert "not known in this run" not in s11.detail and "−20 dBFS tone" in s11.detail, s11.detail
+    assert "not known in this run" not in s11.detail and "this run's tone at −20 dBFS" in s11.detail, s11.detail
     none = D.s11_lock(_inp({"dsd:t20": clean["dsd:t20"]})).checks[0]
     assert "not known in this run" in none.detail, none.detail
 
@@ -167,6 +220,15 @@ def test_the_floor_of_the_silent_records_stands_beside_the_noise_and_the_word_st
     assert not any(i.get("floors") for i in was.figures["channels"].values()), was.figures
 
 
+def test_s11_and_the_dop_check_say_the_same_of_one_run(clean, noisy):
+    """Both set the floor of the silent DSD records beside noise that is over the stream's own."""
+    pc, s11 = _both(_inp(dict(noisy["same"], **{"dsd:t20": noisy["tone"], "pcm:t0": clean["pcm:t0"]})))
+    for ch in "LR":
+        assert [fl["record"] for fl in s11.figures["channels"][ch]["floors"]] == ["dsd:silence", "dsd:zero"], s11.figures
+        assert s11.figures["channels"][ch] == pc.figures["channels"][ch]
+    assert "no more than that floor accounts for" in s11.detail, s11.detail
+
+
 # --------------------------------------------------------------------------------------------------- the carrier frame
 
 def test_a_failed_run_names_the_carrier_frame_its_dsd_records_are_held_to(clean):
@@ -177,9 +239,19 @@ def test_a_failed_run_names_the_carrier_frame_its_dsd_records_are_held_to(clean)
 
 def test_a_dsd_records_period_figures_are_for_the_carrier_frame(clean):
     p = clean["dsd:t20"]
+    g = p.grid
+    assert 99.0 * g.fs / g.period == pytest.approx(1000.0, rel=1e-4)          # 99 cycles of the tone a period
+    # on a 1 kHz sine of 1 V peak in 1 µV RMS of white noise: moved by s seconds it differs from itself by (2π 1000 s)^2 / 2
+    # V^2, and that is flagged from ten times the 2e-12 V^2 two periods differ by in noise alone, so from
+    # s = sqrt(40) 1e-6 / (2π 1000) = 1.007 ns; and 16 samples move it 16 times as far as one, 256 times in power
+    n = len(np.asarray(g.left))
+    sine = np.sin(2.0 * np.pi * 99.0 * np.arange(n) / g.period) + np.random.default_rng(3).normal(0.0, 1e-6, n)
+    plain = PC._period_bursts(dataclasses.replace(p, grid=dataclasses.replace(g, left=sine)), "L")
+    assert plain["frameDsdSamples"] == 16, plain
+    assert plain["oneFrameTimes"] / plain["oneDsdSampleTimes"] == pytest.approx(256.0, rel=0.01), plain
+    assert plain["smallestSlipS"] == pytest.approx(1.007e-9, rel=0.15), plain
     pb = PC._period_bursts(p, "L")
-    assert pb["frameDsdSamples"] == 16 and pb["oneFrameTimes"] > 100.0 * pb["oneDsdSampleTimes"], pb
-    assert pb["smallestSlipS"] == pytest.approx((1.0 / p.spec.rate) / math.sqrt(pb["oneDsdSampleTimes"])), pb
+    assert pb["frameDsdSamples"] == 16 and pb["oneFrameTimes"] > pb["oneDsdSampleTimes"], pb
     pcm = PC._period_bursts(clean["pcm:t0"], "L")
     assert "oneDsdSampleTimes" not in pcm and "frameDsdSamples" not in pcm, pcm
 
@@ -206,3 +278,35 @@ def test_the_lower_of_two_crossings_in_one_step_is_the_level(monkeypatch, row, l
         hi = res.reading("dsdHighest", ch)
         assert hi.value == pytest.approx(level, abs=0.01) and why in hi.notes[0], hi
     assert res.record["l1DbSacd"] == pytest.approx(level, abs=0.01)
+
+
+
+class _Unread:
+    """A level of _HI._run's rows that was played and whose capture could not be read."""
+
+    def __iter__(self):
+        raise D._Dash("the input was overloaded")
+
+
+def test_the_search_ends_at_a_level_that_was_not_read(monkeypatch):
+    """0 dB SA-CD good, +1 not read, +2 past the limit: somewhere over 0, nothing more."""
+    row = {-20.0: (-90.0, 0.0), 0.0: (-60.0, 0.0), 1.0: _Unread(), 2.0: (-20.0, 0.0)}
+    res = _HI._run(monkeypatch, {"L": row, "R": row})
+    for ch in "LR":
+        hi = res.reading("dsdHighest", ch)
+        assert hi.value == 0.0 and hi.bound == ">", hi
+        assert "+1 dB SA-CD was not read (the input was overloaded)" in hi.notes[0], hi.notes
+    assert res.record["l1DbSacd"] is None
+
+
+def test_a_last_level_not_read_is_not_said_to_be_the_highest_played(monkeypatch):
+    row = {-20.0: (-90.0, 0.0), 0.0: (-60.0, 0.0), 1.0: _Unread()}
+    hi = _HI._run(monkeypatch, {"L": row, "R": row}).reading("dsdHighest", "L")
+    assert hi.value == 0.0 and hi.bound == ">" and "+1 dB SA-CD was not read" in hi.notes[0], hi
+
+
+def test_a_limit_met_under_the_level_not_read_stands(monkeypatch):
+    # THD+N from −60 dB at 0 to −20 dB at +1: −40 dB half way
+    row = {-20.0: (-90.0, 0.0), 0.0: (-60.0, 0.0), 1.0: (-20.0, 0.0), 2.0: _Unread()}
+    hi = _HI._run(monkeypatch, {"L": row, "R": row}).reading("dsdHighest", "L")
+    assert hi.value == pytest.approx(0.5) and hi.bound is None, hi

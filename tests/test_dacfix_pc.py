@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from app import dacviews as V
+from app import present_check as CP
 from dac import names as NM
 from dac import native as N
 from dac import pathcheck as PC
@@ -163,20 +164,30 @@ def _toggle(parts, bits=24):
     return PC.toggle(MeasInput(parts={f"toggle:{k}": p for k, p in parts.items()}, settings={"dac": {"bits": bits}}))
 
 
-def test_a_count_found_is_shown_where_the_two_smallest_counts_are_equal(monkeypatch):
-    left = _toggles()                                            # 24 by the criterion, the noise proving fewer
-    n = _toggle(left).checks[0].figures["bitsInUse"]
-    right = _toggles(faults=[fault("keep-bits", keep=n, rule="floor")])
+def test_a_count_that_is_a_lower_bound_on_one_channel_is_said_to_be_one(monkeypatch):
+    """A 24-bit word over the analyzer's noise, -116 dBV (-122 dBFS on 2 V): a word dithered to 21 bits has -94.1 dBFS
+    less 5 times 6.02 dB, -124.2 dBFS, in the band, one dithered to 20 has -118.2: by the 3 dB margin the noise rules
+    out 20 bits, not 21. So the left's 24 toggles prove 21 bits, "at least 21"; the right really keeps 21."""
+    left = _toggles()
+    right = _toggles(faults=[fault("keep-bits", keep=21, rule="floor")])
     by_name = {p.name: right[k] for k, p in left.items()}
     real = PC._Rec
     monkeypatch.setattr(PC, "_Rec", lambda part, ch: real(by_name[part.name] if ch == "R" else part, ch))
     res = _toggle(left)
     f = res.checks[0].figures
-    assert f["bitsByCriterionFound"] and f["bitsByCriterion"] == n == f["bitsInUse"] and not f["bitsInUseFound"], f
+    assert [f["channels"][c]["bitsByCriterion"] for c in "LR"] == [24, 21], f
+    assert [f["channels"][c]["bitsInUse"] for c in "LR"] == [21, 21] and not f["bitsInUseFound"], f
     rd = res.readings[0]
-    assert rd.value == n, rd
-    assert not any("would read the same" in x for x in rd.notes), rd.notes
-    assert "At least" not in res.checks[0].detail, res.checks[0].detail
+    assert rd.value == 21 and rd.bound == ">", rd
+    assert "by channel, L: at least 21 bits, R: 21 bits" in rd.notes, rd.notes
+    assert res.checks[0].detail.startswith("At least 21 bits in use of 24"), res.checks[0].detail
+    assert _said(f, "failed") == "L at least 21, R 21 of 24 bits shown in use"
+
+
+def _said(figures, word):
+    """What the check's page says it found, from the figures a run saves."""
+    res = {"dac": {"results": [{"checks": [{"name": "word length (toggle)", "word": word, "figures": figures}]}]}}
+    return CP.found({"family": "wordlength", "label": word}, [], res)
 
 
 def test_a_toggle_played_on_one_channel_counts_that_channel_only():
@@ -187,6 +198,7 @@ def test_a_toggle_played_on_one_channel_counts_that_channel_only():
     assert rd.value == 24 and rd.channel == "L", rd
     assert "on L only" in res.checks[0].detail and "R was not played" in res.checks[0].detail, res.checks[0].detail
     assert res.checks[0].figures["channelsPlayed"] == ["L"], res.checks[0].figures
+    assert _said(res.checks[0].figures, "confirmed") == "24 of 24 bits shown in use, left channel only"
 
 
 def test_a_dashed_count_keeps_its_note_of_the_usb_line():
@@ -262,6 +274,23 @@ def test_the_dither_check_holds_each_channel_against_its_own_full_scale():
         assert info["sublsb"]["toneDbfs"] == pytest.approx(info["sublsb"]["sentDbfs"], abs=0.5), (ch, info["sublsb"])
 
 
+@pytest.mark.parametrize("proc", ("sublsb", "dither"))
+def test_a_channel_with_no_full_scale_of_its_own_is_not_held_against_the_others(proc):
+    """The right channel 6 dB down and no level saved for it: neither the left's 2 V ("6 dB low, the path changes the
+    lowest bits") nor "clean", which is at its level."""
+    sub = _part("sublsb", _make("sublsb", freq=TONE), fit="unity")
+    sub = dataclasses.replace(sub, grid=dataclasses.replace(sub.grid, right=sub.grid.right * 0.5), split=None)
+    pc = getattr(PC, proc)(MeasInput(parts={"sublsb": sub}, settings={"dac": {"bits": 24}}, l2_v=2.0, l1_dbfs=0.0,
+                                     record={"l2VByChannel": {"L": 2.0}})).checks[0]
+    ch = {c: (x if proc == "sublsb" else x["sublsb"]) for c, x in pc.figures["channels"].items()}
+    assert ch["L"]["way"] == "clean" and ch["L"]["toneDbfs"] == pytest.approx(-110.0, abs=0.5), ch["L"]
+    assert ch["R"]["way"] == "level not known" and "toneDbfs" not in ch["R"], ch["R"]
+    assert pc.word == "cannot tell", pc.detail
+    if proc == "sublsb":
+        assert "this channel's own full-scale output is not known" in pc.detail, pc.detail
+        assert NM.path_reason("sublsb", pc.word, pc.figures) == "tone-level-unknown"
+
+
 # --------------------------------------------------------------------------------------------- volts beside dB SA-CD
 
 def _levels(channels, **record):
@@ -285,17 +314,60 @@ def test_the_volts_at_0_db_sacd_are_each_channels_own():
 def test_a_channel_whose_scale_was_withheld_shows_no_volts():
     lv = _levels({"L": {"fullScaleV": 2.0, "offsetDb": 0.0}, "R": {"fullScaleV": None}})
     assert _at_zero(lv, "L") == "2 V" and _at_zero(lv, "R") is None
-    # its own output at 0 dB SA-CD, where the run measured it, is used
+    # its own output at 0 dB SA-CD, where the run measured it, is used, and before one worked out from a full scale
+    # estimated at 2 V
+    lv = _levels({c: {"fullScaleV": 2.0, "fullScaleMeasured": False, "offsetDb": 0.0} for c in "LR"}, sacdV=1.8,
+                 sacdVByChannel={"L": 1.8, "R": 1.8})
+    assert _at_zero(lv, "L") == _at_zero(lv, "R") == "1.8 V"
     lv = _levels({"L": {"fullScaleV": 2.0, "offsetDb": 0.0}, "R": {"fullScaleV": None}}, sacdV=1.0,
                  sacdVByChannel={"L": 2.0, "R": 1.0})
     assert _at_zero(lv, "R") == "1 V"
+
+
+def test_a_channel_with_no_gain_or_l2_of_its_own_shows_no_volts():
+    rows = ({"gainDbVfsByChannel": {"L": 6.0206}}, {"l1Dbfs": 0.0, "l2V": 2.0, "l2VByChannel": {"L": 2.0}})
+    for rec in rows:
+        lv = V._Levels({"dac": {"record": rec}})
+        assert lv.volts(0.0, "dBFS", "L") == lv.volts(0.0, "dBFS", "") == "2 V" and lv.volts(0.0, "dBFS", "R") is None, rec
+
+
+def test_the_gain_is_said_at_the_level_it_was_read_at():
+    lv = V._Levels({"dac": {"record": {"gainDbVfsByChannel": {"L": 6.0}, "gainSource": {"part": "ladder:-60", "levelDbfs": -60.0}}}})
+    assert lv.gain_at() == " at −60 dBFS" and lv.gain_from() == "the tone at −60 dBFS, scaled up 60 dB"
+    assert V._Levels({"dac": {"record": {"gainDbVfsByChannel": {"L": 6.0}}}}).gain_at() == ""
 
 
 # -------------------------------------------------------------------------------------------------------------- names
 
 def test_a_decoded_tone_under_the_streams_own_noise_is_not_said_to_be_over_it():
     under = {"channels": {"L": {"thdnDb": -100.0, "ownThdnDb": -97.0, "noiseDb": -101.0, "ownNoiseDb": -98.0}}}
-    over = {"channels": {"L": {"thdnDb": -90.0, "ownThdnDb": -97.0, "noiseDb": -98.0, "ownNoiseDb": -98.0}}}
+    over = {"channels": {"L": {"thdnDb": -90.0, "ownThdnDb": -97.0, "noiseDb": -91.0, "ownNoiseDb": -98.0}}}
     assert NM.path_reason("dop", "not shown", under) == "decode-differs"
     assert NM.path_reason("dop", "not shown", over) == "decode-unproven"
     assert "over" not in NM.REASONS["decode-differs"]["why"], NM.REASONS["decode-differs"]
+
+
+def _dop_reason(**x):
+    own = {"thdnDb": -97.0, "ownThdnDb": -97.0, "noiseDb": -98.0, "ownNoiseDb": -98.0}
+    return NM.path_reason("dop", "not shown", {"channels": {"L": dict(own, **x)}})
+
+
+def test_a_decoded_figure_unlike_the_streams_own_is_named_by_what_was_seen():
+    assert _dop_reason(noiseDb=-90.0, thdnDb=-89.0) == "decode-unproven"
+    # more distortion alone is not more noise
+    assert _dop_reason(thdnDb=-90.0) == "decode-distorted"
+    assert "noise does not" in NM.REASONS["decode-distorted"]["tip"]
+    # a figure of the stream's own missing: nothing is unlike anything
+    assert _dop_reason(ownNoiseDb=None) == _dop_reason(ownThdnDb=None) == "decode-own-unknown"
+    assert _dop_reason(ownNoiseDb=None, thdnDb=-90.0) == "decode-own-unknown"
+    assert "not known" in NM.REASONS["decode-own-unknown"]["why"]
+    assert _dop_reason(noiseDb=-100.0) == "decode-differs"
+    assert "not known" not in NM.REASONS["decode-differs"]["why"]
+
+
+@pytest.mark.parametrize("code", ("decode-unproven", "decode-distorted", "decode-differs", "decode-own-unknown",
+                                  "dop-level-estimated", "range-step-unknown", "tone-level-unknown"))
+def test_each_reason_fits_its_place(code):
+    x = NM.REASONS[code]
+    assert len(x["cell"]) <= NM.CELL_MAX and len(x["tip"].split()) <= NM.HOVER_MAX, x
+    assert len(x["why"]) <= NM.WHY_MAX and len(x["do"]) <= NM.DO_MAX, x

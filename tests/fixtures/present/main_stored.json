@@ -1957,7 +1957,7 @@
 "present/check_dc_clean.json.gz|tvf|flags": [],
 "present/check_dc_clean.json.gz|tvl|flags": [],
 "present/check_dc_clean.json.gz|xtalk|flags": [],
-"present/check_dc_dsd.json.gz|csv": "29c2ca6ed635533f2f507353287eb62a1de187674e06b8bab60f22249e6748cc",
+"present/check_dc_dsd.json.gz|csv": "d90e5b85a2897b8e2dab8bf98856d2176157f29e8a6dfdcc497dbe073fa77b97",
 "present/check_dc_dsd.json.gz|dac|flags": [
 {
 "code": "check",
@@ -8426,7 +8426,7 @@
 "present/words_wd_xtalk.json.gz|tvf|flags": [],
 "present/words_wd_xtalk.json.gz|tvl|flags": [],
 "present/words_wd_xtalk.json.gz|xtalk|flags": [],
-"present/words_ws_dac.json.gz|csv": "c18651d277070cf4bde075a0347e2e772369bca710a8a7da4c310a5741ad9c9f",
+"present/words_ws_dac.json.gz|csv": "6e6111f6f1d77c9edbe4a4cd65afba092bb2d2d8a9f939943afcdfe9adc0d434",
 "present/words_ws_dac.json.gz|dac|flags": [
 {
 "code": "check",

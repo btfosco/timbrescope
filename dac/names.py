@@ -1402,6 +1402,9 @@ REASONS = {
                      "A phase step did not stand clear of the noise."),
     "moved": _r("inconclusive", "DAC drifted", "The first range read again differs: the DAC changed between captures.",
                 "The range read again differs: the DAC moved between captures."),
+    "range-step-unknown": _r("inconclusive", "on two input ranges", "The two levels were read on ranges with no known step between.",
+                             "This run's level and the earlier one were read on two input ranges whose step is not characterised.",
+                             "Characterise the analyzer for these inputs, then measure again."),
     "in-doubt-band": _r("inconclusive", "within repeatability", "The difference is within what repeat readings resolve.",
                         "The difference is within what the repeat can resolve."),
     "one-method-only": _r("inconclusive", "one method only", "A harmonic was found by one method only.",
@@ -1729,6 +1732,9 @@ REASONS = {
     "level-unsure": _r("inconclusive", "level off, within noise", "The tone's level is off by less than the noise moves it.",
                        "The tone below one bit came out off its level by less than the noise could move it.",
                        "Run again with longer acquisitions to lower the noise."),
+    "tone-level-unknown": _r("inconclusive", "tone's level not known", "The tone came through, but its level can't be told.",
+                             "The tone below one bit came through, but this channel's full-scale output is not known.",
+                             "Run the full set of path checks, so the channel's full-scale output is read."),
     "tone-unseen": _r("inconclusive", "tone under the noise", "The tone sent could not be seen over the noise.",
                       "The tone sent could not be seen over the noise.",
                       "Run again with longer acquisitions to lower the noise."),
@@ -1764,12 +1770,19 @@ REASONS = {
                    "The DAC's output for a DSD tone was hiss, the tone with a burst of hiss, or no tone.",
                    "Check that the player plays DSD files, then run again."),
     "decode-unproven": _r("missing", "over the stream's noise", "The decoded noise stands over the stream's own: cause not shown.",
-                          "The decoded tone's noise or distortion stands over the stream's own; where it comes from is not shown."),
-    "decode-differs": _r("missing", "unlike the stream's own", "The decoded figures do not match the stream's own.",
-                         "The decoded tone's THD+N or noise is under the stream's own, or the stream's own is not known."),
+                          "The decoded tone's noise stands over the stream's own; where it comes from is not shown."),
+    "decode-distorted": _r("missing", "over the stream's THD+N", "The decoded THD+N stands over the stream's own; its noise does not.",
+                           "The decoded tone's THD+N stands over the stream's own, its noise does not: distortion was added."),
+    "decode-differs": _r("missing", "under the stream's own", "The decoded figures lie under the stream's own.",
+                         "The decoded tone's THD+N or noise is under the stream's own, which nothing added explains."),
+    "decode-own-unknown": _r("missing", "stream's own not known", "The stream's own THD+N or noise is not known here.",
+                             "The stream's own THD+N or noise is not known, so the decoded tone's can't be compared with it."),
     "dop-level-off": _r("inconclusive", "decoded off its level", "Decoded, but at neither level a DSD-to-PCM offset gives.",
                         "The decoded tone is at neither level a DSD-to-PCM offset gives: 0 or about −6 dB.",
                         "Check the DAC's DSD volume or gain setting, then run again."),
+    "dop-level-estimated": _r("inconclusive", "full scale not measured", "PCM full scale was estimated or given, not measured.",
+                              "PCM full scale was estimated or given, not measured, so it doesn't show the tone's expected level.",
+                              "Run the PCM check: an input level that reaches full scale there measures it."),
     "dop-level-unknown": _r("missing", "expected level not known", "No full-scale output here, so its expected level is unknown.",
                             "The decoded tone matched the stream, but with no full-scale output its level is not known.",
                             "Run the PCM check of this DAC first, so its full-scale output is known."),
@@ -1821,6 +1834,13 @@ def channel_sides(f: Any) -> Dict[str, str]:
     return out
 
 
+def toggle_count_words(info: Dict[str, Any]) -> str:
+    """One channel's count of bits in use, from its entry in dac.pathcheck.wordlength_toggle's figures: "21", or "at
+    least 21" where the noise or a later toggle's doubt ended it, not the path (the noise proves no more than that)."""
+    ended = info.get("word") in ("confirmed", "failed") and info.get("ditheredFrom") is None
+    return ("" if ended else "at least ") + str(int(info["bitsInUse"]))
+
+
 def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
     """Why a path check that keeps no reason of its own (dac.pathcheck: the read-back, rate, word length, channels,
     DoP and de-emphasis checks) is not confirmed, read from its own figures, each the branch of its producer that
@@ -1868,6 +1888,7 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
             return "lowest-bits-changed"
         if word == "cannot tell":
             for way, code in (("faint harmonics", "faint-harmonics"), ("level unsure", "level-unsure"),
+                              ("level not known", "tone-level-unknown"),
                               ("reduced with dither", "dither-floor"), ("clean", "clean-not-proof")):
                 if way in ways:
                     return code
@@ -1898,10 +1919,14 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
     if family in ("dop", "dsdlock"):
         if word == "failed":
             return "no-lock"
+        from dac.pathcheck import DOP_MATCH_DB, DSD_PCM_OFFSETS_DB
         if word == "cannot tell":
-            return "dop-level-off"
-        # (not shown: the noise over the stream's own, or matched with no full-scale output to place the tone)
-        from dac.pathcheck import DOP_MATCH_DB
+            # (off its level on any channel, else where an estimated full scale puts it, which is no witness)
+            off = any(isinstance(x.get("offsetDb"), (int, float))
+                      and min(abs(float(x["offsetDb"]) - o) for o in DSD_PCM_OFFSETS_DB) > DOP_MATCH_DB for x in chans)
+            guess = any(x.get("fullScaleMeasured") is False for x in chans)
+            return "dop-level-estimated" if guess and not off else "dop-level-off"
+        # (not shown: a figure unlike the stream's own, or matched with no full-scale output to place the tone)
         near = lambda x, a, b: (isinstance(x.get(a), (int, float)) and isinstance(x.get(b), (int, float))   # noqa: E731
                                 and abs(float(x[a]) - float(x[b])) <= DOP_MATCH_DB)
         matched = [x for x in chans if near(x, "thdnDb", "ownThdnDb") and near(x, "noiseDb", "ownNoiseDb")]
@@ -1909,8 +1934,14 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
             return "dop-level-unknown"
         over = lambda x, a, b: (isinstance(x.get(a), (int, float)) and isinstance(x.get(b), (int, float))    # noqa: E731
                                 and float(x[a]) - float(x[b]) > DOP_MATCH_DB)
-        return ("decode-unproven" if not chans or any(over(x, "thdnDb", "ownThdnDb") or over(x, "noiseDb", "ownNoiseDb")
-                                                      for x in chans) else "decode-differs")
+        # what was seen, the most telling first; the comparison that could not be made only where nothing else was
+        if not chans or any(over(x, "noiseDb", "ownNoiseDb") for x in chans):
+            return "decode-unproven"
+        if any(over(x, "thdnDb", "ownThdnDb") for x in chans):
+            # (said to be distortion only where the noise was compared)
+            return "decode-own-unknown" if any(x.get("ownNoiseDb") is None for x in chans) else "decode-distorted"
+        return "decode-differs" if any(over(x, "ownThdnDb", "thdnDb") or over(x, "ownNoiseDb", "noiseDb") for x in chans) \
+            else "decode-own-unknown"
     if family == "deemphasis":
         return {"failed": "deemph-applied", "cannot tell": "deemph-unclear", "not shown": "few-points"}.get(word)
     if family == "lowpass" and word == "not shown" and not f:

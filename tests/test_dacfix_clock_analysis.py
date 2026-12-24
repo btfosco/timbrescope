@@ -74,7 +74,9 @@ def test_the_compression_sweep_holds_the_checks_level(tmp_path):
         assert r.value == pytest.approx(FULL_V / 2.0, rel=0.02)
     assert down.checks[0].evidence["part"] == "sweep0:997"
     DA.clear_cache()
-    res = DA.analyse(_sweep(tmp_path / "same", 0.0), TA.settings())
+    raw = _sweep(tmp_path / "same", 0.0)
+    raw.meta["l2BasisRange"] = {"": 12, "L": 12, "R": 12}          # the range this run reads its full-scale tone on
+    res = DA.analyse(raw, TA.settings())
     assert _result(res, "path.level").checks[0].word == "confirmed"
     assert res["dac"]["record"]["paths"]["level"] == "confirmed"
 

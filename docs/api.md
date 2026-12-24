@@ -3671,7 +3671,10 @@ L2 the gate showed as a dash), so only a break withholds one; against the same D
 minutes) `cannot tell`, the text saying it can't be told from the reading's own spread, and only one past 0.3 dB
 `failed`; the gain at a linear drive against the earlier run's is judged in the same three zones; `cannot tell`, said, where an earlier
 run's L2 has no L2 of this run to be held against (with the reason this run has none), or where L1 moved more than 0.5 dB from the earlier run's and no gain
-at a linear drive was compared, as a gain change before a limit in the path leaves the output at L1 as it was;
+at a linear drive was compared, as a gain change before a limit in the path leaves the output at L1 as it was; in a run
+with no ladder the tone's level is put on the input range the earlier L2 is on (the record's `l2BasisRange`) by the
+characterised step between the two, and where that step is not characterised the text says so and a level within the
+limits is `cannot tell`, never `confirmed`, that channel's `earlierOk` null;
 `figures.makerOk` and `figures.earlierOk`, over both channels, are false where one is off, null where one was not
 compared, true only where every channel was compared and is within), `word length (toggle)`, `word length
 (sub-LSB tone)` and `word length (dither)` (three ways of seeing whether the low bits arrive; the toggle's
@@ -3684,7 +3687,9 @@ proves, and `figures.bitsByCriterion` the count by AES17 6.7.3 b's criterion alo
 `figures.bitsByCriterionFound` true where that count was found on every channel; the reading "Bits in use (toggle,
 narrow band)" gives that count wherever it was found, and where it is more than the width the
 noise proves, a note says that the noise proves the narrower
-width kept, as a path dithered to that width would read the same, and the word is not `confirmed`;
+width kept, as a path dithered to that width would read the same, and the word is not `confirmed`; where it is the same
+count and on one channel only what the noise proves, the reading has the bound `">"` and a note gives each channel's
+count ("L: at least 21 bits, R: 21 bits");
 `figures.channelsPlayed` lists the channels the toggles were played on: a count from one alone is that channel's (the
 reading's `channel`), and the text says the other was not played; the toggle's tone
 lies at a quarter of the rate, which at 48 and 96 kHz is a multiple of the USB frame rate (12 and 24 kHz), whose line
@@ -3699,7 +3704,8 @@ included; the sub-LSB tone, here and in the dither check,
 is read on each channel against that channel's own full scale: the gain at a linear drive where the device check
 measured it (`gainDbVfsByChannel`), else this run's −20 dBFS tone, else its L2 raised by L1's distance under 0 dBFS
 (L2 is the output at L1; not used where L1 is only a bound), else that channel's figure in the run's other reference
-tones), `continuity` (no dropout,
+tones; a channel with none of its own is not given the other's: its `way` is then `level not known`, never `clean`, and
+the word `cannot tell`), `continuity` (no dropout,
 repeat or splice; `figures.byBlocksAlone` lists the records no other witness (pilots, predictor or periods) could
 show a slip of one frame in, `figures.slipByBlocks` every record whose quoted smallest slip rests on its block check,
 and for each the text names the places it tried, none within half a block of the blocks' ends; where the block check
@@ -3721,10 +3727,16 @@ could not tell only because its smallest slip was over one DSD sample yet within
 flagged, that slip is taken as shown and `blocksOverOwnFrame` is true; the text names the DSD records so held),
 `channels` (left is left), and for DSD `dop` (each channel's decoded tone held against that
 channel's own PCM full scale, read as S11 reads it: from this run's `pcm:t0` where it was played (withheld, and the
-detail says why, where that capture can't be read or its tone does not stand over its noise), else from the gain the
-device check measured at −20 dBFS (`gainDbVfsByChannel`), else that channel's own L2 at L1 (the record's `l2VByChannel`;
-the run's one L2 only where the record holds none by channel), else `dac.fullScaleV` as given, else what that channel shows in the run's other PCM parts;
-S11's text says which it was, and `dsdOffsetDb` is worked out from the same figure; its
+detail says why, where that capture can't be read or its tone does not stand over its noise), else that channel's own L2
+where L1 is full scale (the record's `l2VByChannel`; the run's one L2 only where the record holds none by channel), both
+measured at full scale. Without either it is not measured and `figures.channels.<ch>.fullScaleMeasured` is false: worked
+out from the gain the device check measured at a low level (`gainDbVfsByChannel`; the text gives the level and the input
+range it was read at from the record's `gainSource` `{part, levelDbfs}` and `gainBasisRange`, and says so where the
+record does not hold them), else from L2 raised by L1's distance under full scale, else `dac.fullScaleV` as given, else
+what that channel shows in the run's other PCM parts; a tone where such a figure puts it is `cannot tell`, never
+`confirmed`, since a DAC may put out less at full scale than its gain makes;
+S11's text says which it was, `dsdOffsetDb` is worked out from the same figure, and the procedure's `record.pcmFullScale`
+holds it by channel, `{v, measured, from}`; its
 level, and its noise and its THD+N each against
 the stream's own, are read and said one by one, "locked" only where the tone is at its expected level; where the noise is over the
 stream's own and the run played `dsd:silence` or `dsd:zero`, `figures.channels.<ch>.floors` sets beside it the floor
@@ -4182,7 +4194,9 @@ the five bands of AES17 6.5.1, dBV}}}, which a DAC's power-line products are jud
 before it was read has none, and those products are marked "not judged" until the step is run again; its own noise
 above the audio band, `figures.highNoiseDbv` {`"<range>|<rate>"`: {`L`, `R`: dBV in bands 2 kHz wide from 12 kHz to 0.45
 of the capture rate, the last band ending there}}, which a DAC's out-of-band noise, AES17 6.4.3, is judged against,
-summed over the band the reading covers; a characterisation saved before it was read has none and stays current: the
+summed over the band the reading covers, a band it cuts counted whole, and put at the device through the gain set before
+that input (`path.extL`, `path.extR`), as the reading is; where the run did not save that gain the out-of-band noise is
+"not judged"; a characterisation saved before it was read has none and stays current: the
 out-of-band noise alone is then "not judged", its departure saying why, until the step is run again; and, since 0.61.0,
 the correlated input noise, `figures.sharedNoise`, described below),
 `loopback` (loopback cables, unbalanced: its own harmonics of 997 Hz, H2 to H20, every one to the 20 kHz edge of the
