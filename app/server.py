@@ -710,13 +710,22 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_peak_reset(self):
         self._json(200, self.ctl.live_peak_reset())
 
-    @route("POST", r"/api/v1/live/record", "Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}.")
+    @route("POST", r"/api/v1/live/record", "Record the blocks that live mode analyses, joined, to a WAV in the project's recordings folder: {seconds}. pieces: how many separate stretches the file is joined from (1: one piece); for a recording in one piece, POST /capture.")
     def post_live_record(self):
         self._json(200, self.ctl.live_record(self._body().get("seconds", 10)))
 
     @route("POST", r"/api/v1/live/record/stop", "Stop the recording now (it saves what it has).")
     def post_live_record_stop(self):
         self._json(200, self.ctl.live_record_stop())
+
+    @route("POST", r"/api/v1/capture", "Record both inputs in one piece while the analyzer only listens, as a job (202), to a WAV in the project's recordings folder: every frame its stream delivers, none analysed. {seconds: 0.5 to 600, range?: the input range for it, dBV (0, 6, 12, 18, 24, 30, 36 or 42; the one in force without it), fixed throughout and put back afterwards}. Returns {path, seconds, of, done, why, lost: [{frame, frames, cause}], startedAt, frames, rate, inputRange, job}, which the state carries as capture as it goes on. It starts where continuous mode that only listens does: no hookup confirmation is needed; 409 no_project, not_connected, busy, rate_mismatch, dac_live_not_offered.")
+    def post_capture(self):
+        b = self._body()
+        self._json(202, self.ctl.capture(b.get("seconds"), b.get("range")))
+
+    @route("POST", r"/api/v1/capture/stop", "End the recording of the inputs now: answered once the file is closed with what came before (409 not_recording when none runs).")
+    def post_capture_stop(self):
+        self._json(200, self.ctl.capture_stop())
 
     @route("POST", r"/api/v1/diagnostics/bundle", "One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping.")
     def post_diagnostics_bundle(self):
@@ -1396,6 +1405,7 @@ BODY: Dict[str, tuple] = {
     "post_job_continue": ("prompt", "by", "answer", "choice"),
     "post_live_start": ("measurement", "show"),
     "post_live_record": ("seconds",),
+    "post_capture": ("seconds", "range"),
     "post_compare_save": ("runs", "analysis"),
     "post_run_audio": ("path", "part", "normalise", "scale", "serial"),
     "post_run_residual": ("path",),

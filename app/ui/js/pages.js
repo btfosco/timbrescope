@@ -368,14 +368,15 @@
   // where the outcome is told, never the outcome (which runs are saved depends on the kind of run and how far it got);
   // the page then says it from what the job returned (QA.pages.stopped). Since 0.40.0.
   // (the analyzer's characterisation and the 384 kHz check say their own ending: only what the control does)
-  QA.stopSays = (job, cancel) => (job && (job.kind === 'characterise' || job.kind === 'check384') ? (cancel ? 'Cancels it' : 'Stops it')
+  QA.stopSays = (job, cancel) => (job && job.kind === 'capture' ? 'Ends the recording; the file has what came before'
+    : job && (job.kind === 'characterise' || job.kind === 'check384') ? (cancel ? 'Cancels it' : 'Stops it')
     : cancel ? 'Cancels it; the page then says what was saved' : 'Stops the run; the page then says what was saved');
   // After a job that was stopped (or a repeat, which only Stop ends): the runs it saved, by id, or that nothing was;
   // on the page where Stop was pressed (the page it measured when stopped from elsewhere: a script, a key), until closed,
   // live mode starts or another job does.
   function stopped(page) {
     const j = (QA.S.server || {}).job;
-    if (!j || QA.jobActive(j) || (QA.S.server || {}).live || j.kind === 'characterise' || j.kind === 'check384' || QA.S.ui.stoppedSeen === j.id) return '';
+    if (!j || QA.jobActive(j) || (QA.S.server || {}).live || j.kind === 'characterise' || j.kind === 'check384' || j.kind === 'capture' || QA.S.ui.stoppedSeen === j.id) return '';
     if (!(j.state === 'cancelled' || (j.kind === 'repeat' && j.state === 'done'))) return '';
     const at = QA.S.ui.stopAt && QA.S.ui.stopAt.job === j.id ? QA.S.ui.stopAt.page : null;
     const mine = at ? at === page : (j.measurements || []).indexOf(page) >= 0 || (j.progress || {}).measurement === page || (j.kind === 'recipe' && page === 'recipes');
@@ -702,7 +703,7 @@
   // acts on, Abort this step (a rest: Skip this rest) beside Stop the sequence
   QA.seqButtons = (job, waiting) => {
     const p = job.progress || {};
-    if (job.kind !== 'recipe' || !job.recipe) return `<button type="button" class="small-btn" data-act="stop"${waiting ? ` data-job="${esc(job.id)}"` : ''} title="${esc(QA.stopSays(job, true))}">Cancel</button>`;
+    if (job.kind !== 'recipe' || !job.recipe) return `<button type="button" class="small-btn" data-act="stop"${waiting ? ` data-job="${esc(job.id)}"` : ''} title="${esc(QA.stopSays(job, true))}">${job.kind === 'capture' ? 'Stop' : 'Cancel'}</button>`;
     // (each shows once on the page: on the Test sequences page they are in the head of its table, not here too)
     if (QA.page && QA.page() === 'recipes') return '';
     return QA.stepButtons(job) + `<button type="button" class="small-btn" data-act="stop" data-job="${esc(job.id)}" title="Ends the whole sequence, the outputs silent; the page then says what was saved">Stop the sequence</button>`;
@@ -721,6 +722,7 @@
     if (job.kind === 'sequence') return 'Batch ' + (p.index + 1) + ' of ' + p.of + ': ' + t;     // (a script's job of several measurements: a batch, never a test sequence)
     if (job.kind === 'characterise') return 'Characterising the analyzer';
     if (job.kind === 'check384') return 'The 384 kHz check';
+    if (job.kind === 'capture') return 'Recording the inputs';
     if (pr && pr.name) {                     // the app's own words for a recipe's step: its name, its round and level, the step
       const rd = pr.round !== null && pr.round !== undefined && pr.rounds ? 'round ' + (pr.round + 1) + ' of ' + pr.rounds + (pr.level ? ' at ' + pr.level : '') : '';
       if (p.measurement === 'rest') return pr.name + (rd ? ', ' + rd : '') + ' · ' + QA.liveStep(job, true);
@@ -835,6 +837,15 @@
     if (!j || !QA.jobActive(j) || j.kind === 'characterise') return '';
     return `<div class="over-list">${j.state === 'waiting' && j.prompt ? QA.waitBanner(j) : progressLine(j)}</div>`;
   };
+  // what a recording that ended has to say beside its length: why it is shorter than asked for (not where the person stopped
+  // it), the separate stretches it is joined from, the places where frames are missing
+  const recShort = (rec) => {
+    const n = (rec.lost || []).length, out = [];
+    if (rec.why && rec.why !== 'Stopped') out.push('It ended before the ' + m(rec.of, 0) + ' s asked for: ' + rec.why.replace(/\.$/, '') + '.');
+    if (rec.pieces > 1) out.push('It is joined from ' + rec.pieces + ' separate stretches.');
+    if (n) out.push('Frames are missing in ' + n + (n === 1 ? ' place.' : ' places.'));
+    return out.length ? ' ' + esc(out.join(' ')) : '';
+  };
   function banners() {
     const st = QA.S.server, page = QA.page(), out = [];
     const a = st.analyzer;
@@ -870,9 +881,11 @@
     if (al.dacNotPutBack) out.push(`<div class="banner bad"><span class="grow"><b>A playback device could not be put back whole</b>: ${esc(al.dacNotPutBack.where)}</span><button type="button" data-act="alert-clear" data-kind="dacNotPutBack">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.dacOutputMoved) out.push(`<div class="banner warn"><span class="grow">${esc(al.dacOutputMoved.where)}</span><button type="button" data-act="alert-clear" data-kind="dacOutputMoved">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.glitch) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode caught a glitch</b> ${times(al.glitch.count)}, last at ${esc(when(al.glitch))}: ${esc(al.glitch.where)}. A sharp step that doesn’t repeat: a crackle, a dropout, a valve or a joint making intermittent contact. Tap things while you watch to find it.</span><button type="button" data-act="alert-clear" data-kind="glitch">Clear</button>${QA.infoBtn('glitches', 'About the glitch catcher')}</div>`);
-    // the recorder: while live, what the inputs hear goes to a WAV file
-    const rec = st.live && st.live.recording;
-    if (rec) out.push(`<div class="banner ${rec.done ? 'ok' : 'warn'}"><span class="grow">${rec.done ? '<b>Recorded</b> ' + esc(QA.secs(rec.seconds)) + ' of the inputs to ' + esc(rec.path.split('/').slice(-2).join('/')) : '<span class="dot live pulse"></span> <b>Recording</b> the inputs: ' + esc(m(rec.seconds, 1)) + ' of ' + esc(m(rec.of, 0)) + ' s'}</span>${rec.done ? `<button type="button" data-act="reveal" data-path="${esc(rec.path)}">Reveal in Finder</button>` : '<button type="button" data-act="record-stop">Stop</button>'}${QA.infoBtn('recorder', 'About the recorder')}</div>`);
+    // the recorder: while live, what the inputs hear goes to a WAV file; or, ended, a recording started over the API (while it
+    // runs it is a job, on the progress line above), until it is closed, another job starts or continuous mode does
+    const cap = job && job.kind === 'capture' && !QA.jobActive(job) && !st.live && st.capture && st.capture.job === job.id && st.capture.path && QA.S.ui.stoppedSeen !== job.id ? st.capture : null;
+    const rec = (st.live && st.live.recording) || cap;
+    if (rec) out.push(`<div class="banner ${rec.done ? 'ok' : 'warn'}"><span class="grow">${rec.done ? '<b>Recorded</b> ' + esc(QA.secs(rec.seconds)) + ' of the inputs to ' + esc(rec.path.split('/').slice(-2).join('/')) + '.' + recShort(rec) : '<span class="dot live pulse"></span> <b>Recording</b> the inputs: ' + esc(m(rec.seconds, 1)) + ' of ' + esc(m(rec.of, 0)) + ' s'}</span>${rec.done ? `<button type="button" data-act="reveal" data-path="${esc(rec.path)}">Reveal in Finder</button>${cap ? `<button type="button" data-act="stopped-close" data-job="${esc(cap.job)}" title="Close this message">Close</button>` : ''}` : '<button type="button" data-act="record-stop">Stop</button>'}${QA.infoBtn('recorder', 'About the recorder')}</div>`);
     if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Continuous mode lost data</b> ${times(al.dropped.count)}, the last time in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer, or the stream to its outputs had a gap. Lost blocks are left out of the average, and a gap in the output stream starts the average again. Runs made with Continuous off are not affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last at ${esc(when(al.ranged))}: ${esc(al.ranged.where)}. The average started again on the higher range, whose own floor is higher: until the range comes back down, the noise read may be the range’s rather than the device’s.</span><button type="button" data-act="alert-clear" data-kind="ranged">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {

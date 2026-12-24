@@ -261,7 +261,7 @@ The app enforces these; a script must also respect them in what it asks for.
 3. **High voltage.** Connect nothing over ±40 V (peak, DC included) to the analyzer, except through a divider rated
    for it (one that brings what reaches the analyzer within ±40 V). The app can't see this whole: it is one of the
    hookup checks, and a script must not confirm it for a person. The app's stop (below) is a last resort, not a
-   protection: it reads only what a run that plays, or a DAC run, captures, only on the +30 dBV ranges and above, and
+   protection: it reads only what a run that plays, a DAC run or a recording of the inputs (`POST /capture`) captures, only on the +30 dBV ranges and above, and
    never DC or a voltage common to both input legs (the inputs are AC-coupled and read the difference). The inputs' own
    limits, the hardware's, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together, on every range. The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
    read, but a level given at the generator into a gain not yet measured can't be checked before it plays. The first
@@ -412,6 +412,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `view` | `{page}`: the page the window shows. Since 0.54.0, with no project open, it is `projects` (the Projects page) or `analyzer` (the Analyzer page); before, the page of the last project |
 | `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null`. Its `progress` counts the points of the sweep it is running |
 | `live` | Live mode's state while it runs, or `null` (also `null` while a stopped session's view is held: see `liveFrozen`). Its `id` numbers the session |
+| `capture` | The last recording of the inputs in one piece in the open project, running or ended, as `POST /capture` answers it, or `null`. See [Recording the inputs in one piece](#recording-the-inputs-in-one-piece) |
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip); since 0.27.0 a run's `flags` as shown, without a quiet check's |
@@ -441,12 +442,20 @@ The app enforces these; a script must also respect them in what it asks for.
 | `capture384Available` | Whether the 384 kHz sample rate is offered for the analyzer connected: its own 384 kHz check passed in both parts with the firmware it runs now (since 0.34.0; before, always false) |
 | `capture384` | Since 0.34.0: whether it is offered and why, `{available, case, words, why, checkedAt, parts}`, as `GET /api/v1/analyzer/check384` begins |
 
-`live` also carries `recording` (`{path, seconds, of, done}` while the recorder runs or after) and `glitches` (the
+`live` also carries `recording` (`{path, seconds, of, done, pieces, why}` while the recorder runs or after) and `glitches` (the
 last five caught: `{at, peakV, times, clusters, snippet, snippetMs, channel, block, when}`). `alerts.glitch` counts
 them: a sharp step (sample to sample, twelve times the residual's usual step and over 10 µV, the tone and DC fitted out)
 in one to three places of a block, not repeating as distortion does. `POST /api/v1/live/record {seconds}` (0.5 to
-600) records what the inputs hear to a 2-channel 32-bit float WAV (1.0 = 1 V at the device: the calibration applied, any gain before the inputs taken out, so behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input; only processed blocks are written, so a dropped block, an unsettled stretch or a range change leaves an unmarked splice) in the project's `recordings/`;
-`POST /api/v1/live/record/stop` ends it early. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
+600) records what the inputs hear to a 2-channel 32-bit float WAV (1.0 = 1 V at the device: the calibration applied, any gain before the inputs taken out, so behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input) in the project's `recordings/`;
+`POST /api/v1/live/record/stop` ends it early. **This is not a recording in one piece.** Only the blocks that live mode
+analyses are written, one after another. A block that was dropped, came before the signal had settled or was read during
+a change of input range is missing, and nothing in the file marks the place. `pieces` is the number of separate
+stretches that the file is joined from: 1 means one piece. For a recording in one piece, use `POST /api/v1/capture`
+([Recording the inputs in one piece](#recording-the-inputs-in-one-piece)). If few blocks are analysed, the file fills more
+slowly than real time. A recording that is still not full after twice the seconds asked for plus 10 s ends with what it
+has (`done` true, `seconds` below `of`), and `why` gives the cause. It also ends if live mode stops or fails. `why` is
+`null` for a full recording and `"Stopped"` after `POST /live/record/stop`. `pieces`, `why` and this time limit are new
+since 0.62.0. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
 logs (of the app's own log, `events.log`, the open project's lines and the app's own only), settings, the last five runs' records,
 taken together at one moment (a run saved while the zip is written changes none of them), the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
 
@@ -6383,6 +6392,9 @@ continuously, and every block is analysed as a run would be, averaged over the l
   `liveHop`, `round` and the analyzer's settings restart the stream.
 - `POST /api/v1/live/stop`.
 
+To record what the inputs hear in one piece, use `POST /api/v1/capture` (below); `POST /api/v1/live/record` joins the
+blocks that live mode analyses.
+
 **Freeze on stop.** When live ends for any reason (`/live/stop`, `/outputs/off`, the hookup withdrawn or lapsing, a
 settings change that stops it, the sample rate or the analyzer changing, connecting or disconnecting, an error), the
 stream stops and the outputs fall silent as before, and its last view is held: state's `live` is `null` (nothing
@@ -6422,6 +6434,75 @@ has `blocks`, `dropped` and `underruns`.
 Set at the output, live probes first (single acquisitions, a second or two) and then streams at the level it found:
 state's `live.probing` says what it is doing until then, and `live.drive` is the probe's record once streaming. A new
 target, frequency or `drive` probes again; a failed probe stops live with `live.error` and the outputs silent.
+
+## Recording the inputs in one piece
+
+Since 0.62.0. `POST /api/v1/capture` `{seconds, range?}` records both inputs to a WAV file in one piece while the
+analyzer only listens. Every frame that the analyzer's stream delivers is written as it comes. Nothing is analysed
+meanwhile, so nothing falls behind between two blocks.
+
+- `seconds`: 0.5 to 600.
+- `range`: the input range for the recording, in dBV (0, 6, 12, 18, 24, 30, 36 or 42). Without it, the range in force is
+  used (`inputRange` of `GET /status`). The range is fixed for the whole recording and put back afterwards.
+
+**When it may start.** The rule is the one for live mode when it only listens. It needs an open project (409
+`no_project`) and the analyzer connected (409 `not_connected`) at the rate that `analyzer.rate` names (409
+`rate_mismatch`). No job, test sequence or relock measurement may be running (409 `busy`), and `dac.source` must not be a
+digital source (409 `dac_live_not_offered`). No hookup confirmation is needed, because nothing plays. Live mode and the
+tone kept between runs stop first, as they do for a run, and the outputs are sent only zeros. After the recording, the
+tone kept between runs follows the same rule as after a Noise & hum run: it is not started again until the next Level &
+distortion run. The settings and the hookup's confirmation are not changed.
+
+**The answer** (202) is the recording as it stands. `GET /state` has the same object as `capture`, during the recording
+and afterwards:
+
+| Field | What |
+|---|---|
+| `path` | The file, in the project's `recordings/`, named `<date>_<time>_inputs.wav`; `null` if it ended with nothing recorded |
+| `seconds`, `of` | How much has been written, and how much was asked for |
+| `done` | True once the file is closed |
+| `why` | If it ended before `of`, the cause (`"Stopped"` for a stop); else `null` |
+| `lost` | The places where frames are missing: `[{frame, frames, cause}]`, in the order of the file; `[]` if there are none |
+| `startedAt` | The computer's clock time of frame 0: ISO 8601 in UTC, with milliseconds; `null` until the first block has arrived |
+| `frames`, `rate`, `inputRange` | The frames written, the sample rate, and the input range in dBV |
+| `job` | The id of its job |
+
+The file has the form that `POST /live/record` writes: two channels, 32-bit float, 1.0 = 1 V at the device, at the
+analyzer's sample rate, 384 kHz included where that is offered. Frame 0 comes a little after the call: 43 ms of lead-in,
+and after a change of input range the wait for the inputs to settle (`settleS`). After a change of sample rate, the
+recording first waits for the clock to settle, as a run does.
+
+**It runs as a job** (`kind` `"capture"`). Other jobs, live mode, and changes of the analyzer or the project are refused
+with 409 `busy` until it ends. `POST /api/v1/capture/stop` ends it and answers once the file is closed; with no recording
+running, it answers 409 `not_recording`. `POST /jobs/{id}/cancel`, `POST /outputs/off`, Stop in the window and a
+withdrawal of the hookup also end it, and the file has what came before.
+
+**An input past its limit ends it.** Every block is held to the limit that a run is held to (40 V peak, item 3 of the
+rules). The recording ends, the file has what came before that block, `why` gives the reading, and the hookup is
+withdrawn. Live mode that only listens does not check this limit. On ranges below +30 dBV the inputs clip before they
+read that much.
+
+**What `lost` shows.** Frame n was taken n / `rate` seconds after frame 0. Where the number of missing frames is known,
+the file has zeros of the same length in their place, so that the time after them is still right.
+
+- A transfer from the analyzer that came back short: the frames it lacks, with zeros in the file.
+- The disk fell behind by more than 64 MB (43 s at 192 kHz): the blocks left out, with zeros in the file.
+- The stream to the analyzer ran dry, because the computer was held up for more than about 0.2 s: frames may have passed
+  unread at this place. How many is not known, so `frames` is `null`, and the file has no zeros there. From there on, the
+  time in the file may be too early by the missing amount.
+- A transfer that failed, or an analyzer that was unplugged, is not in `lost`. It ends the recording with what came
+  before, and `why` says so.
+
+Frames that the analyzer itself drops, while every transfer arrives whole and on time, cannot be seen: the analyzer has
+no counter of its samples that the app can read. If it matters, record a steady tone with the signal and check that its
+phase does not jump.
+
+**How accurate `startedAt` is.** The app notes the computer's clock when the first block arrives and subtracts the
+block's length (43 ms at 48 kHz, 11 ms at 192 kHz). The block can only arrive late, by the time it takes to come over USB
+and be handed to the app, so `startedAt` is late rather than early: normally by a few milliseconds, and by more if the
+computer was busy at that moment. This has not been measured on a real analyzer. It does not include an error of the
+computer's clock itself. Over a long recording the analyzer's own clock also drifts against the computer's, by 0.06 ms a
+minute for each part per million that they differ. For exact times, use a signal in the recording.
 
 ## Runs on file, overlays, plots and reports
 
@@ -7301,9 +7382,10 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
-| 409 | `rate_mismatch` | a run, sequence or live start while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
+| 409 | `rate_mismatch` | a run, sequence, live start or recording while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a sequence runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
-| 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
+| 409 | `not_live` | `POST /live/record`, or resetting the peak hold, with live mode off |
+| 409 | `not_recording` | a recording's stop with nothing recording |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
 | 409 | `session_unreadable` | the project's file can't be read, was changed or damaged, or is from a newer version |
 | 409 | `project_in_use` | the project is held by another running process (another Timbrescope, or a command saving a run in it) |
@@ -7461,6 +7543,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
 | Test sequences and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `load_step_preset`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `recipe_steps`, `set_recipe_steps`, `abort_step`, `skip_rest`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
+| Recording the inputs in one piece | `capture`, `capture_stop` |
 | Results | `results`, `results_analysis`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `analyse_run`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
 | Limits, curves and references | `limits`, `set_limit_rules`, `edit_limit_rule`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
@@ -7481,6 +7564,7 @@ run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
 recipes | recipe ID [--level NAME=CHOICE ...] [--wait] [--no-show] | recipe-import PATH [--replace] | recipe-export ID PATH
 job ID | points ID [--after N] | wait ID | cancel ID | continue ID --prompt N [--by "who, how"] [--answer TEXT]
 live start thd|noise | live latest | live keep | live stop
+capture SECONDS [--range N] [--wait] | capture-stop
 results M [--graph] | readings M | run-results RUN | run-analyse RUN [--set g.k=v ...] [--keep] | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
 runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | report [pdf|csv|both] | log [--after N]
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit

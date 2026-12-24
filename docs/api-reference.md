@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 163 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 165 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -84,8 +84,10 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/jobs/{jobId}/continue` | `prompt`, `by`, `answer`, `choice` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {prompt, by?, answer?, choice?}. Only once the person at the bench has done it. prompt: the number of the prompt answered (the job's prompt.n, as shown to them): one no longer up is 409 prompt_changed and nothing carries on. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user. A plain Continue is never taken as an answer: a prompt whose needs is choice takes choice (the id of one of its choices), answer takes something typed in answer (its note names what), choice or answer either; without it the Continue is refused, 400 answer_needed, saying what is needed, and the prompt stays up. |
 | POST | `/api/v1/live/start` | `measurement`, `show` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | none | Start live mode's peak hold again from the next block. |
-| POST | `/api/v1/live/record` | `seconds` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
+| POST | `/api/v1/live/record` | `seconds` | Record the blocks that live mode analyses, joined, to a WAV in the project's recordings folder: {seconds}. pieces: how many separate stretches the file is joined from (1: one piece); for a recording in one piece, POST /capture. |
 | POST | `/api/v1/live/record/stop` | none | Stop the recording now (it saves what it has). |
+| POST | `/api/v1/capture` | `seconds`, `range` | Record both inputs in one piece while the analyzer only listens, as a job (202), to a WAV in the project's recordings folder: every frame its stream delivers, none analysed. {seconds: 0.5 to 600, range?: the input range for it, dBV (0, 6, 12, 18, 24, 30, 36 or 42; the one in force without it), fixed throughout and put back afterwards}. Returns {path, seconds, of, done, why, lost: [{frame, frames, cause}], startedAt, frames, rate, inputRange, job}, which the state carries as capture as it goes on. It starts where continuous mode that only listens does: no hookup confirmation is needed; 409 no_project, not_connected, busy, rate_mismatch, dac_live_not_offered. |
+| POST | `/api/v1/capture/stop` | none | End the recording of the inputs now: answered once the file is closed with what came before (409 not_recording when none runs). |
 | POST | `/api/v1/diagnostics/bundle` | none | One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping. |
 | POST | `/api/v1/outputs/off` | none | Silence the analyzer now: cancels a running job, stops live and the tone kept between runs. |
 | POST | `/api/v1/live/stop` | none | Stop live mode (the outputs go silent); its last view is held until a run, live or a save (POST /live/keep) takes its place. |

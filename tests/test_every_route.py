@@ -233,6 +233,11 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch, no_finder):
         assert kept["id"] in [r["id"] for r in c.runs()]
         c.live_start("thd")
         assert c.outputs_off() is not None and c.state()["live"] is None            # the one stop for everything
+        got = c.capture(0.5, range=6, wait=True)                                      # the inputs recorded in one piece
+        assert got["done"] and got["seconds"] == 0.5 and got["lost"] == []
+        with pytest.raises(ClientError) as e:
+            c.capture_stop()
+        assert e.value.code == "not_recording"
         # -- the DAC: a digital source (12.6) -----------------------------------------------------------------------------------
         devs = c.audio_devices()
         assert [d["id"] for d in devs["devices"]] == ["sim-sharp-filter", "sim-slow-filter", "sim-dsd"] and devs["demo"]

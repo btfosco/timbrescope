@@ -1898,7 +1898,8 @@
    "hover": "Record what the inputs hear to a WAV file in continuous mode.",
    "title": "The recorder",
    "paras": [
-    "While continuous mode runs on Level & distortion or Noise & hum, Record, above the graph, writes what the inputs hear to a WAV file in the project’s recordings folder, for 10 s to 5 min, both channels, 32-bit float, at the sample rate in use. 1.0 in the file is 1 V at the device (the analyzer’s calibration applied, and any Probe / preamp gain (L) and (R) taken out: behind a −20 dB divider, 1.0 is 0.1 V at the analyzer’s inputs), so a level read in another program is the level the device put out. The tone keeps playing as it was; nothing changes at the outputs."
+    "While continuous mode runs on Level & distortion or Noise & hum, Record, above the graph, writes what the inputs hear to a WAV file in the project’s recordings folder, for 10 s to 5 min, both channels, 32-bit float, at the sample rate in use. 1.0 in the file is 1 V at the device (the analyzer’s calibration applied, and any Probe / preamp gain (L) and (R) taken out: behind a −20 dB divider, 1.0 is 0.1 V at the analyzer’s inputs), so a level read in another program is the level the device put out. The tone keeps playing as it was; nothing changes at the outputs.",
+    "The file holds only the blocks that continuous mode analysed, one after another. If blocks in between were not analysed, the message at the end says how many separate stretches the file is joined from. A recording that is still not full after twice the time asked for plus 10 s ends with what it has. A recording that a script starts through the programming interface (POST /api/v1/capture) is different: the analyzer only listens, and the file holds every sample in one piece."
    ]
   },
   "diagnostics": {

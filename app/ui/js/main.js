@@ -568,7 +568,8 @@
     if (now && fresh) QA.say(head(j) + ': Running');
     const ended = !!j && !now && ((fresh && ['done', 'failed', 'cancelled'].indexOf(j.state) >= 0) || (was && pj.id === j.id));
     if (ended) {
-      if (j.state === 'cancelled') QA.say(head(j) + ': Stopped');
+      if (j.kind === 'capture' && j.state === 'done') QA.say(head(j) + ': finished');
+      else if (j.state === 'cancelled') QA.say(head(j) + ': Stopped');
       else if (j.state === 'failed') QA.say(head(j) + ': ' + (j.error || 'failed'), true);
       else if (j.kind === 'characterise') after.push(() => { const b = document.querySelector('#banners .char-ending .grow'); QA.say(b ? b.textContent : head(j) + ': done'); });
       else if (j.state === 'done') QA.S.ui.tellEnd = { page: (j.progress || {}).measurement || (j.measurements || [])[0], runs: j.runIds || [], at: Date.now() };

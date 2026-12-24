@@ -46,6 +46,8 @@ from qa403.sweep import LOOPBACK_DELAY_FRAMES
 from . import APP_VERSION, CONFIG_DIR, app_build
 from . import baseline as BL
 from . import canned
+from . import capture as CP
+from .capture import wav_header as _wav_header
 from . import terms as TM
 from . import engine as E
 from . import idle as _idle
@@ -194,6 +196,8 @@ class Job:
         self.error_code: Optional[str] = None          # (N4) a failed job's refusal code where it ended on one (errorCode)
         self.thread: Optional[threading.Thread] = None
         self.show = False                              # the window goes to each measurement as it starts
+        self.recorder: Optional[CP.Recorder] = None    # a recording of the inputs (kind "capture"): its stream and its file
+        self.capture_of: Optional[dict] = None         # ... {path, of, rate, range, stop, why, ...} (Controller.capture)
         # The points of the sweep now running, as they are measured (engine.Ctx.point), and which series they are:
         # the count goes up with every new measurement of the job, pass of a repeat and value of a nested sweep.
         self.points: List[dict] = []
@@ -628,14 +632,6 @@ def _publish_pair(staged: List[Tuple[Path, Path]], present: Optional[set] = None
             was.unlink()
         except OSError:
             pass
-
-
-def _wav_header(fs: int, frames: int) -> bytes:
-    """A WAVE header for 2-channel 32-bit float (format 3), `frames` long."""
-    import struct
-    data = frames * 8
-    return (b"RIFF" + struct.pack("<I", 36 + data) + b"WAVE" + b"fmt " + struct.pack("<IHHIIHH", 16, 3, 2, fs, fs * 8, 8, 32)
-            + b"data" + struct.pack("<I", data))
 
 
 def _not_judged(m: str, results: Optional[dict], snap: dict, verdict: Optional[dict]) -> dict:
@@ -1653,6 +1649,7 @@ class Controller:
         if self.session is not None:                   # a project opened at launch: its jobs' ids go on from its count
             self.job_count = self._jobs_used(self.session)
         self.live: Optional[LiveBench] = None
+        self.capture_job: Optional[Job] = None         # the last recording of the inputs in one piece (capture)
         self.lives = 0                                 # live sessions started: each one's number (state's live.id)
         # live mode's last view, held after it stopped (Stop, the output light, a stop the app made): what the window
         # drew last, and what Keep needs to keep it. None while live runs, and once a run, live, Keep or another project
@@ -2222,6 +2219,9 @@ class Controller:
     def _need_idle_analyzer(self, what: str) -> None:
         if getattr(self, "_closing", False):           # shutdown has begun: nothing new starts
             raise ApiError(409, "busy", f"The app is quitting: it doesn't {what} now.")
+        if self.job is not None and self.job.kind == "capture" and self.job.state == "running":
+            raise ApiError(409, "busy", f"The inputs are being recorded (job {self.job.id}): wait for the recording or stop it before "
+                                        f"you {what}.")
         if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
         if self._relocking is not None:
@@ -13243,7 +13243,28 @@ class Controller:
 
     def live_record(self, seconds: float) -> dict:
         """Record what the inputs hear while live, to a WAV file in the project's recordings folder (32-bit float, two
-        channels, 1.0 = 1 V at the device: any gain before the inputs taken out)."""
+        channels, 1.0 = 1 V at the device: any gain before the inputs taken out): the blocks continuous mode analyses,
+        joined. A recording in one piece is capture()'s."""
+        seconds = self._record_seconds(seconds)
+        with self.lock:
+            sess = self._need_project("record")
+            if self.live is None or self.live.session is None:
+                raise ApiError(409, "not_live", "Start continuous mode first: the recorder takes what it hears.")
+            if self.live.rec is not None and not self.live.rec["done"]:
+                raise ApiError(409, "recording", "Already recording.")
+            path = self._recording_path(sess, self.live.meas)
+            out = self.live.start_recording(path, seconds)
+            self._bump()
+            return out
+
+    @staticmethod
+    def _recording_path(sess: Session, what: str) -> Path:
+        """Where a recording made now goes: the project's recordings folder, named by when it began and what made it."""
+        return sess.path / "recordings" / f"{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{what}.wav"
+
+    @staticmethod
+    def _record_seconds(seconds: Any) -> float:
+        """How long a recording is asked for, 0.5 to 600 s, or 400."""
         if isinstance(seconds, bool) or not isinstance(seconds, (int, float, str)):
             raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.")
         try:
@@ -13254,24 +13275,177 @@ class Controller:
             raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.")
         if not 0.5 <= seconds <= 600:
             raise ApiError(400, "bad_request", "seconds is from 0.5 to 600.")
-        with self.lock:
-            sess = self._need_project("record")
-            if self.live is None or self.live.session is None:
-                raise ApiError(409, "not_live", "Start continuous mode first: the recorder takes what it hears.")
-            if self.live.rec is not None and not self.live.rec["done"]:
-                raise ApiError(409, "recording", "Already recording.")
-            path = sess.path / "recordings" / f"{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{self.live.meas}.wav"
-            out = self.live.start_recording(path, seconds)
-            self._bump()
-            return out
+        return seconds
 
     def live_record_stop(self) -> dict:
         with self.lock:
             if self.live is None or self.live.rec is None:
                 raise ApiError(409, "not_recording", "Nothing is recording.")
-            out = self.live.stop_recording()
+            out = self.live.stop_recording("Stopped")
             self._bump()
             return out
+
+    # -- the inputs recorded in one piece, listening only (app.capture) ---------------------------------------------------
+    CAPTURING = "Recording the inputs"
+
+    def capture(self, seconds: Any = None, range: Any = None) -> dict:  # noqa: A002  (the API's own name for it)
+        """Record both inputs in one piece for `seconds`, as a job, the analyzer only listening: every frame its stream
+        delivers, in volts at the device, to a WAV file in the project's recordings folder. `range`: the input range for
+        it (dBV; the one in force without it), put back afterwards. It may start exactly where continuous mode that only
+        listens may (live_start on Noise & hum): a project open, the analyzer connected at the rate the settings name, no
+        job and no relock measurement running, no DAC fed from a digital source; no hookup confirmation, as nothing plays.
+        What played before (continuous mode, the tone between runs) stops first, as it does for a run."""
+        seconds = self._record_seconds(seconds)
+        if range is not None and (isinstance(range, bool) or not isinstance(range, (int, float)) or range not in P.INPUT_RANGES_DBV):
+            raise ApiError(400, "bad_request", "range is one of the analyzer's input ranges, dBV: "
+                                               + ", ".join(str(r) for r in P.INPUT_RANGES_DBV) + ". Leave it out for the one in force.")
+        with self.lock:
+            sess = self._need_project("record")
+            self._need_qa()
+            self._need_idle_analyzer("record the inputs")   # busy first: nothing touched
+            self._need_rate_in_force()
+            if E.live_digital_words("noise", self.settings):
+                raise ApiError(409, "dac_live_not_offered", "Recording the inputs isn't offered for a DAC fed from a digital source, and neither "
+                                                            f"is continuous mode. The Signal source is {TM.choice_label('dac', 'source', self.settings['dac']['source'])}: "
+                                                            "choose Generator to record while another player feeds the DAC.")
+            self._need_tone_ok("noise")                # (it plays nothing: no hookup is asked for)
+            self._stop_live_and_idle("a recording of the inputs started")
+            job = Job(self._next_job_id(), "capture", [])
+            job.session = sess
+            job.hookup_key = self._hookup_key() if self.hookup is not None else None
+            rate = int(self.qa.sample_rate)
+            path = self._recording_path(sess, "inputs")
+            k = 1
+            while path.exists():                       # (two in one second: neither is written over)
+                k += 1
+                path = path.with_name(self._recording_path(sess, "inputs").stem + f"-{k}.wav")
+            job.capture_of = {"path": str(path), "of": seconds, "rate": rate, "want": int(round(seconds * rate)), "stop": False,
+                              "range": int(self.qa.input_range if range is None else range), "why": None}
+            job.step = {"measurement": "capture", "index": 0, "of": 1, "k": 0, "n": 1, "message": "Starting"}
+            self.job, self.jobs[job.id] = job, job
+            self.capture_job = job
+            self._clear_for_new_run(job.id)
+            self._log("job", f"Recording the inputs started: {seconds:g} s at {rate / 1000:g} kHz", job=job.id)
+            job.thread = threading.Thread(target=self._capture_main, args=(job,), name="qa403-app-job", daemon=True)
+            job.thread.start()
+            self._bump()
+            return self.capture_info()
+
+    def capture_stop(self) -> dict:
+        """End the recording now; the file has what came before. Answered once it is closed."""
+        with self.lock:
+            job = self.job
+            if job is None or job.kind != "capture" or job.done.is_set():
+                raise ApiError(409, "not_recording", "Nothing is recording.")
+            job.capture_of["stop"] = True
+        job.done.wait(self.SHUTDOWN_WAIT_S)
+        with self.lock:
+            return self.capture_info()
+
+    def capture_info(self) -> Optional[dict]:
+        """The last recording of the inputs in the open project, running or ended, as POST /capture answers and the state
+        has it, or None: {path, seconds, of, done, why, lost, startedAt, frames, rate, inputRange, job}."""
+        job = self.capture_job
+        if job is None or job.session is not self.session or self.session is None:
+            return None
+        c, r = job.capture_of, job.recorder
+        frames, done = (r.frames if r is not None else 0), job.done.is_set()
+        return {"path": None if done and not frames else c["path"], "seconds": round(frames / c["rate"], 2), "of": c["of"],
+                "done": done, "why": c["why"] if done else None, "lost": [dict(x) for x in r.lost] if r is not None else [],
+                "startedAt": r.started_at() if r is not None else None, "frames": frames, "rate": c["rate"],
+                "inputRange": c["range"], "job": job.id}
+
+    def _capture_main(self, job: Job) -> None:
+        qa, c = self.qa, job.capture_of
+        range0, end, lost = qa.input_range, None, False
+
+        def step(msg, k=0, n=1):
+            with self.lock:
+                job.step = {"measurement": "capture", "index": 0, "of": 1, "k": k, "n": n, "message": msg}
+                self._bump()
+        asked = lambda: job.cancel.is_set() or c["stop"]  # noqa: E731
+        try:
+            with self.lock:
+                snap = copy.deepcopy(self.settings)
+                qa.disarm()                            # it only listens: nothing is armed, whatever ran before
+                qa.input_wiring = ST.wiring(snap["path"])["in"]
+                E.set_bench(qa, snap)                  # the gain before the inputs: volts at the device
+                self._driver_from(qa, snap)
+            qa.set_input_range(c["range"])
+            if qa.clock_settling() > 0:
+                qa.wait_for_clock(lambda left: step(f"waiting {left:.0f} s for the analyzer's clock to settle"), cancelled=asked)
+            if not asked():
+                path = Path(c["path"])
+                path.parent.mkdir(parents=True, exist_ok=True)
+                job.recorder = rec = CP.Recorder(qa, path, c["want"])
+                rec.start()
+                said = None
+                while not rec.finished.wait(0.1):
+                    if asked():
+                        rec.end()
+                    at = int(rec.frames / c["rate"])
+                    self._capture_clipped(rec, c)
+                    if at != said:
+                        said = at
+                        step(f"{at} of {c['of']:g} s", at, max(1, int(c["of"])))
+                self._capture_clipped(rec, c)
+                lost = isinstance(rec.error, Unplugged)
+                c["why"] = rec.why
+                end = "failed" if rec.why else None
+            if end is None:
+                full = job.recorder is not None and job.recorder.frames >= c["want"]
+                end = "done" if full or not job.cancel.is_set() else "cancelled"
+                c["why"] = None if full else (job.cancel_why if job.cancel.is_set() else None) or "Stopped"
+        except Exception as e:                         # noqa: BLE001  the range, the folder, the stream: said, the job ends
+            end, c["why"], lost = "failed", getattr(e, "strerror", None) or str(e) or type(e).__name__, isinstance(e, Unplugged)
+        finally:
+            with self.lock:
+                try:
+                    self._capture_end(job, qa, range0, end or "failed", lost)
+                finally:
+                    job.finished = _now()
+                    job.state = end or "failed"
+                    job.done.set()
+                    if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing":
+                        self._start_idle(job)          # as at the end of a run, by the same rule (_idle_refusal)
+                    self._bump()
+
+    def _capture_clipped(self, rec: CP.Recorder, c: dict) -> None:
+        """The warning that an input clipped, once a recording."""
+        if rec.clipped and not c.get("clipped"):
+            c["clipped"] = True
+            with self.lock:
+                self._alert("clipped", "the recording of the inputs")
+
+    def _capture_end(self, job: Job, qa, range0: int, end: str, lost: bool) -> None:
+        """(the lock held) After a recording: the analyzer as it was, and what became of the file said."""
+        c, rec = job.capture_of, job.recorder
+        frames = rec.frames if rec is not None else 0
+        if rec is not None and rec.over is not None:
+            self._input_limit_hit(qa, self.CAPTURING, job)         # the alert, the log, the hookup withdrawn
+        gone = lost or not qa.connected
+        if not gone and self.qa is qa:
+            try:
+                qa.set_input_range(range0)
+                self._driver_from(qa)                  # a change made while it ran reaches the driver now
+            except Exception as e:                     # noqa: BLE001  said, and the job still ends
+                self._log("error", f"The input range couldn't be put back after the recording: {e or type(e).__name__}", job=job.id)
+        if rec is not None and not frames:             # nothing in it: no empty file is left behind
+            try:
+                Path(c["path"]).unlink()
+            except OSError:
+                pass
+        gaps = f"; frames missing in {len(rec.lost)} place{'' if len(rec.lost) == 1 else 's'}" if rec is not None and rec.lost else ""
+        what = (f"Recorded {frames / c['rate']:.1f} s of the inputs to {c['path']}{gaps}" if frames else "Nothing of the inputs was recorded")
+        if end == "failed":
+            job.error = c["why"]
+            words = f"The recording of the inputs ended early: {c['why']}"
+            if not gone:                               # (gone: the error line says that the app looks for the analyzer)
+                self.error = words
+            self._log("error", words, job=job.id)
+        self._log("job", what + (f" (of {c['of']:g} s: {c['why']})" if c["why"] else ""), job=job.id)
+        if lost and qa.connected:                      # (else the link's own check found it gone first, and has said so)
+            self._lost(qa)
 
     BUNDLE_HOME, BUNDLE_USER, BUNDLE_SERIAL = "~", "(this computer's user)", "(the unit's serial, left out)"
     BUNDLE_PATH = "(a folder, left out)"
@@ -17715,6 +17889,7 @@ class Controller:
                     # the next run starts
                     "charJob": self.char_job.public() if self.char_job is not None else None,
                     "live": self.live.public() if self.live else None, "liveFrozen": self.frozen_info(), "hookup": self.hookup_info(),
+                    "capture": self.capture_info(),
                     "runs": self._runs_listed(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self._capture_384(),
                     "capture384": self.capture_384_state(),

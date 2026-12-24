@@ -774,12 +774,28 @@ class Client:
         return self.request("GET", f"/api/v1/runs/{run_id}/steps/{int(i)}")
 
     def live_record(self, seconds: float = 10.0):
-        """Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}."""
+        """Record the blocks that live mode analyses, joined, to a WAV in the project's recordings folder: {seconds}.
+        Its pieces says how many separate stretches the file is joined from; capture() records in one piece."""
         return self.request("POST", "/api/v1/live/record", {"seconds": seconds})
 
     def live_record_stop(self):
         """Stop the recording now (it keeps what it has)."""
         return self.request("POST", "/api/v1/live/record/stop", {})
+
+    def capture(self, seconds: float, range: Optional[int] = None, wait: bool = False):  # noqa: A002
+        """Record both inputs in one piece for `seconds` (0.5 to 600) while the analyzer only listens, to a WAV in the
+        project's recordings folder: {path, seconds, of, done, why, lost, startedAt, frames, rate, inputRange, job}, as
+        the state's capture carries it on. range: the input range for it (dBV), put back afterwards. wait: returns once
+        it has ended."""
+        out = self.request("POST", "/api/v1/capture", {k: v for k, v in (("seconds", seconds), ("range", range)) if v is not None})
+        if wait:
+            self.wait(out["job"])
+            out = self.state()["capture"]
+        return out
+
+    def capture_stop(self):
+        """End the recording of the inputs now: the file has what came before."""
+        return self.request("POST", "/api/v1/capture/stop", {}, timeout=60)
 
     def diagnostics_bundle(self):
         """One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone
@@ -1327,6 +1343,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, save what is on show as a run")
     p.add_argument("measurement", nargs="?", choices=["thd", "noise"], help="with start: which")
+    p = sub.add_parser("capture", help="record both inputs in one piece to a WAV file, the analyzer only listening")
+    p.add_argument("seconds", type=float, help="how long: 0.5 to 600 s")
+    p.add_argument("--range", type=int, help="the input range for it, dBV: 0, 6, 12, 18, 24, 30, 36 or 42 (left out: the one in force)")
+    p.add_argument("--wait", action="store_true", help="wait for it to end")
+    sub.add_parser("capture-stop", help="end the recording now: the file has what came before")
     p = sub.add_parser("results", help="the run on show: every reading (without the graph's arrays unless --graph)")
     p.add_argument("measurement", help=ms)
     p.add_argument("--graph", action="store_true", help="include the graph's arrays")
@@ -1460,6 +1481,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "live":
             out = {"start": lambda: c.live_start(a.measurement), "stop": c.live_stop, "latest": c.live_latest,
                    "keep": c.live_keep}[a.action]()
+        elif a.cmd == "capture":
+            out = c.capture(a.seconds, range=a.range, wait=a.wait)
         elif a.cmd == "results":
             out = c.results(a.measurement, graph=a.graph)
         elif a.cmd == "readings":
@@ -1549,7 +1572,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                               "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
                               "projects": "projects", "project": "project", "close-project": "close_project",
                               "selftest": "selftest", "quit": "quit", "undo": "undo", "redo": "redo", "recipes": "recipes",
-                              "outputs-off": "outputs_off", "front": "window_front", "audio-devices": "audio_devices",
+                              "outputs-off": "outputs_off", "capture-stop": "capture_stop", "front": "window_front", "audio-devices": "audio_devices",
                               "dac": "dac", "dac-release": "dac_release", "characterisation": "characterisation"}[a.cmd])()
     except ClientError as e:
         print(json.dumps({"error": {"status": e.status, "code": e.code, "message": e.message}}, indent=1))
