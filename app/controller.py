@@ -13022,7 +13022,7 @@ class Controller:
                 # at for the wiring in use, and each rate's readout
                 "chars": by_rate, "charRates": list(CH.CHAR_RATES), "check384": c384, "dacJudged": dj,
                 "readouts": readouts, "readoutsByWiring": readouts_by,
-                # (since 0.6x) the noise correlated between the inputs, per wiring and rate, each from that rate's record
+                # (since 0.61.0) the noise correlated between the inputs, per wiring and rate, each from that rate's record
                 # (CH.shared_line; None where its shorted inputs were not measured)
                 "sharedNoise": {w: {str(r): CH.shared_line(f, r) for r, f in figs.items()}
                                 for w, figs in (("unbalanced", figs_at), ("balanced", figs_bal))},

@@ -3206,7 +3206,7 @@
         + ['Correlated: noise common to both inputs, in percent of their noise power (−: opposite polarity). “±” is one standard deviation.',
           '“&lt;” is a bound: the correlation is too small to measure. In at least 99 of 100 simulated recordings, the true value was below it.',
           'Below the noise: the same figure in dB: the most that cross-correlation can lower the analyzer’s own noise. With “&gt;”, that limit is at least the figure shown.',
-          'Level: the level of the correlated noise. Lines that stand above the noise are excluded from the first three columns.',
+          'Level: the level of the correlated noise. Lines that stand above the noise are excluded from Correlated, Below the noise and Level.',
           shAt.mainsHz ? `Mains lines: the correlated part of the multiples of ${shAt.mainsHz} Hz that stand above the noise, in percent of the inputs’ power at those lines, and its level. “—”: none stands above the noise.` : 'Mains lines: none stands above the noise (“—”).'].map((x) => `<div class="hint char-ro-note">${x}</div>`).join(''));
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';
     const ranges = `<div class="card-head" style="margin-top: 10px"><b>Distortion, clip points and range steps</b><span class="muted num" style="font-size: 12px">clip points in dBV</span></div>`

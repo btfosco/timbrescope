@@ -31,7 +31,7 @@ from test_window_js import app, window_js  # noqa: F401  (skips off macOS)
 BEFORE = json.loads((Path(__file__).parent / "data" / "shared_input_noise_before.json").read_text(encoding="utf-8"))
 RATES = (48000, 96000, 192000)
 OPEN = {"IN L": None, "IN R": None}
-OLD = "Not measured: this characterisation was made with a version before 0.6x. Characterise again."
+OLD = "Not measured: this characterisation was made with a version before 0.61.0. Characterise again."
 
 
 def _unit(rate, seed=7, wiring=OPEN, **kw):

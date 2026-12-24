@@ -747,7 +747,7 @@ def mains_bands_dbv(x: np.ndarray, fs: int, mains_hz: float) -> Optional[List[fl
 # --- The noise correlated between the two inputs (from the shorted inputs' records) ------------------------------------
 
 # The version that first measured it, as a record from before it is told (the window's words)
-SHARED_SINCE = "0.6x"
+SHARED_SINCE = "0.61.0"
 SHARED_NAME = "Correlated input noise"
 # Why a range has no figure, in words that follow "Not measured" and its range
 SHARED_WHY = {"overloaded": "an input overloaded with the inputs shorted. Check the shorting caps, then characterise again",

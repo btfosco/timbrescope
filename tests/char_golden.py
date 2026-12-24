@@ -35,7 +35,7 @@ VOLATILE = {"made", "seconds", "at", "created", "id", "runId", "runIds", "path",
             "endedAt", "endedWords", "elapsedS", "wallS", "durationS", "took", "when", "savedAt"}
 
 # figures the records gained after the golden files were written: left out, so that the rest is compared figure for figure
-# (sharedNoise, 0.6x: tests/test_shared_input_noise.py holds what it reads, and that a DAC run is handed none of it)
+# (sharedNoise, 0.61.0: tests/test_shared_input_noise.py holds what it reads, and that a DAC run is handed none of it)
 ADDED = {"sharedNoise"}
 
 
