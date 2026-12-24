@@ -118,7 +118,8 @@ PROCEDURES: Dict[str, List[str]] = {
     "nmod": ["aes17more.signal_mod_noise", "aes17more.noise_mod_low", "path.continuity"],
     "oob": ["aes17more.oob_noise", "aes17more.images", "aes17more.overload", "spectra.x9_wide", "spectra.x10_filter",
             "spectra.x11_impulse", "spectra.x12_peaks", "spectra.x13_folding", "spectra.x25_compression",
-            "path.continuity"],
+            # path.level only where the compression sweep's 997 Hz step is at L1 (_sweep_at_l1)
+            "path.level", "path.continuity"],
     "lowlevel": ["lowlevel.x6_waveform", "lowlevel.x7_staircase", "lowlevel.x8_offset", "lowlevel.x8_idle_tones",
                  "lowlevel.x27_truncation", "path.continuity"],
     "jtest": ["lowlevel.x14_jtest", "lowlevel.x15_jitter", "path.continuity"],
@@ -704,9 +705,17 @@ def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], check
 _FAMILY_HZ = re.compile(r"^[A-Za-z0-9]+:(-?\d+(?:\.\d+)?)(?::|$)")
 
 
-def _reading_hz(r: _M.Reading, default: float) -> float:
+# The readings of the tone on an offset [design 10.2 X8]: the number in their keys is the offset in LSB, never a frequency,
+# so the tone is their part's own (offset:<LSB>)
+_ON_AN_OFFSET = ("offsetTone", "offsetThd", "offsetNoise")
+
+
+def _reading_hz(r: _M.Reading, default: float, tones: Optional[Dict[str, float]] = None) -> float:
     """The tone a reading is read at: the frequency in its key's family ("thdn:20000:-1", "response:1000"), else the
-    session's tone."""
+    session's tone; for a tone on an offset, the part's own tone (tones: each part's, Hz)."""
+    root, _, rest = r.key.partition(":")
+    if root in _ON_AN_OFFSET:
+        return float((tones or {}).get(f"offset:{rest}", default))
     m = _FAMILY_HZ.match(r.key)
     if m:
         f = float(m.group(1))
@@ -783,7 +792,8 @@ def _as_sent(r: _M.Reading) -> bool:
 
 def _gated(procedure: str, r: _M.Reading, rep: Any, f0: float, excess_max_s: float, margin_db: float,
            levels: Optional[Dict[str, Any]] = None,
-           pairs: Optional[Dict[Tuple[str, str], _M.Reading]] = None) -> Tuple[_M.Reading, bool]:
+           pairs: Optional[Dict[Tuple[str, str], _M.Reading]] = None,
+           tones: Optional[Dict[str, float]] = None) -> Tuple[_M.Reading, bool]:
     """A reading through the session's gate [design 8.4]: (the reading as left, whether the gate made it a dash). A
     figure of the stream as sent is never gated (_as_sent, _AS_SENT_PROCEDURES). A "<" bound the gate would dash for the clock's leakage is
     kept with the gate's words as a note: the leakage can only add to what was read, so the bound stays true (except
@@ -793,7 +803,7 @@ def _gated(procedure: str, r: _M.Reading, rep: Any, f0: float, excess_max_s: flo
         return r, False
     fig = _figure_re_tone(r, levels, pairs)
     in_band = not any(r.key == k or r.key.startswith(k + ":") for k in _OUT_OF_BAND_KEYS)
-    g = _B.gate(rep.sigma_s, rep.predicted_s, rep.blocks, _reading_hz(r, f0), figure_db=fig, in_band=in_band,
+    g = _B.gate(rep.sigma_s, rep.predicted_s, rep.blocks, _reading_hz(r, f0, tones), figure_db=fig, in_band=in_band,
                 excess_max_s=excess_max_s, margin_db=margin_db, dof=_dof(rep), kept=_kept(rep))
     # only on the leakage branch: a steered clock smears a line out of its bin, so a bound read from the noise in the
     # bin can sit under the true line and is dashed like any figure
@@ -811,9 +821,10 @@ _ACROSS_RATES = "dsd.s10_rates"
 
 def _gate_result(procedure: str, readings: Sequence[_M.Reading], rep: Any, f0: float, excess_max_s: float,
                  margin_db: float, levels: Optional[Dict[str, Any]] = None,
-                 rates_now: Optional[Iterable[int]] = None) -> Tuple[List[_M.Reading], int, Optional[str]]:
+                 rates_now: Optional[Iterable[int]] = None,
+                 tones: Optional[Dict[str, float]] = None) -> Tuple[List[_M.Reading], int, Optional[str]]:
     """A procedure's readings through the gate, then each figure derived from another (_DERIVED_FROM) dashed with
-    its source: (readings, how many the gate dashed, the first reason).
+    its source: (readings, how many the gate dashed, the first reason). tones: each part's own tone, Hz (_reading_hz).
 
     [design 10.3 S10, 8.4]: the table across DSD rates (keys rates:<rate>:<figure>) holds this run's S1, S3, S4 and S5
     figures at its own rates (rates_now; None: every row is this run's), each gated as the figure it is, at its own
@@ -831,10 +842,10 @@ def _gate_result(procedure: str, readings: Sequence[_M.Reading], rep: Any, f0: f
                 out.append(r)
                 continue
             g, dashed = _gated(procedure, dataclasses.replace(r, key=bits[2]), rep, f0, excess_max_s, margin_db,
-                               levels, pairs)
+                               levels, pairs, tones)
             g = dataclasses.replace(g, key=r.key)
         else:
-            g, dashed = _gated(procedure, r, rep, f0, excess_max_s, margin_db, levels, pairs)
+            g, dashed = _gated(procedure, r, rep, f0, excess_max_s, margin_db, levels, pairs, tones)
         if dashed:
             n += 1
             first = first or g.reason
@@ -1654,6 +1665,11 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
     return rec
 
 
+# [design 7.2 item 7]: an L2 from a device check of an earlier version, which did not record the range it is on
+L2_RANGE_NOT_RECORDED = ("The maximum output level (L2) comes from a DAC check that did not record the input range it was "
+                         "read on, so it is taken as read on the lowest range: a figure held against it can be off by the "
+                         "level step between the two ranges. A new DAC check records the range.")
+
 _CLAUSE = re.compile(r"^(AES17\s+[0-9][0-9.]*[a-z]?|SB\s+[A-Z0-9.]+|[0-9]+\.[0-9.]+)\s*:")
 
 
@@ -1935,12 +1951,14 @@ def _axis_phrase(a: Dict[str, Any]) -> str:
 
 
 def _views(results: Sequence[_M.Result], extra: Sequence[_M.Series],
-           bounds: Optional[Dict[int, List[Optional[str]]]] = None) -> Dict[str, Any]:
+           bounds: Optional[Dict[int, List[Optional[str]]]] = None,
+           named: Optional[Dict[int, str]] = None) -> Dict[str, Any]:
     """The graph's views. One view holds one quantity against one other: series of a view whose units differ from its
     first series' (a ratio beside a level in dBV, x re L1 beside x re L2, a density beside its running total) are
     put in a view of their own, named after the view and the units, so no axis or cursor reads one series in
     another's unit or reference [AES17 6.3.4; design errata E1]. A series carries "bounds" (each point's "<", ">"
-    or None) where _finish_series found a bound among its points. The program's own layout."""
+    or None) where _finish_series found a bound among its points. named: filled with the view each series lies in, by
+    the series' id, for the procedures' own JSON (_result_json). The program's own layout."""
     by: "collections.OrderedDict[str, List[_M.Series]]" = collections.OrderedDict()
     base_of: Dict[str, str] = {}
     groups: Dict[str, List[Tuple[Tuple[str, str], str]]] = {}
@@ -1973,6 +1991,8 @@ def _views(results: Sequence[_M.Result], extra: Sequence[_M.Series],
         for sr in ss:
             d = _plain(sr.to_json())
             d["view"] = v          # a series moved to a view of its own names it
+            if named is not None:
+                named[id(sr)] = v
             b = (bounds or {}).get(id(sr))
             if b is not None:
                 d["bounds"] = list(b)
@@ -2046,14 +2066,17 @@ def _finish_series(res: _M.Result, before: Sequence[_M.Reading], bounds: Dict[in
             bounds[id(s)] = signs
 
 
-def _result_json(res: _M.Result, bounds: Dict[int, List[Optional[str]]]) -> Dict[str, Any]:
+def _result_json(res: _M.Result, bounds: Dict[int, List[Optional[str]]],
+                 named: Optional[Dict[int, str]] = None) -> Dict[str, Any]:
     """A procedure's result as JSON, each series with the "bounds" _finish_series found for its points, as the views
-    carry them, so what is read from the procedures (the graph's CSV without views) keeps each point's sign."""
+    carry them, so what is read from the procedures (the graph's CSV without views) keeps each point's sign; and under
+    the name of the view it lies in there (named, _views), so a series put in a view of its own has one name."""
     d = _plain(res.to_json())
     for sd, sr in zip(d.get("series") or [], res.series):
         b = bounds.get(id(sr))
         if b is not None:
             sd["bounds"] = list(b)
+        sd["view"] = (named or {}).get(id(sr), sd.get("view"))
     return d
 
 
@@ -2170,6 +2193,37 @@ def _level_reads(n: str, rec: Dict[str, Any]) -> bool:
         except ValueError:
             return False
     return False
+
+
+_SWEEP_PART = re.compile(r"^sweep(-?\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$")
+
+
+def _sweep_at_l1(parts: Dict[str, _M.Part], l1: Optional[float]) -> Optional[str]:
+    """The compression sweep's step (sweep<dB down>:<Hz>, [design 10.2 X25]) that is the 997 Hz reference at the device
+    check's L1, whose output is held against that check's L2 [design 6.2, 9.1]; None where the sweep has none."""
+    from dac import pathcheck as _PC
+    for n in parts:
+        m = _SWEEP_PART.match(n)
+        if m and l1 is not None and abs(-float(m.group(1)) - l1) <= _PC.LEVEL_SAME_DRIVE_DB \
+                and abs(float(m.group(2)) - _A17.REF_HZ) <= 1.0:
+            return n
+    return None
+
+
+def _sweep_level(inp: _M.MeasInput) -> _M.Result:
+    """path.level on that step of the sweep, given to it as "t0", the part thd's run has the same tone in; what it
+    read is then named by the step's own part."""
+    from dac import names as _NM
+    n = _sweep_at_l1(inp.parts, inp.l1_dbfs)
+    res = _MEAS.run("path.level", dataclasses.replace(inp, parts={"t0": inp.parts[n]} if n else {}))
+    if n:
+        stim = _NM.stimulus(n, inp.parts[n], inp.l1_dbfs)
+        for r in res.readings:
+            r.stimulus = stim if r.stimulus else None
+        for c in res.checks:
+            if isinstance(c.evidence, dict):
+                c.evidence.update(part=n, stimulus=stim)
+    return res
 
 
 _PATH_PARTS = {
@@ -2312,6 +2366,8 @@ def analyse(raw: Any, s: dict) -> dict:
 
     l1 = _num(meta.get("l1Dbfs"))
     l2 = _num(meta.get("l2V"))
+    if l2 is not None and meas != "dac" and not isinstance(meta.get("l2BasisRange"), dict):
+        notes.append(L2_RANGE_NOT_RECORDED)
     if isinstance(meta.get("dsdRates"), dict) and meta["dsdRates"]:
         # [design 10.3 S10]: the project's earlier DSD runs' figures at other rates (the controller gathers them,
         # merge_rates)
@@ -2332,6 +2388,7 @@ def analyse(raw: Any, s: dict) -> dict:
     gate_reason: Optional[str] = None
     series_bounds: Dict[int, List[Optional[str]]] = {}
     f0 = float(best_hz or _T.PILOT_HZ)
+    tones = {n: t[0] for n, t in ((n, _strong_tone(p)) for n, p in parts.items()) if t is not None}
     # [design 7.3; the F1 ruling]: a capture whose block check or pilots show a slip in the transport is said, and
     # every reading that depends on it is withheld (the measurements run again without it, and what changes is a
     # dash); one whose block check flagged a glitch is said, and the readings that hold it are kept and flagged, as it
@@ -2367,7 +2424,14 @@ def analyse(raw: Any, s: dict) -> dict:
     if glitched:
         record["glitches"] = [{"part": n, "capture": which or "first", "words": text, "flags": _flags_kept(parts, n, which, False)}
                               for n, which, text in glitched]
+
+    def read(name: str, ps: Dict[str, _M.Part]) -> _M.Result:
+        given = inp if ps is parts else dataclasses.replace(inp, parts=ps)
+        return _sweep_level(given) if name == "path.level" and meas == "oob" else _MEAS.run(name, given)
+
     for name in names:
+        if name == "path.level" and meas == "oob" and not _sweep_at_l1(parts, l1):
+            continue                  # nothing of this run was played at the reference and L1: nothing to hold
         if name == REPEAT_PROCEDURE:
             # X23 reads the leading headline figure's several readings, gathered from what ran before it
             rep_in = _repeat_input(results, _headline(meas, results))
@@ -2375,7 +2439,7 @@ def analyse(raw: Any, s: dict) -> dict:
                 inp.record["repeat"] = rep_in
         try:
             # path.continuity takes each part's reading up and again as records of their own (dac.pathcheck._records)
-            res = _MEAS.run(name, inp)
+            res = read(name, parts)
         except Exception as e:     # a procedure's own fault: shown as a dash with its words, the rest stands
             res = _M.Result(procedure=name, readings=[_M.dash(name.split(".")[-1], name, "",
                                                               f"the procedure failed: {type(e).__name__}: {e}")],
@@ -2388,7 +2452,7 @@ def analyse(raw: Any, s: dict) -> dict:
         if (broken or glitched) and (not name.startswith(_UNGATED_FAMILIES) or name in _WITHHELD_PATHS):
             if broken:
                 try:
-                    kept = _MEAS.run(name, dataclasses.replace(inp, parts=sound))
+                    kept = read(name, sound)
                 except Exception:      # noqa: BLE001  without the broken captures it could not run: none stands
                     kept = None
                 res, _ = _withheld(res, kept, withheld_why)
@@ -2396,7 +2460,7 @@ def analyse(raw: Any, s: dict) -> dict:
                     _levels_dashed(res, as_run, BROKEN_CAUSE)
             if glitched:
                 try:
-                    plain = _MEAS.run(name, dataclasses.replace(inp, parts=clean))
+                    plain = read(name, clean)
                 except Exception:      # noqa: BLE001  without those captures it could not run: every figure holds one
                     plain = None
                 _flagged(res, plain, glitch_note)
@@ -2422,7 +2486,7 @@ def analyse(raw: Any, s: dict) -> dict:
         res.readings, k_gated, why = _gate_result(name, res.readings, rep0, f0, excess_max_s, margin_db,
                                                   record.get("testLevels"),
                                                   rates_now={int(p.spec.rate) for p in parts.values()
-                                                             if p.spec.fmt == "dsd"})
+                                                             if p.spec.fmt == "dsd"}, tones=tones)
         if name == "aes17.thdn_vs_level":
             # [AES17 6.3.3, 6.3.4; design 0, rule 3]: the sweep judged again on the steps the gate left as figures
             _A17.level_sweep_departures(res)
@@ -2442,6 +2506,11 @@ def analyse(raw: Any, s: dict) -> dict:
             _dsd_levels_dashed(res)
         elif name == _ACROSS_RATES:
             _rates_table_now(res)
+        if len(as_run) == len(res.readings):
+            # a figure withheld or shown as a dash departs from nothing: what it carried was said of the figure, and the
+            # sweeps above are judged again on the readings that stand alone
+            res.readings = [dataclasses.replace(r, departures=()) if r.is_dash and r.departures and not a.is_dash else r
+                            for a, r in zip(as_run, res.readings)]
         if k_gated:
             gated[name] = k_gated
             gate_reason = gate_reason or why
@@ -2534,14 +2603,16 @@ def analyse(raw: Any, s: dict) -> dict:
     l2_out = record.get("l2V") if "l2V" in record else l2
     bounds: Dict[str, Dict[str, str]] = {}
     channels = _channels(results, headline, bounds)
+    named: Dict[int, str] = {}
+    views = _views(results, _clock_series(rep0, parts.get(best) if best else None), series_bounds, named)
     return {
         "generic": "dac",
         "summary": _summary(results, headline, sentence, repeat, paths_words),
         "checks": checks,
         "channels": channels,
-        "graph": {"views": _views(results, _clock_series(rep0, parts.get(best) if best else None), series_bounds)},
+        "graph": {"views": views},
         "dac": {"route": route, "device": _plain(meta.get("device")), "format": record.get("format"),
-                "procedures": pkey, "results": [_result_json(r, series_bounds) for r in results],
+                "procedures": pkey, "results": [_result_json(r, series_bounds, named) for r in results],
                 "paths": [_plain(c.to_json()) for c in paths], "record": _plain(record),
                 "clock": {k: _plain(clock.get(k)) for k in ("ppm", "driftPpmPerS", "sigmaNs", "leakageDbc", "gate",
                                                             "fromPart", "label")},

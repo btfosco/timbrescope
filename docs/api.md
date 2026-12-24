@@ -3662,7 +3662,8 @@ expected image, carried over by the same converter, stands beside it (at its mir
 the image's ratio to the tone puts it at); without it, a line that stands over the multiples beside it gives
 `cannot tell`, the text naming both places and `figures.usbLineHz` the line),
 `level` (the full-scale output against the maker's figure and earlier runs; a run with no ladder, a Level & distortion
-run and the level sweep (`tvl`, from its 0 dB step) among them, takes each channel's L2 from a 997 Hz tone it played
+run, the level sweep (`tvl`, from its 0 dB step) and the compression sweep of Out-of-band tests (`oob`, only where L1
+is one of its two levels) among them, takes each channel's L2 from a 997 Hz tone it played
 at the earlier run's L1, read as L2 is; this run's levels are taken as a break in
 the stream left them and before the clock's gate (the path checks are exempt from it; the run's record still holds no
 L2 the gate showed as a dash), so only a break withholds one; against the same DAC's earlier run, a level within
@@ -3792,14 +3793,18 @@ A DAC run's results are the generic DAC result (see [The analyzer](#the-analyzer
 `generic: "dac"`, `summary`, `checks`, `channels` (`L`, `R`: the headline figures by key, null for a dash),
 `graph.views`, and `dac`: `{route, device, format, procedures, results, paths, record, clock {ppm, driftPpmPerS,
 sigmaNs, leakageDbc, gate, fromPart, label}, sentence, headline, l1Dbfs, l2V, gated, pathsWords, repeat,
-channelBounds}`. `results` holds each procedure's `{procedure, readings, series, checks, record, summary}`; a reading
+channelBounds}`. `results` holds each procedure's `{procedure, readings, series, checks, record, summary}`, each series'
+`view` the name of the view it lies in under `graph.views` (a run
+saved by an earlier version can name the view the series was made for instead, where it was put in a view of its own for
+its units); a reading
 is `{key, label, value, unit, channel, bound, reason, standing, interval, named, departures, notes}`, with
 `vectorRange` beside them on a verified harmonic near the analyzer's own (below): a number, a bound
 (`bound` `"<"` or `">"`) or a dash (`value` null, `reason` saying why), never anything else. A procedure not built yet
 is a dash "not built yet". `record` is what the run was: route, device, format, dither and seed, every signal's
 description and digest, test levels, band and weighting, capture rate, ranges, the path checks' words, the answers
-given (`dac.shown*`), the DAC's settings and power as described, the clock, departures from the standard by clause,
-L1 and L2. It also carries `emphasis` (`dac.emphasis`, "Not stated" when not given), `temperatureC` (null when not
+given (`dac.shown*`), the DAC's settings and power as described, the clock, departures from the standard by clause
+(none from a reading withheld or shown as a dash by the clock's gate), `notes` (sentences on how the run was read, one of
+them where L2 comes from a DAC check that did not record the input range it was read on), L1 and L2. It also carries `emphasis` (`dac.emphasis`, "Not stated" when not given), `temperatureC` (null when not
 stated) and `warmUp` `{statedMin, timed: false}` (as stated: the program does not time the warm-up yet); the DAC's
 input word length as `inputBits` (`dac.inputBits`, only when stated) and `bitsInUse` (the 6.7.3 toggle's figure from
 the last device check, the bits it showed in use, only where that check found them, `confirmed` or
