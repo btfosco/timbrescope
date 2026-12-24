@@ -112,6 +112,11 @@ def test_the_window_gives_dsd_volts_by_the_channels_own_figures(tmp_path):
     assert js == ["2 V", "1 V"] == py, (js, py)
 
 
+@pytest.fixture(scope="module")
+def clean(streams):
+    return {"pcm:t0": _DOP.Player(_DOP._dac()).part("pcm:t0", streams["pcm:t0"])}
+
+
 # ---- the smallest slip a DSD record's periods can show -------------------------------------------------------------------------
 
 @pytest.mark.parametrize("level", (-20.0, 0.0))
@@ -147,6 +152,27 @@ def test_the_claim_is_not_smaller_than_the_slips_own_share_of_the_record_allows(
     # 60 dB under full scale no slip was flagged at any size: none is claimed
     low = _DOP.Player(_DOP._dac()).part("dsd:t60", _DOP._dsd(-60.0))
     assert PC._period_bursts(low, "L")["smallestSlipS"] is None
+
+
+@pytest.mark.parametrize("periods, caught", [(2, False), (3, False), (6, True)])
+def test_a_slip_that_fills_half_the_differences_is_neither_caught_nor_claimed(clean, periods, caught):
+    """A 1 kHz sine in a little noise, moved by 100 µs from the middle of the record on. Two periods have one difference and
+    three have two: the slip fills half their blocks or more, the median with them, and none stands ten times over it. Of six
+    periods' five differences it fills a fifth."""
+    p = clean["pcm:t0"]
+    g = p.grid
+    n = periods * g.period
+    cycles = round(1000.0 * g.period / g.fs)
+    t = np.arange(n) * cycles / g.period                                       # in cycles of the tone
+    noise = np.random.default_rng(5).normal(0.0, 1e-5, n)
+    half = np.arange(n) >= n // 2 + (g.period // 2 if periods % 2 == 0 else 0)
+    slip = 100e-6 * cycles * g.fs / g.period
+
+    def read(x):
+        return PC._period_bursts(dataclasses.replace(p, grid=dataclasses.replace(g, periods=periods, left=x)), "L")
+    still = read(np.sin(2.0 * np.pi * t) + noise)
+    assert not still["flagged"] and (still["smallestSlipS"] is not None) == caught, still
+    assert bool(read(np.sin(2.0 * np.pi * (t - slip * half)) + noise)["flagged"]) == caught
 
 
 # ---- the two methods' reason ----------------------------------------------------------------------------------------------------

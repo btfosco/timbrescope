@@ -52,6 +52,18 @@ def put_back(monkeypatch):
     monkeypatch.setattr(BK, "pilot_slip", slip)
     monkeypatch.setattr(PC, "PathCheck", check)
 
+    # the smallest slip a record's periods can show worked out in proportion from one frame, now looked for with the slip's own
+    # blocks among those it is held against, and none claimed where they hide it (tests/test_dacfix_meeting.py)
+    bursts = PC._period_bursts
+
+    def in_proportion(part, ch):
+        out = bursts(part, ch)
+        if out is not None and "smallestSlipS" in out:
+            best = out.get("oneDsdSampleTimes", out["oneFrameTimes"])
+            out["smallestSlipS"] = 1.0 / float(part.spec.rate) / math.sqrt(best) if best > 0 else None
+        return out
+    monkeypatch.setattr(PC, "_period_bursts", in_proportion)
+
     # the rate check's summary "confirmed" with no word of what it is confirmed for (tests/test_dacfix_pc.py)
     monkeypatch.setattr(PC, "RATE_CONFIRMED_SCOPE", "confirmed")
 
