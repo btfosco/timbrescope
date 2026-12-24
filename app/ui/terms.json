@@ -903,7 +903,10 @@
     "wave.drive",
     "xtalk.drive",
     "zout.drive"
-   ]
+   ],
+   "hintsByKey": {
+    "wave.drive": "Sets the level at the DUT input or output."
+   }
   },
   {
    "name": "Output regulation",
@@ -1048,7 +1051,6 @@
    ],
    "hintsByKey": {
     "fr.nfft": "How many samples each noise block holds.",
-    "trend.fft": "How many points are analysed for each logged sample.",
     "wave.fft": "How many samples each averaged block holds."
    }
   },
@@ -1188,7 +1190,7 @@
     "wf.source"
    ],
    "hintsByKey": {
-    "wf.source": "The source of the wow and flutter tone."
+    "wf.source": "Where the wow and flutter tone comes from."
    }
   },
   {
@@ -1444,7 +1446,7 @@
   {
    "name": "Trigger mode",
    "kind": "setting",
-   "hint": "Logs at steady intervals, or when you press a button.",
+   "hint": "Logs at set intervals, or by hand.",
    "basis": "plain engineering wording",
    "was": [
     "A reading"
@@ -2036,7 +2038,7 @@
   {
    "name": "Amplitude ratio",
    "kind": "setting",
-   "hint": "The first tone’s amplitude relative to the second tone.",
+   "hint": "The first tone relative to the second.",
    "basis": "close to the industry's wording: APx \"FB:FA Level Ratio\" (APX, IMD)",
    "was": [
     "Lower tone to upper",
@@ -2395,7 +2397,7 @@
   {
    "name": "Modulation frequency",
    "kind": "setting",
-   "hint": "The frequency of the modulation.",
+   "hint": "How many times a second the modulation swings.",
    "basis": "plain engineering wording",
    "was": [
     "Modulated at"
@@ -2432,7 +2434,7 @@
   {
    "name": "Weighting standard",
    "kind": "setting",
-   "hint": "The standard used for the wow and flutter figure.",
+   "hint": "Sets how the figure is weighted and read.",
    "basis": "plain engineering wording",
    "was": [
     "Quote it as"
@@ -2616,7 +2618,7 @@
    ],
    "hintsByKey": {
     "fr.navg": "How many blocks of noise are averaged.",
-    "gen.avg": "How many of the latest blocks are saved and analysed.",
+    "gen.avg": "How many of the last blocks are analysed.",
     "tvf.avg": "How many blocks are averaged at each step.",
     "tvl.avg": "How many blocks are averaged at each step.",
     "wave.avg": "How many blocks are averaged into one period."
@@ -2924,7 +2926,7 @@
     "Signal"
    ],
    "hintsByKey": {
-    "wave.shape": "A square wave shows the edges, a triangle the linearity."
+    "wave.shape": "Square shows the edges, Triangle the linearity."
    }
   },
   {
@@ -2950,7 +2952,7 @@
   {
    "name": "Right channel",
    "kind": "setting",
-   "hint": "Whether the polarity of the right channel is inverted.",
+   "hint": "Inverted reverses the right output’s polarity.",
    "basis": "the program's name, kept (docs/terminology.md, the names that stay)",
    "was": [],
    "status": "kept",
@@ -5229,8 +5231,9 @@
     "First tone": "a two-tone signal's first tone: the generator's frequency named as that signal names it (not yet decided)"
    },
    "hintsByKey": {
-    "gen.freq": "The frequency of the signal.",
-    "wave.freq": "The frequency of the wave."
+    "gen.freq": "The fundamental, or the carrier of AM and FM.",
+    "wave.freq": "Low frequencies show tilt, high ones ringing.",
+    "trend.freq": "The tone that plays while the log runs."
    }
   },
   {
@@ -7638,7 +7641,13 @@
    ],
    "ids": [
     "n-085"
-   ]
+   ],
+   "hintsByKey": {
+    "wave.view": "One whole period, or one edge up close.",
+    "trend.show": "The result that the graph follows.",
+    "pop.view": "The largest peak, or the whole recording.",
+    "wf.view": "The speed over time, or its spectrum."
+   }
   },
   {
    "name": "RTA (octave spectrum)",
@@ -10518,7 +10527,7 @@
   {
    "name": "Generator level (Vpp)",
    "kind": "setting",
-   "hint": "The peak-to-peak level of the generator.",
+   "hint": "Peak to peak at the DUT input, as on a scope.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Level at its input, peak to peak"
@@ -10535,7 +10544,7 @@
   {
    "name": "DUT output voltage (Vpp)",
    "kind": "setting",
-   "hint": "The target peak-to-peak voltage at the DUT output.",
+   "hint": "The generator is set to reach this voltage.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Output, peak to peak"
@@ -11438,7 +11447,7 @@
   {
    "name": "Test flutter rate",
    "kind": "setting",
-   "hint": "The rate of the flutter added to the tone.",
+   "hint": "How many times a second the flutter swings.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Flutter added, at"
@@ -12055,7 +12064,7 @@
   {
    "name": "Second tone frequency",
    "kind": "setting",
-   "hint": "The frequency of the second tone.",
+   "hint": "Can be above or below the first tone.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Second tone"
@@ -12162,7 +12171,7 @@
   {
    "name": "Amplitude modulation (AM) depth",
    "kind": "setting",
-   "hint": "How deep the amplitude modulation is.",
+   "hint": "How far the level swings either way.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Depth"
@@ -14570,7 +14579,7 @@
   {
    "name": "Acquisition",
    "kind": "panel",
-   "hint": "Records while you switch the device on or off. Press Run first.",
+   "hint": "Press Run, then switch the device on or off while it records.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Capture and reading",
@@ -14726,7 +14735,10 @@
    ],
    "hintsByTopic": {
     "st_show": "What the graph shows across the steps.",
-    "wave_view": "Which part of the wave the graph shows."
+    "wave_view": "Which part of the wave the graph shows.",
+    "trend_show": "Which of the logged results the graph shows.",
+    "pop_view": "Which part of the recording the graph shows.",
+    "wf_view": "How the graph shows the speed."
    }
   },
   {
@@ -14822,7 +14834,7 @@
   {
    "name": "Generator outputs",
    "kind": "panel",
-   "hint": "The phase and polarity of the right output relative to the left.",
+   "hint": "The outputs that play, and the phase and polarity of the right one.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Outputs"
@@ -14855,22 +14867,6 @@
    "ids": [
     "n-119"
    ]
-  },
-  {
-   "name": "Graph",
-   "kind": "panel",
-   "status": "not yet decided",
-   "built": true,
-   "hint": "Which result the graph shows against time.",
-   "basis": "",
-   "was": [],
-   "where": [
-    "app/ui/js/panels.js:1068 panel",
-    "app/ui/js/panels.js:1102 panel"
-   ],
-   "hintsByTopic": {
-    "pop_view": "Which part of the recording the graph shows."
-   }
   },
   {
    "name": "Differential and common-mode passes",
@@ -16922,7 +16918,7 @@
   {
    "name": "Sampling",
    "kind": "panel",
-   "hint": "How long the log runs, and how often it takes a reading.",
+   "hint": "When samples are logged, and how each one is measured.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Time",
@@ -17091,7 +17087,7 @@
    ],
    "status": "not yet decided",
    "built": true,
-   "hint": "The frequency of the signal.",
+   "hint": "The fundamental, or the carrier of AM and FM.",
    "basis": "",
    "was": [],
    "where": [
@@ -17106,7 +17102,7 @@
    ],
    "status": "not yet decided",
    "built": true,
-   "hint": "The frequency of the signal.",
+   "hint": "The fundamental, or the carrier of AM and FM.",
    "basis": "",
    "was": [],
    "where": [
@@ -24831,6 +24827,56 @@
     "NAB": "Weighted, average.",
     "JIS": "Weighted, average, with the slower meter.",
     "Unweighted": "Peak of everything from 0.3 to 200 Hz."
+   }
+  },
+  {
+   "of": [
+    "wf.source"
+   ],
+   "lines": {
+    "Outside source": "A test record or tape plays the tone. The analyzer only listens.",
+    "The analyzer": "The outputs play the tone, to check the measurement or the bench."
+   }
+  },
+  {
+   "of": [
+    "wf.view"
+   ],
+   "lines": {
+    "Deviation": "The speed’s departure from its mean, in %.",
+    "Spectrum": "How much the speed wanders at each rate."
+   }
+  },
+  {
+   "of": [
+    "wave.view"
+   ],
+   "lines": {
+    "One period": "The averaged wave, for tilt and the overall shape.",
+    "Rising edge": "Up close, for rise time, overshoot and ringing.",
+    "Falling edge": "The same at the other edge."
+   }
+  },
+  {
+   "of": [
+    "pop.view"
+   ],
+   "lines": {
+    "The pop": "From 50 ms before the largest peak to 250 ms after it.",
+    "Whole recording": "Everything recorded, to see when things happened."
+   }
+  },
+  {
+   "of": [
+    "trend.show"
+   ],
+   "lines": {
+    "Level": "The RMS level in the band, in dBV.",
+    "Balance": "The right input’s level less the left’s, in dB.",
+    "THD+N": "Distortion and noise against the tone, in dB.",
+    "THD": "The harmonics against the tone, in dB.",
+    "Frequency": "The frequency of the largest tone in the band.",
+    "DC": "The average input voltage. The inputs are AC-coupled, so only changes show."
    }
   },
   {

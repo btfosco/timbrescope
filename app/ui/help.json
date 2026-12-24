@@ -381,12 +381,12 @@
     "How many samples each acquisition takes. More samples: narrower bins (finer frequency detail) and a longer acquisition.",
     "At 48 kHz, 32k points take 0.68 s with 1.46 Hz bins; 128k take 2.7 s with 0.37 Hz bins; 1M takes 22 s with 0.046 Hz bins. Each doubling lowers the grass (the noise in each bin) by 3 dB and lets you tell apart lines half as far apart, such as hum sidebands.",
     "THD, THD+N and noise don’t change with it: the noise in the band is the same however finely it’s sliced. 32k is quick for bench work; 128k and up resolve close lines.",
-    "On Crosstalk sweep and CMRR a larger FFT size reads further down: the floor falls 3 dB with each doubling. On Data logging each logged sample is taken from one block. On Square & triangle response each block holds whole periods of the wave. A DAC run of Level & distortion takes its acquisition length from the DAC page: there, FFT size only sets how finely the spectrum of each tone is drawn.",
+    "On Crosstalk sweep and CMRR a larger FFT size reads further down: the floor falls 3 dB with each doubling. On Data logging every block is analysed, and each logged sample combines the blocks of its interval. On Square & triangle response each block holds whole periods of the wave. A DAC run of Level & distortion takes its acquisition length from the DAC page: there, FFT size only sets how finely the spectrum of each tone is drawn.",
     "IMD chooses its own window. Two and three tones are read through Blackman-Harris, because the products lie close to strong tones. Multitone and NPR need no window: their signal repeats exactly once in each block, so each bin holds only its own frequency."
    ],
    "settings": {
     "wave.fft": "Each block holds whole periods of the wave, and all of them are averaged into the one shown. A longer block averages more periods.",
-    "trend.fft": "Each logged sample is taken from one block. A longer block tells apart frequencies that lie closer together, and the shortest possible Logging interval becomes longer.",
+    "trend.fft": "Every block is analysed, and each logged sample combines the blocks of its interval. A longer block separates frequencies that lie closer together, but makes the shortest possible Logging interval longer.",
     "tvf.fft": "32k is quick for bench work. A larger size gives narrower bins, which a low tone needs, and makes each step longer. To lengthen the low steps alone, set FFT size mode to Adaptive.",
     "tvl.fft": "32k is quick for bench work. A larger size gives narrower bins, which a low tone needs, and makes each step longer.",
     "maxout.fft": "A larger size gives narrower bins and makes each level longer. For a low tone the search uses a larger size by itself."
@@ -430,7 +430,7 @@
     "With Cross-correlation chosen, each run stops first for you to connect the splitter. Connect the inputs as they were before you go back to another averaging type."
    ],
    "settings": {
-    "gen.avg": "The number of blocks saved, counted back from the end. The spectrum and the levels are calculated from them.",
+    "gen.avg": "The blocks are counted back from the end of the run, and saved. The spectrum and the levels are calculated from them.",
     "wave.avg": "Every period in every block is averaged into the one shown, so noise and hum that are not locked to the generator drop out. More blocks lower them further."
    },
    "risks": {
@@ -749,7 +749,7 @@
     "On Maximum output it is the frequency the search plays at, as one tone or, in Burst, inside each burst."
    ],
    "settings": {
-    "trend.freq": "The frequency of the tone that plays while the log runs.",
+    "trend.freq": "1 kHz is usual. Keep a low tone away from the mains frequency and its first few multiples. Otherwise THD+N leaves out the hum beside the tone and is too low.",
     "maxout.freq": "1 kHz is usual. In Burst, the bursts are at this frequency too.",
     "tvl.freq": "1 kHz is usual. Repeat the sweep at a low frequency to see an output transformer saturate, and at 10 kHz to see a stage limited by its slew rate. A low tone must not be at the mains frequency or a multiple of it: there the hum is left out of THD+N, and the result is too low."
    }
@@ -1184,7 +1184,8 @@
     "tvl.fromV": "The sweep climbs from here to Stop DUT output level. Quiet tones measure the device’s gain first, so that the generator can be set for each output.",
     "tvl.fromW": "The sweep climbs from here to Stop DUT output level. Quiet tones measure the device’s gain first, so that the generator can be set for each output.",
     "tvl.toV": "The sweep ends here or earlier: a level that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher levels are left out.",
-    "tvl.toW": "The sweep ends here or earlier: a level that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher levels are left out."
+    "tvl.toW": "The sweep ends here or earlier: a level that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher levels are left out.",
+    "wave.outVpp": "For a square wave, the step between the flat tops comes close to this voltage, and overshoot and sag add to it. A quiet probe reads the device’s gain first. A voltage that could take the analyzer’s inputs past 40 V peak is refused, with the overshoot of a square wave allowed for."
    }
   },
   "load_ohms": {
@@ -1340,22 +1341,22 @@
   "wave_shape": {
    "title": "Waveform",
    "paras": [
-    "Square: edges and flat tops. Triangle: straight ramps, so clipping and slew limiting show as flat or rounded peaks and bent ramps. A square shows rise time, overshoot and ringing at its edges, and the low-frequency limit as tilt on its flat tops. Its edges are smoothed a little so that they do not ring on their own. A triangle shows flat peaks where the device clips or runs out of slew rate."
+    "Choose Square for rise time, overshoot and ringing at the edges, and for tilt on the flat tops, which shows the low-frequency limit. Choose Triangle to see clipping and slew limiting, which show as flat or rounded peaks and bent ramps. The edges of the square are smoothed a little so that they do not ring on their own."
    ]
   },
   "wave_freq": {
    "hover": "The square or triangle's frequency.",
    "title": "Generator frequency",
    "paras": [
-    "Low (20 to 100 Hz) for tilt, which shows the bass corner; 1 kHz for a general look; as high as the rate allows for ringing. The highest is a twentieth of the sample rate (2.4 kHz at 48 kHz, 9.6 kHz at 192 kHz): a square needs at least its 9th harmonic to look like one. At high frequencies the edges show ringing and stability."
+    "Choose 20 to 100 Hz for tilt, which shows the low-frequency limit, 1 kHz for a general look, and as high a frequency as the sample rate allows for ringing and stability. The highest is a twentieth of the sample rate (2.4 kHz at 48 kHz, 9.6 kHz at 192 kHz), because a square wave needs at least its 9th harmonic."
    ]
   },
   "wave_drive": {
    "hover": "Set the peak to peak at the device’s input, or at its output.",
    "title": "Level control (Square & triangle response)",
    "paras": [
-    "Generator: Generator level (Vpp) is the peak to peak the outputs play into the device’s input.",
-    "DUT output voltage: a sine probe reads the device’s gain first, and the generator is set from the highest gain it reads, so that the output with the most gain swings about the peak to peak typed in DUT output voltage (Vpp). For a square, the step between the flat tops comes near it; overshoot and sag come on top."
+    "Generator: Generator level (Vpp) is the peak-to-peak voltage that the outputs play into the device’s input.",
+    "DUT output voltage: a quiet sine probe reads the device’s gain first. The generator is then set from the highest gain read, so that the output with the most gain reaches about the voltage entered in DUT output voltage (Vpp). For a square wave, the step between the flat tops comes close to that voltage, and overshoot and sag add to it."
    ],
    "risks": {
     "wave.drive": "If you set the level at the output, the step between the flat tops of a square wave is close to the voltage entered. Overshoot and sag add to it."
@@ -1367,12 +1368,21 @@
    "paras": [
     "Square and triangle levels are peak to peak, as on a scope: the level read is the output period’s own peak to peak, overshoot and sag included. A square’s gain beside it is that of the step between its flat tops at their middles, so neither overshoot nor tilt counts in it. The Generator level limit is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by DUT output voltage, a sine probe reads the device’s gain first, as for the other measurements, and the generator is set to give the peak to peak typed at that gain; it may then go as high as the project’s Generator level limit. A square’s step between its flat tops comes near the figure typed, and its overshoot and sag come on top: through a low corner near the square’s frequency, the peak to peak read stands well above it.",
     "The inputs take 40 V peak; a square’s overshoot is a share of the whole step, so the flat top is held to 25 V peak at the inputs (30 % of the step budgeted for overshoot), whatever sets the level; a triangle, which has no step, is held to 40 V peak at the inputs. For a high-level ringing test into a capacitive load, put a divider before the inputs and give its gain under Probe / preamp gain, on the Signal path page."
+   ],
+   "settings": {
+    "wave.vpp": "Enter the voltage that the device’s input gets. Generator level limit is a peak: 0 dBV is 1.414 V peak, so a level entered here can be at most 2.83 V peak to peak. For a device that needs more, raise the limit on the Project page and set Level control to DUT output voltage."
+   }
+  },
+  "wave_avg": {
+   "title": "Averaging of square and triangle waves",
+   "paras": [
+    "Every period in every block is averaged into the one shown, so noise and hum that are not locked to the generator drop out. FFT size sets how many periods a block holds, and Averages how many blocks are recorded."
    ]
   },
   "wave_view": {
    "title": "The waveform graph",
    "paras": [
-    "One averaged period, or zoomed on the rising or falling edge. The stimulus is dashed behind it, scaled by the device’s gain at the flat tops, so what the device adds (overshoot, ringing, tilt) stands out."
+    "The graph shows one averaged period, or the rising or falling edge up close. The stimulus is dashed behind it, scaled by the device’s gain at the flat tops, so what the device adds (overshoot, ringing, tilt) stands out."
    ]
   },
   "plot_sqwave": {
@@ -2268,7 +2278,7 @@
   "trend": {
    "title": "Data logging",
    "paras": [
-    "A data logger. The analyzer streams without a break, playing its tone the whole time, or nothing if Off (listen only) is chosen. At each logging interval it measures one block: the level, THD+N, THD, the exact frequency of the largest tone, and the DC at the input. The graph draws each against time.",
+    "A data logger. The analyzer streams without a break, playing its tone the whole time, or nothing if Off (listen only) is chosen. It analyses every block, and at each logging interval it logs the level, THD+N, THD, the exact frequency of the largest tone, and the DC at the input. The graph draws each against time.",
     "Use it for what changes slowly or only now and then: an amplifier warming up, a bias point drifting, a level sagging as a supply heats, an oscillator settling, a joint that crackles once a minute. The cards give where each quantity started and ended, how far it wandered, and its biggest jump from one logged sample to the next, with the time it happened.",
     "Only the logged samples are saved, not the audio (an hour is a few thousand numbers), so the band, weighting and window are part of the run: they can’t be changed afterwards as in the other measurements. Stop it early and the logged samples so far are saved.",
     "The level is the band’s through the weighting, as Noise & hum reads it: with Off (listen only) and A chosen it is A-weighted noise. THD+N and SNR take the weighting too.",
@@ -2277,7 +2287,7 @@
     "DC: the inputs are AC-coupled (a time constant of about half a second), so a device’s slow DC drift doesn’t get through: a 50 mV bias drift over half an hour reads about 10 µV, a one-minute wander is 25 dB down. What reads steadily is the analyzer’s own offset (a few millivolts, different on each input range, settling for seconds after a range change), and a DC step from the device shows as a brief blip. Watch the level and THD for a drifting bias instead."
    ],
    "settings": {
-    "trend.signal": "Tone plays the whole time, between logged samples too. With Off (listen only) the outputs stay silent: for a device that makes its own signal, or to log noise and DC alone."
+    "trend.signal": "Choose Off (listen only) for a device that makes its own signal, or to log noise and DC alone. The outputs then stay silent. Tone plays the whole time, between logged samples too."
    }
   },
   "trend_time": {
@@ -2289,7 +2299,8 @@
     "From a DAC it is the time asked for: the samples are taken at the Logging interval over it, at most 120; where test files play, each sample is a file of its own, so the samples can lie further apart and the run last longer. The line under the field gives the DAC run's own spacing and span."
    ],
    "settings": {
-    "trend.every": "The time between two logged samples. Every block logs as fast as the FFT size allows. If the interval is shorter than a block, every block is logged."
+    "trend.duration": "60 s is enough for a quick look, 1800 s for a warm-up, and 86 400 s is one day. A run holds at most 20 000 logged samples, or 120 from a DAC.",
+    "trend.every": "Every block logs as fast as the FFT size allows. If the interval is shorter than a block, every block is logged. A longer interval combines all the blocks in it into one logged sample."
    }
   },
   "trend_show": {
@@ -2359,7 +2370,7 @@
    "hover": "The RMS of a sine with the same peak, whatever the signal.",
    "title": "Generator level (equivalent sine)",
    "paras": [
-    "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
+    "The level is the RMS of a sine with the same peak, whatever the signal, because Generator level limit is a peak at the device. Noise at 0 dBV therefore reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
     "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would (see Quiet first reading)."
    ],
    "risks": {
@@ -2371,13 +2382,17 @@
    "title": "Interchannel phase and Right channel",
    "paras": [
     "Interchannel phase: the right channel leads the left by this many degrees of the signal’s fundamental, as a shift in time; at 0 they are in step. Right channel Inverted turns the right channel upside down as well, which for a sine adds 180° to the phase typed."
-   ]
+   ],
+   "settings": {
+    "gen.phaseR": "The phase is in degrees of the signal’s fundamental. At 0 the two channels are in step. Enter 90 for quadrature.",
+    "gen.polR": "For a sine, Inverted adds 180° to Interchannel phase. With a phase of 0, the two outputs then play in opposite polarity."
+   }
   },
   "sig_gen_duration": {
    "hover": "The least time it plays; whole blocks make it a little longer.",
    "title": "Generator duration",
    "paras": [
-    "Generator duration is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Generator duration has been read and at least Averages blocks, after a short lead-in. The line under it gives the play time, which is the whole time the outputs play. The summary gives the actual play time. While it plays, the progress line counts the seconds measured against Generator duration.",
+    "The inputs are read in whole blocks of the FFT size. The outputs therefore play until this time has been read, and at least as many blocks as Averages, after a short lead-in. The line under the field gives the expected play time, which is the whole time that the outputs play, and the summary gives the actual one. While they play, the progress line counts the seconds measured against Generator duration.",
     "To play a steady signal for longer, type a longer Generator duration. Stop ends it early and saves the last blocks."
    ]
   },
@@ -2387,7 +2402,7 @@
    "paras": [
     "Plays any signal for as long as you ask, without a break, and shows what comes back while it does: for driving a device you want to listen to or probe, and for looking at how it treats signals other than a sine. Press Run to play; Stop ends it early and saves the last blocks. Generator duration is the least it plays: the inputs are read in whole blocks of the FFT size, so it plays until Generator duration has been read and at least Averages blocks, after a short lead-in, and on for a fifth of a second after the last block while the output queued ahead of the inputs drains (Generator duration 3 s with a 128k block at 48 kHz plays about 5.9 s). The line under Generator duration gives the expected play time, and the summary gives the actual one. When the time is up the graph and cards show the spectrum, waveform and levels of what returned, as Level & distortion shows a signal it listens to.",
     "The signals: a sine, square, triangle or sawtooth (built from their harmonics below 0.45 of the sample rate, so they don’t alias); two tones at any ratio; white or pink noise (every frequency from 20 Hz up with random phases, the same each time round, so its spectrum is steady); a tone burst (so many cycles on in every so many, silent or a fixed amount down between); a tone amplitude- or frequency-modulated by another; or a WAVE file, looped, which must be at the analyzer’s sample rate. A file is scaled by the peak of the loop as it plays round and round, between the samples too: a square or a hard-limited master overshoots at the ends of its flat tops, and the step from the file’s end back to its start can overshoot too, so it plays at the level’s peak and never over it.",
-    "The level is the RMS of the sine with the same peak, whatever the signal: the Generator level limit at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
+    "The level is the RMS of a sine with the same peak, whatever the signal, because Generator level limit is a peak at the device. Noise at 0 dBV therefore reads about 10 dB lower on an RMS meter, a square about 1.5 dB higher (its 18 % overshoot sets the peak; an ideal square would read 3 dB), two equal tones and 50 % AM about 3 dB lower, a sawtooth 3 dB lower, a triangle 1.6 dB lower (its band-limited edges overshoot, which costs a little more). The summary and the results give the signal’s own RMS beside the setting.",
     "What the cards read depends on the signal. A sine and the shaped waves (square, triangle, sawtooth) are one steady tone, and get every result Level & distortion gives. Two tones, AM, FM and a burst are not: the second tone would read as a harmonic, the modulation’s sidebands as hum, a burst’s quiet part as the noise, so THD, THD+N, SNR, SINAD, the noise and its make-up are a dash marked not one steady tone (and for a burst or AM Peak asymmetry, which is read from one middle cycle), and nothing is said of the mains frequency, since the signal’s own lines stand where hum would; the level, the wideband result, the true peak, the crest factor, the spectrum and the frequency stand, with a burst’s recovery. Noise and a file have no tone at all: they get the level, the wideband result, the crest factor and the spectrum, and no strongest line is named.",
     "Interchannel phase sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature; for sines of opposite polarity, 180 with Normal, or 0 with Inverted); it is exact, a fraction of a sample where it needs one. It applies to signals that have a fundamental.",
     "The signal repeats once an FFT block, so an AM or FM tone’s modulation makes a whole number of cycles in the block: it plays at a multiple of the sample rate over the FFT size (1 Hz asked plays 5.86 Hz with an 8k block at 48 kHz, 1.1 Hz with 128k). The panel, the text and the summary give the rate it plays, and the result says when it is more than 1 % off; a larger FFT size brings it nearer. Two tones are each moved onto a bin of the FFT block in the same way (7 kHz plays 6984 Hz at 192 kHz with a 4k block): the panel, the text and the summary give both as played, and the result says when the second is more than 1 % off. A burst’s cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz at 48 kHz; 15 and 20 kHz both 12 kHz): the result says when it is more than 1 % off. A frequency the sample rate divides evenly plays as typed.",
@@ -2395,16 +2410,16 @@
     "A noise or a file has no tone: THD, THD+N, SNR, SINAD and the harmonics are a dash with that reason (no tone in this signal), Spurs lists none (a bin of the noise played is no spur), and the level is everything that came back in the band. White and pink noise repeat once a block, so what came back of them repeats from block to block while an input’s own noise doesn’t. A steady hum can repeat too (a block that holds close to a whole number of its cycles), so every steady line, the mains and its harmonics among them, is taken out of what repeats and left in what was read: an input where less than half of what it read repeats with the noise played (a lead out, the device off) says little of the noise played under its level, and a warning gives the share."
    ],
    "settings": {
-    "gen.freq": "The frequency of the signal. With Two tones it is the first tone, with Amplitude modulation or Frequency modulation the carrier. The tone moves to the nearest bin of the FFT block, and the results give the frequency as played.",
-    "gen.f2": "The frequency of the second tone. It moves to a bin of the FFT block, like the first. If that is more than 1 % away from the value entered, the page says so. A larger FFT size brings it nearer.",
-    "gen.ratio": "The amplitude of the first tone relative to the second: 1 for equal tones, 4 for a first tone four times as large.",
-    "gen.on": "How many cycles of the tone each burst plays. It must be shorter than Burst period.",
-    "gen.period": "The number of cycles from the start of one burst to the start of the next. The line under the field gives the times in milliseconds.",
-    "gen.down": "What plays between the bursts: silence, or the tone at a lower level. Use a lower level to measure the attack and release of a compressor.",
-    "gen.modHz": "How many times a second the modulation swings. It plays a whole number of cycles in each FFT block, so a low rate can differ from the value entered. If the difference is more than 1 %, the page says so. A larger FFT size brings it nearer.",
-    "gen.depth": "How far the level of the tone swings, as a percentage of its level.",
-    "gen.deviation": "How far the frequency swings to either side of the carrier.",
-    "gen.file": "A WAV file: PCM with 16, 24 or 32 bits, or 32-bit float. Choose it, or type its path. It must have the analyzer’s sample rate. At most two minutes of it play, in a loop.",
+    "gen.freq": "With Two tones this is the first tone, and with Amplitude modulation or Frequency modulation the carrier. The frequency moves to a bin of the FFT block. A burst has a whole number of samples in each cycle instead. The line under the field gives the frequency that plays.",
+    "gen.f2": "It moves to a bin of the FFT block, like the first tone. If that is more than 1 % away from the value entered, the page says so. A larger FFT size brings it nearer.",
+    "gen.ratio": "Enter 1 for equal tones, or 4 for a first tone four times as large as the second.",
+    "gen.on": "The burst must be shorter than Burst period. For a compressor, play enough cycles for it to settle.",
+    "gen.period": "It must be longer than Burst length. The line under the field gives both times in milliseconds. For a compressor, leave enough time between the bursts for its release to finish.",
+    "gen.down": "Silent plays nothing between the bursts. Choose a lower level instead to measure the attack and release of a compressor. ANSI S3.22 uses a step of 35 dB.",
+    "gen.modHz": "The modulation plays a whole number of cycles in each FFT block, so a low rate can differ from the value entered. If the difference is more than 1 %, the page says so. A larger FFT size brings it nearer.",
+    "gen.depth": "The depth is a percentage of the level. At 100 % the level falls to zero at the lowest point of each swing.",
+    "gen.deviation": "A deviation of 100 Hz swings a 1 kHz carrier from 900 to 1100 Hz.",
+    "gen.file": "PCM with 16, 24 or 32 bits, or 32-bit float, at the analyzer’s sample rate. Choose the file, or type its path. At most two minutes of it play, in a loop.",
     "gen.noiseTop": "White and pink noise stop at 20 kHz by default. The band’s top follows Measurement bandwidth. 0.45 × the rate fills everything that the sample rate allows, which puts most of the power of white noise above 20 kHz at a high rate."
    }
   },
@@ -2803,7 +2818,7 @@
     "Places typed with units are read with SI prefixes and RKM codes (10k, 2k2, 4R7, 470 ohm) and a comma groups thousands (1,000) unless some entry uses it as a decimal point (1,5)."
    ],
    "settings": {
-    "trend.what": "The name of what you change by hand between two readings, for example Volume, Bias or Valve. The run asks for it at each reading. Numbers place the readings on the graph; names list them."
+    "trend.what": "For example Volume, Bias or Valve. The run asks for its value at each reading. The graph places numbers along its axis. If you enter names, it shows the readings in order, and the table under it lists the names."
    }
   },
   "load_rating": {
@@ -3546,7 +3561,7 @@
     "Measure one element at a time, as AES6-2008 asks: a turntable or a reproducer by a test record or tape cut on a far steadier machine. A recorder measured by recording a tone and playing it back reads the pair’s flutter added vectorially (one element is typically about 70 % of it, from the average of several replays), and a deck must never be measured while recording and reproducing at once, since the two flutters add or cancel coherently. Flutter varies with speed, the position on the reel, the tape pack and a changer’s load: report the conditions with the figure. The figure is a peak, hence the ± sign."
    ],
    "settings": {
-    "wf.duration": "Ten seconds or more is best, and seven is the least: a platter at 33⅓ rpm turns once in 1.8 s, and a wobble that comes once a turn needs several turns to be read.",
+    "wf.duration": "Ten seconds or more is best, and seven is the minimum. A platter at 33⅓ rpm turns once in 1.8 s, and a wobble that comes once a turn needs several turns to be read.",
     "wf.carrier": "3150 Hz is the test tone of IEC 386 and DIN 45507, 3000 Hz that of NAB and JIS. The app finds the tone within a fifth of this frequency."
    }
   },
@@ -3555,11 +3570,11 @@
    "title": "Signal source",
    "paras": [
     "External source: a test record or a test tape plays it, and the analyzer only listens. Put the record on, lower the arm into the band, and press Run once the tone has started.",
-    "Generator: it plays the tone itself, at Generator level, to check the measurement or the bench. With Flutter added at 0, a cable from the outputs to the inputs reads the bench’s own steadiness, far below any turntable’s or tape deck’s. With Flutter added above 0, the tone’s frequency swings that far either side at that rate, and the checks say what the result should be: the swing as given at 4 Hz, less at other rates by the weighting there; quoted Unweighted, the swing as given at any rate from 0.5 to 200 Hz."
+    "Generator: the analyzer plays the tone itself, at Generator level, to check the measurement or the bench. With Test flutter depth at 0, a cable from the outputs to the inputs shows the bench’s own steadiness, far below any turntable’s or tape deck’s. With a depth above 0, the tone’s frequency swings that far either side at Test flutter rate, and the checks say what the result should be. At 4 Hz that is the depth as entered. At other rates the weighting makes it less. With Unweighted it is the depth as entered at any rate from 0.5 to 200 Hz."
    ],
    "settings": {
-    "wf.depth": "Adds flutter of this size to the generator’s own tone, to check what the measurement reads. With 0 the tone is steady, and the result is the unsteadiness of the bench itself.",
-    "wf.rate": "How many times a second the added flutter swings. The weighting is 0 dB at 4 Hz, so a weighted result reads the depth as entered only there."
+    "wf.depth": "At a rate of 4 Hz the result should show this depth. With 0 the tone is steady, and the result shows the unsteadiness of the bench itself.",
+    "wf.rate": "The weighting is 0 dB at 4 Hz, so a weighted result shows the full depth only at that rate. An unweighted result shows it at any rate."
    }
   },
   "wf_speed": {
@@ -6491,7 +6506,7 @@
   "trend": {
    "what": "Logs the same measurement again and again and draws it against time: warm-up drift, a level that wanders, a hum that comes and goes. In Manual trigger mode, it takes one logged sample each time you say, for a volume control’s tracking or valves tried in turn.",
    "steps": [
-    "Under Signal, choose Tone to play one, or Off (listen only) to read a device that makes its own signal",
+    "Set Generator signal to Tone, or to Off (listen only) for a device that makes its own signal",
     "Set how long to run and how often to read; or Manual trigger mode, with a name for each logged sample",
     "Press Run and confirm the hookup; the curve grows as the logged samples come"
    ],
@@ -6547,7 +6562,7 @@
    "reading": [
     "The headline is the weighted two-sigma peak (IEC/DIN) unless you choose another; all the figures are in the results.",
     "A line in the spectrum names a part: 0.556 Hz is once a turn at 33⅓ rpm.",
-    "To check the bench, have the analyzer play the tone with a cable from its outputs to its inputs: with Flutter added it should read back what it played."
+    "To check the bench, set Signal source to Generator and connect the outputs to the inputs with a cable. With Test flutter depth above 0, the result should show what was played."
    ]
   },
   "dac": {

@@ -348,10 +348,10 @@ def test_a_row_of_the_editor_that_the_step_states_is_blue(an, W):
 
 
 def test_the_mark_is_on_for_the_pages_listed_alone(an):
-    """The editor, Level & distortion and the sweep pages; another page's rows wait for its own release (panels.js MARKS_DEFAULT)."""
+    """The editor, Level & distortion and the pages arranged after it; another page's rows wait for its own release (panels.js MARKS_DEFAULT)."""
     ctl, drive = an
-    got = drive("""const out = [QA.MARKS_DEFAULT]; for (const p of ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'noise']) { const S = plain(QA.S.server.settings), keep = QA.settings; S[p].fft = 1; S[p].range = 12; QA.settings = () => S; const d = document.createElement('div'); try { d.innerHTML = QA.panels(p); } finally { QA.settings = keep; } out.push([p, d.querySelectorAll('.away').length > 0]); } return out;""")
-    on = ["thd", "fr", "tvf", "tvl", "maxout", "imp"]
+    got = drive("""const out = [QA.MARKS_DEFAULT]; for (const p of ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf', 'noise']) { const S = plain(QA.S.server.settings), keep = QA.settings; S[p].fft = 1; S[p].range = 12; QA.settings = () => S; const d = document.createElement('div'); try { d.innerHTML = QA.panels(p); } finally { QA.settings = keep; } out.push([p, d.querySelectorAll('.away').length > 0]); } return out;""")
+    on = ["thd", "fr", "tvf", "tvl", "maxout", "imp", "wave", "trend", "pop", "gen", "wf"]
     assert got == [on] + [[p, True] for p in on] + [["noise", False]]
 
 

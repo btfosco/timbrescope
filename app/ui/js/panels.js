@@ -131,7 +131,7 @@
   // The pages whose rows are marked where their setting is away from the default: a tinted row with a blue bar at its left, and
   // under the control "Default 1.4 s · Reset". The sequence editor's are always marked; a page is added here with the release
   // that gives it its arrangement. (Amber is another mark: a setting changed since the run on show, `chg` below)
-  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp'];
+  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf'];
   // How a row's setting stands to its default, or null where nothing is marked:
   // {kind: 'default', def} away from the default, which Reset puts back; in the sequence editor also {kind: 'project'}, stated in
   // the step in place of the project's, which Use project takes; {kind: 'token', def}, worked out when the step runs
@@ -139,9 +139,12 @@
   const ownOf = (g, k) => {
     if (cr) return cr.mark ? cr.mark(g, k) : null;
     if (idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
-    const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]);
-    return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? { kind: 'default', def } : null;
+    const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]), fits = DEFAULT_FITS[g + '.' + k];
+    return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? { kind: 'default', def, stuck: !!fits && !fits(S[g], def) } : null;
   };
+  // The settings whose default the app refuses beside some values of another (app/settings.py, check_consistency): whether it takes
+  // it now. Where it would not, the line names the default without a Reset (stuck); Reset card puts back both
+  const DEFAULT_FITS = { 'gen.on': (G, d) => d < G.period, 'gen.period': (G, d) => G.on < d };
   // its line under the control. words: the default as the control writes it, with its unit
   const ownLine = (g, k, lbl, own, words) => {
     if (!own) return '';
@@ -150,7 +153,7 @@
     const link = (act, text, say) => `<button type="button" class="linkish" data-act="${act}"${cr ? ` data-i="${cr.step}"` : ''} ${at} data-ck="${esc(g + '.' + k)}" aria-label="${esc(say)}">${text}</button>`;      // (data-ck: once pressed it is gone, and the keyboard goes to the choice it was of)
     if (own.kind === 'project') return `<div class="hint fact own-line"${id}>Set in this step · ${link('creator-unset', 'Use project', 'Use project, ' + name)}</div>`;
     const def = `<span class="own-def">Default ${QA.keepUnits(esc(words))}</span>`;
-    if (own.kind === 'token') return `<div class="hint fact own-line"${id}>${def}</div>`;
+    if (own.kind === 'token' || own.stuck) return `<div class="hint fact own-line"${id}>${def}</div>`;
     return `<div class="hint fact own-line"${id}>${def} · ${link(cr ? 'creator-unset' : 'setting-reset', 'Reset', 'Reset ' + name)}</div>`;
   };
   // In the sequence editor a value worked out when the step runs has a tag beside its label
@@ -218,7 +221,7 @@
   const fieldWords = (g, k, x, unit, rel, fmt) => {
     const sent = QA.sentinelWords(g, k, x);
     if (sent) return sent;
-    if (x === null || x === undefined || x === '') return QA.valueWords(g, k, x);
+    if (x === null || x === undefined || x === '' || g + '.' + k === 'gen.file') return QA.valueWords(g, k, x);      // (a file by its name, never its path)
     const t = (rel !== null && rel !== undefined ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/(^|, ?)-(?=\d)/g, '$1−');
     return t + (unit ? ' ' + (rel !== null && rel !== undefined ? 'dBrG' : unit) : '');
   };
@@ -1570,10 +1573,12 @@
       const G = S.gen, k = G.signal, tonal = ['White noise', 'Pink noise', 'File'].indexOf(k) < 0, lh = c.levelHint(G.level, true);
       // a tone moved onto a bin of the FFT block: as it plays, and a warning where that is more than 1 % off
       const asPlayed = (f, why, dp) => { const p = QA.binCentred(f, c.rate, G.fft), t = 'Plays ' + m(p, dp ? dp(p) : p < 10 ? 3 : 1); return Math.abs(p / f - 1) > 0.01 ? { warn: t + why + m(c.rate / G.fft, 3) + ' Hz); a larger FFT size brings it nearer.' } : { fact: t + ' Hz' }; };
+      // (the signal's own frequency as it plays, qa403/signals.py loop_wave: on a bin; a burst's cycle a whole number of samples)
+      const cycle = Math.max(4, Math.round(c.rate / G.freq)), fPlayed = k === 'Burst' ? c.rate / cycle : QA.binCentred(G.freq, c.rate, G.fft);
       const sig = [R.pick('gen', 'signal', 'Waveform', ['Sine', 'Square', 'Triangle', 'Sawtooth', 'Two tones', 'White noise', 'Pink noise', { v: 'Burst', label: 'Tone burst' }, { v: 'AM', label: 'Amplitude modulation' }, { v: 'FM', label: 'Frequency modulation' }, { v: 'File', label: 'A WAVE file' }], 'sig_gen')]
-        .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Generator frequency', 'Hz', 'sig_gen')] : [],
+        .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Generator frequency', 'Hz', 'sig_gen', G.freq > 0 ? { fact: 'Plays ' + m(fPlayed, fPlayed < 10 ? 3 : 1) + ' Hz' } : {})] : [],
           k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone frequency', 'Hz', 'sig_gen', asPlayed(G.f2, ' Hz: on a bin of the FFT block, as the first (steps of ', (p) => (p < 100 ? 2 : 1))), R.inp('gen', 'ratio', 'Amplitude ratio', ':1', 'sig_gen')] : [],
-          k === 'Burst' ? [R.inp('gen', 'on', 'Burst length', '', 'sig_gen'), R.inp('gen', 'period', 'Burst period', 'cycles', 'sig_gen', G.on < G.period ? { fact: m(G.on / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 2) + ' ms on in every ' + m(G.period / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 1) + ' ms' } : { bad: 'More than the cycles on.' }),
+          k === 'Burst' ? [R.inp('gen', 'on', 'Burst length', 'cycles', 'sig_gen'), R.inp('gen', 'period', 'Burst period', 'cycles', 'sig_gen', G.on < G.period ? { fact: m(G.on * cycle / c.rate * 1000, 2) + ' ms on in every ' + m(G.period * cycle / c.rate * 1000, 1) + ' ms' } : { bad: 'More than the cycles on.' }),
             R.pick('gen', 'down', 'Interburst attenuation', [{ v: 'Silent', label: 'Silent' }, { v: 10, label: '10 dB down' }, { v: 20, label: '20 dB down' }, { v: 35, label: '35 dB down' }, { v: 40, label: '40 dB down' }], 'sig_gen')]
             .concat(G.down !== 'Silent' ? [R.pick('gen', 'timing', 'Attack and release timing criterion', ['Within 1 dB', 'ANSI S3.22', 'Time constant'], 'dynamics')] : []) : [],
           k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulation frequency', 'Hz', 'sig_gen', asPlayed(G.modHz, ' Hz: a whole number of cycles in the FFT block (steps of ')), k === 'AM' ? R.inp('gen', 'depth', 'Amplitude modulation (AM) depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Frequency modulation (FM) deviation', 'Hz', 'sig_gen')] : [],
@@ -1583,18 +1588,20 @@
             R.inp('gen', 'duration', 'Generator duration', 's', 'sig_gen_duration', { fact: 'Plays for about ' + QA.secs(QA.genPlays(G, c.rate).s) })]);
       return [
         panel('Generator', 'sig_gen', sig),
-        panel('Generator outputs', 'sig_gen', (tonal ? [R.inp('gen', 'phaseR', 'Interchannel phase', '°', 'sig_gen_phase', G.phaseR ? { fact: 'The right channel leads by ' + G.phaseR + '°' + (G.polR === 'Inverted' ? ' and is inverted' : '') } : G.polR === 'Inverted' ? { fact: 'The right channel is inverted' } : {})] : [])
+        panel('Generator outputs', 'sig_gen_phase', (tonal ? [R.inp('gen', 'phaseR', 'Interchannel phase', '°', 'sig_gen_phase', G.phaseR ? { fact: 'The right channel leads by ' + G.phaseR + '°' + (G.polR === 'Inverted' ? ' and is inverted' : '') } : G.polR === 'Inverted' ? { fact: 'The right channel is inverted' } : {})] : [])
           .concat([R.pick('gen', 'polR', 'Right channel', ['Normal', 'Inverted'], 'sig_gen_phase')], c.outRows(G.level))),
         c.inputPanel('gen', NaN),
         c.bandPanel('gen'),
         panel('Analysis', 'analysis', [R.pick('gen', 'fft', 'FFT size', c.fftOpts([4096, 8192, 16384, 32768, 65536, 131072, 262144]), 'fft'),
           c.winRow('gen'),
-          ...(G.view === 'Spectrogram' ? [c.sgFrameRow('gen')].concat(c.sgRows('gen')) : []),
           R.pick('gen', 'avg', 'Averages', c.avgOpts('gen'), 'avg'),
+          ...(G.view === 'Spectrogram' ? [c.sgFrameRow('gen')] : []),
           R.pick('gen', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund')]
-          .concat(G.fund === 'Typed' ? [R.inp('gen', 'fundHz', 'Fundamental frequency', 'Hz', 'fund')] : [],
-            [R.pick('gen', 'units', 'Level unit', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', c.unitsHint('gen')), R.pick('gen', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers')], c.scopeRows('gen'),
-            G.view === 'Bands' ? [R.pick('gen', 'rta', 'Octave resolution', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta')] : [])),
+          .concat(G.fund === 'Typed' ? [R.inp('gen', 'fundHz', 'Fundamental frequency', 'Hz', 'fund')] : [])),
+        panel('Display', 'display', [R.pick('gen', 'units', 'Level unit', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', c.unitsHint('gen')),
+          ...(G.view === 'Bands' ? [R.pick('gen', 'rta', 'Octave resolution', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta')] : []),
+          R.pick('gen', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers'), ...c.scopeRows('gen'),
+          ...(G.view === 'Spectrogram' ? c.sgRows('gen') : [])]),
       ];
     },
     wf(c) {
@@ -1605,11 +1612,11 @@
         panel('Test signal', 'wf', [R.pick('wf', 'source', 'Signal source', QA.isDigital(S) ? ['Outside source'] : ['Outside source', 'The analyzer'], 'wf_source'),
           R.pick('wf', 'carrier', 'Carrier frequency', [{ v: 3150, label: '3150 Hz' }, { v: 3000, label: '3000 Hz' }], 'wf'),
           R.inp('wf', 'duration', 'Acquisition length', 's', 'wf', { [+X.duration < 7 ? 'warn' : 'fact']: QA.isDigital(S) ? 'Ten seconds or more is best; 7 s at the least.' : 'Ten seconds or more is best (7 s at the least): a platter at 33⅓ turns once in 1.8 s.' })]
-          .concat(own ? [R.inp('wf', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('wf', {})), R.inp('wf', 'depth', 'Test flutter depth (peak)', '%', 'wf_source', +X.depth > 0 ? { fact: 'The tone swings ±' + X.depth + ' %' } : {}),
-            R.pick('wf', 'rate', 'Test flutter rate', [0.5, 1, 2, 4, 10, 20].map((v) => ({ v, label: v + ' Hz' })), 'wf_source')] : [])
-          .concat([c.rangeRow('wf')])),
-        panel('Reading', 'wf_standard', [R.pick('wf', 'standard', 'Weighting standard', ['IEC/DIN', 'NAB', 'JIS', 'Unweighted'], 'wf_standard', { fact: { 'IEC/DIN': 'Weighted ' + pk, NAB: 'Weighted average', JIS: 'Weighted average, with the slower meter', Unweighted: 'Unweighted ' + pk }[X.standard] }),
-          R.pick('wf', 'view', 'Graph', ['Deviation', 'Spectrum'], 'wf_view')]),
+          .concat(own ? [R.inp('wf', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('wf', {}), (v) => m(v, 1)), R.inp('wf', 'depth', 'Test flutter depth (peak)', '%', 'wf_source', +X.depth > 0 ? { fact: 'The tone swings ±' + X.depth + ' %' } : {}),
+            R.pick('wf', 'rate', 'Test flutter rate', [0.5, 1, 2, 4, 10, 20].map((v) => ({ v, label: v + ' Hz' })), 'wf_source')] : [])),
+        c.inputPanel('wf'),
+        panel('Reading', 'wf_standard', [R.pick('wf', 'standard', 'Weighting standard', ['IEC/DIN', 'NAB', 'JIS', 'Unweighted'], 'wf_standard', { fact: { 'IEC/DIN': 'Weighted ' + pk, NAB: 'Weighted average', JIS: 'Weighted average, with the slower meter', Unweighted: 'Unweighted ' + pk }[X.standard] })]),
+        panel('Display', 'wf_view', [R.pick('wf', 'view', 'Graph', ['Deviation', 'Spectrum'], 'wf_view')]),
       ];
     },
     pop(c) {
@@ -1618,9 +1625,8 @@
         panel('Acquisition', 'pop', [R.inp('pop', 'duration', 'Acquisition length', 's', 'pop', isFinite(+X.duration) && +X.duration > 0 ? { fact: 'Records for ' + QA.secs(Math.ceil(+X.duration * QA.rate() / 8192) * 8192 / QA.rate()) } : {}),
           R.pick('pop', 'range', 'Analyzer input range (dBV)', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
             { warn: [pk > 40 ? 'Its scale reaches ±' + m(pk, 0) + ' V, past ±40 V: connect nothing over ±40 V (peak, DC included), or put a divider before the inputs.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V; connect nothing over ±40 V (peak, DC included).', 'Fixed for the run: start on +42 and come down if the pop is small.'] }),
-          R.txt('Generator', 'Generator off', 'var(--text-2)', 'pop')].concat(c.wiringRows(true))),
-        panel('Graph', 'pop_view', [R.pick('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view'),
-          R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')]),
+          R.txt('Generator', 'Generator off', 'var(--text-2)', 'pop')].concat(c.wiringRows(true), [R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')])),
+        panel('Display', 'pop_view', [R.pick('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view')]),
       ];
     },
     cmrr(c) {
@@ -1649,12 +1655,12 @@
         panel('Sampling', 'trend_time', digShown('trend', ['duration', 'every'], [R.pick('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand')]
           .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? { warn: QA.clock(X.duration) + ' · not made from a DAC playing DSD.' } : QA.dacLogged(QA.dacPlan('trend', S, cr), S))
             : n > 20000 ? { bad: QA.clock(X.duration) + ': more than 20 000 logged samples, too many.' } : { fact: QA.clock(X.duration) + ' · about ' + n + ' logged samples' }),
-          R.pick('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? { warn: 'A block takes longer than that: every block, then.' } : {}),
+          R.pick('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? { warn: 'A block takes longer than that: every block, then.' } : !QA.isDigital(S) && !X.every ? { fact: 'A logged sample every ' + QA.secs(X.fft / c.rate) } : {}),
           ], [R.pick('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft'),
           c.rangeRow('trend', tone ? X.level : NaN),
           c.winRow('trend')]))),
         c.bandPanel('trend'),
-        panel('Graph', 'trend_show', [R.pick('trend', 'show', 'Graph', tone ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC'], 'trend_show')]),
+        panel('Display', 'trend_show', [R.pick('trend', 'show', 'Graph', tone ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC'], 'trend_show')]),
       ];
     },
     maxout(c) {
@@ -1798,9 +1804,9 @@
       else sigRows.push(R.inp('wave', 'vpp', 'Generator level (Vpp)', 'Vpp', 'wave_level', W.vpp > 2.8284 ? { bad: QA.ceiling() > 0 ? 'Above 2.83 Vpp, the most a level typed here may be (1 V RMS as a sine; it’s a peak). Set Level control to DUT output voltage to go higher.' : 'Above 2.83 Vpp, the most this project’s Generator level limit (0 dBV) allows: the limit is a peak.' } : { fact: (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ' across each pair, ' + (W.vpp / 4).toFixed(3) + ' V on each leg' : '') }));
       const blockOpts = [16384, 32768, 65536, 131072, 262144].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) }));
       return [
-        panel('Generator', 'wave', sigRows.concat(c.outRows(NaN, by ? '' : (c.w.bal ? m(W.vpp / 2, 3) + ' V peak to peak on each leg, ' + m(W.vpp, 3) + ' V across ' + (c.w.outs.length === 2 ? 'each pair' : 'the pair') : m(W.vpp, 3) + ' V peak to peak on ' + (c.w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open'))), [W.shape]),
+        panel('Generator', 'wave', sigRows.concat(c.outRows(NaN, by ? '' : (c.w.bal ? m(W.vpp / 2, 3) + ' V peak to peak on each leg, ' + m(W.vpp, 3) + ' V across ' + (c.w.outs.length === 2 ? 'each pair' : 'the pair') : m(W.vpp, 3) + ' V peak to peak on ' + (c.w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open')))),
         c.inputPanel('wave', sig + 20 * Math.log10(QA.wavePeakFactor(W.shape))),   // the peak the run provokes, its range's (wave.peak_factor)
-        panel('Averaging', 'avg', [R.pick('wave', 'fft', 'FFT size', blockOpts, 'fft', { fact: Math.round(fsq * W.fft / rate) + ' whole periods in each block' }),
+        panel('Averaging', 'wave_avg', [R.pick('wave', 'fft', 'FFT size', blockOpts, 'fft', { fact: Math.round(fsq * W.fft / rate) + ' whole periods in each block' }),
           R.pick('wave', 'avg', 'Averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: String(v) })), 'avg')]),
         panel('Display', 'wave_view', [R.pick('wave', 'view', 'Graph', ['One period', 'Rising edge', 'Falling edge'], 'wave_view')]),
       ];
@@ -2267,7 +2273,7 @@
     // (Noise & hum's DAC run reads Mains alone, its graph the run's own; IMD's reads nothing of its page, its
     // graph no spectrum of its own; Data logging's reads Run for and Logging interval)
     noise: { noise_gen: 'Generator', input: 'Analyzer input', band: 'Bandwidth & weighting', display: 'Display' }, imd: { imd: 'Generator', input: 'Analyzer input', analysis: 'Analysis' },
-    trend: { trend: 'Generator', band: 'Bandwidth & weighting', trend_show: 'Graph' },
+    trend: { trend: 'Generator', band: 'Bandwidth & weighting', trend_show: 'Display' },
     tvf: { 'stepped|Each step': 'Each step', band: 'Bandwidth & weighting', st_show: 'Display' },
     tvl: { 'stepped|Each step': 'Each step', band: 'Bandwidth & weighting', st_show: 'Display' },
     xtalk: { 'stepped|Each step': 'Each step', 'stepped|Analyzer input': 'Analyzer input', 'xtalk|Undriven channel': 'Undriven channel' } };

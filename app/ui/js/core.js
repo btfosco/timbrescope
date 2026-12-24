@@ -1043,6 +1043,7 @@ window.QA = (() => {
     if (v === null || v === undefined) return 'none';
     if (typeof v === 'boolean') return v ? 'On' : 'Off';
     if (group === 'dac' && key === 'device' && v === '') return 'none chosen';      // (a device never chosen)
+    if (group === 'gen' && key === 'file' && v !== '') return '“' + String(v).split('/').pop() + '”';      // (a file by its name, never its path)
     if (f.type === 'text') return v === '' ? (QA.UNIT_OF[group + '.' + key] ? 'none' : 'empty') : QA.UNIT_OF[group + '.' + key] ? v + ' ' + u : '“' + v + '”';
     const sent = QA.sentinelWords(group, key, v);
     if (sent) return sent;

@@ -129,7 +129,8 @@ A click opens a popover beside the (i), and so do Return and Space. It holds the
 the setting is changed (`risks` in `help.json`, always whole), then a line for each choice where the choices need one, or
 the topic's paragraph about the setting, and More, which opens the topic in the Guide. It closes with Esc, with a click
 elsewhere, with a second click on the (i) and when a dialog opens over it. Opened from the keyboard, it takes the keyboard
-and gives it back to the (i). Resting the pointer on the (i) for 300 ms opens it too. *Checked by `test_ui_rules_text.py`
+and gives it back to the (i). The paragraph goes on from the explanation above it: it says what to choose and never repeats the
+explanation. Resting the pointer on the (i) for 300 ms opens it too. *Checked by `test_ui_rules_text.py`
 and `test_ui_rules_protection.py`.*
 
 ## 5. Show descriptions
@@ -148,6 +149,9 @@ Two meanings, two colours, each with a bar at the left of the row and words unde
   `app/settings.py`: the window of a sweep from an outside source, a list of levels in volts), the one that goes with it. A list of
   numbers is compared by its numbers, however it was typed (`isAt()`). `ownOf()` in `panels.js` says whether a row is marked,
   `ownLine()` draws the line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
+  Some defaults are refused beside certain values of another setting: Burst period, whose default is 1000 cycles, must be longer than
+  Burst length. While the app would refuse the default, the line names it without Reset. `DEFAULT_FITS` in `panels.js` lists these
+  settings. Reset card still resets both.
 - **Amber: the setting was changed since the run on show.** The row keeps its tag and its line with both values and Undo
   (`wasLine()`). A row that is both is amber and has both lines, the run's first.
 
@@ -161,7 +165,8 @@ from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` decides wha
 settings in force as it is applied, after every change made before it. If a Reset would put one end of a range past
 the other, the app refuses it with the cause, as it refuses a typed value.
 
-*Checked by `test_ui_rules_pattern.py`, and for the sweep pages by `test_ui_rules_phase3_sweeps.py`.*
+*Checked by `test_ui_rules_pattern.py`, for the sweep pages by `test_ui_rules_phase3_sweeps.py`, and for the pages from Square &
+triangle response to Wow & flutter by `test_ui_rules_phase3_c.py`.*
 
 ## 7. What a step takes from the project
 
