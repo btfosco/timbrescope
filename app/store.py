@@ -242,8 +242,9 @@ def _slug(text: str) -> str:
     return s[:40] or "session"
 
 
-def _replace_with(path: Path, write: Callable) -> None:
-    """Write a file whole beside `path` and move it into place. The temporary file is made new here (O_EXCL, under a
+def _replace_with(path: Path, write: Callable, place: Callable = contextlib.nullcontext) -> None:
+    """Write a file whole beside `path` and move it into place, within `place()` (an export's, which may refuse it: then
+    nothing of it stays). The temporary file is made new here (O_EXCL, under a
     name nobody can foresee), so a file or a link already standing beside `path` is never written through or
     truncated; it is removed again if the writing fails. The program's own arrangement."""
     path = Path(path)
@@ -257,7 +258,8 @@ def _replace_with(path: Path, write: Callable) -> None:
     try:
         with open(fd, "wb") as f:
             write(f)
-        os.replace(tmp, path)
+        with place():
+            os.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -1600,7 +1602,8 @@ class Store:
         return manifest, files
 
     @staticmethod
-    def write_runs(taken: Tuple[dict, List["_Taken"]], dest: Path, serials: Optional[Sequence[str]] = None) -> Path:
+    def write_runs(taken: Tuple[dict, List["_Taken"]], dest: Path, serials: Optional[Sequence[str]] = None,
+                   place: Callable = contextlib.nullcontext) -> Path:
         """The archive of runs take_runs took, written to dest (named .qa403runs.zip unless it ends in .zip). serials:
         None, the analyzer's serial goes as the runs keep it; else it is left out (_put_shared, with these and those
         the runs record)."""
@@ -1618,7 +1621,7 @@ class Store:
                 z.writestr("runs.json", json.dumps(shown, default=_json_default, ensure_ascii=False, indent=1))
                 for t in files:
                     _put_shared(z, t.path, t.info.filename, t.raw, t.info, serials=serials)
-        _replace_with(dest, write)
+        _replace_with(dest, write, place)
         return dest
 
     def runs_source(self, src: Path) -> "RunsSource":
@@ -1955,7 +1958,8 @@ class Store:
         return files
 
     @staticmethod
-    def write_project(files: List["_Taken"], dest: Path, serials: Optional[Sequence[str]] = None) -> Path:
+    def write_project(files: List["_Taken"], dest: Path, serials: Optional[Sequence[str]] = None,
+                      place: Callable = contextlib.nullcontext) -> Path:
         """The project's archive of what take_project took, written to dest (named .zip if it isn't). serials: None,
         the analyzer's serial goes as the project keeps it; else it is left out (_put_shared, with these and those the
         project records), and so are the reports, which name the analyzer by its serial in a form not rewritten here
@@ -1974,7 +1978,7 @@ class Store:
                     if serials is not None and Path(t.info.filename).parts[1:2] == ("reports",):
                         continue
                     _put_shared(z, t.path, t.info.filename, t.raw, t.info, logins, serials)
-        _replace_with(dest, write)
+        _replace_with(dest, write, place)
         return dest
 
     def import_project(self, src: Path, folder: Optional[Path] = None) -> Path:

@@ -340,8 +340,7 @@ def _pair(was_dac, was_tvf):
 def test_the_source_row_says_and_puts_back_both_keys_as_the_run_on_show_had_them(app):
     """An External source run on show, the row switched to File playback: the app lists both keys (the sweep's own as well,
     though a digital run reads none of it), the column counts one change, the row says the run's External source, and
-    its Undo is the app's, which puts back both with all that decides what the run played (put back alone, dac.source would
-    land on the generator, which plays)."""
+    its Undo puts back both in one change (put back alone, dac.source would land on the generator, which plays)."""
     c, ctl, tmp = app
     snap = ST.defaults()
     snap["dac"]["source"], snap["tvf"]["source"] = "Analyzer outputs", "Outside source"
@@ -357,9 +356,8 @@ def test_the_source_row_says_and_puts_back_both_keys_as_the_run_on_show_had_them
     row = h[h.index("<!--source-row-->"):h.index("<!--/source-row-->")]
     assert 'data-chg="dac.source"' in row and 'data-chg="tvf.source"' not in h and "<span hidden" not in row
     assert "External source</b> → next run <b class=\"num\">File playback" in row, row
-    assert 'data-act="revert-one" data-g="dac" data-k="source"' in row and "set-many" not in row
-    got, unsaved = ST.back_to_run("tvf", "dac", "source", now, snap)
-    assert unsaved == [] and (got[("dac", "source")], got[("tvf", "source")]) == ("Analyzer outputs", "Outside source") and ("dac", "device") not in got
+    m = re.search(r'data-act="set-many" data-patch="([^"]*)"', row)
+    assert m and json.loads(html.unescape(m.group(1))) == {"dac": {"source": "Analyzer outputs"}, "tvf": {"source": "Outside source"}}
     assert "1 setting changed" in h and "2 settings changed" not in h
     # every choice sends both keys, so two quick clicks never leave half of one
     for v in ("Analyzer outputs", "Audio device", "Outside source"):

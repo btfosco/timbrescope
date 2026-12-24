@@ -1057,6 +1057,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         raise ApiError(400, "bad_request", "selection is {measurement: {runId, view, analysis, stimulus, kept, fitted, channels}}.")
     sel_of = lambda rec: (lambda x: x if x.get("runId") == rec["id"] else None)((selection or {}).get(rec["meas"]) or {})  # noqa: E731
     with ctl.lock:
+        ctl._need_no_recipe(kind="export")
         ctl._need_project("make a report")
         rr = ctl._recipe_runs_listed(copy.deepcopy(ctl.session.data.get("recipeRuns") or []))
         live = _live(ctl)                              # a recipe run in progress: its runs so far, under it, as it stands

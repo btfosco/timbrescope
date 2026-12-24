@@ -855,6 +855,8 @@
     if (!a.connected) {
       out.push(`<div class="banner warn"><span class="grow">${esc(a.error || 'The analyzer isn’t connected.')}${QA.infoBtn('reconnect', 'About a lost analyzer')}</span>${a.reconnecting ? '<span class="pulse">Looking for it…</span><button type="button" data-act="disconnect" title="Stop looking for the analyzer">Stop looking</button>' : QA.S.ui.connecting ? '<span>Connecting…</span>' : `<button type="button" data-act="connect" title="Opens the QA403 on USB; Demo mode turns off">Connect the QA403</button><button type="button" data-act="connect-demo" title="Opens the simulated analyzer; Demo mode turns on">Connect in demo mode</button>`}</div>`);
     }
+    // (stays until they are back or the project is opened again: nothing plays meanwhile)
+    if (st.settingsNotBack) out.push(`<div class="banner bad"><span class="grow">${esc(st.settingsNotBack.text)}</span><button type="button" data-act="settings-put-back">Put the settings back</button></div>`);
     if (st.error && st.error !== QA.S.ui.dismissed && (a.connected || st.error !== a.error)) out.push(`<div class="banner bad"><span class="grow">${esc(QA.present.savedLog(String(st.error)))}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
     const job = st.job;
     if (job && job.state === 'waiting' && job.prompt) out.push(QA.waitBanner(job));
@@ -2617,9 +2619,8 @@
     };
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
-    // It opens with the step's own analysis settings: the page's put to the run's own (after the run the page has those from
-    // before it). Its page shows the grade saved with the run, as its card does (0.44.0); a regrade there is the page's alone
-    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Show this step’s run, with its own analysis settings and the grade it was given"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
+    // It opens as it was measured, the page's settings left as they are. Its page shows the grade saved with the run, as its card does (0.44.0); a regrade there is the page's alone
+    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Show this step’s run as it was measured, with the grade it was given"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
     const warned = (x) => {

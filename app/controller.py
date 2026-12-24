@@ -62,7 +62,7 @@ from . import reads as RD
 from . import recipes as RC
 from . import settings as ST
 from . import words as W
-from .store import NESTED_WORDS, NotDeletable, OutsideProject, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, project_folder_name, read_taken
+from .store import NESTED_WORDS, NotDeletable, OutsideProject, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, _replace_with, project_folder_name, read_taken
 
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
@@ -2402,14 +2402,15 @@ class Controller:
         if job is not None:
             raise ApiError(409, "busy", f"A sequence is running (job {job.id}, {job.recipe['name']}): its steps set the settings, so "
                                         f"nothing is {what} until it ends.")
+        self._need_pages_back()
 
     def undo_info(self) -> dict:
         """What Undo and Redo would do: {"undo": {labels, where, n} or None, "redo": ...}. While a recipe runs, neither is
         offered (its steps are setting the settings); `recipe` is then true."""
         with self.lock:
             pub = lambda st: None if not st else {k: st[-1][k] for k in ("labels", "where", "n")}        # noqa: E731
-            if self._recipe_running() is not None:
-                return {"undo": None, "redo": None, "depth": len(self._undo), "recipe": True}
+            if self._recipe_running() is not None or self._not_back is not None:
+                return {"undo": None, "redo": None, "depth": len(self._undo), "recipe": self._not_back is None}
             return {"undo": pub(self._undo), "redo": pub(self._redo), "depth": len(self._undo), "recipe": False}
 
     def _forget_undo(self, keys: set) -> None:
@@ -2617,9 +2618,8 @@ class Controller:
             # changed by hand while a sequence runs: a label or how a graph is shown (_need_no_recipe), which the run's end
             # leaves as the person has it
             running, before = None if by_recipe or back else self._recipe_running(), self._before_run
-            if running is not None and before is not None and isinstance(patch, dict):
-                self._before_run = dict(before, **{g: dict(before[g], **{k: copy.deepcopy(new[g][k]) for k in kv})
-                                                   for g, kv in patch.items() if g != "limits"})
+            if (running is not None or self._not_back is not None and not back) and before is not None and isinstance(patch, dict):
+                self._before_run = dict(before, **{g: dict(before[g], **{k: copy.deepcopy(new[g][k]) for k in kv}) for g, kv in patch.items()})
             # what the noise limit is set as goes into the same write as the limit: an app that ends after it never opens
             # the project with the one and not the other
             own = self.session.data if self.session is not None else self._no_project
@@ -2791,31 +2791,50 @@ class Controller:
                 out["notes"] = renamed + ([unsaved] if unsaved else [])
             return out
 
-    # what may be changed while a sequence runs: the limits, how a page shows its results (settings.shown_only, but for the
-    # reference a level is typed against) and the project's labels for the report. Every other setting is held
+    # what may be changed while a sequence runs: how a page shows its results (settings.shown_only, but for the reference a
+    # level is typed against) and the project's labels for the report. Every other setting is held, the limits among them
     FREE_WHILE_RECIPE = ("name", "device", "model", "serial", "tubes", "operator", "notes")
-    HELD_WORDS = "A test sequence is running. Settings can be changed when it has ended."
+    # the refusal of a request while a sequence runs, by what it asks for (server.HELD_AS)
+    HELD_WORDS = {"settings": "A test sequence is running. Settings can be changed when it has ended.",
+                  "run": "A test sequence is running. Another run can start when it has ended.",
+                  "export": "A test sequence is running. Export when it has ended.",
+                  "other": "A test sequence is running. This can be done when it has ended."}
 
     @classmethod
     def _held_in_recipe(cls, g: str, k: str) -> bool:
         """Whether setting g.k is held while a sequence runs: its steps set the settings, the run was checked against them
         before anything played, and its end puts back those from before it."""
-        if g == "limits" or k not in ST.SCHEMA.get(g, {}):
+        if k not in ST.SCHEMA.get(g, {}):
             return False
+        if g == "limits":                              # (a step's pass or fail, and with it which steps follow, is by them)
+            return True
         return (g, k) == ("path", "genRef") or not (ST.shown_only(g, k) or (g == "session" and k in cls.FREE_WHILE_RECIPE))
 
-    def _need_no_recipe(self, named: Optional[List[Tuple[str, str]]] = None) -> None:
-        """(the lock held) While a sequence runs, 409 busy, and nothing is changed: for a change of settings, `named` ([(group,
-        key)]), where one of them is held then (refused at the value it has too: it may be a step's, and the page's own comes
-        back); with None, for whatever else writes. The server asks it for every request that writes, but the few it lists
-        (server.WHILE_A_SEQUENCE_RUNS); what a step that waits still reads (a preset, the parts list, the weighting curve,
-        the path calibration, the correction curve, the DAC check's records) asks it again where it is written, under the
-        same lock as a run is accepted. The run's own steps set the pages (_setting_for) without it."""
-        if self._recipe_running() is None:
+    def _need_no_recipe(self, named: Optional[List[Tuple[str, str]]] = None, kind: str = "settings") -> None:
+        """(the lock held) While a sequence runs, 409 busy in the words for what is asked (`kind`: HELD_WORDS), and nothing is
+        changed. For a change of settings, `named` ([(group, key)]): where one of them is held then (refused at the value it
+        has too: it may be a step's, and the page's own comes back); with None, for whatever else writes. The server asks it
+        for every request that writes, but the few it lists (server.WHILE_A_SEQUENCE_RUNS); it is asked again where a limit,
+        what a step that waits still reads (a preset, the parts list, the weighting curve, the path calibration, the
+        correction curve, the DAC check's records) or an export's file (_put_out) is written, under the same lock as a run is
+        accepted. The run's own steps set the pages (_setting_for) without it. The settings are held too while those from before a run
+        could not be put back (_need_pages_back)."""
+        if kind != "settings" and self._recipe_running() is None:
             return
         held = None if named is None else next((gk for gk in named if self._held_in_recipe(*gk)), None)
-        if named is None or held is not None:
-            raise ApiError(409, "busy", self.HELD_WORDS, **({"group": held[0], "key": held[1]} if held else {}))
+        if named is not None and held is None:
+            return
+        if self._recipe_running() is not None:
+            raise ApiError(409, "busy", self.HELD_WORDS[kind], **({"group": held[0], "key": held[1]} if held else {}))
+        self._need_pages_back()
+
+    @contextlib.contextmanager
+    def _put_out(self):
+        """An export's file put in its place, or a set of them: under the lock that a sequence is accepted under, and refused
+        while one runs, however long ago the export was asked for. A waiting step may read the very file it would replace."""
+        with self.lock:
+            self._need_no_recipe(kind="export")
+            yield
 
     # the rated output's unit, by kind of device: a DAC's is its full-scale output in volts [design 12.5]
     RATED_UNIT_OF = {"amp": "W", "headphone": "mW", "line": "V", "phono": "V", "dac": "V"}
@@ -2995,8 +3014,44 @@ class Controller:
         since (nothing else can be: _need_no_recipe): the project's file holds these, never a step's (_kept_settings), and the
         pages get them back when the run ends (_pages_back). _turned_by_step: the pages whose run on show a step's settings turned to "analysed again",
         {page: (run, whether it was shown regraded)}, until the person chooses."""
+        # _not_back: why those settings could not be put back as the run ended (_plainly_back), or None. While it stands they are
+        # still _before_run, what the file holds; nothing plays and no setting is changed (_need_pages_back) until they are
+        # put back (put_settings_back) or the project is opened again
         self._before_run: Optional[dict] = None
+        self._not_back: Optional[str] = None
         self._turned_by_step: Dict[str, Tuple[Optional[str], bool]] = {}
+
+    NOT_BACK_WORDS = "The settings from before the sequence could not be put back: {why}. Put them back, or close and open the project."
+
+    def _need_pages_back(self) -> None:
+        """(the lock held) 409 settings_not_back while the pages have a sequence's settings because those from before its run could
+        not be put back: no run, sequence or tone starts, and no setting is changed (the file would not have it)."""
+        if self._not_back is not None:
+            raise ApiError(409, "settings_not_back", self.NOT_BACK_WORDS.format(why=self._not_back))
+
+    def not_back_info(self) -> Optional[dict]:
+        """The state's settingsNotBack: {why, text} while the settings from before a sequence's run are not back in force, or None."""
+        return None if self._not_back is None else {"why": self._not_back, "text": self.NOT_BACK_WORDS.format(why=self._not_back)
+                                                    + " The pages have the settings of the sequence’s steps, and nothing plays. The project file "
+                                                      "has the settings from before the sequence."}
+
+    def put_settings_back(self) -> dict:
+        """Put the settings from before a sequence's run back, where that failed as the run ended (the state's settingsNotBack):
+        {settings, changes, needs}. 409 settings_not_back where it fails again, with why; 409 nothing_to_put_back where they
+        are in force."""
+        with self.lock:
+            if self._not_back is None:
+                raise ApiError(409, "nothing_to_put_back", "The settings from before the sequence are in force: there is nothing to put back.")
+            self._need_idle_analyzer("put the settings back")
+            before = self._before_run
+            try:
+                self._pages_back(self.job)
+            except Exception as e:                     # noqa: BLE001  (plainly, or said again)
+                self._plainly_back(self.job, before, e)
+            self._bump()
+            self._need_pages_back()
+            self._log("project", "The settings from before the sequence were put back.")
+            return {"settings": self.get_settings(), "changes": self.all_changes(), "needs": self.needs_info()}
 
     def _as_before_run(self, s: dict, before: Optional[dict] = None) -> dict:
         """`s` with every setting but the limits as it was before the sequence that runs (`before`, else _before_run); `s`
@@ -3061,21 +3116,16 @@ class Controller:
     def _plainly_back(self, job: "Job", before: Optional[dict], fault: BaseException) -> None:
         """(the lock held) _pages_back failed (`fault`), wherever on its way: a step's settings are never left unsaid. The
         settings from before the run (`before`, _before_run as the run ended) are put in force plainly, and only then is the
-        file written; where even that fails, they stay what the file holds (_before_run: _kept_settings) until the project is
-        opened again, and the error line and the log say what the pages have and what the file has. A file that couldn't be
-        written is said too. The hookup's confirmation goes first, so nothing plays on it whatever comes next."""
+        file written. Where even that fails, they stay what the file holds (_before_run: _kept_settings), and nothing plays and no
+        setting is changed (_not_back) until they are put back or the project is opened again. A file that couldn't be written is
+        said too. The hookup's confirmation goes first, so nothing plays on it whatever comes next."""
         why, trace = str(fault) or type(fault).__name__, traceback.format_exc(limit=6)
         self.hookup = None
         self.recipe_set = {gk: by for gk, by in self.recipe_set.items() if gk[0] == "limits"}
         self._no_run_in_hand()
         self._before_run = before
+        self._not_back = why.rstrip(" .")
         self._quiet_pages = False
-        in_force = (f"A fault came as the sequence ended ({why}). Every page has the settings it had before the run. Confirm the "
-                    "hookup again before anything plays.")
-        words = (f"The settings from before the run couldn’t be put back ({why}). The pages have the settings of the sequence’s "
-                 "steps. Check them, the levels first, before you confirm the hookup again. The project file has the settings from "
-                 "before the run: close the project and open it again to have them on the pages. Until then, only changes to the "
-                 "limits are saved.")
         with contextlib.suppress(Exception):
             s = self.settings
             if before is not None:
@@ -3089,11 +3139,12 @@ class Controller:
                         s = self._stash_384(s)
                         if self.qa is not None and self.qa.connected:
                             s = self._not_384(s)
-            self.settings, self._before_run = s, None
-            words = in_force
-        if before is not None and all(self.settings.get(g) == before.get(g) for g in ST.SCHEMA if g != "limits"):
-            self._before_run = None                    # (the first attempt had put them in force, and failed after it)
-            words = in_force
+            self.settings, self._before_run, self._not_back = s, None, None
+        if before is None or all(self.settings.get(g) == before.get(g) for g in ST.SCHEMA if g != "limits"):
+            self._before_run = self._not_back = None   # (the first attempt had put them in force, and failed after it)
+        words = self.NOT_BACK_WORDS.format(why=self._not_back) if self._not_back is not None else (
+            f"A fault came as the sequence ended ({why}). Every page has the settings it had before the run. Confirm the "
+            "hookup again before anything plays.")
         try:
             if self._before_run is None:
                 self._save_settings()
@@ -3110,7 +3161,8 @@ class Controller:
             if (qa is not None and qa.connected and not getattr(self, "_closing", False)
                     and int(qa.sample_rate) != int(self.settings["analyzer"]["rate"])):
                 self.connect()
-        self.error = f"{self.error} {words}" if self.error else words
+        if self._not_back is None:                     # (else said by itself, not to be dismissed: the state's settingsNotBack)
+            self.error = f"{self.error} {words}" if self.error else words
         with contextlib.suppress(Exception):
             self._log("error", words, job=job.id, trace=trace)
 
@@ -3459,14 +3511,55 @@ class Controller:
         except KeyError:
             return None
 
+    WHOLE_WORDS = ("This run was made by a test sequence, so its settings are used all together: “Use this run’s settings” in the "
+                   "window, or POST /runs/{id}/open with settings run.")
+
+    def _of_sequence(self, rec: Optional[dict]) -> bool:
+        """(the lock held or not) Whether a sequence's step made the run, itself or as the run it was recalculated from: its settings
+        then differ from its page's in many places at once, and are used all together or not at all (_whole_run)."""
+        for _ in range(100):
+            if not rec or rec.get("recipe") or rec.get("ofSequence"):
+                return bool(rec)
+            try:
+                rec = self.session.run_record((rec.get("reanalysedFrom") or {}).get("id"))
+            except (KeyError, AttributeError, TypeError, ValueError):
+                return False
+        return False
+
     @staticmethod
-    def _saved_by_run(rec: Optional[dict]) -> Optional[dict]:
-        """The settings that a run saved: its record's, but for what a recalculation saved before 0.61.0 filled in with the
-        program's defaults because the run it came from had not saved it (its `assumed` lists those)."""
-        s = rec.get("settings") if rec is not None else None
-        filled = {str(a.get("setting")) for a in (rec.get("assumed") or [])} if s and rec.get("reanalysedFrom") else set()
-        return {g: {k: v for k, v in kv.items() if f"{g}.{k}" not in filled} if g in ST.SCHEMA and isinstance(kv, dict) else kv
-                for g, kv in s.items()} if filled else s
+    def _run_unsaved(m: str, rec: dict) -> Optional[str]:
+        """Why the settings of the run can't be used: those that it did not save. None where it saved them all."""
+        names = [f"“{x}”" for x in dict.fromkeys(ST.run_settings(m, ST.saved_only(rec))[1])]
+        if len(names) > 4:
+            names = names[:3] + [f"{len(names) - 3} more settings"]
+        return f"This run’s settings can’t be used: it did not save {', '.join(names[:-1]) + ' and ' if len(names) > 1 else ''}{names[-1]}." if names else None
+
+    def _whole_run(self, m: str, rec: dict) -> Dict[str, dict]:
+        """(the lock held) The change that puts all the settings of a run made by a sequence's step on the page (ST.run_settings), {group:
+        {key: value}} with what differs from today's, checked as one change by hand is: refused whole where the run did not save
+        one of them (409 run_unsaved) or one is not valid now. No limit gets looser by it: the Generator level limit goes down to the
+        run's, which held its levels down, and never up; the power rating of a load, and the rating of a divider, are at most those
+        entered for the same one now."""
+        why = self._run_unsaved(m, rec)
+        if why:
+            raise ApiError(409, "run_unsaved", why)
+        snap, now = ST.saved_only(rec), self.settings
+        put = ST.run_settings(m, snap)[0]
+        least = lambda *w: min([float(x) for x in w if x and float(x) > 0] or [0.0])     # noqa: E731  (0: none entered)
+        if ("session", "loadWatts") in put:
+            put[("session", "loadWatts")] = least(put[("session", "loadWatts")], self._step_load_rating(float(put[("session", "load")] or 0.0), now["session"]))
+        if ("path", "extMaxV") in put and all(put[("path", k)] == now["path"][k] for k in ("extL", "extR")):
+            put[("path", "extMaxV")] = least(put[("path", "extMaxV")], now["path"]["extMaxV"])
+        if not ST.dac_reads(m, snap) and "ceiling" in (snap.get("session") or {}) and ST.ceiling(snap) < ST.ceiling(now):
+            put[("session", "ceiling")] = snap["session"]["ceiling"]
+        patch: Dict[str, dict] = {}
+        for (g, k), v in put.items():
+            patch.setdefault(g, {})[k] = copy.deepcopy(v)
+        try:
+            self._vp(now, patch, rate=None)
+        except ST.SettingsError as e:
+            raise ApiError(400, "invalid_setting", f"This run’s settings can’t be used: {e}", group=e.group, key=e.key) from None
+        return patch if any(not RC._same(now[g].get(k), v) for (g, k), v in put.items()) else {}
 
     def _limits_moved(self, m: str, snap: Optional[dict]) -> bool:
         """Whether the limits a run of `m` is graded against now differ from those kept with its run on show (`snap`,
@@ -3511,10 +3604,9 @@ class Controller:
             # live's view held after a stop is on show: it isn't analysed again, so every change since it stopped
             # is for the next run (and for Keep, which keeps it with the settings it stopped with)
             ch = ST.changes(m, self.settings, fz["settings"])
-            self._say_undo(m, ch["run"] + ch["applied"], fz["settings"])
             return {"run": ch["run"] + ch["applied"], "applied": [], "limits": False, "extras": False}
         rec = self._run_on_show(m)
-        snap = self._saved_by_run(rec)
+        snap = ST.saved_only(rec) if rec is not None else None
         out = ST.changes(m, self.settings, snap, ST.not_used_by(m, snap, rec.get("results")) if rec is not None else ())
         out["limits"] = self._limits_moved(m, snap)
         out["extras"] = self._extras_moved(snap)
@@ -3522,7 +3614,8 @@ class Controller:
         measured = m in PR.PAGES and bool(rid) and self._mode_of(m, rid) == "as measured"
         for item in out["applied"]:
             item["inReadings"] = not measured or (item["group"] == m and item["key"] in self.DRAWN_IN)
-        self._say_undo(m, out["run"], snap)
+        if rec is not None and self._of_sequence(rec):
+            out["bySequence"] = {"why": self._run_unsaved(m, rec)}
         if self.recipe_set:
             for item in out["run"] + out["applied"]:
                 by = self.recipe_set.get((item["group"], item["key"]))
@@ -3530,36 +3623,16 @@ class Controller:
                     item["recipe"] = f"Set by the sequence “{by['name']}”, step {by['step']}"
         return out
 
-    def _say_undo(self, m: str, items: List[dict], snap: dict) -> None:
-        """What Undo of each changed setting does beyond it, for its row: `noUndo`, why there is none (the run did not save a
-        setting that goes with it); `undoWith`, that it puts back everything that decides what the run played, where more
-        than the row's own setting would move."""
-        same: Dict[tuple, tuple] = {}                  # (one answer for all that go back together)
-        for item in items:
-            gk = (item["group"], item["key"])
-            with_ = ST.goes_with(m, *gk, snap)
-            if not with_:
-                continue
-            if with_ not in same:
-                got, unsaved = ST.back_to_run(m, *gk, self.settings, snap)
-                same[with_] = [g for g, v in got.items() if not RC._same(self.settings[g[0]].get(g[1]), v)], unsaved
-            moves, unsaved = same[with_]
-            if unsaved:
-                item["noUndo"] = f"Undo is not available because {ST.undo_unsaved_words(unsaved)}."
-            elif set(moves) - {gk} and gk not in ST.LOAD_GROUP:
-                item["undoWith"] = ST.UNDO_ALL_WORDS
-
     def revert(self, meas: str, kind: str = "", group: str = "", key: str = "") -> dict:
         """Put settings of `meas` back as its run on show has them (a held live view: as it stopped). It puts back only
         what `changes` lists for `meas` now: with nothing listed (no change, or a live view of it running, which applies
         every change at once) nothing changes. By `kind`: "run" or "applied", that kind's changes (as ever); "all", every
-        change. By `group` and `key` (no kind): that one setting, if listed. A setting that decides what is played goes back with
-        everything the run saved that decides it (ST.goes_with), so that the page plays what the run played; where the run
-        did not save one of them, that is not put back (409 run_unsaved; by kind the rest is, and `left` lists it with why).
-        Where putting back would move another setting
+        change. By `group` and `key` (no kind): that one setting, if listed. Where putting back would move another setting
         by the rules that tie settings together (a weighting and its detector), the answer names it in `with`; where what
         is put back is not valid with what stays (a sweep's start above its stop), nothing changes (400 invalid_setting,
-        naming the setting and why). Asks of the wrong type are refused (400 bad_request)."""
+        naming the setting and why). Asks of the wrong type are refused (400 bad_request).
+        A run that a sequence's step made has its settings used all together or not at all: "all" is
+        open_run(settings="run") of it, and anything less is refused (409 run_of_sequence)."""
         for name, v in (("measurement", meas), ("kind", kind), ("group", group), ("key", key)):
             if v is not None and not isinstance(v, str):
                 raise ApiError(400, "bad_request", f"{name} is text: a measurement's id, a kind, a group or a key")
@@ -3575,57 +3648,60 @@ class Controller:
                 raise ApiError(400, "bad_request", f"{group}.{key} is not a setting")
             live = self.live is not None and self.live.meas == meas
             fz = self.frozen if self.frozen is not None and self.frozen["meas"] == meas else None
-            snap = fz["settings"] if fz is not None else self._saved_by_run(self._run_on_show(meas))     # a held live view: as it stopped
+            rec = self._run_on_show(meas) if fz is None else None
+            snap = fz["settings"] if fz is not None else ST.saved_only(rec) if rec is not None else None     # a held live view: as it stopped
             if not snap and not live:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run is shown to go back to.")
             ch = self._changes_of(meas)                   # what the window and every caller are told changed
+            if rec is not None and not live and self._of_sequence(rec):
+                if one or kind != "all":
+                    raise ApiError(409, "run_of_sequence", self.WHOLE_WORDS)
+                listed = [{"group": c["group"], "key": c["key"]} for c in ch["run"] + ch["applied"]]
+                self.open_run(rec["id"], settings="run", wait=False)
+                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": listed, "with": [],
+                        "history": self.undo_info(), "needs": self.needs_info(), "liveStopped": None, "stamps": dict(self._stamps),
+                        "dacPlan": self._dac_plan_now(self.settings) if ST.dac_digital(self.settings) else {}}
             if one or kind == "all":
                 items = ch["run"] + ch["applied"]
                 if one:
                     items = [c for c in items if c["group"] == group and c["key"] == key]
             else:
                 items = ch[kind]
-            # what decides what is played, or into what, goes back as the run had all of it, never a mix of the run's and the
-            # page's (ST.goes_with): each setting asked for brings the others of those, and so does one that comes into
-            # force with them (a level sweep's end behind Sweep levels). By kind (Undo all, and the older kinds) nothing is
-            # left behind: a setting `changes` skips today can be listed once the rest is back, and goes back with them. Worked
-            # out to a fixed point on trial settings before anything is applied
-            snap_now = fz["settings"] if fz is not None else snap
-            listed = {(c["group"], c["key"]) for c in ch["run"] + ch["applied"]}
             patch: Dict[str, dict] = {}
-            asked: set = set()
-            left: Dict[Tuple[str, str], str] = {}      # (its Undo not offered: what goes with it was not saved with the run)
+            for c in items:
+                patch.setdefault(c["group"], {})[c["key"]] = c["was"]
+            if not patch:
+                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": [],
+                        "history": self.undo_info(), "needs": self.needs_info()}
+            asked = {(g, k) for g, kv in patch.items() for k in kv}
+            patch = self._with_384(patch)
             try:
-                trial = self.settings
-                for _ in range(12 if items else 0):
-                    for c in items:
-                        gk = (c["group"], c["key"])
-                        got, unsaved = ST.back_to_run(meas, *gk, self.settings, snap_now or {})
-                        if unsaved:
-                            left[gk] = ST.undo_unsaved_words(unsaved)
-                            continue
-                        if not one or gk in listed:
-                            asked.add(gk)
-                        for (g, k), v in {**got, gk: c["was"]}.items():
-                            patch.setdefault(g, {})[k] = copy.deepcopy(v)
-                    if one and left:
-                        break
-                    trial = self._vp(self.settings, self._with_384(patch), rate=None)
-                    again = ST.changes(meas, trial, snap_now)
-                    items = [c for c in (again["run"] if one else again["run"] + again["applied"] if kind == "all" or fz is not None else again[kind])
-                             if c["key"] not in patch.get(c["group"], {}) and (c["group"], c["key"]) not in left
-                             and not (one and (c["group"], c["key"]) in listed)]
-                    if not items:
-                        break
+                trial = self._vp(self.settings, patch, rate=None)
+                # by kind (Undo all, and the older kinds): nothing left behind. A setting `changes` skips today (not
+                # relevant to what is chosen now) can be listed once the rest is back: it goes back with them, worked
+                # out to a fixed point on the trial settings before anything is applied
+                if not one:
+                    for _ in range(8):
+                        snap_now = fz["settings"] if fz is not None else snap
+                        again = ST.changes(meas, trial, snap_now)
+                        more = [c for c in (again["run"] + again["applied"] if kind == "all" or fz is not None else again[kind])
+                                if (c["group"], c["key"]) not in asked]
+                        if not more:
+                            break
+                        for c in more:
+                            patch.setdefault(c["group"], {})[c["key"]] = c["was"]
+                            asked.add((c["group"], c["key"]))
+                        trial = self._vp(self.settings, patch, rate=None)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
-            if left and (one or not patch):
-                (g, k), why = next(iter(left.items()))
-                raise ApiError(409, "run_unsaved", f"Undo is not available because {why}.", group=g, key=k)
-            if not patch:
-                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": [], "left": [],
-                        "history": self.undo_info(), "needs": self.needs_info()}
-            patch = self._with_384(patch)
+            # the load and the rating's load: a change of the load said alone puts the rating into none (patch_settings).
+            # Putting the load back alone keeps the rating into the load it is into; putting everything back puts the
+            # rating's load back too, as the run had it
+            if "load" in patch.get("session", {}) and "ratedLoad" not in patch.get("session", {}):
+                rl = self.settings["session"].get("ratedLoad")
+                if not one and snap and "ratedLoad" in (snap.get("session") or {}):
+                    rl = snap["session"]["ratedLoad"]
+                patch["session"]["ratedLoad"] = rl
             before = copy.deepcopy(self.settings)
         out = self.patch_settings(patch)
         # `with`: what really moved besides what was asked (settings before against after), whatever rule moved it
@@ -3635,9 +3711,7 @@ class Controller:
                     for g in after for k in after[g] if (g, k) not in asked and after[g][k] != before.get(g, {}).get(k)
                     and g in ST.SCHEMA and k in ST.SCHEMA[g]]
             hist = self.undo_info()
-        return dict(out, reverted=[{"group": g, "key": k} for g, k in sorted(asked)], history=hist,
-                    left=[{"group": g, "key": k, "label": ST.SCHEMA[g][k].label, "why": f"Undo is not available because {why}."}
-                                                                       for (g, k), why in left.items()], **{"with": also})
+        return dict(out, reverted=[{"group": g, "key": k} for g, k in sorted(asked)], history=hist, **{"with": also})
 
     # -- the hookup -----------------------------------------------------------------------------------------------------
     def _hookup_key(self) -> str:
@@ -4693,6 +4767,7 @@ class Controller:
             self._need_project("measure")
             self._need_qa()
             self._need_idle_analyzer("start another")   # busy first: nothing touched
+            self._need_pages_back()
             self._need_rate_in_force()
             for k, m in enumerate(ms):
                 self._need_dac_ok(m)
@@ -5464,10 +5539,11 @@ class Controller:
             p = p.with_name(p.name + ".json")
         if p.is_dir():
             raise ApiError(400, "bad_path", f"{p} is a folder: name the file to write in it, for example {p / (str(rid) + '.json')}.")
-        try:
-            p.write_bytes(data)
-        except OSError as e:
-            raise ApiError(400, "bad_path", f"Couldn't write {p}: {self._os_words(e)}.") from None
+        with self._put_out():
+            try:
+                p.write_bytes(data)
+            except OSError as e:
+                raise ApiError(400, "bad_path", f"Couldn't write {p}: {self._os_words(e)}.") from None
         self._log("app", f"Exported the sequence “{src['name']}” to {p}")
         return dict({"path": str(p), "bytes": len(data)}, **({"changes": older["changes"]} if older and older["changes"] else {}))
 
@@ -5928,6 +6004,7 @@ class Controller:
             self._need_project("run a sequence")
             self._need_qa()
             self._need_idle_analyzer("start another")   # busy first: nothing touched
+            self._need_pages_back()
             self._need_rate_in_force()
             wrong = self._wrong_bench(recipe)
             if wrong is not None:
@@ -5957,8 +6034,7 @@ class Controller:
             # the pages, as the run's end puts them back: taken before anything of the run changes a setting (a DAC
             # sequence's capture rate, next), so that the project's file never holds one, and put back whatever fails
             # from here until the run has started (_begun_or_as_before)
-            # (where a run before it could not put them back, still those: _plainly_back)
-            begins["before"] = self._before_run = copy.deepcopy(self._as_before_run(self.settings))
+            begins["before"] = self._before_run = copy.deepcopy(self.settings)
             switched = self._recipe_dac_start(passes, plan, dac_runs)
             self._stop_live_and_idle(None)
             job = begins["job"] = Job(self._next_job_id(), "recipe", [passes[r]["steps"][i]["meas"] for r, i in plan])
@@ -8957,6 +9033,7 @@ class Controller:
         hookup declares, plus that input's Probe / preamp gain. The driver's wait is put back however it ends."""
         with self.lock:
             self._need_idle_analyzer("measure the relock")
+            self._need_pages_back()
             a = self.settings["analyzer"]
             if a["demo"]:
                 raise ApiError(409, "demo", "The simulated analyzer has no clock to relock: nothing to measure.")
@@ -9214,6 +9291,7 @@ class Controller:
             raise ApiError(400, "bad_part", "what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs).")
         with self.lock:
             self._need_idle_analyzer("measure the path")
+            self._need_pages_back()
             self._need_analyzer_source("Measuring the path")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
@@ -11831,11 +11909,16 @@ class Controller:
                     plans[k] = dataclasses.replace(q, seconds=max(q.seconds, p.seconds),
                                                    ranges="two" if "two" in (q.ranges, p.ranges) else q.ranges,
                                                    pilots=bool(q.pilots or p.pilots))
+        @contextlib.contextmanager
+        def publish():                                 # (the set whole: the one there before goes, and runs take their files from this)
+            with self._put_out():
+                yield
+                self._dac_exported = folder           # (the test-file route takes its files from it, _dac_ctx)
         try:
             # written for the wait for the input to settle the run that plays them will keep (DS.files_settle_s)
             man = write_set(folder, plans, DS.files_fmt(d), cache_dir=cache, settle_s=DS.files_settle_s(d),
                             relay_s=DS.relay_s(getattr(self, "qa", None)), weak_pilots=DS.files_weak_pilots(d),
-                            capture_hz=int(d.get("capture") or 192000))
+                            capture_hz=int(d.get("capture") or 192000), publish=publish)
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write the test files into {folder}: {e}") from None
         except Refused as e:
@@ -11848,7 +11931,6 @@ class Controller:
         except ValueError as e:
             raise ApiError(400, "bad_signal", f"The test files couldn't be made: {getattr(e, 'words', None) or e}") from None
         with self.lock:
-            self._dac_exported = folder               # (the test-file route takes its files from it, _dac_ctx)
             self._log("project", f"DAC test files written to {folder}: {len(man.files)} files, {DS.format_words(d)}, "
                                  f"for {', '.join(ST.TITLES.get(m, m) for m in ms)}")
         out = man.to_json()
@@ -11996,6 +12078,7 @@ class Controller:
         nothing confirmed that wasn't. The sheet's figures, as GET /analyzer/characterisation gives them."""
         with self.lock:
             self._need_idle_analyzer("open the characterisation sheet")
+            self._need_pages_back()
             was = self._output_on()
             if self.qa is not None and self.qa.connected:
                 self.qa.disarm()                       # first: a tone being handed over stops at its next chunk
@@ -12060,6 +12143,7 @@ class Controller:
                                                    "is for), or left out for unbalanced.")
             self._need_qa()
             self._need_idle_analyzer("characterise the analyzer")   # busy first: nothing touched
+            self._need_pages_back()
             self._need_rate_in_force()
             cs = self._char_settings()
             plays = any(k in CH.TONE_PROMPTS for k in keys) or baseline is not None
@@ -12305,10 +12389,11 @@ class Controller:
             p = p.with_name(p.name + ".csv")
         if p.is_dir():
             raise ApiError(400, "bad_path", f"{p} is a folder: name the file to write in it, for example {p / '384 kHz check.csv'}.")
-        try:
-            p.write_bytes(data)
-        except OSError as e:
-            raise ApiError(400, "bad_path", f"Couldn't write {p}: {self._os_words(e)}.") from None
+        with self._put_out():
+            try:
+                p.write_bytes(data)
+            except OSError as e:
+                raise ApiError(400, "bad_path", f"Couldn't write {p}: {self._os_words(e)}.") from None
         self._log("app", f"Exported the 384 kHz check to {p}")
         return {"path": str(p), "bytes": len(data)}
 
@@ -12330,6 +12415,7 @@ class Controller:
                                                    "this computer plays to).")
             self._need_qa()
             self._need_idle_analyzer("run the 384 kHz check")   # busy first: nothing touched
+            self._need_pages_back()
             self._need_rate_in_force()
             if not self._char_unit()[1]:
                 raise ApiError(409, "unit_unknown", "The analyzer's serial can't be read, so its 384 kHz check can't be "
@@ -13882,6 +13968,7 @@ class Controller:
             self._need_project("start continuous mode")
             self._need_qa()
             self._need_idle_analyzer("start continuous mode")   # busy first: nothing touched
+            self._need_pages_back()
             self._need_rate_in_force()
             if E.live_digital_words(meas, self.settings):   # a DAC fed codes: no live mode [design 12.4], before anything plays
                 # (the words are E.LIVE_DIGITAL_WORDS', written out so the API reference lists them; a test holds them equal)
@@ -14328,6 +14415,7 @@ class Controller:
         import sys as _sys
         import zipfile
         with self.lock:
+            self._need_no_recipe(kind="export")
             project = self.session.name if self.session is not None else None
             ident = self._project_ident(self.session)
             serials = [self.qa.info.serial] if self.qa is not None and getattr(self.qa, "info", None) else []
@@ -14398,12 +14486,14 @@ class Controller:
         serials += [m.group(1) for t in said for m in self._CONNECTED_SERIAL.finditer(t)]
         from .store import recorded_logins
         logins = recorded_logins(said)
-        with zipfile.ZipFile(where, "w", zipfile.ZIP_DEFLATED) as z:
-            for name, obj in objs.items():
-                z.writestr(name, json.dumps(self._bundle_json(obj, serials, logins, paths), indent=1))
-            for name, text in logs.items():                # an entry at a time: a Continue's `by` is put out of its own
-                z.writestr(name, self._bundle_scrubbed("\n".join(self._bundle_known(r, logins, paths)
-                                                                for r in self._log_entries(text)), serials))
+        def write(f):
+            with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+                for name, obj in objs.items():
+                    z.writestr(name, json.dumps(self._bundle_json(obj, serials, logins, paths), indent=1))
+                for name, text in logs.items():            # an entry at a time: a Continue's `by` is put out of its own
+                    z.writestr(name, self._bundle_scrubbed("\n".join(self._bundle_known(r, logins, paths)
+                                                                    for r in self._log_entries(text)), serials))
+        _replace_with(where, write, self._put_out)
         with self.lock:
             self._log("diagnostics", f"Diagnostics bundle: {where}")
         return {"path": str(where), "bytes": where.stat().st_size, "runs": len(runs)}
@@ -14629,8 +14719,9 @@ class Controller:
         w = ST.wiring(self.settings["path"])
         level = float(g["level"])
         if g.get("drive", "Generator") != "Generator":
-            # Set at the output: carry on at the level the run on show found, if it was for this same target.
-            d = (self._results.get("thd") or self._kept_results("thd") or {}).get("drive") or {}
+            # Set at the output: carry on at the level found by the very run that _idle_refusal checked, never by the one
+            # its page shows, if it was for this same target.
+            d = (self.session.run_record(job.results[-1]["runId"]).get("results") or {}).get("drive") or {}
             if d.get("key") != E.drive_key("thd", self.settings) or d.get("generatorDbv") is None:
                 return
             level = float(d["generatorDbv"])
@@ -14843,7 +14934,8 @@ class Controller:
         tone = picture_tag(stim, mode if meas in PR.PAGES else None) + (f"_{channels}" if channels in ("L", "R") else "")
         p = out / (f"{rid}_{meas}{'_' + key if key else ''}{tone}_{theme}{'_with_' + '_'.join(laid) if laid else ''}"
                    f"{'_without_' + '_'.join(off) if off else ''}.png")
-        p.write_bytes(png)
+        with self._put_out():
+            p.write_bytes(png)
         answer = {"path": str(p), "bytes": len(png)}
         if ovs:
             answer["overlays"] = {"drawn": laid,
@@ -15022,8 +15114,11 @@ class Controller:
                 what = (f"Couldn't write its notes, {notes}" if len(staged) == 2 else f"Couldn't write {p}")
                 raise ApiError(400, "bad_path", f"{what}: {e}. Nothing was written: what was there before is as it was.")
             try:
-                _publish_pair(staged, present)
+                with self._put_out():
+                    _publish_pair(staged, present)
             finally:
+                for tmp, _ in staged:                  # (refused before any was put in place: a sequence runs)
+                    tmp.unlink(missing_ok=True)
                 # removed only when empty: an earlier file that couldn't be put back stays in it, never deleted
                 with contextlib.suppress(OSError):
                     stage.rmdir()
@@ -15052,7 +15147,7 @@ class Controller:
             p = p.with_name(p.name + ".wav")
         try:
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(wav)
+            _replace_with(p, lambda f: f.write(wav), self._put_out)
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
         need = OUT.least_tone_s(int(g["fft"]), int(g.get("avg") or 1), fs_an)
@@ -15088,7 +15183,7 @@ class Controller:
             p = p.with_name(p.name + ".wav")
         try:
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(wav)
+            _replace_with(p, lambda f: f.write(wav), self._put_out)
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
         with self.lock:
@@ -16391,17 +16486,20 @@ class Controller:
     def open_run(self, rid: str, settings: str = "page", wait: bool = True) -> dict:
         """Put a run on show. settings "page" (the default): analysed with the page's analysis settings, as they stand.
         "run": the page's analysis settings of its measurement are first put to the run's own (as Put back, Applied,
-        does: one step for Undo; a recipe's step set them no longer), so it is shown as it was graded when kept. The
-        limits are the project's either way. "run" is refused while a measurement runs or the relock is being measured
+        does: one step for Undo), so it is shown as it was graded when kept; of a run that a sequence's step made, all of the
+        run's settings, or none (_whole_run). The limits are the project's either way. "run" is refused while a measurement runs or the relock is being measured
         (409 busy). wait: as results() (False: answered at once, what is being read of its recording said)."""
         if settings not in ("page", "run"):
             raise ApiError(400, "bad_request", "settings is page (the page's analysis settings) or run (the run's own).")
         with self.lock:
+            self._need_no_recipe(kind="other")
             rec = self.run_record(rid)
             m = rec["meas"]
             if settings == "run":
-                self._no_undo_in_recipe("put to a run's own")
+                self._need_pages_back()
                 self._need_idle_analyzer("put a run on show with its own settings")
+            # (all of a step's run's settings, worked out and checked before anything is changed: _whole_run)
+            whole = self._whole_run(m, rec) if settings == "run" and self._of_sequence(rec) else None
             if self.frozen is not None and self.frozen["meas"] == m:
                 self.frozen = None                     # a run chosen in the film strip is shown in place of a held live view
             if self.live is not None and getattr(self.live, "meas", None) == m:
@@ -16414,8 +16512,8 @@ class Controller:
             self._set_mode(m, "as measured")           # a run put on show starts as it was measured
             self._reads.drop(("analysis", m))          # (the run before's analysis again: no longer wanted)
             self._read_failed.pop(m, None)
-            patch: Dict[str, dict] = {}
-            if settings == "run":                      # its own analysis settings, as revert(m, "applied") puts them back
+            patch: Dict[str, dict] = whole or {}
+            if settings == "run" and whole is None:    # its own analysis settings, as revert(m, "applied") puts them back
                 snap = rec.get("settings") or {}
                 ch = ST.changes(m, self.settings, snap)
                 for c in ch["applied"]:
@@ -16488,7 +16586,7 @@ class Controller:
 
     def delete_run(self, rid: str) -> dict:
         with self._files_still():
-            self._need_no_recipe()
+            self._need_no_recipe(kind="other")
             sess = self._need_project("delete a run")
             try:
                 rec = sess.run_record(rid)
@@ -16512,7 +16610,7 @@ class Controller:
 
     def restore_run(self, rid: str) -> dict:
         with self._files_still():
-            self._need_no_recipe()
+            self._need_no_recipe(kind="other")
             sess = self._need_project("restore a run")
             try:
                 info = sess.restore_run(rid)
@@ -16974,6 +17072,7 @@ class Controller:
                 self._stamps[m] = self._stamps.get(m, 0) + 1
 
     def _set_more_limits(self, rules=None, curves=None) -> dict:
+        self._need_no_recipe()                         # (a step's pass or fail is by them)
         was = copy.deepcopy(self.settings.get("moreLimits"))
         ml = self.more_limits()
         if rules is not None:
@@ -17414,7 +17513,7 @@ class Controller:
             made_for = self.session
         t = self.compare(m, run_ids, analysis)        # outside the lock: it analyses the runs again
         text = CP.to_csv(t, self.compare_words(m, t))  # (its words made with the lock released)
-        with self.lock:
+        with self._put_out():
             sess = self._need_project("save runs side by side")
             if sess is not made_for:                   # (never one project's runs saved into another opened meanwhile)
                 raise ApiError(409, "project_changed", "Another project was opened while the runs side by side were made: "
@@ -17915,13 +18014,14 @@ class Controller:
         p = self._written_path(path, "the settings file")
         if not p.name.endswith(".json"):
             p = p.with_name(p.name + ".qa403setup.json")
-        data = self.setup()
-        data["settings"].pop("session", None)
-        data["settings"]["analyzer"].pop("demoDevice", None)
-        try:
-            p.write_text(json.dumps(data, indent=1), encoding="utf-8")
-        except OSError as e:
-            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
+        with self._put_out():
+            data = self.setup()
+            data["settings"].pop("session", None)
+            data["settings"]["analyzer"].pop("demoDevice", None)
+            try:
+                p.write_text(json.dumps(data, indent=1), encoding="utf-8")
+            except OSError as e:
+                raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
         return {"path": str(p)}
 
     def import_setup(self, path: str, project: Optional[str] = None, who: Optional[str] = None) -> dict:
@@ -18035,6 +18135,7 @@ class Controller:
         # never wait for them (the program's own way)
         with contextlib.ExitStack() as held:
             with self.lock:
+                self._need_no_recipe(kind="export")
                 sess = self._need_project("export the project")
                 serials = self._archive_serial(serial)
                 dest = self._written_path(path, "the project's archive")
@@ -18045,7 +18146,7 @@ class Controller:
                 held.enter_context(self._exporting())
             try:
                 files = self._read_taken(lambda read: self.store.take_project(sess, read=read), files)
-                dest = self.store.write_project(files, dest, serials)
+                dest = self.store.write_project(files, dest, serials, self._put_out)
             except OSError as e:
                 raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
         with self.lock:
@@ -18062,6 +18163,7 @@ class Controller:
         ids = list(dict.fromkeys(str(r) for r in run_ids))
         with contextlib.ExitStack() as held:           # the runs taken with the lock held, written without it, as export_project
             with self.lock:
+                self._need_no_recipe(kind="export")
                 sess = self._need_project("export runs")
                 have = {r["id"] for r in sess.runs}
                 for rid in ids:
@@ -18082,7 +18184,7 @@ class Controller:
                     latest[0] = self.store.take_runs(sess, ids, APP_VERSION, read=read)
                     return latest[0][1]
                 files = self._read_taken(take, taken[1])
-                dest = self.store.write_runs((latest[0][0], files), Path(str(path)).expanduser(), serials)
+                dest = self.store.write_runs((latest[0][0], files), Path(str(path)).expanduser(), serials, self._put_out)
             except OSError as e:
                 raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
         with self.lock:
@@ -18119,7 +18221,7 @@ class Controller:
         src = self._runs_source(path)
         try:
             with self.lock:
-                self._need_no_recipe()
+                self._need_no_recipe(kind="other")
                 sess = self._need_project("import runs")
                 ids = list(dict.fromkeys(str(r) for r in run_ids)) if run_ids is not None else sorted(src.files)
                 if not ids:
@@ -18702,6 +18804,7 @@ class Controller:
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "limitDefaults": self.limit_defaults(),
                     "noiseLimitAs": {"limit": self.settings["limits"].get("noise"), "level": self._noise_limit_level()},
+                    "settingsNotBack": self.not_back_info(),
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "analysisMode": {m: self._mode_of(m, self.current.get(m)) for m in PR.PAGES}, "analysing": self.analysing,
                     # what is being read of a run's recording, off the window's path (app.reads), and for what
                     "reading": self._reads.public(), "readsLanded": dict(self._reads_landed), "windowAsk": self.window_ask,

@@ -1295,10 +1295,10 @@ def test_a_noise_step_taking_a_project_limit_set_as_the_other_quantity_with_limi
     c.shutdown()
 
 
-def test_a_step_taking_the_project_s_limit_after_limits_were_turned_off_mid_run_is_not_graded_and_doesn_t_stop(tmp_path):
-    """gate-b8-n2: Show limits on as the run starts, turned off while the recipe waits at a step that takes the project's
-    limit (one it would fail) and stops on a fail: the step isn't graded, so it doesn't stop the recipe, and its job row
-    and kept step say limitsOff (the card's Limits off), not No limit."""
+def test_limits_can_t_be_turned_off_mid_run_before_a_step_that_stops_on_one(tmp_path):
+    """gate-b8-n2: Limits on as the run starts, turned off while the recipe waits at a step that takes the project's limit (one
+    it would fail) and stops on a fail: the step wasn't graded and the recipe went on. Refused now while a sequence runs, so the
+    recipe stops there; a run started with limits off grades no such step (limitsOff, the card's Limits off, not No limit)."""
     c = _demo(tmp_path, "Line stage")
     c.patch_settings({"session": {"load": 10000.0}})
     confirm(c)
@@ -1311,10 +1311,16 @@ def test_a_step_taking_the_project_s_limit_after_limits_were_turned_off_mid_run_
     job = c.run_recipe(r["id"], show=False)
     j = c.wait_job(job["id"], 60)
     assert j["state"] == "waiting"
-    c.patch_settings({"limits": {"on": False}})
+    with pytest.raises(ApiError) as e:
+        c.patch_settings({"limits": {"on": False}})
+    assert (e.value.status, e.value.code) == (409, "busy")
     j, _ = through(c, c.continue_job(j["id"], by="the test"))
+    before, step = j["results"]
+    assert before["verdict"]["pass"] is False and step["verdict"]["pass"] is False and "limitsOff" not in step
+    c.patch_settings({"limits": {"on": False}})
+    confirm(c)
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
     before, step, after = j["results"]
-    assert before["verdict"]["pass"] is False and "limitsOff" not in before       # graded while they were on
     assert step["verdict"] is None or not step["verdict"].get("limitsOn")
     assert step["limitsOff"] is True and step["graded"] is True and after["limitsOff"] is True
     steps = c.recipe_runs()[-1]["steps"]

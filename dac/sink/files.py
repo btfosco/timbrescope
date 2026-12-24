@@ -49,9 +49,9 @@ import re
 import shutil
 import tempfile
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
-from typing import Any, Iterable, List, Optional, Tuple, Union
+from typing import Any, Callable, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
 
@@ -504,10 +504,11 @@ class FileSink(Sink):
             _discard(*self._aside)
             self._aside = None
 
-    def rollback(self) -> None:
+    def rollback(self, whole: bool = False) -> None:
         """The new set failed: every file this sink published (only while it is still that file) and the manifest it
-        wrote are removed, and the earlier set moved aside (aside=True) is put back, never over a name taken since."""
-        if self._aside is None:
+        wrote are removed, and the earlier set moved aside (aside=True) is put back, never over a name taken since. With no
+        earlier set, a set that stopped part way stays as far as it got; `whole`, one written to its end and refused, goes."""
+        if self._aside is None and not whole:
             return
         for name, ident in self._made.items():
             _unlink_if(self.folder / name, ident)
@@ -523,7 +524,8 @@ class FileSink(Sink):
             except OSError:
                 pass
         self.manifest = Manifest()
-        _restore(*self._aside)
+        if self._aside is not None:
+            _restore(*self._aside)
         self._aside = None
 
     @property
@@ -829,7 +831,7 @@ def check_room(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav",
 def write_set(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav", *, first: int = 1,
               cache_dir: Optional[Path] = None, replace: bool = True, settle_s: float = 0.0,
               relay_s: float = RELAY_S_DEFAULT, weak_pilots: bool = False,
-              capture_hz: float = 192000.0) -> Manifest:
+              capture_hz: float = 192000.0, publish: Callable = nullcontext) -> Manifest:
     """Write one file per plan into `folder` (each plan: name, spec, seconds, ranges, as dac.run.Plan) and return the
     set's manifest (also written beside the files). PCM signals come from dac.signals.make, DSD streams from
     dac.dsd.render (for play_seconds, cached in cache_dir when given: a stream's period is known only once rendered,
@@ -839,22 +841,24 @@ def write_set(folder: Union[str, Path], plans: Iterable[Any], fmt: str = "wav", 
     manifest. A plan's `pilots` ends its PCM file with a closing pilot, and with weak_pilots (this computer plays the
     files) so does a part too weak to time itself at capture_hz (weak_tone); settle_s: the wait for the
     input to settle its PCM files are written for (play_seconds, with the analyzer's wait for its relays relay_s), as
-    the run that plays them waits."""
+    the run that plays them waits. publish: a context the set is committed in once it is whole, the folder still held; where it
+    refuses, by raising, nothing of the set stays and the one there before is put back."""
     plans = list(plans)
     parts = [_plan_parts(plan) for plan in plans]
     pilots = [bool(plan.get("pilots") if isinstance(plan, dict) else getattr(plan, "pilots", False)) for plan in plans]
     with folder_lock(folder):
         return _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, float(settle_s or 0.0),
-                          float(relay_s), bool(weak_pilots), float(capture_hz))
+                          float(relay_s), bool(weak_pilots), float(capture_hz), publish)
 
 
 def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0.0,
-               relay_s=RELAY_S_DEFAULT, weak_pilots=False, capture_hz=192000.0) -> Manifest:
+               relay_s=RELAY_S_DEFAULT, weak_pilots=False, capture_hz=192000.0, publish=nullcontext) -> Manifest:
     from dac import signals as _S
     from dac.sink.base import signal_feed
     earlier = check_room(folder, parts, fmt, first=first, replace=replace)
     # the earlier set is moved aside, not deleted, until the new one is whole: a write that fails puts it back
-    sink = FileSink(folder, fmt=fmt, first=first, replace=replace, _earlier=earlier, aside=True)
+    sink, whole = FileSink(folder, fmt=fmt, first=first, replace=replace, _earlier=earlier, aside=True), False
+    commits = False
     try:
         for (name, spec, seconds, ranges), timed_by_pilots in zip(parts, pilots):
             if spec.fmt == "dsd":
@@ -870,8 +874,12 @@ def _write_set(folder, parts, fmt, first, cache_dir, replace, pilots, settle_s=0
             with sink.open(req) as st:
                 st.play(feed, seconds=seconds, name=name, ranges=ranges, pilots=timed_by_pilots,
                         settle_s=0.0 if spec.fmt == "dsd" else settle_s, relay_s=relay_s)
+        whole = True
+        with publish():
+            commits = True
+            sink.commit()
     except BaseException:
-        sink.rollback()
+        if not commits:                       # (the earlier set is being removed: nothing to go back to)
+            sink.rollback(whole)
         raise
-    sink.commit()
     return sink.manifest

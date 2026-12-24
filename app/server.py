@@ -47,23 +47,30 @@ WHILE_A_SEQUENCE_RUNS: Dict[str, Optional[Callable[[dict], bool]]] = {
     "post_job_cancel": None, "post_outputs_off": None, "post_live_stop": None, "post_hookup_revoke": None, "post_quit": None, "post_quit_answer": None,
     # the run's own prompts: Continue with its answer, Abort this step, Skip on a rest, the hookup's confirmation
     "post_job_continue": None, "post_job_abort_step": None, "post_job_skip_rest": None, "post_hookup_confirm": None,
-    # the settings, decided one by one (Controller._need_no_recipe): the limits, what only shows, the project's labels
-    "patch_settings": None, "patch_project": None, "post_settings_defaults": None,
-    # the limits on readings, the limit curves, and the verdict that a page shows
-    "put_limit_rules": None, "patch_limit_rules": None, "put_limit_curve": None, "delete_limit_curve": None, "post_results_analysis": None,
+    # the settings, decided one by one (Controller._need_no_recipe): what only shows, and the project's labels
+    "patch_settings": None, "patch_project": None,
+    # the verdict that a page shows, saved or against today's limits (nothing of it is saved, and no step reads it)
+    "post_results_analysis": None,
     # the labels of a run: its name, its note, the notes on its graph
     "put_run_name": None, "put_run_note": None, "put_run_annotations": None,
     # what the window shows
-    "put_view": None, "put_overlays": None, "put_reference": None, "post_run_open": lambda b: b.get("settings", "page") != "run",
-    "patch_prefs": None, "post_alerts_clear": None, "post_window": None, "post_window_front": None, "post_dialog": None, "post_reveal": None,
-    "post_selftest": None, "post_selftest_reads": None,
-    # what only reads, and what writes a file to take away (not /dac/testfiles: a step with File playback reads the set last written)
-    "post_recipe_check": None, "post_recipe_load_preset": None, "post_recipe_import": lambda b: b.get("save", True) is False,
-    "post_recipe_export": None, "post_dac_signal": None, "post_tvf_testfile": None,
-    "post_run_analyse": lambda b: b.get("keep", False) is False, "post_runs_import": lambda b: bool(b.get("list")), "post_runs_export": None,
-    "post_compare_save": None, "post_run_audio": None, "post_run_residual": None, "post_export_png": None, "post_report": None,
-    "post_diagnostics_bundle": None, "post_setup_export": None, "post_project_export": None, "post_check384_export": None,
+    "put_view": None, "put_overlays": None, "put_reference": None, "patch_prefs": None, "post_alerts_clear": None, "post_window": None,
+    "post_window_front": None, "post_dialog": None, "post_reveal": None, "post_selftest": None, "post_selftest_reads": None,
+    # what only returns data in its answer
+    "post_recipe_check": None, "post_recipe_load_preset": None, "post_dac_signal": None, "post_recipe_import": lambda b: b.get("save", True) is False,
+    "post_run_analyse": lambda b: b.get("keep", False) is False, "post_runs_import": lambda b: bool(b.get("list")),
 }
+# The words of a refusal, by what is asked (Controller.HELD_WORDS): a run, an export, a setting; every other route, "other"
+HELD_AS: Dict[str, str] = {name: kind for kind, names in {
+    "run": ("post_run", "post_repeat", "post_sequence", "post_recipe_run", "post_live_start", "post_dac_check", "post_path_measure", "post_relock",
+            "post_characterise", "post_characterise_prepare", "post_check384"),
+    "export": ("post_recipe_export", "post_tvf_testfile", "post_dac_testfiles", "post_runs_export", "post_compare_save", "post_run_audio", "post_run_residual",
+               "post_export_png", "post_report", "post_diagnostics_bundle", "post_setup_export", "post_project_export", "post_check384_export"),
+    "settings": ("patch_settings", "patch_project", "post_settings_defaults", "post_revert", "post_settings_undo", "post_settings_redo", "put_speaker",
+                 "delete_speaker", "put_parts", "put_limit_rules", "patch_limit_rules", "put_limit_curve", "delete_limit_curve", "put_preset",
+                 "post_preset_apply", "delete_preset", "put_weighting", "post_fr_calibration", "delete_fr_calibration", "put_fr_curve",
+                 "post_generator_reference", "post_setup"),
+}.items() for name in names}
 
 
 def show_in_finder(path: str) -> None:
@@ -209,7 +216,8 @@ class Handler(BaseHTTPRequestHandler):
         if only is None or only(self._body()):
             return
         with self.ctl.lock:
-            self.ctl._need_no_recipe()
+            if self.ctl._recipe_running() is not None:
+                self.ctl._need_no_recipe(kind=HELD_AS.get(name, "other"))
 
     def _host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").split(":")[0]
@@ -455,14 +463,18 @@ class Handler(BaseHTTPRequestHandler):
     def get_settings(self):
         self._json(200, self.ctl.get_settings())
 
-    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only the limits, view settings and the project's labels can be changed (409 busy); nearly every other request that writes is refused then too.")
+    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only view settings and the project's labels can be changed (409 busy); nearly every other request that writes is refused then too.")
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body(), person=True))
 
-    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change)}, or {measurement, group, key}: that one setting.")
+    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change)}, or {measurement, group, key}: that one setting. A run that a test sequence's step made: 'all' alone, which puts all of its settings on the page (409 run_of_sequence for less).")
     def post_revert(self):
         b = self._body()
         self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", ""), b.get("group", ""), b.get("key", "")))
+
+    @route("POST", r"/api/v1/settings/put-back", "Put the settings from before a test sequence back, where that failed as it ended (the state's settingsNotBack). Returns {settings, changes, needs}; 409 settings_not_back if it fails again, 409 nothing_to_put_back if they are in force.")
+    def post_settings_put_back(self):
+        self._json(200, self.ctl.put_settings_back())
 
     @route("POST", r"/api/v1/settings/undo", "Take back the last change to the settings (graph views aren't steps).")
     def post_settings_undo(self):
@@ -969,7 +981,7 @@ class Handler(BaseHTTPRequestHandler):
         from . import reanalyse as RA
         self._json(200, self._strip(RA.for_app(self.ctl, rid, {"settings": b.get("settings"), "keep": b.get("keep", False)})))
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first; wait false: answered at once while its recording is read, as GET /results?wait=0).")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first, and of a run that a test sequence's step made all of its settings, or none; wait false: answered at once while its recording is read, as GET /results?wait=0).")
     def post_run_open(self, rid):
         b = self._body()
         self._json(200, self.ctl.open_run(rid, str(b.get("settings", "page")), wait=b.get("wait") is not False))

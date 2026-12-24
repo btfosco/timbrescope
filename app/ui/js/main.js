@@ -585,6 +585,7 @@
     if (!lv(st) && lv(prev)) QA.say((QA.titles[lv(prev)] || '') + ': Stopped');
     // (an error, once: not again where the failure that brought it was said)
     if (st.error && st.error !== prev.error && !(ended && j.state === 'failed' && String(st.error).indexOf(j.error || '\u0000') >= 0)) QA.say(st.error, true);
+    if (st.settingsNotBack && !prev.settingsNotBack) QA.say(st.settingsNotBack.text, true);
     // (a warning that stays, once a run: its count going up within the run is not said again)
     // (the run a warning is said once in: the live session while one runs, else the job)
     const run = st.live && st.live.measurement ? 'live:' + String(st.live.id || st.live.measurement) : (j && j.id) || 'none';
@@ -1384,12 +1385,16 @@
     QA.takeSettings(r);
     (r.reverted || []).concat(r.with || []).forEach((x) => { delete QA.S.ui.fieldErr[x.group + '.' + x.key]; });
     if (r.liveStopped) QA.toast('Continuous mode stopped: ' + r.liveStopped, 7000);
-    // (what else it moved, each with its value; many, by their names)
-    else if ((r.with || []).length > 3) QA.toast('Also put back: ' + r.with.slice(0, 3).map((x) => x.label).join(', ') + ' and ' + (r.with.length - 3) + ' more.', 7000);
     else if ((r.with || []).length) QA.toast(r.with.map((x) => x.label + ' went with it, to ' + QA.valueWords(x.group, x.key, x.value)).join('; ') + '.', 7000);
     QA.render();
     return r;
   };
+  // a change of several settings as one (the Stepped frequency sweep's Signal source put back as the run on show had it)
+  QA.on('set-many', (t) => { const p = JSON.parse(t.dataset.patch || '{}'); return Object.keys(p).length ? QA.setMany(p) : null; });
+  // all the settings of the run on show, one that a sequence's step made, put on its page (the app refuses them whole, with why)
+  QA.on('run-settings', () => revert('*', () => QA.post('/api/v1/runs/' + QA.S.server.current[QA.page()] + '/open', { settings: 'run', wait: false })));
+  // the settings from before a sequence's run, which could not be put back as it ended, tried again
+  QA.on('settings-put-back', () => call(() => QA.post('/api/v1/settings/put-back', {})));
   QA.on('revert-one', (t) => revert(t.dataset.g + '.' + t.dataset.k, () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k })));
   QA.on('revert-all', () => revert('*', () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' })));
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh && !sh.committing) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } else if (sh) { t.checked = !!sh.checks[+t.dataset.i]; } });
@@ -2123,19 +2128,9 @@
   });
   QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
   QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', { wait: false })));
-  // a recipe card's step: its run with its own analysis settings (as it was graded); while a measurement runs, nothing changes
-  // the page's settings under it, so the run opens with the page's as they stand
-  // A step's run opens with its own analysis settings; while the analyzer is held (a job, or the relock being measured,
-  // which the window can't see) the app refuses those (409 busy), and the run opens with the page's settings, said so.
-  QA.on('step-open', (t) => call(async () => {
-    const path = '/api/v1/runs/' + t.dataset.id + '/open';
-    try { return await QA.post(path, { settings: 'run', wait: false }); } catch (e) {
-      if (!e || e.status !== 409 || e.code !== 'busy') throw e;
-      const r = await QA.post(path, { wait: false });
-      QA.toast('Shown with the page’s analysis settings: ' + e.message, 7000);
-      return r;
-    }
-  }));
+  // a sequence's step: its run, shown as it was measured and graded; nothing of the page's settings is changed (its page offers
+  // the run's: Use this run's settings)
+  QA.on('step-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', { wait: false })));
   QA.on('film-overlay', async (t) => {
     const page = QA.page(), id = t.dataset.id;
     const cur = (QA.S.server.overlays[page] || []).slice();

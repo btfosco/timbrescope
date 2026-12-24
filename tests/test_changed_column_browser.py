@@ -126,7 +126,7 @@ def test_an_undo_is_reached_and_pressed_by_the_keyboard_and_undo_all_puts_back_t
     finally:
         ctl.revert("thd", "all")
     assert out[1] is True and out[2] == "freq", out[:3]               # (each eval's answer, in order)
-    assert out[3] == {"n": 3, "freq": 1000.0, "count": "3 settings changed since this run"}, out[3]      # (the other that decides what is played went with it)
+    assert out[3] == {"n": 4, "freq": 1000.0, "count": "4 settings changed since this run"}, out[3]
     assert out[5] is True and ctl.all_changes()["thd"]["run"] == [] and ctl.all_changes()["thd"]["applied"] == []
 
 

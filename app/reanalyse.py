@@ -163,7 +163,7 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
                                  "settings, not with those it was made with."})
         return ST.defaults(), assumed
     # keys renamed since, before any default fills, and none this version took out (a view or a setting gone)
-    settings = copy.deepcopy(ST.without_retired(ST.renamed_keys(record.get("settings") or {})))
+    settings = copy.deepcopy(ST.without_retired(ST.saved_only(record)))      # (what an earlier recalculation assumed is assumed again)
     made = record.get("appVersion")
     by = f"version {made}" if made else "a version that didn't name itself in its records"
     held = ST.inferred(settings, record.get("meas"))      # (what it was made with all the same: never the default)
@@ -188,17 +188,14 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     return settings, assumed
 
 
-_NOT_FILLED = object()
-
-
-def _as_saved(settings: dict, assumed: List[dict]) -> dict:
-    """The settings of a recalculation as it is saved as a run: a field that the run's own record does not hold, which
-    own_settings filled in (`assumed` lists each), is left out as it was there: what the run did not save stays not saved, and a
-    recalculation of the copy gives what one of the first run would. One moved since from what was filled in, by the rules
-    that tie it to a change, is how the copy was read, and stays."""
-    filled = {a["setting"]: a["value"] for a in assumed}
-    out = {g: ({k: v for k, v in kv.items() if filled.get(_where(g, k), _NOT_FILLED) != v} if g in ST.SCHEMA and isinstance(kv, dict) else kv)
-           for g, kv in settings.items()}
+def _as_saved(settings: dict, record: dict, changed: List[dict]) -> dict:
+    """The settings of a recalculation of `record` as it is saved as a run: a field that the run itself did not save
+    (settings.saved_only), which own_settings filled in, is left out as it was there: what the run did not save stays not saved,
+    and a recalculation of the copy gives what one of the first run would. One asked for (`changed`), or moved since from what was
+    filled in by the rules that tie it to a change, is how the copy was read, and stays."""
+    own, filled, asked = ST.saved_only(record), own_settings(record)[0], {c["setting"] for c in changed}
+    out = {g: ({k: v for k, v in kv.items() if k in (own.get(g) or {}) or _where(g, k) in asked or k not in filled[g] or filled[g][k] != v}
+               if g in ST.SCHEMA and isinstance(kv, dict) else kv) for g, kv in settings.items()}
     return {g: kv for g, kv in out.items() if kv or not settings[g]}
 
 
@@ -589,7 +586,7 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
     out = analyse_capture(raw, record, changes=changes, rid=rid)
     out["keptAs"] = None
     if keep:
-        settings = _as_saved(out["settings"], out["assumed"])
+        settings = _as_saved(out["settings"], record, out["changed"])
         # the mass on the cone the recording was made with, a setting this version took out: how it was made, not how it
         # is read, so kept with the copy's own settings as the original kept it (measured_under says it; nothing reads it)
         made = condition_values(m, record.get("settings"), record.get("results")).get("massG")
@@ -603,6 +600,8 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
                 extra[k] = copy.deepcopy(record[k])
         if (record.get("recipe") or {}).get("marginal") is False or record.get("marginal") is False:
             extra["marginal"] = False                  # graded pass or fail only, as the recipe's step was: so again
+        if record.get("recipe") or record.get("ofSequence"):
+            extra["ofSequence"] = True                 # a sequence's step made its recording: its settings are used all together
         if out.get("resampler"):
             extra["resampler"] = out["resampler"]
         if out["changed"]:
@@ -645,7 +644,7 @@ def for_app(ctl: Any, rid: str, body: Optional[dict]) -> dict:
         sess = ctl._need_project("analyse a run again")
 
     def current() -> bool:                             # (asked under the lock, as the result is about to be saved)
-        ctl._need_no_recipe()                          # (a DAC's check saved again would change the levels of a sequence's steps)
+        ctl._need_no_recipe(kind="other")                          # (a DAC's check saved again would change the levels of a sequence's steps)
         return ctl.session is sess
     try:
         out = analyse_again(sess, rid, changes=body.get("settings"), keep=keep, lock=ctl.lock, current=current)

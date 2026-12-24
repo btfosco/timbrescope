@@ -666,7 +666,7 @@ HELD = "A test sequence is running. Settings can be changed when it has ended."
 
 @need_browser
 def test_a_change_refused_because_a_sequence_runs_has_its_turn_and_no_more(an):
-    """The refusal (409 busy) lets the next change go, a limit among them; what waited for the refused change is not sent and says
+    """The refusal (409 busy) lets the next change go; what waited for the refused change is not sent and says
     why; Stop waits for nothing. A sequence asked for behind a change still waits for it, and a change made after that waits for the
     sequence's answer."""
     ctl, drive = an

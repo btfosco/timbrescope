@@ -1878,90 +1878,56 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
     return out
 
 
-# What Undo to a run's value puts back together. A setting that decides what is played goes back with everything the run saved
-# that decides it: its page's own, the signal path's, the analyzer's rate and output range, the DAC's (what_plays); one of
-# them back alone would play neither what the run played nor what the page showed. One that says only how the result is taken
-# or read, or what is shown, goes back alone.
-LOAD_GROUP = tuple(("session", k) for k in ("load", "loadWatts", "loadTol", "rated", "ratedUnit", "ratedLoad"))
-# the settings that need a new run and yet play nothing otherwise: the input's range and the waits after it, the averages, what a
-# page that only listens is read by; and two that only allow or guard (a run with nothing connected, the divider's rating), which no
-# other setting's Undo brings back
-READ_NOT_PLAYED = {(m, "range") for m in SCHEMA if "range" in SCHEMA[m]} | {(m, k) for m in SCHEMA for k in ("avg", "navg") if k in SCHEMA[m]} \
-    | {("noise", k) for k in ("fft", "floors", "settleTime", "input", "inputOhms")} \
-    | {("trend", k) for k in ("what", "win", "band", "lo", "hi", "weight", "weightUser")} \
-    | {("analyzer", "settle"), ("analyzer", "relock"), ("dac", "capture"), ("dac", "settleS"), ("zout", "openOk"), ("path", "extMaxV")}
+def saved_only(record: Optional[dict]) -> dict:
+    """The settings that a run itself saved, under today's keys: its record's, but for what a recalculation saved by 0.61.0 or earlier
+    filled in with the program's defaults because the run it came from had not saved it (its `assumed` lists each with the
+    value; one moved since by the rules that tie it to a change is how it was read, and is its own)."""
+    record = record or {}
+    s = renamed_keys(record.get("settings") or {})
+    if not record.get("reanalysedFrom"):
+        return s
+    filled = {}
+    for a in record.get("assumed") or []:
+        g, _, k = str(a.get("setting")).partition(".")
+        filled[(g, renamed_key(g, k))] = a.get("value")
+    return {g: {k: v for k, v in kv.items() if (g, k) not in filled or filled[(g, k)] != v} if g in SCHEMA and isinstance(kv, dict) else kv
+            for g, kv in s.items()}
 
 
-def decides(group: str, key: str) -> str:
-    """What a setting of a page, the signal path, the analyzer or the DAC decides, one of three: "played", what the generator or
-    a DAC plays; "read", only how the result is taken or worked out; "shown", only what is shown or written beside it. A
-    setting that needs a new run plays, unless READ_NOT_PLAYED has it."""
-    kind = SCHEMA[group][key].kind
-    return "shown" if kind in ("view", "label") else "read" if kind == "analysis" or (group, key) in READ_NOT_PLAYED else "played"
-
-
-def what_plays(meas: str) -> Tuple[Tuple[str, str], ...]:
-    """The settings that decide what a run of `meas` plays: its own page's, and of the groups it shares those it reads."""
-    own = [(meas, k) for k in SCHEMA[meas]]
-    return tuple(gk for gk in dict.fromkeys(own + SHARED_RUN_KEYS[meas]) if gk[0] != "session" and decides(*gk) == "played")
-
-
-def goes_with(meas: str, group: str, key: str, snapshot: dict) -> Tuple[Tuple[str, str], ...]:
-    """The settings that go back to the values of a run (made with `snapshot`) with group.key on `meas`'s page, itself among
-    them; () where it goes back alone. The load, its ratings and the rated output are one group, and one with the level where
-    the run's was a target in watts."""
-    plays = what_plays(meas)
-    load = LOAD_GROUP if (snapshot.get(meas) or {}).get("drive") == "Output watts" and not dac_reads(meas, snapshot) else ()
-    if (group, key) in LOAD_GROUP:
-        return LOAD_GROUP + (plays if load else ())
-    return plays + load if (group, key) in plays else ()
-
-
-def back_to_run(meas: str, group: str, key: str, settings: dict, snapshot: dict) -> Tuple[Dict[Tuple[str, str], Any], List[str]]:
-    """What Undo of group.key to the value of the run whose settings are `snapshot` puts back with it ({(group, key): the run's
-    value}, goes_with), and the labels of those the run did not save although they applied to it: without them what it
-    played is not known, and the Undo is not offered. One of the page's own that didn't apply to the run goes back where the
-    run saved it; one of another page stays."""
+def run_settings(meas: str, snapshot: dict) -> Tuple[Dict[Tuple[str, str], Any], List[str]]:
+    """All the settings of the run of `meas` whose settings are `snapshot`, to put on its page together ({(group, key): value}):
+    every one of its page's but those that only show, and of the groups it shares those that a run of it reads (SHARED_RUN_KEYS),
+    the divider's rating with the gain and the load with its rating, its tolerance and the rated output. And the labels of those that applied
+    to the run and that it did not save: without them what it played or read is not known, and none of its settings is used. (A
+    limit among them is the caller's to keep: Controller._whole_run.)"""
     snap = renamed_keys(snapshot)
+    digital, inf, shared = dac_reads(meas, snap), inferred(snap, meas), list(SHARED_RUN_KEYS[meas])
+    if ("path", "extL") in shared:
+        shared.append(("path", "extMaxV"))
+    if ("analyzer", "rate") in shared:
+        shared.append(("analyzer", "capture384"))
+    if ("session", "load") in shared:
+        shared += [("session", k) for k in ("loadWatts", "loadTol", "rated", "ratedUnit", "ratedLoad")]
+    if meas != "dac":
+        shared += [("dac", k) for k in DAC_ANALYSIS_KEYS]
     out: Dict[Tuple[str, str], Any] = {}
     unsaved: List[str] = []
-    digital = dac_reads(meas, snap)
-    held: Dict[str, dict] = {}
-    for g, k in goes_with(meas, group, key, snap):
-        f, have = SCHEMA[g][k], snap.get(g) if isinstance(snap.get(g), dict) else {}
-        if g == "dac" and not digital:                 # (a run from the analyzer's outputs: that it was, and no more of the DAC)
-            if k == "source":
-                out[(g, k)] = have.get(k, f.default)   # (one from before the DAC page came from the analyzer's outputs)
+    for g, k in dict.fromkeys([(meas, k) for k, f in SCHEMA[meas].items() if f.kind in ("run", "analysis")] + shared):
+        if g != meas and (k != "source" if g == "dac" else (g, k) not in DAC_SHARED_KEYS + [("path", "extMaxV")]) and (g == "dac") != digital:
+            continue                                   # (of the other route: the run read nothing of it)
+        have = snap.get(g) if isinstance(snap.get(g), dict) else {}
+        if k in have or (g, k) in inf:
+            out[(g, k)] = have.get(k, inf.get((g, k)))
             continue
-        if digital and g in ("path", "analyzer") and (g, k) not in DAC_SHARED_KEYS:
+        if (g, k) == ("dac", "source"):                # (a run from before the DAC page came from the analyzer's outputs)
+            out[(g, k)] = SCHEMA[g][k].default
             continue
-        applied = not (digital and g == meas and meas in DAC_CAPABLE and k not in dac_own_reads(meas)) and (g, k, have.get("plan")) != ("tvl", "step", "Custom")
-        if applied and f.relevant is not None:
-            if g not in held:
-                held[g] = as_route_reads(meas, g, dict({x: y.default for x, y in SCHEMA[g].items()}, **have), snap)
+        applied = not (digital and g == meas and meas in DAC_CAPABLE and k not in dac_own_reads(meas))
+        if applied and SCHEMA[g][k].relevant is not None:
             try:
-                applied = bool(f.relevant(held[g]))
+                applied = bool(SCHEMA[g][k].relevant(as_route_reads(meas, g, dict({x: f.default for x, f in SCHEMA[g].items()}, **have), snap)))
             except (KeyError, TypeError, ValueError):
                 pass
-        if k not in have:
-            if applied:
-                unsaved.append(f.label)
-            continue
-        if not applied:
-            try:
-                check_value(g, k, have[k])
-            except SettingsError:
-                continue
-        out[(g, k)] = have[k]
+        if applied:
+            unsaved.append(SCHEMA[g][k].label)
     return out, unsaved
-
-
-UNDO_ALL_WORDS = "Undo puts back everything that decides what this run played."
-
-
-def undo_unsaved_words(labels: Sequence[str]) -> str:
-    """Why Undo to a run's value is not offered (back_to_run): "this run did not save “Load power rating”, which goes with this
-    setting"."""
-    names = [f"“{x}”" for x in dict.fromkeys(labels)]
-    many = len(names) > 1
-    return f"this run did not save {', '.join(names[:-1]) + ' and ' if many else ''}{names[-1]}, which {'go' if many else 'goes'} with this setting"

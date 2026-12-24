@@ -628,70 +628,30 @@ def test_a_round_that_went_on_past_a_step_that_couldn_t_run_counts_as_done_with_
     assert (e.value.status, e.value.code) == (404, "no_such_series") and 'recipeRun "q0009"' in e.value.message
 
 
-def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl, monkeypatch):
-    """W-11/F4 (decisions 7, 49): a report made while a recipe waits at a prompt between its steps (its first run in the
-    project, its recipe run not yet kept) says the recipe run is in progress and where, never that the project no longer
-    keeps it; a series part way through counts its round in progress with its other rounds, as one series."""
-    levels = {"level": {"label": "Measurement level", "default": "a", "custom": "V", "choices": [
-        {"id": "a", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "b", "label": "0.2 V", "short": "0.2 V", "volts": 0.2},
-        {"id": "c", "label": "0.3 V", "short": "0.3 V", "volts": 0.3}]}}
-
-    def step(name, **kw):
-        return dict({"name": name, "meas": "thd", "base": "defaults",
-                     "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}, **kw)
-    rid = ctl.save_recipe({"name": "Live levels", "session": {"dut": "device"}, "about": "A stage at {level}.", "needs": "Nothing.",
-                           "levels": levels, "steps": [step("First look at {level}"), step("Second look at {level}", ask="Turn it up, then Continue.")]},
+def test_no_report_is_made_while_a_sequence_runs(ctl):
+    """An export is refused while a sequence runs (tests/test_pages_after_sequence.py); once it has ended its run is reported,
+    cancelled or not. (Up to 0.61.0 the report showed the sequence run in progress.)"""
+    step = lambda name, **kw: dict({"name": name, "meas": "thd", "base": "defaults", "settings": {"thd": {"level": -20.0, "fft": 8192}}}, **kw)  # noqa: E731
+    rid = ctl.save_recipe({"name": "Live", "session": {"dut": "device"}, "steps": [step("First look"), step("Second look", ask="Turn it up, then Continue.")]},
                           None, "replace")["id"]
-
-    def at_second_step(job, k=0):
-        """On to the prompt before step 2 of round k (0: a single run)."""
-        for _ in range(40):
-            j = ctl.wait_job(job["id"], 120)
-            assert j["state"] == "waiting", j
-            if j["progress"]["index"] == 1 and (j.get("series") or {}).get("index", 0) == k:
-                return j
-            ctl.continue_job(j["id"], by=BY)
-        raise AssertionError("never reached step 2")
-
-    def summary(**kw):
-        res, got = pages(monkeypatch, ctl, "both", **kw)
-        words = [t[2] for texts, _ in got for t in texts]
-        return res, words, " ".join(" ".join(words).split())
     confirm(ctl)
-    j = at_second_step(ctl.run_recipe(rid, levels={"level": "b"}, every=False, show=False))
+    j = ctl.wait_job(ctl.run_recipe(rid, show=False)["id"], 120)
+    while j["progress"]["index"] != 1:
+        ctl.continue_job(j["id"], by=BY)
+        j = ctl.wait_job(j["id"], 120)
     q = j["recipe"]["run"]
-    assert ctl.recipe_runs() == [] and len(ctl.session.runs) == 1
-    res, words, text = summary(scope="all")
-    assert res["recipeRuns"] == [q] and "Sequence runs: 1, still in progress" in words
-    assert f"“Live levels” · at 0.2 V · {q}: in progress, waiting at step 2 of 2: " in text and "so far" in text
-    assert "no longer in the project" not in text and "not among" not in text
-    assert any(w.startswith(f"{q} · started ") and "in progress, waiting at step 2 of 2" in w for w in words)    # the band
+    assert j["state"] == "waiting" and len(ctl.session.runs) == 1
+    for kw in ({"scope": "all"}, {"scope": "shown"}, {"recipe_run": q}):
+        with pytest.raises(ApiError) as e:
+            RP.make_report(ctl, "csv", **kw)
+        assert (e.value.status, e.value.code, e.value.message) == (409, "busy", "A test sequence is running. Export when it has ended.")
+    assert not [p for p in ctl.session.reports_dir().rglob("*") if p.is_file()]
+    ctl.cancel_job(j["id"])
+    ctl.wait_job(j["id"], 120)
     assert RP.make_report(ctl, "csv", recipe_run=q)["runs"] == [ctl.session.runs[0]["id"]]
-    ctl.cancel_job(j["id"])
-    ctl.wait_job(j["id"], 120)
-    # a run at every level in turn, waiting in its second round: the round in progress is one of the series' rounds
-    confirm(ctl)
-    j = at_second_step(ctl.run_recipe(rid, every="level", show=False), k=1)
-    first, now = [e["id"] for e in ctl.recipe_runs() if e.get("job") == j["id"]], j["recipe"]["run"]
-    assert len(first) == 1 and now not in first
-    res, words, text = summary(scope="all")
-    assert res["recipeRuns"] == [q, first[0], now] and "Sequence runs: 3, one of them still in progress" in words
-    assert f"“Live levels” at each entry of “Measurement level” in turn · {j['id']}: 2 of 3 rounds, 1 ran through, 1 in progress" in text
-    assert f"Round 2 of 3 · at 0.2 V · {now}: in progress, waiting at step 2 of 2: " in text
-    assert "no longer in the project" not in text and "not among" not in text
-    heads = [w for w in words if w.startswith("“Live levels” at each entry")]
-    assert len(heads) == 3                                                  # one series: the summary's line, its table's title and its page's title
-    assert [w for w in words if w.startswith("Round ") and " · " in w] == [f"Round 1 of 3 · at 0.1 V · {first[0]}", f"Round 2 of 3 · at 0.2 V · {now}"]
-    whole = RP.make_report(ctl, "csv", series=j["id"])
-    assert whole["recipeRuns"] == [first[0], now] and len(whole["runs"]) == 3
-    rid2 = next(r["id"] for r in ctl.session.runs if (r.get("recipe") or {}).get("run") == now)
-    rows = list(csv.reader(open(next(f for f in whole["files"] if rid2 in f), encoding="utf-8")))
-    assert ["recipe round", "2 of 3"] in rows
-    ctl.cancel_job(j["id"])
-    ctl.wait_job(j["id"], 120)
     # a report of a single recipe run's job as a series is refused, pointing to recipeRun
     with pytest.raises(ApiError) as e:
-        RP.make_report(ctl, "csv", series=next(x["job"] for x in ctl.recipe_runs() if x["id"] == q))
+        RP.make_report(ctl, "csv", series=j["id"])
     assert e.value.code == "no_such_series" and f'recipeRun "{q}"' in e.value.message
 
 

@@ -139,8 +139,12 @@ class Client:
 
     def set(self, **groups):
         """Change settings: set(thd={"freq": 1000}, path={"chan": "Both"}). While a test sequence runs this is refused (409 busy),
-        but for the limits, view settings and the project's labels: wait for the run to end (wait)."""
+        but for view settings and the project's labels: wait for the run to end (wait)."""
         return self.request("PATCH", "/api/v1/settings", groups, timeout=60)
+
+    def put_settings_back(self):
+        """Put the settings from before a test sequence back, where that failed as it ended (the state's settingsNotBack)."""
+        return self.request("POST", "/api/v1/settings/put-back", {}, timeout=60)
 
     def undo(self):
         """Take back the last change to the settings: {settings, changes, did: {labels, where, n}, undo, redo}."""
@@ -1013,7 +1017,8 @@ class Client:
 
     def open_run(self, rid: str, settings: Optional[str] = None):
         """Put a run on show (its page opens in the window). settings: "page" (the default) analyses it with the page's
-        analysis settings; "run" puts the page's to the run's own first, so it shows as it was graded."""
+        analysis settings; "run" puts the page's to the run's own first, so it shows as it was graded; of a run that a test sequence's step
+        made, all of the run's settings, or none."""
         return self.request("POST", f"/api/v1/runs/{rid}/open", {} if settings is None else {"settings": settings})
 
     def delete_run(self, rid: str):
@@ -1302,9 +1307,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--rate", type=float, help="the sample rate in Hz: widths in Hz too")
     p.add_argument("--name", help="one window (Hann, Kaiser 14 ...); left out, every one")
     p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both (refused while a test sequence "
-                                  "runs, but for limits, view settings and the project's labels: wait for the run to end)")
+                                  "runs, but for view settings and the project's labels: wait for the run to end)")
     p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies. Values are JSON where they parse; a text setting takes what is typed as text")
     sub.add_parser("undo", help="take back the last change of settings")
+    sub.add_parser("settings-put-back", help="put the settings from before a test sequence back, where that failed as it ended")
     sub.add_parser("redo", help="put back what undo took back")
     p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
     p.add_argument("measurement", help=ms)
@@ -1592,7 +1598,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = getattr(c, {"state": "state", "status": "status", "disconnect": "disconnect", "schema": "schema",
                               "settings": "settings", "revoke": "revoke_hookup", "runs": "runs",
                               "projects": "projects", "project": "project", "close-project": "close_project",
-                              "selftest": "selftest", "quit": "quit", "undo": "undo", "redo": "redo", "recipes": "recipes",
+                              "selftest": "selftest", "quit": "quit", "undo": "undo", "redo": "redo", "settings-put-back": "put_settings_back", "recipes": "recipes",
                               "outputs-off": "outputs_off", "capture-stop": "capture_stop", "front": "window_front", "audio-devices": "audio_devices",
                               "dac": "dac", "dac-release": "dac_release", "characterisation": "characterisation"}[a.cmd])()
     except ClientError as e:

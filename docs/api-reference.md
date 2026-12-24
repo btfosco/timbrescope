@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 165 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 166 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -19,8 +19,9 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/schema` |  | Every setting: type, values, default, unit, label, help topic, kind. |
 | GET | `/api/v1/windows` |  | What each window costs at a transform length: ?n= (points, 64 to 1,048,576), ?rate= (Hz: each width in Hz too), ?name= (one window; left out, every one). {n, rate, binHz, recommended, windows: [{name, window, recommended, mainLobeBins, mainLobeHz, enbwBins, enbwHz, betweenBinsDb, worstInBinDb, highestSideLobeDb, sideLobeAtBins, sideLobeAtHz}]}. The first ask at a long length takes a second or two a window. |
 | GET | `/api/v1/settings` |  | All settings, by group. |
-| PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen`, `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only the limits, view settings and the project's labels can be changed (409 busy); nearly every other request that writes is refused then too. |
-| POST | `/api/v1/settings/revert` | `measurement`, `kind`, `group`, `key` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings) / 'all' (every change)}, or {measurement, group, key}: that one setting. |
+| PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen`, `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only view settings and the project's labels can be changed (409 busy); nearly every other request that writes is refused then too. |
+| POST | `/api/v1/settings/revert` | `measurement`, `kind`, `group`, `key` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings) / 'all' (every change)}, or {measurement, group, key}: that one setting. A run that a test sequence's step made: 'all' alone, which puts all of its settings on the page (409 run_of_sequence for less). |
+| POST | `/api/v1/settings/put-back` | none | Put the settings from before a test sequence back, where that failed as it ended (the state's settingsNotBack). Returns {settings, changes, needs}; 409 settings_not_back if it fails again, 409 nothing_to_put_back if they are in force. |
 | POST | `/api/v1/settings/undo` | none | Take back the last change to the settings (graph views aren't steps). |
 | POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
 | POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
@@ -115,7 +116,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/runs/{runId}/steps/([0-9]+)` |  | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
 | GET | `/api/v1/runs/{runId}/results` |  | One run analysed with the current analysis settings (as an overlay shows it; ?wait=0: 409 still_reading or held_for_measurement at once while its recording is read); ?analysis=measured: as it was made (an overlay on a page showing its own run as measured). |
 | POST | `/api/v1/runs/{runId}/analyse` | `settings`, `keep` | Analyse a saved run again from its recording with its own settings, with no analyzer opened and nothing played: {settings?: {group: {key: value}}, analysis and view settings only (a capture setting is 400 capture_setting), keep?: true stores the result as a new run naming the run it came from}. |
-| POST | `/api/v1/runs/{runId}/open` | `settings`, `wait` | Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first; wait false: answered at once while its recording is read, as GET /results?wait=0). |
+| POST | `/api/v1/runs/{runId}/open` | `settings`, `wait` | Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first, and of a run that a test sequence's step made all of its settings, or none; wait false: answered at once while its recording is read, as GET /results?wait=0). |
 | DELETE | `/api/v1/runs/{runId}` | none | Move a run and its recordings to the project's trash (it can be restored). |
 | PUT | `/api/v1/runs/{runId}/note` | `note` | A run's note: {note} (free text; empty removes it). |
 | POST | `/api/v1/runs/export` | `runIds`, `path`, `serial` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path, serial?} (serial: true, the default, keeps the analyzer's serial number as the runs record it; false leaves it out, and any file that still holds it). Returns {path, bytes, runs, serialIncluded}. |
@@ -952,6 +953,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `nothing_on_show` | 404, 409 | No … run is shown to go back to. |
 | `nothing_ticked` | 400 | Nothing to measure: tick a step of the characterisation (steps) |
 | `nothing_to_import` | 400 | There are no runs in …. |
+| `nothing_to_put_back` | 409 | The settings from before the sequence are in force: there is nothing to put back. |
 | `nothing_to_report` | 409 | The runs of … are no longer in the project (deleted, or in its trash). |
 | `offer_gone` | 409 | Reopen is no longer available. |
 | `outside_project` | 409 | … was not moved to the trash, because …. |
@@ -966,7 +968,6 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `regrade_needs_recalculate` | 409 | Run … was graded by another rule than today's (its noise level or its S/N against |
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the |
 | `run_gone` | 409 | Run … was deleted while the report was made: nothing was written. |
-| `run_unsaved` | 409 | Undo is not available because …. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
 | `step_changed` | 409 | Step … is no longer measuring or waiting (it was aborted already, |
 | `step_unfit` | 409 | …: … |

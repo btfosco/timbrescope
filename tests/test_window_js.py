@@ -229,7 +229,7 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
     # the step that ran opens its run with its own analysis settings, not a later round's (the limits stay the project's)
-    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Show this step’s run, with its own analysis settings and the grade it was given"' in card
+    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Show this step’s run as it was measured, with the grade it was given"' in card
     # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
@@ -257,10 +257,10 @@ def test_a_step_whose_run_is_in_the_trash_is_said_not_linked(app):
     assert f'data-id="{step_run}"' not in card and "(its run is in the trash)" in card
 
 
-def test_a_step_s_name_clicked_while_the_relock_is_measured_still_opens_its_run_and_says_with_which_settings(app):
-    # The window can't see the relock being measured, so it asks for the run's own settings, which the app refuses (409
-    # busy) while the analyzer is held. As while a job runs, the step's run opens with the page's settings instead, and
-    # the window says so rather than showing the refusal alone.
+def test_a_step_s_name_clicked_opens_its_run_and_asks_for_none_of_its_settings_also_while_the_relock_is_measured(app):
+    # A step's run opens as it was measured, with the page's settings left as they are: its page offers the run's, all together
+    # ("Use this run's settings"). So the window asks nothing that a held analyzer would refuse, and says nothing. (Up to
+    # 0.61.0 it put the run's analysis settings on the page first.)
     import threading
     c, ctl, tmp = app
     bench(c, ctl)
@@ -272,21 +272,18 @@ def test_a_step_s_name_clicked_while_the_relock_is_measured_still_opens_its_run_
     try:
         with pytest.raises(Exception) as refused:
             c.request("POST", f"/api/v1/runs/{step_run}/open", {"settings": "run"})
-        err = {"status": 409, "code": "busy", "message": str(refused.value).split("busy: ", 1)[-1]}
-        assert "sample-rate settling time" in err["message"]
+        assert "busy" in str(refused.value) and "sample-rate settling time" in str(refused.value)
         out = tmp / "step-open.json"
-        body = ("var sent = []; QA.post = function (p, b) { sent.push({ path: p, body: b }); return b && b.settings === 'run' ? Promise.reject("
-                + json.dumps(err) + ") : Promise.resolve({}); };"
+        body = ("var sent = []; QA.post = function (p, b) { sent.push({ path: p, body: b }); return Promise.resolve({}); };"
                 + " QA.actions['step-open']({ dataset: { id: " + json.dumps(step_run) + " } }).then(function () { ObjC.import('Foundation');"
                 + " $.NSString.alloc.initWithUTF8String(JSON.stringify({ sent: sent, toasts: QA.toastLog })).writeToFileAtomicallyEncodingError("
                 + json.dumps(str(out)) + ", true, 4, null); }); return null;")
         window_js(tmp, body, st, c.schema())
         ans = json.loads(out.read_text(encoding="utf-8"))
-        assert [x["body"] for x in ans["sent"]] == [{"settings": "run", "wait": False}, {"wait": False}]     # (answered at once)
-        assert all(x["path"] == f"/api/v1/runs/{step_run}/open" for x in ans["sent"])
-        assert ans["toasts"] and ans["toasts"][-1].startswith("Shown with the page’s analysis settings: ") and "sample-rate settling time" in ans["toasts"][-1]
-        c.request("POST", f"/api/v1/runs/{step_run}/open", ans["sent"][-1]["body"])     # what the window sent last, the app takes
-        assert ctl.current["thd"] == step_run
+        assert ans == {"sent": [{"path": f"/api/v1/runs/{step_run}/open", "body": {"wait": False}}], "toasts": []}
+        before = c.settings()
+        c.request("POST", f"/api/v1/runs/{step_run}/open", ans["sent"][-1]["body"])     # what the window sent, the app takes
+        assert ctl.current["thd"] == step_run and c.settings() == before
     finally:
         ctl._relocking = None
 

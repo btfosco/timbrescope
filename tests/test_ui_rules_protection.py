@@ -329,7 +329,7 @@ def test_a_refused_choice_can_be_sent_again(served):
     while an Undo of the app's own is on its way, the choice drawn as made is sent, as what the Undo leaves is not known yet."""
     b, srv, ctl = served
     seg = lambda k, v: press(f'#panels button[data-set="{k}"][data-v="{v}"]')  # noqa: E731
-    back = {"eval": "(function () { QA.setMany({ dac: { source: 'Analyzer outputs' }, tvf: { source: 'Outside source' } }); return true; })()"}
+    back = {"eval": "(function () { var t = document.createElement('button'); t.dataset.patch = JSON.stringify({ dac: { source: 'Analyzer outputs' }, tvf: { source: 'Outside source' } }); QA.actions['set-many'](t); return true; })()"}
     out = b.run(srv.url + "/", 1440, 900, T.READY, [
         T.go("thd"), {"eval": HOLD}, seg("thd.round", "Off"), {"eval": "__answer(0, 'thd.round: refused for the test')"}, seg("thd.round", "Off"),
         {"eval": "__answer(1, 'thd.round: refused again')"}, seg("thd.round", "On"), ev("JSON.stringify(__sent)"), FREE,
