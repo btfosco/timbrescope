@@ -560,7 +560,7 @@
     "How long the sweep lasts. Longer puts more energy into every frequency: less noise in the result and finer detail in the bass. 128k (2.7 s) is plenty for a loopback; 512k or 1M for a noisy device. The lengths are in frames, so the same choice lasts half as long at 96 kHz and a quarter at 192 kHz: the sweep needs 2.7 s or more for a distorting device’s harmonics to be gated out of its response (256k at 96 kHz, 512k at 192 kHz), and the result says when it was too short."
    ],
    "settings": {
-    "fr.len": "A longer sweep has less noise and finer detail in the bass. 128k is plenty for a loopback; 512k or 1M suits a noisy device. A device that distorts needs a sweep of 2.7 s or more, so that its harmonics can be kept out of the response.",
+    "fr.len": "A longer sweep has less noise and finer detail in the bass. 128k is plenty for a loopback; 512k or 1M suits a noisy device. A device that distorts needs a sweep of 2.7 s or more, so that its harmonics can be separated from the response.",
     "imp.len": "A longer sweep has less noise and finer detail in the bass, where a loudspeaker has its resonance."
    }
   },
@@ -623,8 +623,8 @@
     "Averages the response over a fraction of an octave, to hide fine ripples and show the trend. 1/24 octave keeps detail like a notch filter’s dip; 1/3 octave shows only the broad shape. None is the finest: 96 points to the octave. Any choice is worked out again from the recording at once; nothing is measured again. Flatness, gain matching and the interchannel phase are taken from the smoothed response, so they follow this setting. A stepped sine measures single tones, so it is not smoothed. 1/3 octave is the usual choice for loudspeakers and rooms."
    ],
    "settings": {
-    "fr.smooth": "1/24 octave keeps fine detail. 1/3 octave shows only the broad shape, and is usual for loudspeakers. None is the finest, with 96 points per octave. A change applies to this run at once.",
-    "imp.smooth": "1/24 octave keeps fine detail. 1/3 octave shows only the broad shape, and is usual for loudspeakers. None is the finest, with 96 points per octave. A change applies to this run at once."
+    "fr.smooth": "1/24 octave shows fine detail. 1/3 octave shows only the broad shape, and is usual for loudspeakers. None is the finest, with 96 points per octave. A change applies to this run at once.",
+    "imp.smooth": "1/24 octave shows fine detail. 1/3 octave shows only the broad shape, and is usual for loudspeakers. None is the finest, with 96 points per octave. A change applies to this run at once."
    }
   },
   "fr_view": {
@@ -751,7 +751,7 @@
    "settings": {
     "trend.freq": "The frequency of the tone that plays while the log runs.",
     "maxout.freq": "1 kHz is usual. In Burst, the bursts are at this frequency too.",
-    "tvl.freq": "1 kHz is usual. Repeat the sweep at a low frequency to see an output transformer saturate, and at 10 kHz to see a stage limited by its slew rate. Keep a low tone away from the mains frequency and its multiples: there the hum is left out of THD+N, and the result is too low."
+    "tvl.freq": "1 kHz is usual. Repeat the sweep at a low frequency to see an output transformer saturate, and at 10 kHz to see a stage limited by its slew rate. A low tone must not be at the mains frequency or a multiple of it: there the hum is left out of THD+N, and the result is too low."
    }
   },
   "noise_gen": {
@@ -2121,7 +2121,7 @@
     "Adaptive keeps the size you chose where it is enough and doubles it for the low steps until the tone sits on bin 32 or higher (up to 256k points), so every step resolves its harmonics. The low steps take longer; the rest run at full speed."
    ],
    "settings": {
-    "tvf.fftMode": "Fixed uses the FFT size chosen for every step. Adaptive doubles it for the low tones, up to 256k, until the tone lies on bin 32 or higher, so that its harmonics are kept apart. Those steps take longer."
+    "tvf.fftMode": "Fixed uses the FFT size chosen for every step. Adaptive doubles it for the low tones, up to 256k, until the tone lies on bin 32 or higher, so that its harmonics are resolved. Those steps take longer."
    }
   },
   "st_levels": {
