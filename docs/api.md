@@ -3845,10 +3845,10 @@ images) saves its sweeps in its own record's `sweepCoverage`, one entry for each
 its point, in Hz or, for a level sweep, dB re L1); the clause's coverage is judged on the points whose readings stand as figures, at the procedure's
 end and again after the clock's gate, and a reading that falls short of it departs and is named by the method. A sweep
 reaches its ends within 0.05 %, AES17's accuracy for a generator's frequency; a level its clause sets (the steps of a
-THD+N level sweep, the −60 dB tone of dynamic range, the −20 dB polarity signals, the −5 dBFS tone of signal modulation
-noise) is met within 0.01 dB, AES17's accuracy for a digital generator's level, and a tone whose level is not stated does
-not meet it; signal modulation noise alone takes such a tone as played at −5 dBFS, its signal's own level, and does not
-depart.
+THD+N level sweep, the −60 dB tone of dynamic range, the −20 dB polarity signals, and those of gain stability, the tone
+pairs, noise modulation, phase, images and overload) is met within 0.01 dB, AES17's accuracy for a digital generator's
+level, and a signal whose level is not stated does not meet it. Signal modulation noise's tone, −5 dBFS, is played at a
+level the plan does not state: it is judged by the level the signal itself holds, and departs where that is not known.
 
 **Standings.** A headline figure carries a `standing` `{word, marginDb, ownDb, text}`, `word` one of `verified` (three
 times, 9.54 dB, or more clear of the analyzer's own figure), `interval` (a harmonic nearer the analyzer's own: the

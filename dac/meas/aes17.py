@@ -981,7 +981,7 @@ def _coverage_words(g: Dict[str, Any], xs: Sequence[float]) -> List[str]:
         gaps = [a - b for a, b in zip(lv, lv[1:])]
         out = []
         if gaps and max(gaps) > float(g["mostDb"]) + float(g.get("slackDb") or 0.0):
-            out.append(f"steps of up to {_W.db(max(gaps))}, not {_W.db(float(g['mostDb']))} at most")
+            out.append(f"steps of up to {_off_db(max(gaps), float(g['mostDb']))}, not {_W.db(float(g['mostDb']))} at most")
         # the step that stopped the sweep no longer stands: the steps that do end short of the stop
         stop = g.get("stopDb")
         if stop is not None and lv and lv[-1] > float(stop) + 1e-9:

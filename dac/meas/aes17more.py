@@ -165,9 +165,9 @@ NOISE_MOD_STEP_DB = 10.0          # ... down in 10 dB steps
 STAB_LEVEL_DB = -6.0              # [AES17 6.2.5]: 997 Hz at -6 dB re L1
 IMAGES_LEVEL_DB = -20.0           # [AES17 6.6.7]: the reference and the sweep at -20 dB re L1 ...
 IMAGES_STEP_RATIO = 2.0 ** (1.0 / 3.0)   # ... the sweep in third-octave steps (dac.grid checks the sweep)
-AS_ASKED_LEVEL_DB = 0.5           # a part played further than this from the clause's level is a departure
-                                  # ([design 0, rule 3]; the same width dac.meas.aes17 notes a level off by; the
-                                  # program's own)
+AS_ASKED_LEVEL_DB = _A17.LEVEL_TOL_DB + 1e-9   # a part played further than this from the clause's level is a departure:
+                                  # a digital generator's accuracy in level [AES17 5.1.4], as in dac.meas.aes17
+                                  # ([design 0, rule 3])
 AS_ASKED_FREQ_SHARE = 0.01        # ... and further than this share from its frequency (a tone is moved onto the
                                   # signal's period by far less, [design 5.1]; well inside the clause's own 0.05 %
                                   # generator accuracy for a tone that is not moved [AES17 5.1.4])
@@ -559,10 +559,17 @@ def _played_freq(part: Part) -> Optional[float]:
     return min(tones) if tones else None
 
 
+def _played_dbfs(part: Part) -> Optional[float]:
+    """The level the part's signal was played at, dBFS, by its own record of it (the loudest tone on its line list); None
+    where it holds none."""
+    amps = [float(ln.amp) for ln in getattr(part.sent, "lines", ()) or () if ln.role == "tone" and ln.amp > 0]
+    return _A17._db20(max(amps)) if amps else None
+
+
 def _as_asked(clause: str, what: str, inp: MeasInput, part: Part, *, freq_hz: Optional[float] = None,
               level_db: Optional[float] = None) -> List[str]:
-    """Departures where a part was played away from the clause's frequency or level (re L1): the program's own check
-    [design 0, rule 3]."""
+    """Departures where a part was played away from the clause's frequency or level (re L1), or at a level not stated: the
+    program's own check [design 0, rule 3]."""
     out = []
     if freq_hz is not None:
         f = _played_freq(part)
@@ -570,8 +577,11 @@ def _as_asked(clause: str, what: str, inp: MeasInput, part: Part, *, freq_hz: Op
             out.append(f"AES17 {clause}: {what} at {_W.num(f, 'Hz')}, not {_W.num(freq_hz, 'Hz')}")
     if level_db is not None:
         lv = _re_l1(inp, part)
-        if lv is not None and abs(lv - level_db) > AS_ASKED_LEVEL_DB:
-            out.append(f"AES17 {clause}: {what} at {_W.db(lv)} re L1, not {_W.db(level_db)}")
+        if lv is None:
+            out.append(_W.minus(f"AES17 {clause}: {what}'s level is not stated, so it is not shown to be {_W.db(level_db)} "
+                                f"re L1"))
+        elif abs(lv - level_db) > AS_ASKED_LEVEL_DB:
+            out.append(f"AES17 {clause}: {what} at {_A17._off_db(lv, level_db)} re L1, not {_W.db(level_db)}")
     return out
 
 
@@ -581,7 +591,7 @@ def _steps_departure(clause: str, levels_db: Sequence[float], most_db: float) ->
     lv = sorted(levels_db, reverse=True)
     gaps = [a - b for a, b in zip(lv, lv[1:])]
     if gaps and max(gaps) > most_db + AS_ASKED_LEVEL_DB:
-        return [f"AES17 {clause}: steps of up to {_W.db(max(gaps))}, not {_W.db(most_db)} at most"]
+        return [f"AES17 {clause}: steps of up to {_A17._off_db(max(gaps), most_db)}, not {_W.db(most_db)} at most"]
     return []
 
 
@@ -1101,9 +1111,12 @@ def signal_mod_noise(inp: MeasInput) -> Result:
         base.append(f"AES17 6.4.4: the tone at {_W.num(played, 'Hz', n=5)}, not {_W.num(want, 'Hz', n=5)} (0.4999 of the "
                     f"{_W.num(edge / 1000.0, 'kHz')} band-edge set): a recording can't be given another tone, so a new "
                     f"run is needed to read at this band-edge")
-    # [AES17 6.4.4]: the tone 5 dB below full scale (a part with no level stated is played there, the signal's own)
-    lv = float(part.spec.level) if part.spec.level is not None else _TN.SIGMOD_DBFS
-    if abs(lv - _TN.SIGMOD_DBFS) > _A17.LEVEL_TOL_DB + 1e-9:
+    # [AES17 6.4.4]: the tone 5 dB below full scale: as stated, else as the signal played holds it (its own line)
+    lv = float(part.spec.level) if part.spec.level is not None else _played_dbfs(part)
+    if lv is None:
+        base.append(_W.minus(f"AES17 6.4.4: the tone's level is not stated, so it is not shown to be "
+                             f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
+    elif abs(lv - _TN.SIGMOD_DBFS) > _A17.LEVEL_TOL_DB + 1e-9:
         base.append(_W.minus(f"AES17 6.4.4: the tone at {_A17._off_db(lv, _TN.SIGMOD_DBFS, 'dBFS')}, not "
                              f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
     bands = _nominal_thirds(*SIGMOD_BANDS_HZ)
@@ -1350,7 +1363,8 @@ def noise_mod_low(inp: MeasInput) -> Result:
     if len(levels) < 2:
         base.append("AES17 6.4.5: only one level was read")
     if abs(levels[0] - NOISE_MOD_TOP_DB) > AS_ASKED_LEVEL_DB:
-        base.append(f"AES17 6.4.5: the levels start at {_W.db(levels[0])} re L1, not {_W.db(NOISE_MOD_TOP_DB)}")
+        base.append(f"AES17 6.4.5: the levels start at {_A17._off_db(levels[0], NOISE_MOD_TOP_DB)} re L1, not "
+                    f"{_W.db(NOISE_MOD_TOP_DB)}")
     base += _as_asked("6.4.5", "the tone", inp, parts[levels[0]], freq_hz=NOISE_MOD_FREQ_HZ)
     edge = _band_edge(inp)
     first = parts[levels[0]]
