@@ -1995,6 +1995,10 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                            # the SNR's reference, which the noise's SNR row is named with
                            *([("SNR reference level", noise_snr_ref(r, g))] if m == "noise" else []))
         digital = (("digital source", _dac_source_words(r)), ("format", (r.get("dac") or {}).get("format"))) if generic else ()
+        conversion = (((r.get("dac") or {}).get("record") or {}).get("playback") or {}).get("conversion") if generic else None
+        if conversion:                                 # (a player stated as converting the files: every such run's CSV says it)
+            from .dacanalyse import CONVERTED_RUN_WORDS
+            digital += (("Player conversion", TM.choice_label("dac", "conversion", conversion)), ("measured through", CONVERTED_RUN_WORDS))
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
                            ("imported from", origin_words(rec)),
