@@ -5996,11 +5996,21 @@
     "The analyzer’s own noise, distortion, response, low corner and crosstalk, saved per input wiring and sample rate. Analogue results say how far above it they stand, at their own rate. A characterisation saves it at 48, 96 and 192 kHz; the Analyzer baseline sequence saves it at the sample rate in use. Either replaces what was saved before for that rate and wiring. Flagged: its noise or distortion failed its limit or a healthy analyzer’s figures; analogue results are still set against it."
    ]
   },
+  "char_shared": {
+   "title": "Noise shared by the inputs",
+   "hover": "Common to both inputs: cross-correlation cannot remove it.",
+   "paras": [
+    "How much of the noise of IN L and IN R is the same on both, as a share of one input’s noise power. It is measured on every input range with both inputs shorted, from 20 Hz to 20 kHz, as part of the characterisation. Hum is given separately: the multiples of the mains frequency are left out of the main figure.",
+    "Cross-correlation averaging on Noise & hum removes only the noise that the inputs do not share. Noise shared in the same polarity stays in, so the figure reads too high. Noise shared in opposite polarity is subtracted, so the figure can read lower than the device’s true noise.",
+    "A figure with “±” is measured, and “±” is one standard deviation. “Under” means that the shared part is too small to measure: the figure is the most it can be, in either polarity, with three standard deviations allowed. The results add its level in dBV for each input range.",
+    "This describes the analyzer. It has no limit, no result is judged against it, and the cross-correlated results are not corrected for it. It covers only noise that is there with the inputs shorted. A connected source can add shared noise that it does not show: the inputs’ own current noise in the source’s impedance, and hum picked up by the cables."
+   ]
+  },
   "char_dac": {
    "title": "For DAC measurements: the characterisation",
    "hover": "What DAC results at that rate are judged against.",
    "paras": [
-    "The analyzer’s own noise, harmonics, clip points, range steps and channel difference, saved per sample rate. Each input wiring has its own, made on its own loopback. A DAC result is judged against the one saved for its wiring at the rate it was captured at, never another wiring’s or rate’s, and is marked “not judged” without it. The analyzer does not play at 384 kHz, so it cannot be characterised there: DAC results captured at 384 kHz are marked “not judged”, and only its capture check is read."
+    "The analyzer’s own noise, harmonics, clip points, range steps and channel difference, saved per sample rate, with the noise shared by the inputs, which no result is judged against. Each input wiring has its own, made on its own loopback. A DAC result is judged against the one saved for its wiring at the rate it was captured at, never another wiring’s or rate’s, and is marked “not judged” without it. The analyzer does not play at 384 kHz, so it cannot be characterised there: DAC results captured at 384 kHz are marked “not judged”, and only its capture check is read."
    ]
   },
   "char_balanced": {

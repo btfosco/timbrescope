@@ -954,6 +954,11 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-view-row .char-view-btn { margin-top: 2px; }
 .char-view-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .char-rates .char-item:has(+ .char-view-row), .char-rates .char-kind-note:has(+ .char-view-row) { border-bottom: 0; }
+.char-shared { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.char-shared:has(+ .char-view-row), .char-shared:last-child { border-bottom: 0; padding-bottom: 0; }
+.char-shared .card-say { margin: 0; }
+.char-shared-line { display: grid; grid-template-columns: minmax(52px, max-content) 1fr; gap: 0 10px; margin-top: 3px; }
+.char-shared-line .num { color: var(--text-2); }
 .char-kind { display: flex; flex-direction: column; gap: 3px; }
 .char-kind-head { font-weight: 600; color: var(--text-2); }
 .char-kind-head .info { vertical-align: -3px; margin-left: 3px; }

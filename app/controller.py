@@ -12959,7 +12959,7 @@ class Controller:
                         "hookup": None, "sheet": None,
                         # (since 0.37.0, empty with no analyzer: what a program reads is always there)
                         "charRates": list(CH.CHAR_RATES), "chars": {}, "check384": None, "dacJudged": None, "readouts": {},
-                        "readoutsByWiring": {}}
+                        "readoutsByWiring": {}, "sharedNoise": {}}
             figures = CH.kept(self.store, rate, wiring, unit=mine)
             out = {"rate": rate, "wiring": wiring, "figures": figures, "steps": steps, "stepsBalanced": steps_bal,
                    # (since 0.54.0) the state's count, as these figures were read: a sheet opened on them stands for no
@@ -13022,6 +13022,10 @@ class Controller:
                 # at for the wiring in use, and each rate's readout
                 "chars": by_rate, "charRates": list(CH.CHAR_RATES), "check384": c384, "dacJudged": dj,
                 "readouts": readouts, "readoutsByWiring": readouts_by,
+                # (since 0.6x) the noise the two inputs share, a line per wiring and rate, each from that rate's record
+                # (CH.shared_line; None where its shorted inputs were not measured)
+                "sharedNoise": {w: {str(r): CH.shared_line(f, r) for r, f in figs.items()}
+                                for w, figs in (("unbalanced", figs_at), ("balanced", figs_bal))},
                 "others": others, "hookup": self._char_hookup(self.CHAR_LEVELS[0][0]),
                 "sheet": {
                     "parts": [

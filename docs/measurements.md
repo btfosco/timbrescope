@@ -62,6 +62,9 @@ Timbrescope names standards. The README has the summary.
     balanced loopback (OUT L+ to IN L+ and OUT L− to IN L−, the same for R), and it swaps both legs of each input for
     the swap. Each tone reaches the inputs at the same level as in the unbalanced procedure, with each output leg at
     half the voltage. A DAC result is judged only against the figures saved for the wiring it was measured with.
+  - **Noise shared by the inputs**: the characterisation also measures how much of their noise the two inputs share, on
+    each input range at each sample rate, with both inputs shorted. Cross-correlation averaging cannot remove this noise.
+    It is shown as measured, with its uncertainty. It has no limit, and no result is judged against it.
 
 ### The 384 kHz sample rate
 

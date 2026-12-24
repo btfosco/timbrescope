@@ -24209,6 +24209,18 @@
    ]
   },
   {
+   "name": "Noise shared by the inputs",
+   "kind": "name",
+   "hint": "Common to both inputs: cross-correlation cannot remove it.",
+   "basis": "the owner's brief, 23 December 2026; the cross-spectrum literature calls it correlated (or anti-correlated) noise",
+   "was": [],
+   "status": "not yet decided",
+   "built": true,
+   "where": [
+    "app/ui/js/pages.js the characterisation card and its results"
+   ]
+  },
+  {
    "name": "The baseline’s wiring",
    "kind": "setting",
    "hint": "",
@@ -24952,7 +24964,7 @@
   "column": 13,
   "graph": 7,
   "menu": 1,
-  "name": 4,
+  "name": 5,
   "page": 9,
   "panel": 21,
   "result": 301,
@@ -26654,6 +26666,7 @@
   "follow": "Whether the window follows runs that a script starts.",
   "theme": "Light, dark, or the same as the Mac.",
   "dates": "How dates are written.",
+  "charShared": "Common to both inputs: cross-correlation cannot remove it.",
   "check384_quiet": "Inputs shorted: noise, largest line, lost blocks, true rate.",
   "check384_dac": "A DAC’s tone read at 192 and 384 kHz: they must agree.",
   "stepLoad": "The sequence asks you to connect it before the step.",

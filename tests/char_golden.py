@@ -34,6 +34,10 @@ _WIRING = {"shorted": {"IN L": None, "IN R": None}, "loopback": {"IN L": "OUT L"
 VOLATILE = {"made", "seconds", "at", "created", "id", "runId", "runIds", "path", "file", "folder", "finished", "started",
             "endedAt", "endedWords", "elapsedS", "wallS", "durationS", "took", "when", "savedAt"}
 
+# figures the records gained after the golden files were written: left out, so that the rest is compared figure for figure
+# (sharedNoise, 0.6x: tests/test_shared_input_noise.py holds what it reads, and that a DAC run is handed none of it)
+ADDED = {"sharedNoise"}
+
 
 class _Ctx:
     """The job's context as the controller gives it, the person answering at once and rewiring the simulated bench."""
@@ -140,11 +144,11 @@ def dac_result(rec_in, firmware, meas="noise", wiring="unbalanced", dac_rate=Non
 
 
 def normal(x, key=None, digest=False):
-    """x with what changes from run to run left out, and numbers to nine significant figures (the same code on the
+    """x with what changes from run to run (and what was added since, ADDED) left out, and numbers to nine significant figures (the same code on the
     same seed gives the same figures; the rounding only keeps a last bit of a float's printing out of it); with digest,
     a list longer than 16 items by the digest of its figures so written, with its length."""
     if isinstance(x, dict):
-        return {k: normal(v, k, digest) for k, v in sorted(x.items()) if k not in VOLATILE}
+        return {k: normal(v, k, digest) for k, v in sorted(x.items()) if k not in VOLATILE | ADDED}
     if isinstance(x, (list, tuple)):
         got = [normal(v, None, digest) for v in x]
         if digest and len(got) > 16:

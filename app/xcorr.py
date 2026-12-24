@@ -195,3 +195,146 @@ def check_band(x: Cross, lo: float, hi: float) -> dict:
     if tol > SAME_PHASE_MAX_DEG:
         return dict(out, outcome="nothing to go by", reason="too poor to compare")
     return dict(out, outcome="agrees", reason="")
+
+
+# --- The noise the two inputs share, from a record with nothing connected (the characterisation's shorted inputs) ------
+#
+# Cross-correlation takes away what the inputs do not share, so what a real unit's inputs do share sets how far down it
+# can be believed, and in opposite polarity it takes away from the device's own noise as well. Both inputs shorted and
+# recorded together, the averaged cross-spectrum holds that part alone. Over a band, through a weighting g:
+#
+#     P = sum_k g_k Re(C_k)  (signed, V^2)          rho = P / sqrt(sum_k g_k Paa_k  sum_k g_k Pbb_k)
+#
+# The blocks are DISJOINT, so their scatter is the figure's own: the band is cut into groups of neighbouring bins, each
+# group's per-block values give the variance of its mean, and the groups' variances add (neighbouring groups share only
+# the window's overlap at their edges: under 1 % of the variance for SHARED_GROUP bins). Nothing is assumed of the bins,
+# so a steady line, whose bins are not Gaussian, is counted as what it is. rho's spread is that of its linearised form,
+# z = Re(C) / sqrt(A B) - rho/2 (Paa/A + Pbb/B). Where the whole band moves together from block to block (a burst, an
+# offset still settling), the groups are not independent, and the whole band's own scatter is taken instead.
+
+SHARED_BLOCK_S = 0.34               # a block is at least this long (bins of 2.93 Hz at every rate that plays), so that a mains
+                                    # multiple takes 18 Hz and leaves most of the band between two of them
+SHARED_MIN_BLOCKS = 4               # ... and a record holds at least this many, or it is not read
+SHARED_GROUP = 64                   # bins to a group of the band figures
+SHARED_GROUP_FINE = 8               # ... and of the coarse spectrum's narrow bands, which hold one whole group at least
+SHARED_TOGETHER = 7.0               # the whole band's variance this many times the groups' own: they moved together (by
+                                    # chance one time in ten thousand with four blocks: chi-squared of 3 over 3)
+SHARED_MAINS_HZ = (50, 60)          # both, whatever the mains is: a unit's record holds for any project
+SHARED_MAINS_ORDERS = 40            # the multiples left out (to 2 and 2.4 kHz): as far as mains harmonics are counted in
+                                    # IEC 61000-3-2
+SHARED_LINE_BINS = 3                # either side of a multiple: Hann's main lobe (2 bins) and the mains' own drift
+SHARED_HUM_OVER = 10.0 ** 1.5       # mains lines this many times the noise (15 dB): past it what Hann leaves of them beyond
+                                    # SHARED_LINE_BINS (under 1e-4 of their power) would count as shared noise, 0.3 % of it
+SHARED_FLAT_RUN = 64                # this many equal samples in a row on an input: no converter's noise, a gap in the record
+SHARED_WEIGHTS = {"none": None, "A": "A", "CCIR-RMS": "ARM"}      # the names the noise figures use, and qa403.measure's
+
+
+class NotRead(ValueError):
+    """A record no shared noise can be read from; `why` is its cause's key: "short", "notFinite", "gap", "hum"."""
+
+    def __init__(self, why: str, channel: Optional[str] = None):
+        super().__init__(why)
+        self.why, self.channel = why, channel
+
+
+def _whole(x: np.ndarray, channel: str) -> None:
+    if not np.all(np.isfinite(x)):
+        raise NotRead("notFinite", channel)
+    same = np.flatnonzero(np.diff(x) != 0.0)           # the places the samples change: a run between two of them
+    edges = np.concatenate([[-1], same, [len(x) - 1]])
+    if np.diff(edges).max(initial=0) >= SHARED_FLAT_RUN:
+        raise NotRead("gap", channel)
+
+
+def _grouped(z: np.ndarray, size: int) -> float:
+    """The variance of the blocks' mean of the sum over the bins, z [blocks, bins]: see above."""
+    k = z.shape[0]
+    n = max(1, z.shape[1] // size)
+    parts = np.array_split(z, n, axis=1)
+    sums = np.stack([p.sum(axis=1) for p in parts], axis=1)
+    own = float(sums.var(axis=0, ddof=1).sum()) / k
+    together = float(sums.sum(axis=1).var(ddof=1)) / k
+    return together if n > 1 and together > SHARED_TOGETHER * own else own
+
+
+def _shared_over(c: np.ndarray, a: np.ndarray, b: np.ndarray, g: np.ndarray, size: int = SHARED_GROUP) -> Optional[Dict[str, float]]:
+    """{p, sd, rho, rhoSd} over the bins g > 0, from the blocks' own spectra [blocks, bins]; None with no bins left."""
+    at = np.flatnonzero(g > 0)
+    if not len(at):
+        return None
+    c, a, b = c[:, at] * g[at], a[:, at] * g[at], b[:, at] * g[at]
+    p, pa, pb = float(c.mean(axis=0).sum()), float(a.mean(axis=0).sum()), float(b.mean(axis=0).sum())
+    if pa <= 0 or pb <= 0:
+        return None
+    root = math.sqrt(pa * pb)
+    rho = p / root
+    z = c / root - 0.5 * rho * (a / pa + b / pb)
+    return {"p": p, "sd": math.sqrt(_grouped(c, size)), "rho": rho, "rhoSd": math.sqrt(_grouped(z, size)), "of": root}
+
+
+def shared_noise(left: np.ndarray, right: np.ndarray, fs: float, lo: float, hi: float) -> Dict[str, object]:
+    """What the two inputs' records of one moment share from lo to hi: {"blocks", "blockLen", "band" [lo, hi], "noise"
+    {weighting: figure} with the mains multiples left out, "mains" {"50" | "60": figure} over that mains frequency's
+    multiples alone, "spectrum" [[from Hz, to Hz, rho, its standard deviation], ...] by third octaves, unweighted, the
+    mains multiples left out}; a figure as shared_figure gives it. NotRead where the record will not do."""
+    x, y = np.asarray(left, dtype=float), np.asarray(right, dtype=float)
+    n = 1 << int(math.ceil(math.log2(fs * SHARED_BLOCK_S)))
+    k = min(len(x), len(y)) // n
+    if k < SHARED_MIN_BLOCKS:
+        raise NotRead("short")
+    _whole(x, "L")
+    _whole(y, "R")
+    w = M.window("hann", n)
+    scale = 1.0 / ((n / 2) ** 2 * 2.0) / float(np.mean(w ** 2))
+    fx, fy = (np.fft.rfft((s - s.mean(axis=1, keepdims=True)) * w, axis=1)[:, 1:-1]     # DC and the Nyquist bin left out
+              for s in (x[:k * n].reshape(k, n), y[:k * n].reshape(k, n)))
+    c, a, b = np.real(fx * np.conj(fy)) * scale, np.abs(fx) ** 2 * scale, np.abs(fy) ** 2 * scale
+    f = np.arange(1, n // 2) * (fs / n)
+    d = fs / n
+    band = np.clip(np.minimum(f + d / 2, hi) - np.maximum(f - d / 2, lo), 0.0, None) / d      # each bin's share of the band
+    lines = {}
+    for hz in SHARED_MAINS_HZ:
+        order = np.clip(np.round(f / hz), 1, SHARED_MAINS_ORDERS)
+        lines[hz] = np.abs(f - order * hz) <= (SHARED_LINE_BINS + 0.5) * d
+    plain = np.where(np.logical_or.reduce(list(lines.values())), 0.0, band)
+    out: Dict[str, object] = {"blocks": k, "blockLen": n, "band": [float(lo), float(hi)]}
+    out["noise"] = {name: shared_figure(_shared_over(c, a, b, plain if wt is None else plain * M.weighting_gain(wt, f)))
+                    for name, wt in SHARED_WEIGHTS.items()}
+    # (a mains multiple's bins stand apart from the next one's: each multiple is a group of its own)
+    out["mains"] = {str(hz): shared_figure(_shared_over(c, a, b, np.where(at, band, 0.0), 2 * SHARED_LINE_BINS + 1))
+                    for hz, at in lines.items()}
+    # by third octaves (IEC 61260-1, base ten), those too narrow for a group of clear bins joined to the next one up
+    noise, hum = out["noise"]["none"], [m["ofDbv"] for m in out["mains"].values() if m]
+    if noise and hum and max(hum) > noise["ofDbv"] + 10.0 * math.log10(SHARED_HUM_OVER):
+        raise NotRead("hum")
+    spec, start = [], float(lo)
+    for i in range(13, 44):
+        end = min(10.0 ** ((i + 0.5) / 10.0), float(hi))
+        g = np.where((f >= start) & (f < end), plain, 0.0)
+        if end > start and np.count_nonzero(g) >= SHARED_GROUP_FINE:
+            s = _shared_over(c, a, b, g, SHARED_GROUP_FINE)
+            if s is not None:
+                spec.append([round(start, 1), round(end, 1), round(s["rho"], 5), round(s["rhoSd"], 5)])
+            start = end
+    out["spectrum"] = spec
+    return out
+
+
+def shared_figure(s: Optional[Dict[str, float]]) -> Optional[Dict[str, object]]:
+    """A shared part as it is saved: {"share", "shareSd" (of an input's noise power, signed: under nought, in opposite
+    polarity), "power", "powerSd" (V^2, signed), "measured" (the share and the power each stand MEASURED_SIGMA of their
+    standard deviations from nought: a click both inputs pick up is most of one block's power and none of the others', so
+    its share is steady and its power is not), "polarity" ("same", "opposite"; None where it is not measured: its sign is not known), "under" (where
+    it is not measured: the bound on its size either way, its distance from nought plus K_SIGMA standard deviations, 1 at
+    most; else None), "dbv" (the measured part's level, or the bound's), "ofDbv" (the level it is a share of: an input's noise over the
+    same bins, the two inputs' geometric mean)}."""
+    if s is None:
+        return None
+    p, sd, rho, rsd = s["p"], s["sd"], s["rho"], s["rhoSd"]
+    got = rho != 0.0 and abs(rho) >= MEASURED_SIGMA * rsd and abs(p) >= MEASURED_SIGMA * sd
+    level = abs(p) if got else abs(p) + K_SIGMA * sd
+    return {"share": rho, "shareSd": rsd, "power": p, "powerSd": sd, "measured": bool(got),
+            "polarity": ("same" if rho > 0 else "opposite") if got else None,
+            "under": None if got else min(1.0, abs(rho) + K_SIGMA * rsd),
+            "dbv": round(10.0 * math.log10(level), 2) if level > 0 else None,
+            "ofDbv": round(10.0 * math.log10(s["of"]), 2)}
