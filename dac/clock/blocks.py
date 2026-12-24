@@ -36,7 +36,8 @@ is off for this record; the gate of [design 8.4] speaks to the clock). A block w
 round it (frames zeroed: a dropout) is a gap; the fit carries no level, so the level is read against the median of the
 LEVEL_SPAN_BLOCKS round it, which slow drift moves alike. A slip that falls inside a block leaves that block between the
 two sides (and often low in level): the slip is placed in that block. At either end of the record a gap whose timing is
-off the rest is a slip or a gap whose other side the record doesn't hold, and is reported so, without a frame count.
+off the rest may be a slip or a gap whose other side the record doesn't hold: it is reported as a block that differs
+from its neighbours in level and timing, without a frame count.
 
 Lines on other clocks ([design 8.3]: mains multiples, the USB frame rates) are taken off first, fitted over the whole
 record with the tone free in each block (hum_removed), not held fixed as block_phases' own `interference` does: a slip
@@ -1179,11 +1180,12 @@ def _check_once(x, fs, f, block_s, others, fit, hum, density_v_rthz, single_cloc
                 side = "start" if i < read[0] else "end"
                 flags[i] = flag(i, "gap", f"{words}, and its timing is off the rest by {_t(off, True)} "
                                           f"({_text.num(off * rate, 'frames', signed=True)} of "
-                                          f"{_text.num(rate / 1000.0, 'kHz')}): a slip or a gap (frames lost, zeroed "
-                                          f"or played twice); the record doesn't hold the side beyond its {side}, so "
-                                          f"how many frames can't be told", stepS=off)
+                                          f"{_text.num(rate / 1000.0, 'kHz')}): a block that differs from its "
+                                          f"neighbours in level and timing; the record doesn't hold the side beyond "
+                                          f"its {side}, so whether the timing stays moved there can't be told",
+                                stepS=off)
                 continue
-            flags[i] = flag(i, "gap", f"{words}: frames lost or zeroed")
+            flags[i] = flag(i, "gap", f"{words}: a block that differs from its neighbours")
         explained = set(flags) | {i for _, i, _ in events}
         for i in np.flatnonzero(inc):
             i = int(i)

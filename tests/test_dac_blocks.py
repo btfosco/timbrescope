@@ -298,7 +298,8 @@ def test_slow_level_drift_is_not_a_gap():
 @pytest.mark.parametrize("block", [0, int(REC_S / BLOCK_S) - 1])
 def test_a_slip_in_the_first_or_last_block(block):
     """Three frames played twice half way into the first or the last block: the block is flagged there, and since the
-    record holds only one side of it, it is a slip or a gap with its timing off the rest, and no frame count."""
+    record holds only one side of it, it is a block that differs in level and timing, and no frame count (issue 7: it was
+    called "a slip or a gap")."""
     sig = _sig()
     at = int(round(RATE * (T0 + (block + 0.5) * BLOCK_S)))
     left, _ = _capture(sig, [fault("repeat", at=at, count=3)])
@@ -309,7 +310,7 @@ def test_a_slip_in_the_first_or_last_block(block):
     assert fl["kind"] == "gap" and fl["frames"] is None
     # half way in: the block reads half the step (1.5 frames) off the rest, the first ahead, the last behind
     assert fl["stepS"] == pytest.approx((1.5 if block == 0 else -1.5) / RATE, rel=0.1), fl
-    assert "slip or a gap" in fl["words"] and "can't be told" in fl["words"]
+    assert "a block that differs from its neighbours in level and timing" in fl["words"] and "can't be told" in fl["words"]
     assert ("start" if block == 0 else "end") in fl["words"]
     assert fl["sinceChangeS"] == pytest.approx(1.0 + fl["tS"])
 
