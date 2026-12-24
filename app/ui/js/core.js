@@ -1487,7 +1487,8 @@ window.QA = (() => {
   // refusal goes only where nothing newer was done to it, a refusal of another setting stays, and continuous mode stopped by
   // it is said. A refusal of the whole is said at the foot
   // The default of a setting where the rest of its group is G: the schema's, but for one that hangs on another setting (the app's
-  // table, GET /schema, defaultWhen: the window with an external source, a list of levels in volts). What Reset puts in
+  // table, GET /schema, defaultWhen: the window with an external source, a list of levels in volts). What Reset puts in: the
+  // app's own default_in decides it
   QA.defaultIn = (g, k, G) => {
     const S = ((QA.S.schema || {}).groups || {})[g] || {}, is = (x) => (G && G[x] !== undefined ? G[x] : (S[x] || {}).default);
     const row = (((QA.S.schema || {}).defaultWhen || {})[g + '.' + k] || []).find((r) => Object.keys(r.when).every((x) => is(x) === r.when[x]));
@@ -1498,8 +1499,9 @@ window.QA = (() => {
   QA.resetKeys = (keys) => written(() => resetNow(keys));
   const resetNow = async (keys) => {
     const mine = (QA._setSeq = (QA._setSeq || 0) + 1), S = QA.S.schema ? QA.S.schema.groups : {}, revs = {}, left = {};
-    // (each group as the reset leaves it: what a default that hangs on another setting goes by)
-    keys.forEach((gk) => { const [g, k] = gk.split('.'); (left[g] = left[g] || Object.assign({}, (QA.settings() || {})[g]))[k] = ((S[g] || {})[k] || {}).default; });
+    // (each group as the reset leaves it, the changes still on their way made: what a default that hangs on another setting goes by.
+    // It is only for what a control shows meanwhile: the app works out what is stored, after those changes, and its answer says it)
+    keys.forEach((gk) => { const [g, k] = gk.split('.'); (left[g] = left[g] || Object.fromEntries(Object.keys(S[g] || {}).map((x) => [x, QA.valueNow(g, x)])))[k] = ((S[g] || {})[k] || {}).default; });
     keys.forEach((gk) => {
       const [g, k] = gk.split('.'), f = (S[g] || {})[k];
       revs[gk] = QA.bumpRev(gk);
@@ -1508,7 +1510,7 @@ window.QA = (() => {
     const asked = (fn) => keys.forEach((gk) => { const a = QA.S.asked[gk]; if (a && a.by === mine) fn(gk, a); });
     try {
       const r = await QA.post('/api/v1/settings/defaults', { keys });
-      asked((gk, a) => { a.answered = true; });
+      asked((gk, a) => { const [g, k] = gk.split('.'); a.answered = true; if (r && r.settings) a.v = r.settings[g][k]; });
       keys.forEach((gk) => { if (QA.revOf(gk) === revs[gk]) delete QA.S.ui.fieldErr[gk]; });
       if (mine !== QA._setSeq) { QA.render(); return r; }
       QA.S.ui.revertErr = {};

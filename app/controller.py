@@ -2493,32 +2493,30 @@ class Controller:
     def set_defaults(self, keys: List[str]) -> dict:
         """Put settings back to what a new project has: keys are "group.key" (a panel of a measurement's page sends its
         own). One whose default hangs on other settings (ST.DEFAULT_WHEN: a list of levels in volts, the window with an
-        external source) gets the one that goes with those, as this call leaves them. One step for Undo."""
+        external source) gets the one that goes with those, as this call leaves them. Worked out and applied under one hold
+        of the lock: no other client's change comes between the two. One step for Undo."""
         if not isinstance(keys, list) or not keys:
             raise ApiError(400, "bad_request", "keys: a list of group.key.")
         patch: Dict[str, dict] = {}
         hang = []                                            # (the ones whose default hangs on other settings, as they are left)
-        for item in keys:
-            g, _, k = str(item).partition(".")
-            k = ST.renamed_key(g, k)                         # (a key renamed since an earlier version: its new name)
-            if g not in ST.SCHEMA or k not in ST.SCHEMA[g]:
-                raise ApiError(400, "invalid_setting", f"No setting {item}.")
-            if g in ("session", "analyzer"):
-                raise ApiError(400, "bad_request", f"{item}: the project's and the analyzer's own details have no defaults to go back to.")
-            if (g, k) in ST.DEFAULT_WHEN:
-                hang.append((g, k))
-            elif g != "limits" or k == "on":
-                with self.lock:
-                    if self.settings[g].get(k) != ST.SCHEMA[g][k].default:
-                        patch.setdefault(g, {})[k] = ST.SCHEMA[g][k].default
-        for g, k in hang:
-            with self.lock:
+        with self.lock:
+            for item in keys:
+                g, _, k = str(item).partition(".")
+                k = ST.renamed_key(g, k)                     # (a key renamed since an earlier version: its new name)
+                if g not in ST.SCHEMA or k not in ST.SCHEMA[g]:
+                    raise ApiError(400, "invalid_setting", f"No setting {item}.")
+                if g in ("session", "analyzer"):
+                    raise ApiError(400, "bad_request", f"{item}: the project's and the analyzer's own details have no defaults to go back to.")
+                if (g, k) in ST.DEFAULT_WHEN:
+                    hang.append((g, k))
+                elif (g != "limits" or k == "on") and self.settings[g].get(k) != ST.SCHEMA[g][k].default:
+                    patch.setdefault(g, {})[k] = ST.SCHEMA[g][k].default
+            for g, k in hang:
                 v = ST.default_in(g, k, dict(self.settings[g], **patch.get(g, {})))
                 if self.settings[g].get(k) != v:
                     patch.setdefault(g, {})[k] = v
-        # a limit's: its project's kind's (limit_defaults), worked out against the settings as this call leaves them (a
-        # Noise limit metric put back with it); a limit with no default in its metric is left as it is
-        with self.lock:
+            # a limit's: its project's kind's (limit_defaults), worked out against the settings as this call leaves them (a
+            # Noise limit metric put back with it); a limit with no default in its metric is left as it is
             after = copy.deepcopy(self.settings)
             for g, kv in patch.items():
                 after[g].update(kv)
@@ -2527,9 +2525,9 @@ class Controller:
                 g, _, k = str(item).partition(".")
                 if g == "limits" and k != "on" and k in d and self.settings["limits"].get(k) != d[k]:
                     patch.setdefault("limits", {})[k] = d[k]
-        if not patch:
-            return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0, "needs": self.needs_info()}
-        return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
+            if not patch:
+                return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0, "needs": self.needs_info()}
+            return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
     def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None, person: bool = False,
                        whole: Optional[dict] = None, demo_fills: bool = True) -> dict:
