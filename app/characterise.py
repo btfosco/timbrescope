@@ -843,7 +843,7 @@ def _sizes(figs: Sequence[Dict[str, Any]], signed: bool = True) -> str:
 
 def _line_notes(at: Dict[int, Dict[str, Any]], n: int) -> List[str]:
     """The lines left out of the figure that carry a large part of what they were found in (app.xcorr: "named"), said once
-    for the ranges that have the same: "Left out: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"."""
+    for the ranges that have the same: "Excluded: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"."""
     out = []
     for common in (True, False):
         groups: List[Tuple[List[Dict[str, Any]], List[Tuple[int, float]]]] = []       # (the range's lines, largest first; its ranges)
@@ -865,7 +865,7 @@ def _line_notes(at: Dict[int, Dict[str, Any]], n: int) -> List[str]:
             size = f"{hi:.0f} dBV" if f"{lo:.0f}" == f"{hi:.0f}" else f"{lo:.0f} to {hi:.0f} dBV"
             where = "common to both inputs" if common else "on IN " + max(g[0]["dbv"], key=lambda c: -999.0 if g[0]["dbv"][c] is None else g[0]["dbv"][c])
             what = f"a line at {_line_hz(g[0]['hz'])} {where}, " if len(g) == 1 else f"{len(g)} lines {where}, the largest at {_line_hz(g[0]['hz'])}, "
-            out.append(f"Left out: {what}{_W.minus(size)} {_on_ranges([r for r, _ in rs], n)}")
+            out.append(f"Excluded: {what}{_W.minus(size)} {_on_ranges([r for r, _ in rs], n)}")
     return out
 
 

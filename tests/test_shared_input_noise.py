@@ -627,7 +627,7 @@ def test_the_notes_name_what_was_left_out_what_is_out_of_phase_and_what_was_not_
     usb = _line(8000.3, -123.2)
     got = CH.shared_line(_record([_entry(lines=[usb])] * 8), 48000)
     assert got == {"state": "under", "words": "< 1.8 % (all ranges)",
-                   "notes": ["Left out: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"]}
+                   "notes": ["Excluded: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"]}
     settling = {"notMeasured": "settling", "channel": None}
     got = CH.shared_line(_record([_entry(lines=[usb], late=-0.61), _entry(lines=[_line(8000.9, -118.0), _line(1000.0, -140.0, named=False)], late=0.3),
                                   settling, settling, _entry(-0.05, lines=[_line(50.0, -100.0, common=False)]),
@@ -635,9 +635,9 @@ def test_the_notes_name_what_was_left_out_what_is_out_of_phase_and_what_was_not_
     assert got["words"] == "−5.0 ± 0.6 % (+24 dBV) · < 1.8 % (0, +6, +30, +36, +42 dBV)"
     assert got["notes"] == [
         "Not measured (+12, +18 dBV): each input was still settling, and its moving offset reached into the noise. Characterise again.",
-        "Left out: a line at 8.00 kHz common to both inputs, −123 to −118 dBV (0, +6 dBV)",
-        "Left out: 2 lines common to both inputs, the largest at 1.00 kHz, −121 dBV (+30 dBV)",
-        "Left out: a line at 50.0 Hz on IN L, −100 dBV (+24 dBV)",
+        "Excluded: a line at 8.00 kHz common to both inputs, −123 to −118 dBV (0, +6 dBV)",
+        "Excluded: 2 lines common to both inputs, the largest at 1.00 kHz, −121 dBV (+30 dBV)",
+        "Excluded: a line at 50.0 Hz on IN L, −100 dBV (+24 dBV)",
         "Not in phase: 30.0 to 61.0 %, a quarter cycle apart (0, +6 dBV)"]
     # none on any range: one cause is the line itself, several are its notes
     got = CH.shared_line(_record([settling] * 8), 48000)
@@ -737,7 +737,7 @@ def test_the_card_shows_each_rate_s_line_and_the_results_each_range(app, runs): 
     off = _rows(_shown(tmp, ctl, char, "QA.S.ui.why = false;")["page"])[0]
     assert "cannot remove it" not in off and by["96000"]["words"].split(" ")[0] in _text(off)
     # a note (a line left out, a range with no figure) stands under its rate's figures
-    char["sharedNoise"]["unbalanced"]["96000"]["notes"] = ["Left out: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"]
+    char["sharedNoise"]["unbalanced"]["96000"]["notes"] = ["Excluded: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"]
     row = _rows(_shown(tmp, ctl, char)["page"])[0]
     assert row.count('class="char-shared-note"') == 1 and "8.00 kHz common to both inputs, −123 dBV (all ranges)" in _text(row).replace("\u00a0", " ")
     # a record from before says so in its results too
@@ -777,7 +777,7 @@ def test_the_help_says_what_it_is_why_it_matters_and_what_it_does_not_cover():
     text = " ".join(t["paras"])
     assert t["title"] == CH.SHARED_NAME == "Correlated input noise"
     for part in ("geometric mean of the two inputs’ noise powers", "removes only the noise that is not correlated", "opposite polarity is subtracted",
-                 "opposite signs at different frequencies cancels", "one standard deviation", "99.8 % confidence", "“Left out”", "“Not in phase”",
+                 "opposite signs at different frequencies cancels", "one standard deviation", "99.8 % confidence", "“Excluded”", "“Not in phase”",
                  "no limit", "current noise", "hum picked up by the cables"):
         assert part in text, part
     assert "the most it can be" not in text
