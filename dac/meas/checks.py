@@ -115,10 +115,10 @@ KNOWN_AGREE_DB = 0.5
 CHAIN_AGREE_DB = 0.1
 SPLIT_AGREE_DB = 0.1
 # The chain's band limit: a Kaiser-windowed sinc, this far down outside the band, its transition this wide at each
-# edge (0 to 40 Hz at the bottom, so it is half-way down at 20 Hz and fully down at DC). Both values are the
+# edge, outside the band (0 to 20 Hz at the bottom, so it is flat from 20 Hz and fully down at DC). Both values are the
 # program's own choice; the design method is Kaiser's window design (see _chain_kaiser_beta).
 CHAIN_STOP_DB = 80.0
-CHAIN_TRANSITION_HZ = 2.0 * LOW_HZ
+CHAIN_TRANSITION_HZ = LOW_HZ
 # The weighting's FIR: its curve sampled every CHAIN_WEIGHT_RES_HZ and windowed (Kaiser, this beta), so the curve is
 # followed to well under a hundredth of a decibel across the band where weighted noise lies. Frequency sampling and
 # both values are the program's own choice; the curve is [AES17 5.2.7]'s, through dac.filters.weighting.
@@ -1395,16 +1395,16 @@ def chain_band_fir(fs: float, lo: float, hi: float, transition_hz: float = CHAIN
                    atten_db: float = CHAIN_STOP_DB) -> np.ndarray:
     """The band limit as a windowed-sinc FIR: the ideal band-pass times a Kaiser window, its length from Kaiser's
     formula (the same 1974 source as _chain_kaiser_beta) for a transition transition_hz wide at each edge and a stop
-    band atten_db down. Odd length, linear phase. It stands for the standard low-pass [AES17 5.2.5] and the 20 Hz lower
-    edge of the band sums. At the band-edge it is flat with the edge included [AES17 5.2.5], as the band sums read it
-    (dac.clock.coherent.band_sum's lowpass): the upper transition lies wholly above hi, its half-way point (where the
-    ideal band-pass is cut) half a transition past it. At lo it is cut half-way down in amplitude."""
+    band atten_db down. Odd length, linear phase. It stands for the standard low-pass from 20 Hz to the band-edge, flat
+    with both ends included [AES17 5.2.5], as the band sums read it (dac.clock.coherent.band_sum's lowpass): each
+    transition lies wholly outside the band, its half-way point (where the ideal band-pass is cut) half a transition
+    past the end."""
     # the band-pass is the difference of two low-passes whose ripples can add: each is designed 6 dB further down
     a = float(atten_db) + 20.0 * math.log10(2.0)
     n = int(math.ceil((a - 7.95) / (14.36 * transition_hz / fs))) + 1
     n += 1 - n % 2
     k = np.arange(n) - (n - 1) / 2.0
-    hi = hi + transition_hz / 2.0
+    lo, hi = lo - transition_hz / 2.0, hi + transition_hz / 2.0
     h = 2.0 * hi / fs * np.sinc(2.0 * hi / fs * k) - 2.0 * lo / fs * np.sinc(2.0 * lo / fs * k)
     h = h * np.kaiser(n, _chain_kaiser_beta(a))
     h.setflags(write=False)
