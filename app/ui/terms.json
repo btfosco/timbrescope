@@ -16361,7 +16361,7 @@
    "shownInPlace": true
   },
   {
-   "name": "A WAVE file",
+   "name": "A WAV file",
    "kind": "choice",
    "status": "not yet decided",
    "built": true,
@@ -24875,7 +24875,7 @@
     "Balance": "The right input’s level less the left’s, in dB.",
     "THD+N": "Distortion and noise against the tone, in dB.",
     "THD": "The harmonics against the tone, in dB.",
-    "Frequency": "The frequency of the largest tone in the band.",
+    "Frequency": "The frequency of the generator’s tone. With Off (listen only), of the largest tone in the band.",
     "DC": "The average input voltage. The inputs are AC-coupled, so only changes show."
    }
   },

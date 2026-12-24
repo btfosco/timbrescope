@@ -2209,7 +2209,7 @@ def test_the_wave_and_generator_hints_give_the_frequency_played(app):
     ans = run(tmp, c, ctl, "return { w: QA.panels('wave'), g: QA.panels('gen'), bc: [QA.binCentred(3000, 48000, 16384), QA.binCentred(6000, 96000, 16384), QA.binCentred(997, 48000, 32768)], run: QA.pages.runLine('gen') };")
     assert ans["bc"] == pytest.approx([signals.bin_centred(3000, 48000, 16384), signals.bin_centred(6000, 96000, 16384), signals.bin_centred(997, 48000, 32768)])
     assert "Plays 1497.1 Hz" in ans["w"] and "Plays 1500.0 Hz" not in ans["w"] and "511 whole periods in each block" in ans["w"]
-    assert "⚠ Plays 5.859 Hz: a whole number of cycles in the FFT block" in ans["g"] and "AM at 5.9 Hz" in ans["run"]
+    assert "⚠ Plays 5.859 Hz, because the modulation makes a whole number of cycles in the FFT block" in ans["g"] and "AM at 5.9 Hz" in ans["run"]
     c.set(gen={"signal": "Burst", "down": 35})
     assert re.search(r'<button[^>]*class="on"[^>]*data-v="35"|<button[^>]*data-v="35"[^>]*class="on"|<option value="35" selected', run(tmp, c, ctl, "return QA.panels('gen');"))
     c.set(gen={"signal": "Sine", "phaseR": 90.0})
@@ -4967,7 +4967,7 @@ def test_a_dac_sweep_s_points_are_the_plan_s_for_each_choice(tmp_path):
     topic = " ".join(HELP["topics"]["points"]["paras"])
     assert "AES17" in topic, topic
     panels = (JS / "panels.js").read_text(encoding="utf-8")
-    assert f"at most {DS.STAB_MOST} logged samples" in panels and "not made from a DAC playing DSD" in panels
+    assert f"at most {DS.STAB_MOST} logged samples" in panels and "Data logging has only PCM test signals" in panels
 
 
 def test_a_sequence_step_s_dut_input_word_length_cleared_is_not_entered(app):
@@ -5097,7 +5097,7 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
       """ + json.dumps(waves) + """.forEach(function (k) {
         var s = cp(); s.path.extL = k.extL; s.path.extR = k.extR; s.wave.drive = 'Output volts'; s.wave.outVpp = k.vpp; s.wave.shape = k.shape;
         QA.S.server.settings = s;
-        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /puts about\\s+(\\S+)\\s+V\\s+peak on the inputs,([^.]*\\.)/.exec(h);
+        var h = QA.panels('wave').replace(/<[^>]+>/g, ' '), f = /puts about\\s+(\\S+)\\s+V\\s+peak on the inputs([.,][^.]*\\.)/.exec(h);
         out.wave.push(f ? [f[1], f[2].replace(/\\s+/g, ' ').replace(/’/g, "'")] : null);
       });
       """ + json.dumps(sweeps) + """.forEach(function (k) {
@@ -5132,8 +5132,10 @@ def test_the_window_s_input_checks_are_the_application_s_on_the_other_pages(app)
         s["wave"].update(drive="Output volts", outVpp=k["vpp"], shape=k["shape"])
         why = WV.level_problem(s, None)
         assert (fig is not None) == (why is not None and "puts about" in why), (k, fig, why)
-        if fig is not None:                                                # the same figure and the same words
-            assert f"puts about {fig[0]} V peak on the inputs,{fig[1]}" in why, (k, fig, why)
+        if fig is not None:                                                # the same figure, and the same cause (the page in its own words)
+            square = k["shape"] == "Square"
+            assert f"puts about {fig[0]} V peak on the inputs," in why and ("a square's overshoot (budgeted at 30 % of the step)" in why) is square, (k, fig, why)
+            assert re.sub(r" (?=[,.])", "", fig[1]) == (". The overshoot of a square wave, allowed for at 30 % of the step, could take the peak above 40 V, the limit for the inputs." if square else ", above their limit of 40 V."), (k, fig)
     for k, w in zip(sweeps, got["tvl"]):                                  # a level sweep, its own levels typed with a unit
         s = with_ext(k)
         s["tvl"].update(drive="Output volts", plan="Custom", list=k["list"])

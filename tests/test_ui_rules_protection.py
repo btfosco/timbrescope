@@ -78,7 +78,9 @@ RATING = ("0.57.0 said that a level set at the generator shows in red once it ex
 PLAIN = "0.57.0 did not say what is wrong and what to enter; the text now does"
 ISO = "0.57.0 warned of a setting that is off as the page comes, with nothing wrong: it is a fact"
 NOT_AS_IT_WAS = {("panels.js 1625", "Load power rating"): RATING, ("panels.js 1752", "Divider voltage rating"): RATING, ("panels.js 1441", "Stop generator level"): PLAIN,
-                 ("panels.js 1806", "Step size"): PLAIN, ("panels.js 1791", "Spacing"): ISO, ("panels.js 1797", "Spacing"): ISO}
+                 ("panels.js 1806", "Step size"): PLAIN, ("panels.js 1791", "Spacing"): ISO, ("panels.js 1797", "Spacing"): ISO,
+                 **{(f"panels.js {n}", c): PLAIN for n, c in ((1344, "Second tone frequency"), (1345, "Burst period"), (1348, "Modulation frequency"), (1349, "File"), (1377, "Acquisition length (wow & flutter)"),
+                                                              (1420, "Measurement duration"), (1421, "Logging interval"), (1566, "Level control (wave)"), (1570, "DUT output voltage (Vpp)"), (1572, "Generator level (Vpp)"))}}
 
 
 def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
@@ -92,7 +94,27 @@ def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
     assert {x[:2] for x in lost} == set(NOT_AS_IT_WAS), "an exception that is none any more"
     # (of an entry with an exception, the one text alone)
     assert [t for a, c, t in lost if (a, c) in NOT_AS_IT_WAS and NOT_AS_IT_WAS[(a, c)] is not RATING] == [
-        "At least the Start generator level, or the search has nowhere to go.", "Not used: the ISO frequencies are log-spaced already.", "Not used: the ISO frequencies are log-spaced already.", "Check the step."]
+        "Hz: on a bin of the FFT block, as the first (steps of",
+        "Hz); a larger FFT size brings it nearer.",
+        "More than the cycles on.",
+        "Hz: a whole number of cycles in the FFT block (steps of",
+        "Hz); a larger FFT size brings it nearer.",
+        "Choose a WAVE file, or type its path.",
+        "Ten seconds or more is best; 7 s at the least.",
+        "Ten seconds or more is best (7 s at the least): a platter at 33⅓ turns once in 1.8 s.",
+        "· not made from a DAC playing DSD.",
+        ": more than 20 000 logged samples, too many.",
+        "A block takes longer than that: every block, then.",
+        "At least the Start generator level, or the search has nowhere to go.",
+        ": the step between the flat tops comes near it, and overshoot and sag come on top.",
+        ", and a square’s overshoot (budgeted at",
+        "% of the step) could take that past the 40 V they may take.",
+        ", past the 40 V they may take.",
+        "Above 2.83 Vpp, the most a level typed here may be (1 V RMS as a sine; it’s a peak). Set Level control to DUT output voltage to go higher.",
+        "Above 2.83 Vpp, the most this project’s Generator level limit (0 dBV) allows: the limit is a peak.",
+        "Not used: the ISO frequencies are log-spaced already.",
+        "Not used: the ISO frequencies are log-spaced already.",
+        "Check the step."]
     assert "it by more than 0.1 dB shows in red after the run." in code and len(WARNINGS) > 165
 
 

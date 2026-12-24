@@ -1147,5 +1147,5 @@ def test_on_a_dac_project_each_page_says_why_and_offers_the_nearest_reading(tmp_
     assert "platter" not in ans["wf"]["panels"] and "test record" not in re.sub(r"<[^>]+>", " ", ans["wf"]["panels"]).split("Signal source")[1][:300]
     assert 'data-v="The analyzer"' not in ans["wf"]["panels"]           # (only a tone played to the converter reaches it)
     # a page that plays nothing: the generator said to be off, its wiring said of the inputs alone, never "OUT+ to the device"
-    assert "Generator off" in ans["pop"]["panels"] and "OUT+ to the device" not in ans["pop"]["panels"]
+    assert "GeneratorOff" in re.sub(r"<[^>]*>|\s", "", ans["pop"]["panels"]) and "OUT+ to the device" not in ans["pop"]["panels"]
     assert 'data-lines="path.mode, inputs only"' in ans["pop"]["panels"]
