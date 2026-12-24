@@ -1138,6 +1138,51 @@ def test_a_step_that_listens_and_stops_at_the_bench_on_another_hookup_is_not_off
         assert (got["line"], got["ready"]) == (line, at is None), (k, got)
 
 
+def test_the_step_that_ends_the_confirmation_part_way_is_named_and_not_the_one_held_up(app, played, one_part):  # noqa: F811
+    """A DAC's step, one that listens with Signal source set to Generator, a DAC's step: the project's settings match step 3, and it
+    is step 2 that ends the DAC's confirmation. The line names step 2 and says what to do about it; either way lets the run go
+    through."""
+    c, ctl, _ = app
+    dac_project(c, ctl)
+    codes, quiet = step("noise", "Codes", DAC), step("noise", "Quiet", AO)
+    rid = seq(c, "Part-way", [codes, quiet, dict(codes, name="Again")])
+    got = drawn(app, rid)
+    assert got["line"] == ("Step 2 runs with Signal source set to Generator, but this project is set up for a DAC. The hookup confirmation ends at step 2, "
+                           "so step 3 can’t play through the DAC. Turn off step 2, or set Signal source to Audio device in it."), got
+    assert not got["ready"] and read(c, rid)["recipe"]["blocked"]["step"] == 1
+    end, why, kept = stopped(c, ctl, rid)
+    assert (end, kept) == ("failed", 2) and why.startswith("The DAC hookup was withdrawn or changed ") and played.by == {1: "dac", 2: "nothing"}, (end, why, kept)
+    c.set(dac={"source": DAC})
+    assert drawn(app, rid, off=[1])["ready"] and run(c, rid)["state"] == "done"
+    mended = seq(c, "Mended", [codes, step("noise", "Quiet", DAC), codes])
+    assert drawn(app, mended)["ready"] and run(c, mended)["state"] == "done"
+    # every step of the kind, in one line
+    two_of_them = seq(c, "Two of them", [codes, quiet, codes, quiet, codes])
+    assert drawn(app, two_of_them)["line"] == (
+        "Steps 2 and 4 run with Signal source set to Generator, but this project is set up for a DAC. The hookup confirmation ends at step 2, "
+        "so step 3 can’t play through the DAC. Turn off steps 2 and 4, or set Signal source to Audio device in them.")
+    assert drawn(app, two_of_them, off=[1, 3])["ready"]
+    # a step that itself plays from the analyzer's outputs is still the one named
+    own = seq(c, "Own", [codes, quiet, step("thd", "Tone", AO)])
+    assert drawn(app, own)["line"].startswith("Step 3 plays from the analyzer’s outputs, but this project is set up for a DAC. ")
+
+
+def test_the_same_where_the_step_takes_no_dac_and_where_the_one_held_up_plays_otherwise_in_another_round(app, one_part):  # noqa: F811
+    c, ctl, _ = app
+    dac_project(c, ctl)
+    # switching transients are never read through a DAC: turning the step off is the one way
+    clicks = {"meas": "pop", "name": "Clicks", "settings": {"pop": {"duration": 2.0}, "dac": {"source": AO}}}
+    assert drawn(app, seq(c, "Clicks", [step("noise", "Codes", DAC), clicks, step("noise", "Codes", DAC)]))["line"] == (
+        "Step 2 runs with Signal source set to Generator, but this project is set up for a DAC. The hookup confirmation ends at step 2, "
+        "so step 3 can’t play through the DAC. Turn off step 2.")
+    # a run at every level: step 1 plays through the DAC in round 1, and in round 2 step 2 has left Generator set for it
+    rounds = seq(c, "Rounds", [step("thd", "One", level=TOKEN), step("noise", "Quiet", AO)], levels=LEVEL)
+    assert plays(c, rounds, every="level") == {(1, 1): "dac", (1, 2): "nothing", (2, 1): "analyzer"}
+    assert read(c, rounds, every="level")["recipe"]["blocked"] == {"step": 1, "code": "other_hookup", "words": (
+        "Step 2 runs with Signal source set to Generator, but this project is set up for a DAC. The hookup confirmation ends at step 2, "
+        "so step 1 can’t play in round 2. Turn off step 2, or set Signal source to Audio device in it.")}
+
+
 # -- the Python client and the command line -----------------------------------------------------------------------------------
 def test_the_client_and_the_command_line_read_the_description(app, capsys, monkeypatch):  # noqa: F811
     c, ctl, tmp = app

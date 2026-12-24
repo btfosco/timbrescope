@@ -5822,7 +5822,7 @@ class Controller:
             e = self._unfit_in_round(found, passes, every, once_in, after, refer)
         e = needs if e is None else e
         blocked = ({"step": e.extra.get("step"), "code": e.code, "words": e.message} if e is not None else
-                   {"step": stopped["step"], "code": "other_hookup", "words": self._other_hookup_words(stopped, steps)} if stopped else None)
+                   dict(self._other_hookup(stopped, steps, passes[0]["steps"]), code="other_hookup") if stopped else None)
         decl, words = clean.get("levels") or {}, passes[0].get("levelText") or {}
         ran = {i for _, i in plan}
         used = {t.get("param", "level") for i, _g, _k, t in LV.tokens(clean) if i in ran}
@@ -5880,7 +5880,7 @@ class Controller:
                     or (st.get("ask") and not st.get("askAfterPrevious") and (x["step"] or not x["round"])))
             halts = dac and (E.xcorr_chosen(m, s) or (not holds and (rewire or asks or load is not None or back is not None)))
             if (plays != "nothing" or halts) and held is None and stopped is None:
-                stopped = {"step": x["step"], "plays": plays, "s": s}
+                stopped = {"step": x["step"], "plays": plays, "s": s, "round": x["round"], "quiet": [y["step"] for y in out if y["plays"] == "nothing"]}
             on, last = load if load is not None else back if back is not None else on, x
             if m == "zout" and s[m].get("side") != "Input":
                 first, second = E._zout.loads_of(s)
@@ -5895,15 +5895,41 @@ class Controller:
                         "hookup": self._dac_hookup_parts(s)["family"] if family else None, "load2": load2})
         return out, stopped, on, first
 
+    def _other_hookup(self, stopped: dict, steps: List[dict], bound: List[dict]) -> dict:
+        """Why a run stops at a step that needs another hookup than the project's (_sequence_facts' blocked), and what to do:
+        {step: the one to see to (from 0), words}. A step whose own hookup is the project's, or that plays through the DAC in
+        another round, is held up by one before it, which listens with Signal source set to Generator and so ended the DAC's
+        confirmation: that one is named, with the others of its kind before a step that a DAC plays."""
+        at, here = stopped["step"], self._hookup_key()
+        codes = [g for g, y in enumerate(steps) if y["plays"] == "dac"]
+        if stopped.get("quiet") and ST.dac_digital(self.settings) and any(steps[g]["step"] == at for g in codes) and (
+                stopped["plays"] != "dac" or self.hookup_key_of(stopped["s"]) == here or self._dac_family_apart(here, stopped["s"])):
+            quiet = sorted({*stopped["quiet"], *(y["step"] for g, y in enumerate(steps) if y["plays"] == "nothing" and g < codes[-1])})
+            one, source = len(quiet) == 1, lambda v: TM.choice_label("dac", "source", v)      # noqa: E731
+            words = (f"{self._steps_listed(quiet).capitalize()} {'runs' if one else 'run'} with Signal source set to {source('Analyzer outputs')}, but this project is "
+                     f"set up for a DAC. The hookup confirmation ends at step {stopped['quiet'][0] + 1}, so step {at + 1} can’t "
+                     + {"dac": "play through the DAC", "analyzer": "play", "nothing": "run"}[stopped["plays"]]
+                     + (f" in round {stopped['round'] + 1}" if len({y["round"] for y in steps if y["step"] == at}) > 1 else "")
+                     + f". Turn off {self._steps_listed(quiet)}")
+            if all(bound[k]["meas"] in ST.DAC_CAPABLE for k in quiet):      # (another can't be run with a DAC as its source)
+                words += f", or set Signal source to {source(self.settings['dac']['source'])} in {'it' if one else 'them'}"
+            return {"step": stopped["quiet"][0], "words": words + "."}
+        return {"step": at, "words": self._other_hookup_words(stopped, steps)}
+
+    @staticmethod
+    def _steps_listed(steps: List[int]) -> str:
+        """Steps (from 0) as a sentence names them: "step 2", "steps 1, 2 and 4"."""
+        v = [str(k + 1) for k in steps]
+        return ("step " if len(v) == 1 else "steps ") + (", ".join(v[:-1]) + " and " if len(v) > 1 else "") + v[-1]
+
     def _other_hookup_words(self, stopped: dict, steps: List[dict]) -> str:
-        """Why a run stops at a step that needs another hookup than the project's (_sequence_facts' blocked), and what to do."""
+        """The words of _other_hookup where the step's own hookup is not the project's."""
         n, s, page = stopped["step"] + 1, stopped["s"], f"the {ST.TITLES['dac']} page"
-        by = {w: sorted({x["step"] + 1 for x in steps if x["plays"] == w}) for w in ("dac", "analyzer")}
-        listed = lambda v: ("step " if len(v) == 1 else "steps ") + (", ".join(map(str, v[:-1])) + " and " if len(v) > 1 else "") + str(v[-1])      # noqa: E731
+        by = {w: sorted({x["step"] for x in steps if x["plays"] == w}) for w in ("dac", "analyzer")}
         source = TM.choice_label("dac", "source", s["dac"]["source"])
         does = {"dac": "plays through a DAC", "analyzer": "plays from the analyzer’s outputs",
                 "nothing": f"runs with Signal source set to {source} and stops for you at the bench"}[stopped["plays"]]
-        own = by.get(stopped["plays"]) or sorted({n, *by["analyzer"]})
+        own = by.get(stopped["plays"]) or sorted({stopped["step"], *by["analyzer"]})
         if (stopped["plays"] == "dac") == ST.dac_digital(self.settings):       # a DAC's hookup both, or the analyzer's both
             moved = [f"{ST.SCHEMA['dac'][k].label} to {TM.choice_label('dac', k, s['dac'][k])}" for k in ("source", "format", "output", "fullScaleV")
                      if s["dac"].get(k) != self.settings["dac"].get(k)]
@@ -5912,7 +5938,7 @@ class Controller:
         what = f"Step {n} {does}, but this project is set up for " + ("the analyzer’s outputs. " if stopped["plays"] == "dac" else "a DAC. ")
         others = by["analyzer" if stopped["plays"] == "dac" else "dac"]
         if others:
-            return what + (f"One run can’t use both. Turn off {listed(own)}. Or turn off {listed(others)}, and set "
+            return what + (f"One run can’t use both. Turn off {self._steps_listed(own)}. Or turn off {self._steps_listed(others)}, and set "
                            f"Signal source to {source} on {page}.")
         return what + f"Set Signal source to {source} on {page} first."
 
