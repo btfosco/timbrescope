@@ -643,9 +643,9 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     assert job["state"] == "waiting"
     se = run(tmp, c, ctl, "return QA.panels('session');")
     assert ("While the sequence Waits runs, what’s connected, the load on its output and the rated output stay as its run was "
-            "checked against. They can be changed when the run has ended.") in se
+            "checked against: stop it to change them.") in se
     # each held field says why where it is (its tooltip), and shows its value without a box to type in (class held)
-    tip = 'title="Held while the sequence Waits runs: its run was checked against it. It can be changed when the run has ended."'
+    tip = 'title="Held while the sequence Waits runs: its run was checked against it. Stop it to change it."'
     for key in ("session.load", "session.rated"):
         assert re.search(r'<input disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se), key
     assert se.count('<div ' + tip + ' class="field held ') == 2 and se.count('<div ' + tip + ' class="segs held ') == 2
@@ -654,7 +654,7 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Saved loads too
     assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
     # the rating says that it is held and which load it is into, and no longer offers Rated into beside a button that can't be pressed
-    assert "⚠ Held while the sequence runs. It can be changed when the run has ended." in se and "Into the 8 Ω named with it: the 4 Ω above" in se.replace("\u00a0", " ") and "names that one" not in se
+    assert "⚠ Held while the sequence runs: stop it to change it." in se and "Into the 8 Ω named with it: the 4 Ω above" in se.replace("\u00a0", " ") and "names that one" not in se
     assert re.search(r'<input data-set="session.device"', se) and re.search(r'<input data-set="session.model"', se)
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
     ctl.wait_job(job["id"], 60)

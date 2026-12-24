@@ -3073,8 +3073,9 @@ class Controller:
         in_force = (f"A fault came as the sequence ended ({why}). Every page has the settings it had before the run. Confirm the "
                     "hookup again before anything plays.")
         words = (f"The settings from before the run couldn’t be put back ({why}). The pages have the settings of the sequence’s "
-                 "steps. The project file has the settings from before the run: close the project and open it again to have them "
-                 "on the pages. Until then, only changes to the limits are saved.")
+                 "steps. Check them, the levels first, before you confirm the hookup again. The project file has the settings from "
+                 "before the run: close the project and open it again to have them on the pages. Until then, only changes to the "
+                 "limits are saved.")
         with contextlib.suppress(Exception):
             s = self.settings
             if before is not None:

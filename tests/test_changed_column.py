@@ -59,7 +59,7 @@ def test_a_run_from_before_a_setting_existed_had_its_default(ctl):
     assert ("thd", "units") not in {(c["group"], c["key"]) for c in ST.changes("thd", ctl.settings, rec["settings"])["applied"]}
 
 
-def test_one_setting_is_put_back_alone(ctl):
+def test_a_setting_that_plays_nothing_is_put_back_alone_and_one_that_does_with_the_others(ctl):
     ctl.patch_settings({"thd": {"freq": 2000.0, "win": "Flat top", "fft": 8192}, "analyzer": {"settle": 0.3}})
     out = ctl.revert("thd", group="thd", key="win")                    # an analysis setting
     assert ctl.settings["thd"]["win"] == "Hann" and ctl.results("thd")["results"]["window"] == "Hann"
@@ -67,7 +67,7 @@ def test_one_setting_is_put_back_alone(ctl):
     ctl.revert("thd", group="analyzer", key="settle")                  # one set on another page
     assert ctl.settings["analyzer"]["settle"] == 0.1 and set(items(ctl)) == {("thd", "freq"), ("thd", "fft")}
     ctl.revert("thd", group="thd", key="freq")
-    assert ctl.settings["thd"]["freq"] == 1000.0 and ctl.settings["thd"]["fft"] == 8192
+    assert ctl.settings["thd"]["freq"] == 1000.0 and items(ctl) == {}      # (the FFT size with it: it decides the exact tone)
     # one not among the changes: taken, nothing changes
     before = ctl.get_settings()
     ctl.revert("thd", group="thd", key="avg")
@@ -191,23 +191,31 @@ def test_an_undo_that_moves_a_second_setting_names_it(noise):
 
 
 def test_putting_back_one_side_of_a_pair_that_is_only_valid_together_is_refused_with_why(ctl):
+    ctl.patch_settings({"thd": {"band": "Custom", "lo": 60.0, "hi": 7000.0}})
+    assert ctl.wait_job(ctl.run("thd")["id"], 120)["state"] == "done"
+    ctl.patch_settings({"thd": {"lo": 8000.0, "hi": 9000.0}})
+    before = ctl.get_settings()
+    e = refused(ctl.revert, "thd", group="thd", key="hi")
+    assert (e.status, e.code) == (400, "invalid_setting") and "above" in str(e) and ctl.get_settings() == before
+    ctl.revert("thd", "all")                                # both together are valid
+    assert (ctl.settings["thd"]["lo"], ctl.settings["thd"]["hi"]) == (60.0, 7000.0)
+
+
+def test_two_tones_go_back_together(ctl):
     ctl.patch_settings({"imd": {"std": "Custom", "f1": 60.0, "f2": 7000.0, "fft": 32768, "level": -20.0}})
     assert ctl.wait_job(ctl.run("imd")["id"], 120)["state"] == "done"
     ctl.patch_settings({"imd": {"f1": 8000.0, "f2": 9000.0}})
-    before = ctl.get_settings()
-    e = refused(ctl.revert, "imd", group="imd", key="f2")
-    assert (e.status, e.code) == (400, "invalid_setting") and "above" in str(e) and ctl.get_settings() == before
-    ctl.revert("imd", "all")                                # both together are valid
+    ctl.revert("imd", group="imd", key="f2")
     assert (ctl.settings["imd"]["f1"], ctl.settings["imd"]["f2"]) == (60.0, 7000.0)
 
 
-def test_the_ends_of_a_sweep_go_back_together(ctl):
+def test_the_ends_of_a_sweep_go_back_together_with_its_level(ctl):
     ctl.patch_settings({"tvf": {"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 100.0, "stop": 200.0}})
     assert ctl.wait_job(ctl.run("tvf")["id"], 120)["state"] == "done"
     ctl.patch_settings({"tvf": {"start": 300.0, "stop": 400.0, "level": -20.0}})
     out = ctl.revert("tvf", group="tvf", key="stop")
-    assert (ctl.settings["tvf"]["start"], ctl.settings["tvf"]["stop"], ctl.settings["tvf"]["level"]) == (100.0, 200.0, -20.0)
-    assert out["reverted"] == [{"group": "tvf", "key": "stop"}] and [x["key"] for x in out["with"]] == ["start"]
+    assert (ctl.settings["tvf"]["start"], ctl.settings["tvf"]["stop"], ctl.settings["tvf"]["level"]) == (100.0, 200.0, -10.0)
+    assert out["reverted"] == [{"group": "tvf", "key": "stop"}] and {x["key"] for x in out["with"]} == {"start", "level"}
 
 
 def test_each_change_says_whether_the_run_on_show_recorded_and_used_it():
