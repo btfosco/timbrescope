@@ -135,6 +135,8 @@ RESPONSE_LEVEL_DB = -20.0                   # [AES17 6.2.3, 6.2.7]: the response
 # edition had it [Dunn AN-5 pp. 95-96; the design cites p. 94]
 VOLUME_BACKOFF_THDN_PCT = 1.0
 _L_TOP_SLACK_DB = 0.01                      # [design 9.1]: a ladder step asked within this of 0 dBFS is full scale
+UNIT_SHORT_OF_GAIN = "dB short of the gain"  # the ladder's shortfall [AES17 6.2.1 b] on its graph: another quantity than
+                                            # THD+N's dB beside it, so a graph of its own [design errata E1]
 DBU_REF_V = math.sqrt(0.6)                  # [design 9.1; AES17 5.5.2 Table 4]: 0 dBu is the voltage of 1 mW in
                                             # 600 ohms, 0.7746 V
 LEVEL_TOL_DB = 0.01                         # [AES17 5.1.4]: a digital generator sets its level within ±0.01 dB (and half
@@ -982,7 +984,8 @@ def _coverage_words(g: Dict[str, Any], xs: Sequence[float]) -> List[str]:
 def sweep_coverage_departures(res: Result) -> Result:
     """Each sweep of the record's SWEEP_COVERAGE_RECORD judged on the points whose readings stand as figures: the
     shortfall words of its clause, as they stand on each named reading of the group, are put in place of any it
-    carried before, and a reading the clause's full name was given departs by the method's [design 0, rule 3]."""
+    carried before, and a reading the clause's full name was given departs by the method's [design 0, rule 3]. A dash
+    keeps none of them."""
     groups = res.record.get(SWEEP_COVERAGE_RECORD) if isinstance(res.record, dict) else None
     for g in groups or []:
         clause, ch, keys, also = g["clause"], g["channel"], g["keys"], set(g.get("also") or [])
@@ -990,9 +993,14 @@ def sweep_coverage_departures(res: Result) -> Result:
         words = [f"AES17 {clause}: {w}" for w in _coverage_words(g, xs)]
         head = f"AES17 {clause}: "
         for i, r in enumerate(res.readings):
-            if r.channel != ch or (r.key not in keys and r.key not in also) or r.is_dash or not r.named:
+            if r.channel != ch or (r.key not in keys and r.key not in also):
                 continue
             kept = [d for d in r.departures if not (d.startswith(head) and _COVERAGE_WORDS.match(d[len(head):]))]
+            if r.is_dash:                       # a point withdrawn says no more of the sweep it was judged with
+                res.readings[i] = dataclasses.replace(r, departures=tuple(kept))
+                continue
+            if not r.named:
+                continue
             deps = tuple(dict.fromkeys(kept + words))
             if deps == tuple(r.departures):
                 continue
@@ -1806,7 +1814,7 @@ def level_sweep_departures(res: Result) -> Result:
     6.3.3 reading is a figure must run from L1 to -80 dB re L1 in steps no larger than 10 dB; where they do not, every
     reading of that channel named by either clause departs by it [design 0, rule 3]. An earlier pass's words on the sweep
     are replaced, as sweep_coverage_departures replaces its own, so only what the steps still standing fall short of is
-    said."""
+    said; a step that is a dash keeps none."""
     at = (res.record or {}).get(LEVEL_SWEEP_RECORD) if isinstance(res.record, dict) else None
     if not isinstance(at, dict):
         return res
@@ -1820,10 +1828,15 @@ def level_sweep_departures(res: Result) -> Result:
         words = level_sweep_shortfalls(read)
         for i, r in enumerate(res.readings):
             clause = LEVEL_SWEEP_KEYS.get(r.key.partition(":")[0])
-            if clause is None or r.channel != ch or r.is_dash or not r.named:
+            if clause is None or r.channel != ch:
                 continue
             head = f"AES17 {clause}: "
             kept = [d for d in r.departures if not (d.startswith(head) and _LEVEL_SWEEP_WORDS.match(d[len(head):]))]
+            if r.is_dash:                       # a step withdrawn says no more of the sweep it was judged with
+                res.readings[i] = dataclasses.replace(r, departures=tuple(kept))
+                continue
+            if not r.named:
+                continue
             deps = list(dict.fromkeys(kept + [head + w for w in words]))
             if tuple(deps) != tuple(r.departures):
                 res.readings[i] = _finish(r, clause, deps)
@@ -2997,7 +3010,8 @@ def max_levels(inp: MeasInput) -> Result:
                                             y_unit="dB", channel=ch), [None] * len(rows)))
             res.series.append(linked(Series(key=f"ladderShortfall:{ch}", label="Shortfall from the gain",
                                             view="levels", x=[r[0] for r in rows], y=[r[2] for r in rows],
-                                            x_unit="dBFS", y_unit="dB", channel=ch), [None] * len(rows)))
+                                            x_unit="dBFS", y_unit=UNIT_SHORT_OF_GAIN, channel=ch),
+                                     [None] * len(rows)))
     if control == "At maximum" and overall is not None and overall < -_L_TOP_SLACK_DB:
         # kept apart too ("l1Words"), so the sentence goes with L1 where L1 is later shown as a dash [design 8.4]
         rule["l1Words"] = _W.minus(

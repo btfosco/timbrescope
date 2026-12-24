@@ -44,14 +44,16 @@ AES17_REF_HZ = 997.0          # AES17's reference frequency, in place of 1 kHz [
 # A stepped tone stays under this share of the DAC's rate, as app/dacsource.py bounds its sweeps: a tone at the
 # rate's half has no co-prime bin, and the DAC's own filter is falling there. The program's choice.
 AES17_TOP_SHARE = 0.49
-# A sweep as played may sit this share off the frequencies asked (tones are moved onto a co-prime bin by under a part
-# in 20 000, or off a sub-multiple of the rate by 0.02 %), so a check of its ends and steps allows it. The program's
-# choice, as are the two below.
+# A frequency of the standard series this close to a sweep's top is taken as the top (one tone, not two side by side).
+# The program's choice, as are the two below.
 AES17_SWEEP_SLACK = 0.01
 # [AES17 5.4] Table 3's nominal values round the geometric steps: 125 to 160 Hz is 1.28, not 2^(1/3) = 1.26. A step of
 # the clause's width allows this share over it, so the table's own series meets the clause.
 AES17_STEP_SLACK = 0.02
-AES17_REF_SLACK = 0.05e-2     # ... but 997 Hz is 997 Hz within [AES17 5.1.4]'s 0.05 % for a generator: 1 kHz is not it
+# ... but 997 Hz is 997 Hz, and a sweep reaches its ends, within [AES17 5.1.4]'s 0.05 % for a generator: 1 kHz is not
+# 997 Hz, nor 19 850 Hz a 20 kHz band-edge. It holds every tone as played, moved onto a co-prime bin by under a part in
+# 20 000 or off a sub-multiple of the rate by 0.02 %.
+AES17_REF_SLACK = 0.05e-2
 _SWEEP_STEP_OCTAVES = {"octave": 1.0, "third": 1.0 / 3.0}
 
 
@@ -298,13 +300,13 @@ def aes17_sweep_shortfalls(freqs, step: str = "octave", top_hz: float = 20000.0,
     """Where the frequencies swept fall short of a clause that sweeps from 20 Hz to the upper band-edge in steps of
     no more than an octave or a third of one (the sweeps of aes17_sweep), in words for a departure after the clause
     ("AES17 6.2.3: " + each): the lowest above 20 Hz, the highest under top_hz, the upper band-edge [AES17 3.3, 4.3],
-    a step wider than the clause's, and, with ref_hz ([AES17 6.2.3]'s 997 Hz), that frequency missing (within
-    AES17_REF_SLACK; the ends allow AES17_SWEEP_SLACK, a step AES17_STEP_SLACK). Finer steps and a wider range meet the
+    a step wider than the clause's, and, with ref_hz ([AES17 6.2.3]'s 997 Hz), that frequency missing (it and the ends
+    within AES17_REF_SLACK, a step within AES17_STEP_SLACK). Finer steps and a wider range meet the
     clause [AES17 5.3]. Empty when the sweep meets it.
 
     The end is judged against the band-edge itself, not aes17_top: a band-edge above AES17_TOP_SHARE of `rate` is one
     the program cannot play to, and the sweep then falls short of the clause [design errata E5]: with `rate`, an end under
-    the band-edge where that share of the rate is under it departs even inside AES17_SWEEP_SLACK (the slack is for
+    the band-edge where that share of the rate is under it departs even inside AES17_REF_SLACK (the slack is for
     tones moved onto a bin, not for a top the program cannot reach), and the words give the reason."""
     if step not in _SWEEP_STEP_OCTAVES:
         raise ValueError(f"step must be 'octave' or 'third', not {step!r}")
@@ -315,10 +317,11 @@ def aes17_sweep_shortfalls(freqs, step: str = "octave", top_hz: float = 20000.0,
         return ["no frequency was swept"]
     top = aes17_top(top_hz)
     capped = rate is not None and aes17_top(top_hz, rate) < top
-    slack = AES17_SWEEP_SLACK
+    slack = AES17_REF_SLACK
     out = []
     if fs[0] > AES17_LOW_HZ * (1.0 + slack):
-        out.append(f"the sweep starts at {_W.num(fs[0], 'Hz')}, not {_W.num(AES17_LOW_HZ, 'Hz')}")
+        n = 3 if fs[0] > AES17_LOW_HZ * 1.05 else 4                              # (20.15 Hz, not "20.1 Hz")
+        out.append(f"the sweep starts at {_W.num(fs[0], 'Hz', n=n)}, not {_W.num(AES17_LOW_HZ, 'Hz')}")
     if fs[-1] < top * (1.0 - slack) or (capped and fs[-1] < top):
         n = 4 if _W.num(fs[-1], "Hz", n=4) != _W.num(top, "Hz", n=4) else 6     # two figures that differ in print
         end = f"the sweep ends at {_W.num(fs[-1], 'Hz', n=n)}, under {_W.num(top, 'Hz', n=n)}"

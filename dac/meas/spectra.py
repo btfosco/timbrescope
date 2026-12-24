@@ -3425,9 +3425,8 @@ def x25_compression(inp: MeasInput) -> Result:
                                                  channel=ch, log_x=True), ktx))
         if mx:
             res.series.append(Series(key=f"thdnWide0:{ch}:images", label="An image not yet attenuated is in the figure",
-                                     view="images", x=mx, y=my, x_unit="Hz", y_unit=UNIT_RE_TOTAL, channel=ch,
-                                     kind="points",
-                                     log_x=True, role="reference"))
+                                     view="compression", x=mx, y=my, x_unit="Hz", y_unit=UNIT_RE_TOTAL, channel=ch,
+                                     kind="points", log_x=True, role="reference"))    # beside the curve they mark
     res.record = _record(inp, used, imagesMarked=marked)
     res.summary = _summary(res, "compression", "Compression at full scale, the largest shortfall")
     return res
