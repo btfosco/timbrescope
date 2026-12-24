@@ -4620,14 +4620,42 @@ class Controller:
         """What saving a checked sequence of an earlier version changes (app/older.py), on the project as it stands; None
         for one that is not."""
         with self.lock:
-            here, project = copy.deepcopy(self.settings), self.session is not None
-            rec = (self.session.data if self.session is not None else self._no_project).get("noiseLimitAs")
-        # (what the project's noise limit was set as, a level or an SNR: _noise_limit_as)
-        level = rec["level"] if isinstance(rec, dict) and rec.get("limit") == here["limits"].get("noise") and isinstance(rec.get("level"), bool) else here["noise"].get("grade") == "Level"
+            here, project, level = copy.deepcopy(self.settings), self.session is not None, self._noise_limit_is_level()
         try:
             return OL.convert(clean, here, self._vp, presets, self._playback_name, project, level, levels, {"l1Dbfs": self._l1_of}, _held_to_ceiling)
         except (RC.RecipeError, ST.SettingsError):       # (the check says what is wrong)
             return None
+
+    def _noise_limit_is_level(self) -> bool:
+        """What the project's noise limit was set as, a level (True) or an SNR, looked at and nothing kept (_noise_limit_as)."""
+        rec, now = (self.session.data if self.session is not None else self._no_project).get("noiseLimitAs"), self.settings
+        if isinstance(rec, dict) and rec.get("limit") == now["limits"].get("noise") and isinstance(rec.get("level"), bool):
+            return rec["level"]
+        return now["noise"].get("grade") == "Level"
+
+    def _project_limits(self, steps: Any, setups: List[Optional[dict]]) -> List[Optional[dict]]:
+        """For each step that states no limit of its own, what the project's limit comes to for it: {on: whether Limits is on in
+        the project, value: the figure, unit: the limit's own, applies: false where a Noise & hum step is judged by the other
+        metric, so that it has no limit}; None for a step with a limit of its own or none to have, and with no project open. The
+        figure and `applies` are given only where a run is sure to use that limit: a run puts each step's own limit into the
+        project's limits (RC.set_up), where the steps after it, in every round, are graded by it, so no other step of the
+        measurement may have one (`value` and `applies` null)."""
+        with self.lock:
+            here, project, level = copy.deepcopy(self.settings["limits"]), self.session is not None, self._noise_limit_is_level()
+        steps = steps if isinstance(steps, list) else []
+        out: List[Optional[dict]] = []
+        for i, st in enumerate(steps):
+            m = st.get("meas") if isinstance(st, dict) else None
+            if not project or not isinstance(m, str) or m not in ST.SCHEMA["limits"] or st.get("limit") is not None:
+                out.append(None)
+                continue
+            sure = not any(isinstance(x, dict) and x.get("meas") == m and (RC.takes_limit(x) or x.get("preset")) for x in steps)
+            grade = (((setups[i] or {}).get("settings") or {}).get("noise") or {}).get("grade")
+            by_level = m != "noise" or level
+            applies = m != "noise" or grade is None or (grade == "Level") == level
+            out.append({"on": bool(here["on"]), "unit": ST.SCHEMA["limits"][m].unit if by_level else "dB",
+                        "value": here[m] if here["on"] and sure and applies else None, "applies": applies if sure else None})
+        return out
 
     @staticmethod
     def _said_older(older: Optional[dict]) -> dict:
@@ -4725,7 +4753,7 @@ class Controller:
         name = str(recipe.get("name") or "").strip()
         with self.lock:
             own, bad = self._own_recipes()
-            settings = copy.deepcopy(self.settings)
+            settings, project_open = copy.deepcopy(self.settings), self.session is not None
         if editing:
             out["id"] = str(editing)
         elif name:
@@ -4746,7 +4774,7 @@ class Controller:
             except (ValueError, ArithmeticError, TypeError):   # RecipeError, or an original of any shape: compared as sent
                 pass
         try:
-            out["changes"] = RC.changes(work, orig, presets)
+            out["changes"] = RC.changes(work, orig, presets, settings, project_open)
         except Exception:                                # noqa: BLE001
             out["changes"] = None
         bound, unbound = None, ""
@@ -4760,8 +4788,9 @@ class Controller:
         decl = (bound or {}).get("levels") or (work.get("levels") if isinstance(work.get("levels"), dict) else {})
         s = settings
         setups = self._setups(work, bound, settings)
+        limits = self._project_limits(work.get("steps"), setups)
         for i, st in enumerate(work.get("steps") or [] if isinstance(work.get("steps"), list) else []):
-            entry: dict = {"tokens": {}, "preview": {}, "why": {}, "setup": setups[i]}
+            entry: dict = {"tokens": {}, "preview": {}, "why": {}, "setup": setups[i], "projectLimit": limits[i]}
             st = st if isinstance(st, dict) else {}
             if st.get("load") is not None:
                 try:

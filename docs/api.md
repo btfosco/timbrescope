@@ -2757,8 +2757,8 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   neither. A sequence holding a `NaN`, an `Infinity` or a number too large, or nested too deeply, is answered with that `problem` alone and
   the rest empty. `editing` is text (400 `bad_request` otherwise). `id` and `file` are what saving would take (with `editing`, the sequence being edited), and `clash` what is in
   the way (the rule above; `builtin: true` for a built-in sequence's name; editing, only the name counts). `changes` is
-  the change summary: `fromDefaults`, each setting a step gives that differs from the app's default (`kind` `value`),
-  follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, and a step
+  the change summary: `fromDefaults`, each setting a step gives that differs from its default (`kind` `value`),
+  follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against a limit of its own, and a step
   graded pass or fail only (`passfail`, its `marginal` false), each `{step, stepName,
   meas, group, key, label, unit, kind, value, default, inEffect, main, aside, text}` (`inEffect` false: the setting does nothing as
   the step sets the rest over the app's defaults; since 0.57.0 there is no `kind` `preset` or `page`, and no entry for
@@ -2768,7 +2768,12 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   `"Level & distortion, step 1: Generator frequency 2000 Hz (the app’s default is 1000 Hz)"`). `fromOriginal`, given `original` (a sequence's id, read as written, or a sequence), what changed
   from it: the name (when editing), about, needs, what it runs with and its levels, then steps `added`, `removed` and
   `changed` with their `fields`, steps paired by measurement and name (each step's `meas` too, and `main`, `aside` and `text`
-  in the same form: `"Averages: 4 (Was: 2)"`). `steps` gives each step's level and relative
+  in the same form: `"Averages: 4 (Was: 2)"`). Since 0.59.0 `default` and `aside` are what the step has without its own value:
+  for a setting that a step may take from the project (`steps.projectOwn` of the schema, and `path`) the project's value or the one
+  that an earlier step sets (`"PCM sample rate: 48 kHz (Project: 96 kHz)"`, `"(Step 1: 96 kHz)"`; `null` and `"Default: project
+  setting"` with no project open), and the setting is listed whatever its value; for a limit `null` and `"Default: project limit"`, and
+  a limit of the step's own is always listed; for a setting whose default hangs on another setting (`defaultWhen` of the schema) the
+  default that goes with it. The generator level in dBV of a step that runs with a DAC whatever the other steps do is not listed. `steps` gives each step's level and relative
   values in words, with what they work out at now (`preview`, against the open project, or the app's settings with
   none open; `null` with the reason in `why` when it can't be), `worked` what the draft's entries worked out from the
   project come to as it stands (as the levels answers below give it), and `text` the sequence's words at `levels`.
@@ -2777,6 +2782,11 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
     `settings` (its measurement's group and `path`, and `dac` for a step that runs with a DAC), `dac` (whether it does) and
     `setBy` (`{"dac.rate": {"step": 0, "name": "DAC check"}}`: the settings of `steps.projectOwn` that an earlier step of the
     sequence sets, `step` from 0). `null` for a step that can't be read.
+  - `projectLimit` (since 0.59.0), for a step with no `limit` of its own while a project is open: `{on, unit, value, applies}`.
+    `on` is whether Limits is on in the project, `unit` the unit of its limit (`dB` where Noise & hum's was set as an SNR),
+    `value` the figure and `applies` false where a Noise & hum step is judged by the other metric, so that it has no limit.
+    `value` and `applies` are `null` where a run may use another limit: a run puts a step's own limit into the project's
+    limits, and the later steps of the measurement that have none are graded by it. `null` for any other step.
   - `older` is for a sequence that names a preset, or states what only the project states since 0.57.0; `null` for any other.
     `{steps, changes, missing}`: `steps` as saving it would make them, `changes` every difference between what the stored
     steps do when run and what the saved ones will do, `[{step, name, meas, preset, items: [{group, key, label, was, now,
@@ -3106,7 +3116,10 @@ is bound to both sides, or against its declared side, is refused. `GET /api/v1/s
 which as `levelSides` (`{"thd.outV": "output", "thd.level": "input", ...}`), and as `alone` what a step that sets its
 own level plays beside it (`{"tvf": {"nest": "", "emph": "None", "source": "The analyzer"},
 ...}`: the app's defaults). `steps` lists what a step leaves to the project, `projectOwn`, and what of it a step can't
-state, `notInSteps`, each `{group: [keys]}` (since 0.57.0).
+state, `notInSteps`, each `{group: [keys]}` (since 0.57.0). `defaultWhen` (since 0.59.0) lists the defaults that hang on another
+setting of the group, `{"tvf.win": [{"when": {"source": "Outside source", "fit": "Window"}, "default": "Kaiser 14"}], ...}`: a step that
+doesn't state such a setting runs with the first whose `when` holds, else with the setting's `default`. The levels of `tvl.list` are
+in dBV, volts or watts by `tvl.drive`, and so is its default.
 
 A token inside `fromGain` is the input's, in its `else` as in its `mv`, where a token as the `else` of `rated` or
 `ratedDbv` takes its setting's side. `fromGain` is the output that the gain a Level & distortion step measured (the mean

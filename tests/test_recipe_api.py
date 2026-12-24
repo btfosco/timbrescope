@@ -240,7 +240,7 @@ def test_the_change_summary_against_the_defaults_and_the_original(app):
     assert [(e["key"], e["kind"]) for e in away] == [("fft", "value"), ("outV", "value"), ("limit", "ungraded")]
     assert away[0]["text"] == "FFT size: 65536 (Default: 131072)" and away[0]["inEffect"] is True
     assert (away[0]["main"], away[0]["aside"], away[0]["step"], away[0]["meas"]) == ("FFT size: 65536", "Default: 131072", 0, "thd")
-    assert away[2]["text"] == "Limit check: Off (Default: On)"
+    assert away[2]["text"] == "Limit check: Off (Default: project limit)"
     assert away[1]["inEffect"] is False and away[1]["text"].endswith(" · No effect as set)")      # the output level, with the level set at the generator
     copy_ = c.recipe("analyzer", raw=True)
     draft = dict(copy.deepcopy(copy_), name="Analyzer baseline, copy")
@@ -871,11 +871,11 @@ def test_the_change_summary_gives_a_limit_in_its_own_unit_and_a_level_s_default_
     c, ctl, tmp = app
     snr = {"name": "S/N", "steps": [{"meas": "noise", "base": "defaults", "limit": 85, "settings": {"noise": {"grade": "S/N against the reference"}}}]}
     lim = next(e for e in c.check_recipe(snr)["changes"]["fromDefaults"] if e["key"] == "limit")
-    # an SNR's limit is another reading than the default limit's, a noise level: no default is shown beside it
-    assert lim["unit"] == "dB" and (lim["main"], lim["aside"], lim["text"]) == ("Limit: 85 dB", "", "Limit: 85 dB")
+    # (what Reset all puts back is the project's limit, whose figure hangs on the project and on the steps before: not named)
+    assert lim["unit"] == "dB" and (lim["main"], lim["aside"], lim["text"]) == ("Limit: 85 dB", "Default: project limit", "Limit: 85 dB (Default: project limit)")
     level = dict(snr, steps=[dict(snr["steps"][0], settings={}, limit=-100)])
     lim = next(e for e in c.check_recipe(level)["changes"]["fromDefaults"] if e["key"] == "limit")
-    assert lim["unit"] == "dBV" and (lim["aside"], lim["text"]) == ("Default: −110 dBV", "Limit: −100 dBV (Default: −110 dBV)")
+    assert lim["unit"] == "dBV" and (lim["aside"], lim["text"]) == ("Default: project limit", "Limit: −100 dBV (Default: project limit)")
     mine = c.save_recipe(MINE)
     edited = copy.deepcopy(MINE)
     edited["levels"]["level"]["default"] = "third"

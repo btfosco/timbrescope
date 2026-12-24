@@ -1036,6 +1036,28 @@ def retired_choice(group: str, key: str, value: Any) -> bool:
     return value in RETIRED_CHOICES.get((group, key), ())
 
 
+# Defaults that depend on other settings of the same group: {(group, key): (({key: value, ...}, default), ...)}, the first whose
+# values the group has; elsewhere it is the schema's. A step of a sequence that doesn't state such a setting runs with this one
+# (recipes.set_up), the sequence editor names it and Reset puts it back (GET /schema gives the table).
+# - tvf.win: an outside source's tones fall between the FFT's bins, so read through the window as it is they need one whose
+#   skirts fall far enough (validate_patch swaps the window by the same rule);
+# - tvl.list: the levels of a list of one's own are in the unit that the level is set by. The schema's are dBV at the device;
+#   at the output they are volts or watts, over the span of the even steps' defaults (tvl.fromV to toV, fromW to toW).
+DEFAULT_WHEN: Dict[Tuple[str, str], Tuple[Tuple[Dict[str, Any], Any], ...]] = {
+    ("tvf", "win"): (({"source": "Outside source", "fit": "Window"}, "Kaiser 14"),),
+    ("tvl", "list"): (({"plan": "Custom", "drive": "Output volts"}, "0.01, 0.03, 0.1, 0.3, 1"),
+                      ({"plan": "Custom", "drive": "Output watts"}, "0.01, 0.03, 0.1, 0.3, 1, 3, 10")),
+}
+
+
+def default_in(group: str, key: str, g: Any) -> Any:
+    """The default of a setting where the rest of its group is `g` (DEFAULT_WHEN; a key that `g` leaves out is at its default)."""
+    for when, value in DEFAULT_WHEN.get((group, key), ()):
+        if all((g.get(k, SCHEMA[group][k].default) if isinstance(g, dict) else SCHEMA[group][k].default) == v for k, v in when.items()):
+            return value
+    return SCHEMA[group][key].default
+
+
 def shown_only(group: str, key: str) -> bool:
     """Whether group.key changes only what is shown: a view setting that no analysis, check or verdict reads (not a
     limit, nor the frequency scale, whose spectrum columns the analysis makes). The one rule for what live mode need not
@@ -1296,7 +1318,7 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None, capt
     turned = (("source" in tp and was.get("source") != "Outside source") or ("fit" in tp and was.get("fit", "Resample") != "Window"))
     if (turned and "win" not in tp and out["tvf"]["source"] == "Outside source" and out["tvf"].get("fit") == "Window"
             and out["tvf"]["win"] in LEAKY_WINDOWS):
-        out["tvf"]["win"] = "Kaiser 14"
+        out["tvf"]["win"] = default_in("tvf", "win", out["tvf"])
     if yields:
         return settled(out, {(g, k) for g, kv in patch.items() for k in kv})
     ccir_rms_detector(out, patch)

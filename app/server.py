@@ -379,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
                          # (RC.PROJECT_OWN), and what of that a step can't state (RC.NOT_IN_STEPS)
                          "steps": {"projectOwn": {g: list(v) for g, v in RC.PROJECT_OWN.items()},
                                    "notInSteps": {g: list(v) for g, v in RC.NOT_IN_STEPS.items()}},
+                         # (a default that hangs on other settings of its group: settings.DEFAULT_WHEN)
+                         "defaultWhen": {f"{g}.{k}": [{"when": dict(w), "default": v} for w, v in rows] for (g, k), rows in ST.DEFAULT_WHEN.items()},
                          "isoPoints": {k: list(v) for k, v in ISO_POINTS.items()},
                          # (a setting named otherwise as the settings stand: the noise limit is the SNR limit, in dB,
                          # where Noise & hum's limit metric is the SNR)

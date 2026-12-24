@@ -62,6 +62,7 @@ import json
 import math
 import re
 import sys
+from pathlib import Path
 from typing import Tuple, Any, Callable, Dict, Iterable, List, Optional
 
 from . import canned
@@ -1341,6 +1342,28 @@ def runs_with_dac(step: dict, settings: dict) -> bool:
     return ST.dac_reads(step.get("meas"), {"dac": dict(settings.get("dac") or {}, **own)})
 
 
+def always_with_dac(steps: Any, i: int, settings: dict) -> bool:
+    """Whether step `i` of a sequence runs with a DAC whatever its other steps do: its own Signal source is a DAC's, or it
+    takes the project's (`settings`), that is one, and no step of the sequence sets Signal source. A source that a step sets
+    stays in force for the steps after it, in every round, but only where that step runs: turned off, skipped by its switch or
+    couldn't run, it sets nothing (Controller._recipe_step_setup). So a step after it may play the analyzer's generator."""
+    def states(st: Any) -> Any:
+        s = st.get("settings") if isinstance(st, dict) else None
+        return _plain(s.get("dac")).get("source") if isinstance(s, dict) else None
+    own = [states(st) for st in steps]
+    if own[i] is None and any(x is not None for x in own):
+        return False
+    return ST.dac_reads(steps[i].get("meas"), {"dac": {"source": own[i] if own[i] is not None else (settings.get("dac") or {}).get("source")}})
+
+
+def not_used(steps: Any, i: int, settings: Optional[dict], g: str, k: str) -> bool:
+    """Whether a setting that step `i` states does nothing there whatever the other steps do, so that the sequence editor
+    does not show it, list it or reset it (it stays in the file as it came): the measurement's own Generator level, in dBV, of a
+    step that always runs with a DAC, for which the analyzer's outputs play nothing (engine.needs_tone)."""
+    m = steps[i].get("meas")
+    return settings is not None and k == "level" and g == m and m != "dac" and always_with_dac(steps, i, settings)
+
+
 def _preset_group(meas: str, kept: Any) -> dict:
     """A preset's settings as this version can take them: without what it doesn't have or took out, and without what only
     the project states."""
@@ -1403,6 +1426,9 @@ def set_up(step: dict, settings: dict, vp: Callable[[dict, dict], dict], prior: 
     if takes_limit(step):
         patch = dict(patch, limits={m: step["limit"], "on": True})
     s = vp(s, patch)
+    for (g, k) in ST.DEFAULT_WHEN:                     # (a default that hangs on what the step sets: the one that goes with it)
+        if g == m and k not in patch.get(g, {}) and k not in set(keep):
+            s[g][k] = ST.default_in(g, k, s[g])
     out = dict(settings, **{g: s[g] for g in (m, "path", "dac", "limits")})
     named = {g: {} for g in (m, "path", "dac") if g == m or out[g] != settings.get(g)}
     try:
@@ -1713,21 +1739,43 @@ def summary_row(main: str, *aside: str) -> dict:
 
 
 def _shown(g: str, k: str, v: Any, unit: str) -> str:
-    """A setting's value as a row shows it, by the name the window shows a choice by, with the window's minus sign."""
+    """A setting's value as a row shows it, by the name the window shows a choice by, with the window's minus sign; what a step
+    may take from the project as its pulldown writes it."""
+    if g == "dac" and k in ("rate", "capture") and _is_num(v):
+        return f"{float(v) / 1000:g} kHz"
+    if g == "dac" and k == "dsdRate" and _is_num(v):
+        return f"DSD{int(v // (44100 if v % 44100 == 0 else 48000))}{'' if v % 44100 == 0 else ' (48 kHz family)'} · {float(v) / 1e6:g} MHz"
+    if (g, k) in (("dac", "inputBits"), ("gen", "file")):
+        return _fmt(v, unit) if v and k == "inputBits" else (Path(str(v)).name if v else "not entered")
     return _fmt(_shown_choice(g, k, v), unit).replace("-", "−") if isinstance(v, (int, float)) else _fmt(_shown_choice(g, k, v), unit)
 
 
-def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict] = None) -> dict:
+def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict] = None, project: Optional[dict] = None,
+            named: bool = True) -> dict:
     """What a recipe changes, for the creator's summary: away from the app's defaults (each step's settings that differ
-    from them, its limit, a step graded pass or fail only) and, given the recipe it started from, changed from that (its name, about, needs, what it runs with and its levels; steps added,
+    from them, a limit of its own, a step graded pass or fail only; and each setting that it states in place of the project's,
+    whatever its value, against the project's value, or the one that an earlier step sets) and, given the recipe it started from, changed from that (its name, about, needs, what it runs with and its levels; steps added,
     removed or changed, field by field, steps paired by measurement and name). `presets`: the store's: a preset that a
-    step still names counts as the settings it holds (none where it isn't there any more). Each entry's words are summary_row's."""
+    step still names counts as the settings it holds (none where it isn't there any more). `project`: the settings of the
+    project as it stands (`named`: one is open, so its values are worth saying); a setting that a step does not use (not_used) is
+    then left out. Each entry's words are summary_row's."""
     draft, original = _settled(draft, presets), _settled(original, presets)
     draft = draft if isinstance(draft, dict) else {}
     levels = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
     D = ST.defaults()
     away: List[dict] = []
-    for i, st in enumerate(draft.get("steps") or []):
+    by: Dict[Tuple[str, str], Tuple[int, Any]] = {}    # what the steps before set of the project's: {setting: (step, value)}
+    all_steps = draft.get("steps") if isinstance(draft.get("steps"), list) else []
+
+    def beside(g: str, k: str, unit: str) -> Tuple[Any, str]:
+        """The value that a step has without its own, for a setting that it may take from the project, and the words."""
+        if (g, k) in by:
+            return by[(g, k)][1], f"Step {by[(g, k)][0] + 1}: {_shown(g, k, by[(g, k)][1], unit)}"
+        if project is None or not named:
+            return None, "Default: project setting"
+        v = (project.get(g) or {}).get(k)
+        return v, f"Project: {_shown(g, k, v, unit)}"
+    for i, st in enumerate(all_steps):
         if not isinstance(st, dict) or st.get("meas") not in ST.SCHEMA:
             continue
         meas = st["meas"]
@@ -1739,14 +1787,16 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             leaves = dict(D[g], **{k: v for k, v in kv.items() if k in D[g] and not isinstance(v, dict)})
             for k, v in kv.items():
                 f = ST.SCHEMA[g].get(k)
-                if f is None:
+                if f is None or not_used(all_steps, i, project, g, k):
                     continue
-                entry = dict(head, group=g, key=k, label=f.label, unit=f.unit, default=copy.deepcopy(f.default), value=copy.deepcopy(v),
+                shared = g == "path" or k in PROJECT_OWN.get(g, ())
+                default, words = beside(g, k, f.unit) if shared else (ST.default_in(g, k, leaves), "")
+                entry = dict(head, group=g, key=k, label=f.label, unit=f.unit, default=copy.deepcopy(default), value=copy.deepcopy(v),
                              inEffect=_relevant(g, k, leaves))
-                aside = (f"Default: {_shown(g, k, D[g][k], f.unit)}", "" if entry["inEffect"] else "No effect as set")
+                aside = (words or f"Default: {_shown(g, k, default, f.unit)}", "" if entry["inEffect"] else "No effect as set")
                 if isinstance(v, dict):
                     entry.update(kind="relative", **summary_row(f"{f.label}: {token_words(v, levels, f.unit)}", *aside))
-                elif not _same(v, D[g][k]):
+                elif shared or not _same(v, default):
                     entry.update(kind="value", **summary_row(f"{f.label}: {_shown(g, k, v, f.unit)}", *aside))
                 else:
                     continue
@@ -1754,18 +1804,20 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
         limit = st.get("limit")
         if meas in ST.SCHEMA["limits"]:
             lu = limit_unit(meas, settings)
-            entry = dict(head, group="limits", key="limit", label="Limit", unit=lu, default=D["limits"][meas], value=limit, inEffect=True)
+            # (without its own, a step is graded by the project's limit: no figure is named, as a step before may put another
+            # in force, and Reset all puts none back)
+            entry = dict(head, group="limits", key="limit", label="Limit", unit=lu, default=None, value=limit, inEffect=True)
             if limit is False:
-                away.append(dict(entry, kind="ungraded", **summary_row("Limit check: Off", "Default: On")))
-            elif limit is not None and not isinstance(limit, bool) and (not _same(limit, D["limits"][meas]) or lu != ST.SCHEMA["limits"][meas].unit):
-                # (an SNR in dB is never the default, a noise level in dBV, whatever the figure: another reading's
-                # default is not shown beside it)
-                du = ST.SCHEMA["limits"][meas].unit
-                away.append(dict(entry, kind="value", **summary_row(f"Limit: {_shown('limits', meas, limit, lu)}",
-                                                                    f"Default: {_shown('limits', meas, D['limits'][meas], du)}" if lu == du else "")))
+                away.append(dict(entry, kind="ungraded", **summary_row("Limit check: Off", "Default: project limit")))
+            elif limit is not None and not isinstance(limit, bool):
+                away.append(dict(entry, kind="value", **summary_row(f"Limit: {_shown('limits', meas, limit, lu)}", "Default: project limit")))
         if st.get("marginal") is False:
             away.append(dict(head, group=None, key="marginal", label="Marginal grade", unit="", default=True, value=False, inEffect=True,
                              kind="passfail", **summary_row("Marginal grade: Off", "Default: On")))
+        for g, kv in settings.items():
+            for k, v in kv.items() if isinstance(kv, dict) else ():
+                if not isinstance(v, dict) and (g == "path" or k in PROJECT_OWN.get(g, ())):
+                    by[(g, k)] = (i, v)
     out = {"fromDefaults": away, "fromOriginal": None, "counts": {"fromDefaults": len(away), "fromOriginal": 0}}
     if isinstance(original, dict):
         rec = _recipe_changes(draft, original)
@@ -1960,14 +2012,14 @@ def _pair_changes(o: Any, d: Any) -> List[dict]:
             if k in go and k in gd and _same(go[k], gd[k]):
                 continue
             if f is not None and _starts_at_default(g, k, o) and _starts_at_default(g, k, d) \
-                    and _same(go.get(k, f.default), gd.get(k, f.default)):
+                    and _same(go.get(k, ST.default_in(g, k, _plain(go))), gd.get(k, ST.default_in(g, k, _plain(gd)))):
                 continue                               # stated on one side, the app's default on the other: the same value
             label, unit = (f.label, f.unit) if f else (f"{g}.{k}", "")
 
             def words(st, grp):
                 if k not in grp:
                     if f and _starts_at_default(g, k, st):
-                        return _shown(g, k, f.default, unit)
+                        return _shown(g, k, ST.default_in(g, k, _plain(grp)), unit)
                     return "the project’s"
                 v = grp[k]
                 if not isinstance(v, dict):

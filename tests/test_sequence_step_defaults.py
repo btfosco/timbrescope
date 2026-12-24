@@ -1001,19 +1001,19 @@ def test_reset_all_puts_every_listed_setting_back_on_a_second_click_and_touches_
     was = copy.deepcopy(ctl.settings)
     raw = {"name": "R", "steps": [{"meas": "thd", "name": "Reading", "note": "Bias", "limit": -100.0, "settings": {"thd": {"avg": 4, "win": "Flat top"}, "dac": {"rate": 48000}}},
                                   {"meas": "noise", "name": "Idle", "settings": {"noise": {"fft": 8192}}}]}
-    assert ST.SCHEMA["limits"]["thd"].default == -100.0 and ST.SCHEMA["dac"]["rate"].default == 48000       # (a limit and a rate that the list doesn't count)
+    assert ST.SCHEMA["limits"]["thd"].default == -100.0 and ST.SCHEMA["dac"]["rate"].default == 48000       # (the program's own defaults, and still the step's: listed)
     b = "'#creator [data-act=\"creator-reset-all\"]'"
     got = drive("""const c = C.openImport(%s, null, 'a.json'), b = %s; await still(); QA.renderNow(); const at = () => { QA.renderNow(); const e = $(b); return e ? [e.innerText, e.getAttribute('aria-label'), e.tagName, e.tabIndex] : null; };
       const out = [words('#creator .cr-sumrow'), at()], r = $('#creator .cr-sumrow').getBoundingClientRect(), x = $(b).getBoundingClientRect(); out.push(r.right - x.right < 4 && x.left > r.left + r.width / 2);
       const arm = async () => { $(b).click(); await until(() => /^Click/.test(at()[0])); };
       await arm(); out.push(at(), plain(C.body(c)).steps); C.stepField(1, 'name', 'Quiet'); await still(); out.push(at()); await arm(); $(b).click(); await until(() => !c.draft.steps[1].settings.noise); await still(); QA.renderNow();
       out.push(at(), words('#creator .cr-sumrow'), document.querySelectorAll('#creator .cr-side .cr-chg').length, plain(C.body(c)).steps, plain(c.check.changes.counts), c.check.ok, [0, 1].map((i) => C.ctx(c, i).S[c.draft.steps[i].meas])); return out;""" % (json.dumps(raw), b))
-    assert got[0] == "Modified settings (3) Reset all" and got[1] == ["Reset all", "Reset all modified settings", "BUTTON", 0] and got[2] is True
+    assert got[0] == "Modified settings (5) Reset all" and got[1] == ["Reset all", "Reset all modified settings", "BUTTON", 0] and got[2] is True
     assert got[3][:2] == ["Click again to reset all", "Click again to reset all modified settings"] and got[4][0]["settings"]["thd"] == {"avg": 4, "win": "Flat top"}
     assert got[5][0] == "Reset all"                                                    # (a change in between disarms it)
     assert got[6] is None and got[7] == "Modified settings (0)" and got[8] == 0 and got[10]["fromDefaults"] == 0 and got[11] is True
     a, z = got[9]
-    assert a["settings"] == {"dac": {"rate": 48000}} and a["limit"] == -100 and a["note"] == "Bias" and z["settings"] == {} and z["name"] == "Quiet"
+    assert a["settings"] == {} and a["limit"] is None and a["note"] == "Bias" and z["settings"] == {} and z["name"] == "Quiet"
     for m, x in zip(("thd", "noise"), got[12]):
         assert own_of(m, {m: x}) == {k: f.default for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and k not in RC.PROJECT_OWN.get(m, ())}
     assert ctl.settings == was
@@ -1237,7 +1237,7 @@ def test_a_limit_goes_whenever_what_it_is_checked_on_changes(served):
 
 @need_browser
 def test_reset_all_changes_only_what_the_list_shows(served):
-    """An SNR limit of -110 was not listed, as the noise level's default is the same figure; and an entry that isn't a value,
+    """A limit of the step's own is listed whatever its figure (one of -110, the noise level's default, was not); and an entry that isn't a value,
     beside a setting not on the list, was cleared."""
     ctl, drive = served
     raw = {"name": "R", "steps": [{"meas": "noise", "limit": -110.0, "settings": {"noise": {"grade": SNR}}}, {"meas": "noise", "limit": -110.0}]}
@@ -1245,8 +1245,8 @@ def test_reset_all_changes_only_what_the_list_shows(served):
     got = drive("""const c = C.openImport(%s, null, 'a.json'); await still(); const list = plain(c.check.changes.fromDefaults).map((e) => [e.step, e.text]);
       C.write(0, 'noise', 'snrRef', 'x'); C.write(1, 'noise', 'snrRef', 'y'); c.fieldErr['0:noise.grade'] = { text: 'z', typed: 'z' }; await still(); await C.resetAll(); await C.resetAll(); await still();
       return [list, plain(C.body(c)).steps.map((s) => s.limit), Object.keys(c.fieldErr).sort(), plain(c.check.changes.counts.fromDefaults)];""" % json.dumps(raw))
-    assert got[0] == [[0, "Noise limit metric: SNR (Default: Noise level)"], [0, "Limit: −110 dB"]]
-    assert got[1:] == [[None, -110], ["0:noise.snrRef", "1:noise.snrRef"], 0]
+    assert got[0] == [[0, "Noise limit metric: SNR (Default: Noise level)"], [0, "Limit: −110 dB (Default: project limit)"], [1, "Limit: −110 dBV (Default: project limit)"]]
+    assert got[1:] == [[None, None], ["0:noise.snrRef", "1:noise.snrRef"], 0]
 
 
 @need_browser
