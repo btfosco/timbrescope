@@ -142,8 +142,6 @@ DBU_REF_V = math.sqrt(0.6)                  # [design 9.1; AES17 5.5.2 Table 4]:
 LEVEL_TOL_DB = 0.01                         # [AES17 5.1.4]: a digital generator sets its level within ±0.01 dB (and half
                                             # an LSB): a tone asked further than this from the level its clause names is
                                             # another signal
-LEVEL_OFF_NOTE_DB = 0.5                     # a part played this far from the level its name asks (re L1) is noted (the
-                                            # program's own)
 POLARITY_LEVEL_DB = -20.0                   # [AES17 6.2.8; design errata E7]: every polarity signal at -20 dB re L1
 POLARITY_WORDS = ("non-inverting", "inverting")   # [AES17 6.2.8]: the polarity is reported in these words
 CHANNELS = ("L", "R")
@@ -938,6 +936,20 @@ def _finish(r: Reading, clause: Optional[str], deps: Sequence[str], *, aes: bool
     return dataclasses.replace(r, departures=deps, named=named, label=labelled(r.label, named))
 
 
+# what a departure says of the signal played, after "AES17 <clause>: ": its dither, codes, frequency or level
+_PLAYED_WORDS = re.compile(r"the stimulus is |the part read as digital zero carried |the undriven channel carried |"
+                           r"both channels carried |the (?:tone|pair|signal|multitone|reference|sweep)"
+                           r"(?:'s level is not stated| is at | was played at | at )")
+
+
+def withdrawn_departures(departures: Iterable[str]) -> Tuple[str, ...]:
+    """What still holds of a reading's departures once the reading is withdrawn (a break in the stream, the clock's
+    gate): those that state a fact about what was played. One about the reading, or about the sweep it was judged
+    with, goes with it. The one rule of it: the sweeps' functions below leave these on a dash, and app.dacanalyse puts
+    them in the run's notes."""
+    return tuple(d for d in departures if _PLAYED_WORDS.match(d.partition(": ")[2]))
+
+
 # A sweep's coverage is judged on the points read, not on the points played [AES17 6.2.3, 6.2.7, 6.3.2, 6.3.7, 6.5.2,
 # 6.6.7; design errata E5]: each procedure keeps in its record, under this key, the groups its clause sweeps (one per
 # channel, level or driven direction) with the reading each point gives, and sweep_coverage_departures words the
@@ -985,7 +997,7 @@ def sweep_coverage_departures(res: Result) -> Result:
     """Each sweep of the record's SWEEP_COVERAGE_RECORD judged on the points whose readings stand as figures: the
     shortfall words of its clause, as they stand on each named reading of the group, are put in place of any it
     carried before, and a reading the clause's full name was given departs by the method's [design 0, rule 3]. A dash
-    keeps none of them."""
+    keeps what withdrawn_departures leaves it."""
     groups = res.record.get(SWEEP_COVERAGE_RECORD) if isinstance(res.record, dict) else None
     for g in groups or []:
         clause, ch, keys, also = g["clause"], g["channel"], g["keys"], set(g.get("also") or [])
@@ -995,12 +1007,12 @@ def sweep_coverage_departures(res: Result) -> Result:
         for i, r in enumerate(res.readings):
             if r.channel != ch or (r.key not in keys and r.key not in also):
                 continue
-            kept = [d for d in r.departures if not (d.startswith(head) and _COVERAGE_WORDS.match(d[len(head):]))]
-            if r.is_dash:                       # a point withdrawn says no more of the sweep it was judged with
-                res.readings[i] = dataclasses.replace(r, departures=tuple(kept))
+            if r.is_dash:
+                res.readings[i] = dataclasses.replace(r, departures=withdrawn_departures(r.departures))
                 continue
             if not r.named:
                 continue
+            kept = [d for d in r.departures if not (d.startswith(head) and _COVERAGE_WORDS.match(d[len(head):]))]
             deps = tuple(dict.fromkeys(kept + words))
             if deps == tuple(r.departures):
                 continue
@@ -1626,10 +1638,10 @@ def _basis_words(ranges: Iterable[int], unknown: Iterable[int], low: Optional[in
     names = lambda rs: ", ".join(_W.num(r, "dBV", signed=r > 0) for r in rs)
     if moved:
         out.append(_W.minus(f"levels read on the {names(moved)} range{'s' if len(moved) > 1 else ''} put on the "
-                            f"{_W.num(low, 'dBV')} range's basis by the characterised steps between ranges "
+                            f"{names([low])} range's basis by the characterised steps between ranges "
                             f"(7.2 item 7)"))
     if unknown:
-        out.append(_W.minus(f"the step from the {_W.num(low, 'dBV')} range to the {names(unknown)} "
+        out.append(_W.minus(f"the step from the {names([low])} range to the {names(unknown)} "
                             f"range{'s' if len(unknown) > 1 else ''} is not characterised: levels read there are as "
                             f"read (7.2 item 7)"))
     return out
@@ -1646,7 +1658,7 @@ def _as_read_departures(compared: Iterable[int], unknown: Iterable[int], low: Op
         return []
     name = lambda r: _W.num(r, "dBV", signed=r > 0)
     return [_W.minus(f"AES17 5.2.11: the step between the {name(min(low, u))} and {name(max(low, u))} input ranges "
-                     f"is not characterised (7.2 item 7), so levels read on the {name(u)} range are compared as read")
+                     f"is not characterised, so levels read on the {name(u)} range are compared as read")
             for u in sorted({int(r) for r in unknown} & rs) if u != low]
 
 
@@ -1655,8 +1667,9 @@ L2_AS_READ = _W.minus("AES17 5.2.11: L2 rests on levels read on different ranges
 
 
 # said of an L2 from a record made before its basis (L2_BASIS_RECORD) was saved
-L2_RANGE_NOT_SAVED = (f"the DAC check that measured L2 did not save the input range it refers to: taken as the "
-                      f"{_W.num(_T.RANGES_DBV[0], 'dBV')} range's")
+L2_RANGE_NOT_SAVED = (f"the DAC check that measured the maximum output level (L2) did not save the input range it was "
+                      f"read on, so it is taken as read on the {_W.num(_T.RANGES_DBV[0], 'dBV')} range (a new DAC check "
+                      f"saves it)")
 L2_BASIS_RECORD = "l2BasisRange"   # max_levels' record: {channel, and "" for the lower of the two: the range whose
                                     # basis that L2 is on, or None where its steps were read on ranges not put on one}
 
@@ -1814,7 +1827,7 @@ def level_sweep_departures(res: Result) -> Result:
     6.3.3 reading is a figure must run from L1 to -80 dB re L1 in steps no larger than 10 dB; where they do not, every
     reading of that channel named by either clause departs by it [design 0, rule 3]. An earlier pass's words on the sweep
     are replaced, as sweep_coverage_departures replaces its own, so only what the steps still standing fall short of is
-    said; a step that is a dash keeps none."""
+    said; a step that is a dash keeps what withdrawn_departures leaves it."""
     at = (res.record or {}).get(LEVEL_SWEEP_RECORD) if isinstance(res.record, dict) else None
     if not isinstance(at, dict):
         return res
@@ -1831,12 +1844,12 @@ def level_sweep_departures(res: Result) -> Result:
             if clause is None or r.channel != ch:
                 continue
             head = f"AES17 {clause}: "
-            kept = [d for d in r.departures if not (d.startswith(head) and _LEVEL_SWEEP_WORDS.match(d[len(head):]))]
-            if r.is_dash:                       # a step withdrawn says no more of the sweep it was judged with
-                res.readings[i] = dataclasses.replace(r, departures=tuple(kept))
+            if r.is_dash:
+                res.readings[i] = dataclasses.replace(r, departures=withdrawn_departures(r.departures))
                 continue
             if not r.named:
                 continue
+            kept = [d for d in r.departures if not (d.startswith(head) and _LEVEL_SWEEP_WORDS.match(d[len(head):]))]
             deps = list(dict.fromkeys(kept + [head + w for w in words]))
             if tuple(deps) != tuple(r.departures):
                 res.readings[i] = _finish(r, clause, deps)
@@ -2533,8 +2546,11 @@ def polarity(inp: MeasInput) -> Result:
                      "as a figure, 0° (non-inverting, the output rises with the codes) or 180° (inverting)"]
             deps = ctx.run_departures(part, lowpass=False)
             lvl, ref = ctx.re_l1(part)
-            if lvl is not None and abs(lvl - POLARITY_LEVEL_DB) > LEVEL_OFF_NOTE_DB:
-                deps.append(_W.minus(f"AES17 6.2.8: the signal at {_W.db(lvl)} {ref}, not "
+            if lvl is None:
+                deps.append(_W.minus(f"AES17 6.2.8: the signal's level is not stated, so it is not shown to be "
+                                     f"{_W.db(POLARITY_LEVEL_DB)} re L1"))
+            elif abs(lvl - POLARITY_LEVEL_DB) > LEVEL_TOL_DB + 1e-9:
+                deps.append(_W.minus(f"AES17 6.2.8: the signal at {_off_db(lvl, POLARITY_LEVEL_DB)} {ref}, not "
                                      f"{_W.db(POLARITY_LEVEL_DB)}"))
             if not known:
                 notes.append("relative to an unverified input (7.5)")

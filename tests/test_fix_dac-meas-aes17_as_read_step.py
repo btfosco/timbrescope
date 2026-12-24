@@ -21,7 +21,7 @@ AS_READ = "AES17 5.2.11: the step between the 0 dBV and +6 dBV input ranges is n
 
 
 def _as_read(r):
-    return [d for d in r.departures if d.startswith("AES17 5.2.11: ") and "not characterised (7.2 item 7)" in d]
+    return [d for d in r.departures if d.startswith("AES17 5.2.11: ") and "is not characterised" in d]
 
 
 @pytest.fixture(scope="module")

@@ -1,6 +1,5 @@
 """The analysis of a run (app.dacanalyse): the gate on a tone that sits on an offset, the level check on the compression
-sweep, a withdrawn figure's departures, a moved graph series' one name, and a maximum output level whose input range was
-never recorded. Raws come from tests/test_dac_app_analyse.py's bench (a simulated DAC behind the
+sweep, a withdrawn figure's departures and a moved graph series' one name. Raws come from tests/test_dac_app_analyse.py's bench (a simulated DAC behind the
 fake analyzer); the planted figures are this file's own."""
 import sys
 import types
@@ -85,10 +84,6 @@ def test_no_level_check_where_the_sweep_has_no_step_at_l1(tmp_path):
     DA.clear_cache()
     res = DA.analyse(raw, TA.settings())
     assert _result(res, "path.level") is None and "level" not in res["dac"]["record"]["paths"]
-    # an L2 whose input range the check did not record is said, once, and only while it is not recorded
-    assert res["dac"]["record"]["notes"].count(DA.L2_RANGE_NOT_RECORDED) == 1
-    raw.meta["l2BasisRange"] = {"": -42, "L": -42, "R": -42}
-    assert DA.L2_RANGE_NOT_RECORDED not in DA.analyse(raw, TA.settings())["dac"]["record"]["notes"]
 
 
 # ---- what a withdrawn figure leaves behind --------------------------------------------------------------------------------

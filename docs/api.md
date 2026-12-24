@@ -3705,8 +3705,8 @@ show a slip of one frame in, `figures.slipByBlocks` every record whose quoted sm
 and for each the text names the places it tried, none within half a block of the blocks' ends; where the block check
 left a record's ends unread, `figures.parts.<label>.unreadS` is `[start, end]` in seconds, and the text and the
 record's row in the evidence say it, unless pilots time the whole stretch; a `failed` text names the records left out of the word as
-well; the text says that pilots round a record show a steady drift between them, not a clock that moved away and came
-back; a record that could
+well; the text says that two pilots give the clock's rate at a record's start and end, so a change between them that came
+back is not seen, and the drift between them is taken as steady; a record that could
 not show a slip of one frame keeps the word from `confirmed` (`figures.notTimed` lists those nothing could time at
 all), except one the program does not time: played with no pilots round it, its tone on every driven channel over
 0.45 of the rate (the rate-check tone, a 44.1 kHz sweep's 20 kHz point) or too weak to time by its block check (a
@@ -3803,8 +3803,11 @@ is `{key, label, value, unit, channel, bound, reason, standing, interval, named,
 is a dash "not built yet". `record` is what the run was: route, device, format, dither and seed, every signal's
 description and digest, test levels, band and weighting, capture rate, ranges, the path checks' words, the answers
 given (`dac.shown*`), the DAC's settings and power as described, the clock, departures from the standard by clause
-(none from a reading withheld or shown as a dash by the clock's gate), `notes` (sentences on how the run was read, one of
-them where L2 comes from a DAC check that did not record the input range it was read on), L1 and L2. It also carries `emphasis` (`dac.emphasis`, "Not stated" when not given), `temperatureC` (null when not
+(none from a reading withheld for a break in the stream or shown as a dash by the clock's gate: of its departures, those
+that state a fact about what was played, such as a stimulus without dither or a tone off its clause's level, go into
+`notes` where no reading that stands carries them, and the rest go with the reading), `notes` (sentences on how the run
+was read, one of them where a reading was held against an L2 whose DAC check did not save the input range it was read
+on), L1 and L2. It also carries `emphasis` (`dac.emphasis`, "Not stated" when not given), `temperatureC` (null when not
 stated) and `warmUp` `{statedMin, timed: false}` (as stated: the program does not time the warm-up yet); the DAC's
 input word length as `inputBits` (`dac.inputBits`, only when stated) and `bitsInUse` (the 6.7.3 toggle's figure from
 the last device check, the bits it showed in use, only where that check found them, `confirmed` or
@@ -3826,8 +3829,10 @@ images) saves its sweeps in its own record's `sweepCoverage`, one entry for each
 its point, in Hz or, for a level sweep, dB re L1); the clause's coverage is judged on the points whose readings stand as figures, at the procedure's
 end and again after the clock's gate, and a reading that falls short of it departs and is named by the method. A sweep
 reaches its ends within 0.05 %, AES17's accuracy for a generator's frequency; a level its clause sets (the steps of a
-THD+N level sweep, the −60 dB tone of dynamic range, the −5 dBFS tone of signal modulation noise) is met within 0.01 dB,
-AES17's accuracy for a digital generator's level, and a tone whose level is not stated does not meet it.
+THD+N level sweep, the −60 dB tone of dynamic range, the −20 dB polarity signals, the −5 dBFS tone of signal modulation
+noise) is met within 0.01 dB, AES17's accuracy for a digital generator's level, and a tone whose level is not stated does
+not meet it; signal modulation noise alone takes such a tone as played at −5 dBFS, its signal's own level, and does not
+depart.
 
 **Standings.** A headline figure carries a `standing` `{word, marginDb, ownDb, text}`, `word` one of `verified` (three
 times, 9.54 dB, or more clear of the analyzer's own figure), `interval` (a harmonic nearer the analyzer's own: the

@@ -268,7 +268,10 @@ VIEW_TITLES = {"thdn-frequency": "THD+N against frequency", "thdn-level": "THD+N
                "spectrum": "Spectrum", "linearity": "Gain linearity", "sigmod": "Signal modulation noise",
                "noisemod": "Noise modulation", "stability": "Gain stability", "delay": "Group delay",
                "images": "Images", "checks": "Path checks", "clock": "Clock: timing of each block",
-               "sidebands": "Lines beside the tone", "skirt": "Skirt as jitter"}
+               "sidebands": "Lines beside the tone", "skirt": "Skirt as jitter",
+               # (a DAC check's shortfall up the ladder, and Out-of-band tests' Compression against frequency; under More
+               # on both pages: app.settings' Graph setting lists neither)
+               "compression": "Compression"}
 # a unit whose words depend on the view: a time in the skirt is jitter, not the clock's timing against the fit
 _VIEW_AXIS_WORDS = {("skirt", "ns"): "Jitter RMS, running total", ("skirt", "ns/√Hz"): "Jitter density"}
 _AXIS_WORDS = {"Hz": "Frequency", "s": "Time", "ns": "Timing against the fit", "µs": "Delay", "°": "Phase",
@@ -705,17 +708,35 @@ def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], check
 _FAMILY_HZ = re.compile(r"^[A-Za-z0-9]+:(-?\d+(?:\.\d+)?)(?::|$)")
 
 
-# The readings of the tone on an offset [design 10.2 X8]: the number in their keys is the offset in LSB, never a frequency,
-# so the tone is their part's own (offset:<LSB>)
+# The readings of the tone on an offset [design 10.2 X8] and the spreads across the offsets: the number in their keys is
+# the offset in LSB, never a frequency, so the tone is their part's own (offset:<LSB>), as sent
 _ON_AN_OFFSET = ("offsetTone", "offsetThd", "offsetNoise")
+_ACROSS_OFFSETS = ("offsetToneSpread", "offsetNoiseSpread")
+OFFSET_TONE_UNKNOWN = ("the frequency of the tone played on this offset is not known, so what the clock's wander puts into "
+                       "the figure can't be worked out")
 
 
-def _reading_hz(r: _M.Reading, default: float, tones: Optional[Dict[str, float]] = None) -> float:
+def _offset_tones(parts: Dict[str, _M.Part]) -> Dict[str, float]:
+    """The tone each part of the tone on an offset was sent, Hz, by the part's name: the highest of its tones, whatever
+    share of the rate it stands at (_strong_tone leaves out one near half the rate, which the block check can't time)."""
+    out = {}
+    for n, p in parts.items():
+        fs = [float(ln.freq) for ln in (getattr(p.sent, "lines", ()) or ()) if ln.role == "tone" and float(ln.amp) > 0
+              and float(ln.freq) > 0] if n.startswith("offset:") else []
+        if fs:
+            out[n] = max(fs)
+    return out
+
+
+def _reading_hz(r: _M.Reading, default: float, tones: Optional[Dict[str, float]] = None) -> Optional[float]:
     """The tone a reading is read at: the frequency in its key's family ("thdn:20000:-1", "response:1000"), else the
-    session's tone; for a tone on an offset, the part's own tone (tones: each part's, Hz)."""
+    session's tone; for a tone on an offset, the part's own tone (tones: _offset_tones), the highest of them for a spread
+    across the offsets, and None where it is not known."""
     root, _, rest = r.key.partition(":")
     if root in _ON_AN_OFFSET:
-        return float((tones or {}).get(f"offset:{rest}", default))
+        return (tones or {}).get(f"offset:{rest}")
+    if root in _ACROSS_OFFSETS:
+        return max((tones or {}).values(), default=None)
     m = _FAMILY_HZ.match(r.key)
     if m:
         f = float(m.group(1))
@@ -803,7 +824,12 @@ def _gated(procedure: str, r: _M.Reading, rep: Any, f0: float, excess_max_s: flo
         return r, False
     fig = _figure_re_tone(r, levels, pairs)
     in_band = not any(r.key == k or r.key.startswith(k + ":") for k in _OUT_OF_BAND_KEYS)
-    g = _B.gate(rep.sigma_s, rep.predicted_s, rep.blocks, _reading_hz(r, f0, tones), figure_db=fig, in_band=in_band,
+    hz = _reading_hz(r, f0, tones)
+    if hz is None:
+        # never held against another tone's frequency: a lower one would let the clock's leakage through
+        return dataclasses.replace(r, value=None, bound=None, interval=None, vector_range=None, standing=None,
+                                   reason=OFFSET_TONE_UNKNOWN), True
+    g = _B.gate(rep.sigma_s, rep.predicted_s, rep.blocks, hz, figure_db=fig, in_band=in_band,
                 excess_max_s=excess_max_s, margin_db=margin_db, dof=_dof(rep), kept=_kept(rep))
     # only on the leakage branch: a steered clock smears a line out of its bin, so a bound read from the noise in the
     # bin can sit under the true line and is dashed like any figure
@@ -824,7 +850,7 @@ def _gate_result(procedure: str, readings: Sequence[_M.Reading], rep: Any, f0: f
                  rates_now: Optional[Iterable[int]] = None,
                  tones: Optional[Dict[str, float]] = None) -> Tuple[List[_M.Reading], int, Optional[str]]:
     """A procedure's readings through the gate, then each figure derived from another (_DERIVED_FROM) dashed with
-    its source: (readings, how many the gate dashed, the first reason). tones: each part's own tone, Hz (_reading_hz).
+    its source: (readings, how many the gate dashed, the first reason). tones: each offset part's tone (_offset_tones).
 
     [design 10.3 S10, 8.4]: the table across DSD rates (keys rates:<rate>:<figure>) holds this run's S1, S3, S4 and S5
     figures at its own rates (rates_now; None: every row is this run's), each gated as the figure it is, at its own
@@ -1665,10 +1691,8 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
     return rec
 
 
-# [design 7.2 item 7]: an L2 from a device check of an earlier version, which did not record the range it is on
-L2_RANGE_NOT_RECORDED = ("The maximum output level (L2) comes from a DAC check that did not record the input range it was "
-                         "read on, so it is taken as read on the lowest range: a figure held against it can be off by the "
-                         "level step between the two ranges. A new DAC check records the range.")
+# a departure of a reading withdrawn (aes17.withdrawn_departures), where no reading that stands departs by it
+WITHDRAWN_PLAYED = "A reading shown as a dash departs from AES17 in what was played: {what}."
 
 _CLAUSE = re.compile(r"^(AES17\s+[0-9][0-9.]*[a-z]?|SB\s+[A-Z0-9.]+|[0-9]+\.[0-9.]+)\s*:")
 
@@ -2366,8 +2390,6 @@ def analyse(raw: Any, s: dict) -> dict:
 
     l1 = _num(meta.get("l1Dbfs"))
     l2 = _num(meta.get("l2V"))
-    if l2 is not None and meas != "dac" and not isinstance(meta.get("l2BasisRange"), dict):
-        notes.append(L2_RANGE_NOT_RECORDED)
     if isinstance(meta.get("dsdRates"), dict) and meta["dsdRates"]:
         # [design 10.3 S10]: the project's earlier DSD runs' figures at other rates (the controller gathers them,
         # merge_rates)
@@ -2386,9 +2408,10 @@ def analyse(raw: Any, s: dict) -> dict:
     not_built: List[str] = []
     gated: Dict[str, int] = {}
     gate_reason: Optional[str] = None
+    played_off: List[str] = []             # what was played for the readings withdrawn departed from the standard by
     series_bounds: Dict[int, List[Optional[str]]] = {}
     f0 = float(best_hz or _T.PILOT_HZ)
-    tones = {n: t[0] for n, t in ((n, _strong_tone(p)) for n, p in parts.items()) if t is not None}
+    tones = _offset_tones(parts)
     # [design 7.3; the F1 ruling]: a capture whose block check or pilots show a slip in the transport is said, and
     # every reading that depends on it is withheld (the measurements run again without it, and what changes is a
     # dash); one whose block check flagged a glitch is said, and the readings that hold it are kept and flagged, as it
@@ -2507,10 +2530,12 @@ def analyse(raw: Any, s: dict) -> dict:
         elif name == _ACROSS_RATES:
             _rates_table_now(res)
         if len(as_run) == len(res.readings):
-            # a figure withheld or shown as a dash departs from nothing: what it carried was said of the figure, and the
-            # sweeps above are judged again on the readings that stand alone
-            res.readings = [dataclasses.replace(r, departures=()) if r.is_dash and r.departures and not a.is_dash else r
-                            for a, r in zip(as_run, res.readings)]
+            # a figure withheld or shown as a dash departs from nothing: what is left of its departures is what was
+            # played (aes17.withdrawn_departures), said in the run's notes
+            for i, (a, r) in enumerate(zip(as_run, res.readings)):
+                if r.is_dash and r.departures and not a.is_dash:
+                    played_off += _A17.withdrawn_departures(r.departures)
+                    res.readings[i] = dataclasses.replace(r, departures=())
         if k_gated:
             gated[name] = k_gated
             gate_reason = gate_reason or why
@@ -2587,6 +2612,13 @@ def analyse(raw: Any, s: dict) -> dict:
     paths = [c for res in results for c in res.checks if c.name in _M.PATH_CHECKS]
     record["paths"] = {c.name: c.word for c in paths}
     record["departures"] = _departures(results)
+    if any(_A17.L2_RANGE_NOT_SAVED in t for res in results
+           for t in [n for r in res.readings for n in r.notes] + [str(c.detail) for c in res.checks]):
+        # [design 7.2 item 7]: a figure of this run was held against an L2 whose input range was not saved: the
+        # reading's own words, once for the run
+        notes.append(_A17.L2_RANGE_NOT_SAVED[:1].upper() + _A17.L2_RANGE_NOT_SAVED[1:] + ".")
+    said = {d for ds in record["departures"].values() for d in ds}
+    notes += [WITHDRAWN_PLAYED.format(what=d.partition(": ")[2]) for d in dict.fromkeys(played_off) if d not in said]
     for res in results:
         for k, v in (res.record or {}).items():
             if k in ("muteSuspected", "muteSuspectedBy", "muteCannotTell", "polarity", "volumeRule"):

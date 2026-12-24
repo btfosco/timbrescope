@@ -35,18 +35,25 @@ def test_the_dynamic_range_tone_at_its_level_earns_the_clause(t60):
     assert _dr(_with_level(t60, -60.3), l1=-0.3).named == "AES17 6.4.1"          # -60 dB re the L1 found
 
 
-@pytest.mark.parametrize("level, says", [(-60.4, "−60.4"), (-59.7, "−59.7"), (None, "not stated")])
+@pytest.mark.parametrize("level", [-60.005, -59.995])
+def test_a_dynamic_range_tone_within_a_hundredth_of_a_db_earns_the_clause(t60, level):
+    assert _dr(_with_level(t60, level)).named == "AES17 6.4.1"
+
+
+@pytest.mark.parametrize("level, says", [(-60.4, "−60.4"), (-59.7, "−59.7"), (-60.02, "−60.02"), (-59.98, "−59.98"), (None, "not stated")])
 def test_a_dynamic_range_tone_off_its_level_or_with_none_departs(t60, level, says):
     r = _dr(_with_level(t60, level))
     assert r.named == "by the method of AES17 6.4.1"
     assert any(d.startswith("AES17 6.4.1") and says in d for d in r.departures), r.departures
 
 
-def test_a_signal_modulation_tone_a_little_off_minus_5_dbfs_departs():
+@pytest.mark.parametrize("level, says", [(-5.4, "−5.4 dBFS"), (-5.02, "−5.02 dBFS"), (-5.005, None), (None, None)])
+def test_a_signal_modulation_tone_off_minus_5_dbfs_departs(level, says):
+    """Its signal has -5 dBFS as its own level, so one with none stated was played there and does not depart."""
     res = meas.run("aes17more.signal_mod_noise",
-                   TM._inp({"sigmod": TM._part("sigmod", TM._sig("sigmod", level=-5.4), SimulatedDac())}))
-    deps = TM._get(res, "sigModNoise", "L").departures
-    assert any(d.startswith("AES17 6.4.4") and "−5.4 dBFS" in d for d in deps), deps
+                   TM._inp({"sigmod": TM._part("sigmod", TM._sig("sigmod", level=level), SimulatedDac())}))
+    deps = [d for d in TM._get(res, "sigModNoise", "L").departures if d.startswith("AES17 6.4.4: the tone at")]
+    assert (deps == []) if says is None else any(says in d for d in deps), deps
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +72,12 @@ def test_a_full_level_sweep_has_no_shortfall(sweep):
     assert _shortfalls(res, "thdnLevel:-20", "6.3.3") == [] == _shortfalls(res, "thdnOutput:-20", "6.3.4")
 
 
-@pytest.mark.parametrize("level, says", [(-45.0, "−45 dB"), (-40.4, "−40.4 dB"), (None, "not stated")])
+def test_a_step_within_a_hundredth_of_a_db_of_its_level_is_that_step(sweep):
+    res = meas.run("aes17.thdn_vs_level", TA._inp({**sweep, "lvl:-40": _with_level(sweep["lvl:-40"], -40.005)}, l2=2.0))
+    assert _shortfalls(res, "thdnLevel:-40", "6.3.3") == [] and -40.0 in res.record[A.LEVEL_SWEEP_RECORD]["L"]
+
+
+@pytest.mark.parametrize("level, says", [(-45.0, "−45 dB"), (-40.4, "−40.4 dB"), (-40.02, "−40.02 dB"), (None, "not stated")])
 def test_a_step_played_at_another_level_fills_no_step_of_the_sweep(sweep, level, says):
     parts = {**sweep, "lvl:-40": _with_level(sweep["lvl:-40"], level)}
     res = meas.run("aes17.thdn_vs_level", TA._inp(parts, l2=2.0))
