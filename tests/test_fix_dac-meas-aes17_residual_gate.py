@@ -22,8 +22,8 @@ def _rep():
     return types.SimpleNamespace(sigma_s=SIGMA_S, predicted_s=4.6e-12, blocks=6)
 
 
-def _gate(proc, readings):
-    out, _, _ = DA._gate_result(proc, readings, _rep(), 997.0, 100e-9, 10.0, LEVELS)
+def _gate(proc, readings, tones=None):
+    out, _, _ = DA._gate_result(proc, readings, _rep(), 997.0, 100e-9, 10.0, LEVELS, tones=tones)
     return {(r.key, r.channel): r for r in out}
 
 
@@ -86,7 +86,7 @@ def test_the_offset_tones_noise_is_held_against_that_tone():
           M.Reading("offsetNoise:a", "Tone on an offset, noise", -146.0, "dBV", channel="L"),
           M.Reading("offsetTone:b", "Tone on another offset, level", -66.0, "dBV", channel="L"),
           M.Reading("offsetNoise:b", "Tone on another offset, noise", -116.0, "dBV", channel="L")]
-    got = _gate("lowlevel.x8_offset", rs)
+    got = _gate("lowlevel.x8_offset", rs, {"offset:a": 997.0, "offset:b": 997.0})
     assert got[("offsetNoise:a", "L")].is_dash, got[("offsetNoise:a", "L")]
     assert not got[("offsetNoise:b", "L")].is_dash
 
