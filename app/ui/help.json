@@ -530,16 +530,16 @@
   "fr_range": {
    "title": "Start and Stop frequency",
    "paras": [
-    "Where the sweep starts and ends. A sweep of single tones plays from Start frequency to Stop frequency; with the ISO points the first tone can lie above the start and the last one below the stop. The response of a log sweep is shown from 5 % above the Start frequency to 5 % below the Stop frequency (10.5 Hz to 21.9 kHz as it comes), where the sweep has had time to get going.",
+    "Where the sweep starts and ends. A sweep of single tones plays from Start frequency to Stop frequency; with the ISO points the first tone can lie above the start and the last one below the stop. The response of a log sweep is shown from about 1.05 times the Start frequency, but never from below 2 Hz, to about the Stop frequency divided by 1.05 (10.5 Hz to 21.9 kHz as it comes), where the sweep has had time to get going.",
     "A DAC run does not always use them. With the ISO points, a list of your own or DSD, the points themselves set the frequencies, and both fields are greyed out."
    ],
    "settings": {
-    "fr.start": "A log sweep’s response is shown from 5 % above this frequency. Start a little below the lowest frequency that you need.",
-    "imp.start": "A log sweep’s response is shown from 5 % above this frequency. Start a little below the lowest frequency that you need.",
+    "fr.start": "A log sweep’s response is shown from about 1.05 times this frequency, but never from below 2 Hz. Start a little below the lowest frequency that you need.",
+    "imp.start": "A log sweep’s response is shown from about 1.05 times this frequency, but never from below 2 Hz. Start a little below the lowest frequency that you need.",
     "tvf.start": "20 Hz covers the audio band. With the ISO points, the first tone is the first ISO frequency at or above this one.",
     "maxout.start": "20 Hz covers the audio band. With the ISO points, the first tone is the first ISO frequency at or above this one.",
-    "fr.stop": "A log sweep’s response is shown up to 5 % below this frequency. Stop a little above the highest frequency that you need. It must be below 0.49 of the sample rate.",
-    "imp.stop": "A log sweep’s response is shown up to 5 % below this frequency. Stop a little above the highest frequency that you need. It must be below 0.49 of the sample rate.",
+    "fr.stop": "A log sweep’s response is shown up to about this frequency divided by 1.05. Stop a little above the highest frequency that you need. It must be below 0.49 of the sample rate.",
+    "imp.stop": "A log sweep’s response is shown up to about this frequency divided by 1.05. Stop a little above the highest frequency that you need. It must be below 0.49 of the sample rate.",
     "tvf.stop": "20 kHz covers the audio band. With the ISO points, the last tone is the last ISO frequency at or below this one.",
     "maxout.stop": "20 kHz covers the audio band. With the ISO points, the last tone is the last ISO frequency at or below this one."
    }
@@ -646,7 +646,7 @@
     "Absolute: the gain itself in dB against the generator, for reading a device’s gain at every frequency."
    ],
    "settings": {
-    "fr.normHz": "Relative gain, flatness, the limit and the bandwidth are all referred to the gain at this frequency. The recorded tone nearest to it reads 0 dB. 1 kHz suits an amplifier; choose the middle of the passband for a filter.",
+    "fr.normHz": "Relative gain, flatness and the limit are referred to the gain at this frequency. That gain is worked out between the two nearest points, so no point needs to show exactly 0 dB. With Bandwidth reference at Passband median, the bandwidth is measured from the median gain around this frequency instead. 1 kHz suits an amplifier; choose the middle of the passband for a filter.",
     "fr.norm": "Relative shows how flat the response is: each channel’s gain less its gain at Reference frequency. Absolute shows the gain itself, in dB against the generator."
    }
   },
@@ -733,11 +733,11 @@
   "st_step": {
    "title": "Step size",
    "paras": [
-    "How far apart the levels are, in dB. 2 dB gives a smooth curve; 0.5 dB near the top shows the knee into clipping precisely. A sweep set at the device’s output has fewer steps if its gain would take the top ones above the Generator level limit.",
+    "How far apart the levels are, in dB. 2 dB gives a smooth curve; 0.5 dB near the top shows the knee into clipping precisely. If the levels are set at the device’s output, a step that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher steps are left out.",
     "A level sweep’s THD+N stop lets a step pass that reads under the one before by half the level step (a tenth of a dB at least, half a dB at most), or that falls with the trend of the last four steps: a sweep that starts in a device’s noise falls about a dB a dB, and with 0.25 dB steps the old half-dB test ended it at step 2."
    ],
    "settings": {
-    "tvl.step": "2 dB gives a smooth curve. 0.5 dB shows precisely where clipping begins. A sweep set at the DUT output has fewer steps if the highest would need more than the Generator level limit."
+    "tvl.step": "2 dB gives a smooth curve. 0.5 dB shows precisely where clipping begins. If the levels are set at the DUT output, a step that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher steps are left out."
    }
   },
   "st_freq": {
@@ -1173,18 +1173,18 @@
    "paras": [
     "Generator sets what the analyzer plays, in dBV at the device’s input. DUT output voltage and DUT output power set what the device puts out instead: “1 W into 8 Ω” for an amplifier, “2 V” for a line stage. Watts need the load named on the Project page. In a loopback, with no device, the generator level is the level that reaches the analyzer’s inputs through the cables.",
     "The app can’t know the device’s gain, so it measures it first, with quiet probe tones that climb from 80 dB under the target toward 40 dB under it (never above −20 dBV at the device), stopping as soon as the device’s output shows: a device with 60 dB of gain is probed 80 dB under. The gain it reads sets the generator. Short acquisitions at that level then trim it, each by at most +1 dB (3 dB down), reading again until the output is within 0.02 dB or four acquisitions are spent, for a device whose gain sags as the level rises. The run records what was reached: more than a quarter of a dB short (a limiter, a device compressing) is flagged, and so is an output already at 10 % THD+N there; a level the device gives only by clipping is refused before anything is measured. Frequency response and frequency sweeps probe at 1 kHz.",
-    "The generator is never set above the project’s Generator level limit (0 dBV unless raised on the Project page): a target that would need more is refused after the probe, with the gain it read. A target of more than 40 V peak at the analyzer’s inputs is refused before anything plays: that is the app’s own limit, under the 40 V RMS the inputs take.",
+    "The generator is never set above the project’s Generator level limit (0 dBV unless raised on the Project page): a target that would need up to 0.1 dB more plays at the limit, and one that would need more than that is refused after the probe, with the gain it read. A target of more than 40 V peak at the analyzer’s inputs is refused before anything plays: that is the app’s own limit, under the 40 V RMS the inputs take.",
     "A level sweep set at the output steps through output levels, dB apart, and plots THD+N against watts or volts out. Where the gain would take the generator over the Generator level limit, the sweep ends early and says so. A stop at 3 % or 10 % THD+N keeps an amplifier out of hard clipping. The output where THD+N first reaches 1, 3 and 10 % is refined by halving between the steps either side, to a tenth of a dB, in a few extra steps the sweep adds: read across a 2 dB step the figure ran up to 0.6 dB high. The extra steps sit in the table in level order. After a THD+N stop they lie between the last step under it and the one that stopped the sweep, so the worst THD+N short of the stop leaves out those over the stop limit. No mark is refined after the input overloads, nor between steps where it did."
    ],
    "settings": {
-    "fr.outV": "Enter 2 V for a line stage, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. A voltage that needs more than the Generator level limit is refused.",
-    "tvf.outV": "Enter 2 V for a line stage, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. A voltage that needs more than the Generator level limit is refused.",
-    "fr.outW": "Enter 1 W for a power amplifier, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. Watts need the load, entered on the Project page. A power that needs more than the Generator level limit is refused.",
-    "tvf.outW": "Enter 1 W for a power amplifier, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. Watts need the load, entered on the Project page. A power that needs more than the Generator level limit is refused.",
+    "fr.outV": "Enter 2 V for a line stage, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. With a voltage that needs up to 0.1 dB more than the Generator level limit, the generator plays at the limit. A voltage that needs more is refused.",
+    "tvf.outV": "Enter 2 V for a line stage, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. With a voltage that needs up to 0.1 dB more than the Generator level limit, the generator plays at the limit. A voltage that needs more is refused.",
+    "fr.outW": "Enter 1 W for a power amplifier, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. Watts need the load, entered on the Project page. With a power that needs up to 0.1 dB more than the Generator level limit, the generator plays at the limit. A power that needs more is refused.",
+    "tvf.outW": "Enter 1 W for a power amplifier, for example. Quiet tones measure the device’s gain first, and the generator is then set to give this output. Watts need the load, entered on the Project page. With a power that needs up to 0.1 dB more than the Generator level limit, the generator plays at the limit. A power that needs more is refused.",
     "tvl.fromV": "The sweep climbs from here to Stop DUT output level. Quiet tones measure the device’s gain first, so that the generator can be set for each output.",
     "tvl.fromW": "The sweep climbs from here to Stop DUT output level. Quiet tones measure the device’s gain first, so that the generator can be set for each output.",
-    "tvl.toV": "The sweep ends here, or earlier if the next level would need more than the Generator level limit.",
-    "tvl.toW": "The sweep ends here, or earlier if the next level would need more than the Generator level limit."
+    "tvl.toV": "The sweep ends here or earlier: a level that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher levels are left out.",
+    "tvl.toW": "The sweep ends here or earlier: a level that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher levels are left out."
    }
   },
   "load_ohms": {
@@ -2070,12 +2070,12 @@
    "hover": "Read the noise floor after a sweep, drawn as dots.",
    "title": "The noise-floor trace",
    "paras": [
-    "After a sweep, the generator goes silent and the noise is read once on each input range the sweep used, in the same band and weighting. Plotted against each step’s tone, it is the lowest THD+N that step could have read: the grey dotted line under the curves.",
+    "After a sweep, the generator goes silent and the noise is read once for each pair of input range and output range that the sweep used, in the same band and weighting. Plotted against each step’s tone, it is the lowest THD+N that step could have read: the grey dotted line under the curves.",
     "Where THD+N sits on the line, you are looking at noise, the device’s and the analyzer’s, not distortion; where it lifts away, distortion has taken over. The line steps where the input range changed, since a less sensitive range has a higher floor. Turn it off under Each step to save the second or two it takes."
    ],
    "settings": {
-    "tvf.floor": "After the sweep the generator goes silent, and the noise is measured once on each input range that the sweep used. The grey dotted line shows the lowest THD+N that each step could have given. Off saves a second or two.",
-    "tvl.floor": "After the sweep the generator goes silent, and the noise is measured once on each input range that the sweep used. The grey dotted line shows the lowest THD+N that each step could have given. Off saves a second or two."
+    "tvf.floor": "After the sweep the generator goes silent, and the noise is measured once for each pair of input range and output range that the sweep used. The grey dotted line shows the lowest THD+N that each step could have given. Off saves a second or two.",
+    "tvl.floor": "After the sweep the generator goes silent, and the noise is measured once for each pair of input range and output range that the sweep used. The grey dotted line shows the lowest THD+N that each step could have given. Off saves a second or two."
    }
   },
   "st_xaxis": {
@@ -2251,10 +2251,10 @@
    "hover": "Where the search starts, and the highest generator level it may reach.",
    "title": "Start and Stop generator level",
    "paras": [
-    "Start generator level is the generator level the search begins from. It moves from there in 3 dB steps: up, or down where the device is already over the target. Later frequencies of a search across frequency may start elsewhere. Stop generator level is the highest it may reach, and the search never goes above this project’s Generator level limit either. Lower both for a device with a lot of gain."
+    "Start generator level is the generator level the search begins from. It moves from there in 3 dB steps. Where the device is already over the target, the search still tries one step up first: it goes on up if the distortion falls clearly there, as it does where noise dominates, and comes down if not. Later frequencies of a search across frequency may start elsewhere. Stop generator level is the highest it may reach, and the search never goes above this project’s Generator level limit either. Lower both for a device with a lot of gain."
    ],
    "settings": {
-    "maxout.startLevel": "From here the search moves in 3 dB steps: up, or down if the distortion is already above the target. Choose a lower level for a device with a lot of gain.",
+    "maxout.startLevel": "The search moves from here in 3 dB steps. If the distortion is already above the target, it still tries one step up first. If the distortion then falls clearly, as it does where noise dominates, the search goes on up; if not, it comes down. Choose a lower level for a device with a lot of gain.",
     "maxout.top": "The search never goes above this project’s Generator level limit either. Choose a lower level for a device with a lot of gain."
    }
   },
@@ -3531,7 +3531,7 @@
     "tvf.approach": "Adaptive is for a device whose gain does not change with the level. For an expander, a gate or a limiter choose 1 dB maximum. With Adaptive, one step can exceed the load’s rating by several dB. 1 dB maximum takes many more acquisitions."
    },
    "settings": {
-    "tvf.approach": "Adaptive works out each increase of the generator from the acquisitions so far. 1 dB maximum never raises the generator by more than 1 dB at a time."
+    "tvf.approach": "Adaptive works out each increase of the generator from the acquisitions so far. 1 dB maximum raises the generator by at most 1 dB at a time once the device’s gain is known. Before that, with either choice, the quiet tones that measure the gain can rise by 20 dB at a time while the device cannot be heard."
    }
   },
   "wf": {
