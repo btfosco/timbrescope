@@ -239,7 +239,9 @@ typed, and the hover text of a project in a list. *`test_ui_rules_layout.py` che
 
 The dialog that asks a person to compare the hookup with the bench is a safety check. Layout and wording changes never
 apply to it: its words, its ticks and when it appears stay the same. It is as it was in version 0.57.0, but for what it
-says above the ticks before a sequence, which since then describes only the steps that will run (the owner's decision). The settings
+says above the ticks before a sequence, which since then describes only the steps that will run (the owner's decision). A sequence
+is confirmed only with that description on the sheet: while the app works it out, when it could not be given, and where
+the run is certain to be refused or to stop, one line over the ticks says so and Confirm and run is disabled. The settings
 that it shows under Test conditions are drawn by the same builders with `idPre` set to `hk-`; the builders then write
 the texts of that version (`SHEET_HINT` in `panels.js`), and leave out `data-fit`, `data-ck` and the width of a number's
 field. Its (i)s (`QA.sheetInfo`) open their topic in the dialog itself, never a popover, and none of the rules above
