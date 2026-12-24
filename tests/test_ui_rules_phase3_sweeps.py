@@ -420,7 +420,7 @@ def test_what_the_help_says_of_a_sweep_s_level_is_what_the_program_does():
     # the first quiet tones climb by 20 dB, whatever Generator level increments says of the moves after them
     assert {a - b for a, b in zip(E.PROBE_RUNGS_DB, E.PROBE_RUNGS_DB[1:])} == {20.0}
     text, = said("st_approach", "tvf.approach")
-    assert "never" not in text and "can rise by 20 dB at a time while the device cannot be heard" in text and "once the device’s gain is known" in text
+    assert "never" not in text and "can rise by 20 dB at a time until the device’s output is detected" in text and "once the device’s gain is known" in text
     # a level needing up to 0.1 dB over the limit is played at it, one further over is not
     assert [E.at_ceiling(x, 0.0) for x in (-1.0, 0.1, 0.11)] == [-1.0, 0.0, None]
     for t in said("drive", "fr.outV", "tvf.outV", "fr.outW", "tvf.outW", "tvl.toV", "tvl.toW") + said("st_step", "tvl.step"):
@@ -433,7 +433,7 @@ def test_what_the_help_says_of_a_sweep_s_level_is_what_the_program_does():
     noise, dirty = search(lambda lv: -20.0 - (lv + 30.0)), search(lambda lv: -20.0 + (lv + 30.0))
     assert noise[:4] == [-30.0, -27.0, -24.0, -21.0] and dirty[:4] == [-30.0, -27.0, -33.0, -36.0]
     text, = said("maxout_levels", "maxout.startLevel")
-    assert "If the distortion is already above the target, it still tries one step up first." in text and "goes on up; if not, it comes down" in text
+    assert "If the distortion is already above the target, it still tries one step up first." in text and "continues upward. If not, it goes down." in text
 
 
 def test_what_the_help_says_of_a_sweep_s_results_is_what_the_program_does():
@@ -474,7 +474,7 @@ def test_a_log_sweep_is_shown_between_the_bounds_that_the_help_gives(an, start):
         assert "from about 1.05 times this frequency, but never from below 2 Hz" in t
     for t in said("fr_range", "fr.stop", "imp.stop"):
         assert "up to about this frequency divided by 1.05" in t
-    assert math.isclose(23000 / 1.05, 21905, abs_tol=1) and "from about 1.05 times the Start frequency, but never from below 2 Hz, to about the Stop frequency divided by 1.05 (10.5 Hz to 21.9 kHz as it comes)" in T.HELP["fr_range"]["paras"][0]
+    assert math.isclose(23000 / 1.05, 21905, abs_tol=1) and "from about 1.05 times the Start frequency, but never from below 2 Hz, to about the Stop frequency divided by 1.05 (10.5 Hz to 21.9 kHz with the default settings)" in T.HELP["fr_range"]["paras"][0]
 
 
 @need_browser

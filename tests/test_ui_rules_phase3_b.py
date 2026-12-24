@@ -65,16 +65,16 @@ DEVICE = {"session": {"dut": "device", "device": "Power amplifier", "load": 8, "
 DEFAULTS_ALL = {g: {k: f.default for k, f in ST.SCHEMA[g].items()} for g in PAGES}
 # (the state, the setting, what stands under it): the sentences in plain English
 SAID = [
-    ({"noise": {"input": "Not stated"}}, "noise.input", "⚠ Choose how the device’s input is terminated, so that the result states it. A noise reading means little without it."),
+    ({"noise": {"input": "Not stated"}}, "noise.input", "⚠ Choose how the device’s input is terminated, so that the result states it. A noise figure means little without this information."),
     ({"noise": {"detector": "Quasi-peak"}}, "noise.detector", "⚠ ITU-R 468 measures noise with this detector. Peaks count, because the ear notices clicks and crackle. Use it with the 468 weighting. It needs a recording of 2 s or more."),
-    ({"noise": {"avg": 8, "avgType": "Cross-correlation"}}, "noise.avgType", "⚠ A splitter feeds one device output to both inputs, and the result adds figures for what the two inputs share. Each run stops for the splitter first; put the inputs back for an ordinary run."),
+    ({"noise": {"avg": 8, "avgType": "Cross-correlation"}}, "noise.avgType", "⚠ This averaging type needs a splitter that feeds one device output to both inputs. The result adds figures for what the two inputs share. Each run first stops so that you can connect the splitter. Restore the usual input wiring before any other run."),
     ({"noise": {"density": "On"}}, "noise.density", "⚠ In dBV/√Hz, each column of the graph shows the mean power of its bins. The noise floor is then the same at every FFT size, but the level of a tone is not."),
     ({"imd": {"std": "CCIF", "sum": "AM only (RP120)"}}, "imd.sum", "⚠ AM only (RP120) applies to sidebands only. Difference tones are added as powers instead, which gives a result 3 dB lower for an equal pair."),
     ({"imd": {"std": "Multitone", "mtHum": "Left out"}}, "imd.mtHum", "⚠ The mains hum lines are left out of TD+N, the noise and the SNR. Use this for hum that comes from the bench and not from the device. TD+N on other analyzers includes hum."),
     ({"imd": {"std": "Three-tone", "maxOrder": 7}}, "imd.maxOrder", "⚠ The 7th order was set for another IMD type. Here it is treated as Standard: orders 2 and 3, including the triple beats."),
     ({"imd": {"std": "Multitone", "mtSpacing": "Number of tones", "mtCount": 60, "fft": 32768}}, "imd.mtCount", "⚠ The lowest tones are in equal steps, because the FFT bins are too coarse for their spacing."),
     ({"zout": {"load2": 8}}, "zout.load2", "✗ The same as the first load. The two must differ, because the output impedance is calculated from the change in level between them."),
-    ({"zout": {"load2": 0}}, "zout.openOk", "✗ A load is missing, and a run without one is refused while this is Off. Enter both loads: a load on both passes is the safe choice for amplifiers."),
+    ({"zout": {"load2": 0}}, "zout.openOk", "✗ A load is missing, and a run without one is refused while this is Off. Enter both loads. For an amplifier, a load in both passes is the safe choice."),
     ({"zout": {"spk": "Imported"}}, "zout.spk", "✗ No loudspeaker is imported yet. Import a ZMA text file, or use an Impedance run of this project."),
 ]
 JS = """const plain = (x) => JSON.parse(JSON.stringify(x)), until = async (f) => { for (let i = 0; i < 400; i++) { const x = f(); if (x) return x; await new Promise((r) => setTimeout(r, 25)); } throw new Error('never: ' + f); };
@@ -302,11 +302,17 @@ def test_the_facts_that_the_short_choices_of_imd_do_not_say(an):
     ctl.patch_settings({"imd": {"std": "Three-tone", "ccifRef": "One tone"}})
     assert drive("await go('imd'); " + of + " return of('ccifRef', 'fact');") == ["Relative to the loudest tone as played. If the loudest tones are equal, the one with the highest frequency is the reference."]
     rp = "RP 120 (to 400 Hz)"
+    # (the warning names SMPTE's order as the window shows it: the choice of IMD type SMPTE, and the pulldown where the order is still set)
+    ctl.patch_settings({"imd": {"std": "SMPTE", "maxOrder": rp}})
+    chosen = "const s = rowOf('imd.maxOrder').querySelector('select'); return s ? clean(s.options[s.selectedIndex].textContent) : '';"
+    name = drive("await go('imd'); " + chosen).split(":")[0]
+    assert name == "SMPTE RP 120"
     for std, kind, order, words in (("DIN", "Sidebands", 3, "orders 2 and 3."), ("CCIF", "Sidebands", 3, "orders 2 and 3."), ("Custom", "Difference", 3, "orders 2 and 3."), ("Custom", "Sidebands", 5, "orders 2 to 5."),
                                     ("Three-tone", "Sidebands", 3, "orders 2 and 3, including the triple beats.")):
         assert I.spec(std, {"maxOrder": rp, "kind": kind}, f1=250.0)["max_order"] == order
         ctl.patch_settings({"imd": {"std": std, "kind": kind, "maxOrder": rp}})
-        assert drive("await go('imd'); " + of + " return of('maxOrder', 'warn');") == [f"⚠ “{rp}” was set for another IMD type. Here it is treated as Standard: {words}"], (std, kind)
+        assert drive("await go('imd'); " + of + " return of('maxOrder', 'warn');") == [f"⚠ “{name}” was set for another IMD type. Here it is treated as Standard: {words}"], (std, kind)
+        assert drive("await go('imd'); " + chosen) == ("" if std == "Three-tone" else name), (std, kind)
     ctl.patch_settings({"imd": {"std": "SMPTE", "kind": "Sidebands"}})
     assert drive("await go('imd'); " + of + " return [of('maxOrder', 'warn'), of('maxOrder', 'fact')];") == [[], ["Sidebands to ±400 Hz, as RP 120 specifies"]]
 
@@ -327,7 +333,7 @@ def test_the_time_of_a_cross_correlation_result_is_what_the_run_records(an, avg,
     raw = E.acquire_noise(SimpleNamespace(settings=ctl.settings, qa=Analyzer(), progress=lambda *a: None, check=lambda: None))
     assert raw.arrays["L"].shape == (avg, fft) and QA_secs(sum(taken) / 48000) == seconds
     fact = drive("await go('noise'); return Array.from(rowOf('noise.avg').querySelectorAll('.hint.fact:not(.own-line)')).map(text);")
-    assert fact[:2] == [f"{seconds} per result", f"{avg} blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls."]
+    assert fact[:2] == [f"{seconds} per result", f"{avg} blocks of each input, averaged by power. Added figures show what the two inputs share. In them, only the noise that the inputs do not share falls."]
 
 
 def QA_secs(t):
@@ -397,11 +403,11 @@ def test_the_choices_of_imd_are_short_and_what_they_mean_stands_under_them(an):
         got = drive(read, w)
         assert got["fft"]["names"] == ["32k", "64k", "128k", "256k"] and got["fft"]["lines"] == 1 and got["fft"]["tall"] < 32, got["fft"]
         assert got["fft"]["fact"] == ["1.37 s · 0.732 Hz bins · Blackman-Harris window"] and got["npr"] == ["1.37 s · 0.732 Hz bins · Rectangular window"]
-        assert got["order"]["names"][:2] == ["Standard: 13th", "SMPTE RP 120: 7th"] and got["order"]["fact"] == ["Sidebands to ±750 Hz, as Audio Precision reads them"]
+        assert got["order"]["names"][:2] == ["Standard: 13th", "SMPTE RP 120: 7th"] and got["order"]["fact"] == ["Sidebands to ±750 Hz, as Audio Precision counts them"]
         assert got["rp"] == ["Sidebands to ±400 Hz, as RP 120 specifies"] and got["fifth"] == []
         assert got["ref"]["names"] == ["Both tones, RMS", "Both tones, summed", "One tone"] and got["ref"]["lines"] == 1 and got["ref"]["fact"] == ["Relative to √(V1² + V2²)"], got["ref"]
         assert got["one"] == ["Relative to V1"] and got["three"]["names"] == ["All three, RMS", "One tone"] and got["three"]["fact"] == ["Relative to √(V1² + V2² + V3²)"]
-        assert got["step"] == ["21 levels"] and got["mode"] == ["Frequency sweep is not available. Three tones have no rule for moving together across the band."]        # (the number of levels once)
+        assert got["step"] == ["21 levels"] and got["mode"] == ["Frequency sweep is not available for Three-tone: there is no rule for how three tones move together across the band."]        # (the number of levels once)
         ctl.patch_settings({"imd": {k: f.default for k, f in ST.SCHEMA["imd"].items()}})
 
 

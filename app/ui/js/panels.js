@@ -938,7 +938,7 @@
       off: v * S[meas].fft > RUN_MOST && (v > 100 || +S[meas].avg === v) ? 'One run holds at most 8,388,608 samples, the averages times the FFT size. Choose a smaller FFT size.' : '' })));
     const avgHint = (meas) => {
       const n = +S[meas].avg || 1, t = QA.secs(n * S[meas].fft / rate), kind = n > 1 ? S[meas].avgType : '';
-      if (kind === 'Cross-correlation') return { fact: [t + ' per result', n + ' blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls.'] };
+      if (kind === 'Cross-correlation') return { fact: [t + ' per result', n + ' blocks of each input, averaged by power. Added figures show what the two inputs share. In them, only the noise that the inputs do not share falls.'] };
       if (kind === 'Synchronous' && meas === 'thd' && !syncOff()) return { fact: n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear. Applies to the spectrum, level, THD, harmonics, waveform and transfer characteristic. THD+N, SNR and noise results use the power average, which does not lower the noise. ' + t + ' per reading.' };
       return { fact: t + ' per result' };
     };
@@ -947,7 +947,7 @@
     const syncOff = () => (S.thd.wave !== 'Sine' ? 'The generator is off' : S.thd.round !== 'On' ? 'Round to FFT bin is Off' : '');
     const syncHint = () => { const off = syncOff(), needs = 'Blocks averaged in time, each shifted into line with the first: needs the analyzer’s own generator with Round to FFT bin On.';
       return off ? { warn: needs + ' ' + off + ', so the spectra are averaged by power instead.' } : { fact: needs }; };
-    const CROSS = { warn: 'A splitter feeds one device output to both inputs, and the result adds figures for what the two inputs share. Each run stops for the splitter first; put the inputs back for an ordinary run.' };
+    const CROSS = { warn: 'This averaging type needs a splitter that feeds one device output to both inputs. The result adds figures for what the two inputs share. Each run first stops so that you can connect the splitter. Restore the usual input wiring before any other run.' };
     const dwellOpts = [{ v: 0, label: 'None' }, { v: 0.1, label: '0.1 s' }, { v: 0.5, label: '0.5 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }];
     const dwellRow = (meas) => R.pick(meas, 'dwell', 'Dwell time', dwellOpts, 'dwell');
     const settleRow = (meas) => R.pick(meas, 'settle', 'Settling tolerance', [{ v: null, label: 'Off' }].concat([0.1, 0.05, 0.01].map((v) => ({ v, label: 'Within ' + v + ' dB' }))), 'settling',
@@ -1305,7 +1305,7 @@
         // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
         : S.dac.format === 'DSD' && pg === 'imd' ? { fact: 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD; the other pairs, the multitone and Three-tone are PCM only. It takes its format from the DAC page and nothing from this page.' }
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
-        : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page, the rest from the DAC page' : 'Takes all its settings from the DAC page' }), pg === 'tvl' ? dacLevels() : '',
+        : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page and the rest from the DAC page' : 'Takes all its settings from the DAC page' }), pg === 'tvl' ? dacLevels() : '',
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
   };
   const signalPanel = (pg) => {
@@ -1456,7 +1456,7 @@
             const fc = S.frCorrection || {}, cal = fc.cal, cv = fc.curve;
             return [R.pick('fr', 'cal', 'Path calibration', ['Off', 'On'], 'fr_cal', cal ? { fact: 'Stored from ' + cal.runId + ', ' + QA.fmtDay(cal.created) + ' ' + (cal.created || '').slice(11, 16) + ', at ' + (cal.rate / 1000) + ' kHz' + (F.cal === 'On' ? ' · taken out of every response' : '') }
                 : F.cal === 'On' ? { warn: 'Nothing stored yet: measure the path without the device, then store that run.' } : {}),
-              `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response shown becomes what later measurements are read against"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Remove the calibration', 'fr-cal-clear') : ''}</div></div>`,
+              `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response shown becomes the path calibration for later measurements"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Remove the calibration', 'fr-cal-clear') : ''}</div></div>`,
               R.pick('fr', 'target', 'Target curve', [{ v: 'Flat', label: 'Flat' }, { v: 'RIAA', label: 'The RIAA curve' }, { v: 'RIAA + IEC 7950 µs', label: 'RIAA + IEC 7950 µs' }], 'fr_target'),
               R.pick('fr', 'corr', 'Correction curve', ['Off', 'On'], 'fr_curve', cv ? { fact: cv.name + ' · ' + cv.points.length + ' points, ' + c.span(cv.points) + (cv.points[0].length > 2 ? ', with phase' : '') + (F.corr === 'On' ? ' · taken out of every response' : '') } : F.corr === 'On' ? { warn: 'No curve yet: import one.' } : {}),
               ...(F.corr === 'On' ? [R.pick('fr', 'corrOn', 'Correction channels', ['Both inputs', 'IN L', 'IN R'], 'fr_curve', rel && F.corrOn !== 'IN L' && F.corrOn !== 'IN R' ? { warn: 'On both inputs it cancels in L over R: choose the input whose path it belongs to.' } : {})] : []),
@@ -1468,7 +1468,7 @@
         panel('LTspice', 'ltspice', [
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Import from LTspice', 'lt-import', 'title="The simulation’s .raw file, or File, Export data as text, with the AC analysis plot open"')}</div></div>`]
           .concat((QA.S.server.references || []).filter((r) => r.kind !== 'tran').map((r) => `<div class="row"><div class="trow2"><label class="rl" style="display: flex; gap: 6px; align-items: center"><input type="checkbox" data-act="lt-toggle" data-id="${esc(r.id)}" ${r.shown ? 'checked' : ''}> <b>${esc(r.name)}</b></label><small class="muted grow">${esc(r.traces.map((t) => t.name + (t.step ? ' ' + t.step : '')).slice(0, 4).join(', ') + (r.traces.length > 4 ? '…' : ''))}</small><button type="button" class="tool" data-act="lt-delete" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}" title="Delete it">✕</button></div></div>`))),
-        panel('Display', 'fr_view', [R.pick('fr', 'view', 'Graph', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(noise || (F.method === 'Chirp' && F.sweeps > 1) ? ['Coherence'] : []), 'fr_view', F.method !== 'Chirp' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(F.view) >= 0 ? { warn: 'It needs the log sweep.' } : {})]
+        panel('Display', 'fr_view', [R.pick('fr', 'view', 'Graph', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(noise || (F.method === 'Chirp' && F.sweeps > 1) ? ['Coherence'] : []), 'fr_view', F.method !== 'Chirp' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(F.view) >= 0 ? { warn: 'This graph is available only with the log sweep.' } : {})]
           .concat(F.view === 'Spectrogram' ? c.sgRows('fr') : [])
           .concat((F.loop === 'On' && ['Gain', 'Phase', 'Bode'].indexOf(F.view) >= 0) || F.view === 'Nyquist' || F.view === 'Nichols' ? [] : F.view === 'Gain' || F.view === 'Bode' ? [R.pick('fr', 'norm', 'Gain normalisation', [{ v: '1 kHz', label: 'Relative' }, { v: 'Absolute', label: 'Absolute' }], 'fr_norm'),
               R.inp('fr', 'normHz', 'Reference frequency', 'Hz', 'fr_norm'),
@@ -1481,7 +1481,7 @@
         panel('Generator', 'noise_gen', [      // (its chip says that the generator is off)
           // what the device's input sees, kept with the run and printed with the result: a noise figure means little without it
           R.pick('noise', 'input', 'Input termination', ['Not stated', 'Shorted', 'Terminated', 'Generator, silent'], 'noise_input',
-            N.input === 'Not stated' ? { warn: 'Choose how the device’s input is terminated, so that the result states it. A noise reading means little without it.' } : {}),
+            N.input === 'Not stated' ? { warn: 'Choose how the device’s input is terminated, so that the result states it. A noise figure means little without this information.' } : {}),
           ...(N.input === 'Terminated' ? [R.inp('noise', 'inputOhms', 'Source impedance', 'Ω', 'noise_input')] : [])], ['Off']),
         c.inputPanel('noise', null, 'set'),
         c.bandPanel('noise'),
@@ -1523,9 +1523,9 @@
       const p2fact = !isFinite(p2) ? 'Rate it for the power the drive puts into it.' : larger ? 'At least ' + w2(p2) + ' into it at this drive, more with the output’s own impedance (up to ' + w2(p2 * (R2 / R1) * (R2 / R1)) + '): the run stops if it passes the rating Saved loads gives it.' : 'About ' + w2(p2) + ' into it at this drive: rate it for twice that.';
       const p2warn = R1 > 0 && R2 < R1 ? 'A smaller load takes more power at the same drive.' : '';
       const loads = [R.txt('First load', dut ? ld(R1) + (R1 > 0 ? ', from the Project page' : '') : '✗ Name the device first', dut ? 'var(--text)' : 'var(--danger)', 'zout_loads'),
-        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? { bad: 'The same as the first load. The two must differ, because the output impedance is calculated from the change in level between them.' } : R2 > 0 ? { fact: [p2fact, 'After the first pass, ' + (R1 > 0 ? 'replace the first load with it' : 'connect it') + ', on its own wires.'], warn: p2warn } : { fact: 'No load: the analyzer’s input alone' }, (v) => (v > 0 ? String(v) : '0')),
+        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? { bad: 'The same as the first load. The two must differ, because the output impedance is calculated from the change in level between them.' } : R2 > 0 ? { fact: [p2fact, 'After the first pass, ' + (R1 > 0 ? 'replace the first load with this one' : 'connect this load') + ', using its own wires.'], warn: p2warn } : { fact: 'No load: the analyzer’s input alone' }, (v) => (v > 0 ? String(v) : '0')),
         R.pick('zout', 'openOk', 'Open-circuit measurement', [{ v: false, label: 'Off' }, { v: true, label: 'On (line stages only)' }], 'zout_open',
-          Z.openOk ? { warn: 'Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.' } : open ? { bad: 'A load is missing, and a run without one is refused while this is Off. Enter both loads: a load on both passes is the safe choice for amplifiers.' } : {})];
+          Z.openOk ? { warn: 'A run without a load is allowed. Never run a valve amplifier with an output transformer this way: without a load, the transformer can flash over.' } : open ? { bad: 'A load is missing, and a run without one is refused while this is Off. Enter both loads. For an amplifier, a load in both passes is the safe choice.' } : {})];
       const sweep = [R.inp('zout', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('zout', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
         R.pick('zout', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', tonesFact(QA.stepPoints(zg, 'tvf'), ', two passes')),
         ...c.driveRows('zout')].concat(d ? [] : [R.inp('zout', 'level', 'Generator level', 'dBV', 'gen_level', lh, (v) => m(v, 1))]);
@@ -1634,7 +1634,7 @@
       return [
         panel('Acquisition', 'pop', [R.inp('pop', 'duration', 'Acquisition length', 's', 'pop', isFinite(+X.duration) && +X.duration > 0 ? { fact: 'Records for ' + QA.secs(Math.ceil(+X.duration * QA.rate() / 8192) * 8192 / QA.rate()) } : {}),
           R.pick('pop', 'range', 'Analyzer input range (dBV)', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
-            { warn: [pk > 40 ? 'Its scale reaches ±' + m(pk, 0) + ' V, past ±40 V: connect nothing over ±40 V (peak, DC included), or put a divider before the inputs.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V; connect nothing over ±40 V (peak, DC included).', 'The range cannot change during the run, because the pop comes only once. Start at +42, and choose a lower range if the pop is small.'] }),
+            { warn: [pk > 40 ? 'This range goes up to ±' + m(pk, 0) + ' V, but the inputs take no more than ±40 V (peak, DC included). For a larger signal, put a divider before the inputs.' : 'Peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V fit this range. Connect nothing over ±40 V (peak, DC included).', 'The range cannot change during the run, because the pop comes only once. Start at +42 dBV, and choose a lower range if the pop is small.'] }),
           R.txt('Generator', 'Off', 'var(--text-2)', 'pop')].concat(c.wiringRows(true), [R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')])),
         panel('Display', 'pop_view', [R.pick('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view')]),
       ];
@@ -1665,7 +1665,7 @@
         panel('Sampling', 'trend_time', digShown('trend', ['duration', 'every'], [R.pick('trend', 'by', 'Trigger mode', ['Time', 'By hand'], 'trend_hand')]
           .concat(byHand ? [R.inp('trend', 'what', 'Sweep variable', '', 'trend_hand')] : [R.inp('trend', 'duration', 'Measurement duration', 's', 'trend_time', QA.isDigital(S) ? ((S.dac || {}).format === 'DSD' && !QA.dacPlan('trend', S, cr) ? { warn: QA.clock(X.duration) + ' · A DAC playing DSD cannot be logged, because Data logging has only PCM test signals. Choose PCM on the DAC page.' } : QA.dacLogged(QA.dacPlan('trend', S, cr), S))
             : n > 20000 ? { bad: QA.clock(X.duration) + ' · More than 20 000 logged samples, the most that a run can hold. Enter a shorter duration, or choose a longer Logging interval or a larger FFT size.' } : { fact: QA.clock(X.duration) + ' · about ' + n + ' logged samples' }),
-          R.pick('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as a reading allows' : 'Every block' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? { warn: 'One block takes ' + QA.secs(X.fft / c.rate) + ', longer than this interval, so every block is logged.' } : !QA.isDigital(S) && !X.every ? { fact: 'A logged sample every ' + QA.secs(X.fft / c.rate) } : {}),
+          R.pick('trend', 'every', 'Logging interval', [{ v: 0, label: QA.isDigital(S) ? 'As often as possible' : 'Every block' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', !QA.isDigital(S) && X.every && X.every < X.fft / c.rate ? { warn: 'One block takes ' + QA.secs(X.fft / c.rate) + ', longer than this interval, so every block is logged.' } : !QA.isDigital(S) && !X.every ? { fact: 'A logged sample every ' + QA.secs(X.fft / c.rate) } : {}),
           ], [R.pick('trend', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft'),
           c.rangeRow('trend', tone ? X.level : NaN),
           c.winRow('trend')]))),
@@ -1754,8 +1754,8 @@
             : { fact: 'Plays ' + QA.hzShort(tb[2]) + (Math.abs(tb[2] - tb[1] - tb[0]) < 8.5 * tbin ? '' : ' · ' + (tb[2] > tb[1] + tb[0] ? 'f3 − f2 − f1' : 'f2 + f1 − f3') + ' at ' + QA.hzShort(Math.abs(tb[2] - tb[1] - tb[0]))) }),
           R.inp('imd', 'tl2', 'Middle tone level', 'dB', 'imd_three', {}, (v) => QA.sg(v, 1)),
           R.inp('imd', 'tl3', 'Upper tone level', 'dB', 'imd_three', {}, (v) => QA.sg(v, 1))] : []),
-        R.pick('imd', 'mode', 'Measurement mode', [{ v: 'Single', label: 'Single level' }, { v: 'Sweep', label: 'Level sweep' }, three ? { v: 'Frequency', label: 'Frequency sweep', off: 'Three tones have no rule for moving together across the band.' } : { v: 'Frequency', label: 'Frequency sweep' }], 'imd_mode', {
-          warn: [sweep && !plan.length ? 'Check the levels.' : '', I.mode === 'Frequency' && periodic ? 'A frequency sweep is for two tones. Multitone and NPR already fill the band.' : ''] }),
+        R.pick('imd', 'mode', 'Measurement mode', [{ v: 'Single', label: 'Single level' }, { v: 'Sweep', label: 'Level sweep' }, three ? { v: 'Frequency', label: 'Frequency sweep', off: 'Not available for Three-tone: there is no rule for how three tones move together across the band.', offSaid: 'Frequency sweep is not available for Three-tone: there is no rule for how three tones move together across the band.' } : { v: 'Frequency', label: 'Frequency sweep' }], 'imd_mode', {
+          warn: [sweep && !plan.length ? (d && !isFinite(d.targetDbv) ? 'The steps cannot be worked out without the load. Enter it on the Project page.' : 'A sweep takes at most 400 steps. Enter a larger step size.') : '', I.mode === 'Frequency' && periodic ? 'A frequency sweep is for two tones. Multitone and NPR already fill the band.' : ''] }),
         ...c.driveRows('imd')];
       if (I.std === 'Multitone') {
         // the tones' spacing: three to an octave (the usual minimum for a sparse multitone) as before, or denser; on coarse bins the lowest fall in equal steps of 4 bins
@@ -1769,7 +1769,7 @@
         const most = byCount ? QA.mtMost(c.rate, I.fft) : 0;
         rows.push(R.pick('imd', 'mtSpacing', 'Multitone spacing', [{ v: 'Tones per octave', label: 'Tones per octave' }, { v: 'Number of tones', label: 'Number of tones' }], 'imd_mtdensity'));
         if (byCount) rows.push(R.inp('imd', 'mtCount', 'Number of tones', '', 'imd_mtdensity', nT > most ? { bad: 'At most ' + most + ' fit at this FFT size and rate: more would leave too few gaps between the tones for the distortion to be read. Choose a larger FFT size, or fewer tones.' }
-          : { fact: 'Up to ' + most + ' fit at this FFT size and rate', warn: coarse ? 'The lowest tones are in equal steps, because the FFT bins are too coarse for their spacing.' : '' }));
+          : { fact: 'Up to ' + most + ' tones fit at this FFT size and sample rate', warn: coarse ? 'The lowest tones are in equal steps, because the FFT bins are too coarse for their spacing.' : '' }));
         if (!byCount) rows.push(R.pick('imd', 'mtDensity', 'Tones per octave', [{ v: 3, label: '3' }, { v: 6, label: '6' }, { v: 12, label: '12' }], 'imd_mtdensity',
           { warn: coarse ? 'The bins are too coarse here for the lowest tones to keep the spacing: they fall in equal steps. A larger FFT keeps it.' : '' }));
       }
@@ -1784,7 +1784,9 @@
       const sizes = c.fftOpts([32768, 65536, 131072, 262144]).map((o) => { const at = o.label.indexOf(' · '); return { v: o.v, label: o.label.slice(0, at), tip: o.label.slice(at + 3) }; });
       // what the products are read against, in the tones' names; the sidebands that an order counts, where the choice does not say
       const against = { 'Both, RMS': three ? '√(V1² + V2² + V3²)' : '√(V1² + V2²)', 'Both tones': three ? 'V1 + V2 + V3' : 'V1 + V2', 'One tone': three ? 'the loudest tone as played. If the loudest tones are equal, the one with the highest frequency is the reference.' : 'V1' }[I.ccifRef];
-      const reach = I.std !== 'SMPTE' ? '' : I.maxOrder === 'Standard' ? 'Sidebands to ±750 Hz, as Audio Precision reads them' : I.maxOrder === 'RP 120 (to 400 Hz)' ? 'Sidebands to ±400 Hz, as RP 120 specifies' : '';
+      // SMPTE's own order: one name for its choice, for the pulldown of another IMD type while it is still set, and for the warning there
+      const RP = 'RP 120 (to 400 Hz)', rpName = 'SMPTE RP 120', orderName = I.maxOrder === RP ? rpName : I.maxOrder;
+      const reach = I.std !== 'SMPTE' ? '' : I.maxOrder === 'Standard' ? 'Sidebands to ±750 Hz, as Audio Precision counts them' : I.maxOrder === RP ? 'Sidebands to ±400 Hz, as RP 120 specifies' : '';
       // an order set for another IMD type that this one does not read (app/imd.py, spec): the orders in force
       const asStandard = (said, orders) => ({ warn: said + ' was set for another IMD type. Here it is treated as Standard: ' + orders + '.' });
       return [
@@ -1793,8 +1795,8 @@
         // (four sizes, so buttons: each by its size alone, its time and its bins in its tip and, of the one chosen, under them)
         panel('Analysis', 'analysis', ([R.pick('imd', 'fft', 'FFT size', sizes, 'fft', { fact: ((sizes.find((o) => o.v === I.fft) || {}).tip || '') + ' · ' + (periodic ? 'Rectangular' : 'Blackman-Harris') + ' window' })]
           // (Three-tone: orders 2 and 3, or 2 alone; an order set for another IMD type (3rd, 5th, ...) is read as Standard, app/imd.py three_max_order)
-          .concat(three ? [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: 2nd and 3rd' }, { v: 2, label: '2nd only' }], 'imd_orders', String(I.maxOrder) === '2' || I.maxOrder === 'Standard' ? {} : asStandard(isFinite(+I.maxOrder) ? 'The ' + (+I.maxOrder === 3 ? '3rd' : I.maxOrder + 'th') + ' order' : '“' + I.maxOrder + '”', 'orders 2 and 3, including the triple beats'))] : [])
-          .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: ' + (I.std === 'SMPTE' ? smpteOrder + 'th' : diff || I.std === 'DIN' ? '3rd' : '5th') }].concat(I.std === 'SMPTE' ? [{ v: 'RP 120 (to 400 Hz)', label: 'SMPTE RP 120: ' + rp120Order + 'th' }] : [], [{ v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }]), 'imd_orders', reach ? { fact: reach } : I.maxOrder === 'RP 120 (to 400 Hz)' ? asStandard('“' + I.maxOrder + '”', diff || I.std === 'DIN' ? 'orders 2 and 3' : 'orders 2 to 5') : {})])
+          .concat(three ? [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: 2nd and 3rd' }, { v: 2, label: '2nd only' }], 'imd_orders', String(I.maxOrder) === '2' || I.maxOrder === 'Standard' ? {} : asStandard(isFinite(+I.maxOrder) ? 'The ' + (+I.maxOrder === 3 ? '3rd' : I.maxOrder + 'th') + ' order' : '“' + orderName + '”', 'orders 2 and 3, including the triple beats'))] : [])
+          .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'maxOrder', 'Maximum IMD order', (I.std !== 'SMPTE' && I.maxOrder === RP ? [{ v: RP, label: rpName, none: true, disabled: true }] : []).concat([{ v: 'Standard', label: 'Standard: ' + (I.std === 'SMPTE' ? smpteOrder + 'th' : diff || I.std === 'DIN' ? '3rd' : '5th') }], I.std === 'SMPTE' ? [{ v: RP, label: rpName + ': ' + rp120Order + 'th' }] : [], [{ v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }]), 'imd_orders', reach ? { fact: reach } : I.maxOrder === RP ? asStandard('“' + orderName + '”', diff || I.std === 'DIN' ? 'orders 2 and 3' : 'orders 2 to 5') : {})])
           .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'sum', 'IMD summation method', diff ? ['Voltages', 'Powers'] : ['Voltages', 'Powers', 'AM only (RP120)'], 'imd_sum', diff && I.sum === 'AM only (RP120)' ? { warn: 'AM only (RP120) applies to sidebands only. Difference tones are added as powers instead, which gives a result 3 dB lower for an equal pair.' } : {})])
           .concat(diff ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'Both tones, RMS' }, { v: 'Both tones', label: 'Both tones, summed' }, { v: 'One tone', label: 'One tone' }], 'imd_ref', { fact: 'Relative to ' + against })] : [])
           .concat(three ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'All three, RMS' }, { v: 'One tone', label: 'One tone' }].concat(I.ccifRef === 'Both tones' ? [{ v: 'Both tones', label: 'All three, summed' }] : []), 'imd_ref', { lines: 'imd.ccifRef, three tones', fact: 'Relative to ' + against })] : [])
@@ -1811,14 +1813,14 @@
       const sigRows = [R.pick('wave', 'shape', 'Waveform', ['Square', 'Triangle'], 'wave_shape',
         W.shape === 'Square' ? { fact: 'Edges smoothed over ' + edgeUs.toFixed(1) + ' µs at this rate' } : {}),
         R.inp('wave', 'freq', 'Generator frequency', 'Hz', 'wave_freq', W.freq > top ? { bad: 'At most ' + top + ' Hz at this rate: a square needs its 9th harmonic.' } : { fact: 'Plays ' + fsq.toFixed(fsq < 100 ? 2 : 1) + ' Hz' }),
-        R.pick('wave', 'drive', 'Level control', [{ v: 'Generator', label: 'Generator' }, { v: 'Output volts', label: 'DUT output voltage' }], 'wave_drive', by && W.shape === 'Square' ? { warn: 'Peak to peak at the device’s output, at the gain a sine probe reads first. The step between the flat tops comes close to this voltage, and overshoot and sag add to it.' } : {})];
+        R.pick('wave', 'drive', 'Level control', [{ v: 'Generator', label: 'Generator' }, { v: 'Output volts', label: 'DUT output voltage' }], 'wave_drive', by && W.shape === 'Square' ? { warn: 'A sine probe first measures the device’s gain, and the generator is set from it. The step between the flat tops comes close to this voltage, and overshoot and sag add to it.' } : {})];
       // the run's own rule (app/wave.py past_the_line): the flat top (a triangle's peak) on the inputs, behind the input
       // with the most gain before it, with a square's overshoot budgeted on top
       const waveFlat = W.outVpp / 2 * Math.pow(10, QA.extMaxDb(S) / 20), waveBad = QA.waveFlatPast(waveFlat, W.shape);
       const wavePast = W.shape === 'Square' ? '. The overshoot of a square wave, allowed for at ' + Math.round(100 * QA.OVERSHOOT_BUDGET) + ' % of the step, could take the peak above 40 V, the limit for the inputs.' : ', above their limit of 40 V.';
       if (by) sigRows.push(R.inp('wave', 'outVpp', 'DUT output voltage (Vpp)', 'Vpp', 'drive', waveBad ? { bad: String(+W.outVpp) + ' V peak to peak at the device’s output puts about ' + waveFlat.toFixed(1) + ' V peak on the inputs' + wavePast }
         : { fact: (W.outVpp / 2).toFixed(3) + ' V peak · the probe starts at ' + m(QA.probeLevel(probeDbv, 80), 1) + ' dBV' }));
-      else sigRows.push(R.inp('wave', 'vpp', 'Generator level (Vpp)', 'Vpp', 'wave_level', W.vpp > 2.8284 ? { bad: QA.ceiling() > 0 ? 'Above 2.828 Vpp, the most a level typed here may be (1 V RMS as a sine; it’s a peak). Set Level control to DUT output voltage to go higher.' : 'Above 2.828 Vpp, the most this project’s Generator level limit (0 dBV) allows: the limit is a peak.' } : { fact: (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ' across each pair, ' + (W.vpp / 4).toFixed(3) + ' V on each leg' : '') }));
+      else sigRows.push(R.inp('wave', 'vpp', 'Generator level (Vpp)', 'Vpp', 'wave_level', W.vpp > 2.8284 ? { bad: QA.ceiling() > 0 ? 'Above 2.828 Vpp, the highest level that can be entered here. It has the same peak as a 1 V RMS sine. To go higher, set Level control to DUT output voltage.' : 'Above 2.828 Vpp, the highest level that this project’s Generator level limit allows. The limit of 0 dBV is a peak of 1.414 V.' } : { fact: (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ' across each pair, ' + (W.vpp / 4).toFixed(3) + ' V on each leg' : '') }));
       const blockOpts = [16384, 32768, 65536, 131072, 262144].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) }));
       return [
         panel('Generator', 'wave', sigRows.concat(c.outRows(NaN, by ? '' : (c.w.bal ? m(W.vpp / 2, 3) + ' V peak to peak on each leg, ' + m(W.vpp, 3) + ' V across ' + (c.w.outs.length === 2 ? 'each pair' : 'the pair') : m(W.vpp, 3) + ' V peak to peak on ' + (c.w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open')))),
@@ -2022,7 +2024,7 @@
       : { bad: ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.') };
     const listRow = () => R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', !QA.parseList(F.list) ? { bad: NOT_A_NUMBER } : QA.isDigital(S) ? c.fromDac(dp, F, true) : {});
     const isoPts = F.pts === 'ISO' || F.pts === 'ISO3';
-    const spacingRow = () => (isoDac('tvf') || isoPts ? offRow(R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', isoDac('tvf') && S.dac.format === 'DSD' ? { warn: 'Not used by a DAC run playing DSD: its own octave points.' }
+    const spacingRow = () => (isoDac('tvf') || isoPts ? offRow(R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', isoDac('tvf') && S.dac.format === 'DSD' ? { warn: 'Not used: a DAC run that plays DSD has its own octave points.' }
       : F.pts === 'Custom' ? { warn: 'Not used: your list is played as written.' } : { fact: 'Not used: the ISO frequencies already have log spacing.' })) : R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing'));
     const perOctRow = () => R.inp('tvf', 'perOct', 'Points per octave', '', 'points');
     const planRows = tvf ? (ownPts ? [] : startStop('tvf')).concat([
@@ -2036,7 +2038,7 @@
         ...c.driveRows('tvl'),
         // (a list of one's own: the field inside the Levels row, after Level control, which says what the levels are)
         R.pick('tvl', 'plan', 'Sweep levels', [{ v: 'Steps', label: 'Uniform steps' }, { v: 'Custom', label: 'Custom list' }], 'st_levels', {},
-          F.plan === 'Custom' ? nest(R.inp('tvl', 'list', '', dr ? dr.unit : 'dBV', null, !n || (dr && QA.badLevelList(F)) ? { bad: 'Check the list: numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.' }
+          F.plan === 'Custom' ? nest(R.inp('tvl', 'list', '', dr ? dr.unit : 'dBV', null, !n || (dr && QA.badLevelList(F)) ? { bad: 'The list is not valid. Enter numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.' }
             : top > 0 ? { bad: n + ' levels: the top one is above 0 dBV, the most a level typed here may be.' } : { fact: levelsFact(n, dr) }), 'Level list') : '')].concat(dr || F.plan === 'Custom' ? [] : [
         R.inp('tvl', 'from', 'Start generator level', 'dBV', 'gen_level', {}, (v) => m(v, 1)),
         R.inp('tvl', 'to', 'Stop generator level', 'dBV', 'gen_level', top > 0 ? { bad: QA.over0() } : isFinite(top) ? { fact: 'Up to ' + vt(top) + ' RMS at the device' } : {}, (v) => m(v, 1))], [

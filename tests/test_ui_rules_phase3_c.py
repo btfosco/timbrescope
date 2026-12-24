@@ -220,7 +220,7 @@ def test_an_explanation_is_one_line_and_the_i_does_not_say_it_again(an, W):
 SAY = {
     "wave": {"Generator": "The square or triangle wave that the outputs play, and its level.", "Averaging": "How many periods are averaged into the wave shown.", "Display": "Which part of the wave the graph shows."},
     "trend": {"Generator": "What the outputs play while the log runs, if anything.", "Sampling": "When samples are logged, and how each one is measured.", "Display": "Which of the logged results the graph shows."},
-    "pop": {"Acquisition": "Press Run, then switch the device on or off while it records.", "Display": "Which part of the recording the graph shows."},
+    "pop": {"Acquisition": "Press Run, then switch the device on or off during the recording.", "Display": "Which part of the recording the graph shows."},
     "gen": {"Generator": "The signal that the outputs play, and for how long.", "Generator outputs": "The outputs that play, and the phase and polarity of the right one.", "Analysis": "How the recording is analysed.",
             "Display": "How results and the graph are shown. Nothing is measured again."},
     "wf": {"Test signal": "The steady tone used to measure wow and flutter.", "Reading": "How the wow and flutter figure is worked out.", "Display": "How the graph shows the speed."},
@@ -357,8 +357,8 @@ def test_data_logging_says_for_each_trigger_mode_what_it_does():
     x = 0.1 * np.sin(2 * np.pi * f0 * t) + 1.0 * np.sin(2 * np.pi * 4096 * fs / n * t)
     read = lambda f: TR._read(x, fs, f, 20.0, 20000.0, "hann", "none")["hz"]      # noqa: E731
     assert abs(read(f0) - f0) < 1 and abs(read(None) - 6000) < 1
-    assert "with Tone, that of the tone found within two FFT bins of the generator’s frequency, even if a stronger tone stands elsewhere in the band. With Off (listen only), it is that of the largest tone in the band" in said("trend_show")
-    assert choice_line("trend.show", "Frequency") == "The frequency of the generator’s tone. With Off (listen only), of the largest tone in the band."
+    assert "with Tone, the frequency of the tone found within two FFT bins of the generator’s frequency, even if there is a stronger tone elsewhere in the band. With Off (listen only), it is that of the largest tone in the band" in said("trend_show")
+    assert choice_line("trend.show", "Frequency") == "The frequency of the generator’s tone or, with Off (listen only), of the largest tone in the band."
     # (every block of the interval, timed; one block and silence between readings, by hand; a capture each, from a DAC)
     timed, manual = "With Trigger mode Timed, every block is analysed, and each logged sample combines the blocks of its interval.", "With Manual, each reading is one block"
     assert said("fft", "trend.fft").startswith(f"{timed} {manual}.") and manual in said("fft") and manual in said("trend")
@@ -383,7 +383,7 @@ def test_wow_and_flutter_says_what_each_standard_reads_of_a_known_flutter():
     assert "At a rate of 4 Hz, IEC/DIN shows the depth as entered. NAB and JIS show 0.707 times the depth" in whole and "A depth of 1 % then reads about 0.707 %." in whole
     assert "If Peak detector is set to 2 × standard deviation, IEC/DIN and Unweighted show 1.41 times the depth." in whole
     row = said("wf_source", "wf.depth")
-    assert "IEC/DIN and Unweighted show this depth, or 1.41 times it if Peak detector is set to 2 × standard deviation. NAB and JIS show 0.707 times it" in row
+    assert "IEC/DIN and Unweighted show this depth, or 1.41 times it if Peak detector is set to 2 × standard deviation. NAB and JIS show 0.707 times the depth" in row
     # (the weighting is 0 dB at 4 Hz and lower at every other rate offered; unweighted, about the same at each)
     others = [r for r in ST.SCHEMA["wf"]["rate"].choices if r != 4.0]
     assert all(F.weighting_db(np.array([r]))[0] < -0.5 for r in others) and all(abs(F.unweighted_gain(r) - 1) < 0.01 for r in others)
@@ -411,7 +411,7 @@ def test_the_warnings_say_what_is_wrong_and_what_to_do(an):
     got = drive("""const out = [], real = QA.S.server.dac; for (const [p, set, k] of %s) { await go(p); const S = RULES.clone(QA.S.server.settings); Object.keys(set).forEach((g) => Object.assign(S[g], set[g])); QA.S.server.dac = Object.assign({}, real, { plan: {} });
       try { const d = RULES.draw(p, S, false), r = d.querySelector('[data-set="' + p + '.' + k + '"]').closest('.row'); out.push(Array.from(r.querySelectorAll('.hint.warn, .hint.bad, .hint.fact:not(.own-line)')).map((e) => clean(e.textContent)).join(' ')); if (p === 'pop') out.push(Array.from(d.querySelectorAll('.row')).map((x) => clean(x.textContent)).filter((x) => /^Generator/.test(x)).join('|')); } finally { QA.S.server.dac = real; } } return out;""" % json.dumps(cases))
     assert [flat(x) for x in got] == [
-        "⚠ Peak to peak at the device’s output, at the gain a sine probe reads first. The step between the flat tops comes close to this voltage, and overshoot and sag add to it.",
+        "⚠ A sine probe first measures the device’s gain, and the generator is set from it. The step between the flat tops comes close to this voltage, and overshoot and sag add to it.",
         "✗ 60 V peak to peak at the device’s output puts about 30.0 V peak on the inputs. The overshoot of a square wave, allowed for at 30 % of the step, could take the peak above 40 V, the limit for the inputs.",
         "✗ 100 V peak to peak at the device’s output puts about 50.0 V peak on the inputs, above their limit of 40 V.",
         "⚠ Choose a WAV file, or type its path.",
@@ -419,6 +419,6 @@ def test_the_warnings_say_what_is_wrong_and_what_to_do(an):
         "⚠ One block takes 2.73 s, longer than this interval, so every block is logged.",
         "✗ 24:00:00 · More than 20 000 logged samples, the most that a run can hold. Enter a shorter duration, or choose a longer Logging interval or a larger FFT size.",
         "⚠ 1:00 · A DAC playing DSD cannot be logged, because Data logging has only PCM test signals. Choose PCM on the DAC page.",
-        "⚠ Its scale reaches ±178 V, past ±40 V: connect nothing over ±40 V (peak, DC included), or put a divider before the inputs. ⚠ The range cannot change during the run, because the pop comes only once. Start at +42, and choose a lower range if the pop is small.",
+        "⚠ This range goes up to ±178 V, but the inputs take no more than ±40 V (peak, DC included). For a larger signal, put a divider before the inputs. ⚠ The range cannot change during the run, because the pop comes only once. Start at +42 dBV, and choose a lower range if the pop is small.",
         "GeneratorOff",
         "Ten seconds or more is best, and 7 s is the minimum. A platter at 33⅓ rpm turns once in 1.8 s."]

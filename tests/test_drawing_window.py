@@ -179,7 +179,7 @@ def test_a_dac_level_and_distortion_s_column_speaks_of_the_dac_page_s_readings_a
         st["view"]["page"] = "thd"
         col = window_js(tmp_path, "return QA.panels('thd');", st, c.schema(), {})
         words = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", col))
-        assert "acquisitions of 0.25 s or longer at 192 kHz" in words and "Takes FFT size and Window from this page, the rest from the DAC page" in words and "per reading" not in words, words[:400]
+        assert "acquisitions of 0.25 s or longer at 192 kHz" in words and "Takes FFT size and Window from this page and the rest from the DAC page" in words and "per reading" not in words, words[:400]
         assert "a new reading every" not in words and "Logging interval" not in words and " ms · " not in words
         assert 'data-set="thd.panes"' not in col and "Another view of the same run" not in words
         assert "Two extra acquisitions, each output alone" not in words

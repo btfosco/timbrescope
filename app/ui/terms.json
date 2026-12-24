@@ -2437,7 +2437,7 @@
   {
    "name": "Weighting standard",
    "kind": "setting",
-   "hint": "Sets how the figure is weighted and read.",
+   "hint": "Sets the weighting and a peak or average result.",
    "basis": "plain engineering wording",
    "was": [
     "Quote it as"
@@ -10826,7 +10826,7 @@
    "kind": "setting",
    "status": "kept",
    "built": true,
-   "hint": "60 Hz, or a frequency away from the mains.",
+   "hint": "60 Hz, or one clear of the mains frequency.",
    "basis": "the owner, 13 December 2026: kept as it is",
    "was": [],
    "where": [
@@ -14591,7 +14591,7 @@
   {
    "name": "Acquisition",
    "kind": "panel",
-   "hint": "Press Run, then switch the device on or off while it records.",
+   "hint": "Press Run, then switch the device on or off during the recording.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Capture and reading",
@@ -24856,7 +24856,7 @@
    ],
    "lines": {
     "Deviation": "The speed’s departure from its mean, in %.",
-    "Spectrum": "How much the speed wanders at each rate."
+    "Spectrum": "How much the speed varies at each rate of variation."
    }
   },
   {
@@ -24887,7 +24887,7 @@
     "Balance": "The right input’s level less the left’s, in dB.",
     "THD+N": "Distortion and noise against the tone, in dB.",
     "THD": "The harmonics against the tone, in dB.",
-    "Frequency": "The frequency of the generator’s tone. With Off (listen only), of the largest tone in the band.",
+    "Frequency": "The frequency of the generator’s tone or, with Off (listen only), of the largest tone in the band.",
     "DC": "The average input voltage. The inputs are AC-coupled, so only changes show."
    }
   },

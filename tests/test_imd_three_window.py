@@ -76,7 +76,7 @@ def test_a_typed_count_s_field_card_and_hint_say_what_is_true(app):
     card = run(tmp, c, ctl, "return QA.playText('imd');")
     assert card == "nothing: 3412 tones asked, and at most 341 fit at this FFT size and rate", card
     h = text(panel(c, ctl, tmp, mtCount=31.0))
-    assert "Up to 341 fit at this FFT size and rate" in h
+    assert "Up to 341 tones fit at this FFT size and sample rate" in h
     assert run(tmp, c, ctl, "return QA.playText('imd');").startswith("31 tones at once, logarithmically spaced")
 
 

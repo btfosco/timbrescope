@@ -79,7 +79,7 @@ def test_a_dac_only_page_opened_and_each_of_its_tables_opened_is_read_whole(brow
     assert look["chooser"] == "Cards" and not look["tiles"], look
     assert look["infoOnLine"], name
     # the settings column: what a DAC run of this page reads, and nothing of an analogue device
-    assert re.search(r"Takes [^·]{4,80} from this page, the rest from the DAC page", look["panels"]), look["panels"][:400]
+    assert re.search(r"Takes [^·]{4,80} from this page and the rest from the DAC page", look["panels"]), look["panels"][:400]
     assert not any(w in look["panels"] for w in ("Say how the device", "the device’s input", "External gain", "1 W into 8 Ω"))
     assert "1 W into 8 Ω" not in look["placeholder"]
 

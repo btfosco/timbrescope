@@ -81,13 +81,21 @@ NOT_AS_IT_WAS = {("panels.js 1625", "Load power rating"): RATING, ("panels.js 17
                  ("panels.js 1806", "Step size"): PLAIN, ("panels.js 1791", "Spacing"): ISO, ("panels.js 1797", "Spacing"): ISO,
                  **{(f"panels.js {n}", c): PLAIN for n, c in ((1344, "Second tone frequency"), (1345, "Burst period"), (1348, "Modulation frequency"), (1349, "File"), (1377, "Acquisition length (wow & flutter)"),
                                                               (1420, "Measurement duration"), (1421, "Logging interval"), (1566, "Level control (wave)"), (1570, "DUT output voltage (Vpp)"), (1572, "Generator level (Vpp)"))}}
-# Noise & hum, IMD and Output & input impedance: the sentence of 0.57.0 and the one that says the same facts now
+# the sentence of 0.57.0 and the one that says the same facts now
 NOW = {("panels.js 15", "Sweep points (DAC, ISO 2/3)"): ("From a DAC: AES17’s octave points from 20 Hz, in place of every 2/3 octave; Start and Stop frequency are not used.",
            "A DAC run plays AES17’s octave points from 20 Hz instead of every 2/3 octave, and does not use Start and Stop frequency."),
        ("panels.js 710", "Averaging type (cross-correlation)"): ("One device output to both inputs by a splitter: shared figures added.",
-           "A splitter feeds one device output to both inputs, and the result adds figures for what the two inputs share."),
+           "This averaging type needs a splitter that feeds one device output to both inputs. The result adds figures for what the two inputs share."),
+       ("panels.js 1252", "Averaging type"): ("Each run stops for the splitter first; put the inputs back for an ordinary run.",
+           "Each run first stops so that you can connect the splitter. Restore the usual input wiring before any other run."),
+       ("panels.js 1231", "Graph"): ("It needs the log sweep.",
+           "This graph is available only with the log sweep."),
+       ("panels.js 1390", "Analyzer input range (pop)"): ("Its scale reaches ±",
+           "This range goes up to ±"),
+       ("panels.js 1803", "Level list"): ("Check the list: numbers",
+           "The list is not valid. Enter numbers"),
        ("panels.js 1244", "Input termination"): ("Say how the device’s input is terminated, and the result says so. A noise reading means little without it.",
-           "Choose how the device’s input is terminated, so that the result states it. A noise reading means little without it."),
+           "Choose how the device’s input is terminated, so that the result states it. A noise figure means little without this information."),
        ("panels.js 1253", "Detector"): ("As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.",
            "ITU-R 468 measures noise with this detector. Peaks count, because the ear notices clicks and crackle. Use it with the 468 weighting. It needs a recording of 2 s or more."),
        ("panels.js 1263", "Spectral density"): ("dBV/√Hz, each column’s power mean: the noise floor reads the same whatever the FFT size; tones don’t.",
@@ -95,7 +103,7 @@ NOW = {("panels.js 15", "Sweep points (DAC, ISO 2/3)"): ("From a DAC: AES17’s 
        ("panels.js 1286", "Second load"): ("The same as the first: it must differ.",
            "The same as the first load. The two must differ, because the output impedance is calculated from the change in level between them."),
        ("panels.js 1288", "Open-circuit measurement"): ("A load on both passes: the safe choice for amplifiers.",
-           "A load is missing, and a run without one is refused while this is Off. Enter both loads: a load on both passes is the safe choice for amplifiers."),
+           "A load is missing, and a run without one is refused while this is Off. Enter both loads. For an amplifier, a load in both passes is the safe choice."),
        ("panels.js 1316", "Loudspeaker load model"): ("None imported yet: a ZMA text file, or an Impedance run of this project.",
            "No loudspeaker is imported yet. Import a ZMA text file, or use an Impedance run of this project."),
        ("panels.js 1495", "Lower tone frequency"): ("at this FFT size and rate: nearer 0 Hz its lobe meets its own image and it reads low.",
@@ -108,6 +116,8 @@ NOW = {("panels.js 15", "Sweep points (DAC, ISO 2/3)"): ("From a DAC: AES17’s 
            "Not above Middle tone frequency. Enter a higher frequency."),
        ("panels.js 1516", "Measurement mode"): ("For two tones: Multitone and NPR fill the band already.",
            "A frequency sweep is for two tones. Multitone and NPR already fill the band."),
+       ("panels.js 1516", "Measurement mode (Three-tone)"): ("Three tones have no rule for moving together across the band.",
+           "Not available for Three-tone: there is no rule for how three tones move together across the band."),
        ("panels.js 1530", "Number of tones"): ("The lowest fall in equal steps: the bins are too coarse for their spacing.",
            "The lowest tones are in equal steps, because the FFT bins are too coarse for their spacing."),
        ("panels.js 1548", "Maximum IMD order (Three-tone)"): ("set for another IMD type is read as Standard here: orders 2 and 3, the triple beats among them.",
@@ -116,6 +126,12 @@ NOW = {("panels.js 15", "Sweep points (DAC, ISO 2/3)"): ("From a DAC: AES17’s 
            "AM only (RP120) applies to sidebands only. Difference tones are added as powers instead, which gives a result 3 dB lower for an equal pair."),
        ("panels.js 1553", "Multitone hum inclusion"): ("The mains’ hum lines taken out of TD+N, the noise and the SNR too: for hum from the bench, not the device. Other analyzers’ TD+N holds it.",
            "The mains hum lines are left out of TD+N, the noise and the SNR. Use this for hum that comes from the bench and not from the device. TD+N on other analyzers includes hum.")}
+# (and a second sentence of the same control)
+NOW_TOO = [(("panels.js 1288", "Open-circuit measurement"), "Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.",
+            "A run without a load is allowed. Never run a valve amplifier with an output transformer this way: without a load, the transformer can flash over."),
+           (("panels.js 1516", "Measurement mode"), "Check the levels.",
+            "A sweep takes at most 400 steps. Enter a larger step size.")]
+SENTENCES = [(at, old, new) for at, (old, new) in NOW.items()] + NOW_TOO
 NOT_AS_IT_WAS.update({at: PLAIN for at in NOW})
 
 
@@ -128,10 +144,10 @@ def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
     lost = [(w["at"], w["control"], t) for w in WARNINGS for t in w["text"] if t not in code]
     assert [x for x in lost if x[:2] not in NOT_AS_IT_WAS] == []
     assert {x[:2] for x in lost} == set(NOT_AS_IT_WAS), "an exception that is none any more"
-    # (of an entry with an exception, the one text alone)
-    assert {(a, c): t for a, c, t in lost if (a, c) in NOW} == {at: old for at, (old, new) in NOW.items()}
+    # (of an entry with an exception, these texts alone)
+    assert {((a, c), t) for a, c, t in lost if (a, c) in NOW} == {(at, old) for at, old, new in SENTENCES}
     drawn = code.replace("treated as Standard: ' + orders + '.'", "treated as Standard: orders 2 and 3, including the triple beats.'")          # (put together from two pieces)
-    assert [new for old, new in NOW.values() if new not in drawn] == [] and "'orders 2 and 3, including the triple beats'" in code
+    assert [new for at, old, new in SENTENCES if new not in drawn] == [] and "'orders 2 and 3, including the triple beats'" in code
     assert [t for a, c, t in lost if (a, c) in NOT_AS_IT_WAS and (a, c) not in NOW and NOT_AS_IT_WAS[(a, c)] is not RATING] == [
         "Hz: on a bin of the FFT block, as the first (steps of",
         "Hz); a larger FFT size brings it nearer.",
@@ -151,9 +167,12 @@ def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
         ", past the 40 V they may take.",
         "Above 2.83 Vpp, the most a level typed here may be (1 V RMS as a sine; it’s a peak). Set Level control to DUT output voltage to go higher.",
         "Above 2.83 Vpp, the most this project’s Generator level limit (0 dBV) allows: the limit is a peak.",
+        "Not used by a DAC run playing DSD: its own octave points.",
         "Not used: the ISO frequencies are log-spaced already.",
+        "Not used by a DAC run playing DSD: its own octave points.",
         "Not used: the ISO frequencies are log-spaced already.",
         "Check the step."]
+    assert "Not used: a DAC run that plays DSD has its own octave points." in code
     assert "it by more than 0.1 dB shows in red after the run." in code and len(WARNINGS) > 165
 
 

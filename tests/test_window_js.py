@@ -1139,10 +1139,10 @@ def test_the_standard_s_order_count_is_the_one_read(app):
         got[std] = run(tmp, c, ctl, "return QA.panels('imd');")
     c.set(imd={"std": "SMPTE", "lowTone": "Off the mains"}, noise={"mains": 60})
     off = run(tmp, c, ctl, "return QA.panels('imd');")
-    assert "Standard: 13th" in got["SMPTE"] and "Standard: 16th" in off and "Sidebands to ±750 Hz, as Audio Precision reads them" in got["SMPTE"]
+    assert "Standard: 13th" in got["SMPTE"] and "Standard: 16th" in off and "Sidebands to ±750 Hz, as Audio Precision counts them" in got["SMPTE"]
     # RP 120-2005's own reach, the pairs to 400 Hz, offered beside it for SMPTE alone
     assert "SMPTE RP 120: 7th" in got["SMPTE"] and "SMPTE RP 120: 9th" in off
-    assert not any("SMPTE RP 120" in got[k] or "Audio Precision reads" in got[k] for k in ("DIN", "CCIF", "Custom"))
+    assert not any("SMPTE RP 120" in got[k] or "Audio Precision counts" in got[k] for k in ("DIN", "CCIF", "Custom"))
     # from the low tone as played: 50 Hz on a 131k block at 48 kHz is 50.17 Hz, and 14 x 50.17 Hz is past 750 Hz
     c.set(imd={"std": "SMPTE", "lowTone": "Off the mains", "fft": 131072}, noise={"mains": 60})
     off131 = run(tmp, c, ctl, "return QA.rate() + ' ' + QA.panels('imd');")

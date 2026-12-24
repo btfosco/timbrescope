@@ -2506,7 +2506,7 @@ class Controller:
                 if g not in ST.SCHEMA or k not in ST.SCHEMA[g]:
                     raise ApiError(400, "invalid_setting", f"No setting {item}.")
                 if g in ("session", "analyzer"):
-                    raise ApiError(400, "bad_request", f"{item}: the project's and the analyzer's own details have no defaults to go back to.")
+                    raise ApiError(400, "bad_request", f"{item}: the project's and the analyzer's own details have no defaults.")
                 if (g, k) in ST.DEFAULT_WHEN:
                     hang.append((g, k))
                 elif (g != "limits" or k == "on") and self.settings[g].get(k) != ST.SCHEMA[g][k].default:
