@@ -73,7 +73,7 @@ DAC = {
     "gateExcessNs": ("number", "analysis", 100.0, (1, 100000), "dac_gate"),
     "gateMarginDb": ("number", "analysis", 10.0, (0, 40), "dac_gate"),
     "formats": ("text", "run", "", None, "dac_formats"),
-    "view": ("enum", "view", "Checks", ("Checks", "Levels", "Spectrum", "Clock"), "dac_view"),
+    "view": ("enum", "view", "Checks", ("Checks", "Levels", "Compression", "Spectrum", "Clock"), "dac_view"),
 }
 GROUPS = {
     "nmod": {"what": ("enum", "run", "Both", ("Signal modulation (6.4.4)", "Low-level noise modulation (6.4.5)", "Both"), "nmod_what"),

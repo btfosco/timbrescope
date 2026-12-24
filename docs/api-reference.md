@@ -787,7 +787,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `gateExcessNs` | Clock wander limit | 1 … 100000 | `100.0` | ns | analysis | always |
 | `gateMarginDb` | Clock error margin | 0 … 40 | `10.0` | dB | analysis | always |
 | `formats` | Sequence formats | text, up to 500 characters | `""` |  | run | always |
-| `view` | Graph | "Checks", "Levels", "Spectrum", "Clock" | `"Checks"` |  | view | always |
+| `view` | Graph | "Checks", "Levels", "Compression", "Spectrum", "Clock" | `"Checks"` |  | view | always |
 
 ### `nmod`
 

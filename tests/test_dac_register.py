@@ -101,7 +101,7 @@ def test_the_tables_list_the_same_keys_the_dac_ones_after_the_others():
     assert [ST.TITLES[m] for m in NEW] == ["DAC: device and path", "Noise modulation", "Out-of-band tests", "Low-level signals",
                                          "J-test & jitter"]
     assert set(NEW) <= set(ST.SEQUENCED) and set(NEW) <= set(HL.GOOD) and all(HL.GOOD[m] == "" for m in NEW)
-    assert plots.VIEWS["dac"] == ("checks", "levels", "spectrum", "clock")
+    assert plots.VIEWS["dac"] == ("checks", "levels", "compression", "spectrum", "clock")
     assert plots.VIEWS["nmod"] == ("sigmod", "noisemod")
     assert plots.VIEWS["oob"] == ("spectrum", "images", "filter", "impulse", "peaks")
     assert plots.VIEWS["lowlevel"] == ("waveform", "staircase", "offsets", "autocorr", "spectrum")

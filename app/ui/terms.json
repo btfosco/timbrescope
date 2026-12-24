@@ -13417,6 +13417,20 @@
    "value": "Levels"
   },
   {
+   "name": "Compression",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "",
+   "was": [],
+   "where": [],
+   "of": [
+    "dac.view"
+   ],
+   "value": "Compression"
+  },
+  {
    "name": "Clock timing",
    "kind": "choice",
    "status": "decided",

@@ -150,7 +150,8 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
             "zout": {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx", "Into a loudspeaker": "spk"}}
 # The DAC's own measurements [design 12.4]: their views are the generic result's, by name (app.dacviews draws them)
-DAC_VIEW_MAP = {"dac": {"Checks": "checks", "Levels": "levels", "Spectrum": "spectrum", "Clock": "clock"},
+DAC_VIEW_MAP = {"dac": {"Checks": "checks", "Levels": "levels", "Compression": "compression", "Spectrum": "spectrum",
+                        "Clock": "clock"},
                 "nmod": {"Signal modulation": "sigmod", "Noise modulation": "noisemod"},
                 "oob": {"Spectrum": "spectrum", "Images": "images", "Filter": "filter", "Impulse": "impulse", "Peaks": "peaks"},
                 "lowlevel": {"Waveform": "waveform", "Staircase": "staircase", "Offsets": "offsets", "Autocorrelation": "autocorr",

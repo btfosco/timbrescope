@@ -2142,7 +2142,7 @@
   // roles as app.dacviews.draw styles them: measured solid in its channel's colour, as sent dashed, the analyzer dotted,
   // a limit as the graph's limits are drawn, a reference thin and dashed.
   const DAC_VIEW_MAP = {
-    dac: { Checks: 'checks', Levels: 'levels', Spectrum: 'spectrum', Clock: 'clock' },
+    dac: { Checks: 'checks', Levels: 'levels', Compression: 'compression', Spectrum: 'spectrum', Clock: 'clock' },
     nmod: { 'Signal modulation': 'sigmod', 'Noise modulation': 'noisemod' },
     oob: { Spectrum: 'spectrum', Images: 'images', Filter: 'filter', Impulse: 'impulse', Peaks: 'peaks' },
     lowlevel: { Waveform: 'waveform', Staircase: 'staircase', Offsets: 'offsets', Autocorrelation: 'autocorr', Spectrum: 'spectrum' },

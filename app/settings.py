@@ -875,7 +875,7 @@ SCHEMA["dac"] = {
     "gateExcessNs": N("analysis", round(_DT.GATE_EXCESS_MAX_S * 1e9, 6), "Clock wander limit", 1.0, 100000.0, "ns", "dac_gate"),   # [design 8.4]
     "gateMarginDb": N("analysis", _DT.GATE_MARGIN_DB, "Clock error margin", 0.0, 40.0, "dB", "dac_gate"),                           # [design 8.4]
     "formats": T("", "Sequence formats", "dac_formats", "run"),
-    "view": E("view", "Checks", "Graph", ("Checks", "Levels", "Spectrum", "Clock"), "dac_view"),
+    "view": E("view", "Checks", "Graph", ("Checks", "Levels", "Compression", "Spectrum", "Clock"), "dac_view"),
 }
 # The new measurements' own groups [design 12.4] (registered as measurements further down): nmod for signal
 # modulation noise and low-level noise modulation [AES17 6.4.4, 6.4.5], oob for out-of-band noise and images

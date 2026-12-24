@@ -174,11 +174,14 @@ def test_a_polarity_signal_with_no_level_stated_departs():
 
 # ---- the view Compression ---------------------------------------------------------------------------------------------------
 
-def test_the_view_compression_has_one_name_and_lies_under_more_on_both_pages():
-    """The Graph setting of neither page lists it, so it is no view of the setting's map (a view the map named would be
-    refused when chosen); it is titled, and chosen under More."""
-    for page in ("dac", "oob"):
-        assert "compression" not in plots.DAC_VIEW_MAP[page].values()
+def test_the_view_compression_has_one_name_and_is_a_choice_of_the_dac_pages_graph():
+    """The DAC page's Graph setting lists it beside Levels, the ladder's other graph, so it is chosen and saved as the
+    others are; Out-of-band tests' lies under More (a view its map named would be refused when chosen)."""
+    from app import settings as ST
+    assert plots.DAC_VIEW_MAP["dac"]["Compression"] == "compression"
+    s = ST.validate_patch(ST.defaults(), {"dac": {"view": "Compression"}})
+    assert s["dac"]["view"] == "Compression" and plots.view_setting("dac", s) == "Compression"
+    assert "compression" not in plots.DAC_VIEW_MAP["oob"].values()
     assert DA.VIEW_TITLES["compression"] == "Compression"
     s = M.Series("ladderShortfall:L", "Shortfall from the gain", A.SHORTFALL_GRAPH[0], [-1.0, 0.0], [0.0, 0.1], "dBFS",
                  A.SHORTFALL_GRAPH[1], channel="L")

@@ -269,8 +269,8 @@ VIEW_TITLES = {"thdn-frequency": "THD+N against frequency", "thdn-level": "THD+N
                "noisemod": "Noise modulation", "stability": "Gain stability", "delay": "Group delay",
                "images": "Images", "checks": "Path checks", "clock": "Clock: timing of each block",
                "sidebands": "Lines beside the tone", "skirt": "Skirt as jitter",
-               # (a DAC check's shortfall up the ladder, and Out-of-band tests' Compression against frequency; under More
-               # on both pages: app.settings' Graph setting lists neither)
+               # (a DAC check's shortfall up the ladder, a choice of its Graph setting; and Out-of-band tests' Compression
+               # against frequency, under More there: its Graph setting does not list it)
                "compression": "Compression"}
 # a unit whose words depend on the view: a time in the skirt is jitter, not the clock's timing against the fit
 _VIEW_AXIS_WORDS = {("skirt", "ns"): "Jitter RMS, running total", ("skirt", "ns/√Hz"): "Jitter density"}
