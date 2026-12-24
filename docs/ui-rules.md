@@ -165,8 +165,12 @@ The blue mark is on in the sequence editor and on the pages listed in `MARKS_DEF
 its id in that list, and add it to the pages of `test_the_mark_is_on_for_the_pages_listed_alone`. A page marks its own settings
 but for those that only say how a result is shown (kind `view`): the ones that its cards' Reset card puts back. The default comes
 from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` decides what Reset stores: the one that goes with the
-settings in force as it is applied, after every change made before it. If a Reset would put one end of a range past
-the other, the app refuses it with the cause, as it refuses a typed value.
+settings in force as it is applied, after every change made before it. On most pages, if a
+Reset would put one end of a range past the other, the app refuses it with the cause, as it refuses a typed value. On Noise & hum,
+IMD, Crosstalk sweep, CMRR and Output & input impedance the line has no Reset then, and says what to change first ("Default 7000 Hz ·
+Change Lower tone frequency first"); Reset card resets both ends. The line of Second load names its default without Reset while the
+first load is the same ("Default 4 Ω · The same as the first load"), because no run can use two equal loads, and Reset card leaves
+that setting out.
 
 *Checked by `test_ui_rules_pattern.py`, and setting by setting by the `test_ui_rules_phase3_` file of each group of pages.*
 

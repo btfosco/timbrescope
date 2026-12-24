@@ -46,7 +46,7 @@ def test_maximum_imd_order_for_three_tones_offers_standard_and_2_and_reads_a_kep
     assert "set for another IMD type" not in text(h)
     for kept, word in ((3, "3rd"), (7, "7th")):
         h = panel(c, ctl, tmp, maxOrder=kept)
-        assert f"⚠ The {word} order set for another IMD type is read as Standard here: orders 2 and 3, the triple beats among them." in text(h)
+        assert f"⚠ The {word} order was set for another IMD type. Here it is treated as Standard: orders 2 and 3, including the triple beats." in text(h)
         assert not re.search(r'data-set="imd\.maxOrder" data-v="[^"]*" class="on"', h)                       # (neither is pressed)
 
 
@@ -116,7 +116,7 @@ def test_the_tone_fields_quote_the_tones_as_played_the_right_triple_beat_and_a_r
         c.set(imd={"tf1": 15.0})
     st["settings"]["imd"].update(tf1=15.0, tf2=10050.0, tf3=20000.0)
     h = text(html.unescape(window_js(tmp, "return QA.panels('imd');", st, c.schema())))
-    assert "✗ At least 20 Hz at this FFT size and rate: nearer 0 Hz its lobe meets its own image and it reads low." in h
+    assert "✗ At least 20 Hz at this FFT size and sample rate. Closer to 0 Hz, the tone overlaps its mirror image in the spectrum, and the level measured is too low." in h
 
 
 def test_the_reference_hints_say_what_each_reference_is(app):
@@ -133,4 +133,4 @@ def test_the_reference_hints_say_what_each_reference_is(app):
     assert "data-lines" not in panel(c, ctl, tmp, std="CCIF").split('data-set="imd.ccifRef"')[1][:200]
     c.set(imd={"std": "Three-tone"})
     h = text(panel(c, ctl, tmp, ccifRef="One tone"))
-    assert "Relative to the loudest tone as played" in h
+    assert "Relative to the loudest tone as played. If the loudest tones are equal, the one with the highest frequency is the reference." in h

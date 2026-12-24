@@ -491,7 +491,7 @@
     // (a run of Output & input impedance or Impedance that would be refused as set, with a run on show: said here,
     // with the way to where it is put right; with none on show the run line and the empty graph say it)
     const needNow = !unchecked && (QA.S.results || {})[page] && QA.needs(page);
-    const first = needNow ? `<p class="nr-cond nr-first">${esc('Refused as set: ' + needNow)} ${QA.needsWay(QA.needsTo(page), page)}</p>` : unchecked ? `<p class="nr-cond nr-first">${esc(unchecked.charAt(0).toUpperCase() + unchecked.slice(1))}. <button type="button" class="linkish" data-act="nav" data-page="dac" title="The DAC check: Run on that page">Open DAC: device and path</button></p>` : '';
+    const first = needNow ? `<p class="nr-cond nr-first">${esc('Refused as set: ' + needNow.replace(/'/g, '’'))} ${QA.needsWay(QA.needsTo(page), page)}</p>` : unchecked ? `<p class="nr-cond nr-first">${esc(unchecked.charAt(0).toUpperCase() + unchecked.slice(1))}. <button type="button" class="linkish" data-act="nav" data-page="dac" title="The DAC check: Run on that page">Open DAC: device and path</button></p>` : '';
     // (fix 2, item 20: each way leads to where the ones not entered are set: de-emphasis under DUT specifications)
     const inSpec = miss.filter((x) => /de-emphasis/.test(x)), inCond = miss.filter((x) => !/de-emphasis/.test(x));
     const ways = (inCond.length ? `<button type="button" class="linkish" data-act="open-conditions" data-panel="dac_power" data-fold="dac:Test conditions" title="The DAC page’s Test conditions panel">Test conditions</button>` : '')

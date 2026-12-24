@@ -1097,11 +1097,11 @@ def test_am_only_can_be_chosen_in_the_window_for_sidebands_and_says_what_it_read
     btns, txt = seg(std="SMPTE", mode="Single", sum="Voltages")
     assert btns == ["Voltages", "Powers", "AM only (RP120)"], btns
     btns, txt = seg(sum="AM only (RP120)")
-    assert "AM only (RP120) reads sidebands" not in txt
+    assert "AM only (RP120) applies to sidebands only" not in txt
     btns, txt = seg(std="Custom", kind="Difference", f1=19000.0, f2=20000.0, ratio=1.0, sum="Voltages")
     assert btns == ["Voltages", "Powers"], btns                    # difference tones: nothing to demodulate
     btns, txt = seg(sum="AM only (RP120)")
-    assert "⚠ AM only (RP120) reads sidebands: difference tones add as powers, 3 dB lower for an equal pair." in txt
+    assert "⚠ AM only (RP120) applies to sidebands only. Difference tones are added as powers instead, which gives a result 3 dB lower for an equal pair." in txt
 
 
 def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):

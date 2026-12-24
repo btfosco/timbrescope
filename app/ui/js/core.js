@@ -1513,11 +1513,21 @@ window.QA = (() => {
     return row ? row.default : (S[k] || {}).default;
   };
   // Whether the app takes the default of a setting beside the rest of its group, G, at a sample rate (app/settings.py, check_consistency).
-  // stuck: it does not, and the line of the setting names the default without a Reset; also: the settings that a reset takes with it.
+  // stuck: it does not, and the line of the setting names the default without a Reset; say: why, or what to change first; left: Reset
+  // card leaves the setting out too; also: the settings that a reset takes with it.
   // A file, a noise and listening have no frequency, so theirs has no row and may be one that a tone may not have
   const TONE_TOP = { gen: 0.45, trend: 0.475 };             // (of the sample rate)
-  QA.resetGuard = (g, k, G, rate, def) => (g === 'gen' && (k === 'on' || k === 'period') ? { stuck: !(k === 'on' ? def < G.period : G.on < def) }
-    : k === 'signal' && TONE_TOP[g] && G.freq >= TONE_TOP[g] * rate ? { also: ['freq'] } : {});
+  // The settings of these pages of which the app takes the first only below the second
+  const ENDS = [['start', 'stop']], RISING = { noise: [['lo', 'hi']], xtalk: ENDS, cmrr: ENDS, zout: ENDS,
+    imd: [['f1', 'f2'], ['tf1', 'tf2'], ['tf2', 'tf3'], ['fStart', 'fStop'], ['from', 'to'], ['fromV', 'toV'], ['fromW', 'toW']] };
+  QA.resetGuard = (g, k, G, rate, def) => {
+    if (g === 'gen' && (k === 'on' || k === 'period')) return { stuck: !(k === 'on' ? def < G.period : G.on < def) };
+    if (k === 'signal' && TONE_TOP[g] && G.freq >= TONE_TOP[g] * rate) return { also: ['freq'] };
+    const p = (RISING[g] || []).find(([a, b]) => (k === a && !(def < G[b])) || (k === b && !(G[a] < def)));
+    if (p) return { stuck: true, say: 'Change ' + QA.S.schema.groups[g][p[k === p[0] ? 1 : 0]].label + ' first' };
+    // (two equal loads are stored, and the run is then refused: app/zout.py, problem)
+    return g === 'zout' && k === 'load2' && def === QA.loadOhms() ? { stuck: true, left: true, say: 'The same as the first load' } : {};
+  };
   const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
   const written = (send) => { inQueue = false; const p = send(); return inQueue ? p : counted(p); };      // (one in the queue is counted there)
   QA.resetKeys = (keys) => written(() => resetNow(keys));

@@ -81,6 +81,42 @@ NOT_AS_IT_WAS = {("panels.js 1625", "Load power rating"): RATING, ("panels.js 17
                  ("panels.js 1806", "Step size"): PLAIN, ("panels.js 1791", "Spacing"): ISO, ("panels.js 1797", "Spacing"): ISO,
                  **{(f"panels.js {n}", c): PLAIN for n, c in ((1344, "Second tone frequency"), (1345, "Burst period"), (1348, "Modulation frequency"), (1349, "File"), (1377, "Acquisition length (wow & flutter)"),
                                                               (1420, "Measurement duration"), (1421, "Logging interval"), (1566, "Level control (wave)"), (1570, "DUT output voltage (Vpp)"), (1572, "Generator level (Vpp)"))}}
+# Noise & hum, IMD and Output & input impedance: the sentence of 0.57.0 and the one that says the same facts now
+NOW = {("panels.js 15", "Sweep points (DAC, ISO 2/3)"): ("From a DAC: AES17’s octave points from 20 Hz, in place of every 2/3 octave; Start and Stop frequency are not used.",
+           "A DAC run plays AES17’s octave points from 20 Hz instead of every 2/3 octave, and does not use Start and Stop frequency."),
+       ("panels.js 710", "Averaging type (cross-correlation)"): ("One device output to both inputs by a splitter: shared figures added.",
+           "A splitter feeds one device output to both inputs, and the result adds figures for what the two inputs share."),
+       ("panels.js 1244", "Input termination"): ("Say how the device’s input is terminated, and the result says so. A noise reading means little without it.",
+           "Choose how the device’s input is terminated, so that the result states it. A noise reading means little without it."),
+       ("panels.js 1253", "Detector"): ("As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.",
+           "ITU-R 468 measures noise with this detector. Peaks count, because the ear notices clicks and crackle. Use it with the 468 weighting. It needs a recording of 2 s or more."),
+       ("panels.js 1263", "Spectral density"): ("dBV/√Hz, each column’s power mean: the noise floor reads the same whatever the FFT size; tones don’t.",
+           "In dBV/√Hz, each column of the graph shows the mean power of its bins. The noise floor is then the same at every FFT size, but the level of a tone is not."),
+       ("panels.js 1286", "Second load"): ("The same as the first: it must differ.",
+           "The same as the first load. The two must differ, because the output impedance is calculated from the change in level between them."),
+       ("panels.js 1288", "Open-circuit measurement"): ("A load on both passes: the safe choice for amplifiers.",
+           "A load is missing, and a run without one is refused while this is Off. Enter both loads: a load on both passes is the safe choice for amplifiers."),
+       ("panels.js 1316", "Loudspeaker load model"): ("None imported yet: a ZMA text file, or an Impedance run of this project.",
+           "No loudspeaker is imported yet. Import a ZMA text file, or use an Impedance run of this project."),
+       ("panels.js 1495", "Lower tone frequency"): ("at this FFT size and rate: nearer 0 Hz its lobe meets its own image and it reads low.",
+           "at this FFT size and sample rate. Closer to 0 Hz, the tone overlaps its mirror image in the spectrum, and the level measured is too low."),
+       ("panels.js 1505", "Upper tone frequency"): ("Above the lower tone.",
+           "Not above Lower tone frequency. Enter a higher frequency."),
+       ("panels.js 1512", "Middle tone frequency"): ("Above the lower tone.",
+           "Not above Lower tone frequency. Enter a higher frequency."),
+       ("panels.js 1513", "Upper tone frequency"): ("Above the middle tone.",
+           "Not above Middle tone frequency. Enter a higher frequency."),
+       ("panels.js 1516", "Measurement mode"): ("For two tones: Multitone and NPR fill the band already.",
+           "A frequency sweep is for two tones. Multitone and NPR already fill the band."),
+       ("panels.js 1530", "Number of tones"): ("The lowest fall in equal steps: the bins are too coarse for their spacing.",
+           "The lowest tones are in equal steps, because the FFT bins are too coarse for their spacing."),
+       ("panels.js 1548", "Maximum IMD order (Three-tone)"): ("set for another IMD type is read as Standard here: orders 2 and 3, the triple beats among them.",
+           "was set for another IMD type. Here it is treated as Standard: orders 2 and 3, including the triple beats."),
+       ("panels.js 1550", "IMD summation method"): ("AM only (RP120) reads sidebands: difference tones add as powers, 3 dB lower for an equal pair.",
+           "AM only (RP120) applies to sidebands only. Difference tones are added as powers instead, which gives a result 3 dB lower for an equal pair."),
+       ("panels.js 1553", "Multitone hum inclusion"): ("The mains’ hum lines taken out of TD+N, the noise and the SNR too: for hum from the bench, not the device. Other analyzers’ TD+N holds it.",
+           "The mains hum lines are left out of TD+N, the noise and the SNR. Use this for hum that comes from the bench and not from the device. TD+N on other analyzers includes hum.")}
+NOT_AS_IT_WAS.update({at: PLAIN for at in NOW})
 
 
 def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
@@ -93,7 +129,10 @@ def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
     assert [x for x in lost if x[:2] not in NOT_AS_IT_WAS] == []
     assert {x[:2] for x in lost} == set(NOT_AS_IT_WAS), "an exception that is none any more"
     # (of an entry with an exception, the one text alone)
-    assert [t for a, c, t in lost if (a, c) in NOT_AS_IT_WAS and NOT_AS_IT_WAS[(a, c)] is not RATING] == [
+    assert {(a, c): t for a, c, t in lost if (a, c) in NOW} == {at: old for at, (old, new) in NOW.items()}
+    drawn = code.replace("treated as Standard: ' + orders + '.'", "treated as Standard: orders 2 and 3, including the triple beats.'")          # (put together from two pieces)
+    assert [new for old, new in NOW.values() if new not in drawn] == [] and "'orders 2 and 3, including the triple beats'" in code
+    assert [t for a, c, t in lost if (a, c) in NOT_AS_IT_WAS and (a, c) not in NOW and NOT_AS_IT_WAS[(a, c)] is not RATING] == [
         "Hz: on a bin of the FFT block, as the first (steps of",
         "Hz); a larger FFT size brings it nearer.",
         "More than the cycles on.",
