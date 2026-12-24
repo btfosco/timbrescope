@@ -1494,9 +1494,10 @@ window.QA = (() => {
       if ((group + '.' + key) in revs && QA.revOf(group + '.' + key) !== revs[group + '.' + key]) return null;   // (a newer edit decides)
       const why = (other ? other + ': ' : '') + said.replace(/^\w+\.\w+:\s*/, '');
       // (held while a job runs, 409 busy: nothing is wrong with what was typed, so the control is drawn again at its true value)
-      const held = !!e && e.code === 'busy';
+      // (nor while the settings from before a sequence are not back; the limits are drawn beside the results)
+      const held = !!e && (e.code === 'busy' || e.code === 'settings_not_back');
       QA.S.ui.fieldErr[group + '.' + key] = Object.assign({ text: why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? '' : '.') + ' Not changed.' }, held ? {} : { typed: String(value) });
-      if (held) { QA.forget('panels'); QA.forget('sheet'); }
+      if (held) ['panels', 'sheet', 'moreLimits'].forEach(QA.forget);
       QA.toast((sch && sch.label ? sch.label + ': ' : '') + why, 7000);
       QA.render();
       return null;

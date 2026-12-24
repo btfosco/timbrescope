@@ -3031,9 +3031,9 @@ class Controller:
 
     def not_back_info(self) -> Optional[dict]:
         """The state's settingsNotBack: {why, text} while the settings from before a sequence's run are not back in force, or None."""
-        return None if self._not_back is None else {"why": self._not_back, "text": self.NOT_BACK_WORDS.format(why=self._not_back)
-                                                    + " The pages have the settings of the sequence’s steps, and nothing plays. The project file "
-                                                      "has the settings from before the sequence."}
+        return None if self._not_back is None else {"why": self._not_back, "text": f"The settings from before the sequence could not be put back: {self._not_back}. "
+                                                    "The pages have the settings of the sequence’s steps, and nothing plays. The project file has the "
+                                                    "settings from before the sequence. Put them back, or close and open the project."}
 
     def put_settings_back(self) -> dict:
         """Put the settings from before a sequence's run back, where that failed as the run ended (the state's settingsNotBack):

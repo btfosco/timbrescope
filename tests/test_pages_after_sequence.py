@@ -593,9 +593,11 @@ def test_the_window_shows_the_refusal_under_the_control_with_its_true_value(c, t
     look = """QA.S.server.view.page = 'thd'; QA.render = () => {}; QA.toastLog = [];
       const no = Object.assign(new Error('%s'), { status: 409, code: 'busy', group: 'thd', key: 'freq' });
       QA.patch = () => Promise.reject(no);
+      const again = []; QA.forget = (id) => { again.push(id); };       // (the parts drawn again: the control at its true value)
       await QA.set('thd', 'freq', '500');
-      done({ err: QA.S.ui.fieldErr['thd.freq'], log: QA.toastLog, col: QA.panels('thd') });""" % HELD
+      done({ again, err: QA.S.ui.fieldErr['thd.freq'], log: QA.toastLog, col: QA.panels('thd') });""" % HELD
     a = window_js_async(tmp_path, look, c.state(), _schema(c), {})
+    assert {"panels", "moreLimits"} <= set(a["again"])             # (a limit's box stands beside the results)
     assert a["err"] == {"text": HELD + " Not changed."} and a["log"] == ["Generator frequency: " + HELD]
     row = a["col"][a["col"].index('data-set="thd.freq"'):]
     assert HELD in row and 'value="2000"' in row[:300] and "500" not in row[:300]

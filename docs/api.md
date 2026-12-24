@@ -2303,8 +2303,7 @@ the same as the one in force is refused too, because it may be a step's and not 
 `GET /api/v1/jobs/{id}/wait` and then sends the change.
 
 The project's file has the settings from before the run at every save from the start of the run to its end. A project whose run
-was cut off, because the app quit or crashed, opens with them. `GET /setup` and `POST /setup/export` give them too while a
-sequence runs. The diagnostics are the exception: they have the page as it is at that moment, a step's settings among them. If a
+was cut off, because the app quit or crashed, opens with them. `GET /setup` gives them too while a sequence runs. If a
 sequence fails as it is being started, the settings are as they were before it. If something fails as a run ends, the settings
 from before the run are put back all the same, the hookup's confirmation is withdrawn, no tone is played and `error` says what
 failed. It also says so if the project's file could not be written.
