@@ -2289,7 +2289,7 @@
   const LEFT = ['Signal source', 'Format', 'Generator', 'Generator outputs', 'Sweep', 'Search', 'Loads', 'Series resistor', 'Test signal', 'Test', 'Offsets', 'Offsets and the tone', 'Tone frequency', 'Test file'];
   const RIGHT = ['Analyzer input', 'Each step', 'Acquisition', 'Sampling', 'Bandwidth & weighting', 'Analysis', 'Averaging', 'Results', 'Reading', 'Undriven channel', 'Graph', 'Display'];
   const BESIDE = { thd: ['Analyzer input', 'Bandwidth & weighting', 'Other settings'], noise: ['Analyzer input', 'Bandwidth & weighting', 'Display'], tvf: ['Bandwidth & weighting'], tvl: ['Other settings'],
-    trend: ['Bandwidth & weighting'], maxout: ['Bandwidth & weighting'], gen: ['Analyzer input', 'Bandwidth & weighting'], pop: ['Acquisition'] };
+    trend: ['Bandwidth & weighting'], maxout: ['Bandwidth & weighting'], gen: ['Analyzer input', 'Bandwidth & weighting'], pop: ['Acquisition'], wf: ['Analyzer input'] };
   const stacksOf = (cards) => {
     const also = BESIDE[page] || [], isLeft = (t) => LEFT.indexOf(t) >= 0 || also.indexOf(t) >= 0;
     const at = (list, t) => { const i = list.indexOf(t); return t === 'Other settings' ? 99 : i < 0 ? 98 : i; };

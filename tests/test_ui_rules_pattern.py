@@ -113,7 +113,7 @@ STACKS = """const read = () => { const P = $('#creator .cr-panels'), S = $$('#cr
 """
 # (the cards of a measurement that stand at the left with them, so that the two stacks are near one height: panels.js, BESIDE)
 BESIDE = {"thd": {"Analyzer input", "Bandwidth & weighting", "Other settings"}, "noise": {"Analyzer input", "Bandwidth & weighting", "Display"}, "tvf": {"Bandwidth & weighting"}, "tvl": {"Other settings"},
-          "trend": {"Bandwidth & weighting"}, "maxout": {"Bandwidth & weighting"}, "gen": {"Analyzer input", "Bandwidth & weighting"}, "pop": {"Acquisition"}}
+          "trend": {"Bandwidth & weighting"}, "maxout": {"Bandwidth & weighting"}, "gen": {"Analyzer input", "Bandwidth & weighting"}, "pop": {"Acquisition"}, "wf": {"Analyzer input"}}
 LEFT = {"Signal source", "Format", "Generator", "Generator outputs", "Sweep", "Search", "Loads", "Series resistor", "Test signal", "Test", "Offsets", "Offsets and the tone", "Tone frequency", "Test file"}
 
 
