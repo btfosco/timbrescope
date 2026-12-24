@@ -771,6 +771,7 @@ for _k in ("emph", "level", "drive", "outV", "outW", "regulate", "approach", "dw
 DAC_SOURCES = ("Analyzer outputs", "Audio device", "Test files")
 DAC_DIGITAL = ("Audio device", "Test files")           # the sources that play digital codes to a DAC
 DAC_PLAYERS = ("This computer", "I play them")         # who plays the test files (dac.player)
+DAC_CONVERSIONS = ("None", "Resampled or converted")   # what the person's player does to them (dac.conversion)
 # The PCM rates of [design 4.2], 44.1 kHz to 768 kHz (dac.sink.files.PCM_RATES is the same list; a test keeps them in
 # step)
 DAC_RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000)
@@ -811,6 +812,11 @@ SCHEMA["dac"] = {
     # or the person, file by file when asked (a player the computer can't drive: a streamer, a disc player)
     "player": E("run", DAC_PLAYERS[0], "Playback mode", DAC_PLAYERS, "dac_player",
                 relevant=cond('source == "Test files"', lambda g: g.get("source") == "Test files")),
+    # whether the person's player changes the files before the DAC (oversampling, sample-rate conversion, PCM to DSD): the
+    # DAC check then reports the rate and the word length and judges neither (dac_converts, dac.pathcheck.converting)
+    "conversion": E("run", DAC_CONVERSIONS[0], "Player conversion", DAC_CONVERSIONS, "dac_conversion",
+                    relevant=cond('source == "Test files" and player == "I play them"',
+                                  lambda g: g.get("source") == "Test files" and g.get("player", DAC_PLAYERS[0]) == DAC_PLAYERS[1])),
     "format": E("run", "PCM", "Format", ("PCM", "DSD"), "dac_format", relevant=_digital),
     "rate": E("run", 48000, "PCM sample rate", DAC_RATES, "dac_rate", "Hz", relevant=_pcm),
     "bits": E("run", 24, "Word length", DAC_BITS, "dac_bits", "bits", relevant=_pcm),
@@ -917,6 +923,13 @@ def dac_digital(s: dict) -> bool:
     """Whether the settings `s` (all groups) play digital codes to a DAC: the dac group's source is an audio device or
     test files, not the analyzer's outputs."""
     return isinstance(s, dict) and isinstance(s.get("dac"), dict) and s["dac"].get("source") in DAC_DIGITAL
+
+
+def dac_converts(s: dict) -> bool:
+    """Whether the settings `s` (all groups) state that the person's own player converts the test files before the DAC
+    (dac.conversion): the one rule, dac.pathcheck.converting, for the hookup, the DAC check's key and the checks."""
+    from dac.pathcheck import converting              # here: it needs numpy, which the client does without
+    return isinstance(s, dict) and converting(s.get("dac"))
 
 
 # DSD rates by name: DSD64, 128 and 256 of the 44.1 kHz family (64 times 44.1 kHz is the 2.8224 MHz of [DoP 1.1 §2]);

@@ -3355,6 +3355,8 @@ class Controller:
             return (f"dac|{d['route']}|{d['device']}|{d['family']}|{d['output']}|in {d['in']}"
                     # who plays the test files: this computer's sound output is another destination than a player's
                     + (f"|player {d['player']}" if d["player"] else "")
+                    # a player stated as converting the files: another sentence of the checks (none stated: as before)
+                    + ("|converts" if d.get("conversion") else "")
                     # the device this computer plays the files to itself (since 0.30.0; none: as before)
                     + (f"|to {d['to']}" if d.get("to") else "")
                     # the extra check of a device that drives something aloud, where it was shown (since 0.30.0)
@@ -3419,7 +3421,7 @@ class Controller:
     # -- the DAC's hookup [design 12.3] --------------------------------------------------------------------------------
     _DAC_PART_WORDS = {"route": "where the signal comes from", "device": "the DAC", "family": "the format",
                        "output": "the DAC's output", "in": "the analyzer's inputs' wiring",
-                       "player": "who plays the files", "to": "the device this computer plays the files to",
+                       "player": "who plays the files", "conversion": "Player conversion", "to": "the device this computer plays the files to",
                        "ext": "the gain before the inputs",
                        "fs": "the DAC's stated full-scale output", "demo": "demo mode"}
 
@@ -3548,6 +3550,7 @@ class Controller:
         return {"route": str(d.get("source") or "Analyzer outputs"),
                 "device": cls._dac_device_id(settings) if ST.dac_digital(settings) else "",
                 "player": cls._dac_player_of(settings),
+                "conversion": settings["dac"]["conversion"] if ST.dac_converts(settings) else None,
                 "to": cls._dac_files_device(settings) or None,
                 "drives": cls._dac_drives(settings),
                 "family": "DSD" if d.get("format") == "DSD" else "PCM",
@@ -3573,6 +3576,8 @@ class Controller:
         def say(k: str, v: Any) -> str:
             if k == "demo":
                 return "on" if v else "off"
+            if k == "conversion":
+                return f"“{v or ST.DAC_CONVERSIONS[0]}”"
             if k == "device":
                 return f"“{v}”" if v else "none"
             if k == "to":                              # (never its identifier, which can carry a serial)
@@ -3592,7 +3597,9 @@ class Controller:
                   f"{cls._DAC_PART_WORDS[k]}, from {say(k, a.get(k))} to {say(k, b.get(k))}")
                  for k in cls._DAC_PART_WORDS if a.get(k) != b.get(k)
                  # who plays the files belongs to the test-file route: a change of route says it all
-                 and not (k in ("player", "to") and a.get("route") != b.get("route"))]
+                 and not (k in ("player", "to", "conversion") and a.get("route") != b.get("route"))
+                 # ... and what the player does to the files, to who plays them
+                 and not (k == "conversion" and a.get("player") != b.get("player"))]
         return "; ".join(moved) if moved else "the hookup these settings need is another"
 
     @_either
@@ -3657,6 +3664,8 @@ class Controller:
              "page, with no effects or other sounds between it and the DAC: the program's player plays each part to it "
              "as written." if computer
              else
+             "The player converts each file before the DAC (oversampling, sample-rate conversion or conversion to DSD), "
+             "with no volume control or other effects between it and the DAC." if ST.dac_converts(s) else
              "The player plays each file as written, at its own rate and word length, with no volume control, "
              "resampling or effects between it and the DAC." if files else
              f"The program may take sole use of {dev} and change its sample rate."),
@@ -3864,7 +3873,7 @@ class Controller:
 
     @staticmethod
     def _dac_key_parts(key: str) -> Optional[Dict[str, Any]]:
-        """The parts a DAC's hookup key names ("dac|route|device|family|output|in wiring[|player who][|to device][|ext dB dB][|fs volts][|demo]"), or None
+        """The parts a DAC's hookup key names ("dac|route|device|family|output|in wiring[|player who][|converts][|to device][|ext dB dB][|fs volts][|demo]"), or None
         when it isn't one."""
         bits = key.split("|")
         if len(bits) < 5 or bits[0] != "dac":
@@ -3875,6 +3884,7 @@ class Controller:
         fs = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("fs ") else None
         ext = bits.pop()[4:] if len(bits) > 5 and bits[-1].startswith("ext ") else None
         to = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("to ") else None
+        converts = len(bits) > 5 and bits[-1] == "converts" and bool(bits.pop())
         player = bits.pop()[7:] if len(bits) > 5 and bits[-1].startswith("player ") else None
         wiring = bits.pop()[3:] if len(bits) > 5 and bits[-1].startswith("in ") else None
         if len(bits) < 5:
@@ -3884,7 +3894,8 @@ class Controller:
         except ValueError:
             ext_t = ext
         return {"route": bits[1], "device": "|".join(bits[2:-2]), "family": bits[-2], "output": bits[-1], "in": wiring,
-                "player": player, "to": to, "ext": ext_t, "fs": fs, "demo": demo}
+                "player": player, "conversion": ST.DAC_CONVERSIONS[1] if converts else None, "to": to, "ext": ext_t, "fs": fs,
+                "demo": demo}
 
     @_either
     def _hookup_key_change_words(cls, was: str, now: str) -> str:
@@ -9964,6 +9975,10 @@ class Controller:
             # [design 4.3]: who played the files: a check made with the other player is not this one's (another
             # destination, another chain), and one kept before it was a setting was the person's
             rig += f"|player {player}"
+        if ST.dac_converts(s):
+            # (dac.conversion): a check made through a player stated as converting the files judged neither the rate nor
+            # the word length, so it does not stand for one that plays them as written, nor the reverse
+            rig += "|converts"
         if to:
             # (since 0.30.0) the device this computer played the files to itself, with sole use: a check made with
             # macOS's player, or to another device, is not this one's
@@ -10024,8 +10039,11 @@ class Controller:
             return f"Not run: the latest DAC check at {fmt} could not be made ({failed[1].rstrip('.')}). Put right what it found, then {go[0].lower()}{go[1:]}"
         if self._dac_newer_failed(newest, last):
             last = newest
-        if last is None and self._dac_checked_otherwise(s):
-            return f"Not run: this DAC has not been checked as it is set up now, at {fmt}. {go}"
+        made = self._dac_checked_otherwise(s) if last is None else None
+        if made:
+            # (a check made with the other Player conversion: the cause named; any other change said as it was)
+            how = f" Its last check was made {made}." if self.CHECKED_CONVERSION_WORDS.split("“")[0] in made else ""
+            return f"Not run: this DAC has not been checked as it is set up now, at {fmt}.{how} {go}"
         bad = self._dac_failed_paths(last[2]) if last is not None else []
         if bad:
             return (f"Not run: the last DAC check at {fmt} failed ({', '.join(bad)}). Put right what it found, then "
@@ -10530,6 +10548,8 @@ class Controller:
                 return r["id"], got[0], got[1]
         return None
 
+    CHECKED_CONVERSION_WORDS = "with Player conversion set to “{was}”"
+
     def _dac_checked_otherwise(self, s: Optional[dict] = None) -> Optional[str]:
         """(the lock held) Where the project holds no check under _dac_key for settings s but its last check for the same
         device and format was made otherwise: how, in words ("on the unbalanced output", "in demo mode", "with another
@@ -10557,14 +10577,17 @@ class Controller:
             pn = next((x[7:] for x in now if x.startswith("player ")), None)
             tw = next((x[3:] for x in was if x.startswith("to ")), None)
             tn = next((x[3:] for x in now if x.startswith("to ")), None)
-            was = [x for x in was if not x.startswith(("player ", "to "))]
-            now = [x for x in now if not x.startswith(("player ", "to "))]
+            cw, cn = "converts" in was, "converts" in now
+            was = [x for x in was if not x.startswith(("player ", "to ")) and x != "converts"]
+            now = [x for x in now if not x.startswith(("player ", "to ")) and x != "converts"]
             if pw != pn and pw:
                 said.append("with the files played by you" if pw == "I play them" else
                             "with the files played by this computer")
             elif tw != tn:
                 said.append("with the files played to another device" if tw else
                             "with the files played by macOS's own player")
+            elif cw != cn:
+                said.append(self.CHECKED_CONVERSION_WORDS.format(was=ST.DAC_CONVERSIONS[cw]))
             if was[0] != now[0]:
                 said.append("in demo mode" if was[0] == "demo" else "on the analyzer, not in demo mode")
             if was[1:2] != now[1:2]:

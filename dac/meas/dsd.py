@@ -1958,6 +1958,8 @@ def s11_lock(inp: MeasInput) -> Result:
                            else "; ".join(f"{ch}: {how_by[ch]}" for ch in shown))) if shown else ""
             tail = f" PCM full scale withheld: {'; '.join(f'{ch}, {how_by[ch]}' for ch in held)}." if held else ""
             pc = dataclasses.replace(pc, name="lock and switching", detail=f"{pc.detail} (on {part.name}{how}){tail}")
+            if _PC.converting((inp.settings or {}).get("dac")) and pc.word != "failed":
+                pc = _PC._not_judged(pc, _PC.CONVERTED_DOP_WORDS)        # (as path.dop)
             res.checks.append(pc)
             for ch, info in (pc.figures.get("channels") or {}).items():
                 res.readings.append(_rd("dopLock", "DoP lock: the decoded tone's THD+N", info.get("thdnDb"), "dB", ch,

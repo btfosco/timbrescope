@@ -2147,7 +2147,7 @@ A step runs with the app's defaults for every run and analysis setting of its me
 0.57.0 nothing comes from the measurement's page. What describes the device, the hookup and the analyzer comes from the
 project: `session`, `path`, `analyzer`, `limits`, and the settings that `GET /api/v1/schema` lists as `steps.projectOwn`:
 `noise.mains` (most analyses read it), `fr.cal`, `fr.corr` and `fr.corrOn`, `gen.file` (chosen on this computer), and the
-settings of the `dac` group for the DAC and its connection (`source`, `device`, `player`, `format`, `rate`, `bits`, `inputBits`,
+settings of the `dac` group for the DAC and its connection (`source`, `device`, `player`, `conversion`, `format`, `rate`, `bits`, `inputBits`,
 `dsdRate`, `transport`, `dsdFile`, `formats` and `capture`). Every step that runs with a DAC, not only a DAC check, starts the
 rest of the `dac` group (`level`, `dither`, `zero`, `profile`, `modDither`, `seed`, `threeTones`, `acquisitionS`, `settleS`, `checks`,
 `bandEdge`, `notchQ`, `gateExcessNs`, `gateMarginDb`) from the defaults too, then sets its own `dac` settings. A setting of
@@ -3306,7 +3306,9 @@ the bench plays.
 `"Audio device"` (the computer plays the codes to the DAC named by `dac.device`) or `"Test files"` (the app writes
 files and plays them itself, one by one, to this computer's sound output; or a player at the bench plays them when
 asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` (`"This computer"`, the default, or
-`"I play them"`: who plays the test files, shown when File playback is selected),
+`"I play them"`: who plays the test files, shown when File playback is selected), `conversion` (`"None"`, the default, or
+`"Resampled or converted"`: whether that player changes the files before the DAC, by oversampling, sample-rate conversion
+or conversion to DSD; shown, and read, only with test files and `player` `"I play them"`),
 `format` (`PCM` or `DSD`), `rate` and `bits` (16 or 24), `dsdRate` and `transport` (DoP), `dsdFile` (`DSF`, the
 default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
@@ -3390,16 +3392,19 @@ between samples and, for DSD that isn't recognised, a hiss near −50 dBFS are p
 for the session and put back afterwards (with test files: the player's and the DAC's volume at 0 dB, put back by the
 person); the DAC's stated output is within the analyzer's inputs, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it; and the app may take sole use of
 the device and change its rate (with test files: the player plays each file as written, with no volume control,
-resampling or effects; with `dac.player` `"This computer"`: the DAC is this computer's sound output, set to the
+resampling or effects, or, with `dac.conversion` `"Resampled or converted"`, the player converts each file before the
+DAC, with no volume control or other effects; with `dac.player` `"This computer"`: the DAC is this computer's sound output, set to the
 rate and word length on the DAC page, and this computer's volume is at full). Its `key` is
 `dac|<source>|<device id>|<PCM or DSD>|<output>|in <inputs' wiring>`, then with test files `|player <dac.player>`,
+`|converts` where `dac.conversion` says that the person's player converts them,
 `|ext <dB before IN L> <dB before IN R>` where a gain or divider before the inputs is set (`path.extL`, `path.extR`: a
 DAC's readings are scaled for it, as an analogue run's are, and a check says it), `|fs <volts>` when `dac.fullScaleV` is given (the volts exactly as set, `|fs 2.5`), and `|demo` in demo mode
 (`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`:
 `dac|Test files|test-files|PCM|Unbalanced|in balanced|player This computer`): changing the source, the device, the
 format family, `dac.output`, the analyzer's input wiring (the Signal path's), who plays the test files, the gain or
 divider before the inputs or `dac.fullScaleV` makes the confirmation lapse, as each is stated in the checks. A DAC check counts for later runs only
-with the same `dac.player` (one saved from before the setting counts as `"I play them"`). It is confirmed as any hookup is
+with the same `dac.player` (one saved from before the setting counts as `"I play them"`) and the same `dac.conversion`
+(one saved from before the setting counts as `"None"`). It is confirmed as any hookup is
 (`POST /hookup/confirm` with the checks, the key read and `by`), and nothing plays to a DAC without it: 409
 `dac_hookup_not_confirmed`.
 
@@ -3548,7 +3553,19 @@ and `figures.parts`. In a result's `checks` they come out as `ok` (confirmed), `
 `not.built`, `part.unreadable`, `part.left`) and their `reason`; an analogue run's checks carry `reason` beside
 `outcome` where the outcome is not confirmed. Every DAC result carries the sentence of what was checked: "path checked for rate,
 word length, level and continuity" (with test files: for rate and word length only, as a player's volume or equaliser
-passes every measured check).
+passes every measured check; with `dac.conversion` `"Resampled or converted"`: "The player converts the files: the path's
+rate and word length are read, not judged").
+
+**A player that converts the files** (`dac.conversion`, test files played by a person): `rate`, the three word-length
+checks, `dop` and `lock and switching` are reported and not judged. Their `word` is `not shown` with the `reason`
+`player-converts` and `figures.converting` true, their other figures as ever, and the window says "not judged"; in the
+result's `checks` they are `ok`. A rate-check tone or a DSD tone that does not come through still fails. In `continuity`
+a record whose block check failed and whose own pilots cannot tell (the records of very low level) is `cannot tell`, not
+flagged: `reasons` gives `player-tones` for it, `figures.playerTones` lists them, and the run's own check
+(`stream.glitch`, `reason` `player-tones`) keeps the readings that hold it, flagged. Every other record is judged as ever.
+The run's record has `playback.conversion` and a note, and its presentation a `pageNote`. The word length read through
+such a player is never carried to later runs as the DAC's. Without a conversion stated, a rate check that saw no image,
+and whose strongest other line is at no rate's image place, fails with the `reason` `image-filtered`.
 
 ### A DAC result
 

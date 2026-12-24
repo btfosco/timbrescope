@@ -744,6 +744,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `source` | Signal source | "Analyzer outputs", "Audio device", "Test files" | `"Analyzer outputs"` |  | run | always |
 | `device` | Playback device | text, up to 500 characters | `""` |  | run | source == "Audio device" or (source == "Test files" and player == "This computer") |
 | `player` | Playback mode | "This computer", "I play them" | `"This computer"` |  | run | source == "Test files" |
+| `conversion` | Player conversion | "None", "Resampled or converted" | `"None"` |  | run | source == "Test files" and player == "I play them" |
 | `format` | Format | "PCM", "DSD" | `"PCM"` |  | run | source in ("Audio device", "Test files") |
 | `rate` | PCM sample rate | 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 | `48000` | Hz | run | format == "PCM" |
 | `bits` | Word length | 16, 24 | `24` | bits | run | format == "PCM" |

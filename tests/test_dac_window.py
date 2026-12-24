@@ -469,7 +469,7 @@ def test_the_dac_panel_shows_dsd_rows_only_for_dsd_and_greys_384_khz_until_the_a
     # every other field of the dac group has its row on the DAC page (view is the graph's; who plays the files is
     # shown with test files alone, below)
     for k in ST.SCHEMA["dac"]:
-        if "dac." + k not in dsd_rows + pcm_rows + ("dac.view", "dac.player", "dac.shows"):   # (dac.shows: an earlier version's one field, a line under DUT firmware)
+        if "dac." + k not in dsd_rows + pcm_rows + ("dac.view", "dac.player", "dac.conversion", "dac.shows"):   # (dac.shows: an earlier version's one field, a line under DUT firmware)
             assert f'data-set="dac.{k}"' in ans["pcm"], k
     # 384 kHz: there, greyed out with why, not to be had; offered once the analyzer's own check has passed
     assert 'data-off="384000"' in ans["pcm"] and 'data-set="dac.capture" data-v="384000"' not in ans["pcm"]

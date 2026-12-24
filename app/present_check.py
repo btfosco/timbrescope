@@ -850,7 +850,7 @@ def _verdict(out: Dict[str, Any], res: Dict[str, Any], rows: List[Dict[str, Any]
     else:
         said.append("no maximum input level found")
     wl = fam.get("wordlength")
-    if wl and wl.get("found") and wl.get("reason") not in ("not-played", "not-measured"):
+    if wl and wl.get("found") and wl.get("reason") not in ("not-played", "not-measured", "player-converts"):
         said.append(wl["found"])
     ch = fam.get("channels")
     if ch and ch["label"] == "confirmed":
@@ -940,6 +940,8 @@ def as_played(res: Dict[str, Any]) -> List[Dict[str, Any]]:
            row("reported", "device", "Format the device reported", reported, "not known on this route" if files else NR)]
     if files:
         out.append(row("player", "device", "Playback mode", TM.choice_label("dac", "player", play.get("player")) if play.get("player") else None))
+        if play.get("conversion"):                     # (stated for this run: a player that converts the files)
+            out.append(row("conversion", "device", "Player conversion", TM.choice_label("dac", "conversion", play["conversion"])))
     # (what later runs of this DAC and format take from a check: this run's, beside the project's now)
     if PR.is_dsd(res):
         hi = _first(d.get("l1DbSacd"), rec.get("l1DbSacd"))

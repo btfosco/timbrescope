@@ -142,6 +142,9 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
         # (with an external gain typed the noise card is the device's input's, but the grade was taken where the
         # analyzer read it: the rule says so)
         out["grade"]["rule"] += ", at the analyzer's inputs"
+    if dac and (((res.get("dac") or {}).get("record") or {}).get("playback") or {}).get("conversion"):
+        from .dacanalyse import CONVERTED_RUN_WORDS    # (a player stated as converting the files: said over the cards)
+        out["pageNote"] = " ".join(x for x in (CONVERTED_RUN_WORDS, out.get("pageNote")) if x)
     out["stopped"] = res.get("stopped") or None
     if m in TABLED and not dac:
         from . import present_pages as PP
@@ -1463,6 +1466,8 @@ def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dic
                   for p in results if p.get("procedure")}, **{x["id"]: x["name"] for x in stimuli})
     ranges = record.get("ranges") or {}
     for k in checks:
+        if k.get("reason") == "player-tones" and k.get("part") in names:
+            k["stimulus"] = k["coverage"] = names[k["part"]]     # (a record with no level of its own kept: by its name)
         ev = k.get("evidence") or {}
         if ev.get("words"):                        # a procedure named by its display name, never its code
             ev = k["evidence"] = dict(ev, words=_by_name(str(ev["words"]), {c: n for c, n in named.items() if "." in c}))
@@ -1966,7 +1971,7 @@ def _several_said(fam: Optional[str], words: str, reasons: Dict[str, Any]) -> Di
             ok_, of = int(m.group(1)), int(m.group(2))
             # (each class as the record counts it: "10 could not show a slip of one frame; 3 could show no slip at all")
             parts = [x.strip().rstrip(".") for x in words.split(";")[1:]
-                     if re.match(r"\s*\d+ (?:could not show|could show no slip|are not judged)", x)]
+                     if re.match(r"\s*\d+ (?:could not show|could show no slip|are not judged|holds? a disturbed)", x)]
             # (its cell short: "10 could not show one frame, 3 could show no slip at all", never a bare "3 none")
             short = [re.sub(r" could not show a slip of one frame$", " could not show one frame", x) for x in parts]
             cell = ", ".join(short) if parts else "no break shown"
@@ -2197,6 +2202,11 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             item.update(_family_said(fam, item, f))
             if reason == "not-played":                  # (one word for it everywhere on the page: not played, never "not checked")
                 item.update({"labelWord": "not played", "cell": "with the shorter set of checks"})
+            if reason in NM.NOT_JUDGED and word != "failed":   # (given and not judged: never "not checked")
+                item["labelWord"] = NM.NOT_JUDGED[reason]
+                item["whyWords"] = _first_sentence(k.get("detail")) or item["whyWords"]     # (what it read, in its own words)
+                if item["whyWords"] == item["evidence"].get("words"):                       # (said once)
+                    item["evidence"]["words"] = ""
             if fam == "continuity" and word == "failed":
                 # where it failed: the records the producer flagged, by name (a part's code is put as its tone below)
                 # (a run kept before reasons: the records that kept flags of their own)

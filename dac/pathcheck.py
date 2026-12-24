@@ -202,6 +202,7 @@ ROUTE_SENTENCES = {
     "direct": "Path checked for rate, word length, level and continuity.",
     "files": "Path checked for rate and word length only.",
 }
+CONVERTED_SENTENCE = "The player converts the files: the path's rate and word length are read, not judged."
 _ROUTES = {"audio device": "direct", "device": "direct", "simulated": "direct", "direct": "direct",
            "test files": "files", "files": "files"}
 
@@ -403,6 +404,31 @@ def _main_line(part: Part, channel: str):
     return max(ls, key=lambda ln: float(ln.amp))
 
 
+# A player the person runs that converts the files before the DAC (dac.conversion: oversampling, sample-rate conversion,
+# PCM to DSD), as they state it: the checks of what reaches the DAC bit for bit then read the player and the DAC
+# together, so they are given and not judged ("not shown", with the reason CONVERTS); a fault is still a fault
+CONVERTED = "Resampled or converted"            # dac.conversion's value (app.settings.DAC_CONVERSIONS)
+CONVERTS = "player-converts"                    # the reason's code (dac.names.REASONS)
+CONVERTED_WORD_WORDS = "The player converts the files, so these read the player's output, not the DAC's input word."
+CONVERTED_DOP_WORDS = ("The player converts the files, so this reads the player and the DAC together, not the DAC's "
+                       "decoding of the stream as sent.")
+CONVERTED_BLOCK_WORDS = "A converting player's own low-level tones cannot be told from a disturbed block here."
+
+
+def converting(dac: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a run's DAC settings state a player that converts the files: dac.conversion, which stands only for test
+    files the person plays (the program's own players play each file as written)."""
+    d = dac or {}
+    return (d.get("source") == "Test files" and d.get("player") == "I play them" and d.get("conversion") == CONVERTED)
+
+
+def _not_judged(pc: PathCheck, said: str) -> PathCheck:
+    """A path check given and not judged, the player converting the files: its figures as read, `said` before what it
+    read, "not shown" with the reason CONVERTS whatever its word was."""
+    return PathCheck(pc.name, "not shown", f"{said} {pc.detail}".strip(), dict(pc.figures, converting=True),
+                     reason=CONVERTS)
+
+
 def _hz(f: float) -> str:
     return _X.num(f, "Hz", n=4) if f < 999.5 else _X.num(f / 1000.0, "kHz", n=4)
 
@@ -512,11 +538,50 @@ def readback(rb, req, device) -> PathCheck:
 # ---------------------------------------------------------------------------------------------------------------------
 # [design 6.2] Rate
 
-def _ratecheck(ratecheck: Part, reference: Optional[Part]) -> PathCheck:
+def _ratecheck(ratecheck: Part, reference: Optional[Part], converts: bool = False) -> PathCheck:
     """[design 6.2] rate on every driven channel, each with the reference read on that same channel (none where the
     reference does not drive it), joined as _each_channel does: a channel resampled, or with neither tone nor
-    reference, is not hidden by the other, and "confirmed" needs both."""
-    return _each_channel([(ch, _ratecheck_ch(ratecheck, reference, ch)) for ch in _driven(ratecheck)])
+    reference, is not hidden by the other, and "confirmed" needs both. converts: the player is stated as converting
+    the files (converting), so what the rate-check tone shows is reported and not judged (_rate_converted)."""
+    pcs = [(ch, _ratecheck_ch(ratecheck, reference, ch)) for ch in _driven(ratecheck)]
+    if converts:
+        pcs = [(ch, _rate_converted(pc)) for ch, pc in pcs]
+    pc = _each_channel(pcs)
+    if pc.reason is None and pc.word != "confirmed":     # (the joined check: the reason its deciding channel gives)
+        pc.reason = next((p.reason for _, p in pcs if p.word == pc.word), None)
+    return pc
+
+
+def _rate_converted(pc: PathCheck) -> PathCheck:
+    """The rate check of one channel where the player is stated as converting the files: with the tone through, what it
+    shows is reported and not judged, an image missing or elsewhere being the conversion stated. A tone (or the
+    reference) that did not come through, or a capture that does not reach them, is said and judged as without a
+    conversion: the files are then not reaching the DAC as they should."""
+    f = pc.figures
+    if not f.get("toneSeen"):
+        return pc
+    tone = f"the tone at {_hz(f['toneHz'])}"
+    if f.get("toneDbRe997") is not None:
+        tone += f" reads {_X.db(f['toneDbRe997'], signed=True)} against the reference at {_hz(f['referenceHz'])}"
+    else:
+        tone += " came through"
+    at = f.get("displacedHz") or max((d for d in f.get("displaced") or [] if d["overNoiseDb"] >= LINE_GONE_DB),
+                                     key=lambda d: d["overNoiseDb"], default={}).get("hz")
+    if f.get("imageSeen") and at is None and pc.word == "failed":
+        # its own image, and a stronger line at no rate's image place
+        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: a line at {_hz(f['elsewhereHz'])} stands "
+                                          f"over the rate-check tone's image at {_hz(f['imageHz'])} ({tone}).", f)
+    elif f.get("imageSeen") and at is None:
+        said = pc.detail[:1].lower() + pc.detail[1:]
+        out = PathCheck(pc.name, pc.word, f"No resampling seen, although the player is set as converting: {said}", f)
+    elif at is not None:
+        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: an image of the rate-check tone at "
+                                          f"{_hz(at)}, where a converter at another rate puts it ({tone}).", f)
+    else:
+        later = f" but one at {_hz(f['laterImageHz'])}" if f.get("laterImageHz") else ""
+        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: no image of the rate-check tone at "
+                                          f"{_hz(f['imageHz'])}{later} ({tone}).", f)
+    return _not_judged(out, "")
 
 
 def _ref_channel(reference: Optional[Part], ch: str) -> Optional[str]:
@@ -644,6 +709,13 @@ def _displaced(rec: "_Rec", rate: int, ft: float, lo: float, top: float, expecte
     return sorted(set(out))
 
 
+def _image_place(f: float, rate: int, ft: float, guard: float) -> bool:
+    """Whether f is where a converter at one of the program's rates (dac.sink.files.PCM_RATES, the signal's own among
+    them) puts an image of the tone ft, k R +- ft, within guard: the places _displaced reads."""
+    from dac.sink.files import PCM_RATES              # here: dac.sink.files imports the runner, which imports this
+    return any(abs(f - (k * r + s * ft)) <= guard for r in set(PCM_RATES) | {rate} for k in range(1, 8) for s in (-1, 1))
+
+
 def _ratecheck_ch(ratecheck: Part, reference: Optional[Part], ch: str) -> PathCheck:
     """_ratecheck_read, saying which places of a converter at another rate were left out as USB frame-rate lines."""
     pc = _ratecheck_read(ratecheck, reference, ch)
@@ -750,7 +822,19 @@ def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str) -> Path
                    if "toneDbRe997Under" in figs else f"the rate-check tone at {_hz(ft)}"))
     if displaced:
         figs["displaced"] = [{"hz": f, "overNoiseDb": db} for f, db in displaced]
-    if elsewhere and (not img_seen or else_a > a_img):
+    at_place = elsewhere and _image_place(else_hz, rate, ft, guard)
+    if elsewhere and not img_seen and not moved and not at_place:
+        # no image was seen, and the strongest other line is at no rate's image place for this tone: said as seen
+        return PathCheck(name, "failed",
+                         f"No image of the rate-check tone at {_hz(f_img)}: the path filtered or resampled the signal "
+                         f"(the tone at {_hz(ft)}"
+                         + (f" reads {_X.db(rel, signed=True)} against {ref_w}" if rel is not None else
+                            " is under the noise" if not tone_seen else " came through")
+                         + f"; the strongest other line, at {_hz(else_hz)}, "
+                         + (f"is {_X.db(_db(a_t / else_a))} {'under' if a_t >= else_a else 'over'} the tone and "
+                            if tone_seen else "")
+                         + "is at no rate's image place).", figs, reason="image-filtered")
+    if elsewhere and (else_a > a_img if img_seen else at_place):
         return PathCheck(name, "failed",
                          f"The rate-check tone's image sits at {_hz(else_hz)}, not at {_hz(f_img)}: the path "
                          f"resampled the signal ({tone_words}).", figs)
@@ -2086,10 +2170,25 @@ def _pilots_check(part: Part) -> Optional[Dict[str, Any]]:
     return out
 
 
+def _pilots_said(part: Part) -> Optional[Dict[str, Any]]:
+    """The word of a record's pilots as _continuity_long takes it: pilots_check's, or "cannot tell" where they were
+    played and could not be timed; None for a record with none."""
+    got = _pilots_check(part)
+    if got is not None:
+        return got
+    meta = getattr(part.capture, "meta", None) or {}
+    if isinstance(meta.get("closingPilot"), Mapping) or (isinstance(meta.get("pilots"), Mapping) and meta["pilots"]):
+        return {"word": "cannot tell"}
+    return None
+
+
 def pilots_check(part: Part) -> Optional[Dict[str, Any]]:
     """The pilots' check of one record as the continuity check reads it (dac.clock.blocks.pilot_slip's dict, with the
     channel), or None when the record was not played between timed pilots [design 7.3, 8.5; design errata E19]."""
     return _pilots_check(part)
+
+
+BLOCK_FLAG = "the block check flagged a block"        # a record's flag where its block check failed
 
 
 def _continuity(parts: Sequence[Part], status=None) -> PathCheck:
@@ -2107,14 +2206,15 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     n = len(parts)
     checked, nc, nt = list(f.get("checked") or []), list(f.get("notChecked") or []), list(f.get("notTimed") or [])
     dep, aside = list(f.get("pilotDeparts") or []), list(f.get("setAside") or [])
-    doubt = [lb for lb, x in parts.items() if isinstance(x, Mapping) and lb not in dep and lb not in aside and (
+    doubt = [lb for lb, x in parts.items() if isinstance(x, Mapping) and lb not in dep and lb not in aside
+             and not x.get("playerTones") and (
         (x.get("pilots") or {}).get("word") == "cannot tell" or x.get("blocks") == "cannot tell")]
     each: Dict[str, Any] = {}
     for lb, x in parts.items():
         if isinstance(x, Mapping) and x.get("flags"):
             each[lb] = ["flagged"]
     for code, labels in (("pilots-depart", dep), ("set-aside", aside), ("untimed", nt), ("coarse-slip", nc),
-                         ("pilots-unclear", doubt)):
+                         ("pilots-unclear", doubt), ("player-tones", list(f.get("playerTones") or []))):
         for lb in labels:
             if lb not in each or "flagged" not in each[lb]:
                 each.setdefault(lb, []).append(code)       # every reason a record has, kept
@@ -2137,6 +2237,9 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
                     (len(aside), "are not judged for continuity")):
         if k:
             bits.append(f"{k} {what}")
+    tones = list(f.get("playerTones") or [])
+    if tones:
+        bits.append(f"{len(tones)} hold{'s' if len(tones) == 1 else ''} a disturbed block, or the player's own tones")
     if f.get("leftOut"):
         bits.append(f"{len(f['leftOut'])} left out of the run")
     detail = bits[0][:1].upper() + bits[0][1:] + ("; " + "; ".join(bits[1:]) if bits[1:] else "") + "."
@@ -2147,7 +2250,21 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     return dataclasses.replace(pc, detail=detail).why(code, each)
 
 
-def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
+def player_tones(part: Part, pilots: Optional[Mapping[str, Any]] = None) -> bool:
+    """Whether a block the block check flags in this record may be a converting player's own low-level tones (its
+    modulator's idle tones, as strong as the tone itself), which nothing here tells from a disturbed block: the
+    record's own block check failed, and its pilots, played because its tone is too weak to time, cannot tell either.
+    A record with no pilots (a tone clear of the noise), or whose pilots show a slip, is judged as ever. Asked only
+    where the player is stated as converting the files (converting)."""
+    b = part.blocks
+    if not (isinstance(b, Mapping) and b.get("word") == "failed" and timed_as_sine(part)):
+        return False
+    if pilots is None:
+        pilots = _pilots_said(part)
+    return bool(pilots) and pilots.get("word") == "cannot tell"
+
+
+def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False) -> PathCheck:
     # [design 6.2] dropouts and data errors, the program's own check: the stream's flags, the block report of
     # [design 7.3], the pilots of [design 8.5] (a part with no tone strong enough to time, [design errata E19]), each
     # period against the others, and the predictor; the smallest slip the records could show beside them [design 7.3]
@@ -2172,6 +2289,7 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
     pilot_departs: List[str] = []        # parts whose pilots depart by what is not whole frames: their own records,
                                          # read inside the pilots' span, can't clear it [design 7.3; design errata E19]
     not_timed: List[str] = []            # records with no smallest slip at all: nothing in them was checked
+    tones: List[str] = []                # records whose flagged block a converting player's own tones may be (player_tones)
     by_blocks: Dict[str, Tuple[str, bool]] = {}   # records whose slip quoted rests on their block check: what it tried,
                                          # and whether nothing else could show one frame [design 7.3]
     set_aside: Dict[str, str] = {}       # records the program itself does not time, no pilots played: why (_set_aside)
@@ -2193,7 +2311,7 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
         elif isinstance(blocks, Mapping):
             bw = blocks.get("word")
             if bw == "failed":
-                flags.setdefault("the block check flagged a block", [])
+                flags.setdefault(BLOCK_FLAG, [])
             s = blocks.get("smallestSlipS", blocks.get("smallest_slip_s"))
             s = float(s) if s is not None and math.isfinite(float(s)) else None
             # only a block check that confirms showed the slip it could show: one that cannot tell (blocks off the fit
@@ -2254,6 +2372,16 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
                 info["pilots"] = {"word": "cannot tell", "text": f"Cannot tell: {words}."}
                 pilot_doubts.append(f"{label}: {words}")
                 info.setdefault("doubts", []).append(f"the pilots can't tell: {words}")
+        by_tones = converts and player_tones(part, info.get("pilots"))
+        if by_tones:
+            # the player is stated as converting the files: the block flagged here can't be told from its own tones
+            flags.pop(BLOCK_FLAG, None)
+            seen = "; ".join(str(fl.get("words") or "").strip() for fl in part.blocks.get("flagged") or ()
+                             if isinstance(fl, Mapping)).replace("; ", ", ")
+            info["blocks"] = "cannot tell"
+            info["playerTones"] = True
+            info["doubts"] = [f"{CONVERTED_BLOCK_WORDS} {seen[:1].upper()}{seen[1:]}".strip()] + info.get("doubts", [])
+            tones.append(label)
         sine = timed_as_sine(part)
         by_period = math.inf             # the smallest slip the period comparison could show on any channel
         for ch in _driven(part):
@@ -2307,6 +2435,8 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
         figs["parts"][label] = info
         if found:
             failed_words.append(f"{label}: " + "; ".join(found))
+        if by_tones and not found:
+            continue                         # (its word is "cannot tell", whatever slip its periods could show)
         aside = None if found or (math.isfinite(slip) and slip <= frame_s) else _set_aside(part)
         if aside:
             # [design 7.3, 8.5; design errata E19]: a record the program itself does not time, and played without the
@@ -2337,6 +2467,8 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
     figs["byBlocksAlone"] = [lb for lb, (_, alone) in by_blocks.items() if alone]
     figs["slipByBlocks"] = list(by_blocks)
     figs["setAside"] = list(set_aside)
+    if tones:
+        figs["playerTones"] = tones
     # [design 7.3; DoP 1.1 §2]: which frame a DSD record was held to, said
     held = [lb for lb in dop_frames if lb not in set_aside]
     dop_w = ""
@@ -2359,7 +2491,8 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
     blocks_w = "".join(f"; {lb} checked by its block check alone, which tried a slip at {w}" if alone else
                        f"; {lb}'s smallest slip is its block check's, which tried a slip at {w}"
                        for lb, (w, alone) in by_blocks.items())
-    doubt_w = ((f" The pilots can't tell for {'; '.join(pilot_doubts)}." if pilot_doubts else "")
+    tones_w = f" {CONVERTED_BLOCK_WORDS[:-1]}: {', '.join(tones)}." if tones else ""
+    doubt_w = tones_w + ((f" The pilots can't tell for {'; '.join(pilot_doubts)}." if pilot_doubts else "")
                + (f" The block check can't tell for {'; '.join(block_doubts)}." if block_doubts else ""))
     plain = [lb for lb in not_timed if not any(d.startswith(lb + ": ") for d in pilot_doubts + block_doubts)]
     nothing_w = (f" Nothing could show a slip in {', '.join(plain)}: no tone to time, no pilots round it and no "
@@ -2370,7 +2503,7 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
     rest = (f" ({', '.join(not_checked)} could not show a slip of one frame)" if not_checked else "")
     # [design 7.3]: a record that could not show a slip of one frame answers "cannot tell", so a run that holds one is
     # not confirmed on its other records
-    if checked and not not_timed and not not_checked and not pilot_departs:
+    if checked and not not_timed and not not_checked and not pilot_departs and not tones:
         flagw = "" if have_status else "; no stream flags on this route"
         return PathCheck(name, "confirmed",
                          f"No dropout, repeat or splice in {', '.join(checked)}{rest}; {slip_words}{pilots_w}{periods_w}{blocks_w}"
@@ -2379,7 +2512,7 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
     if checked:
         # [design 6.2, 7.3; design errata E19]: a pilot departure is cleared only by evidence over the same stretch; a
         # record's periods and predictor read its grid's span alone, not the ends between it and the pilots
-        buts = (["not every record could show a slip"] if not_timed or not_checked else []) + (
+        buts = (["not every record could show a slip"] if not_timed or not_checked or tones else []) + (
             [f"the pilots round {', '.join(pilot_departs)} depart from where the first predicts the second, and "
              f"{'that record' if len(pilot_departs) == 1 else 'those records'}' own periods and samples, read "
              f"inside the pilots' span, can't clear what lies between them and the pilots"] if pilot_departs else [])
@@ -2390,7 +2523,7 @@ def _continuity_long(parts: Sequence[Part], status=None) -> PathCheck:
         return PathCheck(name, "cannot tell",
                          f"Nothing flagged, but {slip_words}, more than one frame of the DAC's rate.{doubt_w}"
                          f"{nothing_w}{dop_w}", figs)
-    if pilot_doubts or block_doubts_held:
+    if pilot_doubts or block_doubts_held or tones:
         return PathCheck(name, "cannot tell", f"Nothing flagged.{doubt_w}{nothing_w}{dop_w}", figs)
     return PathCheck(name, "not shown", "Nothing flagged, and no record here could have shown a slip: none carries a "
                                         "tone strong enough to time, none was played between pilots, and none "
@@ -2625,14 +2758,14 @@ def _deemphasis(response_db: Mapping[float, float]) -> PathCheck:
 # ---------------------------------------------------------------------------------------------------------------------
 # [design 6.4] The sentence every result carries
 
-def sentence(route: str) -> str:
+def sentence(route: str, converts: bool = False) -> str:
     """[design 6.4, 4.3]: what every result says the path was checked for. The direct route ("Audio device", or a sink's
     kind "device" or "simulated"): rate, word length, level and continuity; the test-file route ("Test files", "files"):
-    rate and word length only."""
+    rate and word length only, and neither where the player is stated as converting the files (converts)."""
     key = _ROUTES.get(str(route).strip().lower())
     if key is None:
         raise ValueError(f"no path sentence for the route {route!r}: 'Audio device' or 'Test files'")
-    return ROUTE_SENTENCES[key]
+    return CONVERTED_SENTENCE if converts and key == "files" else ROUTE_SENTENCES[key]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -2721,7 +2854,7 @@ def _proc_rate(inp: MeasInput) -> Result:
         return _not_measured(proc, "rate", "rateCheckToneDb", "Rate-check tone against 997 Hz", "dB",
                              "The rate-check tone")
     ref = next((inp.part(n) for n in _REFERENCE_PARTS if inp.has(n)), None)
-    pc = _ratecheck(inp.part("ratecheck"), ref)
+    pc = _ratecheck(inp.part("ratecheck"), ref, converting(_dac_settings(inp)))
     f = pc.figures
     if "toneDbRe997" in f:
         rd = Reading("rateCheckToneDb", "Rate-check tone against 997 Hz (a reading of the filter)",
@@ -2896,6 +3029,9 @@ def toggle(inp: MeasInput) -> Result:
     bits = int(_dac_settings(inp).get("bits") or max(p.spec.bits for p in parts.values()))
     # the same check's toneless records, where a USB frame-rate line at the toggle's tone is read [design 8.3]
     pc = wordlength_toggle(parts, bits, [p for nm, p in inp.parts_like("zero").items() if nm in ("zero", "zero:codes")])
+    converts = converting(_dac_settings(inp))
+    if converts:
+        pc = _not_judged(pc, CONVERTED_WORD_WORDS)
     # a count that is only a lower bound on some channel is no count: a dash that says how far it was shown
     # [AES17 6.7.3 b; design errata E8]
     n = pc.figures.get("bitsInUse")
@@ -2918,7 +3054,8 @@ def toggle(inp: MeasInput) -> Result:
     rd = _fig_reading("bitsInUse", "Bits in use (toggle, narrow band)",
                       c if wider else (n if pc.figures.get("bitsInUseFound") else None), "bits", why,
                       departures=(pc.figures["departure"],), notes=(pc.figures["band"],) + proven
-                      + ((pc.figures["usbNote"],) if pc.figures.get("usbNote") else ()))
+                      + ((pc.figures["usbNote"],) if pc.figures.get("usbNote") else ())
+                      + ((CONVERTED_WORD_WORDS,) if converts else ()))
     return _result(proc, pc, [rd])
 
 
@@ -2929,8 +3066,12 @@ def _proc_sublsb(inp: MeasInput) -> Result:
                              "The sub-LSB tone")
     # each channel's own full scale [design 6.1, 13.1]: a balance moves one channel only, and is the level check's
     pc = _sublsb(inp.part("sublsb"), {ch: _scale_for(inp, ch) for ch in _driven(inp.part("sublsb"))})
+    converts = converting(_dac_settings(inp))
+    if converts:
+        pc = _not_judged(pc, CONVERTED_WORD_WORDS)
     rd = _fig_reading("subLsbToneDbfs", "Sub-LSB tone as it came out", pc.figures.get("toneDbfs"), "dBFS",
-                      "the tone is not seen, or the full-scale output is not known")
+                      "the tone is not seen, or the full-scale output is not known",
+                      **({"notes": (CONVERTED_WORD_WORDS,)} if converts else {}))
     return _result(proc, pc, [rd])
 
 
@@ -2944,6 +3085,8 @@ def dither(inp: MeasInput) -> Result:
     got = [inp.parts.get(nm) for nm in names]
     bits = _dac_settings(inp).get("bits")
     pc = dither_way(*got, full_scale_v=_scale_for(inp), stream_bits=int(bits) if bits else None)
+    if converting(_dac_settings(inp)):
+        pc = _not_judged(pc, CONVERTED_WORD_WORDS)
     return _result(proc, pc)
 
 
@@ -2997,7 +3140,7 @@ def left_out_check(pc: PathCheck, gone: Sequence[str]) -> PathCheck:
     # the parts never heard are members of their own; what kept a confirmed check from confirmed is they
     out.reasons = dict(pc.reasons or {}, **{g: "left-out" for g in gone})
     codes = {c for v in out.reasons.values() for c in (v if isinstance(v, list) else [v])}
-    out.reason = (pc.reason if pc.word == "failed" else next(iter(codes)) if len(codes) == 1 else "several")
+    out.reason = (pc.reason if pc.word == "failed" or pc.reason == CONVERTS else next(iter(codes)) if len(codes) == 1 else "several")
     return out
 
 
@@ -3016,7 +3159,7 @@ def _proc_continuity(inp: MeasInput) -> Result:
         u, o, _ = _status_flags(st)
         st = {"underruns": max(u, caps["underruns"]), "overloads": max(o, caps["overloads"]),
               "where": caps["where"] + ([["the run's last play", u, o]] if u or o else [])}
-    pc = _continuity_long(list(inp.parts.values()), st)
+    pc = _continuity_long(list(inp.parts.values()), st, converting(_dac_settings(inp)))
     long_detail = pc.detail
     pc = _short_continuity(pc)
     gone = [str(x.get("name")) for x in ((inp.record or {}).get("leftOut") or []) if isinstance(x, Mapping)]
@@ -3139,6 +3282,9 @@ def _proc_dop(inp: MeasInput) -> Result:
     if held:
         pc = PathCheck(pc.name, pc.word, f"{pc.detail} PCM full scale withheld: {'; '.join(held)}.", pc.figures,
                        reason=pc.reason, reasons=pc.reasons)
+    if converting(_dac_settings(inp)) and pc.word != "failed":
+        # (no tone, or a hiss, is still a fault: the stream does not reach the DAC as it should)
+        pc = _not_judged(pc, CONVERTED_DOP_WORDS)
     rds = []
     for ch, info in pc.figures.get("channels", {}).items():
         rds.append(_fig_reading("dopThdnDb", "Decoded DSD tone's THD+N, 20 Hz to 20 kHz", info.get("thdnDb"), "dB",

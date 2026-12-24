@@ -101,7 +101,7 @@ STEP_GROUPS = ("path", "dac")                          # what a step may set bes
 # the rate the analyzer reads it at; and, of the bench, the mains frequency (most analyses read it), the path calibration
 # and the correction curve
 PROJECT_OWN = {"gen": ("file",),
-               "dac": ("source", "device", "player", "format", "rate", "bits", "inputBits", "dsdRate", "transport",
+               "dac": ("source", "device", "player", "conversion", "format", "rate", "bits", "inputBits", "dsdRate", "transport",
                        "dsdFile", "formats", "capture"),
                "noise": ("mains",), "fr": ("cal", "corr", "corrOn")}
 # The project's own that a step can't state either, with why (check): the audio device (never shared), the list

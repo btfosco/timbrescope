@@ -986,28 +986,31 @@ def _rates_table_now(res: _M.Result) -> None:
 # Breaks in the stream [design 7.3; the F1 ruling]
 # ---------------------------------------------------------------------------------------------------------------------
 
+CONVERTED_RUN_WORDS = "Measured through a converting player: the readings are of the player and the DAC together."
 _READ_WORDS = {"": "", "up": "one range up", "again": "the first range read again"}
 BROKEN_CAUSE = "for a break in the stream (7.3)"
 
 
 def _transport_slip(flag: Dict[str, Any]) -> bool:
     """[the F1 ruling; design 7.3]: whether a block check's flag is a slip in the transport that the tone's phase
-    shows: a slip, or a gap whose timing is off the rest of the record by frames (dac.clock.blocks words it "a slip or
-    a gap"). A glitch, and a gap whose timing holds, may be the device's (a pop moves no phase)."""
+    shows: a slip, or a gap whose timing is off the rest of the record by frames (dac.clock.blocks: a block that differs
+    from its neighbours in level and timing). A glitch, and a gap whose timing holds, may be the device's (a pop moves no phase)."""
     kind = flag.get("kind")
     return kind == "slip" or (kind == "gap" and _num(flag.get("stepS")) is not None)
 
 
-def _broken(parts: Dict[str, _M.Part]) -> List[Tuple[str, str, str]]:
+def _broken(parts: Dict[str, _M.Part], converts: bool = False) -> List[Tuple[str, str, str]]:
     """(part, which: "", "up" or "again", the words) for every capture that shows a slip in the transport [the F1
     ruling]: its block check [design 7.3] found one by the tone's phase (_transport_slip), on a part timed as a sine as
     path.continuity takes it (dac.pathcheck.timed_as_sine); or its pilots show one between them [design 7.3, 8.5;
-    design errata E19]."""
+    design errata E19]. converts: the player is stated as converting the files, so a block flagged where its own
+    low-level tones can't be told from a disturbed one (dac.pathcheck.player_tones) is no slip shown."""
     from dac import pathcheck as _PC
     out = []
     for n, which, p in _all_parts(parts):
         b = p.blocks
-        if isinstance(b, dict) and b.get("word") == "failed" and _PC.timed_as_sine(p):
+        if isinstance(b, dict) and b.get("word") == "failed" and _PC.timed_as_sine(p) \
+                and not (converts and _PC.player_tones(p)):
             slips = [fl for fl in b.get("flagged") or [] if isinstance(fl, dict) and _transport_slip(fl)]
             if slips:
                 out.append((n, which, "; ".join(str(fl.get("words") or "").strip() for fl in slips)))
@@ -1018,12 +1021,12 @@ def _broken(parts: Dict[str, _M.Part]) -> List[Tuple[str, str, str]]:
     return out
 
 
-def _glitched(parts: Dict[str, _M.Part]) -> List[Tuple[str, str, str]]:
+def _glitched(parts: Dict[str, _M.Part], converts: bool = False) -> List[Tuple[str, str, str]]:
     """(part, which, the block check's words) for every capture whose block check [design 7.3] failed with no slip in
     the transport (a glitch, or a gap whose timing holds): [the F1 ruling] the readings that hold it are flagged and
-    kept, as it may be the device's."""
+    kept, as it may be the device's. converts: as _broken's."""
     from dac import pathcheck as _PC
-    broken = {(n, w) for n, w, _ in _broken(parts)}
+    broken = {(n, w) for n, w, _ in _broken(parts, converts)}
     out = []
     for n, which, p in _all_parts(parts):
         b = p.blocks
@@ -1524,6 +1527,11 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
                        "soleUse": (rb or {}).get("soleUse") if rb else None,
                        "player": (dac.get("player") or "as the user names it: not named")
                        if route.lower().startswith("test files") else None}
+    from dac import pathcheck as _PCK
+    if _PCK.converting(dac):
+        # what the person states of their player: it converts the files, so every reading is of the player and the DAC
+        rec["playback"]["conversion"] = dac["conversion"]
+        notes.append(CONVERTED_RUN_WORDS)
     pt = meta.get("playedTo") if isinstance(meta.get("playedTo"), dict) else None
     if pt:
         # [design 4.3, 4.2]: the files played by the program itself to a device of the computer's, with sole use: the
@@ -2011,7 +2019,8 @@ def _checks(results: Sequence[_M.Result], gated: Dict[str, int], gate_reason: Op
                 # (the two-ranges check its evidence reads as quiet, or as confirmed: never a reservation of the run's)
                 out.append({"level": "ok", "outcome": read, "text": _W.minus(f"{name} {c.word}: {c.detail}"), "reason": c.reason})
                 continue
-            out.append({"level": _WORD_LEVEL.get(c.word, "warn"), "text": _W.minus(f"{name} {c.word}: {c.detail}"),
+            # (given and not judged, the player converting the files as stated: no reservation of the run's)
+            out.append({"level": "ok" if c.reason in _NM.NOT_JUDGED else _WORD_LEVEL.get(c.word, "warn"), "text": _W.minus(f"{name} {c.word}: {c.detail}"),
                         **({"reason": c.reason} if c.reason else {})})
     for res in results:
         for r in res.readings:
@@ -2207,8 +2216,9 @@ def analyse(raw: Any, s: dict) -> dict:
     from dac import pathcheck as _PC0
     # [design 7.3]: a record whose stream broke scatters by the break, not the clock: a whole one gives the verdict
     # where there is one
-    broken = _broken(parts)
-    glitched = _glitched(parts)
+    converts = _PC0.converting(dac)
+    broken = _broken(parts, converts)
+    glitched = _glitched(parts, converts)
     broken_first = {n for n, w, _ in broken + glitched if not w}
     # (0.50.0) a part added to a measurement's set after it was first built (app.dacsource.ADDED_PARTS: Three-tone)
     # never times the run: the choice, its offset-only fallback and so the gates are as they were without it, whatever
@@ -2244,7 +2254,7 @@ def analyse(raw: Any, s: dict) -> dict:
 
     from dac import pathcheck as _PC
     try:
-        sentence = _PC.sentence(route)
+        sentence = _PC.sentence(route, converts)
     except ValueError:
         sentence = ""
     record = _base_record(raw, s, dac, parts, fs, clock, sentence, notes)
@@ -2289,7 +2299,16 @@ def analyse(raw: Any, s: dict) -> dict:
     glitch_words = "; ".join(_capture_name(n, w) for n, w, _ in glitched)
     glitch_note = (f"holds the record of {glitch_words}, where the block check flagged a glitch with no slip in the "
                    f"stream (7.3): kept, as it may be the device's")
+    tones = {(n, w) for n, w, p in _all_parts(parts) if converts and _PC.player_tones(p)}
+    if any((n, w) in tones for n, w, _ in glitched):
+        glitch_note = (f"holds the record of {glitch_words}, where the block check flagged a glitch or a converting "
+                       f"player's own low-level tones (7.3): kept, as the two can't be told apart")
     for n, which, text in glitched:
+        if (n, which) in tones:
+            pre_checks.append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "reason": "player-tones", "affects": ["*"], "part": n, "text": _W.minus(
+                f"The block check (7.3) flagged the record of {_capture_name(n, which)}: {text.rstrip('.')}. "
+                f"{_PC.CONVERTED_BLOCK_WORDS} The readings that hold it are kept and flagged.")})
+            continue
         pre_checks.append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "reason": "glitch", "affects": ["*"], "part": n, "text": _W.minus(
             f"The block check (7.3) flagged the record of {_capture_name(n, which)}: {text.rstrip('.')}. No slip in "
             f"the stream shows there and a glitch may be the device's, so the readings that hold it are kept and "

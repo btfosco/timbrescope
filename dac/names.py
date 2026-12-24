@@ -1666,6 +1666,16 @@ REASONS = {
     "resampled": _r("failed", "path resampled", "The tone's image sits where another rate puts it.",
                     "The rate-check tone's image sits where a converter at another rate puts it.",
                     "Turn off resampling in the playing software or system mixer, then run again."),
+    "image-filtered": _r("failed", "no image of the tone", "No image of the rate-check tone where the rate sent puts it.",
+                         "The path filtered or resampled the signal: no image of the rate-check tone was seen.",
+                         "Turn off resampling. If you play the files on a player that converts them, set Player conversion."),
+    # a player that converts the files, as the person states it (dac.conversion): what reads the player and the DAC
+    # together is given and not judged (dac.pathcheck.converting), said so in place of "not checked"
+    "player-converts": _r("missing", "the player converts", "Reads the player and the DAC together, so it is not judged.",
+                          "The player converts the files, as set under Player conversion: this reads the player and the "
+                          "DAC together."),
+    "player-tones": _r("inconclusive", "the player's own tones?", "The flagged block may be the converting player's own tones.",
+                       "A converting player's own low-level tones cannot be told from a disturbed block here."),
     "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Check the DAC is chosen, unmuted and wired to the analyzer's inputs."),
@@ -1984,6 +1994,9 @@ def _codes(v: Any) -> List[str]:
     return [str(x) for x in v] if isinstance(v, (list, tuple)) else [str(v)] if v else []
 
 
+NOT_JUDGED = {"player-converts": "not judged"}    # a reason whose result is given and not judged: its word in place of its label's
+
+
 def describe(family: Optional[str], word: str, reason: Optional[str], reasons: Optional[Dict[str, Any]] = None
              ) -> Dict[str, Any]:
     """What the window says of a check's result: {label, mark, word, cell, tip, why, do, reason}, from the producer's word
@@ -2011,6 +2024,8 @@ def describe(family: Optional[str], word: str, reason: Optional[str], reasons: O
     else:
         label, r = "unrecorded", {"cell": "not recorded", "why": "", "do": "", "tip": LABEL_TIPS["unrecorded"]}
     mark, said = LABELS[label]
+    if label != "failed":
+        said = NOT_JUDGED.get(reason or "", said)
     return {"label": label, "mark": mark, "word": said, "cell": r["cell"], "why": r["why"], "do": r["do"],
             "tip": r["tip"], "reason": reason if reason in REASONS or reason == SEVERAL else None}
 
@@ -2173,6 +2188,7 @@ def _slip_fixed(s: Optional[float]) -> str:
 # seen, never more: a block or period unlike its neighbours, a splice, a slip between the timing tones, a count
 _FINDINGS = (
     (re.compile(r"^the block check flagged a block\b.*"), "a block unlike those round it"),
+    (re.compile(r"^A converting player's own low-level tones\b.*"), "player's tones, or a disturbed block"),
     (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a period unlike its neighbours at \1"),
     (re.compile(r"^the predictor finds a splice\b.*"), "a splice in the samples"),
     (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the timing tones"),
@@ -2241,10 +2257,15 @@ def _part_of(key: str) -> str:
 SHORT_WORDS = 200          # a check's words printed whole up to this long; longer, a run kept before they were short
 
 
+_CONVERTING_SAID = re.compile(r"\b[Tt]he player (?:converts the files|resamples, as stated|is set as converting)")
+
+
 def said_words(text: str) -> str:
     """A check's stored words as a person reads them: the window's word for the producer's "cannot tell"."""
     t = re.sub(r"\b([Cc])annot tell\b", lambda m: ("I" if m.group(1) == "C" else "i") + "nconclusive", str(text or ""))
     t = t.replace("the player applies it", "something in the path applies it")
+    if _CONVERTING_SAID.search(t):                         # (the person's own player, as they state it: named)
+        return t
     return re.sub(r"\b(?:[Aa]|[Tt]he) player('s)?\b", lambda m: "the source" + (m.group(1) or ""), t)
 
 

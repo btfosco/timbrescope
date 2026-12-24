@@ -3758,6 +3758,16 @@
     "dac.player": "Where the app offers no Playback device, each file plays through this computer’s sound output as Audio MIDI Setup has it. Choose the DAC there, as the hookup sheet asks."
    }
   },
+  "dac_conversion": {
+   "hover": "Whether your player changes the files before the DAC.",
+   "title": "Player conversion",
+   "paras": [
+    "Whether the player changes the files before the DAC: oversampling, sample-rate conversion or PCM to DSD. None: the player sends each file to the DAC as it is written. Resampled or converted: choose it for a player that changes the files whatever its settings (many network players oversample everything, or turn it into DSD), when the player and the DAC together are what you want to measure.",
+    "With Resampled or converted, every reading is of the player and the DAC together, and each run says so: at the head of its page, in its record, in the report and in the CSV. The hookup sheet has another sentence about the player, so the hookup is confirmed again, and the DAC check is made again: a check made with one choice does not stand for the other.",
+    "The DAC check then reports two things without judging them. The sample rate: a player that oversamples removes the image that shows the rate, so its absence is no fault. The word length (the bit toggle, the sub-LSB tone and the word-length reduction): they read the player’s output, not the word the DAC receives, and later measurements never take their figure as the DAC’s word length. DoP decoding is reported in the same way.",
+    "Stream continuity is still judged. A gap, a repeat or a slip in any record whose tone stands clear of the noise fails the check, and measurements wait. Only in the records of very low level, around −90 dBFS and below, does a disturbed block read inconclusive: the converter in a player can make low-level tones of its own, as strong as the test tone there, and the two cannot be told apart. The output level and the channels are judged as always."
+   ]
+  },
   "dac_device": {
    "title": "Playback device",
    "paras": [
@@ -4186,7 +4196,7 @@
   "dac_hookup": {
    "title": "The DAC hookup",
    "paras": [
-    "In a DAC measurement the analyzer plays nothing: the DAC plays, at levels the program chooses. So the rule that protects the bench for the analyzer’s own tones (no tone until the wiring is confirmed) is not enough, and a DAC hookup has its own confirmation, by the same mechanism: lines to tick, withdrawn when anything they name changes (the route, the device, PCM or DSD, the DAC’s output wiring, the analyzer’s input wiring, who plays the test files, a gain or divider before the analyzer’s inputs, the DAC’s stated full-scale output, and demo mode). Nothing plays to the DAC until it is confirmed.",
+    "In a DAC measurement the analyzer plays nothing: the DAC plays, at levels the program chooses. So the rule that protects the bench for the analyzer’s own tones (no tone until the wiring is confirmed) is not enough, and a DAC hookup has its own confirmation, by the same mechanism: lines to tick, withdrawn when anything they name changes (the route, the device, PCM or DSD, the DAC’s output wiring, the analyzer’s input wiring, who plays the test files and whether that player converts them, a gain or divider before the analyzer’s inputs, the DAC’s stated full-scale output, and demo mode). Nothing plays to the DAC until it is confirmed.",
     "Then the first capture is always taken on the analyzer’s highest input range and stepped down, and the DAC page’s check plays a quiet tone on the left only, then the right, confirming each arrives on its own input, before it goes up to full scale."
    ],
    "items": [
@@ -4194,7 +4204,7 @@
     "Nothing else is on the DAC’s outputs (no amplifier, loudspeakers or headphones; only the analyzer’s inputs): the program plays tones at full scale, signals that go past full scale between samples, and DSD streams that play as a hiss near −50 dBFS when the DAC doesn’t recognise them.",
     "This computer’s volume, and the DAC’s where it has a volume control, are at full (0 dB, or fixed line mode on the DAC) for the session and put back as they were afterwards: any other setting changes every level, and a volume turned down in software shortens the word.",
     "The DAC’s stated output is within what the analyzer’s inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it: the analyzer is protected only as far as its input limits.",
-    "The program may take sole use of the device and change its sample rate (with test files: the player plays each file as written, with no volume control, resampling or effects): otherwise other sounds can be mixed in and the rate converted, and the measurement would be of the computer."
+    "The program may take sole use of the device and change its sample rate (with test files: the player plays each file as written, with no volume control, resampling or effects, unless Player conversion says that it converts them): otherwise other sounds can be mixed in and the rate converted, and the measurement would be of the computer."
    ]
   },
   "recipe_dac_aes17": {

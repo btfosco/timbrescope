@@ -1124,12 +1124,14 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         "not known on this route" if route.lower().startswith("test files") else NOT_RECORDED)
     if pb.get("player") or route.lower().startswith("test files"):
         row("Playback mode", _said(TM.choice_label("dac", "player", pb["player"]) if isinstance(pb.get("player"), str) else pb.get("player")), "not named")
+    if pb.get("conversion"):
+        row("Player conversion", _said(TM.choice_label("dac", "conversion", str(pb["conversion"]))))
     # (since 0.30.0: the device the program played the files to itself, and each read-back before they played)
     if pb.get("playedTo"):
         row("Played to", _said(pb["playedTo"]))
     if pb.get("readBack"):
         row("Read back before the files played", _plain_value(pb["readBack"]))
-    rest("Playback", pb, ("system", "device", "transport", "soleUse", "player", "playedTo", "readBack"))
+    rest("Playback", pb, ("system", "device", "transport", "soleUse", "player", "conversion", "playedTo", "readBack"))
 
     # the DAC's settings as described [design 11.1, 6.3] (what it shows and its volume are the answers above)
     ds = sub("dacSettings")

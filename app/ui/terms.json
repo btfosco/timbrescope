@@ -1209,6 +1209,45 @@
    ]
   },
   {
+   "name": "Player conversion",
+   "kind": "setting",
+   "hint": "Whether the player changes the files before the DAC.",
+   "basis": "issue 7, 24 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "ids": [],
+   "keys": [
+    "dac.conversion"
+   ]
+  },
+  {
+   "name": "None",
+   "kind": "choice",
+   "hint": "",
+   "basis": "issue 7, 24 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "dac.conversion"
+   ],
+   "value": "None"
+  },
+  {
+   "name": "Resampled or converted",
+   "kind": "choice",
+   "hint": "",
+   "basis": "issue 7, 24 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "dac.conversion"
+   ],
+   "value": "Resampled or converted"
+  },
+  {
    "name": "DSD transport",
    "kind": "setting",
    "hint": "How DSD reaches the DAC.",
@@ -24367,6 +24406,15 @@
    "lines": {
     "This computer": "This computer plays each file automatically.",
     "I play them": "You play each file when asked, on any player."
+   }
+  },
+  {
+   "of": [
+    "dac.conversion"
+   ],
+   "lines": {
+    "None": "The player sends each file to the DAC as it is written.",
+    "Resampled or converted": "It oversamples, changes the sample rate or makes DSD."
    }
   },
   {

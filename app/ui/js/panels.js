@@ -1066,6 +1066,7 @@
         // (no playback device of the app's own to choose: the files go wherever the computer's sound goes)
         byMe ? {} : { warn: [d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.' : '',
           !itself && st.computerPlays && st.computerPlays !== 'simulated' ? 'This computer plays each file to its sound output as Audio MIDI Setup has it: choose the DAC there, as the hookup sheet asks.' : ''] }));
+      if (byMe) rows.push(R.pick('dac', 'conversion', 'Player conversion', choicesOf('dac', 'conversion'), 'dac_conversion'));
     }
     if (d.source === 'Audio device' || itself) {
       const list = st.devices || [], dev = list.find((x) => x.id === d.device) || null;
@@ -1117,6 +1118,10 @@
   // its emphasis setting [AES17 4.4], with the hints beside them [design 6.3]
   const inputBitsHint = () => {
     const d = S.dac, n = +d.inputBits;
+    // (a converting player, as stated: the check's word length is the player's output, never carried to later runs)
+    if (!(n > 0) && S.dac.source === 'Test files' && S.dac.player === 'I play them' && S.dac.conversion === 'Resampled or converted') {
+      return { warn: 'Not entered: the files’ own word length is used. AES17 dithers its signals at the DAC’s own input word length.' };
+    }
     if (!(n > 0)) return { warn: 'Not entered: the word length the DAC check finds is used. AES17 dithers its signals at the DAC’s own input word length.' };
     // a stated length over the stream's can't be carried: dithered at the stream's, and the results say so
     // [AES17 5.1.3; design errata E8] (app/dacsource.py _word, INPUT_WORD_OVER_WORDS)

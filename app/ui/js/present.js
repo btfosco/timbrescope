@@ -1275,6 +1275,7 @@
       }
       case 'reported': { const rb = sd.readback; return v(rb ? P.readbackWords(rb) : null, sd.open ? 'the device answered nothing' : 'no device opened'); }
       case 'player': return v(d.source === 'Test files' ? QA.termChoice('dac', 'player', d.player) : null, 'not on this route');
+      case 'conversion': return v(d.source === 'Test files' && d.player === 'I play them' ? QA.termChoice('dac', 'conversion', d.conversion || 'None') : null, 'not on this route');
       case 'about': return v(sd.device && sd.device.about, '');
       // (what a later run of this DAC and format takes now: the project's last check's, or the level sweep's for DSD)
       // (a PCM level beside a DSD format set now, or the other way: not this format's, said so)
@@ -1326,7 +1327,7 @@
   const oneFieldNow = () => !!String((((QA.S.server.settings || {}).dac || {}).shows) || '').trim();
   P.dacSetNow = () => {
     const files = ((QA.S.server.settings || {}).dac || {}).source === 'Test files', dsd = ((QA.S.server.settings || {}).dac || {}).format === 'DSD';
-    const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']] : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
+    const keys = [['device', 'source', 'Signal source']].concat(files ? [['device', 'player', 'Playback mode']].concat(((QA.S.server.settings || {}).dac || {}).player === 'I play them' ? [['device', 'conversion', 'Player conversion']] : []) : [['device', 'device', 'Device'], ['device', 'about', 'About it']],
       [['device', 'format', 'Format'], ['device', 'held', 'Playback device'],
       ['device', 'reported', 'Format the device reported'], ['device', dsd ? 'hinow' : 'l1now', dsd ? 'Maximum input level (DSD), used by the measurements' : 'Maximum input level, used by the measurements'],
       ['device', 'l2now', 'Maximum output level, used by the measurements'], ['device', 'gainnow', 'Gain, used by the measurements'], ['device', 'clocknow', 'Clock offset, as last checked'],
