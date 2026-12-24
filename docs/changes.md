@@ -3,6 +3,83 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.61.0, 24 December 2026: the characterisation measures the noise common to the analyzer's two inputs
+
+**What changed.** The analyzer's characterisation now also measures the correlated input noise: the noise that is
+common to both inputs. It is on the Analyzer characterisation card, with a line for each sample rate. For each input
+range, Characterisation results shows the figure in percent and in dB below the inputs' noise, its level in dBV, and
+the mains lines separately.
+
+**Why.** Cross-correlation averaging on Noise & hum removes only the noise that is not correlated between the inputs.
+Noise correlated in the same polarity stays in the figure. Noise correlated in opposite polarity is subtracted, so the
+figure can be lower than the device's true noise. How much of a QA403's input noise is correlated, and in which
+polarity, had never been measured. The owner chose this as the first step on 23 December 2026 (issue #6, question 8):
+the figure from a real analyzer decides whether cross-correlation is built for DAC measurements.
+
+**How it is measured.** It uses the recordings that the characterisation already makes with the inputs shorted. Each
+recording holds both inputs, sampled at the same time. The cross-spectrum from 20 Hz to 20 kHz is averaged over seven
+blocks of 0.34 s that overlap by half. The figure is a correlation coefficient: the power that remains after the
+averaging, divided by the geometric mean of the two inputs' noise powers.
+
+- A measured figure is given with its uncertainty and its sign, for example "−4.1 ± 0.6 %". "+" means the same
+  polarity, and "−" means opposite polarity. A figure counts as measured only if it is at least five standard
+  deviations from zero, and further where the uncertainty itself rests on little data.
+- A figure too small to measure is given as a bound, for example "< 1.8 %". The bound holds for either polarity.
+- In at least 99 of 100 simulated recordings, the true value was below the bound, or within about three standard
+  deviations of a measured figure.
+- One standard deviation is typically 0.5 % at 48, 96 and 192 kHz on the simulated analyzer (0.6 % A-weighted, 0.7 %
+  CCIR-RMS). It can be up to about twice as large if the noise varied more during the recording, for example because
+  both inputs picked up a burst. In white noise, a correlation of 3 % is measured in about three out of four
+  recordings, and one of 5 % in 96 out of 100. The other recordings give a bound.
+- Lines are not noise, and those that stand above the noise are excluded. The mains frequency is found in the
+  recording, and only its multiples that stand out are excluded and given separately. If another line carries a large
+  part of what the inputs have in common, the card names it.
+- Noise that is on both inputs a quarter cycle (90°) apart is not in the figure, because cross-correlation averages it
+  out. The card shows it separately, as "In quadrature".
+- An input range has no figure, and the card gives the cause, if an input overloaded, part of the recording is
+  missing, mains hum or another line is more than 15 dB above the noise on either input, noise or drift below 20 Hz
+  was too strong to exclude, the DC offset jumped, or the noise changed during the recording.
+
+**How far readings move.** None moves. The characterisation makes the same recordings and takes the same time. Its
+other figures, its limits, whether it is current or out of date, and every DAC result judged against it are the same.
+The cross-correlated figures on Noise & hum are not corrected for the correlated noise.
+
+**What programs read now.** Each record that `GET /api/v1/analyzer/characterisation` returns has
+`figures.sharedNoise`, by range and rate, with the signed estimate and its interval whether or not the window shows a
+bound. The answer has a new field, `sharedNoise`, with the card's line and its notes for each wiring and rate. Each
+readout has a `sharedNoise` field too. A characterisation saved by an earlier version has no such figures. The window
+then says "Not measured: this characterisation was made with a version before 0.61.0. Characterise again." Such a
+record is still valid.
+
+**Known limits.**
+
+- It has been tested on the simulated analyzer only. The first figures for a real QA403 come from the next
+  characterisation of one.
+- It covers only the noise that is there with the inputs shorted. A connected source can add correlated noise that is
+  not in the figure: the inputs' own current noise through the source's impedance, and hum picked up by the cables.
+- Correlated noise of opposite polarity at different frequencies cancels in the figure. The saved spectrum, by third
+  octaves, shows where it is.
+- Noise that is on both inputs for most of the recording, but not all of it, can still be shown as measured. The
+  figure is then the average over the recording.
+- Correlated noise within a few hertz of a line is excluded with the line. The card names the line and gives its level
+  if it carries a large part of what the inputs have in common.
+- A line that is too weak to stand out still counts as noise. In white noise, that is a line at 1 kHz with less than
+  about 0.1 % of the noise power.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The change
+was examined three times before release. The first examination led to these corrections: the uncertainty is the larger
+of two estimates and allows for few degrees of freedom, so that uncorrelated noise does not read as measured; an
+offset that is still settling, mains lines off their nominal frequency, hum on one input alone and lines that are not
+from the mains no longer read as correlated noise; noise a quarter cycle apart is shown separately; and the figure is
+called by its usual name, correlated input noise, and shown as a signed figure. The second led to these: the degrees
+of freedom are worked out for the figure that is tested; a burst common to both inputs raises the uncertainty; a step
+of the DC offset is refused; and the confidence that the help states is the one that 37,799 simulated recordings bear
+out. The new text in the window, the Guide and the documents was proofread last, together with the other paragraphs of
+this entry, and 63 sentences were corrected. Every older figure of the characterisation was compared with 0.59.0's and
+is equal to it. The whole check ran on the release: 11,315 tests passed and one failed, and all 13 parts of the
+window’s self-test passed. The one that failed is a test of timing on the sweep pages that is known to fail now and
+then when the computer is busy; its file was run again alone and all 11 of its tests passed.
+
 ## Version 0.60.0, 24 December 2026: the sequence editor in two columns; a mark on each setting not at its default
 
 **What changed.** The sequence editor has a new arrangement:

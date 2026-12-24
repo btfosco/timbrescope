@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 24 December 2026, at version 0.60.0.
+Last updated: 24 December 2026, at version 0.61.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,17 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.61.0 (correlated input noise in the characterisation; issue #6, question 8, step A); for later, or
+    the owner's:
+    - [ ] waits for the owner: one characterisation on a real analyzer gives the first figures; they decide whether
+          cross-correlation is built for DAC measurements (and with which allowance for noise in opposite polarity)
+    - [ ] Noise & hum's cross-correlated figures are not corrected for the correlated noise, and their "<" is a true
+          bound only if that noise is not in opposite polarity: to be said or allowed for once a figure is known
+    - [ ] correlated noise within a few hertz of a line is excluded with the line (the card names the line)
+    - [ ] a burst on both inputs for most of the recording can still read as measured
+    - [ ] cross-correlation averaging itself: the covariance of overlapped blocks across bins, the scale at DC and
+          at half the rate, and lines in its variance
+    - [ ] a straight apostrophe in the note under "Distortion, clip points and range steps"
   - Left from 0.60.0 (the sequence editor and Level & distortion as the pattern); for later, or the owner's:
     - [ ] a step whose DAC format comes from another step shows the rows of one format only
     - [ ] with no project open, the editor draws every step as it would run in an analyzer project
