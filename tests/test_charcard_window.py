@@ -621,7 +621,9 @@ def test_the_sample_rate_card_names_both_parts_and_what_reaches_192_khz(app):
       return out;""", ctl.state(), c.schema())
     m, o = _text(got["missing"]), _text(got["offered"])
     # (changed on purpose, 0.44.0: 384 kHz is the rate bar's fourth choice, greyed with its reason; the switch is gone)
-    assert "⚠ 384 kHz · capture only is greyed out: part 2 of 2 (with a DAC) not run yet." in m
+    # (0.60.0: why a choice is greyed out is a fact, with no warning sign, while the choice is only not to be had)
+    assert "384 kHz · capture only is greyed out: part 2 of 2 (with a DAC) not run yet." in m
+    assert "⚠ 384 kHz · capture only is greyed out" not in m
     assert "384 kHz · capture only" in o and "Off. On adds 384 kHz" not in o
     # (what the switch's line said, now the choice's own: what it reaches, and that nothing plays at it)
     assert 'data-tip="Measurements reach 172.8 kHz; nothing plays at this rate."' in got["offered"]
