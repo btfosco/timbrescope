@@ -4184,13 +4184,13 @@ def test_a_setup_with_too_many_limits_on_readings_says_none_were_kept(ctl):
     su["moreLimits"] = {"rules": [g3] * 61, "curves": {}}
     ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
     assert ign == ["limits on readings: the new limits were not applied because there are 61, more than "
-                   "the 60 a list can hold: the ones in force stay"]
+                   "the 60 a list can hold. The current limits are unchanged."]
     assert [(x["min"], x["max"]) for x in ctl.settings["moreLimits"]["rules"]] == [(None, -200.0), (-400.0, None)]
     # too many and one of them refused: both reasons, the refused one named
     su["moreLimits"] = {"rules": [g3, bad] + [g3] * 60, "curves": {}}
     ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
     assert not any("are kept" in x for x in ign) and any(x.startswith("limits on readings: Limit 2") for x in ign)
-    assert ign[-1].endswith("because there are 62, more than the 60 a list can hold and one couldn't be used: the ones in force stay")
+    assert ign[-1].endswith("because there are 62, more than the 60 a list can hold and one couldn't be used. The current limits are unchanged.")
     assert len(ctl.settings["moreLimits"]["rules"]) == 2
 
 

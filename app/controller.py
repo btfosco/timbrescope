@@ -1987,8 +1987,8 @@ class Controller:
                         self._384_wanted = wanted
                         self.settings = self._stash_384(copy.deepcopy(old))
                         self.session.data["settings"] = self._kept_settings(self.settings)
-                        words = (f"{words.rstrip(' .')}. The change couldn't be saved in the project ({self._os_words(e)}): "
-                                 "the settings are as they were.")
+                        words = (f"{words.rstrip(' .')}. The change couldn't be saved in the project ({self._os_words(e)}). "
+                                 "The settings have not changed.")
                 self.error = self._connect_said = words
                 self._bump()
                 return ApiError(status, code, words, **more)
@@ -2031,7 +2031,7 @@ class Controller:
                 self._save_settings()
             except OSError as e:                       # (connected: what could not be written is said, never "not changed")
                 self.error = f"{self.UNSAVED} ({self._os_words(e)})" + (
-                    ": the 384 kHz setting is not saved." if asked384 and self._held_384(self.settings) else ".")
+                    ". The 384 kHz setting is not saved." if asked384 and self._held_384(self.settings) else ".")
             self._bump()
             return self.status()
 
@@ -2692,8 +2692,8 @@ class Controller:
                 except OSError as e:
                     if not presaved:
                         raise
-                    self.error = unsaved or (f"The project file couldn't be written after the change ({self._os_words(e)}): "
-                                             "what the noise limit was set as holds for this session only.")
+                    self.error = unsaved or (f"The project file couldn't be written after the change ({self._os_words(e)}). "
+                                             "Whether the noise limit is a level or an S/N is remembered for this session only.")
             self._bump()
             out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
             # (the converter run's plan for these settings, so the window draws the reply with its own plan, 0.31.0)
@@ -16699,7 +16699,7 @@ class Controller:
                 if n_ok < min(n_in, LM.MAX_RULES):      # one of those checked was refused (and is named above)
                     why.append("one couldn't be used")
                 ignored.append("limits on readings: the new limits were not applied because "
-                               + " and ".join(why) + ": the ones in force stay")
+                               + " and ".join(why) + ". The current limits are unchanged.")
         return checked
 
     @staticmethod
@@ -17250,9 +17250,9 @@ class Controller:
                     raise ApiError(404, "no_template", f"No template {template!r}.")
             base = self._new_project_base()
             if fields is not None and not isinstance(fields, dict):
-                raise ApiError(400, "bad_request", "fields holds the Project page's settings, {key: value}.")
+                raise ApiError(400, "bad_request", "fields must be an object of the Project page's settings: {key: value}.")
             if fields and "name" in fields:
-                raise ApiError(400, "bad_request", "fields can't hold name. Send the project's name as name, beside fields.")
+                raise ApiError(400, "bad_request", '"name" is not allowed in "fields". Send the project\'s name as "name", next to "fields".')
             start = {"session": dict(base["session"], **(fields or {}), name=name)}
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)

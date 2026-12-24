@@ -320,7 +320,7 @@ def test_a_rate_that_neither_connects_nor_is_saved_is_not_in_force(tmp_path, mon
         monkeypatch.setattr(type(c.session), "save", _full)
         with pytest.raises(ApiError) as e:
             c.connect(rate=96000)
-        assert e.value.code == "analyzer_not_found" and "(the disk is full)" in e.value.message and "as they were" in e.value.message
+        assert e.value.code == "analyzer_not_found" and "(the disk is full)" in e.value.message and "The settings have not changed." in e.value.message
         assert c.settings["analyzer"]["rate"] == 48000 and c.error == e.value.message
         monkeypatch.setattr(type(c.session), "save", real)
         assert _agree(c)
@@ -414,7 +414,7 @@ def test_384_khz_in_force_but_not_saved_is_said_so(ctl, two_units, monkeypatch, 
     monkeypatch.setattr(type(ctl.session), "save", once)
     got = ctl.patch_settings({"analyzer": {"demo": False, "rate": 384000, "capture384": "On"}}, person=True)
     assert got["settings"]["analyzer"]["rate"] == 384000 and _file(ctl)["settings"]["analyzer"]["rate"] == 192000
-    said = "Connected, but the project file couldn't be written (the disk is full): the 384 kHz setting is not saved."
+    said = "Connected, but the project file couldn't be written (the disk is full). The 384 kHz setting is not saved."
     assert ctl.state()["error"] == said and got["notes"] == [said] and bool(got["liveStopped"]) is live
     monkeypatch.setattr(type(ctl.session), "save", real)
     ctl._save_settings()                                                           # and the next save has it
