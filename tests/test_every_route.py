@@ -52,6 +52,9 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch, no_finder):
         assert c.settings()["thd"]["fft"] == 8192
         c.set(thd={"fft": 16384})
         assert c.undo()["settings"]["thd"]["fft"] == 8192 and c.redo()["settings"]["thd"]["fft"] == 16384
+        with pytest.raises(ClientError) as e:              # (no sequence's settings to put back: tests/test_pages_after_sequence.py)
+            c.put_settings_back()
+        assert e.value.code == "nothing_to_put_back"
         assert c.set_defaults(["thd.fft"])["settings"]["thd"]["fft"] != 16384
         c.set(thd={"fft": 8192})
         assert c.dialog(kind="save", name="x.json")["path"].endswith("chosen")
