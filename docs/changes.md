@@ -3,6 +3,117 @@
 Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
 to the window, the settings or the interface that leave every reading as it was are not listed here.
 
+## Version 0.59.0, 23 December 2026: a new project starts with the default settings
+
+**What changed.** A new project starts with the default settings of every page. Before, it started with most of the
+settings of the last project: the measurement settings and generator level of each page, the limits (if the test
+sequence was the same), the settings of the Analyzer page (sample rate, settling times, generator output range, idle
+output), and the last project's weighting curve, limit curves and limits on other readings.
+
+Creating the project sets only:
+
+- its name, and the details of the device if a script sends them;
+- its test sequence, with the limits of that sequence. Limits are off, as before;
+- the wiring;
+- Signal source, according to the kind of device. For a DAC it is File playback, and the DAC's own output follows the
+  wiring.
+
+The Projects page now says: "Enter the device's details on the Project page afterwards. The project starts with the
+default settings."
+
+**A project that you open again has the settings it was left with**, even after Timbrescope is quit or ends
+unexpectedly. Four cases where this failed are corrected:
+
+- A project saved by an early version has no record of whether its noise limit is a level or a signal-to-noise ratio.
+  Timbrescope works this out when the project is opened, but did not save the result. If you then changed the Noise
+  limit metric and opened the project again, a limit of −110 dBV could be taken as a signal-to-noise ratio.
+- A sample rate that a script chose with `POST /connect` was not saved if the analyzer could not be connected. The
+  project then opened again at its previous rate. The new rate is now saved. If the analyzer cannot be connected and
+  the project file cannot be written, the message says so and the rate does not change.
+- If a project's DAC tests captured at 384 kHz while the Analyzer page was at a lower rate, the setting 384 kHz sample
+  rate was Off when the project was opened again. It now stays On if the analyzer has passed its own 384 kHz check
+  with its current firmware. On any other analyzer, 384 kHz is still not offered.
+- If you named your own test sequence "Headphone", "Phono MM" or "Phono MC", a project that used it opened in Manual
+  mode. It now keeps its sequence.
+
+**Nothing carries over from the last project to the next one.** Three more cases are corrected:
+
+- If a DAC test had played to a playback device, Timbrescope still held the device after you created, opened, closed
+  or deleted a project. It now gives the device back at once and restores its settings. If a setting cannot be
+  restored, the message stays visible in the next project. If Timbrescope cannot confirm that playback has stopped, it
+  now still tries to restore the device's settings and to give up sole use of it. This also applies when you release
+  the device yourself.
+- If you deleted a project and created another one with the same name, a DAC check of the deleted project could be
+  used for the new one. A DAC test could then run although the new project's own check had failed.
+- If a new project could not be opened after it was created, the settings changed to the defaults although no project
+  was open. They now stay as they were.
+
+**A new project from a template** (only a script can create one):
+
+- A template and an exported settings file now record whether the noise limit was set as a level or as a
+  signal-to-noise ratio. Before, a limit of 90 dB set as a signal-to-noise ratio could become +90 dBV, a limit that
+  every measurement passes.
+- A template no longer turns on Open-circuit measurement in a new project, just as it does not in an open project.
+- The analyzer is reconnected at most once, at the template's sample rate. Before, it could be connected twice. If the
+  second connection failed, the script got an error, and the project was open without the template's weighting curve.
+
+**What does not change.** The default of every setting and every limit is the same, and the Generator level limit of a
+new project is still 0 dBV. You still confirm the hookup before the first run of a new project. The 384 kHz check that
+an analyzer has passed stays valid, and demo mode stays as it was. The settings of a template still replace the
+defaults. With no project open, the analyzer keeps the sample rate and the settling times of the project that was
+closed.
+
+**Why.** The owner asked for it on 23 December 2026: a new project starts with default settings, and a project that is
+opened again has the settings it was left with.
+
+**How far readings move.** No result at a given setting moves. But a new project starts with different settings than
+in 0.58.1, so a measurement made in a new project without changing any setting can give a different result. For
+example, Level & distortion plays 1 kHz at 0 dBV with no weighting, where 0.58.1 played the frequency and level of the
+last project. If that level was lower, the new project plays louder until you set it. A connected analyzer that runs
+at another sample rate is connected again at 48 kHz when the project is created. Saved runs do not change.
+
+**What programs read now.** `POST /projects` answers as before, and the project starts with the `default` of each
+setting in `GET /schema`. The exceptions are listed in `docs/api.md`. Without `path`, the wiring is the default
+(`path.mode` `Balanced`, `dac.output` `Unbalanced`), not the wiring in force. A script that relied on settings sent
+before the project was created must now send them afterwards, with `PATCH /settings`, or use a `template`. This
+includes a sample rate chosen with `POST /connect` or with `--rate`.
+
+With a `template`, `ignored` can now hold "Open-circuit measurement was not turned on, because it depends on the
+device". If the analyzer cannot be connected at the template's sample rate, `POST /projects` still answers with the
+project, and `status.error` gives the reason. Before, it answered with an error although the project had been created.
+`name` in `fields` is refused (400 `bad_request`). Before, it caused an internal error. `GET /setup`, exported
+settings files and templates have a new member, `noiseLimitAs`. If a request changes `demo` and asks for 384 kHz, the
+384 kHz setting is saved only once the newly connected analyzer is known to have passed its 384 kHz check. If the
+project file cannot be written at that point, `status.error` and `notes` in the answer to `PATCH /settings` say that
+the 384 kHz setting is not saved. After `POST /projects` with a `template`, there is nothing to undo. Before, Undo
+offered to reverse the template's settings.
+
+**Known limits.** A test sequence leaves the settings of its last steps on the measurement pages. If you open the
+project again afterwards, it has those settings. If 384 kHz is not offered for the analyzer connected, a project saved
+at that rate opens at 192 kHz, as before. A template or settings file saved by an earlier version does not record
+whether its noise limit is a level or a signal-to-noise ratio. As before, Timbrescope decides by the file's Noise
+limit metric. If a DAC check could not be completed, tests of that DAC are refused in every project until you run the
+check again or quit Timbrescope. Opening a project does not change demo mode. A single Noise & hum run still applies
+the noise limit according to the Noise limit metric of the page, even if the limit was set as the other quantity. A
+test sequence step gives no verdict in that case. This will be corrected in a later version. If the file of a new
+project cannot be written, its empty folder remains. You cannot use the same name until you remove the folder.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The change was examined twice before release. The first examination led to these corrections: a held playback
+device is given back on every change of project, not only when a project is closed; what the app remembers about a
+playback device, and the notice about an unfinished run, belong to their project and no longer follow you into the
+next one; a template, an exported setup and `GET /setup` record whether the noise limit is a level or a
+signal-to-noise ratio; a template that asks for a setting a new project cannot take says so instead of failing; a
+failed save while connecting is reported; 384 kHz capture comes back only on an analyzer whose check passed; and a
+project's own "Headphone" sequence is left alone. The second led to these: the app still tries to close a playback
+device that will not stop, which restores its settings and lets other programs use it again; a noise limit written as
+text in a template is compared as the number it is; if the project file cannot be written while connecting, the
+message says that the 384 kHz setting is not saved; and the log line about a device given back is no longer lost when
+the same folder is opened again. The new text in the window, the Guide and the documents was proofread last, together
+with the other paragraphs of this entry, and 56 sentences were corrected. The whole check ran twice: on the first
+build, where 11,114 tests passed and none failed, and on the release, where 11,172 tests passed, none failed, and all
+13 parts of the window's self-test passed.
+
 ## Version 0.58.1, 23 December 2026: the buttons of the Projects page look like buttons
 
 On the Projects page, Browse / Open Recent Project in step 1 and the three wiring buttons in step 3 (Unbalanced (RCA),

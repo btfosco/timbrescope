@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 23 December 2026, at version 0.58.1.
+Last updated: 23 December 2026, at version 0.59.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,20 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.59.0 (a new project starts with the default settings); for later, or the owner's:
+    - [ ] a single Noise & hum run applies a noise limit by the page's Noise limit metric, whatever the limit was
+          set as (a sequence's step gives no verdict then): cured with item 6d
+    - [ ] open for the owner (issue #6, question 4): a hookup confirmation read for one project can be sent for
+          another one with the same wiring
+    - [ ] the empty folder of a new project whose file could not be written stays, and blocks the same name
+    - [ ] a DAC check that could not be made refuses that DAC's tests in every project until it is run again or
+          the app is quit (the record is by DAC, not by project; clearing it would loosen a refusal)
+    - [ ] an analyzer baseline saved before 20 November 2026 belongs to a project by its folder alone, so a new
+          project in the same folder would take it
+    - [ ] after a project is created from a template there is no step to undo
+    - [ ] `--rate` at start and a rate chosen with `POST /connect` before a project is created do not reach it
+    - [ ] the line that Continuous mode stopped still replaces the error of a failed connection (as before)
+    - [ ] a held playback device that will not stop: a second stop is not tried on a real device; it is closed
   - Left from 0.58.0 (the shared code for the layout and the three kinds of text); for later, or the owner's:
     - [ ] an Undo of Signal source does not count as a newer change, so a refusal that answers an earlier choice
           can show again after it (as before 0.58.0)
