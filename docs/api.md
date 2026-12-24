@@ -1974,9 +1974,11 @@ All three are kind `run`.
   `every=<a level's name, true or false>`, `only=<steps, from 0, with commas between them>` (sent empty, 400
   `bad_query`); what is left out is as the project saves it, and what the run would refuse of these is refused here with
   the same code (`409 all_steps_off`, `400 bad_level`). It is worked out by the check that the run itself makes before anything
-  plays. `recipe` is `{id, name, lead, plan, blocked, rounds, levels, rests, steps}`:
+  plays. `recipe` is `{id, name, before, lead, plan, blocked, rounds, levels, rests, steps}`:
+  - `before`: what the person is to know or set before the sequence starts, at the levels asked for (empty: nothing).
   - `steps`: `[{round, step, plays, neverAboveDbv, search, probe, rewired, putBack, load, hookup, load2}]`, the steps that
-    will run, in the order they run, each in each round it runs in (`round` and `step` from 0). A step that is turned off,
+    will run, in the order they run, each in each round it runs in (`round` and `step` from 0); the steps that run once after
+    the last round are in the order that the run takes them, from the load that the rounds leave connected. A step that is turned off,
     or left out of a run of some steps again, is not listed and sets nothing: the Signal source it would have set
     (`dac.source`) does not hold for the steps after it. `plays`: `dac`, `analyzer` (its outputs) or `nothing` (it
     listens). `neverAboveDbv`: the most the analyzer's outputs give the device in that step, in dBV (its highest generator
@@ -1988,20 +1990,25 @@ All three are kind `run`.
     checked again in that format; `load2`, `{ohms, first, times}`, the second load that Output impedance asks for during the step
     (`times` the first, where the sequence states it so). `null` where it asks for no such thing.
   - `rests`: the timed rests that are taken, by their place in the sequence. `rounds`: how many times the steps that follow
-    the level run. `levels`: `[{level, label, text, all}]`, of the levels that a step which runs uses: the one played, in
-    words, and `all`, the number of rounds, where the run goes through every entry in turn (else `null`).
+    the level run. `levels`: `[{level, label, text, all}]`, of the levels that a step which runs uses, and of the switches of
+    the steps that this run can run (a switch of a step that is turned off, or left out of a run of some steps again, is not
+    listed): the choice, in words, and `all`, the number of rounds, where the run goes through every entry in turn (else `null`).
   - `lead`: the hookup's own, without the words that the DAC plays the test signals and the analyzer's outputs stay silent
     unless a DAC plays every tone.
   - `blocked`: `null`, or `{step, code, words}` where the run is certain to be refused, or to stop before a step plays, with
     this hookup confirmed as it stands: `step` (from 0, or `null`), the cause and what to do in `words`. `code` is
     `other_hookup` where a step needs another hookup than the project's (one that plays through a DAC in a project set up for
     the analyzer's outputs, or the other way round: a run asks for a change of wiring, of load, and of the DAC's format, but
-    never of the source), else the code that the run would be refused with (`wrong_bench`, `level_unmet`, `step_unfit`,
+    never of the source; also one that plays nothing from the analyzer's outputs, in a project set up for a DAC, where the run
+    stops at the bench once such a step has ended the DAC's hookup: at its splitter instruction, a later step's own
+    instruction, its load or its wiring), else the code that the run would be refused with (`wrong_bench`, `level_unmet`, `step_unfit`,
     `dac_source_set`, `dac_source_needed`, `capture_only`); `steps` is empty where the check did not get to the last step. The
     window then shows the words over the ticks and does not offer Confirm and run. A DAC that has not been checked is not
     looked at here: the run says so when it is sent (`409 dac_not_checked`).
-  - `plan`: 16 hexadecimal digits, a digest of all this and of what each step plays. Send it with the run (`POST
-    /recipes/{id}/run {plan}`): a run that would now be described otherwise is refused.
+  - `plan`: 16 hexadecimal digits, a digest of all this and of what the run reads that changes what it plays: each step's
+    settings, its instruction (`ask`) and the reading it asks for (`note`), what it is graded by where the run stops if it fails
+    (`onFail` `"stop"`), how long each rest is, and the analyzer's sample rate. The test conditions of the DAC page are not in
+    it. Send it with the run (`POST /recipes/{id}/run {plan}`): a run that would now be described otherwise is refused.
 
   It changes no check, no key and no confirmation.
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], key: "…", by: "who confirmed it, and how"}`: one `true`
