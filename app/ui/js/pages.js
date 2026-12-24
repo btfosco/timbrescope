@@ -841,7 +841,7 @@
   // it), the separate stretches it is joined from, the places where frames are missing
   const recShort = (rec) => {
     const n = (rec.lost || []).length, out = [];
-    if (rec.why && rec.why !== 'Stopped') out.push('It ended before the ' + m(rec.of, 0) + ' s asked for: ' + rec.why.replace(/\.$/, '') + '.');
+    if (rec.why && rec.why !== 'Stopped') out.push('It ended before the ' + rec.of + ' s asked for: ' + rec.why.replace(/\.$/, '') + '.');
     if (rec.pieces > 1) out.push('It is joined from ' + rec.pieces + ' separate stretches.');
     if (n) out.push('Frames are missing in ' + n + (n === 1 ? ' place.' : ' places.'));
     return out.length ? ' ' + esc(out.join(' ')) : '';
