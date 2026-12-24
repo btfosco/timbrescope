@@ -28,8 +28,10 @@ def test_the_chain_is_flat_from_20_hz_to_the_band_edge(f):
     assert abs(_gain_db(f)) < F.LOWPASS_FLAT_DB
 
 
-def test_the_chain_still_passes_no_dc():
-    assert _gain_db(0.0) < -K.CHAIN_STOP_DB + 1.0
+def test_the_chain_still_stops_dc_and_is_no_longer_than_before():
+    """The record's mean is taken off before it; a longer filter would leave a short record too little to read."""
+    assert _gain_db(0.0) < -K.CHAIN_LOW_STOP_DB
+    assert len(K.chain_band_fir(float(FS), K.LOW_HZ, EDGE)) == 26099
 
 
 def test_both_methods_read_a_line_at_20_hz_alike():

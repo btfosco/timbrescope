@@ -24,6 +24,7 @@ from app.store import Store
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
 
+import as_0_59
 import char_golden as G
 from conftest import char_confirm
 
@@ -107,7 +108,14 @@ def both():
 
 # -- what stays: the unbalanced procedure's record and a DAC run's whole result, as 0.50.0 made them ------------------------
 
-def test_the_unbalanced_record_and_a_dac_runs_whole_result_are_those_0_50_0_made():
+@pytest.fixture
+def analyzers_own_as_0_59(monkeypatch):
+    """What later versions changed on purpose put back as 0.59.0 had it (tests/as_0_59.py), so that the runs stored before
+    are still compared figure for figure and nothing else in them has moved."""
+    as_0_59.put_back(monkeypatch)
+
+
+def test_the_unbalanced_record_and_a_dac_runs_whole_result_are_those_0_50_0_made(analyzers_own_as_0_59):
     """On a fixed simulated unit (tests/char_golden.py): the unbalanced procedure's saved record, and the whole result of
     a DAC run read with unbalanced inputs against it, figure for figure as version 0.50.0 made them
     (tests/data/char_golden_unbalanced.json, written by 0.50.0 from the same module)."""
@@ -134,7 +142,8 @@ def range_choice_before_0_55(monkeypatch):
     monkeypatch.setattr(C, "lowest_range", before)
 
 
-def test_a_dac_runs_level_and_distortion_and_intermodulation_are_those_0_50_0_made(range_choice_before_0_55):
+def test_a_dac_runs_level_and_distortion_and_intermodulation_are_those_0_50_0_made(range_choice_before_0_55,
+                                                                                   analyzers_own_as_0_59):
     """A DAC at 48 kHz (captured at 192 kHz) read with unbalanced inputs against the same record: its Level & distortion
     and Intermodulation results, figure for figure (each long list by its digest) as version 0.50.0 made them
     (tests/data/char_golden_unbalanced.json's thd48 and imd48, written by d21e3db0 from the same module)."""
@@ -144,7 +153,8 @@ def test_a_dac_runs_level_and_distortion_and_intermodulation_are_those_0_50_0_ma
     assert got["imd48"] == want["imd48"]
 
 
-def test_a_whole_dac_run_with_balanced_inputs_is_judged_against_the_balanced_record_as_written(range_choice_before_0_55):
+def test_a_whole_dac_run_with_balanced_inputs_is_judged_against_the_balanced_record_as_written(range_choice_before_0_55,
+                                                                                               analyzers_own_as_0_59):
     """The balanced procedure's record at 192 kHz, and a whole Level & distortion run of a DAC at 48 kHz with balanced
     inputs judged against it (never against an unbalanced one), as the commit that added
     tests/data/char_golden_balanced.json made them."""

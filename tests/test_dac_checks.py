@@ -205,10 +205,11 @@ def test_chain_band_limit_and_weighting_firs():
     H = np.abs(np.fft.rfft(band, n))
     f = np.arange(len(H)) * fs / n
     flat = (f > 100.0) & (f < 19900.0)
-    assert np.max(np.abs(20 * np.log10(H[flat]))) < 0.002
+    assert np.max(np.abs(20 * np.log10(H[flat]))) < 0.02
+    assert np.max(np.abs(20 * np.log10(H[flat & (f > 1000.0)]))) < 0.002
     stop = f > 20100.0
     assert np.max(20 * np.log10(H[stop] + 1e-30)) < -K.CHAIN_STOP_DB + 1.0
-    assert 20 * np.log10(H[0] + 1e-30) < -K.CHAIN_STOP_DB + 1.0             # nothing at DC
+    assert 20 * np.log10(H[0] + 1e-30) < -K.CHAIN_LOW_STOP_DB                 # DC, on top of the mean taken off
     assert abs(20 * np.log10(H[np.argmin(np.abs(f - 20.0))])) < 0.1                         # whole at 20 Hz
     w = K.chain_weight_fir(fs, K.WEIGHTING)
     W = np.abs(np.fft.rfft(w, n)) ** 2

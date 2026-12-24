@@ -114,11 +114,14 @@ KNOWN_AGREE_DB = 0.5
 # the build, [design T3]'s tolerance for noise.
 CHAIN_AGREE_DB = 0.1
 SPLIT_AGREE_DB = 0.1
-# The chain's band limit: a Kaiser-windowed sinc, this far down outside the band, its transition this wide at each
-# edge, outside the band (0 to 20 Hz at the bottom, so it is flat from 20 Hz and fully down at DC). Both values are the
-# program's own choice; the design method is Kaiser's window design (see _chain_kaiser_beta).
+# The chain's band limit: a Kaiser-windowed sinc, this far down past its upper transition, which is this wide and lies
+# above the band-edge. Its lower transition lies wholly under the band too, 0 to 20 Hz, half as wide and so held to a
+# lesser figure at DC (the chain takes the record's mean off first), which keeps the filter as short: a short record must
+# still leave enough once it has settled. The values are the program's own choice; the design method is Kaiser's window
+# design (see _chain_kaiser_beta).
 CHAIN_STOP_DB = 80.0
-CHAIN_TRANSITION_HZ = LOW_HZ
+CHAIN_LOW_STOP_DB = 40.0
+CHAIN_TRANSITION_HZ = 2.0 * LOW_HZ
 # The weighting's FIR: its curve sampled every CHAIN_WEIGHT_RES_HZ and windowed (Kaiser, this beta), so the curve is
 # followed to well under a hundredth of a decibel across the band where weighted noise lies. Frequency sampling and
 # both values are the program's own choice; the curve is [AES17 5.2.7]'s, through dac.filters.weighting.
@@ -485,7 +488,8 @@ def _k1_tone(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
         lb = _loopback(char, part, ch, h, t["toneDbv"], f0)
         if lb is not None:
             lb_note = _sentence(f"analyzer in loopback {_db(lb['dbc'], 'dBc')} ± {_db(lb['tolDb'])} "
-                                f"({'the unit' if lb['tolFrom'] == 'unit' else 'starting value'})", lb["words"])
+                                f"({'the unit' if lb['tolFrom'] == 'unit' else 'starting value'})"
+                                + (":" if lb["words"] and lb["heldFromDb"] is None else ""), lb["words"])
         else:
             lb_note = "the analyzer in loopback is not known at this distance under the range"
         # a figure held from a quieter tone is shown, never judged against [design 2.2, 11.2]
@@ -745,8 +749,8 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                       "range's own term can be three to four times it (7.2 item 2)"]
             if lb is not None:
                 dnotes.append(_sentence(f"analyzer in loopback {_db(lb['dbc'], 'dBc')} ± {_db(lb['tolDb'])} "
-                                        f"({'the unit' if lb['tolFrom'] == 'unit' else 'starting value'})",
-                                        lb["words"]))
+                                        f"({'the unit' if lb['tolFrom'] == 'unit' else 'starting value'})"
+                                        + (":" if lb["words"] and lb["heldFromDb"] is None else ""), lb["words"]))
             else:
                 dnotes.append("the analyzer in loopback is not known at this distance under the range")
             key, label = f"k2Diff:h{h}:{name}", f"Harmonic {h} of {name}, difference between ranges"
@@ -1393,20 +1397,20 @@ def _chain_kaiser_beta(atten_db: float) -> float:
 @functools.lru_cache(maxsize=16)
 def chain_band_fir(fs: float, lo: float, hi: float, transition_hz: float = CHAIN_TRANSITION_HZ,
                    atten_db: float = CHAIN_STOP_DB) -> np.ndarray:
-    """The band limit as a windowed-sinc FIR: the ideal band-pass times a Kaiser window, its length from Kaiser's
-    formula (the same 1974 source as _chain_kaiser_beta) for a transition transition_hz wide at each edge and a stop
-    band atten_db down. Odd length, linear phase. It stands for the standard low-pass from 20 Hz to the band-edge, flat
-    with both ends included [AES17 5.2.5], as the band sums read it (dac.clock.coherent.band_sum's lowpass): each
-    transition lies wholly outside the band, its half-way point (where the ideal band-pass is cut) half a transition
-    past the end."""
-    # the band-pass is the difference of two low-passes whose ripples can add: each is designed 6 dB further down
-    a = float(atten_db) + 20.0 * math.log10(2.0)
-    n = int(math.ceil((a - 7.95) / (14.36 * transition_hz / fs))) + 1
+    """The band limit as a windowed-sinc FIR: the difference of two ideal low-passes, each times a Kaiser window, the
+    length from Kaiser's formula (the same 1974 source as _chain_kaiser_beta) for the longer of the two: the upper with a
+    transition transition_hz wide and a stop band atten_db down, the lower with its transition from 0 Hz to lo and
+    CHAIN_LOW_STOP_DB at DC. Odd length, linear phase. It stands for the standard low-pass from 20 Hz to the band-edge,
+    flat with both ends included [AES17 5.2.5], as the band sums read it (dac.clock.coherent.band_sum's lowpass): each
+    transition lies wholly outside the band, its half-way point (where the ideal low-pass is cut) in its middle."""
+    # the two low-passes' ripples can add: each is designed 6 dB further down
+    a_hi, a_lo = (float(a) + 20.0 * math.log10(2.0) for a in (atten_db, CHAIN_LOW_STOP_DB))
+    n = max(int(math.ceil((a - 7.95) / (14.36 * w / fs))) + 1 for a, w in ((a_hi, transition_hz), (a_lo, lo)))
     n += 1 - n % 2
     k = np.arange(n) - (n - 1) / 2.0
-    lo, hi = lo - transition_hz / 2.0, hi + transition_hz / 2.0
-    h = 2.0 * hi / fs * np.sinc(2.0 * hi / fs * k) - 2.0 * lo / fs * np.sinc(2.0 * lo / fs * k)
-    h = h * np.kaiser(n, _chain_kaiser_beta(a))
+    hi, lo = hi + transition_hz / 2.0, lo / 2.0
+    h = (2.0 * hi / fs * np.sinc(2.0 * hi / fs * k) * np.kaiser(n, _chain_kaiser_beta(a_hi))
+         - 2.0 * lo / fs * np.sinc(2.0 * lo / fs * k) * np.kaiser(n, _chain_kaiser_beta(a_lo)))
     h.setflags(write=False)
     return h
 

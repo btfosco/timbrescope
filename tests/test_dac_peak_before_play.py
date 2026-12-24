@@ -1252,8 +1252,11 @@ def test_a_run_not_refused_is_the_heads_own(case, tmp_path, monkeypatch):
     """The whole Raw (plans, every part's record, its samples' digests) and the analysed result, on a fixed simulated
     unit and DAC, on both routes and with each player, with and without a saved check and with a divider declared:
     those the branch's head made (tests/data/dac_peak_golden.json, from tests/peak_golden.py before this change); the one
-    run that clipped on a range that can't show the limit (LOOKED) by its structure and figures, its look said."""
+    run that clipped on a range that can't show the limit (LOOKED) by its structure and figures, its look said. What later
+    versions changed on purpose is put back for it (tests/as_0_59.py)."""
+    import as_0_59
     from dac import run as R
+    as_0_59.put_back(monkeypatch)
     looks = []
     real = R.limit_look
 

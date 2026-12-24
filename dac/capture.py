@@ -318,9 +318,9 @@ def difference_as_printed(d: Optional[Dict[str, Any]]) -> Tuple[Optional[float],
 
 def measured_at_level(loopback: Optional[Dict[str, Any]]) -> bool:
     """Whether the analyzer's figure in loopback (Characterisation.loopback's) was measured at the tone's level
-    (at a distance measured, or the larger of its two neighbours'), not held from one side alone: only then is a verified
-    harmonic given the range its own lies in (dac.standing's ranged). Whether a harmonic is judged against it at all
-    is decided elsewhere and is not changed by this."""
+    (at a distance measured, or the larger of its two neighbours'), not held from one side alone: only then is a
+    verified harmonic given the range its own lies in (dac.standing's ranged). Whether a harmonic is judged against it
+    at all is decided elsewhere and is not changed by this."""
     return bool(loopback) and loopback.get("heldFromDb") is None
 
 
@@ -574,16 +574,15 @@ def _channel(c) -> str:
 def _by_under(points: Dict[float, float], u: float, hold_further: bool) -> Tuple[Optional[float], Optional[float]]:
     """A figure at u dB under the range from figures measured at some distances under it: (value, held_from).
 
-    At a distance measured, its figure; between two, the larger of theirs (how the analyzer's harmonics go in between was
-    not measured, so a figure read off a line between them could be too low: larger_between says so). Nearer the
-    range's name than any (a tone lowest_range allows sits as
-    little as half a decibel under, while a grid like [design 2.2]'s starts at 2 dB), the nearest figure is held and
-    held_from says from where. Such a figure comes from a quieter tone, and the analyzer's own harmonics are usually
-    larger nearer the range's top [design 2.2], so it is context only: no upper limit on the analyzer's own there, and
-    nothing is verified or bounded against it (held_nearer_top; [design 11.2]). Further under than any: held likewise
-    when hold_further (the low-frequency second harmonic falls with level [design 2.2], so holding is the cautious side
-    and the figure stays a limit), else None (the 1 kHz harmonics rise again far under [design 2.2], so a held figure
-    could be too low)."""
+    At a distance measured, its figure; between two, the larger of theirs (how the analyzer's harmonics go in between
+    was not measured, so a figure read off a line between them could be too low: larger_between says so). Nearer the
+    range's name than any (a tone lowest_range allows sits as little as half a decibel under, while a grid like
+    [design 2.2]'s starts at 2 dB), the nearest figure is held and held_from says from where. Such a figure comes from
+    a quieter tone, and the analyzer's own harmonics are usually larger nearer the range's top [design 2.2], so it is
+    context only: no upper limit on the analyzer's own there, and nothing is verified or bounded against it
+    (held_nearer_top; [design 11.2]). Further under than any: held likewise when hold_further (the low-frequency
+    second harmonic falls with level [design 2.2], so holding is the cautious side and the figure stays a limit), else
+    None (the 1 kHz harmonics rise again far under [design 2.2], so a held figure could be too low)."""
     if not points:
         return None, None
     lo, hi = min(points), max(points)
@@ -738,8 +737,9 @@ class Characterisation:
         """The input's own second harmonic below 200 Hz [design 7.6, 7.2 item 8], dBc: {"dbc", "heldFromDb"}, or None.
 
         At each distance under the range measured, interpolated in log frequency inside the frequencies measured at
-        that distance; then across distances as _by_under, the larger of two neighbours and held at either end (the cautious side, as it falls with
-        level). None when nothing measured at this range and channel spans the frequency."""
+        that distance; then across distances as _by_under, the larger of two neighbours and held at either end (the
+        cautious side, as it falls with level). None when nothing measured at this range and channel spans the
+        frequency."""
         r, c = _range(rng), _channel(ch)
         u = _finite(under_db, "the distance under the range")
         f = _finite(freq_hz, "a frequency")
@@ -764,8 +764,9 @@ class Characterisation:
     def imd_baseline_dbc(self, rng, under_db, offset_hz, ch) -> Optional[Dict[str, Any]]:
         """The modulation distortion test's baseline in loopback [design 7.6; AES17 6.3.6]: the sideband at offset_hz
         from the high tone, dBc, at a distance under the range: {"dbc", "heldFromDb", "heldNearerTop"}, or None.
-        Between two distances measured, the larger of their figures; held nearer the top than any (context only, heldNearerTop: no
-        limit on the baseline there, see _by_under), never further under (how it goes there is not known)."""
+        Between two distances measured, the larger of their figures; held nearer the top than any (context only,
+        heldNearerTop: no limit on the baseline there, see _by_under), never further under (how it goes there is not
+        known)."""
         r, c, ok = _range(rng), _channel(ch), _num_key(offset_hz)
         u = _finite(under_db, "the distance under the range")
         pts: Dict[float, float] = {}
@@ -789,12 +790,12 @@ class Characterisation:
         characterised (the attenuator ranges usually are not) or the tone sits further under than any distance measured.
 
         From the 1 kHz grid: at a distance under the range measured its figure, between two the larger of theirs, held
-        nearer the top than any (_by_under). For the second harmonic of a tone below LOW_FREQ_BELOW_HZ [design 7.2 item 8], the
-        low-frequency figure too, and the larger of the two is taken. Returns {"dbc", "tolDb", "tolFrom" ("unit" or
-        "starting value"), "source" ("grid" or "lowFreq"), "heldFromDb" (None, or the distance a held figure comes
-        from), "heldNearerTop" (a figure used was held from a quieter tone: context only, no limit on the analyzer's own
-        here, so nothing is to be verified or bounded against it [design 2.2, 11.2]; the figure, source and heldFromDb
-        are then that held one's), "words"}."""
+        nearer the top than any (_by_under). For the second harmonic of a tone below LOW_FREQ_BELOW_HZ [design 7.2
+        item 8], the low-frequency figure too, and the larger of the two is taken. Returns {"dbc", "tolDb", "tolFrom"
+        ("unit" or "starting value"), "source" ("grid" or "lowFreq"), "heldFromDb" (None, or the distance a held
+        figure comes from), "heldNearerTop" (a figure used was held from a quieter tone: context only, no limit on the
+        analyzer's own here, so nothing is to be verified or bounded against it [design 2.2, 11.2]; the figure, source
+        and heldFromDb are then that held one's), "words"}."""
         r, c, k = _range(rng), _channel(ch), _order(h)
         u = _finite(under_db, "the distance under the range")
         found: List[Tuple[float, Optional[float], str]] = []
