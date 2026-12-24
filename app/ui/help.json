@@ -749,7 +749,7 @@
     "On Maximum output it is the frequency the search plays at, as one tone or, in Burst, inside each burst."
    ],
    "settings": {
-    "trend.freq": "1 kHz is usual. Keep a low tone away from the mains frequency and its first few multiples. Otherwise THD+N leaves out the hum beside the tone and is too low.",
+    "trend.freq": "1 kHz is usual. Avoid the mains frequency and its first few multiples. THD+N leaves out the hum beside the tone, so it would be too low.",
     "maxout.freq": "1 kHz is usual. In Burst, the bursts are at this frequency too.",
     "tvl.freq": "1 kHz is usual. Repeat the sweep at a low frequency to see an output transformer saturate, and at 10 kHz to see a stage limited by its slew rate. A low tone must not be at the mains frequency or a multiple of it: there the hum is left out of THD+N, and the result is too low."
    }
