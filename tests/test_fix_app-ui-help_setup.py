@@ -23,7 +23,7 @@ def _exported(local: bool) -> dict:
     s["dac"]["device"] = "Some USB DAC"
     s["gen"]["file"] = "/Volumes/Work/tone.wav"
     fake = SimpleNamespace(lock=threading.Lock(), settings=s, SETUP_SKIP=Controller.SETUP_SKIP,
-                           _local_file=Controller._local_file)
+                           _local_file=Controller._local_file, _noise_limit_as=lambda: True)
     return Controller.setup(fake, local=local)["settings"]
 
 
