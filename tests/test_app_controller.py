@@ -1113,7 +1113,7 @@ def test_the_step_after_output_impedance_has_the_first_load_put_back_in_the_same
         assert seen[1][1] == _load_said("4 Ω", "the power this step reaches",
                                         ": the 4 Ω one put on for Output impedance can stay if it is rated for that")
         assert at == [("thd", 4.0)]
-        assert c.settings["session"]["load"] == 4.0
+        assert c.settings["session"]["load"] == 8.0                       # the Project page as before the run
         log = [e["text"] for e in c.log() if e.get("job") == c.job.id]
         assert any("wasn't asked: Step 2, Distortion at 1 W, connects the 4 Ω load in its place" in t for t in log)
     finally:
@@ -2068,8 +2068,8 @@ def test_a_step_that_follows_the_level_and_sets_no_drive_is_refused_whatever_the
 def test_a_page_changed_by_hand_before_a_step_sets_itself_up_changes_nothing_it_plays(tmp_path):
     """Final pass, F1, at run time: the page can change after the check (here the drive is changed by hand while the
     run waits at an instruction). A step that left its drive to the page was then kept as couldn't run. Since 0.57.0 a
-    step sets every setting of its measurement as it is set up, so a change made at the stop before it, or at its own, is
-    put back and the step plays its own level."""
+    step sets every setting of its measurement as it is set up, and the page is held while the recipe runs: a change at the
+    stop before it, or at its own, is refused and the step plays its own level."""
     c = _amp_series(tmp_path)
     try:
         c.patch_settings({"thd": {"drive": "Output volts", "outV": 2.0}})
@@ -2082,7 +2082,7 @@ def test_a_page_changed_by_hand_before_a_step_sets_itself_up_changes_nothing_it_
         for at in ("Short the inputs", "Connect the outputs"):
             confirm(c)
             j, asked = _edit_at(c, c.run_recipe(rid, show=False, levels={"level": "b"}, every=False), at,
-                                lambda: c.patch_settings({"thd": {"drive": "Generator", "level": -3.0, "freq": 5000.0}}))
+                                lambda: _held(c, {"thd": {"drive": "Generator", "level": -3.0, "freq": 5000.0}}))
             assert j["state"] == "done" and len(asked) == 2, j
             assert [x["state"] for x in c.recipe_runs()[-1]["steps"]] == ["done", "done", "done"]
             got = c.run_record(j["results"][1]["runId"])["settings"]["thd"]
@@ -3430,12 +3430,19 @@ THIRD = {"level": {"label": "Measurement level", "side": "output", "default": "t
     {"id": "t", "label": "A third of rated", "short": "a third of rated", "rated": -4.7712}]}}
 
 
+def _held(c, patch):
+    """A change by hand while a sequence runs: refused, 409 busy (the settings are held then)."""
+    with pytest.raises(ApiError) as e:
+        c.patch_settings(patch, person=True)
+    assert (e.value.status, e.value.code) == (409, "busy")
+
+
 def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_kept_as_couldn_t_run(tmp_path, monkeypatch):
     """The follow-up pass, N1: the settings a step left to its measurement's page, and the saved setup it takes, could
     be changed while the recipe waited at a stop, and the step then played other than the check before the run worked
     it out: Output impedance's second load, 4 Ω at the check (8 W at a third of 12 W into 8 Ω), set to
     1 Ω by hand at the step before's stop, put 29 W into it (since 0.57.0 the step sets its own, the app's default, and
-    runs as checked); a frequency response's saved setup saved again with the
+    runs as checked; and the page is held while the recipe runs); a frequency response's saved setup saved again with the
     generator shaped by the inverse RIAA curve played 1 W into 8 Ω as 92 W at 20 kHz. Before anything is asked for a
     step, the run works it out again as the check did, the page as the steps before left it and the saved setup as it
     stands now: one that would play otherwise is kept as couldn't run, saying what changed and where, and nothing is
@@ -3451,7 +3458,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
             {"meas": "zout", "name": "Output impedance at {level}", "ask": "Ready for step 2? Then Continue.",
              "settings": {"zout": dict(ZOUT_1W, outW={"level": "W"})}}]}, None, "replace")["id"]
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
-                           lambda: c.patch_settings({"zout": {"load2": 1.0}}))
+                           lambda: _held(c, {"zout": {"load2": 1.0}}))
         assert j["state"] == "done" and j["recipe"]["note"] is None
         assert played and c.run_record(j["runIds"][-1])["settings"]["zout"]["load2"] == ST.SCHEMA["zout"]["load2"].default == 4.0
         c.patch_settings({"session": {"load": 8.0}})
@@ -3492,8 +3499,8 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
 def test_a_level_changed_by_hand_at_a_step_s_own_stop_is_not_the_level_it_plays(tmp_path, monkeypatch):
     """The follow-up pass, N1: a change made at the step's own stop (its instruction), after the run worked it out again,
     with the level typed as 12 W by hand there: the step played 12 W, then (once it was checked again as set up) it was
-    kept as couldn't run. Since 0.57.0 the step sets every setting of its measurement after that stop: it plays what the
-    check worked out, its own 2 W."""
+    kept as couldn't run. Since 0.57.0 the step sets every setting of its measurement after that stop, and now nothing can be
+    typed there: it plays what the check worked out, its own 2 W."""
     c = _amp_series(tmp_path)
     try:
         c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
@@ -3508,7 +3515,7 @@ def test_a_level_changed_by_hand_at_a_step_s_own_stop_is_not_the_level_it_plays(
              "settings": {"thd": {"drive": "Output watts", "outW": 2.0, "freq": 2000.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]},
             None, "replace")["id"]
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 2",
-                           lambda: c.patch_settings({"thd": {"outW": 12.0}}))
+                           lambda: _held(c, {"thd": {"outW": 12.0}}))
         assert j["state"] == "done" and j["recipe"]["note"] is None and played == [4.0, 2.0]
     finally:
         c.shutdown()
@@ -3518,8 +3525,9 @@ def test_a_step_changed_by_hand_at_its_note_asked_after_it_is_set_up_doesn_t_pla
     """The follow-up pass, N1, its last stop: in a round after the first, a step whose only question is its note, and
     whose level the generator sets (it finds no level of its own first), has the note asked once its settings are set
     and checked. The run copied the page for it only after that stop, so a level typed by hand there played: round 2's
-    -20 dBV (0.1 V in) as -3 dBV. The page is checked again as the run copies it, after every stop asked for the step:
-    the step is kept as couldn't run, saying it was changed after the step set the page up, and nothing plays."""
+    -20 dBV (0.1 V in) as -3 dBV. Typed there now, it is refused. The page is checked again all the same as the run copies
+    it, after every stop asked for the step: moved some other way (here written past the refusal), the step is kept as
+    couldn't run, and nothing plays."""
     c = _series_on(tmp_path, "Push-pull amp", {"load": 8.0, "rated": 12.0, "ratedUnit": "W"})
     try:
         from app import engine as E
@@ -3540,22 +3548,25 @@ def test_a_step_changed_by_hand_at_its_note_asked_after_it_is_set_up_doesn_t_pla
                 break
             seen.append(((j.get("series") or {}).get("index", 0), j["prompt"]["text"]))
             if seen[-1][0] == 1:
-                c.patch_settings({"thd": {"level": -3.0}})
+                _held(c, {"thd": {"level": -3.0}})
+                with c.lock:
+                    c.settings["thd"]["level"] = -3.0
             c.continue_job(job["id"], by="the note test", answer="230 V")
         assert j["state"] == "done" and seen == [(0, _reads("Type mains volts to save with the run.")),
             (1, _reads("Type mains volts to save with the run."))]
         assert played == [pytest.approx(-26.02, abs=0.01)]                    # round 2 never played
         assert c.jobs[job["id"]].couldnt[(1, 0)] == (
-            "thd.level (Generator level) is -3 dBV here, where the check before the run worked out -20 dBV: it was changed on "
-            "the Level & distortion page while the sequence ran, after the step had set the page up. Nothing played for it.")
+            "thd.level (Generator level) is -3 dBV here, where the check before the run worked out -20 dBV: the step's own "
+            "setting, worked out against the Project page as it stands now. Nothing played for it.")
     finally:
         c.shutdown()
 
 
 def test_a_change_through_the_api_after_a_step_is_set_up_and_before_it_plays_is_found(tmp_path, monkeypatch):
     """The follow-up pass, N1: the run set a step up and checked it, then let go of the page before it took its copy for
-    the measurement, so a change through the API landing in between played unchecked (1 W typed as 12 W). The page is
-    checked under the same hold the copy is taken in: the step is kept as couldn't run, and nothing plays."""
+    the measurement, so a change through the API landing in between played unchecked (1 W typed as 12 W). It is refused now.
+    The page is checked all the same, under the same hold the copy is taken in: moved some other way (here written past the
+    refusal), the step is kept as couldn't run, and nothing plays."""
     c = _amp_series(tmp_path)
     try:
         c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
@@ -3571,13 +3582,15 @@ def test_a_change_through_the_api_after_a_step_is_set_up_and_before_it_plays_is_
 
         def then_typed(job, qa, i, st):                # set up and checked: a change through the API lands just after
             setup(job, qa, i, st)
-            c.patch_settings({"thd": {"outW": 12.0}})
+            _held(c, {"thd": {"outW": 12.0}})
+            with c.lock:
+                c.settings["thd"]["outW"] = 12.0
         monkeypatch.setattr(c, "_recipe_step_setup", then_typed)
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False))
         assert j["state"] == "failed" and seen == [] and played == []
         assert c.jobs[j["id"]].couldnt[(0, 0)] == (
-            "thd.outW (DUT output power) is 12 W here, where the check before the run worked out 1 W: it was changed on the Level & "
-            "distortion page while the sequence ran, after the step had set the page up. Nothing played for it.")
+            "thd.outW (DUT output power) is 12 W here, where the check before the run worked out 1 W: the step's own setting, "
+            "worked out against the Project page as it stands now. Nothing played for it.")
     finally:
         c.shutdown()
 

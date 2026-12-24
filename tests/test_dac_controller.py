@@ -595,7 +595,8 @@ def test_a_recipe_step_that_is_a_dac_run_is_refused_as_a_run_would_be_and_captur
     assert ctl.qa.sample_rate == 48000
     j = wait_state(ctl, ctl.run_recipe(rid, show=False)["id"], ("done", "failed", "cancelled"))
     assert j["state"] == "done", j
-    assert rates == [192000] and ctl.settings["analyzer"]["rate"] == 192000        # [design 7.1], as a Run switches it
+    assert rates == [192000]                                        # [design 7.1], as a Run switches it
+    assert ctl.settings["analyzer"]["rate"] == ctl.qa.sample_rate == 48000       # and back after the sequence, as every setting
     assert ctl.session.raw(j["runIds"][-1]).meta["captureSwitched"] == {"fromHz": 48000, "toHz": 192000}
     assert ctl.dac_info()["open"] and ctl.dac_info()["heldDevice"] == SLOW
 

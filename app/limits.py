@@ -815,6 +815,51 @@ def ungraded(m: str, results: Optional[dict], limits: Optional[dict], extra: Opt
     return why if why and (out is None or out.get("pass") is not False) else None
 
 
+NOISE_AS = {True: "noise level", False: "SNR"}          # what a noise limit is set as, by whether it is a level in dBV
+
+
+def noise_as(grade: Any) -> str:
+    """What a noise limit set while Noise limit metric is `grade` is: one of NOISE_AS. A reading's own metric likewise (its
+    results' `grade`)."""
+    return NOISE_AS[grade != "S/N against the reference"]
+
+
+def judging(limits: Optional[dict], grade: Any) -> Optional[dict]:
+    """The one rule of what the noise limit judges, for a run, a sequence's step, live readings, a saved run regraded, the
+    report, the CSV and Run history: `limits` as they judge a noise reading whose metric is `grade`. A noise limit judges only
+    the metric it was set as: `noiseAs` in `limits` (Controller._limits_now, own_limits), which is taken out here; none
+    given, the reading's own (a run's saved limits). For the other metric it judges nothing: `noise` None, and `noiseFor`
+    says what it is for (other_metric_words)."""
+    if not limits or not ("noiseAs" in limits or "noiseFor" in limits):
+        return limits
+    out, now = {k: v for k, v in limits.items() if k != "noiseAs"}, noise_as(grade)
+    if out.get("noise") is not None and limits.get("noiseAs", now) != now:
+        out.update(noise=None, noiseFor=limits["noiseAs"])
+    elif out.get("noiseFor") == now:                   # (read for the metric it was for after all: a run saved with no limit)
+        del out["noiseFor"]
+    return out
+
+
+def judging_run(m: str, limits: Optional[dict], results: Optional[dict]) -> Optional[dict]:
+    """judging() for a run of `m` by its results: the noise limit by the metric they were read for."""
+    return judging(limits, results.get("grade") if m == "noise" and isinstance(results, dict) else None)
+
+
+def own_limits(snap: Optional[dict]) -> dict:
+    """A run's saved limits with what its noise limit was set as beside them (`noiseAs`): the metric it was graded by, which
+    other settings to read it with don't change."""
+    snap = snap or {}
+    lim = snap.get("limits") or {}
+    return lim if "noiseAs" in lim or lim.get("noise") is None else dict(lim, noiseAs=noise_as((snap.get("noise") or {}).get("grade")))
+
+
+def other_metric_words(limits: Optional[dict]) -> str:
+    """Why Noise & hum's own limit judges nothing where the reading's metric is the other than the limit was set as
+    (judging: `noiseFor`), in the words a sequence's step has for it (app/older.py); "" where it judges."""
+    is_for = (limits or {}).get("noiseFor")
+    return f"The project’s limit is for {is_for}, not for {'SNR' if is_for == 'noise level' else 'noise level'}." if is_for else ""
+
+
 def _own_unsure(m: str, results: dict, v: dict) -> Dict[str, str]:
     """The page's own limit's channels not judged: those engine.verdict says (a range that straddles it, nothing came
     back), and (G4) a channel the run measured with no figure for it beside a channel that has one, whether the run
@@ -829,8 +874,10 @@ def _own_unsure(m: str, results: dict, v: dict) -> Dict[str, str]:
 
 def _graded(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] = None) -> tuple:
     """(the verdict as every limit graded it, or None; {channel: words} where a channel was not judged)."""
+    limits = judging_run(m, limits, results)
     v = E.verdict(m, results, limits)
     why: Dict[str, str] = {}
+    other: Dict[str, str] = {}
     if v is not None:
         own = _own_unsure(m, results, v)
         if own:
@@ -838,9 +885,12 @@ def _graded(m: str, results: Optional[dict], limits: dict, extra: Optional[dict]
             why.update(own)
     elif isinstance(results, dict) and (limits or {}).get(m) is not None:
         why.update(E.ungraded(m, results, limits) or {})
+    elif isinstance(results, dict) and m == "noise" and (limits or {}).get("noiseFor") and not E.is_generic(results):
+        # a limit set as the other quantity judges nothing, and leaves the limits on readings to judge (said where none does)
+        other = {"L": other_metric_words(limits)}
     extra = extra or {}
     if results is None or (not extra.get("rules") and not (extra.get("curves") or {}).get(m)):
-        return v, why
+        return v, why or other
     more = grade_rules(m, results, extra.get("rules") or [])
     curve = grade_curve(m, results, extra["curves"][m]) if (extra.get("curves") or {}).get(m) and m in CURVED else None
     for x in more + ([curve] if curve and curve.get("unsure") else []):
@@ -848,7 +898,7 @@ def _graded(m: str, results: Optional[dict], limits: dict, extra: Optional[dict]
             why[c] = f"{why[c]} {w}" if c in why else w
     graded = [x for x in more if x["ok"] is not None]
     if v is None and not graded and curve is None:
-        return None, why                               # nothing was graded (no own limit, no rule read, no curve): no verdict, never a pass
+        return None, why or other                      # nothing was graded (no own limit, no rule read, no curve): no verdict, never a pass
     out = dict(v) if v else {"metric": "Limits on readings" if graded else "Limit curve", "limit": None, "values": {}, "perChannel": {}}
     # (an own limit passed on some channels and not judged on another is no pass of its own: G4)
     out["own"] = None if v is None or (v["pass"] and v.get("unsure")) else bool(v["pass"])

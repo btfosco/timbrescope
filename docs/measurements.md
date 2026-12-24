@@ -93,7 +93,8 @@ firmware.
   - **Running**: a sequence runs several measurements in a row. To make just one measurement, click Run on its page.
   - **Pauses**: anything that must be known or set first, such as a warm-up or the volume, appears on the sheet that
     Run opens, and you confirm it once. After that, a sequence pauses only when the bench must change (swapping a
-    cable or a load), or when a step gives an instruction or asks for a reading.
+    cable or a load), or when a step gives an instruction or asks for a reading. After a run, every page has the
+    settings it had before, and shows the result of the run.
 
 ## Making sense of the results
 

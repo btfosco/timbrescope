@@ -105,7 +105,8 @@ def test_a_step_that_changes_the_wiring_and_the_load_stops_for_both_and_the_load
     load = asked[1]
     assert load["load"] == 16.0 and any("rated for" in x for x in load["caution"]), load
     assert _said(load)
-    assert c.get_settings()["session"]["load"] == 16.0
+    assert c.run_record(j["runIds"][-1])["settings"]["session"]["load"] == 16.0
+    assert c.get_settings()["session"]["load"] == 32.0               # the Project page as before the run
     c.shutdown()
 
 
@@ -542,7 +543,7 @@ def test_an_ask_before_a_step_carries_that_step_s_settings_for_how_long_it_takes
     j, asked = through(c, c.run_recipe(rid, show=False))
     p = next(a for a in asked if a["recipeStep"] == 1)
     assert p["next"]["meas"] == "fr" and p["next"]["settings"]["fr"]["len"] == 262144
-    assert p["next"]["settings"]["fr"]["sweeps"] == 4 and c.get_settings()["fr"]["sweeps"] == 4
+    assert p["next"]["settings"]["fr"]["sweeps"] == 4 and c.run_record(j["runIds"][-1])["settings"]["fr"]["sweeps"] == 4
     c.shutdown()
 
 

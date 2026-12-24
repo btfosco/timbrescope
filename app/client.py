@@ -138,7 +138,8 @@ class Client:
         return self.request("GET", "/api/v1/windows", query=q, timeout=120)
 
     def set(self, **groups):
-        """Change settings: set(thd={"freq": 1000}, path={"chan": "Both"})."""
+        """Change settings: set(thd={"freq": 1000}, path={"chan": "Both"}). While a test sequence runs this is refused (409 busy),
+        but for the limits, view settings and the project's labels: wait for the run to end (wait)."""
         return self.request("PATCH", "/api/v1/settings", groups, timeout=60)
 
     def undo(self):
@@ -1300,14 +1301,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("n", type=int, help="the transform's length in points (65536)")
     p.add_argument("--rate", type=float, help="the sample rate in Hz: widths in Hz too")
     p.add_argument("--name", help="one window (Hann, Kaiser 14 ...); left out, every one")
-    p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both")
+    p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both (refused while a test sequence "
+                                  "runs, but for limits, view settings and the project's labels: wait for the run to end)")
     p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies. Values are JSON where they parse; a text setting takes what is typed as text")
     sub.add_parser("undo", help="take back the last change of settings")
     sub.add_parser("redo", help="put back what undo took back")
     p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
     p.add_argument("measurement", help=ms)
-    p.add_argument("kind", help="run: what waits for the next run; applied: the analysis settings; all: every change but a "
-                                "sequence step's; or one setting as group.key (thd.freq)")
+    p.add_argument("kind", help="run: what waits for the next run; applied: the analysis settings; all: every "
+                                "change; or one setting as group.key (thd.freq)")
     p = sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
     p.add_argument("--recipe", metavar="ID", help="also show what each step of this sequence would play")
     p.add_argument("--level", action="append", default=[], metavar="NAME=CHOICE", help="with --recipe: the level to run at, written as for the recipe command")

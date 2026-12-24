@@ -37,6 +37,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import APP_VERSION
 from . import engine as E
+from . import limits as LM
 from . import settings as ST
 from . import store as SR
 
@@ -496,8 +497,13 @@ def analyse_capture(raw: E.Raw, record: Optional[dict], *, changes: Optional[dic
         raise Refused("no_such_measurement", f"{rid or 'The capture'} is a run of {m!r}, which this version of the "
                                              f"program doesn't analyse.", status=409)
     settings, assumed = own_settings(record)
+    own = LM.own_limits(settings)                      # (its noise limit, with the metric the run was graded by)
     settings, changed = check_changes(settings, changes)
     asked = {c["setting"] for c in changed}
+    if _where("limits", "noise") in asked:
+        settings["limits"].pop("noiseFor", None)       # (a limit typed is for the metric it is read for)
+    else:
+        settings["limits"] = LM.judging(dict(settings["limits"], **{k: own[k] for k in ("noiseAs",) if k in own}), settings["noise"]["grade"])
     assumed = [a for a in assumed if a["setting"] not in asked]     # (a value asked for is used, and said in `changed`)
     made = (record or {}).get("appVersion")
     if record is not None and not made:

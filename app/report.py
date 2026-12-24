@@ -1335,12 +1335,12 @@ def _as_now(ctl, recs: List[dict], made, sel_of=lambda rec: None) -> List[dict]:
         kept = rec.get("settings")
         # (the limits it is graded with, taken once with its settings: a change made while the report is made never
         # grades it against newer limits beside older settings)
-        rec["_limits"] = {"limits": copy.deepcopy(ctl.settings.get("limits")), "moreLimits": copy.deepcopy(ctl.settings.get("moreLimits")),
+        rec["_limits"] = {"limits": copy.deepcopy(ctl._limits_now()), "moreLimits": copy.deepcopy(ctl.settings.get("moreLimits")),
                           "marginal": ctl._marginal_on(rid)}
         if mode == "as measured":                      # (its results fetched after, the lock released: _as_shown)
             rec["_shown"] = {"limits": {k: copy.deepcopy(ctl.settings.get(k)) for k in ("limits", "moreLimits")},
                              # (0.52.0, G4) regraded against today's limits on its page: the report carries that verdict
-                             "regraded": ctl.current.get(m) == rid and ctl._regraded_on(m, rid)}
+                             "regraded": ctl.current.get(m) == rid and ctl._shown_regraded(m, rid)}
             try:
                 rec["_shown"]["again"] = ctl._analysis_settings(m, rid)
             except Exception:                          # noqa: BLE001  (settings an older run's kept no longer fit)

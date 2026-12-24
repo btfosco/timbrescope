@@ -415,11 +415,11 @@ class Handler(BaseHTTPRequestHandler):
     def get_settings(self):
         self._json(200, self.ctl.get_settings())
 
-    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings).")
+    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only the limits, view settings and the project's labels can be changed (409 busy).")
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body(), person=True))
 
-    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change but a sequence step's)}, or {measurement, group, key}: that one setting.")
+    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change)}, or {measurement, group, key}: that one setting.")
     def post_revert(self):
         b = self._body()
         self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", ""), b.get("group", ""), b.get("key", "")))

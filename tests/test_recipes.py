@@ -220,7 +220,7 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
     assert 1.0 < w1 < w10 < 12.0
     assert c.run_record(res[0]["runId"])["answers"] == {"Mains volts": "121 V"}
     assert [r["load"] for r in res] == [8.0, 8.0, 8.0, 4.0, 4.0]
-    assert c.get_settings()["session"]["load"] == 4.0                    # the Project page follows the bench
+    assert c.get_settings()["session"]["load"] == 8.0                    # the Project page as before the run
     assert not c.hookup_info()["confirmed"]                              # it stopped to ask: confirm the bench again
     assert any("Load changed to 4 Ω" in e["text"] for e in c.log())
     kept = c.recipe_runs()[-1]
@@ -394,54 +394,30 @@ def _noise_into(load, name):
     return {"name": name, "meas": "noise", "load": load, "base": "defaults", "limit": False, "settings": {"noise": {"fft": 8192}}}
 
 
-def _lower_at_the_33_stop(c, job, watts):
-    """See a recipe's job through, typing `watts` as the rating on the Project page at the stop that connects 33 ohm (the
-    page still naming the 330 ohm load then); returns the job."""
-    typed = False
-    for _ in range(40):
-        j = c.wait_job(job["id"], 60)
-        if j["state"] != "waiting":
-            return j
-        if j["prompt"].get("load") == 33 and not typed:
-            typed = True
-            c.patch_settings({"session": {"loadWatts": watts}})
-            assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == watts
-        c.continue_job(j["id"], by="the test")
-    raise AssertionError("the sequence never ended")
-
-
-def test_a_rating_lowered_by_hand_during_a_run_is_the_one_a_step_connecting_that_load_again_takes(tmp_path):
-    """The person's last word on a load's rating stands. Lowered from 0.02 W to 0.01 W at the stop for the 33 ohm load,
-    the 330 ohm load's rating used to come back as the 0.02 W the run began with when a step connected it again: on the
-    page, in that step's record and in the hookup Continue confirmed. Raised during the run, it is still never above the
-    rating the run began with (its plan was checked against that)."""
-    for typed, kept in ((0.01, 0.01), (0.05, 0.02)):
-        c = _amp_into_330(tmp_path / str(typed))
-        rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"},
-                             "steps": [_noise_into(330, "Noise into 330"), _noise_into(33, "Noise into 33"), _noise_into(330, "Noise into 330 again")]})["id"]
-        j = _lower_at_the_33_stop(c, c.run_recipe(rid), typed)
-        assert j["state"] == "done", j
+def test_a_rating_typed_during_a_run_is_refused_and_each_step_has_the_rating_of_its_own_load(tmp_path):
+    """The rating is part of the hookup and of the check before the run. Typed on the Project page at the stop for the 33 ohm
+    load, lower or higher, it is refused (since the settings are held during a run: before, a lower one was taken for the
+    330 ohm load); the 330 ohm load comes back with the 0.02 W the run began with, on a run that plays nothing and on one
+    that plays."""
+    for plays in (False, True):
+        c = _amp_into_330(tmp_path / str(plays))
+        steps = ([_thd_into(330, 0.5), _thd_into(33, 0.2), _noise_into(330, "Noise into 330 again")] if plays else
+                 [_noise_into(330, "Noise into 330"), _noise_into(33, "Noise into 33"), _noise_into(330, "Noise into 330 again")])
+        j = c.run_recipe(c.save_recipe({"name": "Load and back", "session": {"dut": "device"}, "steps": steps})["id"])
+        typed = 0
+        while (j := c.wait_job(j["id"], 60))["state"] == "waiting":
+            if j["prompt"].get("load") == 33:
+                for watts in (0.01, 0.05):
+                    with pytest.raises(ApiError) as e:
+                        c.patch_settings({"session": {"loadWatts": watts}}, person=True)
+                    assert (e.value.status, e.value.code) == (409, "busy")
+                    typed += 1
+            c.continue_job(j["id"], by="the test")
+        assert j["state"] == "done" and typed == 2, j
         recs = [c.run_record(r)["settings"]["session"] for r in j["runIds"]]
-        assert [(r["load"], r["loadWatts"]) for r in recs] == [(330.0, 0.02), (33.0, 0.0), (330.0, kept)]
-        assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == kept
+        assert [(r["load"], r["loadWatts"]) for r in recs] == [(330.0, 0.02), (33.0, 0.0), (330.0, 0.02)]
+        assert (c.get_settings()["session"]["load"], c.get_settings()["session"]["loadWatts"]) == (330.0, 0.02)
         c.shutdown()
-
-
-def test_a_rating_changed_by_hand_while_a_playing_recipe_waits_ends_it_before_anything_more_plays(tmp_path):
-    """The rating is part of the hookup: changed at a stop of a recipe that plays, the run ends there (nothing more is
-    played into the 330 ohm load at the rating it began with) and the page keeps the rating typed."""
-    c = _amp_into_330(tmp_path)
-    rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"}, "steps": [
-        _thd_into(330, 0.5), _thd_into(33, 0.2),
-        {"name": "Clipping into 330", "meas": "maxout", "load": 330, "base": "defaults", "limit": None,
-         "settings": {"maxout": {"fft": 16384, "freq": 1000.0, "metric": "THD+N", "mode": "One frequency", "range": "Auto",
-                                 "startLevel": -30.0, "target": 1, "top": {"ceiling": True}}}}]})["id"]
-    j = _lower_at_the_33_stop(c, c.run_recipe(rid), 0.01)
-    assert j["state"] == "failed" and "hookup" in j["error"], j
-    assert [r["measurement"] for r in j["results"]] == ["thd"]                   # the first step only: nothing more played
-    assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == 0.01
-    assert not c.status()["armed"]
-    c.shutdown()
 
 
 def test_a_project_s_kind_is_any_recipe_s_id(tmp_path):
@@ -817,7 +793,8 @@ def test_an_amplifier_recipe_into_8_ohms_with_a_4_ohm_step_plays_the_same_power_
     assert top4 < 12.0 * times * 2 * 0.99                                    # never the rating's voltage into 4 Ω (twice the power)
     noise = next(r for r in recs if r["meas"] == "noise")
     assert noise["settings"]["noise"]["snrRef"] == pytest.approx(round(10 * math.log10(12.0 * 8.0), 3), abs=0.001)
-    assert noise["results"]["rated"] == "12 W into 8 Ω" and c.settings["session"]["ratedLoad"] == 8.0
+    assert noise["results"]["rated"] == "12 W into 8 Ω" and by[("thd", 4.0)]["settings"]["session"]["ratedLoad"] == 8.0
+    assert (c.settings["session"]["load"], c.settings["session"]["ratedLoad"]) == (8.0, 0.0)     # the page as before the run
     c.shutdown()
 
 
@@ -927,7 +904,7 @@ def test_a_noise_step_after_one_that_switched_the_grade_never_takes_the_project_
         {"name": "As the page stands", "meas": "noise", "settings": {"noise": {"avg": 2}}}]})
     j, _ = through(c, c.run_recipe(r["id"], show=False))
     assert [x["verdict"] for x in j["results"]] == [None, None]
-    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    assert c.get_settings()["noise"]["grade"] == "S/N against the reference" and c.get_settings()["limits"]["noise"] == 90.0     # the page as before the run
     assert [(s["pass"], s["graded"]) for s in c.recipe_runs()[-1]["steps"]] == [(None, True), (None, True)]
     # a level limit set by a step on the level: the step after it, grading the level as the page stands, takes it
     c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 90.0}})
@@ -941,8 +918,8 @@ def test_a_noise_step_after_one_that_switched_the_grade_never_takes_the_project_
 
 
 def test_the_project_keeps_what_its_noise_limit_was_set_as_across_runs_and_a_grade_switched_since(tmp_path):
-    """What the project's noise limit was set as lasts beyond one run: an S/N floor of 90 dB, a run whose step switches the
-    page to the level (No limit), and the same recipe run again with nothing touched in between: still No limit, never
+    """What the project's noise limit was set as lasts beyond one run: an S/N floor of 90 dB, a run whose step grades
+    the level (No limit), and the same recipe run again with nothing touched in between: still No limit, never
     "noise at most 90 dBV". The same where the grade was switched by hand after the floor was set, and in the project
     opened again. Setting the limit by hand while the page grades the level makes it a level, and a level step takes it."""
     c = _demo(tmp_path, dut="none")
@@ -951,11 +928,11 @@ def test_the_project_keeps_what_its_noise_limit_was_set_as_across_runs_and_a_gra
     r = c.save_recipe({"name": "Level, then as it stands", "steps": [
         {"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}},
         {"name": "As the page stands", "meas": "noise", "settings": {"noise": {"avg": 2}}}]})
-    for _ in range(2):                                 # run again: the page left grading the level, its limit still 90
+    for _ in range(2):                                 # run again: the limit still 90, a floor
         j, _x = through(c, c.run_recipe(r["id"], show=False))
         assert [x["verdict"] for x in j["results"]] == [None, None]
         assert [(s["pass"], s["graded"]) for s in c.recipe_runs()[-1]["steps"]] == [(None, True), (None, True)]
-    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    assert c.get_settings()["noise"]["grade"] == "S/N against the reference" and c.get_settings()["limits"]["noise"] == 90.0
     # the floor set by hand, then the grade switched by hand, the limit untouched: still a floor
     lvl = c.save_recipe({"name": "Level", "steps": [{"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}}]})
     c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 80.0}})
@@ -1173,12 +1150,13 @@ def test_a_step_that_sets_the_wiring_it_needs_stops_for_it_and_continue_confirms
     assert "OUT L+" in text and "OUT R" not in text, text
     kept = c.recipe_runs()[-1]
     assert kept["state"] == "done" and [s["state"] for s in kept["steps"]] == ["done", "done"]
-    assert c.get_settings()["path"]["chan"] == "Left"
+    assert c.get_settings()["path"]["chan"] == "Both"       # the page as before the run
     assert [c.run_record(r)["settings"]["path"]["chan"] for r in j["runIds"]] == ["Both", "Left"]
     log = [e for e in c.log(everything=True) if e.get("job") == j["id"] and e.get("kind") == "hookup"]
     assert any(e["text"].startswith("Wiring changed during Wiring by step, for step 2 (the channels, from both to left)") for e in log)
     assert not c.hookup_info()["confirmed"]                 # as after any stop: withdrawn at the run's end
     # again, the hookup confirmed for the left channel alone: the first step stops to have both wired, and the run goes through
+    c.patch_settings({"path": {"chan": "Left"}})
     confirm(c)
     j, asked = through(c, c.run_recipe(rid, show=False))
     assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
@@ -1358,7 +1336,7 @@ def test_a_noise_step_s_own_limit_is_a_level_unless_its_settings_grade_the_s_n(t
     j, _ = through(c, c.run_recipe(r["id"], show=False))
     v = j["results"][0]["verdict"]
     assert v["metric"] == "Noise" and v["atLeast"] is False and v["limit"] == -100.0
-    assert c.settings["noise"]["grade"] == "Level"
+    assert c.run_record(j["results"][0]["runId"])["settings"]["noise"]["grade"] == "Level" and c.settings["noise"]["grade"] == "S/N against the reference"
     r = c.save_recipe({"name": "Noise S/N", "steps": [{"name": "S/N", "meas": "noise", "limit": 85,
                                                          "settings": {"noise": {"grade": "S/N against the reference"}}}]})
     j, _ = through(c, c.run_recipe(r["id"], show=False))

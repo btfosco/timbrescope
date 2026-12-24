@@ -83,15 +83,13 @@ def test_everything_at_once_is_put_back_by_kind_all(ctl):
     assert set(items(ctl)) == {("thd", "freq"), ("thd", "win"), ("analyzer", "settle")}
 
 
-def test_a_recipe_steps_setting_is_refused_alone_and_left_by_all(ctl):
+def test_a_recipe_steps_setting_says_so_on_its_item(ctl):
+    """While a sequence runs alone (nothing is put back then, 409 busy); after it no page has a step's setting
+    (tests/test_pages_after_sequence.py), so none is refused or left out of what is put back."""
     ctl.patch_settings({"thd": {"freq": 2000.0, "win": "Flat top"}})
     ctl.recipe_set[("thd", "freq")] = {"name": "Line stage", "step": 2}
     assert items(ctl)[("thd", "freq")]["recipe"] == "Set by the sequence “Line stage”, step 2"
-    e = refused(ctl.revert, "thd", group="thd", key="freq")
-    assert (e.status, e.code) == (409, "set_by_recipe") and ctl.settings["thd"]["freq"] == 2000.0
-    ctl.revert("thd", "all")
-    assert ctl.settings["thd"]["freq"] == 2000.0 and ctl.settings["thd"]["win"] == "Hann"
-    assert set(items(ctl)) == {("thd", "freq")}
+    assert "recipe" not in items(ctl)[("thd", "win")]
 
 
 def test_unknown_and_mixed_asks_are_refused(ctl):
@@ -183,17 +181,9 @@ def noise(tmp_path):
     c.shutdown()
 
 
-def test_an_undo_that_moves_a_second_setting_names_it_and_never_moves_a_recipe_s(noise):
+def test_an_undo_that_moves_a_second_setting_names_it(noise):
     c = noise
     c.patch_settings({"noise": {"weight": "468", "detector": "Quasi-peak"}})
-    before = c.get_settings()
-    # a recipe's step set the detector: putting the weighting back alone would turn it to RMS, so nothing changes
-    c.recipe_set[("noise", "detector")] = {"name": "Phono", "step": 1}
-    e = refused(c.revert, "noise", group="noise", key="weight")
-    assert (e.status, e.code, e.extra.get("key")) == (409, "set_by_recipe", "detector") and c.get_settings() == before
-    e = refused(c.revert, "noise", "all")                  # Undo all leaves the recipe's, and so cannot move it either
-    assert e.code == "set_by_recipe" and c.get_settings() == before
-    c.recipe_set.clear()
     out = c.revert("noise", group="noise", key="weight")
     assert c.settings["noise"]["weight"] == "CCIR-RMS" and c.settings["noise"]["detector"] == "RMS"
     assert out["reverted"] == [{"group": "noise", "key": "weight"}]
@@ -201,14 +191,23 @@ def test_an_undo_that_moves_a_second_setting_names_it_and_never_moves_a_recipe_s
 
 
 def test_putting_back_one_side_of_a_pair_that_is_only_valid_together_is_refused_with_why(ctl):
+    ctl.patch_settings({"imd": {"std": "Custom", "f1": 60.0, "f2": 7000.0, "fft": 32768, "level": -20.0}})
+    assert ctl.wait_job(ctl.run("imd")["id"], 120)["state"] == "done"
+    ctl.patch_settings({"imd": {"f1": 8000.0, "f2": 9000.0}})
+    before = ctl.get_settings()
+    e = refused(ctl.revert, "imd", group="imd", key="f2")
+    assert (e.status, e.code) == (400, "invalid_setting") and "above" in str(e) and ctl.get_settings() == before
+    ctl.revert("imd", "all")                                # both together are valid
+    assert (ctl.settings["imd"]["f1"], ctl.settings["imd"]["f2"]) == (60.0, 7000.0)
+
+
+def test_the_ends_of_a_sweep_go_back_together(ctl):
     ctl.patch_settings({"tvf": {"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 100.0, "stop": 200.0}})
     assert ctl.wait_job(ctl.run("tvf")["id"], 120)["state"] == "done"
-    ctl.patch_settings({"tvf": {"start": 300.0, "stop": 400.0}})
-    before = ctl.get_settings()
-    e = refused(ctl.revert, "tvf", group="tvf", key="stop")
-    assert (e.status, e.code) == (400, "invalid_setting") and "above" in str(e) and ctl.get_settings() == before
-    ctl.revert("tvf", "all")                                # both together are valid
-    assert (ctl.settings["tvf"]["start"], ctl.settings["tvf"]["stop"]) == (100.0, 200.0)
+    ctl.patch_settings({"tvf": {"start": 300.0, "stop": 400.0, "level": -20.0}})
+    out = ctl.revert("tvf", group="tvf", key="stop")
+    assert (ctl.settings["tvf"]["start"], ctl.settings["tvf"]["stop"], ctl.settings["tvf"]["level"]) == (100.0, 200.0, -20.0)
+    assert out["reverted"] == [{"group": "tvf", "key": "stop"}] and [x["key"] for x in out["with"]] == ["start"]
 
 
 def test_each_change_says_whether_the_run_on_show_recorded_and_used_it():
@@ -288,7 +287,8 @@ def test_an_undo_of_the_load_never_moves_the_rating_s_load_unsaid(amp):
     run_rated = c.settings["session"]["ratedLoad"]
     c.patch_settings({"session": {"load": 16.0, "ratedLoad": 4.0}})
     out = c.revert("thd", group="session", key="load")
-    assert c.settings["session"]["load"] == 8.0 and c.settings["session"]["ratedLoad"] == 4.0 and out["with"] == []
+    assert c.settings["session"]["load"] == 8.0 and c.settings["session"]["ratedLoad"] == run_rated       # as the run had both
+    assert [x["key"] for x in out["with"]] == (["ratedLoad"] if run_rated != 4.0 else [])
     c.patch_settings({"session": {"load": 16.0, "ratedLoad": 4.0}})
     out = c.revert("thd", "all")                              # everything back as the run had it, the rating's load too
     assert c.settings["session"]["load"] == 8.0 and c.settings["session"]["ratedLoad"] == run_rated

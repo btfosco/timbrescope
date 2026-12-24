@@ -289,11 +289,12 @@ def test_a_recipe_with_every_format_runs_a_round_for_each_format_at_its_rate(ctl
     assert played == [(44100, 16, 44100, 16, -0.5), (48000, 24, 48000, 24, -1.5)]   # each round its rate, word length and L1
     rows = [r for r in j["results"] if r.get("runId")]
     assert [ctl.run_record(r["runId"])["settings"]["dac"]["rate"] for r in rows] == [44100, 48000]
+    assert [ctl.run_record(r["runId"])["settings"]["dac"]["zero"] for r in rows] == ["Dither alone (AES17)"] * 2     # the step's own, applied
     assert [r.get("pass") for r in rows] == [0, 1]
     kept = [r for r in ctl.recipe_runs() if r["recipe"] == rid]
     assert [k["format"] for k in kept] == ["PCM 44.1 kHz 16-bit", "PCM 48 kHz 24-bit"]
     assert [k["series"]["level"] for k in kept] == [FORMAT_EVERY] * 2 and [k["series"]["index"] for k in kept] == [0, 1]
-    assert ctl.settings["dac"]["rate"] == 48000 and ctl.settings["dac"]["zero"] == "Dither alone (AES17)"
+    assert ctl.settings["dac"]["rate"] == 48000 and ctl.settings["dac"]["zero"] == ST.SCHEMA["dac"]["zero"].default      # the page as before the run
 
 
 def test_in_a_run_over_formats_a_dac_check_counts_only_at_its_own_format(ctl):

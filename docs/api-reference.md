@@ -19,8 +19,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/schema` |  | Every setting: type, values, default, unit, label, help topic, kind. |
 | GET | `/api/v1/windows` |  | What each window costs at a transform length: ?n= (points, 64 to 1,048,576), ?rate= (Hz: each width in Hz too), ?name= (one window; left out, every one). {n, rate, binHz, recommended, windows: [{name, window, recommended, mainLobeBins, mainLobeHz, enbwBins, enbwHz, betweenBinsDb, worstInBinDb, highestSideLobeDb, sideLobeAtBins, sideLobeAtHz}]}. The first ask at a long length takes a second or two a window. |
 | GET | `/api/v1/settings` |  | All settings, by group. |
-| PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen`, `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). |
-| POST | `/api/v1/settings/revert` | `measurement`, `kind`, `group`, `key` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings) / 'all' (every change but a sequence step's)}, or {measurement, group, key}: that one setting. |
+| PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen`, `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only the limits, view settings and the project's labels can be changed (409 busy). |
+| POST | `/api/v1/settings/revert` | `measurement`, `kind`, `group`, `key` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings) / 'all' (every change)}, or {measurement, group, key}: that one setting. |
 | POST | `/api/v1/settings/undo` | none | Take back the last change to the settings (graph views aren't steps). |
 | POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
 | POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
@@ -966,8 +966,8 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `regrade_needs_recalculate` | 409 | Run … was graded by another rule than today's (its noise level or its S/N against |
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the |
 | `run_gone` | 409 | Run … was deleted while the report was made: nothing was written. |
+| `run_unsaved` | 409 | Undo is not available because …. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
-| `set_by_recipe` | 409 | … was set by a sequence’s step: change it |
 | `step_changed` | 409 | Step … is no longer measuring or waiting (it was aborted already, |
 | `step_unfit` | 409 | …: … |
 | `still_playing` | 409 | The app could not confirm within … s that the outputs had stopped, |

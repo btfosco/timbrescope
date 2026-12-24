@@ -79,6 +79,12 @@ def device_project(c, ctl, name="Levels", **session):
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
 
 
+# a project page as 0.58.1 and earlier left it after a run: the load a step connected, the rating still into the one named with
+# it (-1: none named). A run puts the page back since; a project saved then still opens so
+def left_on_the_page(ctl, load, rated_load):
+    ctl.patch_settings({"session": {"load": load, "loadWatts": 0.0, "ratedLoad": rated_load}})
+
+
 # -- when a name is taken ---------------------------------------------------------------------------------------------------
 def test_a_taken_name_is_refused_replaced_or_renamed_and_the_built_in_names_are_read_only(app):
     c, ctl, tmp = app
@@ -956,8 +962,9 @@ def test_a_power_entry_keeps_its_power_into_another_load_and_the_rating_its_word
     into 8 Ω played 4 V into the 4 Ω too, 4 W): a level taken from a rating in watts is that power into the load
     connected. Rated 6 W into 8 Ω, a third is 2 W: 4 V into 8 Ω and 2.83 V into the 4 Ω a later step connects, the check
     working out the same figures before the run; the rated form gives half the rated power, 3 W, into either. The S/N
-    reference stays the rating's own 6.93 V (16.81 dBV), and after the recipe the rating still reads "6 W into 8 Ω"
-    while the Project page shows the 4 Ω load. The person stating the load again puts the rating into it."""
+    reference stays the rating's own 6.93 V (16.81 dBV), and after the recipe the Project page names the 8 Ω again. In a
+    project an earlier version left at the 4 Ω, the rating reads "6 W into 8 Ω", and the person stating the load puts the
+    rating into it."""
     c, ctl, tmp = app
     device_project(c, ctl, rated=6.0)
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
@@ -982,7 +989,9 @@ def test_a_power_entry_keeps_its_power_into_another_load_and_the_rating_its_word
     assert runs[2]["settings"]["thd"]["outW"] == 3.0                                         # half of 6 W, into the 4 Ω (6 W before)
     assert runs[3]["settings"]["noise"]["snrRef"] == pytest.approx(16.81, abs=0.01) and runs[3]["results"]["rated"] == "6 W into 8 Ω"
     sess = ctl.settings["session"]
-    assert (sess["load"], sess["ratedLoad"]) == (4.0, 8.0)
+    assert (sess["load"], sess["ratedLoad"]) == (8.0, 0.0)
+    assert {x["settings"]["session"]["ratedLoad"] for x in runs[1:]} == {8.0}
+    left_on_the_page(ctl, 4.0, 8.0)
     # the 4 Ω left connected: the built-in recipes' entries from the rating say what they come to into it
     assert c.state()["recipeWorked"]["amp-solid"] == {"level": {"third": "2 W (2.83 V into 4 Ω)", "rated": "6 W (4.9 V into 4 Ω)"}}
     c.edit_project(load=4.0)                                         # the load shown, named (the final pass's review, S1): the rating is into it
@@ -1004,8 +1013,8 @@ def test_a_watts_rating_with_no_load_named_is_put_into_no_load_a_step_connects(a
     6 W into each load, 4.9 V and 3.46 V: the first load a step connected stood in for the one the rating is into. No
     load a step connects stands in for it: the words, the check's preview and the run all say and play 1 V, the noise
     step's SNR takes its else and names no rating, an entry with no else is refused before anything plays (409
-    level_unmet), and after the run the rating is into no load still, though 4 Ω is left connected. The person naming a
-    load on the Project page puts the rating into it, the one left connected too."""
+    level_unmet), and after the run the page names no load again. In a project an earlier version left at the 4 Ω, the
+    rating is into no load still. The person naming a load on the Project page puts the rating into it, that one too."""
     c, ctl, tmp = app
     device_project(c, ctl, load=0.0, rated=6.0)
     two = {"name": "No load named", "levels": NO_LOAD_LEVELS, "steps": [
@@ -1033,8 +1042,11 @@ def test_a_watts_rating_with_no_load_named_is_put_into_no_load_a_step_connects(a
     assert [x["settings"]["thd"]["outV"] for x in runs[:2]] == [1.0, 1.0]
     assert [x["results"]["channels"]["L"]["watts"] for x in runs[:2]] == [pytest.approx(0.125, rel=0.05), pytest.approx(0.25, rel=0.05)]
     assert runs[2]["settings"]["noise"]["snrRef"] == -20.0 and runs[2]["results"]["rated"] is None
+    assert {x["settings"]["session"]["ratedLoad"] for x in runs} == {-1.0}
     sess = ctl.settings["session"]
-    assert (sess["load"], sess["ratedLoad"]) == (4.0, -1.0) and E.rated_text(ctl.settings) is None
+    assert (sess["load"], sess["ratedLoad"]) == (0.0, 0.0) and c.state()["recipeWorked"][r["id"]] == words
+    left_on_the_page(ctl, 4.0, -1.0)
+    assert E.rated_text(ctl.settings) is None
     assert c.state()["recipeWorked"][r["id"]] == words                                     # the same words after the run
     assert c.state()["recipeWorked"]["amp-solid"] == {"level": {"third": "needs the load", "rated": "needs the load"}}
     c.confirm_hookup(key=c.hookup()["key"], by=BY)                                                                 # withdrawn by the load swaps
@@ -1075,7 +1087,7 @@ def test_a_series_with_no_load_named_plays_what_its_check_worked_out_in_every_ro
 
 def test_editing_the_rating_its_unit_or_what_is_connected_leaves_a_rating_into_none_until_a_load_is_named(app):
     """Second pass of R1, its review (17 Nov 2026): after a run with a rating of 50 W and no load named, the 4 Ω a step
-    left on the Project page (the rating into none, ratedLoad -1) became the rating's load when the rating, its unit or
+    left on the Project page (0.58.1 and earlier) (the rating into none, ratedLoad -1) became the rating's load when the rating, its unit or
     what is connected was edited: "60 W into 4 Ω", and the card's words a third of 60 W into each load, though nobody
     named a load. Only naming one does: typing it, picking it from Saved loads, or Rated into (the load the page shows,
     sent again). Edits that touch none of these leave it as it was, as before."""
@@ -1086,6 +1098,7 @@ def test_editing_the_rating_its_unit_or_what_is_connected_leaves_a_rating_into_n
     r = c.save_recipe(rec)
     j = through(ctl, c.run_recipe(r["id"], show=False, levels={"level": "r"}))
     assert j["state"] == "done", j.get("error")
+    left_on_the_page(ctl, 4.0, -1.0)
 
     def rating():
         s = ctl.settings["session"]
@@ -1114,7 +1127,7 @@ def test_editing_the_rating_its_unit_or_what_is_connected_leaves_a_rating_into_n
 
 
 def test_editing_the_rating_while_a_step_s_load_is_on_the_page_keeps_the_rating_s_load(app):
-    """Final pass, F4 (a ruling): after a recipe's step left 4 Ω on the Project page, the rating of 6 W into the 8 Ω the
+    """Final pass, F4 (a ruling): after a recipe's step left 4 Ω on the Project page (0.58.1 and earlier), the rating of 6 W into the 8 Ω the
     page named stays into the 8 Ω; editing the rating moved it into the 4 Ω ("7 W into 4 Ω"), and the card's words, a
     third of it, with it, though nobody named that load. Editing the rating, its unit or what is connected keeps the
     rating's load; only the person naming a load changes it."""
@@ -1123,6 +1136,7 @@ def test_editing_the_rating_while_a_step_s_load_is_on_the_page_keeps_the_rating_
     r = c.save_recipe({"name": "Leaves 4 Ω", "steps": [
         {"meas": "thd", "name": "1 V into 4 Ω", "load": 4.0, "settings": {"thd": dict(THD, drive="Output volts", outV=1.0)}}]})
     assert through(ctl, c.run_recipe(r["id"], show=False))["state"] == "done"
+    left_on_the_page(ctl, 4.0, 8.0)
 
     def rating():
         s = ctl.settings["session"]
@@ -1148,6 +1162,7 @@ def test_naming_the_load_a_step_left_on_the_page_puts_the_rating_into_it(app):
     r = c.save_recipe({"name": "Leaves 4 Ω", "steps": [
         {"meas": "thd", "name": "1 V into 4 Ω", "load": 4.0, "settings": {"thd": dict(THD, drive="Output volts", outV=1.0)}}]})
     assert through(ctl, c.run_recipe(r["id"], show=False))["state"] == "done"
+    left_on_the_page(ctl, 4.0, 8.0)
     c.edit_project(rated=7.0)
     s = ctl.settings["session"]
     assert (s["load"], s["ratedLoad"], E.rated_text(ctl.settings)) == (4.0, 8.0, "7 W into 8 Ω")
@@ -1159,10 +1174,10 @@ def test_naming_the_load_a_step_left_on_the_page_puts_the_rating_into_it(app):
 def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_stay_as_its_run_was_checked(app):
     """Final pass, L4 (a ruling): the check before anything plays works every step out from the Project page's rating,
     its unit, the load it is into, the load on the output and what's connected, so while the recipe runs none of them
-    can be changed (409 busy, through the project's fields and the settings alike, a change one of them would follow
-    by itself included: the unit following the kind of device while no rating is given), as Undo isn't offered then
-    either. The project's other details may still be typed, and the load a step connects is the run's own change. Once
-    the run ends (or is stopped) they can be changed again."""
+    can be changed (409 busy, through the project's fields and the settings alike), nor any other setting that a run puts
+    back when it ends (the owner, issue #6: tests/test_pages_after_sequence.py), as Undo isn't offered then either. The
+    project's labels may still be typed, and the load a step connects is the run's own change. Once the run ends (or is
+    stopped) they can be changed again."""
     c, ctl, tmp = app
     device_project(c, ctl, load=8.0, rated=6.0)
     out = {"thd": dict(THD, drive="Output volts", outV=1.0)}
@@ -1171,16 +1186,13 @@ def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_
         {"meas": "thd", "name": "1 V into 4 Ω", "load": 4.0, "settings": out}]})
     job = c.run_recipe(r["id"], wait=True, timeout=120, show=False)
     assert job["state"] == "waiting"
-    for edit in ({"rated": 7.0}, {"ratedUnit": "V"}, {"load": 4.0}, {"dut": "none"}, {"ratedLoad": 4.0}):
+    HELD = "A test sequence is running. Settings can be changed when it has ended."
+    for edit in ({"rated": 7.0}, {"ratedUnit": "V"}, {"load": 4.0}, {"load": 8.0}, {"dut": "none"}, {"ratedLoad": 4.0}, {"kind": "line-valve"}):
         e = refused(c.edit_project, **edit)
         assert (e.status, e.code) == (409, "busy") and e.body["group"] == "session" and e.body["key"] == next(iter(edit)), edit
-        assert "can't be changed while a sequence runs" in e.message and "Waits, then into 4 Ω" in e.message and "Stop it to change them" in e.message
-        # the field's label quoted, so it never reads as the sentence's own words ("Rated output in can't be changed")
-        label = {"rated": "DUT rated output", "ratedUnit": "DUT rated output unit", "load": "Load impedance", "dut": "Test configuration",
-                 "ratedLoad": "Rated load impedance"}[next(iter(edit))]
-        assert e.message.startswith(f"“{label}” can't be changed while a sequence runs"), e.message
+        assert e.message == HELD
     e = refused(c.set, session={"rated": 7.0})
-    assert (e.status, e.code) == (409, "busy") and e.message.startswith("“DUT rated output” can't be changed while a sequence runs")
+    assert (e.status, e.code) == (409, "busy") and e.message == HELD
     # a setup is refused as a whole while anything runs (since 0.56.0, whatever it would change): nothing of it applied, what goes beside the settings neither
     setup = copy.deepcopy(c.setup())
     setup["settings"]["session"]["load"] = 4.0
@@ -1190,22 +1202,15 @@ def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_
     e = refused(c.apply_setup, setup)
     assert (e.status, e.code) == (409, "busy") and ctl.settings == before
     assert ctl.settings["session"]["rated"] == 6.0 and ctl.settings["session"]["load"] == 8.0
-    c.edit_project(model="Mk II", notes="Warm for an hour", load=8.0)                     # nothing held changes: taken
-    c.edit_project(kind="line-valve")                                                      # with a rating given, the unit stays
+    c.edit_project(model="Mk II", notes="Warm for an hour")                                # the labels: taken
     assert ctl.settings["session"]["model"] == "Mk II" and ctl.settings["session"]["ratedUnit"] == "W"
     j = through(ctl, job)
     assert j["state"] == "done", j.get("error")
     s = ctl.settings["session"]
-    assert (s["load"], s["ratedLoad"], s["rated"]) == (4.0, 8.0, 6.0)                       # the step's load, the run's own change
-    # the unit following the kind, while no rating is given, is held too
+    # the step's load was the run's own change: the page is as it was before the run, with what was typed in it meanwhile
+    assert (s["load"], s["ratedLoad"], s["rated"], s["model"], s["kind"]) == (8.0, 0.0, 6.0, "Mk II", "")
+    assert ctl.run_record(j["runIds"][-1])["settings"]["session"]["load"] == 4.0
     c.edit_project(rated=0.0, kind="")
-    c.confirm_hookup(key=c.hookup()["key"], by=BY)
-    job = c.run_recipe(r["id"], wait=True, timeout=120, show=False)
-    assert job["state"] == "waiting"
-    e = refused(c.edit_project, kind="line-valve")
-    assert (e.status, e.code, e.body["key"]) == (409, "busy", "ratedUnit") and "follows the kind of device" in e.message
-    c.cancel(job["id"])
-    assert ctl.wait_job(job["id"], 60)["state"] == "cancelled"
     c.edit_project(kind="line-valve", load=8.0)
     assert (ctl.settings["session"]["ratedUnit"], ctl.settings["session"]["load"]) == ("V", 8.0)
 
@@ -1235,7 +1240,8 @@ def test_a_sweep_top_capped_at_a_watts_rating_with_no_load_named_is_refused_neve
     leaves = c.save_recipe({"name": "Leaves 4 Ω", "steps": [
         {"meas": "thd", "name": "1 V into 4 Ω", "load": 4.0, "settings": {"thd": dict(THD, drive="Output volts", outV=1.0)}}]})
     assert through(ctl, c.run_recipe(leaves["id"], show=False))["state"] == "done"
-    assert (ctl.settings["session"]["load"], ctl.settings["session"]["ratedLoad"]) == (4.0, -1.0)
+    assert (ctl.settings["session"]["load"], ctl.settings["session"]["ratedLoad"]) == (0.0, 0.0)
+    left_on_the_page(ctl, 4.0, -1.0)
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     for rid in ("amp-solid", "amp-valve"):
         raw = c.recipe(rid, raw=True)
@@ -1734,8 +1740,9 @@ def test_the_up_front_check_takes_a_load_a_step_connects_with_its_own_rating(app
     r = c.save_recipe(four)
     j = through(ctl, c.run_recipe(r["id"], show=False))                                       # 4 Ω, not in the parts list: no rating
     assert j["state"] == "done", j.get("error")
-    assert (ctl.settings["session"]["load"], ctl.settings["session"]["loadWatts"]) == (4.0, 0.0)
-    c.edit_project(load=8.0, loadWatts=1.0)
+    rec = ctl.run_record(j["runIds"][0])["settings"]["session"]
+    assert (rec["load"], rec["loadWatts"]) == (4.0, 0.0)
+    assert (ctl.settings["session"]["load"], ctl.settings["session"]["loadWatts"]) == (8.0, 1.0)    # the page as before the run
     c.set_parts(loads=[{"name": "Small 4R", "ohms": 4, "watts": 0.5}])                       # 4 Ω rated 0.5 W: 1.41 V at most
     c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, r["id"], show=False)
@@ -1962,39 +1969,45 @@ def test_a_recipe_step_s_sweep_cancelled_part_way_is_kept_cancelled_and_never_co
 
 
 # -- what a recipe set says so, and Undo leaves it alone (decision W-37) -------------------------------------------------------
-def test_settings_a_recipe_set_say_so_and_undo_doesn_t_step_back_through_them(app):
+def test_settings_a_running_recipe_set_say_so_and_after_it_the_pages_and_undo_are_as_before(app):
     c, ctl, tmp = app
     device_project(c, ctl, rated=6.0)
     ctl.patch_settings({"thd": {"fft": 32768, "avg": 2}})                          # the person's own change: one step for Undo
     rid = c.save_recipe({"name": "Sets", "session": {"dut": "device"}, "steps": [
         {"meas": "thd", "name": "Distortion", "ask": "Ready?", "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}},
-        {"meas": "fr", "name": "Response into 4 Ω", "load": 4, "settings": {"fr": {"len": 65536, "level": -20.0}}}]})["id"]
+        {"meas": "fr", "name": "Response into 4 Ω", "load": 4, "settings": {"fr": {"len": 65536, "level": -20.0}}},
+        {"meas": "noise", "name": "Noise", "note": "Mains volts"}]})["id"]
+    before = c.settings()
     job = ctl.run_recipe(rid, show=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
     hist = c.state()["history"]                                                    # while a recipe runs, no Undo at all
     assert hist["undo"] is None and hist["redo"] is None and hist["recipe"] is True
     assert refused(c.undo).code == "busy" and refused(c.revert, "thd", "run").code == "busy"
-    j = through(ctl, job)
-    assert j["state"] == "done", j.get("error")
-    st = c.state()
+    while ctl.wait_job(job["id"], 60)["prompt"].get("note") is None:
+        ctl.continue_job(job["id"], by=BY)
+    st = c.state()                                                                 # stopped before its last step
     rs = st["recipeSet"]
     assert rs["thd"]["text"] == "Set by the sequence “Sets”, step 1" and {"fft", "range", "xtalk"} <= set(rs["thd"]["keys"])
-    assert rs["thd"]["recipe"] == rid and rs["thd"]["stepName"] == "Distortion" and rs["thd"]["job"] == j["id"]
+    assert rs["thd"]["recipe"] == rid and rs["thd"]["stepName"] == "Distortion" and rs["thd"]["job"] == job["id"]
     assert rs["fr"]["text"] == "Set by the sequence “Sets”, step 2"
-    assert rs["session"]["text"] == "Set by the sequence “Sets”, step 2" and set(rs["session"]["keys"]) == {"load", "loadWatts", "ratedLoad"}
+    assert rs["session"]["text"] == "Set by the sequence “Sets”, step 2" and set(rs["session"]["keys"]) == {"load", "loadWatts", "loadTol", "ratedLoad"}
     # the Level & distortion page: its run on show was at 8 Ω, the recipe then connected 4 Ω: said as the recipe's
     load = next(x for x in st["changes"]["thd"]["run"] if x["key"] == "load")
     assert load["recipe"] == "Set by the sequence “Sets”, step 2"
     # the step started from the app's defaults, so it set the averages back too: marked as the recipe's, with what it
-    # changed alone (not the settings that were at their defaults), and Undo doesn't step back through any of them
+    # changed alone (not the settings that were at their defaults)
     assert "avg" in rs["thd"]["keys"] and "win" not in rs["thd"]["keys"] and c.settings()["thd"]["avg"] == ST.SCHEMA["thd"]["avg"].default
-    assert st["history"]["recipe"] is False and st["history"]["undo"]["labels"] == ["Range settling time"]
-    s = c.settings()
-    assert s["thd"]["fft"] == 8192
-    # the person changes one: it is theirs from then on, the rest still the recipe's
-    ctl.patch_settings({"thd": {"fft": 16384}})
-    rs = c.state()["recipeSet"]
-    assert "fft" not in rs["thd"]["keys"] and "range" in rs["thd"]["keys"]
+    assert c.settings()["thd"]["fft"] == 8192
+    # held while it runs (tests/test_pages_after_sequence.py): nobody's but the recipe's
+    assert refused(c.set, thd={"fft": 16384}).code == "busy" and c.state()["recipeSet"] == rs
+    j = through(ctl, job)
+    assert j["state"] == "done", j.get("error")
+    # after the run: no mark, the pages as before it, and Undo takes back the last change made before the run
+    st, s = c.state(), c.settings()
+    assert st["recipeSet"] == {} and st["history"]["recipe"] is False
+    assert s == before
+    c.undo()
+    assert c.settings()["thd"]["fft"] == ST.SCHEMA["thd"]["fft"].default and c.settings()["thd"]["avg"] == ST.SCHEMA["thd"]["avg"].default
     c.new_project("Another")                                                       # another project: nothing set by a recipe there
     assert c.state()["recipeSet"] == {}
 
@@ -2212,7 +2225,8 @@ def test_a_round_s_run_opened_with_its_own_settings_is_shown_as_its_step_graded_
     rec = ctl.run_record(first)
     kept = rec["verdict"]
     assert abs(rec["settings"]["noise"]["snrRef"] - (-6.02)) < 0.01
-    assert abs(c.settings()["noise"]["snrRef"] - 6.02) < 0.01            # the last round's reference is left on the page
+    assert abs(ctl.run_record(last)["settings"]["noise"]["snrRef"] - 6.02) < 0.01
+    assert c.settings()["noise"]["snrRef"] == ST.SCHEMA["noise"]["snrRef"].default      # the page's own, as before the run
     assert ctl.run_record(last)["verdict"]["pass"] is True                # 12 dB higher: round 2 passes where round 1 fails
     o = c.open_run(first, settings="run")
     v = o["verdict"]

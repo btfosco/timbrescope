@@ -1281,6 +1281,17 @@ def takes_limit(step: Any) -> bool:
     return lim is not None and lim is not False
 
 
+def preset_noise_limit(step: dict, presets: Optional[dict]) -> Optional[dict]:
+    """The noise limit that a step's preset puts in force (set_up), where the step has none of its own: {limit, level}, `level`
+    whether the preset was graded by the noise level (dBV) when it was saved, whatever the step grades by; else None."""
+    if step.get("meas") != "noise" or not step.get("preset") or takes_limit(step):
+        return None
+    kept = ((presets or {}).get("noise") or {}).get(step["preset"])
+    if not isinstance(kept, dict) or kept.get("limit") is None:
+        return None
+    return {"limit": kept["limit"], "level": (kept.get("settings") or {}).get("grade") != "S/N against the reference"}
+
+
 def limit_defaults(recipe: Optional[dict], presets: Optional[dict] = None) -> Dict[str, dict]:
     """What a sequence gives a project's own limits as their defaults (the owner's decision of 11 December 2026: limits
     stay off by default, and their defaults are its kind of device's, its Test sequence's): {limits key: {value, step,
@@ -1788,6 +1799,12 @@ def _shown(g: str, k: str, v: Any, unit: str) -> str:
     if (g, k) in (("dac", "inputBits"), ("gen", "file")):
         return _fmt(v, unit) if v and k == "inputBits" else (Path(str(v)).name if v else "not entered")
     return _fmt(_shown_choice(g, k, v), unit).replace("-", "−") if isinstance(v, (int, float)) else _fmt(_shown_choice(g, k, v), unit)
+
+
+def shown_value(g: str, k: str, v: Any) -> str:
+    """A setting's value in a sentence, as a row of the summary shows it: a choice by the window's name for it, its unit
+    after a number."""
+    return _shown(g, k, v, ST.SCHEMA[g][k].unit)
 
 
 def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict] = None, project: Optional[dict] = None,

@@ -1876,3 +1876,84 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
             if d.get(key) != d0.get(key, f.default):
                 out["applied"].append(item("dac", key, f, d0))
     return out
+
+
+# What Undo to a run's value puts back together: the settings that decide between them what is played, or into what. One of
+# them back alone would play neither what the run played nor what the page showed. From the schema's own conditions (a level
+# in force by its Level control, a sweep's ends by its Sweep levels) and the settings check's pairs (a start and its stop).
+LOAD_GROUP = tuple(("session", k) for k in ("load", "loadWatts", "loadTol", "rated", "ratedUnit", "ratedLoad"))
+# where a run's signal comes from, with the playback device and the format played to it
+SOURCE_GROUP = tuple(("dac", k) for k in ("source", "device", "player", "format", "rate", "bits", "inputBits", "dsdRate", "transport", "dsdFile"))
+DAC_LEVEL_GROUP = (("dac", "level"), ("lowlevel", "what"), ("lowlevel", "offsetPlan"), ("lowlevel", "offset"))
+# the level, how and where it is set, what shapes it, and a level sweep's plan
+_LEVEL_KEYS = ("side", "wave", "drive", "plan", "step", "stopAt", "emph", "emphTop", "level", "outV", "outW", "from", "to",
+               "fromV", "toV", "fromW", "toW", "startLevel", "top", "vpp", "outVpp")
+_LEVEL_MORE = {"fr": ("method",), "tvf": ("nest",), "tvl": ("list",), "imd": ("mode",), "maxout": ("mode",), "trend": ("signal",),
+               "wf": ("source",), "gen": ("signal", "ratio", "down", "depth", "file")}
+# a frequency sweep's plan
+_SPAN_KEYS = ("start", "stop", "pts", "perOct", "count", "list", "spacing", "ppo", "fStart", "fStop", "fPts")
+
+
+def _run_keys(meas: str, keys: Sequence[str]) -> Tuple[Tuple[str, str], ...]:
+    return tuple((meas, k) for k in keys if k in SCHEMA[meas] and SCHEMA[meas][k].kind == "run")
+
+
+LEVEL_GROUP = {m: _run_keys(m, _LEVEL_KEYS + _LEVEL_MORE.get(m, ())) for m in SCHEMA if m not in ("session", "path", "analyzer", "limits") + DAC_ONLY}
+SPAN_GROUP = {m: _run_keys(m, tuple(k for k in _SPAN_KEYS if (m, k) != ("tvl", "list"))) for m in LEVEL_GROUP}
+
+
+def goes_with(meas: str, group: str, key: str, *states: dict) -> Tuple[Tuple[str, str], ...]:
+    """The settings that go back to a run's values with group.key on `meas`'s page, itself among them; () where it goes back
+    alone. `states`: the settings in force and the run's. A sweep's span and its level are one group where inverse RIAA
+    shapes the level in either, as the level then depends on the frequency."""
+    gk = (group, key)
+    if gk in LOAD_GROUP:
+        return LOAD_GROUP
+    if gk in SOURCE_GROUP or gk == ("tvf", "source"):  # (and the level that goes to it)
+        return SOURCE_GROUP + (("tvf", "source"),) * (meas == "tvf") + (DAC_LEVEL_GROUP if meas == "lowlevel" else DAC_LEVEL_GROUP[:1])
+    if gk in DAC_LEVEL_GROUP:
+        return DAC_LEVEL_GROUP if meas == "lowlevel" else ()
+    level, span = LEVEL_GROUP.get(meas, ()), SPAN_GROUP.get(meas, ())
+    if gk not in level + span:
+        return ()
+    if any((s.get(meas) or {}).get("emph") == "RIAA inv" for s in states):
+        return level + span
+    return level if gk in level else span
+
+
+def back_to_run(meas: str, group: str, key: str, settings: dict, snapshot: dict) -> Tuple[Dict[Tuple[str, str], Any], List[str]]:
+    """What Undo of group.key to the value of the run whose settings are `snapshot` puts back with it ({(group, key): the run's
+    value}, goes_with), and the labels of those the run did not save although they applied to it: without them what it
+    played is not known, and the Undo is not offered. One that didn't apply to the run goes back where the run saved it."""
+    snap = renamed_keys(snapshot)
+    out: Dict[Tuple[str, str], Any] = {}
+    unsaved: List[str] = []
+    for g, k in goes_with(meas, group, key, settings, snap):
+        f, have = SCHEMA[g][k], snap.get(g) if isinstance(snap.get(g), dict) else {}
+        applied = True
+        if f.relevant is not None:
+            try:
+                applied = bool(f.relevant(as_route_reads(meas, g, dict({x: y.default for x, y in SCHEMA[g].items()}, **have), snap)))
+            except (KeyError, TypeError, ValueError):
+                pass
+        if g == "dac" and k != "source" and not dac_reads(meas, snap):
+            applied = False                            # (a run from the analyzer's outputs)
+        if k not in have:
+            if applied and not (g == "dac" and not have):       # (a run from before the DAC page came from the analyzer's outputs)
+                unsaved.append(f.label)
+            continue
+        if not applied:
+            try:
+                check_value(g, k, have[k])
+            except SettingsError:
+                continue
+        out[(g, k)] = have[k]
+    return out, unsaved
+
+
+def undo_unsaved_words(labels: Sequence[str]) -> str:
+    """Why Undo to a run's value is not offered (back_to_run): "this run did not save “Load power rating”, which goes with this
+    setting"."""
+    names = [f"“{x}”" for x in dict.fromkeys(labels)]
+    many = len(names) > 1
+    return f"this run did not save {', '.join(names[:-1]) + ' and ' if many else ''}{names[-1]}, which {'go' if many else 'goes'} with this setting"

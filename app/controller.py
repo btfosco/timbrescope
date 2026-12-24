@@ -1634,11 +1634,13 @@ class Controller:
         self._no_project: dict = {}                    # what a project keeps of its own beyond its settings, with none open (noiseLimitAs)
         self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
         self._redo: List[dict] = []
-        # settings a recipe's step set ({(group, key): {recipe, id, name, step, stepName}}), until the person changes them:
-        # the page says so, and Undo doesn't step back through them; while a step is being set up, who is setting them
+        # settings a recipe's step set ({(group, key): {recipe, id, name, step, stepName}}), while the run has them on the
+        # pages or until the person changes them: the page says so; after the run the limits alone, which a run leaves as
+        # its steps set them; while a step is being set up, who is setting them
         self.recipe_set: Dict[Tuple[str, str], dict] = {}
         self._setting_for: Optional[dict] = None
         self._set_seq = 0
+        self._no_run_in_hand()
         self.view = {"page": "thd"}                    # the open project's page, and the page the next one opened shows
         self.place = "projects"                        # with none open, the place on show: "projects" (the list) or "analyzer"
         # the project closed to characterise the analyzer, offered to be opened again ({id, name, path, wiring, who}:
@@ -1795,8 +1797,11 @@ class Controller:
         self._384_wanted = w or None
 
     def _kept_settings(self, s: dict, without: Any = ()) -> dict:
-        """The settings as the project's file keeps them: with what asked for 384 kHz, while it waits to be honoured (but
-        the key groups `without`, which a change being saved names)."""
+        """The settings as the project's file keeps them: while a sequence runs, those from before it (_as_before_run);
+        with what asked for 384 kHz, while it waits to be honoured (but the key groups `without`, which a change being
+        saved names)."""
+        if self._before_run is not None:               # (what the run itself asked 384 kHz for is no part of the project's)
+            return self._as_before_run(s)
         w = getattr(self, "_384_wanted", None)
         if not w:
             return s
@@ -1818,12 +1823,11 @@ class Controller:
             return
         if self.qa is None or not self.qa.connected:
             return
-        self._384_wanted = None
         st = self.capture_384_state()
         if not st["available"]:
-            self._log("analyzer", f"The settings asked for the 384 kHz sample rate, greyed out for this analyzer "
-                                  f"({st['words']}): at 192 kHz.")
+            self.settings = self._not_384(self.settings)
             return
+        self._384_wanted = None
         a, d = self.settings["analyzer"], self.settings.get("dac")
         if "analyzer.capture384" in w or "analyzer.rate" in w:
             a["capture384"] = "On" if (w.get("analyzer.capture384") == "On"
@@ -2387,8 +2391,11 @@ class Controller:
                                                                "limits": "Limits"}.get(g, g)) for g, _ in keys))[:3]}
 
     def _recipe_running(self) -> Optional[Job]:
+        """(the lock held) The sequence that runs, from the moment its run is accepted until its ending has put the pages back
+        (its state says ended a little before that), or None."""
         job = self.job
-        return job if job is not None and job.kind == "recipe" and job.state in ("running", "waiting") else None
+        return job if job is not None and job.kind == "recipe" and (
+            job.state in ("running", "waiting") or (self._before_run is not None and not job.done.is_set())) else None
 
     def _no_undo_in_recipe(self, what: str) -> None:
         job = self._recipe_running()
@@ -2421,18 +2428,20 @@ class Controller:
             stack[:] = kept
 
     def _mark_recipe_set(self, patch: dict) -> None:
-        """A recipe's step set these (the lock held): the page says so until the person changes them, and Undo doesn't
-        step back through them."""
+        """A recipe's step set these (the lock held): the page says so until the person changes them or the run ends. The
+        limits stay as a step set them after the run, so Undo doesn't step back through those; every other setting is put
+        back when the run ends (_pages_back), and the changes from before the run can still be undone."""
         by = self._setting_for
         keys = {(g, k) for g, kv in patch.items() if isinstance(kv, dict) and g in ST.SCHEMA for k in kv if k in ST.SCHEMA[g]}
         for gk in keys:
             self.recipe_set[gk] = dict(by)
-        self._forget_undo(keys)
+        self._forget_undo({(g, k) for g, k in keys if g == "limits"})
 
     def recipe_set_info(self) -> Dict[str, dict]:
-        """The settings recipes set and nobody has changed since, by group: {group: {text, recipe, name, step, stepName,
-        keys}} (`step` counting from 1; `text`: "Set by the sequence “Line stage”, step 2"). The last step to set any of a
-        group's settings names it."""
+        """The settings on the pages that a sequence's steps set and nobody has changed since, by group: {group: {text,
+        recipe, name, step, stepName, keys}} (`step` counting from 1; `text`: "Set by the sequence “Line stage”, step 2").
+        The last step to set any of a group's settings names it. After the run, the limits alone: every other setting is
+        put back as it was before the run."""
         with self.lock:
             out: Dict[str, dict] = {}
             for (g, k), by in self.recipe_set.items():
@@ -2500,6 +2509,7 @@ class Controller:
         patch: Dict[str, dict] = {}
         hang = []                                            # (the ones whose default hangs on other settings, as they are left)
         with self.lock:
+            self._need_no_recipe([(g, ST.renamed_key(g, k)) for g, _, k in (str(x).partition(".") for x in keys)])
             for item in keys:
                 g, _, k = str(item).partition(".")
                 k = ST.renamed_key(g, k)                     # (a key renamed since an earlier version: its new name)
@@ -2530,18 +2540,23 @@ class Controller:
             return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
     def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None, person: bool = False,
-                       whole: Optional[dict] = None, demo_fills: bool = True) -> dict:
+                       whole: Optional[dict] = None, demo_fills: bool = True, back: bool = False) -> dict:
         """Change settings. `person`: the route that answers a person's change (PATCH /settings): a reconnect that fails
         once the change is saved goes into the error line and the change is answered as made; every other caller (the
         program's own: a DAC run's change of rate, Undo, a sequence's step) gets that failure raised. `whole` (a sequence's step):
         all the settings `patch` leads to, merged and checked already: they are put in force as they are, with nothing worked
         out again from what differs (no window, unit or rate that follows another setting, no demo device's fills). `demo_fills`
         False (apply_setup): another demo device among them fills in and rewires nothing either. Every change is
-        written into the open project before any of it is made (0.31.0): one the file can't take is 500 not_saved."""
+        written into the open project before any of it is made (0.31.0): one the file can't take is 500 not_saved.
+        `back` (_pages_back, a sequence's run ended): the settings from before the run, which the file holds already, so a
+        file that can't be written doesn't keep them off the pages; the analyzer is connected again for another rate as
+        for a change by hand, but not one that is lost or an app that is quitting: the next connection takes the rate."""
         renamed: List[str] = []
         patch = ST.renamed_keys(patch, renamed)          # a key renamed since an earlier version: taken, and said
         with self.lock:
             self._need_no_check384("change a setting")
+            if self._setting_for is None and not back and isinstance(patch, dict):
+                self._need_no_recipe([(g, k) for g, kv in patch.items() if isinstance(kv, dict) for k in kv])
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
             if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
@@ -2564,7 +2579,9 @@ class Controller:
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
             # a rate chosen now wins over what was kept aside, key group by key group, once the change is saved
-            named384 = {g for g, ks in self._384_GROUPS.items() if isinstance(patch.get(g), dict) and any(k in patch[g] for k in ks)}
+            # (what a run's end keeps aside itself stands: _pages_back)
+            named384 = set() if back else {g for g, ks in self._384_GROUPS.items()
+                                           if isinstance(patch.get(g), dict) and any(k in patch[g] for k in ks)}
             old = self.settings
             a0, a1 = old["analyzer"], new["analyzer"]
             device_changed = a0.get("demoDevice") != a1.get("demoDevice")
@@ -2582,10 +2599,10 @@ class Controller:
                 # load stands in for it) or into the one named with it; a load filled in by the demo device too
                 if "load" in said or new["session"].get("load") != old["session"].get("load"):
                     new["session"]["ratedLoad"] = 0.0
-            if self._setting_for is None:
-                self._project_held(old["session"], new["session"], said)
             reconnect = self.qa is not None and (a0["rate"] != a1["rate"] or a0["demo"] != a1["demo"]
                                                  or (a1["demo"] and device_changed))
+            if back and reconnect and (getattr(self, "_closing", False) or not self.qa.connected):
+                reconnect = False
             if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
                 self._need_idle_analyzer("change the analyzer")
             asked384 = None
@@ -2596,12 +2613,40 @@ class Controller:
             # one the file can't take is no change (0.31.0); with it saved, the change is made and said as made
             presaved = self.session is not None
             by_recipe = self._setting_for is not None
-            limit_was = None
+            # changed by hand while a sequence runs: a label or how a graph is shown (_need_no_recipe), which the run's end
+            # leaves as the person has it
+            running, before = None if by_recipe or back else self._recipe_running(), self._before_run
+            if running is not None and before is not None and isinstance(patch, dict):
+                self._before_run = dict(before, **{g: dict(before[g], **{k: copy.deepcopy(new[g][k]) for k in kv})
+                                                   for g, kv in patch.items() if g != "limits"})
+            # what the noise limit is set as goes into the same write as the limit: an app that ends after it never opens
+            # the project with the one and not the other
+            own = self.session.data if self.session is not None else self._no_project
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()                 # (saved with the change: a project that held no record of it)
-                limit_was = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
+            limit_was = copy.deepcopy(own.get("noiseLimitAs"))
+            if isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
+                nl = new["limits"].get("noise")
+                if isinstance(limit_as, dict) and limit_as.get("limit") == nl and isinstance(limit_as.get("level"), bool):
+                    # Undo, Redo or settings of another project putting a limit in force: as it was set then, not as the
+                    # page grades now
+                    own["noiseLimitAs"] = {"limit": nl, "level": limit_as["level"]}
+                else:                                  # set by hand, or by a step: as the page then grades, which is what
+                    # its box shows it as (during a sequence's run too: the step's metric, while the step's is there)
+                    own["noiseLimitAs"] = {"limit": nl, "level": new["noise"].get("grade") == "Level"}
             if presaved:
-                self._saved_first(old, new, without=named384)
+                try:
+                    self._saved_first(old, new, without=named384)
+                except ApiError as e:
+                    self._before_run = before
+                    if limit_was is None:
+                        own.pop("noiseLimitAs", None)
+                    else:
+                        own["noiseLimitAs"] = limit_was
+                    if not back:
+                        raise
+                    self._log("error", str(e).replace(": nothing was changed.", ". It has the settings from before the sequence, "
+                                                      "as the pages do."))
             self._drop_wanted(named384)
             if (self.qa is not None and not reconnect and not self._acquiring()
                     and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"] or a0.get("outRange") != a1.get("outRange"))):
@@ -2623,7 +2668,7 @@ class Controller:
                     self._stop_live_and_idle(stop_reason)
                     self.error = "Continuous mode stopped: " + stop_reason
             touched = self._undo_keys(old, new) if record and not by_recipe else []
-            kept_as = copy.deepcopy(self.session.data.get("noiseLimitAs")) if self.session is not None else None
+            kept_as = copy.deepcopy(own.get("noiseLimitAs"))
             self._demo_withdraw(old, new)
             self.settings = new
             if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
@@ -2670,12 +2715,8 @@ class Controller:
                                       else "demo mode was switched")
             if a0["demo"] != a1["demo"]:               # [design 4.1]: the devices attached changed: records waiting for one are tried
                 self._dac_restore_at_start(bool(a1["demo"]))
-            if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
-                if isinstance(limit_as, dict) and limit_as.get("limit") == new["limits"].get("noise"):
-                    # Undo or Redo putting a limit back: as it was set then, not as the page grades now
-                    (self.session.data if self.session is not None else self._no_project)["noiseLimitAs"] = dict(limit_as)
-                else:
-                    self._noise_limit_as(retag=True)   # set by hand: as the page now grades
+            if isinstance(limit_was, dict) and isinstance(kept_as, dict) and limit_was.get("level") != kept_as.get("level"):
+                self._stamps["noise"] = self._stamps.get("noise", 0) + 1     # (the same number, another quantity: graded again)
             if touched:                                # one step for Undo: the values these settings had
                 self._undo.append(self._undo_entry(touched, old))
                 if ("limits", "noise") in touched and limit_was is not None:
@@ -2688,7 +2729,6 @@ class Controller:
                 for g, kv in patch.items():
                     for k in (kv if isinstance(kv, dict) else ()):
                         self.recipe_set.pop((g, k), None)
-            running = None if by_recipe else self._recipe_running()
             if running is not None and isinstance(patch, dict):   # changed by hand while a recipe runs: said if a step then plays otherwise (N1)
                 for g, kv in patch.items():
                     for k in (kv if isinstance(kv, dict) else ()):
@@ -2719,9 +2759,14 @@ class Controller:
                     if m in PR.PAGES and not self._analysis_changed(m, self._drawn_alike(m, old, new), new):
                         continue                       # a unit: drawn from the reading on show, nothing of a read moved
                     self._move_token(m)                # (an analysis at work under the settings before: never written)
+                    quiet = getattr(self, "_quiet_pages", False)
                     if m in PR.PAGES and self._reads_otherwise(m, old, new) and not self._as_its_own(m, new):
+                        if by_recipe and self._mode_of(m, self.current[m]) == "as measured":
+                            self._turned_by_step[m] = (self.current[m], self._regraded_on(m, self.current[m]))
+                        elif not by_recipe and not back:       # (turned by the person's own change: it stays so)
+                            self._turned_by_step.pop(m, None)
                         self._set_mode(m, "analysed again")     # its readings now are today's analysis's: said
-                    if m in PR.PAGES and getattr(self, "_quiet_pages", False):
+                    if m in PR.PAGES and (quiet is True or quiet and m in quiet):
                         self._set_mode(m, "as measured")       # (a run opened with its own settings: no page analysed)
                         self._results[m] = None
                     elif m in PR.PAGES and self._mode_of(m, self.current[m]) == "as measured":
@@ -2731,16 +2776,8 @@ class Controller:
                         self._start_analysis(m)
                     else:
                         self._reanalyse(m)             # (the spectrum's columns are made for its frequency axis: log or linear)
-            if not presaved or (self.session is not None and self.session.data.get("noiseLimitAs") != kept_as):
-                # one write for a person's change (written first) but where what the noise limit was set as moved since;
-                # a write failing here leaves the change made and saved, but for that record: said, never "not changed"
-                try:
-                    self._save_settings()
-                except OSError as e:
-                    if not presaved:
-                        raise
-                    self.error = unsaved or (f"The project file couldn't be written after the change ({self._os_words(e)}). "
-                                             "Whether the noise limit is a level or an S/N is remembered for this session only.")
+            if not presaved:
+                self._save_settings()
             self._bump()
             out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
             # (the converter run's plan for these settings, so the window draws the reply with its own plan, 0.31.0)
@@ -2750,34 +2787,29 @@ class Controller:
                 out["notes"] = renamed + ([unsaved] if unsaved else [])
             return out
 
-    # what a recipe's run was checked against before anything played, held while it runs (final pass, L4)
-    HELD_WHILE_RECIPE = ("rated", "ratedUnit", "ratedLoad", "load", "dut")
+    # what may be changed while a sequence runs: the limits, how a page shows its results (settings.shown_only, but for the
+    # reference a level is typed against) and the project's labels for the report. Every other setting is held
+    FREE_WHILE_RECIPE = ("name", "device", "model", "serial", "tubes", "operator", "notes")
+    HELD_WORDS = "A test sequence is running. Settings can be changed when it has ended."
 
-    def _project_held(self, was: dict, now: dict, said: dict) -> None:
-        """While a recipe runs (the lock held): 409 busy for a change of the person's (not a recipe step's own) to what its
-        run was checked against before anything played, the Project page's rated output, its unit, the load the rating
-        is into, the load on the device's output and what's connected (final pass, L4): the check has to stay true for
-        the whole run, as Undo isn't offered then either. A change that would move one of them by itself counts (the
-        unit following the kind of device while no rating is given; naming a load the rating then is into). The load a
-        recipe's step connects is the run's own change, made through its own patch, and goes through."""
-        job = self._recipe_running()
-        if job is None:
+    @classmethod
+    def _held_in_recipe(cls, g: str, k: str) -> bool:
+        """Whether setting g.k is held while a sequence runs: its steps set the settings, the run was checked against them
+        before anything played, and its end puts back those from before it."""
+        if g == "limits" or k not in ST.SCHEMA.get(g, {}):
+            return False
+        return (g, k) == ("path", "genRef") or not (ST.shown_only(g, k) or (g == "session" and k in cls.FREE_WHILE_RECIPE))
+
+    def _need_no_recipe(self, named: Optional[List[Tuple[str, str]]] = None) -> None:
+        """(the lock held) While a sequence runs, 409 busy for whatever would change a setting that is held then, by hand or
+        by a script, and nothing is changed: `named`, the settings asked for ([(group, key)], refused at the value they have
+        too: it may be a step's, and the page's own comes back), or None for what changes them whole (a preset, imported
+        settings)."""
+        if self._recipe_running() is None:
             return
-        moved = [k for k in self.HELD_WHILE_RECIPE if now.get(k) != was.get(k)]
-        if not moved:
-            return
-        why = ""
-        if "ratedUnit" in moved and "ratedUnit" not in said:
-            why = ", and the rating's unit follows the kind of device while no rating is given"
-        elif "ratedLoad" in moved and not any(k in said for k in ("ratedLoad", "rated", "ratedUnit", "dut")):
-            why = ", and naming a load puts the rating into it"
-        first = moved[0]
-        # the field's label quoted, as the page shows it: "“Rated output in” can't be changed", never "Rated output in can't"
-        raise ApiError(409, "busy", f"“{ST.SCHEMA['session'][first].label}” can't be changed while a sequence runs (job {job.id}, "
-                                    f"{job.recipe['name']}){why}. Its run was checked against the Project page's rated output, "
-                                    "its unit, the load the rating is into, the load on the device's output and what's connected "
-                                    "as they stood, and they stay so until it ends. Stop it to change them.",
-                       group="session", key=first)
+        held = None if named is None else next((gk for gk in named if self._held_in_recipe(*gk)), None)
+        if named is None or held is not None:
+            raise ApiError(409, "busy", self.HELD_WORDS, **({"group": held[0], "key": held[1]} if held else {}))
 
     # the rated output's unit, by kind of device: a DAC's is its full-scale output in volts [design 12.5]
     RATED_UNIT_OF = {"amp": "W", "headphone": "mW", "line": "V", "phono": "V", "dac": "V"}
@@ -2908,6 +2940,22 @@ class Controller:
                     self._save_settings()
         return rec["level"]
 
+    def _noise_limit_level(self) -> bool:
+        """(the lock held) _noise_limit_as's answer, with nothing written down."""
+        rec = (self.session.data if self.session is not None else self._no_project).get("noiseLimitAs")
+        if isinstance(rec, dict) and rec.get("limit") == self.settings["limits"].get("noise") and isinstance(rec.get("level"), bool):
+            return rec["level"]
+        return self.settings["noise"].get("grade") == "Level"
+
+    def _limits_now(self) -> dict:
+        """(the lock held) The project's limits with what the noise limit was set as beside them (`noiseAs`), for whatever is
+        judged by them: limits.judging has the rule."""
+        return dict(self.settings["limits"], noiseAs=LM.NOISE_AS[self._noise_limit_level()])
+
+    def _run_limits(self, s: dict) -> dict:
+        """(the lock held) The project's limits as a run made with settings `s` is judged by them, and saves them."""
+        return LM.judging(self._limits_now(), s["noise"].get("grade"))
+
     def _save_settings(self) -> None:
         if self.session is not None:
             self.session.data["settings"] = self._kept_settings(self.settings)
@@ -2920,13 +2968,204 @@ class Controller:
         change was made and the failed save left it in force, unsaved."""
         if self.session is None:
             return
+        was = self.session.data.get("settings")
         try:
             self.session.data["settings"] = self._kept_settings(new, without)
             self.session.save()
         except OSError as e:
-            self.session.data["settings"] = old
+            self.session.data["settings"] = was
             raise ApiError(500, "not_saved", f"The change couldn't be saved in the project ({self._os_words(e)}): nothing "
                                              "was changed.") from None
+
+    # -- the pages after a sequence's run ------------------------------------------------------------------------------------
+    def _no_run_in_hand(self) -> None:
+        """(the lock held) No sequence runs: nothing of one is held. While one runs, _before_run is the settings as they were
+        when it started, with the labels and the ways of showing a graph that the person changed since (nothing else can be:
+        _need_no_recipe): the project's file holds these, never a step's (_kept_settings), and the pages get them back when the
+        run ends (_pages_back). _turned_by_step: the pages whose run on show a step's settings turned to "analysed again",
+        {page: (run, whether it was shown regraded)}, until the person chooses."""
+        self._before_run: Optional[dict] = None
+        self._turned_by_step: Dict[str, Tuple[Optional[str], bool]] = {}
+
+    def _as_before_run(self, s: dict, before: Optional[dict] = None) -> dict:
+        """`s` with every setting but the limits as it was before the sequence that runs (`before`, else _before_run); `s`
+        itself where none runs. The limits, and what a project holds beside its settings, are `s`'s own."""
+        b = before if before is not None else self._before_run
+        return s if b is None else dict(s, **{g: b[g] for g in ST.SCHEMA if g != "limits" and g in b})
+
+    def _pages_back(self, job: "Job") -> None:
+        """(the lock held, the job's end set) After a sequence's run, however it ended: every setting but the limits is as it
+        was when the run started (_before_run). As one change, made as a change by hand is (patch_settings): the hookup's
+        confirmation lapses where it doesn't cover the settings put back, another sample rate connects the analyzer again, a
+        DAC they no longer play to is given back. 384 kHz no longer offered is taken as an opened project's is (_stash_384):
+        192 kHz, kept aside in the file where no analyzer is connected to say; with one, what doesn't fit 192 kHz gives way.
+        A playback device no longer attached stays named, and the page's next run is refused. The runs stay on show as
+        measured, a page as it was shown before the run or as the person chose since."""
+        self.recipe_set = {gk: by for gk, by in self.recipe_set.items() if gk[0] == "limits"}
+        if self._before_run is None:
+            self._no_run_in_hand()
+            return
+        now, turned = self.settings, self._turned_by_step
+        target = copy.deepcopy(self._as_before_run(now))
+        self._384_wanted = None                        # (what the run asked for goes with the run)
+        if self._held_384(target) and not self._capture_384():
+            target = self._stash_384(target)
+            if self.qa is not None and self.qa.connected:
+                target = self._not_384(target)
+        patch = {g: {k: v for k, v in target[g].items() if now[g].get(k) != v} for g in ST.SCHEMA if g != "limits"}
+        patch = {g: kv for g, kv in patch.items() if kv}
+        shown = {m: self._regraded_on(m, rid) for m, rid in self.current.items()
+                 if rid and self._mode_of(m, rid) == "as measured"}
+        shown.update({m: again for m, (rid, again) in turned.items() if rid == self.current.get(m)})
+        rates = int(now["analyzer"]["rate"]), int(target["analyzer"]["rate"])
+        error, linked = self.error, self.qa is not None and self.qa.connected
+        self._before_run = None                        # (from here the file takes the settings put back as they are)
+        if patch:
+            self._quiet_pages = set(shown)
+            try:
+                self.patch_settings(patch, record=False, person=True, whole=target, back=True)
+            finally:
+                self._quiet_pages = False
+        else:
+            try:
+                self._save_settings()
+            except OSError as e:
+                self._log("error", f"The project file couldn't be written ({self._os_words(e)}).", job=job.id)
+        for m, again in shown.items():                 # (with nothing to put back too: a step may have turned a page)
+            if self._mode_of(m, self.current[m]) != "as measured":
+                self._set_mode(m, "as measured")
+                self._results[m] = None
+            if again:
+                self._regrade_run[m] = self.current[m]
+        if error and self.error is None:               # (connecting again clears the line that says how the run ended)
+            self.error = error
+        if rates[0] != rates[1] and linked:
+            if self.qa is not None and self.qa.connected:
+                self._log("analyzer", f"Analyzer sample rate put back to {rates[1] / 1000:g} kHz, as before the sequence.", job=job.id)
+            elif not getattr(self, "_closing", False):
+                self._log("analyzer", f"The analyzer couldn't be opened at {rates[1] / 1000:g} kHz, the sample rate from before "
+                                      "the sequence: it is disconnected. Connect again.", job=job.id)
+        self._no_run_in_hand()
+
+    def _plainly_back(self, job: "Job", before: Optional[dict], fault: BaseException) -> None:
+        """(the lock held) _pages_back failed (`fault`), wherever on its way: a step's settings are never left unsaid. The
+        settings from before the run (`before`, _before_run as the run ended) are put in force plainly and saved; where even
+        that fails, the error line and the log say that the pages have the steps', and a file that couldn't be written is
+        said too. The hookup's confirmation goes first, so nothing plays on it whatever comes next."""
+        why, trace = str(fault) or type(fault).__name__, traceback.format_exc(limit=6)
+        self.hookup = None
+        self.recipe_set = {gk: by for gk, by in self.recipe_set.items() if gk[0] == "limits"}
+        self._no_run_in_hand()
+        self._quiet_pages = False
+        words = (f"The settings from before the run couldn’t be put back ({why}). The pages have the settings of the sequence’s "
+                 "steps. Check them, the levels first, before you confirm the hookup again.")
+        with contextlib.suppress(Exception):
+            s = self.settings
+            if before is not None:
+                s = dict(s, **{g: copy.deepcopy(before[g]) for g in ST.SCHEMA if g != "limits" and g in before})
+                self._384_wanted = None
+                if self._held_384(s):
+                    offered = False                    # (where it can't be told, as where it is not offered)
+                    with contextlib.suppress(Exception):
+                        offered = self._capture_384()
+                    if not offered:                    # (waiting in the file, where no analyzer is connected to say)
+                        s = self._stash_384(s)
+                        if self.qa is not None and self.qa.connected:
+                            s = self._not_384(s)
+            self.settings = s
+            words = (f"A fault came as the sequence ended ({why}). Every page has the settings it had before the run. Confirm the "
+                     "hookup again before anything plays.")
+        try:
+            self._save_settings()
+        except Exception as e:                         # noqa: BLE001
+            words += (f" The project file couldn’t be written ({self._os_words(e) if isinstance(e, OSError) else str(e) or type(e).__name__}): "
+                      "it is as it was last saved.")
+        for m in ST.MEASUREMENTS:                      # (no page analysed with settings no longer in force)
+            with contextlib.suppress(Exception):
+                if m in PR.PAGES and self.current.get(m) and self.analysis_mode.get(m) == "analysed again":
+                    self._set_mode(m, "as measured")
+                    self._results[m] = None
+        with contextlib.suppress(Exception):
+            qa = self.qa
+            if (qa is not None and qa.connected and not getattr(self, "_closing", False)
+                    and int(qa.sample_rate) != int(self.settings["analyzer"]["rate"])):
+                self.connect()
+        self.error = f"{self.error} {words}" if self.error else words
+        with contextlib.suppress(Exception):
+            self._log("error", words, job=job.id, trace=trace)
+
+    def _not_384(self, s: dict) -> dict:
+        """(the lock held) `s`, at 192 kHz because the analyzer connected doesn't offer the 384 kHz its settings asked for
+        (_stash_384): asked for no more, said, and what 192 kHz can't read put right, each setting said."""
+        self._384_wanted = None
+        words = self.capture_384_state()["words"]
+        self._log("analyzer", f"The settings asked for the 384 kHz sample rate, greyed out for this analyzer ({words}): at 192 kHz.")
+        out = self._fits_192(s)
+        for g in ST.SCHEMA:
+            for k in ST.SCHEMA[g]:
+                if out[g].get(k) != s[g].get(k):
+                    self._log("project", f"{self._setting_words(g, k)} is {RC.shown_value(g, k, out[g][k])}, not "
+                                         f"{RC.shown_value(g, k, s[g][k])}, because the 384 kHz sample rate is not available.")
+        return out
+
+    def _fits_192(self, s: dict) -> dict:
+        """`s`, whose 384 kHz became 192 kHz (_no_384), with what 192 kHz can't read put right by the smallest change, no level
+        going up (settings.settled); as it is where it fits already, or where nothing makes it fit."""
+        with contextlib.suppress(ST.SettingsError):
+            ST.check_consistency(s)
+            return s
+        with contextlib.suppress(ST.SettingsError):
+            got = ST.settled(s, set(self._384_KEYS), rise=False)
+            ST.check_consistency(got)
+            return got
+        return s
+
+    @staticmethod
+    def _setting_words(g: str, k: str) -> str:
+        """A setting as a sentence about the project names it: its page, then its label."""
+        page = ST.TITLES.get(g) or {"session": "Project", "path": "Signal path", "analyzer": "Analyzer"}.get(g, g)
+        return f"{page}: {ST.SCHEMA[g][k].label}"
+
+    @contextlib.contextmanager
+    def _begun_or_as_before(self):
+        """(the lock held) A sequence being started: yields {}, into which run_recipe puts the settings from `before` it as
+        it takes them, and its `job`. Where it fails after that, everything is as before (_run_not_begun), and the failure
+        goes on to whoever asked."""
+        begins: Dict[str, Any] = {}
+        try:
+            yield begins
+        except BaseException as e:
+            if "before" in begins:
+                self._run_not_begun(begins["before"], begins.get("job"), e)
+            raise
+
+    def _run_not_begun(self, before: dict, job: Optional["Job"], why: BaseException) -> None:
+        """(the lock held) A sequence that failed as it was being started, after something of it may have changed a setting (a
+        DAC sequence's capture rate): the settings from before it are put back, the analyzer connected at their rate
+        where it is connected, and no job is left running."""
+        if job is not None and not job.done.is_set():
+            job.state, job.error, job.finished = "failed", str(why) or type(why).__name__, _now()
+            if job.thread is not None and not job.thread.is_alive():
+                job.thread = None                      # (never started: nothing to wait for)
+            job.done.set()
+        now = self.settings
+        patch = {g: {k: v for k, v in before[g].items() if now[g].get(k) != v} for g in ST.SCHEMA if g != "limits"}
+        patch = {g: kv for g, kv in patch.items() if kv}
+        self._no_run_in_hand()
+        if not patch:
+            return
+        error, target = self.error, copy.deepcopy(self._as_before_run(now, before))
+        try:
+            self.patch_settings(patch, record=False, person=True, whole=target, back=True)
+            self._log("analyzer", f"Analyzer sample rate put back to {before['analyzer']['rate'] / 1000:g} kHz: the sequence did not start.")
+        except Exception as e:                         # noqa: BLE001  (the refusal being told is the first)
+            self.settings, self.hookup = target, None
+            with contextlib.suppress(Exception):
+                self._save_settings()
+            with contextlib.suppress(Exception):
+                self._log("error", f"The analyzer couldn't be put back as before the sequence: {e}")
+        if error and self.error is None:
+            self.error = error
 
     ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Continuous mode lost data", "glitch": "Continuous mode caught a glitch",
                   "ranged": "A transient raised the input range",
@@ -3206,7 +3445,7 @@ class Controller:
         runs list's verdict was graded against the kept ones."""
         if not snap:
             return False
-        now, then = self.settings.get("limits") or {}, snap.get("limits") or {}
+        now, then = LM.judging(self._limits_now(), (snap.get("noise") or {}).get("grade")), snap.get("limits") or {}
         if bool(now.get("on")) != bool(then.get("on")) or now.get(m) != then.get(m):
             return True
         mn, mt = self.settings.get("moreLimits") or {}, snap.get("moreLimits") or {}
@@ -3225,8 +3464,8 @@ class Controller:
         return (self.settings.get("noise") or {}).get("mains") != (snap.get("noise") or {}).get("mains")
 
     def all_changes(self) -> dict:
-        """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
-        so in `recipe` ("Set by the sequence “Line stage”, step 2"), and offers no Undo in the window; an applied item says
+        """Each measurement's settings changed since its run on show ({run, applied}); while a recipe runs, an item its step
+        set says so in `recipe` ("Set by the sequence “Line stage”, step 2"); an applied item says
         in `inReadings` whether the readings on show use it (false on a run shown as measured, but for what every page
         draws its run in with today's settings: DRAWN_IN, as patch_settings has it). `limits`: true when the limits it is graded against have moved since
         that run was kept (_limits_moved), so the runs list's verdict for it is not the page's. `extras`: true when what
@@ -3253,6 +3492,10 @@ class Controller:
         measured = m in PR.PAGES and bool(rid) and self._mode_of(m, rid) == "as measured"
         for item in out["applied"]:
             item["inReadings"] = not measured or (item["group"] == m and item["key"] in self.DRAWN_IN)
+        for item in out["run"]:                        # (Undo of it not offered, and why: ST.back_to_run)
+            unsaved = ST.back_to_run(m, item["group"], item["key"], self.settings, snap)[1]
+            if unsaved:
+                item["noUndo"] = f"Undo is not available because {ST.undo_unsaved_words(unsaved)}."
         if self.recipe_set:
             for item in out["run"] + out["applied"]:
                 by = self.recipe_set.get((item["group"], item["key"]))
@@ -3264,12 +3507,13 @@ class Controller:
         """Put settings of `meas` back as its run on show has them (a held live view: as it stopped). It puts back only
         what `changes` lists for `meas` now: with nothing listed (no change, or a live view of it running, which applies
         every change at once) nothing changes. By `kind`: "run" or "applied", that kind's changes (as ever); "all", every
-        change but one a recipe's step set (that stays, as the window's Undo all leaves it). By `group` and `key` (no
-        kind): that one setting, if listed; one a recipe's step set is refused (409 set_by_recipe). Where putting back
-        would move another setting by the rules that tie settings together (a weighting and its detector), the answer
-        names it in `with`; where that other setting is one a recipe's step set, nothing changes (409 set_by_recipe);
-        where what is put back is not valid with what stays (a sweep's start above its stop), nothing changes (400
-        invalid_setting, naming the setting and why). Asks of the wrong type are refused (400 bad_request)."""
+        change. By `group` and `key` (no kind): that one setting, if listed. A setting that decides what is played, or into
+        what, takes the others of its group with it (ST.goes_with), so that the page plays what the run played; where the run
+        did not save one of them, that is not put back (409 run_unsaved; by kind the rest is, and `left` lists it with why).
+        Where putting back would move another setting
+        by the rules that tie settings together (a weighting and its detector), the answer names it in `with`; where what
+        is put back is not valid with what stays (a sweep's start above its stop), nothing changes (400 invalid_setting,
+        naming the setting and why). Asks of the wrong type are refused (400 bad_request)."""
         for name, v in (("measurement", meas), ("kind", kind), ("group", group), ("key", key)):
             if v is not None and not isinstance(v, str):
                 raise ApiError(400, "bad_request", f"{name} is text: a measurement's id, a kind, a group or a key")
@@ -3289,63 +3533,53 @@ class Controller:
             if not snap and not live:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run is shown to go back to.")
             ch = self._changes_of(meas)                   # what the window and every caller are told changed
-            by_recipe = {(c["group"], c["key"]) for c in ch["run"] + ch["applied"] if c.get("recipe")}
-            recipe_held = set(self.recipe_set or {}) if fz is None else set()
             if one or kind == "all":
                 items = ch["run"] + ch["applied"]
                 if one:
                     items = [c for c in items if c["group"] == group and c["key"] == key]
-                    if items and (group, key) in by_recipe:
-                        raise ApiError(409, "set_by_recipe", f"{ST.SCHEMA[group][key].label} was set by a sequence’s step: change it "
-                                                             "and it is yours again; it is not put back.", group=group, key=key)
-                else:
-                    items = [c for c in items if (c["group"], c["key"]) not in by_recipe]
             else:
                 items = ch[kind]
+            # what decides what is played, or into what, goes back as the run had all of it, never a mix of the run's and the
+            # page's (ST.goes_with): each setting asked for brings the others of its group, and so does one that comes into
+            # force with them (a level sweep's end behind Sweep levels). By kind (Undo all, and the older kinds) nothing is
+            # left behind: a setting `changes` skips today can be listed once the rest is back, and goes back with them. Worked
+            # out to a fixed point on trial settings before anything is applied
+            snap_now = fz["settings"] if fz is not None else snap
+            listed = {(c["group"], c["key"]) for c in ch["run"] + ch["applied"]}
             patch: Dict[str, dict] = {}
-            for c in items:
-                patch.setdefault(c["group"], {})[c["key"]] = c["was"]
-            if not patch:
-                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": [],
-                        "history": self.undo_info(), "needs": self.needs_info()}
-            asked = {(g, k) for g, kv in patch.items() for k in kv}
-            patch = self._with_384(patch)
+            asked: set = set()
+            left: Dict[Tuple[str, str], str] = {}      # (its Undo not offered: what goes with it was not saved with the run)
             try:
-                trial = self._vp(self.settings, patch, rate=None)
-                # by kind (Undo all, and the older kinds): nothing left behind. A setting `changes` skips today (not
-                # relevant to what is chosen now) can be listed once the rest is back: it goes back with them, worked
-                # out to a fixed point on the trial settings before anything is applied
-                if not one:
-                    for _ in range(8):
-                        snap_now = fz["settings"] if fz is not None else snap
-                        again = ST.changes(meas, trial, snap_now)
-                        more = [c for c in (again["run"] + again["applied"] if kind == "all" or fz is not None else again[kind])
-                                if (c["group"], c["key"]) not in asked and (c["group"], c["key"]) not in recipe_held]
-                        if not more:
-                            break
-                        for c in more:
-                            patch.setdefault(c["group"], {})[c["key"]] = c["was"]
-                            asked.add((c["group"], c["key"]))
-                        trial = self._vp(self.settings, patch, rate=None)
+                trial = self.settings
+                for _ in range(12 if items else 0):
+                    for c in items:
+                        gk = (c["group"], c["key"])
+                        got, unsaved = ST.back_to_run(meas, *gk, self.settings, snap_now or {})
+                        if unsaved:
+                            left[gk] = ST.undo_unsaved_words(unsaved)
+                            continue
+                        if not one or gk in listed:
+                            asked.add(gk)
+                        for (g, k), v in {**got, gk: c["was"]}.items():
+                            patch.setdefault(g, {})[k] = copy.deepcopy(v)
+                    if one and left:
+                        break
+                    trial = self._vp(self.settings, self._with_384(patch), rate=None)
+                    again = ST.changes(meas, trial, snap_now)
+                    items = [c for c in (again["run"] if one else again["run"] + again["applied"] if kind == "all" or fz is not None else again[kind])
+                             if c["key"] not in patch.get(c["group"], {}) and (c["group"], c["key"]) not in left
+                             and not (one and (c["group"], c["key"]) in listed)]
+                    if not items:
+                        break
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
-            # the load and the rating's load: a change of the load said alone puts the rating into none (patch_settings).
-            # Putting the load back alone keeps the rating into the load it is into; putting everything back puts the
-            # rating's load back too, as the run had it
-            if "load" in patch.get("session", {}) and "ratedLoad" not in patch.get("session", {}):
-                rl = self.settings["session"].get("ratedLoad")
-                if not one and snap and "ratedLoad" in (snap.get("session") or {}):
-                    rl = snap["session"]["ratedLoad"]
-                patch["session"]["ratedLoad"] = rl
-                trial = self._vp(self.settings, patch, rate=None)
-            # what else putting these back moves (the rules that tie settings together), before anything changes: a
-            # recipe's step's setting never moves
-            moved = [(g, k) for g in trial for k in trial[g] if (g, k) not in asked and trial[g][k] != self.settings.get(g, {}).get(k)]
-            held = [gk for gk in moved if gk in recipe_held]
-            if held:
-                g, k = held[0]
-                raise ApiError(409, "set_by_recipe", f"Putting this back would change {ST.SCHEMA[g][k].label} too, which a sequence’s "
-                                                     "step set: nothing was put back.", group=g, key=k)
+            if left and (one or not patch):
+                (g, k), why = next(iter(left.items()))
+                raise ApiError(409, "run_unsaved", f"Undo is not available because {why}.", group=g, key=k)
+            if not patch:
+                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": [], "with": [], "left": [],
+                        "history": self.undo_info(), "needs": self.needs_info()}
+            patch = self._with_384(patch)
             before = copy.deepcopy(self.settings)
         out = self.patch_settings(patch)
         # `with`: what really moved besides what was asked (settings before against after), whatever rule moved it
@@ -3355,7 +3589,9 @@ class Controller:
                     for g in after for k in after[g] if (g, k) not in asked and after[g][k] != before.get(g, {}).get(k)
                     and g in ST.SCHEMA and k in ST.SCHEMA[g]]
             hist = self.undo_info()
-        return dict(out, reverted=[{"group": g, "key": k} for g, k in sorted(asked)], history=hist, **{"with": also})
+        return dict(out, reverted=[{"group": g, "key": k} for g, k in sorted(asked)], history=hist,
+                    left=[{"group": g, "key": k, "label": ST.SCHEMA[g][k].label, "why": f"Undo is not available because {why}."}
+                                                                       for (g, k), why in left.items()], **{"with": also})
 
     # -- the hookup -----------------------------------------------------------------------------------------------------
     def _hookup_key(self) -> str:
@@ -4745,18 +4981,11 @@ class Controller:
         """What saving a checked sequence of an earlier version changes (app/older.py), on the project as it stands; None
         for one that is not."""
         with self.lock:
-            here, project, level = copy.deepcopy(self.settings), self.session is not None, self._noise_limit_is_level()
+            here, project, level = copy.deepcopy(self.settings), self.session is not None, self._noise_limit_level()
         try:
             return OL.convert(clean, here, self._vp, presets, self._playback_name, project, level, levels, {"l1Dbfs": self._l1_of}, _held_to_ceiling)
         except (RC.RecipeError, ST.SettingsError):       # (the check says what is wrong)
             return None
-
-    def _noise_limit_is_level(self) -> bool:
-        """What the project's noise limit was set as, a level (True) or an SNR, looked at and nothing kept (_noise_limit_as)."""
-        rec, now = (self.session.data if self.session is not None else self._no_project).get("noiseLimitAs"), self.settings
-        if isinstance(rec, dict) and rec.get("limit") == now["limits"].get("noise") and isinstance(rec.get("level"), bool):
-            return rec["level"]
-        return now["noise"].get("grade") == "Level"
 
     def _project_limits(self, steps: Any, setups: List[Optional[dict]]) -> List[Optional[dict]]:
         """For each step that states no limit of its own, what the project's limit comes to for it: {on: whether Limits is on in
@@ -4766,7 +4995,7 @@ class Controller:
         project's limits (RC.set_up), where the steps after it, in every round, are graded by it, so no other step of the
         measurement may have one (`value` and `applies` null)."""
         with self.lock:
-            here, project, level = copy.deepcopy(self.settings["limits"]), self.session is not None, self._noise_limit_is_level()
+            here, project, level = copy.deepcopy(self.settings["limits"]), self.session is not None, self._noise_limit_level()
         steps = steps if isinstance(steps, list) else []
         out: List[Optional[dict]] = []
         for i, st in enumerate(steps):
@@ -5646,7 +5875,7 @@ class Controller:
         decl, rests = clean.get("levels") or {}, [k for k, st in enumerate(clean["steps"]) if RC.is_rest(st)]
         recipe = passes[0]
         shows = self._shows(show)
-        with self.lock:
+        with self.lock, self._begun_or_as_before() as begins:
             self._need_project("run a sequence")
             self._need_qa()
             self._need_idle_analyzer("start another")   # busy first: nothing touched
@@ -5676,9 +5905,13 @@ class Controller:
             if found is not None:
                 raise self._unfit_in_round(found, passes, every, once_in, after, refer)
             recipe = passes[0]                         # the first round's: the lowest level (R3's second pass, (d))
+            # the pages, as the run's end puts them back: taken before anything of the run changes a setting (a DAC
+            # sequence's capture rate, next), so that the project's file never holds one, and put back whatever fails
+            # from here until the run has started (_begun_or_as_before)
+            begins["before"] = self._before_run = copy.deepcopy(self.settings)
             switched = self._recipe_dac_start(passes, plan, dac_runs)
             self._stop_live_and_idle(None)
-            job = Job(self._next_job_id(), "recipe", [passes[r]["steps"][i]["meas"] for r, i in plan])
+            job = begins["job"] = Job(self._next_job_id(), "recipe", [passes[r]["steps"][i]["meas"] for r, i in plan])
             job.dac_switched = switched
             job.over0 = getattr(self.qa, "input_over", None)     # (a trip latched before it began: the hookup's own business)
             job.off_you, job.only = set(off_you), run_only
@@ -7273,7 +7506,8 @@ class Controller:
                     self._keep_load_rating(job)            # the rating of the load it takes off, as the page has it now
                     with self._set_by(job, i, st):
                         start = job.checked[1]["session"] if job.checked else None     # the page as the run began
-                        self.patch_settings({"session": {"load": st["load"], "loadWatts": self._step_load_rating(st["load"], start, job.load_ratings), "ratedLoad": rl}})
+                        self.patch_settings({"session": {"load": st["load"], "loadWatts": self._step_load_rating(st["load"], start, job.load_ratings),
+                                                         "loadTol": self._step_load_tol(st["load"], start), "ratedLoad": rl}})
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 by = getattr(job, "continued_by", "the window")
@@ -7361,8 +7595,11 @@ class Controller:
                     patch = {g: {k: v for k, v in kv.items() if self.settings[g].get(k) != v or k in (own.get(g) or {})}
                              for g, kv in new.items() if g in ST.SCHEMA}
                     patch = {g: kv for g, kv in patch.items() if kv}
+                    of_preset = RC.preset_noise_limit(st, self.store.presets())
+                    if of_preset is not None and new["limits"]["noise"] == of_preset["limit"]:
+                        patch.setdefault("limits", {})["noise"] = of_preset["limit"]     # (with the metric it was saved for)
                     if patch:
-                        self.patch_settings(patch, whole=new)
+                        self.patch_settings(patch, whole=new, limit_as=of_preset)
                         self._save_settings()
                     if st.get("preset"):
                         self._log("project", f"{ST.TITLES[m]}: the preset {st['preset']!r} applied")
@@ -7779,6 +8016,7 @@ class Controller:
             twin = E.Raw(raw.meas, raw.fs, raw.arrays, dict(raw.meta, referred=dict(ref, meas=m)))
             results = E.ANALYSE[m](twin, snap)
             # a step marked marginal false is graded pass or fail only, in the rounds it is referred to too
+            snap["limits"] = LM.judging(LM.own_limits(record["settings"]), (snap.get("noise") or {}).get("grade"))
             verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"), marginal=rstep.get("marginal") is not False)
             if verdict is not None and (worst is None or worst["pass"] or not verdict["pass"]):
                 worst = verdict                        # the last, unless an earlier level failed
@@ -9215,11 +9453,13 @@ class Controller:
                               snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                               snap.pop("moreLimits", None)
                           elif rstep is not None and job.limit_unfit and job.limits_on0:
-                              snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
+                              snap["limits"] = self._run_limits(snap)     # the project's limit is for the other metric: none, and why
                           elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
                               snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
                               snap.pop("moreLimits", None)
                               snap["limits"]["on"] = False   # and its run is kept as graded with them off, as it was
+                          elif rstep is None and m == "noise":
+                              snap["limits"] = self._run_limits(snap)     # (a limit set as the other metric judges nothing)
 
                       def progress(k, n, msg, m=m, i=i, of=of):
                           with self.lock:
@@ -9567,6 +9807,9 @@ class Controller:
                 with self.lock:
                     job.finished = _now()
                     job.prompt = None
+                    faults: List[str] = []             # what failed in this ending: said, and nothing plays after it
+                    if job.state in ("running", "waiting"):      # (a failure while its end was being set: it has ended)
+                        job.state, job.error = "failed", job.error or "The run ended with a fault."
                     try:
                         if job.kind == "recipe" and (job.session or self.session) is not None:
                             self._keep_recipe_run(job, state=self._round_state(job, job.pass_index) if job.state == "done" else None)
@@ -9583,37 +9826,74 @@ class Controller:
                                 try:
                                     self._keep_baseline(job, qa)
                                 except Exception as e:           # a baseline not kept is no reason to lose the run's ending
+                                    faults.append(str(e) or type(e).__name__)
                                     self._log("error", f"The baseline wasn't saved: {e}", job=job.id)
                     except Exception as e:
                         # the run not kept is said, and the ending goes on: the hookup withdrawn where the bench was
                         # changed, the job ended (the program's own way)
+                        faults.append(str(e) or type(e).__name__)
                         if job.state == "done":
                             job.state, job.error = "failed", f"The sequence run couldn't be saved: {e}"
                             self.error = f"{job.recipe['name']} failed: {job.error}"
-                        self._log("error", f"The sequence run couldn't be saved: {e}", job=job.id, trace=traceback.format_exc(limit=6))
-                    restore = getattr(job, "demo_restore", None)
-                    if restore is not None:                # demo mode: the first load back on the simulated stage
-                        restore[0].load_ohm = restore[1]
-                    if getattr(job, "demo_cm", None) is not None:
-                        job.demo_cm.cm_wired = False
-                    if getattr(job, "demo_in", None) is not None:
-                        job.demo_in.dut_in = None
-                    if job.asked and self.hookup is not None:
-                        # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
-                        self.hookup = None
-                        self._log("hookup", self._withdrawn_words(job), job=job.id)
-                    if self.qa is qa and qa is not None and qa.connected:
+                        with contextlib.suppress(Exception):
+                            self._log("error", f"The sequence run couldn't be saved: {e}", job=job.id, trace=traceback.format_exc(limit=6))
+                    try:
+                        restore = getattr(job, "demo_restore", None)
+                        if restore is not None:            # demo mode: the first load back on the simulated stage
+                            restore[0].load_ohm = restore[1]
+                        if getattr(job, "demo_cm", None) is not None:
+                            job.demo_cm.cm_wired = False
+                        if getattr(job, "demo_in", None) is not None:
+                            job.demo_in.dut_in = None
+                        if job.asked and self.hookup is not None:
+                            # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
+                            self.hookup = None
+                            self._log("hookup", self._withdrawn_words(job), job=job.id)
+                    except Exception as e:             # said, and the job still ends
+                        faults.append(str(e) or type(e).__name__)
+                        with contextlib.suppress(Exception):
+                            self._log("error", f"A fault came as the run ended: {e}", job=job.id, trace=traceback.format_exc(limit=6))
+                    if job.kind == "recipe":
+                        before = self._before_run
                         try:
+                            self._pages_back(job)
+                        except Exception as e:             # put back plainly, or said where even that fails
+                            faults.append(str(e) or type(e).__name__)
+                            self._plainly_back(job, before, e)
+                    try:
+                        if self.qa is qa and qa is not None and qa.connected:
                             self._driver_from(qa)          # a change made while it ran reaches the driver now
-                        except Exception as e:             # said, and the job still ends
+                    except Exception as e:                 # said, and the job still ends
+                        faults.append(str(e) or type(e).__name__)
+                        with contextlib.suppress(Exception):
                             self._log("error", f"The analyzer's settings couldn't be set as the page says: {e}", job=job.id)
+                    if faults and job.kind == "recipe":
+                        self._withdrawn_for_fault(job, faults)
                     job.done.set()
-                    if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
-                        self._start_idle(job)
-                    self._bump()
+                    try:
+                        self._bump()
+                        if (job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked
+                                and not (faults and job.kind == "recipe")):
+                            self._start_idle(job)
+                            self._bump()
+                    except Exception as e:                 # nothing plays on, and it is said
+                        with contextlib.suppress(Exception):
+                            self._stop_live_and_idle(None)
+                        with contextlib.suppress(Exception):
+                            if qa is not None and qa.connected:
+                                qa.disarm()
+                        self._withdrawn_for_fault(job, [str(e) or type(e).__name__])
             finally:
                 if held_over:
                     self.lock.release()
+
+    def _withdrawn_for_fault(self, job: Job, faults: List[str]) -> None:
+        """(the lock held) A fault came as a job ended: the hookup's confirmation is withdrawn, whatever it was, and said."""
+        held, self.hookup = self.hookup, None
+        if held is not None:
+            with contextlib.suppress(Exception):
+                self._log("hookup", f"Hookup withdrawn: a fault came as the run ended ({'; '.join(faults)}). Confirm it again before "
+                                    "anything plays.", job=job.id)
 
     def _withdrawn_words(self, job: Job) -> str:
         """The log's words for the hookup withdrawn at the end of a job that stopped for the person at the bench, for
@@ -14099,7 +14379,7 @@ class Controller:
             if lv.latest is None or lv.seq <= after:
                 return None
             res = dict(lv.latest)
-            res["verdict"] = LM.grade(lv.meas, res, self.settings["limits"], self.settings.get("moreLimits"))
+            res["verdict"] = LM.grade(lv.meas, res, self._limits_now(), self.settings.get("moreLimits"))
             return self._live_present(lv.meas, res)
 
     def _live_present(self, meas: Optional[str], res: dict) -> dict:
@@ -14110,7 +14390,7 @@ class Controller:
                 # (read under today's settings: its external gain and units are today's, as a run kept from it has them)
                 res["present"] = PR.present(meas, dict({"results": res, "verdict": res.get("verdict"), "runId": None},
                                                        **self._drawn_with(meas, self.settings)),
-                                            "as measured", self.settings.get("limits"))
+                                            "as measured", self._limits_now())
             except Exception:                          # (the tiles of the page draw it as before)
                 pass
         return res
@@ -14125,6 +14405,7 @@ class Controller:
                 meas, raw = lv.meas, lv.raw()
                 raw.meta["analyzer"] = self.analyzer_record()
                 snap = copy.deepcopy(self.settings)
+                snap["limits"] = self._run_limits(snap)
                 results = E.ANALYSE[meas](raw, snap)   # as a run: the block spectrogram too (a streaming update skips it)
             elif lv is None and fz is not None:
                 meas, raw = fz["meas"], self._frozen_raw(fz)
@@ -14184,6 +14465,7 @@ class Controller:
         if lv.latest is None or not lv.blocks or self.session is None:
             return
         snap = copy.deepcopy(self.settings)
+        snap["limits"] = self._run_limits(snap)
         at = _now()
         res = dict(lv.latest)
         res["verdict"] = LM.grade(lv.meas, res, snap["limits"], snap.get("moreLimits"))
@@ -14857,6 +15139,11 @@ class Controller:
         held): only for that very run, never carried to another."""
         return bool(rid) and (getattr(self, "_regrade_run", None) or {}).get(m) == rid
 
+    def _shown_regraded(self, m: str, rid: Optional[str]) -> bool:
+        """(the lock held) Whether run `rid`'s page shows it regraded: asked for (_regraded_on), and today's rule is the run's
+        (_other_rule); else its saved verdict, there and in the report and the CSV alike."""
+        return self._regraded_on(m, rid) and not self._other_rule(m, self._snapshot(m))
+
     def _set_mode(self, m: str, mode: str) -> None:
         (getattr(self, "_regrade_run", None) or {}).pop(m, None)     # (a regrade ends with the mode it was asked in)
         if mode == "as measured" and getattr(self, "_reads", None) is not None:
@@ -15171,10 +15458,10 @@ class Controller:
                     if not rid and ST.dac_digital(self.settings) else None
                 return dict({"measurement": m, "runId": None, "results": None, "verdict": None}, **({"planned": planned} if planned else {}))
             v = (measured["verdict"] if measured is not None else
-                 _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid),
+                 _graded(m, res, self._limits_now(), self.settings.get("moreLimits"), marginal=self._marginal_on(rid),
                          incomplete=self._incomplete_of(rid)))
             # (the limits the verdict shown was graded against: the run's own as measured, unless regraded on request)
-            lim = measured["limits"] if measured is not None else copy.deepcopy(self.settings.get("limits"))
+            lim = measured["limits"] if measured is not None else copy.deepcopy(self._limits_now())
             out = self._page_input(m, rid, res, v, "as measured" if measured is not None else "analysed again" if rid else "as measured",
                                    measured, reads, limits=lim, gain_mode="as measured" if measured is not None else "analysed again",
                                    more=measured["moreLimits"] if measured is not None else None)
@@ -15222,7 +15509,7 @@ class Controller:
         # again, what this version took out that its record held: said by the server, one rule (reanalyse)
         self._taken_out_words(m, rid, res, mode, out)
         # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
-        lim = self.settings["limits"] if limits is None else limits
+        lim = self._limits_now() if limits is None else limits
         # (0.52.0) the page's own limit and the limits on its readings, as limits.grade judges them
         ug = None if v is not None or _cut_short(res, self._incomplete_of(rid)) or not (lim or {}).get("on") else \
             LM.ungraded(m, res, lim, self.settings.get("moreLimits") if more is None else more)
@@ -15349,7 +15636,7 @@ class Controller:
         if m not in PR.PAGES or not isinstance(rec.get("results"), dict):
             return None
         with self.lock:                                # (what the window's page is made from, taken under the lock)
-            lim = copy.deepcopy(self.settings.get("limits") if limits is None else limits)
+            lim = copy.deepcopy(self._limits_now() if limits is None else limits)
             # (0.52.0, G4) the limits on readings with them: today's for a verdict graded against today's limits (analysed
             # again, or a run regraded on its page: rec's _gradedAgainst "today"), else those saved with the run
             against = rec.get("_gradedAgainst") or ("today" if mode == "analysed again" else "saved")
@@ -15459,7 +15746,7 @@ class Controller:
         other_rule = self._other_rule(m, snap)
         # (the saved verdict, whatever the limits are now; today's only on request, and then said: gradedNow)
         graded_now = bool(regrade) and not other_rule
-        v = _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid),
+        v = _graded(m, res, self._limits_now(), self.settings.get("moreLimits"), marginal=self._marginal_on(rid),
                     incomplete=rec.get("incomplete")) if graded_now \
             else LM.verdict_now(m, rec.get("verdict"), res)
         if not graded_now and isinstance(v, dict) and "limitsOn" not in v:
@@ -15506,7 +15793,7 @@ class Controller:
                 res = dict(res, graph=dict(res.get("graph") or {}, spectrum=sp))
                 drawn = True
         return {"results": res, "verdict": v, "gradedNow": graded_now, "drawnAgain": drawn,
-                "limits": copy.deepcopy(self.settings.get("limits")) if graded_now else copy.deepcopy(snap.get("limits") or {}),
+                "limits": copy.deepcopy(self._limits_now()) if graded_now else copy.deepcopy(snap.get("limits") or {}),
                 # (0.52.0, G4) the limits on readings it was graded with: the run's own as saved, today's once regraded
                 "moreLimits": copy.deepcopy(self.settings.get("moreLimits")) if graded_now else copy.deepcopy(snap.get("moreLimits") or {}),
                 "curve": None if graded_now else copy.deepcopy(((snap.get("moreLimits") or {}).get("curves") or {}).get(m))}
@@ -15692,6 +15979,7 @@ class Controller:
                     self._results[m] = None
                     self._bump()
                 raise refused
+            self._turned_by_step.pop(m, None)          # (chosen by the person: a sequence's end leaves it so)
             if mode == "as measured" or not rid:
                 self._reads.drop(("analysis", m))      # (an analysis again under way: no longer wanted)
                 self._read_failed.pop(m, None)
@@ -15914,8 +16202,8 @@ class Controller:
                     with self.lock:
                         # (0.52.0, G4) the run on show regraded against today's limits on its page: the CSV carries that
                         # verdict, and says so, as the window does
-                        if self.current.get(rec["meas"]) == rid and self._regraded_on(rec["meas"], rid):
-                            today_lim = copy.deepcopy(self.settings.get("limits"))
+                        if self.current.get(rec["meas"]) == rid and self._shown_regraded(rec["meas"], rid):
+                            today_lim = copy.deepcopy(self._limits_now())
                             rec["verdict"] = _graded(rec["meas"], got["results"], today_lim, copy.deepcopy(self.settings.get("moreLimits")),
                                                      marginal=self._marginal_on(rid), incomplete=rec.get("incomplete"))
                             rec["_gradedAgainst"], rec["_todayLimits"] = "today", today_lim
@@ -16011,7 +16299,7 @@ class Controller:
                                 "analysis": "as measured", "noResults": True}
                 if not reads:
                     settings = self._analysis_settings(m, rid)
-                    limits = copy.deepcopy(self.settings["limits"])
+                    limits = copy.deepcopy(self._limits_now())
                     more = copy.deepcopy(self.settings.get("moreLimits"))     # with the limits, in one read: one set graded
                     sess = self.session
             if not reads:
@@ -16072,6 +16360,7 @@ class Controller:
                 self._log("live", f"Continuous mode stopped: run {rid} put on show")
             self.current[m] = rid
             self._results[m] = None
+            self._turned_by_step.pop(m, None)
             self._set_mode(m, "as measured")           # a run put on show starts as it was measured
             self._reads.drop(("analysis", m))          # (the run before's analysis again: no longer wanted)
             self._read_failed.pop(m, None)
@@ -16510,6 +16799,8 @@ class Controller:
             name = name or p.stem
         with self.lock:
             self._need_project("set a loudspeaker")
+            if points is not None or run:              # (the curve imported becomes the one used: a setting)
+                self._need_no_recipe([("zout", "spk")])
             if run:
                 rec = self.run_record(str(run))
                 if rec["meas"] != "imp":
@@ -16583,9 +16874,8 @@ class Controller:
         """The power rating of a load a recipe's step connects: a load's rating belongs to the load, so the one the Project
         page named with its rating when the run began (`start`: the session as it stood then) keeps that rating whenever a
         step connects that value again, besides what the parts list gives a load of this many ohms, and a load the page gave
-        a rating as a step took it off (`since`: Job.load_ratings, a rating typed by hand during the run among them) takes
-        that one too. The smallest of those given, never above any (0 when none is): a rating lowered during the run
-        stands, one raised doesn't loosen the one the run began with, and one cleared leaves the others."""
+        a rating as a step took it off (`since`: Job.load_ratings) takes that one too, as the parts list may be changed during
+        the run. The smallest of those given, never above any (0 when none is)."""
         same = lambda was: was > 0 and abs(was - ohms) <= 1e-6 * max(ohms, 1)
         given = [w for w in (self._rating_for(ohms),) if w > 0]
         if start and start.get("dut") == "device":
@@ -16595,9 +16885,16 @@ class Controller:
         given += [w for was, w in (since or {}).items() if w > 0 and same(was)]
         return min(given) if given else 0.0
 
+    @staticmethod
+    def _step_load_tol(ohms: float, start: Optional[dict]) -> float:
+        """The tolerance of a load a recipe's step connects: the Project page's for the load it named as the run began (`start`),
+        else the app's default, never that of the load of the step before."""
+        was = float((start or {}).get("load") or 0.0) if (start or {}).get("dut") == "device" else 0.0
+        return float(start["loadTol"]) if was > 0 and abs(was - ohms) <= 1e-6 * max(ohms, 1) else ST.SCHEMA["session"]["loadTol"].default
+
     def _keep_load_rating(self, job: Job) -> None:
         """Note the rating the Project page gives the load it names (lock held), as a recipe's step takes that load off:
-        what a step connecting it again takes (_step_load_rating), so a rating typed by hand during the run isn't lost."""
+        what a step connecting it again takes (_step_load_rating)."""
         s = self.settings["session"]
         load = float(s.get("load") or 0.0)
         if s.get("dut") == "device" and load > 0:
@@ -16791,6 +17088,7 @@ class Controller:
         one its probe found when the level was set at the output); the run on show of `meas` unless named."""
         with self.lock:
             self._need_project("set the generator reference")
+            self._need_no_recipe([("path", "genRef")])
             if dbv is None:
                 rid = rid or self.current.get(meas)
                 if not rid:
@@ -16868,7 +17166,8 @@ class Controller:
             if name not in many and len(many) >= 40:
                 raise ApiError(409, "too_many", f"{ST.TITLES[m]} has 40 presets already: delete one first.")
             many[name] = {"made": _now(), "settings": {k: copy.deepcopy(src[m][k]) for k in ST.SCHEMA[m] if k in src[m]},
-                          "limit": src["limits"].get(m) if m in ST.SCHEMA["limits"] else None}
+                          # (a noise limit set as the other quantity than these settings grade by is none of theirs)
+                          "limit": (src["limits"].get(m) if limit is not None else self._run_limits(src).get(m)) if m in ST.SCHEMA["limits"] else None}
             self.store.save_presets(saved)
             self._bump()
             return {"measurement": m, "presets": self.presets(m)}
@@ -16877,6 +17176,7 @@ class Controller:
         """Put a saved setup's settings (and its limit) in force. What no longer fits this app is listed, not applied."""
         with self.lock:
             self._need_no_check384("apply a preset")
+            self._need_no_recipe()
             p = (self.store.presets().get(m) or {}).get(str(name)) if m in ST.MEASUREMENTS else None
             if p is None:
                 raise ApiError(404, "no_preset", f"No preset {name!r} for {ST.TITLES.get(m, m)}.")
@@ -17311,20 +17611,22 @@ class Controller:
 
     def setup(self, local: bool = False) -> dict:
         """Every setting but the device's identity and what belongs to this computer (SETUP_SKIP), to export or share;
-        the Generator's file too, where it is a path on this computer, unless `local` (a template, kept here). With them
-        what the noise limit among them was set as, a level or an S/N (_noise_limit_as), which the grade beside it need not
-        say (since 0.59.0)."""
+        the Generator's file too, where it is a path on this computer, unless `local` (a template, kept here). While a
+        sequence runs, the project's own: those from before the run, with what the person changed since, never a step's. With
+        them what the noise limit among them was set as, a level or an S/N, which the grade beside it need not say (since
+        0.59.0)."""
         with self.lock:
-            level = self._noise_limit_as()
+            s = self._as_before_run(self.settings)
+            level = self._noise_limit_level()
             return {"format": "qa403-setup", "version": 1, "app": APP_VERSION, "made": _now(),
-                    "from": self.settings["session"].get("name", ""),
+                    "from": s["session"].get("name", ""),
                     "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP
                                      and (local or (g, k) != ("gen", "file") or not self._local_file(v))}
-                                 for g, grp in self.settings.items() if g in ST.SCHEMA},
-                    "noiseLimitAs": {"limit": self.settings["limits"].get("noise"), "level": level},
-                    "userWeighting": copy.deepcopy(self.settings.get("userWeighting")),
-                    "frCorrection": copy.deepcopy(self.settings.get("frCorrection")),
-                    "moreLimits": copy.deepcopy(self.settings.get("moreLimits"))}
+                                 for g, grp in s.items() if g in ST.SCHEMA},
+                    "noiseLimitAs": {"limit": s["limits"].get("noise"), "level": level},
+                    "userWeighting": copy.deepcopy(s.get("userWeighting")),
+                    "frCorrection": copy.deepcopy(s.get("frCorrection")),
+                    "moreLimits": copy.deepcopy(s.get("moreLimits"))}
 
     @staticmethod
     def _setup_limit_as(setup: dict, limit: Any) -> Optional[dict]:
@@ -17438,6 +17740,7 @@ class Controller:
             raise ApiError(400, "not_a_setup", "This does not contain project settings (format qa403-setup).")
         with self.lock:
             self._need_no_check384("apply project settings")
+            self._need_no_recipe()
             self._need_this_project(project, who, "Nothing was imported.")
             self._need_nothing_running("import project settings")
             if self.hookup is not None:
@@ -18325,6 +18628,7 @@ class Controller:
                     "recipeSet": self.recipe_set_info(),
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "limitDefaults": self.limit_defaults(),
+                    "noiseLimitAs": {"limit": self.settings["limits"].get("noise"), "level": self._noise_limit_level()},
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "analysisMode": {m: self._mode_of(m, self.current.get(m)) for m in PR.PAGES}, "analysing": self.analysing,
                     # what is being read of a run's recording, off the window's path (app.reads), and for what
                     "reading": self._reads.public(), "readsLanded": dict(self._reads_landed), "windowAsk": self.window_ask,

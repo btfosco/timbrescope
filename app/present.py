@@ -91,6 +91,7 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
     res = (got or {}).get("results")
     if m not in PAGES or not isinstance(res, dict):
         return None
+    limits = LM.judging_run(m, limits, res)
     dac = bool(res.get("generic") or res.get("dac"))
     if (m in DAC_ONLY or m in CHECK) and not dac:
         return None                                 # (a page only a DAC plays: no presentation of a result that is none)
@@ -2395,7 +2396,8 @@ def _grade(v: Optional[Dict[str, Any]], ungraded: Optional[Dict[str, Any]], out:
         # (no verdict, and why: a limit set that could not judge a channel. `ungraded` is worked out only with limits
         # on, so it is in force; the chip goes on the page's own figure where the page's own limit is set)
         m = str(out.get("measurement") or "")
-        fig = (out.get("gradeFigure") or _METRIC_FIGURE.get({"thd": "THD+N"}.get(m, ""))) if (limits or {}).get(m) is not None else None
+        fig = (out.get("gradeFigure") or _METRIC_FIGURE.get({"thd": "THD+N"}.get(m, ""))) \
+            if (limits or {}).get(m) is not None or m == "noise" and (limits or {}).get("noiseFor") else None
         if fig and not any(f["id"] == fig for f in out.get("figures") or []):
             fig = None
         return {"state": "ungraded", "metric": None, "figure": fig, "channels": {}, "inForce": True,

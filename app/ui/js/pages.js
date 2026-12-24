@@ -632,7 +632,7 @@
       if (set && set.text && !byRecipe(ch.run.concat(ch.applied)).length) {
         const grp = ((QA.S.schema || {}).groups || {})[page] || {}, labels = (set.keys || []).map((k) => (grp[k] || {}).label || k);
         const some = labels.slice(0, 6).join(', ') + (labels.length > 6 ? ' and ' + (labels.length - 6) + ' more' : '');
-        notes.push(`<span class="note plain" title="${esc('As the sequence’s step set them' + (labels.length ? ': ' + some : '') + '. Change one and it is yours again.')}">${esc(set.text)}</span>`);
+        notes.push(`<span class="note plain" title="${esc('As the sequence’s step set them' + (labels.length ? ': ' + some : '') + '. They can’t be changed while the sequence runs. After the run, the page has the settings it had before.')}">${esc(set.text)}</span>`);
       }
       const hk = st.hookup;
       if (hk.confirmed && QA.asksHookup(page, st.settings)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Withdraw it: the next run that plays asks for the hookup again">Clear confirmation</button></span>`);
@@ -1149,6 +1149,9 @@
     // show graded (−20 to 0 dBV, the whole sweep when no step lay there, or every step set at the output), as its verdict
     // (Noise & hum's limit grades the noise, or its S/N against the reference: the row says which, as today's setting has it)
     const snrGrade = page === 'noise' && (st.settings.noise || {}).grade === 'S/N against the reference';
+    // (a noise limit set as the other quantity than the page grades by, the one a sequence’s step left or the metric
+    // switched since: it judges nothing; said as what it was set as, and the box takes a limit of the page’s own metric)
+    const setAs = page === 'noise' ? st.noiseLimitAs : null, unfit = !!setAs && setAs.limit !== null && setAs.level === snrGrade;
     // (named for what it judges; the noise limit is "SNR limit" where its metric is the SNR, a floor: the line under it says
     // so, and a level sweep's line says the span it is judged over, as the run on show's verdict names it)
     const ownLabel = { thd: 'THD+N limit', fr: 'Response tolerance (±)', noise: snrGrade ? 'SNR limit' : 'Noise limit', tvf: 'Frequency sweep THD+N limit', tvl: 'Level sweep THD+N limit', wave: 'Overshoot limit', imd: 'IMD limit', xtalk: 'Crosstalk limit', pop: 'Transient peak limit', wf: 'Wow & flutter limit' }[page];
@@ -1177,12 +1180,13 @@
     const ownDefault = !ownLabel || dv === undefined || dv === null || !(ld.differs && ld.differs[page]) ? ''
       : `<div class="hrow own-limit-default"><span class="muted" style="font-size: 12px">Default for ${esc(ld.name)}: ${esc(m(dv, limDp(dv, page === 'fr' ? 3 : 1)))} ${ownUnit}</span>`
         + `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="limits.${page}" data-title="${esc(ownLabel)}" aria-label="${esc('Reset ' + QA.lowerFirst(ownLabel))}" title="Resets it to the default for ${esc(ld.name)}. Undo brings it back.">Reset</button></div>`;
-    const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
+    const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${unfit ? '' : esc(m(st.settings.limits[page], limDp(st.settings.limits[page], page === 'fr' ? 3 : 1)))}"${unfit ? ' placeholder="Not set"' : ''} aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${esc(ownWord(ownPass))}</span>` : '') + `${r && r.results && ['fr', 'tvf', 'tvl', 'pop'].indexOf(page) >= 0 ? '<span class="muted" style="font-size: 12px">or drag its handle on the graph</span>' : ''}</div>`
       + (QA.showWhy() ? `<div class="hrow own-limit-say">${QA.cardLine('ownLimit')}</div>` : '')
       + (ownSpan ? `<div class="hrow own-limit-span"><span class="muted" style="font-size: 12px">${esc(ownSpan)}</span></div>` : '')
+      + (unfit ? `<div class="hrow own-limit-unfit"><span class="muted" style="font-size: 12px"><b style="font-weight: 600">${setAs.level ? 'Noise' : 'SNR'} limit ${esc(m(setAs.limit, limDp(setAs.limit, 1)))}\u00a0${setAs.level ? 'dBV' : 'dB'}</b> judges nothing here. The project’s limit is for ${setAs.level ? 'noise level, not for SNR' : 'SNR, not for noise level'}. To judge runs on this page, enter ${setAs.level ? 'an SNR limit' : 'a noise limit'}.</span></div>` : '')
       + ownDefault
-      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. ${page === 'noise' && !!v.atLeast !== snrGrade ? 'Recalculate grades it by this one: its figures must be worked out again for this metric.' : 'Regrade against current limits grades it by this one.'}</span></div>` : '');
+      + (otherRule ? `<div class="hrow own-limit-other"><span class="muted" style="font-size: 12px">This run was graded by another rule: ${esc(otherRule)}: <span class="verdict ${ownPass0 ? 'pass' : 'fail'}">${ownPass0 ? 'PASS' : 'FAIL'}</span>. ${unfit ? '' : page === 'noise' && !!v.atLeast !== snrGrade ? 'Recalculate grades it by this one: its figures must be worked out again for this metric.' : 'Regrade against current limits grades it by this one.'}</span></div>` : '');
     return own + `<div class="card-head"><h2 class="hd"><b>Limits on other readings</b></h2>${QA.infoBtn('more_limits', 'About limits on other readings')}${mine ? '' : '<span class="muted" style="font-size: 12px">None yet</span>'}<span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button>${QA.cardLine('moreLimits')}</div>`
       + (mine ? `<div class="table-scroll" data-name="Limits on other readings"><div class="table-head" style="${grid}"><span>Result</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>This run</span><span></span></div>${rows}</div>` : '') + cv;
   }
@@ -2613,8 +2617,8 @@
     };
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
-    // It opens with the step's own analysis settings: the page's put to the run's own (a later round leaves its level on the
-    // page). Its page shows the grade saved with the run, as its card does (0.44.0); a regrade there is the page's alone
+    // It opens with the step's own analysis settings: the page's put to the run's own (after the run the page has those from
+    // before it). Its page shows the grade saved with the run, as its card does (0.44.0); a regrade there is the page's alone
     const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Show this step’s run, with its own analysis settings and the grade it was given"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
@@ -2806,7 +2810,7 @@
       + `<button type="button" class="tool" data-act="creator-open" title="A sequence of your own, in the sequence editor: every setting starts at the app’s defaults">New sequence</button>`
       + `<button type="button" class="tool" data-act="recipe-import" title="A sequence file (.json): checked, then saved as yours">Import a sequence</button>`
       + (st.recipeFolder ? `<button type="button" class="tool" data-act="recipe-folder" title="${esc(st.recipeFolder)}">Show the folder</button>` : '') + `${QA.cardLine('sequences')}</div>`
-      + `<div style="padding: 4px 14px 14px">${unread}${group('Yours', all.filter((r) => r.kind === 'user'))}${group('Built in', all.filter((r) => r.kind === 'builtin'))}${group('To come', all.filter((r) => r.kind === 'planned'))}</div></section>`;
+      + `<div style="padding: 4px 14px 14px"><p class="hint">After a run, every page has the settings it had before.</p>${unread}${group('Yours', all.filter((r) => r.kind === 'user'))}${group('Built in', all.filter((r) => r.kind === 'builtin'))}${group('To come', all.filter((r) => r.kind === 'planned'))}</div></section>`;
   }
   // -- the analyzer's own figures: the welcome card, the Analyzer page's section, the sheet and the readout (the owner,
   // 25 November). From GET /api/v1/analyzer/characterisation (QA.S.char); units are named by their label, never their

@@ -1,0 +1,29 @@
+{
+ "limits": {
+  "fr": 0.1,
+  "imd": -50.0,
+  "noise": -60.0,
+  "on": true,
+  "pop": 1.0,
+  "thd": -20.0,
+  "tvf": -100.0,
+  "tvl": -85.0,
+  "wave": 10.0,
+  "wf": 0.1,
+  "xtalk": -60.0
+ },
+ "r0001": "f053dc9d021e4e8892479c9d4586725732ee3f47c1f2334c453ba28ac57e938d",
+ "r0002": "71013e95a644b7899b36bc8cd766a9a8f53897a12613089abe7a4ba62a5980b6",
+ "r0003": "ee4d14316f11362ea47fa94e6b951d3b3c2cc52a5897b81e57ca5e832ebeaa43",
+ "r0004": "c08859466506cede08fa79243b17186bca02d2a14dc15e089078943e1e19cf59",
+ "r0005": "e2e0d293dd4d7a4a1b100007c6596834f493ec43967028deb271a1bd3a9a947b",
+ "sequence": "e6b559296e0fd81bd6881690f57c44a4ef2ad4ba8d37aab6b5259d85fc7076cb",
+ "state": "done",
+ "steps": [
+  "passed",
+  "passed",
+  "measured",
+  "couldn't run",
+  "measured"
+ ]
+}
