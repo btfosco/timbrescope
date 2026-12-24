@@ -1671,9 +1671,9 @@ REASONS = {
                          "Turn off resampling. If you play the files on a player that converts them, set Player conversion."),
     # a player that converts the files, as the person states it (dac.conversion): what reads the player and the DAC
     # together is given and not judged (dac.pathcheck.converting), said so in place of "not checked"
-    "player-converts": _r("missing", "the player converts", "Reads the player and the DAC together, so it is not judged.",
-                          "The player converts the files, as set under Player conversion: this reads the player and the "
-                          "DAC together."),
+    "player-converts": _r("missing", "the player converts", "Reads your player and the DAC together, so it is not judged.",
+                          "Your player converts the files, as set under Player conversion: this reads your player and "
+                          "the DAC together."),
     "player-tones": _r("inconclusive", "the player's own tones?", "The flagged block may be the converting player's own tones.",
                        "A converting player's own low-level tones cannot be told from a disturbed block here."),
     "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",

@@ -2205,8 +2205,8 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             if reason in NM.NOT_JUDGED and word != "failed":   # (given and not judged: never "not checked")
                 item["labelWord"] = NM.NOT_JUDGED[reason]
                 item["whyWords"] = _first_sentence(k.get("detail")) or item["whyWords"]     # (what it read, in its own words)
-                if item["whyWords"] == item["evidence"].get("words"):                       # (said once)
-                    item["evidence"]["words"] = ""
+                if item["whyWords"] == item["evidence"].get("words"):                       # (said once: as its evidence)
+                    item["whyWords"] = ""
             if fam == "continuity" and word == "failed":
                 # where it failed: the records the producer flagged, by name (a part's code is put as its tone below)
                 # (a run kept before reasons: the records that kept flags of their own)

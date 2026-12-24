@@ -158,7 +158,8 @@ def test_a_choice_has_the_form_its_number_of_choices_gives_it(walked):
     named = {f"{g}.{k}" for g, k in re.findall(r"R\.pick\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", JS["panels.js"])}
     assert len(named) > 130 and not sorted(named - met), sorted(named - met)
     first = {k for g in got.values() for k in g.get("project", {})}
-    assert first == PROJECT_FIRST - {"dac.dsdFile"} or first == PROJECT_FIRST, (first ^ PROJECT_FIRST)       # (DSD file format: with a file route alone)
+    # (DSD file format: with a file route alone; Player conversion: with files that a person plays alone)
+    assert first <= PROJECT_FIRST and PROJECT_FIRST - first <= {"dac.dsdFile", "dac.conversion"}, (first ^ PROJECT_FIRST)
     both = {k for k, by in forms.items() if len(set(by.values())) > 1 and k not in EXEMPT and k not in first}
     assert both | BY_WHAT_THERE_IS == CHANGES_FORM, both
     assert {"range", "weight"} <= {k.split(".")[1] for k, by in forms.items() if "." in k and set(by.values()) == {"pulldown"}}

@@ -40,7 +40,7 @@ from dac.sim.dac import SimulatedDac, lines_of
 from dac.sim.faults import fault
 from qa403.analyzer import QA403
 from qa403.fake import FakeAnalyzer
-from test_dac_pathcheck import FS_HI, _make, _part, _tone
+from test_dac_pathcheck import FS_HI, _dop_part, _make, _part, _tone, dsd_stream  # noqa: F401  (a fixture)
 from test_window_js import app, window_js  # noqa: F401  (the fixture)
 
 HERE = Path(__file__).resolve().parent
@@ -245,14 +245,20 @@ def test_the_word_length_is_a_reading_of_the_player_s_output_never_the_dac_s_inp
     assert Controller._dac_bits_in_use({"paths": [stated.to_json()]}) is None          # ... never at the player's
 
 
-def test_dop_is_reported_not_judged_but_a_hiss_still_fails():
-    from dac.model import PathCheck
-    # the rule by itself, over the check's own words (its producer is tests/test_dac_pathcheck.py's)
-    for word in ("confirmed", "not shown", "cannot tell"):
-        got = PC._not_judged(PathCheck("dop", word, "DoP: L: decoded.", {"channels": {}}), PC.CONVERTED_DOP_WORDS)
-        assert (got.word, got.reason) == ("not shown", "player-converts")
-        assert got.detail == ("The player converts the files, so this reads the player and the DAC together, not the DAC's "
-                              "decoding of the stream as sent. DoP: L: decoded.")
+def test_dop_is_reported_not_judged_but_a_hiss_still_fails(dsd_stream):
+    dsd = dict(BY_HAND, format="DSD")
+    locked, hiss = ({"dsd:t0": _dop_part(dsd_stream, accepts=a)} for a in (True, False))
+    was, now = (_checks("path.dop", locked, d, l2_v=2.0) for d in (dsd, dict(dsd, conversion=CONVERTS)))
+    assert was.checks[0].word == "confirmed" and was.checks[0].reason is None
+    assert (now.checks[0].word, now.checks[0].reason) == ("not shown", "player-converts")
+    assert now.checks[0].detail == ("The player converts the files, so this reads the player and the DAC together, not the "
+                                    "DAC's decoding of the stream as sent. " + was.checks[0].detail)
+    assert [r.value for r in was.readings] == [r.value for r in now.readings]
+    lock = _checks("dsd.s11_lock", locked, dict(dsd, conversion=CONVERTS), l2_v=2.0).checks[0]
+    assert (lock.name, lock.word, lock.reason) == ("lock and switching", "not shown", "player-converts")
+    for name in ("path.dop", "dsd.s11_lock"):
+        for d in (dsd, dict(dsd, conversion=CONVERTS)):
+            assert _checks(name, hiss, d, l2_v=2.0).checks[0].word == "failed", (name, d)
 
 
 GAP = "block 5 at 0.763 s reads −1.31 dB against the blocks round it: a block that differs from its neighbours"
@@ -375,7 +381,7 @@ def test_a_run_with_the_conversion_stated_says_so_in_its_record_its_page_the_rep
     shown = {r["name"]: r for r in p["summary"]["rows"]}
     assert [shown[n]["labelWord"] for n in ("DAC runs at the rate sent", "Sub-LSB tone", "Word-length reduction",
                                             "Stream continuity")] == ["not judged"] * 3 + ["inconclusive"]
-    why = {k["family"]: k["whyWords"] for k in p["checks"] if k["reason"] == "player-converts"}
+    why = {k["family"]: k["whyWords"] or k["evidence"]["words"] for k in p["checks"] if k["reason"] == "player-converts"}
     assert why["rate"].startswith("The player resamples, as stated: no image of the rate-check tone at 22.1 kHz (")
     assert why["sublsb"] == why["dither"] == WORD_SAID
     flagged = [k for k in p["checks"] if k["reason"] == "player-tones" and k["id"].startswith("stream.glitch")]
@@ -436,11 +442,12 @@ def test_later_measurements_go_ahead_and_a_check_stands_for_its_own_choice_alone
     assert "failed its path checks (rate, continuity)" in ctl._dac_not_checked("noise", ctl.settings)
 
 
-def test_the_setting_is_exported_and_imported_with_the_settings_and_saved_with_the_project(ctl, tmp_path):
+def test_the_setting_goes_out_and_comes_back_with_the_settings_and_is_saved_with_the_project(ctl):
     ctl.patch_settings({"dac": {"conversion": CONVERTS}})
-    out = json.loads(json.dumps(ctl.settings))
+    out = json.loads(json.dumps(ctl.settings))["dac"]
     ctl.patch_settings({"dac": {"conversion": NONE}})
-    ctl.patch_settings({"dac": {"conversion": out["dac"]["conversion"]}})
+    ctl.patch_settings({"dac": out})                                                 # the group as a file has it
+    assert ctl.settings["dac"] == out and out["conversion"] == CONVERTS
     where = ctl.session.path
     ctl.new_project("Another")
     assert ctl.settings["dac"]["conversion"] == NONE                                 # a new project: the default
