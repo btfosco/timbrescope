@@ -296,10 +296,10 @@ def test_characterisation_from_readings_and_lookups():
     assert ch.own_noise(0, 48000, "L") is None                                # not measured at that rate
     with pytest.raises(ValueError):
         ch.own_noise(0, 192000, "X")
-    # harmonics by distance under the range, interpolated between the distances measured
+    # harmonics by distance under the range, the larger of two neighbours between the distances measured
     assert ch.loopback_harmonic(0, 2, 3, "L") == -118.0
-    assert ch.loopback_harmonic(0, 5, 3, "L") == pytest.approx(-120.0, abs=1e-12)    # midway between 2 and 8 dB
-    assert ch.loopback_harmonic(0, 11, 3, "L") == pytest.approx(-126.0, abs=1e-12)   # midway between 8 and 14 dB
+    assert ch.loopback_harmonic(0, 5, 3, "L") == -118.0                      # between 2 and 8 dB: 2 dB's
+    assert ch.loopback_harmonic(0, 11, 3, "L") == -122.0                     # between 8 and 14 dB: 8 dB's
     assert ch.loopback_harmonic(0, 20, 3, "L") is None                        # beyond what was measured
     assert ch.loopback_harmonic(0, 1, 3, "L") == -118.0                      # nearer the top: 2 dB's figure held
     assert ch.loopback_harmonic(0, 2, 2, "L") == -125.0
@@ -389,9 +389,9 @@ def test_low_frequency_and_modulation_baseline_keep_each_level():
                         {"range": 0, "underDb": 2.0, "L": {"82": -115.0}}]})
     assert ch.low_freq == {"0|12|50": {"L": -123.0}, "0|2|50": {"L": -114.0}}
     assert ch.imd_baseline == {"0|12": {"L": {"82": -130.0}}, "0|2": {"L": {"82": -115.0}}}
-    assert ch.low_freq_h2(0, 7.0, 50.0, "L")["dbc"] == pytest.approx(-118.5, abs=1e-9)
+    assert ch.low_freq_h2(0, 7.0, 50.0, "L")["dbc"] == -114.0
     assert ch.imd_baseline_dbc(0, 12.0, 82, "L")["dbc"] == -130.0
-    assert ch.imd_baseline_dbc(0, 7.0, 82, "L")["dbc"] == pytest.approx(-122.5, abs=1e-9)
+    assert ch.imd_baseline_dbc(0, 7.0, 82, "L")["dbc"] == -115.0
     assert ch.imd_baseline_dbc(0, 7.0, 41, "L") is None
     back = C.Characterisation.from_json(json.loads(json.dumps(ch.to_json())))
     assert back == ch

@@ -244,8 +244,8 @@ def _not_ready(part: Part) -> Optional[str]:
 
 def _none_ready(what: str, parts: Dict[str, Part]) -> str:
     """`what`, with the reason for the first part that has one (none of `parts` could be read on the grid): an overload
-    of the analyzer's input [design 7.2 item 1], else the runner's."""
-    for p in parts.values():
+    of the analyzer's input on any of them [design 7.2 item 1], else the runner's."""
+    for p in sorted(parts.values(), key=lambda p: not p.capture.overloaded):
         why = _not_ready(p) if p.capture.overloaded else grid_why(p)
         if why:
             return f"{what}: {why}"
@@ -1050,8 +1050,9 @@ def signal_mod_noise(inp: MeasInput) -> Result:
                     f"run is needed to read at this band-edge")
     # [AES17 6.4.4]: the tone 5 dB below full scale (a part with no level stated is played there, the signal's own)
     lv = float(part.spec.level) if part.spec.level is not None else _TN.SIGMOD_DBFS
-    if abs(lv - _TN.SIGMOD_DBFS) > AS_ASKED_LEVEL_DB:
-        base.append(_W.minus(f"AES17 6.4.4: the tone at {_W.db(lv, 'dBFS')}, not {_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
+    if abs(lv - _TN.SIGMOD_DBFS) > _A17.LEVEL_TOL_DB + 1e-9:
+        base.append(_W.minus(f"AES17 6.4.4: the tone at {_A17._off_db(lv, _TN.SIGMOD_DBFS, 'dBFS')}, not "
+                             f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
     bands = _nominal_thirds(*SIGMOD_BANDS_HZ)
     record: Dict[str, Any] = {"envelopeBandHz": SIGMOD_ENVELOPE_HALF_HZ, "scale": "2√2/π of the RMS envelope"}
     fs = _fs(part)
@@ -1304,8 +1305,9 @@ def noise_mod_low(inp: MeasInput) -> Result:
     freqs = [v for v in noms if v >= NOISE_MOD_FROM_HZ - 1e-9
              and v + NOISE_MOD_BAND_HZ / 2.0 <= min(_reach(p) for p in parts.values())]
     record: Dict[str, Any] = {"levelsDb": levels, "bandHz": NOISE_MOD_BAND_HZ, "frequenciesHz": freqs}
+    baselines: Dict[str, set] = {}          # the input ranges and capture rates each channel's levels were read on
     for ch in _channels(first):
-        per: Dict[float, List[float]] = {f: [] for f in freqs}
+        per: Dict[float, List[float]] = {f: [] for f in freqs}       # one power for each level of `used`
         dofs: List[float] = []
         owns: List[Optional[float]] = []        # the analyzer's own noise in a band, each level's range and rate
         stop_deps, stop_notes, stop_rec, read = _lowmod_stop(inp, ch, edge, levels, parts)
@@ -1343,8 +1345,15 @@ def noise_mod_low(inp: MeasInput) -> Result:
             notes.append(f"the analyzer's own noise in a {_W.num(NOISE_MOD_BAND_HZ, 'Hz')} band: "
                          f"{_W.db(max(known), 'dBV')}, from its shorted-input figure taken as white (7.6)")
         xs, ys, ks, worst, stands = [], [], [], None, []
+        gap_deps: List[str] = []
         for f in freqs:
             vals = [v for v in per[f] if v > 0]
+            # [AES17 6.4.5]: a level that gave this band nothing is no part of its ratio, whatever the other bands read
+            gap = [_W.db(d) for d, v in zip(used, per[f]) if not v > 0]
+            f_deps = [] if not gap else [_W.minus(
+                f"AES17 6.4.5: nothing was read in the band at {_W.num(f, 'Hz')} at {', '.join(gap)} re L1, so its "
+                f"highest over lowest leaves {'that level' if len(gap) == 1 else 'those levels'} out")]
+            gap_deps += f_deps
             ratio = (10.0 * math.log10(max(vals) / min(vals))) if len(vals) >= 2 else None
             fkey = f"noiseModLow:{_k(f)}"
             flabel = f"Low-level noise modulation at {_W.num(f, 'Hz')}"
@@ -1355,7 +1364,7 @@ def noise_mod_low(inp: MeasInput) -> Result:
             if not r.is_dash:
                 r = _nmod_judged(r, per[f], owns)
                 stands.append(r)
-            res.readings.append(_finish(r, "6.4.5", ch_base))
+            res.readings.append(_finish(r, "6.4.5", ch_base + f_deps))
             xs.append(f)
             ys.append(ratio)
             ks.append(fkey)
@@ -1367,7 +1376,7 @@ def noise_mod_low(inp: MeasInput) -> Result:
                    reason="fewer than two levels read")
         if not r.is_dash:
             r = _nmod_headline(r, stands)
-        res.readings.append(_finish(r, "6.4.5", ch_base))
+        res.readings.append(_finish(r, "6.4.5", ch_base + gap_deps))
         ekey, elabel = "noiseModLowExpected", "Low-level noise modulation unchanging noise would read (10.1)"
         if overall is None:
             res.readings.append(dash(ekey, elabel, UNIT_DB, "fewer than two levels read", channel=ch))
@@ -1382,6 +1391,7 @@ def noise_mod_low(inp: MeasInput) -> Result:
                                      y=[overall] * len(xs), x_unit="Hz", y_unit="dB", channel=ch, kind="line",
                                      log_x=True, role="reference"))
         record[ch] = {"dof": dof, "expectedDb": overall, "expectedEachDb": each, **stop_rec}
+        baselines[ch] = {(parts[d].capture.input_range, parts[d].capture.fs) for d in used}
     res.record = {"noiseModLow": record}
     res.summary = _summary(res, key, "Low-level noise modulation, largest")
     w = [r for r in res.readings if r.key == key and not r.is_dash]
@@ -1392,7 +1402,11 @@ def noise_mod_low(inp: MeasInput) -> Result:
         # change over the expectation may be the analyzer's own [AES17 6.4.5, 5.2.11]
         theirs = [r for r in over if r.standing is not None and r.standing.word == "limited by the analyzer"
                   and r.bound is None]
-        seen = [r.channel for r in over if r not in theirs]
+        # so may one read on more than one input range or capture rate where the analyzer's noise on one of them is not
+        # known; on one range throughout its noise is the same at every level, known or not
+        unknown = [r for r in over if r.standing is not None and r.standing.word == "not judged"
+                   and len(baselines.get(r.channel) or ()) > 1]
+        seen = [r.channel for r in over if r not in theirs and r not in unknown]
         words = {r.standing.word for r in w if r.standing is not None}
         if seen:
             # a ">" bound over the expectation is a change with level all the same
@@ -1401,6 +1415,10 @@ def noise_mod_low(inp: MeasInput) -> Result:
             res.summary += (" The noise read changes with level beyond what unchanging noise would read, but the "
                             "levels were read on ranges of different noise and the analyzer's own noise changes with "
                             "level too: whether the DAC's changes is not shown.")
+        elif unknown:
+            res.summary += (" The noise read changes with level beyond what unchanging noise would read, but the "
+                            "levels were read on different input ranges or capture rates and the analyzer's own noise "
+                            "is not known on all of them: whether the DAC's changes is not shown.")
         elif "limited by the analyzer" in words:
             # the analyzer's unchanging noise can hide a change: never "within" for such a reading
             res.summary += (" The analyzer's own noise is within the three-times margin of the lowest readings, so "
@@ -1557,10 +1575,13 @@ def gain_stability(inp: MeasInput) -> Result:
     res = Result("aes17more.gain_stability")
     key, label = "gainStability", "Gain stability"
     parts = []
+    out: Dict[str, Part] = {}
     for name, p in inp.parts_like("stab:").items():
         n = _num_of(name, "stab:")
         if n is not None and _not_ready(p) is None:
             parts.append((n, name, p))
+        elif n is not None:
+            out[name] = p
     if not parts:
         reason = NOT_MEASURED if not inp.parts_like("stab:") else _none_ready("no reading could be made on the grid",
                                                                               inp.parts_like("stab:"))
@@ -1568,6 +1589,11 @@ def gain_stability(inp: MeasInput) -> Result:
     parts.sort(key=lambda t: t[0])
     base = _general_departures(inp, *[p for _, _, p in parts])
     base += _as_asked("6.2.5", "the tone", inp, parts[0][2], freq_hz=LIN_FREQ_HZ, level_db=STAB_LEVEL_DB)
+    # the readings that could not be read, counted, with each reason (an overload before any other)
+    why_out = dict.fromkeys(str(_not_ready(p)) for p in sorted(out.values(), key=lambda p: not p.capture.overloaded))
+    lost = f"{len(out)} of {len(out) + len(parts)} readings could not be read: {'; '.join(why_out)}" if out else ""
+    if lost:
+        base.append(f"AES17 6.2.5: {lost}")
     times = [(p.capture.meta or {}).get("atS") for _, _, p in parts]
     covered = None
     if all(t is not None for t in times):
@@ -1603,7 +1629,8 @@ def gain_stability(inp: MeasInput) -> Result:
                  f"read through a band-pass about the tone (AES17 5.2.9, noted): {_level_band_words(f)}",
                  "highest less lowest", _level_ref_note(inp), "RMS")
         v = (max(ok) - min(ok)) if len(ok) >= 2 else None
-        res.readings.append(_finish(_value(key, label, v, UNIT_DB, ch, reason="fewer than two readings",
+        res.readings.append(_finish(_value(key, label, v, UNIT_DB, ch,
+                                           reason="fewer than two readings" + (f": {lost}" if lost else ""),
                                            notes=notes), "6.2.5", base))
         res.series.append(Series(key=f"{key}:{ch}", label=f"Level ({ch})", view="stability", x=list(ts), y=lv,
                                  x_unit=x_unit, y_unit="dBV", channel=ch, kind="line"))

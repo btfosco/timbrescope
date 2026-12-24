@@ -137,6 +137,9 @@ VOLUME_BACKOFF_THDN_PCT = 1.0
 _L_TOP_SLACK_DB = 0.01                      # [design 9.1]: a ladder step asked within this of 0 dBFS is full scale
 DBU_REF_V = math.sqrt(0.6)                  # [design 9.1; AES17 5.5.2 Table 4]: 0 dBu is the voltage of 1 mW in
                                             # 600 ohms, 0.7746 V
+LEVEL_TOL_DB = 0.01                         # [AES17 5.1.4]: a digital generator sets its level within ±0.01 dB (and half
+                                            # an LSB): a tone asked further than this from the level its clause names is
+                                            # another signal
 LEVEL_OFF_NOTE_DB = 0.5                     # a part played this far from the level its name asks (re L1) is noted (the
                                             # program's own)
 POLARITY_LEVEL_DB = -20.0                   # [AES17 6.2.8; design errata E7]: every polarity signal at -20 dB re L1
@@ -616,6 +619,12 @@ def linked(series: Series, keys: Sequence[Optional[str]]) -> Series:
     return series
 
 
+def _off_db(v: float, asked: float, unit: str = "dB") -> str:
+    """A level that is not the one asked, with as many figures as it takes to print differently (-60.02 dB, never
+    "-60 dB" beside "not -60 dB")."""
+    return next((w for n in range(3, 7) for w in [_W.db(v, unit, n=n)] if w != _W.db(asked, unit)), _W.db(v, unit, n=7))
+
+
 def _band_words(lo: float, hi: float) -> str:
     return f"band {_hz(lo)} to {_hz(hi)}"
 
@@ -741,12 +750,13 @@ class _Ctx:
         distance read: that point's figure held at the same level in volts, so its dBc rises dB for dB as the tone
         falls. [design 2.2]: there the input's low-level term is fixed under the range's full scale whatever the tone's
         level, and the figure read at the furthest distance holds it and what still falls with level, so the held one
-        errs on the large side. None elsewhere. The program's own rule."""
+        errs on the large side. None elsewhere, and None where another order or channel was read as far under as the tone
+        or further: there this order was missed, not out of reach. The program's own rule."""
         if self.char is None or int(part.capture.input_range) != _T.RANGES_DBV[0]:
             return None
         pts = self.char._grid(_T.RANGES_DBV[0], str(int(h)), ch)
         u = float(part.capture.input_range) - float(tone_dbv)
-        if not pts or u <= max(pts):
+        if not pts or u <= self.char.furthest_under(_T.RANGES_DBV[0]):
             return None
         far = max(pts)
         return float(pts[far]) + (u - far), far
@@ -1387,8 +1397,9 @@ def _harmonic_readings(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any]) -> 
         lb = None if lbd is None or lbd.get("heldNearerTop") else float(lbd["dbc"])
         # a figure held from a quieter tone is shown, never judged against [design 2.2, 11.2]
         held = lbd if lb is None and lbd is not None and lbd.get("heldNearerTop") else None
-        if held is not None:
-            notes.append(_W.minus(f"analyzer in loopback {_W.db(float(held['dbc']), 'dBc')}: {held['words']}"))
+        if lbd is not None and lbd["words"]:
+            # held from a quieter tone, or the larger of two neighbours: said
+            notes.append(_W.minus(f"analyzer in loopback {_W.db(float(lbd['dbc']), 'dBc')}: {lbd['words']}"))
         if p <= floor:
             # [design 11.2]: the floor and the analyzer in loopback summed as amplitudes, never the floor alone
             out.append(under_noise_bound(key, label, ch, math.sqrt(floor / (0.5 * fund_amp ** 2)), lb, notes,
@@ -1870,7 +1881,14 @@ def thdn_vs_level(inp: MeasInput) -> Result:
                 f0 = REF_HZ
             if abs(f0 - REF_HZ) > REF_TOL_HZ:
                 f_off = [f"the tone is at {_hz(f0)}, not {_hz(REF_HZ)}"]
-            else:
+            # ... and so is one played at another level than its step's [AES17 5.1.4], or at a level not stated
+            lvl, ref = ctx.re_l1(part)
+            if lvl is None:
+                f_off.append(_W.minus(f"the tone's level is not stated, so it is not shown to be the {_W.db(db)} re L1 "
+                                      f"step"))
+            elif abs(lvl - db) > LEVEL_TOL_DB + 1e-9:
+                f_off.append(_W.minus(f"the tone was played at {_off_db(lvl, db)} {ref}, not {_W.db(db)}"))
+            if not f_off:
                 at997[ch].append(float(db))
             rs = _thdn_readings(ctx, part, ch, key=key, label=f"THD+N at {_W.db(db)} re L1", clause="6.3.3",
                                 beside=False, extra_deps=[f"AES17 6.3.3: {w}" for w in f_off])
@@ -2018,10 +2036,14 @@ def dynamic_range(inp: MeasInput) -> Result:
         lvl, ref = ctx.re_l1(part)
         notes_common = ([_band_words(LOW_HZ, edge), "detector RMS", f"dB re L2 ({_W.num(l2, 'V')})"]
                         + ctx.level_notes(part) + bnotes + l2notes)
-        if lvl is not None and abs(lvl + _T.DR_DOWN_DB) > LEVEL_OFF_NOTE_DB:
-            notes_common.append(f"the tone was played at {_W.db(lvl)} {ref}, not {_W.db(-_T.DR_DOWN_DB)}")
-            # [AES17 6.4.1]: the test signal is at -60 dB re the maximum input level
-            deps.append(_W.minus(f"AES17 6.4.1: the tone at {_W.db(lvl)} {ref}, not {_W.db(-_T.DR_DOWN_DB)}"))
+        # [AES17 6.4.1]: the test signal is at -60 dB re the maximum input level
+        if lvl is None:
+            deps.append(_W.minus(f"AES17 6.4.1: the tone's level is not stated, so it is not shown to be "
+                                 f"{_W.db(-_T.DR_DOWN_DB)} re L1"))
+        elif abs(lvl + _T.DR_DOWN_DB) > LEVEL_TOL_DB + 1e-9:
+            off = _off_db(lvl, -_T.DR_DOWN_DB)
+            notes_common.append(f"the tone was played at {off} {ref}, not {_W.db(-_T.DR_DOWN_DB)}")
+            deps.append(_W.minus(f"AES17 6.4.1: the tone at {off} {ref}, not {_W.db(-_T.DR_DOWN_DB)}"))
         if abs(f0 - REF_HZ) > REF_TOL_HZ:
             # [AES17 6.4.1]: the test signal is a 997 Hz sine
             deps.append(f"AES17 6.4.1: the tone is at {_hz(f0)}, not {_hz(REF_HZ)}")
@@ -2853,6 +2875,11 @@ def max_levels(inp: MeasInput) -> Result:
     # departure by [AES17 6.2.1]
     deps = list(deps_run)
     by_ch = {ch: list(dict.fromkeys(deps + ch_deps.get(ch, []))) for ch in CHANNELS}
+    # [AES17 6.2.6]: a channel's L2 is its output at the lower of the two L1, so where the other channel's is that one,
+    # what the other's departs by is this L2's too
+    setters = [ch for ch in CHANNELS if overall is not None and l1[ch][0] == overall]
+    l2_deps = {ch: list(dict.fromkeys(by_ch[ch] + [d for s in ([] if ch in setters else setters) for d in by_ch[s]]))
+               for ch in CHANNELS}
     # the lower of the two rests on both channels' steps
     deps = list(dict.fromkeys(deps + [d for ch in CHANNELS for d in ch_deps.get(ch, [])]))
     for ch in CHANNELS:
@@ -2913,7 +2940,7 @@ def max_levels(inp: MeasInput) -> Result:
                                              basis)
     for ch in CHANNELS:
         if ch in l2s:
-            res.readings.extend(_l2_readings(l2s[ch], ch, overall, list(dict.fromkeys(by_ch[ch] + l2_as_read[ch])),
+            res.readings.extend(_l2_readings(l2s[ch], ch, overall, list(dict.fromkeys(l2_deps[ch] + l2_as_read[ch])),
                                              basis=basis_notes))
     if l2s:
         low = min(l2s.values())
