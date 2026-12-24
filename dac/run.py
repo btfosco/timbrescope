@@ -60,8 +60,8 @@ from dac.errors import DacError, NotBuilt, Refused
 __all__ = [
     "Plan", "Analyzer", "Runner", "Stopped", "InputOver", "analyse_part", "record_frames", "reading_periods",
     "STEADY_BLOCK_S", "STEADY_MIN_CYCLES", "STEADY_GIVE_UP_S", "PROBE_S", "MAX_FRAMES", "PILOT_GUARD_S",
-    "PILOT_FADE_S", "PILOT_TRIM_S", "PILOT_ENV_BLOCK_S", "PILOT_ENV_WIDE_S", "PILOT_TAIL_S", "ALIGN_MOST_S", "ALIGN_MAX_S",
-    "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "ACQUISITION_S_MOST", "READ_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
+    "PILOT_FADE_S", "PILOT_TRIM_S", "PILOT_ENV_BLOCK_S", "PILOT_ENV_WIDE_S", "PILOT_END_BLOCK_S", "PILOT_TAIL_S",
+    "ALIGN_MOST_S", "ALIGN_MAX_S", "ALIGN_SIGN_TIE", "DSD_WAIT_S", "DSD_SPARE_S", "RANGES", "ACQUISITION_S_MOST", "READ_S_MOST", "PILOT_DOWN_MOST_DB", "NOT_YET_CODES",
     "SETTLE_S", "SETTLE_MOST_S",
 ]
 
@@ -102,6 +102,9 @@ PILOT_TAIL_S = 0.25
 # headroom sequence at 44.1 kHz) stands as high as the pilot in 10 ms blocks and joins the pilots into one run. Each
 # pilot is then trimmed by PILOT_TRIM_S and half the longer block more. The program's own choice.
 PILOT_ENV_WIDE_S = 0.1
+# ... and the first pilot's end, the signal after it, is then looked for in blocks of this length (_first_pilot_end).
+# The program's own choice.
+PILOT_END_BLOCK_S = 0.001
 # [design 8.5, 7.2 item 1]: pilots that would hold the range above what the signal needs play lower, by at most this
 # much under the -20 dBFS of [design 4.3] (still far over any DAC's noise for timing); past it the pilots set the range
 # and the meta says so. The program's own choice.
@@ -1350,15 +1353,26 @@ class Runner:
             # reads half at the fade's middle). The program's own bound.
             sounds = int(math.ceil((PILOT_TRIM_S + 0.5 * PILOT_ENV_BLOCK_S + 0.5 * PILOT_FADE_S) * fs))
             first_ends, second_starts = spans[0][1] + sounds, spans[1][0] - sounds
-            seen_end = _second_pilot_end(left, right, fs, pilot_hz, spans)
-            if seen_end is not None:
+            if not _pilots_in_short_blocks(left, right, fs, pilot_hz):
                 # spans read in the wide envelope blocks place a pilot's inner edge to within a tenth of a second, so
-                # each inner edge is worked out from where the second pilot falls silent, by the feed's own lengths on
-                # the fit's clock: moved by as much as the placing puts that end away from where it was seen
-                off = seen_end - float(fit.capture_frame((n_sig + n_p) / rate))
+                # the first pilot's end is found where the record stops following it, and the second's start by its own
+                # length from where it falls silent. Each from its own pilot: frames may be lost between the two
+                end1 = _first_pilot_end(left, right, fs, fit, pilot_hz, spans)
+                end2 = _second_pilot_end(left, right, fs, pilot_hz, spans)
+                if end1 is None or end2 is None:
+                    raise ValueError(f"the end of the {'first' if end1 is None else 'second'} pilot could not be found "
+                                     f"in the record, so where the signal lies is not known")
+                at = [float(fit.capture_frame(v / rate)) for v in (0, n_sig, n_sig + n_p)]
+                short_s = ((at[2] - at[0]) - (end2 - end1)) / fs
+                if abs(short_s) > PILOT_ENV_BLOCK_S:
+                    raise ValueError(
+                        f"from the end of the first pilot to the end of the second the record holds "
+                        f"{_W.num(abs(short_s), 's')} {'less' if short_s > 0 else 'more'} than was played: frames were "
+                        f"{'lost' if short_s > 0 else 'played twice'} between them, so where the signal lies is not "
+                        f"known")
                 edge = (0.5 * PILOT_ENV_BLOCK_S + 0.5 * PILOT_FADE_S) * fs
-                first_ends = max(first_ends, float(fit.capture_frame(0.0)) + off + edge)
-                second_starts = min(second_starts, float(fit.capture_frame(n_sig / rate)) + off - edge)
+                first_ends = max(first_ends, end1 + edge)
+                second_starts = min(second_starts, end2 - (at[2] - at[1]) - edge)
             if k0 < first_ends or k1 > second_starts:
                 # the signal is read only between the pilots as they sound [design 8.5]
                 raise ValueError("the signal, placed by cross-correlation, does not lie between the pilots as they "
@@ -1578,25 +1592,53 @@ def _pilot_spans(left: np.ndarray, right: np.ndarray, fs: int, hz: float) -> Tup
             raise e
 
 
-def _second_pilot_end(left: np.ndarray, right: np.ndarray, fs: int, hz: float,
-                      spans: Tuple[Tuple[int, int], Tuple[int, int]]) -> Optional[int]:
-    """Where the second pilot falls silent in a capture whose pilots were found in blocks of PILOT_ENV_WIDE_S alone,
-    the capture frame to within half a block of PILOT_ENV_BLOCK_S: nothing plays after that pilot, so its last edge is
-    read in the short blocks whatever the signal before it was. None where the short blocks found both pilots (the
-    spans are then that sharp already)."""
+def _pilots_in_short_blocks(left: np.ndarray, right: np.ndarray, fs: int, hz: float) -> bool:
+    """Whether the blocks of PILOT_ENV_BLOCK_S find both pilots: _pilot_spans' spans are then that sharp already."""
     try:
         _pilot_spans_in(left, right, fs, hz, PILOT_ENV_BLOCK_S)
-        return None
+        return True
     except Refused:
-        pass
+        return False
+
+
+def _first_pilot_end(left: np.ndarray, right: np.ndarray, fs: int, fit: _M.ClockFit, hz: float,
+                     spans: Tuple[Tuple[int, int], Tuple[int, int]]) -> Optional[float]:
+    """The capture frame the first pilot ends at (the middle of its fade), where a signal with much power near its
+    frequency follows it: the pilot as it is within its span, carried on along the fit's clock, is taken off the record,
+    and its end is where what is left passes half its level for good, in blocks of PILOT_END_BLOCK_S (a dip within the
+    pilot is over again). None where it is not found. The program's own way."""
+    a, b = spans[0]
+    z = min(b + int(round(2.0 * PILOT_ENV_WIDE_S * fs)), spans[1][0])
+    th = 2.0 * np.pi * hz * np.asarray(fit.dac_time(np.arange(a, z, dtype=float)), dtype=float)
+    M = np.column_stack([np.cos(th), np.sin(th), np.ones(z - a)])
+    best = None
+    for x in (left, right):
+        x = np.asarray(x[a:z], float)
+        c = np.linalg.lstsq(M[:b - a], x[:b - a], rcond=None)[0]
+        level = float(math.hypot(c[0], c[1])) / math.sqrt(2.0)
+        if best is None or level > best[0]:
+            best = level, x - M @ c
+    level, left_over = best
+    blk = max(1, int(round(PILOT_END_BLOCK_S * fs)))
+    nb = len(left_over) // blk
+    rms = np.sqrt(np.mean(left_over[:nb * blk].reshape(nb, blk) ** 2, axis=1))
+    on = np.flatnonzero(rms < 0.5 * level)
+    return float(a + (int(on[-1]) + 1) * blk) if len(on) and on[-1] + 1 < nb else None
+
+
+def _second_pilot_end(left: np.ndarray, right: np.ndarray, fs: int, hz: float,
+                      spans: Tuple[Tuple[int, int], Tuple[int, int]]) -> Optional[float]:
+    """The capture frame the second pilot falls silent at (the middle of its fade): nothing plays after it, so its
+    envelope is read in blocks of PILOT_ENV_BLOCK_S whatever the signal before it was. Where the envelope passes half
+    the pilot's own level for good (a dip within the pilot is over again), on a line between the two blocks' middles:
+    to within a tenth of a block. None where the pilot sounds to the record's end."""
     env, blk = _pilot_envelope(left, right, fs, hz)
     a, b = spans[1][0] // blk + 1, spans[1][1] // blk
     if env is None or b <= a:
         return None
     half = 0.5 * float(np.median(env[a:b]))
-    while b < len(env) and env[b] > half:
-        b += 1
-    return b * blk
+    k = int(np.flatnonzero(env > half)[-1])
+    return None if k + 1 >= len(env) else (k + 0.5 + (env[k] - half) / (env[k] - env[k + 1])) * blk
 
 
 def _pilot_spans_in(left: np.ndarray, right: np.ndarray, fs: int, hz: float, block_s: float
