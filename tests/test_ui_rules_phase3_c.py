@@ -54,7 +54,7 @@ AWAY = {
 GO = """const go = async (p) => { QA.S.ui.folded = {}; if (QA.page() !== p) { await QA.put('/api/v1/view', { page: p }); await until(() => QA.page() === p); } QA.renderNow(); };
 const at = (gk) => $('#panels [data-ck="' + gk + '"]') || $('#panels [data-set="' + gk + '"]'), rowOf = (gk) => at(gk).closest('.row, .row-in');
 // the value as the control writes it: the entry chosen, the button pressed, or the field's figure with its unit
-const written = (gk) => { const c = at(gk); if (c.tagName === 'SELECT') return clean(c.selectedOptions[0].textContent); if (c.tagName === 'INPUT') { const u = c.parentNode.querySelector('span'); return clean(c.value + ' ' + (u ? u.textContent : '')); } return clean(c.querySelector('button.on').textContent); };
+const written = (gk) => { const c = at(gk); if (c.tagName === 'SELECT') return clean(c.selectedOptions[0].textContent); if (c.tagName === 'INPUT') { const u = c.parentNode.querySelector('span'); return clean(c.value + ' ' + (u ? u.textContent : '')).replace(' :', ':'); } return clean(c.querySelector('button.on').textContent); };
 const own = (gk) => { const l = rowOf(gk).querySelector(':scope > .own-line'); return { away: rowOf(gk).classList.contains('away'), line: l ? clean(l.textContent) : null, reset: !!rowOf(gk).querySelector(':scope > .own-line [data-act="setting-reset"]') }; };
 """
 
