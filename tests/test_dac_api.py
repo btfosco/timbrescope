@@ -98,7 +98,7 @@ def test_the_dac_is_checked_over_http_and_released_back_as_it_was_found(app, mon
     c.set(dac=QUICK_CHECK)
     h = c.hookup()                                         # the DAC's own hookup: [design 12.3]'s five checks, its key
     assert h["dac"] is True and h["confirmed"] is False
-    assert h["key"] == f"dac|Audio device|{SLOW}|PCM|Unbalanced|in balanced|demo" and len(h["checks"]) == 5
+    assert h["key"].rsplit("|project ", 1)[0] == f"dac|Audio device|{SLOW}|PCM|Unbalanced|in balanced|demo" and len(h["checks"]) == 5
     assert "nothing is connected to the analyzer's outputs" in h["checks"][0] and "0 dB for the session" in h["checks"][2]
     assert "sole use" in h["checks"][4] and SLOW_DEV.name in h["checks"][4]
     e = refused(c.dac_check)
@@ -330,7 +330,7 @@ def test_outside_demo_the_computers_audio_output_is_refused_as_not_built(app, mo
     assert devs["devices"] == [] and devs["demo"] is False and "not built yet" in devs["words"]
     c.set(dac={"source": "Audio device", "device": "a-usb-dac"})
     h = c.hookup()
-    assert h["key"] == "dac|Audio device|a-usb-dac|PCM|Unbalanced|in balanced"   # no "|demo"
+    assert h["key"].rsplit("|project ", 1)[0] == "dac|Audio device|a-usb-dac|PCM|Unbalanced|in balanced"   # no "|demo"
     confirm(c)
     rate = c.settings()["analyzer"]["rate"]
     e = refused(c.dac_check)
