@@ -2316,7 +2316,7 @@ def test_the_hookup_sheet_sends_the_key_of_the_checks_it_showed_and_asks_again_w
     ans = window_js_async(tmp, """
       var sent = [], reads = 0, H = [%s, %s];
       QA.get = function (p) { reads += 1; return Promise.resolve(JSON.parse(JSON.stringify(H[reads > 1 ? 1 : 0]))); };
-      QA.post = function (p, b) { sent.push([p, b]); var e = new Error('The hookup changed since its checks were read.'); e.code = 'hookup_changed'; return Promise.reject(e); };
+      QA.post = function (p, b) { sent.push([p, b]); var e = new Error('The hookup changed: read GET /hookup.'); e.code = 'hookup_changed'; e.detail = { say: 'The hookup changed (the attenuator).' }; return Promise.reject(e); };
       await QA.actions['single']();
       var opened = { key: QA.S.ui.sheet.key, n: QA.S.ui.sheet.checks.length };
       QA.S.ui.sheet.checks = QA.S.ui.sheet.checks.map(function () { return true; });
@@ -2327,7 +2327,7 @@ def test_the_hookup_sheet_sends_the_key_of_the_checks_it_showed_and_asks_again_w
     assert ans["opened"] == {"key": before["key"], "n": len(before["checks"])}, ans
     assert ans["sent"] == [["/api/v1/hookup/confirm", {"checks": [True] * len(before["checks"]), "key": before["key"], "by": "the window"}]]
     assert ans["open"] and ans["key"] == after["key"] and ans["ticks"] == [False] * len(after["checks"]), ans
-    assert ans["toast"] == "The hookup changed since these checks were shown: tick them again as they are now."
+    assert ans["toast"] == "The hookup changed (the attenuator)."            # the app's own sentence for the window
 
 
 # -- runs laid on the graph: in the run on show's units, every data line, or said why not ---------------------------------

@@ -466,7 +466,8 @@
   // with its project; where that project is open again, its ticks go, since the bench may have been rewired meanwhile.
   // One line says why.
   function sheetsFollow(prev, st, switched) {
-    const was = prev && prev.project, now = st.project, same = !!(was && now && was.path === now.path);
+    // (the same project by what it is, never by its place: one deleted and made again there is another)
+    const was = prev && prev.project, now = st.project, same = !!(was && now && was.path === now.path && was.who === now.who);
     const why = now ? (same ? 'the project was opened again' : was ? 'another project was opened' : 'a project was opened')
       : was ? 'the project was closed' : 'a project was opened and closed';
     const cs = QA.S.ui.charSheet, sh = QA.S.ui.sheet;
@@ -1466,7 +1467,7 @@
       const hk = await call(() => QA.get('/api/v1/hookup'));
       if (hk && QA.S.server) QA.S.server.hookup = hk;
       if (QA.S.ui.sheet === sh) { sh.checks = QA.S.server.hookup.checks.map(() => false); sh.key = QA.S.server.hookup.key; }
-      QA.toast('The hookup changed since these checks were shown: tick them again as they are now.', 7000);
+      QA.toast((e.detail && e.detail.say) || e.message, 9000);       // (the app's own reason)
       QA.render();
       return;
     }

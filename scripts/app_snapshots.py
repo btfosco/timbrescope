@@ -101,7 +101,8 @@ def main() -> int:
     if a.driver:                             # the woofer on the jig: nothing but Impedance plays into it
         ctl.patch_settings({"analyzer": {"demoDevice": "Loudspeaker driver"},
                             "session": {"dut": "jig", "device": "Simulated loudspeaker driver", "model": "6.5-inch woofer", "tubes": ""}})
-    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
+    hk = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(hk["checks"]), by="snapshots", key=hk["key"])
     if a.driver:
         ctl.wait_job(ctl.run("imp")["id"], 300)
     wanted = [p for p in a.pages.split(",") if p in ("xtalk", "maxout", "trend", "pop", "gen")]       # slower ones: only when their page is asked for
@@ -115,7 +116,8 @@ def main() -> int:
         ctl.wait_job(job["id"], 300)
         if m == "zout":
             stage.load_ohm = 8.0
-            ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
+            hk = ctl.hookup_info()
+            ctl.confirm_hookup([True] * len(hk["checks"]), by="snapshots", key=hk["key"])
     ctl.patch_settings({"session": {"operator": "Sam"}})
     if a.set:
         import json as _json

@@ -1611,6 +1611,8 @@ class Controller:
                 self.session.log_later = self._save_log_soon
             except (KeyError, SessionUnreadable) as e:
                 self._log("project", f"Couldn't open {project}: {e}")
+        self._marks: Dict[str, Any] = {}               # every opening marked since the app started (_mark_opening), never saved
+        self._mark_opening()
         left = []                                      # what the project opened at launch carried that couldn't be used
         if self.session is not None:
             self.settings = self._stash_384(self._merge_defaults(self.session.data.get("settings") or {}))
@@ -3376,21 +3378,50 @@ class Controller:
 
     @_either
     def hookup_key_of(cls, settings: dict) -> str:
-        """The hookup a set of settings needs confirmed (_wiring_key_of), in the project that is open: a
-        confirmation counts only for the project whose checks were read (the owner's decision of 23 December 2026), so
-        two projects wired alike never have one key. The project by its mark alone (store.hookup_mark), last in the key;
-        none with no project open, or where the class is asked."""
-        sess = getattr(cls, "session", None)
-        return cls._wiring_key_of(settings) + (f"{cls._KEY_PROJECT}{sess.hookup_mark}" if sess is not None else "")
+        """The hookup a set of settings needs confirmed (_wiring_key_of), in the project that is open: a confirmation counts
+        only for the project whose checks were read (the owner's decision of 23 December 2026), so two projects wired alike
+        never have one key. That is told by a mark last in the key (_marked_key); none where the class is asked."""
+        return cls._marked_key(cls._wiring_key_of(settings))
 
-    _KEY_PROJECT = "|project "
+    @_either
+    def _marked_key(cls, key: str) -> str:
+        """A hookup's key with the mark of the project that is open, or of there being none: 16 hexadecimal digits made at
+        random as it came to be so (_mark_opening), so that they say nothing of the project."""
+        mark = getattr(cls, "_hookup_mark", None)
+        return key if mark is None else f"{key}|{'project' if cls.session is not None else 'no project'} {mark}"
 
-    @classmethod
-    def _key_project(cls, key: str) -> Tuple[str, Optional[str]]:
-        """A hookup's key as (the key without its project, the project's mark), None for one that names no project (read
-        with none open, or by a version whose keys named none)."""
-        m = re.fullmatch(r"(.*)" + re.escape(cls._KEY_PROJECT) + r"([0-9a-f]{16})", key, re.S)
+    def _mark_opening(self) -> None:
+        """(the lock held) Another project has come to be open, the same one again, or none: a new mark for the hookup's key,
+        in memory alone. Which project it was made for is remembered beside it, for the words of a refusal (_key_elsewhere)."""
+        self._hookup_mark = os.urandom(8).hex()
+        self._marks[self._hookup_mark] = self.session and (self.session.who or "unknown")
+
+    @staticmethod
+    def _key_mark(key: str) -> Tuple[str, Optional[str]]:
+        """A hookup's key as (the key without its mark, the mark), None for one that has none."""
+        m = re.fullmatch(r"(.*)\|(?:no )?project ([0-9a-f]{16})", key, re.S)
         return (m[1], m[2]) if m else (key, None)
+
+    def _key_elsewhere(self, key: str) -> Optional[str]:
+        """(the lock held) Why a key read before is not of the project now open, in a sentence without its full stop, or None
+        where it is."""
+        bare, mark = self._key_mark(key)
+        if mark == self._hookup_mark:
+            return None
+        if mark is None:
+            known = bare.startswith("char|") or self._dac_key_parts(bare) or self._hookup_key_parts(bare)
+            return ("The key does not say which project its checks were read in" if known else
+                    "The key sent is not the key of a hookup")
+        if mark not in self._marks:
+            return "The key was not given by the app since it was last started"
+        was, now = self._marks[mark], self._marks[self._hookup_mark]
+        if now is None:
+            return ("A project has been opened and closed since these checks were read" if was is None else
+                    "The project these checks were read in has been closed")
+        if was is None or "unknown" in (was, now):
+            return "A project has been opened since these checks were read"
+        return ("The project has been opened again since these checks were read" if was == now else
+                "These checks were read in another project")
 
     @_either
     def _wiring_key_of(cls, settings: dict) -> str:
@@ -3969,11 +4000,9 @@ class Controller:
     @_either
     def _hookup_key_change_words(cls, was: str, now: str) -> str:
         """What differs between the hookup a key was read for and the one now needed, in words ("the attenuator after the
-        outputs, from 20 dB to 40 dB"), or both keys as given when one can't be read as a key. A key read in another project
-        differs by that: what else differs is between two projects, and is not said."""
-        (was, project), (now, here) = cls._key_project(was), cls._key_project(now)
-        if project != here:
-            return "no project is open" if here is None else "a project has been opened" if project is None else "another project is open"
+        outputs, from 20 dB to 40 dB"), or both keys as given when one can't be read as a key. (One read in another project:
+        _key_elsewhere.)"""
+        was, now = cls._key_mark(was)[0], cls._key_mark(now)[0]
         if was.startswith("dac|") or now.startswith("dac|"):
             da, db = cls._dac_key_parts(was), cls._dac_key_parts(now)
             if da is None or db is None:               # one a DAC's hookup, the other the analyzer's own
@@ -4035,9 +4064,10 @@ class Controller:
                     raise ApiError(400, "bad_request", "key: the hookup's key as GET /hookup gave it with the checks read out, "
                                                        "so the confirmation is of those checks.")
                 if key != self._hookup_key():
-                    raise ApiError(409, "hookup_changed", "The hookup changed since its checks were read ("
-                                   + self._hookup_key_change_words(key, self._hookup_key())
-                                   + "): read GET /hookup's checks out again and confirm those.")
+                    why = self._key_elsewhere(key) or ("The hookup changed since its checks were read ("
+                                                       + self._hookup_key_change_words(key, self._hookup_key()) + ")")
+                    raise ApiError(409, "hookup_changed", why + ": read GET /hookup's checks out again and confirm those.",
+                                   say=why + ". Tick the checks again as they are now.")
             info = self.hookup_info()
             if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
@@ -4068,7 +4098,7 @@ class Controller:
                 p = self._dac_hookup_parts(self.settings)
                 self._log("hookup", f"DAC hookup confirmed by {who}: {self._dac_device_name(self.settings)}, {p['family']}, "
                                     f"{p['output'].lower()} output, {p['route'].lower()}",
-                          by=who, key=info["key"], checks=info["checks"])
+                          by=who, key=self._key_mark(info["key"])[0], checks=info["checks"])     # (never the project's mark)
                 self._bump()
                 return self.hookup_info()
             w = ST.wiring(self.settings["path"])
@@ -4078,7 +4108,7 @@ class Controller:
                 what += f", {E.load_ohms(self.settings):g} ohm load"
             chans = {"LR": "both channels", "L": "left channel", "R": "right channel"}[w["channels"]]
             self._log("hookup", f"Hookup confirmed by {self.hookup['by']}: {w['out']} outputs, {w['in']} inputs, {chans}, {what}",
-                             by=self.hookup["by"], key=info["key"], checks=info["checks"])
+                             by=self.hookup["by"], key=self._key_mark(info["key"])[0], checks=info["checks"])
             self._bump()
             return self.hookup_info()
 
@@ -11350,8 +11380,9 @@ class Controller:
 
     def _char_hookup(self, level: float = 0.0) -> dict:
         """(the lock held) The characterisation's own hookup at the level chosen on its sheet, confirmed there when it
-        starts: {key, checks, lead}. The key names the level exactly and the analyzer connected (_char_conn), so ticks
-        read for one level or one analyzer confirm nothing for another. Above 0 dBV it says the level in volts, as the
+        starts: {key, checks, lead}. The key names the level exactly, the analyzer connected (_char_conn) and, as the
+        page's hookup does, the project open or that none is (_marked_key), so ticks read for one of these confirm nothing for
+        another. Above 0 dBV it says the level in volts, as the
         hookup check does, and that no shorting cap or terminator may be on an output."""
         level = float(level)
         words = self.char_level_words(level)
@@ -11366,7 +11397,7 @@ class Controller:
         if level > 1e-9:
             checks.append("No shorting cap or terminator is ever on an output (OUT L+, OUT L−, OUT R+, OUT R−): the "
                           "shorting caps go on the inputs only, and come off them as each step says.")
-        return {"key": f"char|{level:+.2f}|{self._char_conn()}", "checks": checks,
+        return {"key": self._marked_key(f"char|{level:+.2f}|{self._char_conn()}"), "checks": checks,
                 "lead": f"Confirm {'all' if len(checks) > 2 else 'both'} before Start: the steps rewire the bench, each "
                         "saying how, in order."}
 
@@ -11517,10 +11548,10 @@ class Controller:
                 raise ApiError(400, "bad_request", "confirm: {key, checks} of the characterisation's own hookup, as "
                                                    "GET /api/v1/analyzer/characterisation gives it.")
             if confirm.get("key") != hk["key"]:
-                raise ApiError(409, "hookup_changed", "The characterisation's hookup is not the one these checks were "
-                                                      "read for (the level chosen, or the analyzer connected): read "
-                                                      "GET /api/v1/analyzer/characterisation's sheet again and confirm "
-                                                      "those checks.")
+                why = (self._key_elsewhere(confirm["key"]) if isinstance(confirm.get("key"), str) else None) or (
+                    "The characterisation's hookup is not the one these checks were read for (the level chosen, or the analyzer connected)")
+                raise ApiError(409, "hookup_changed", why + ": read GET /api/v1/analyzer/characterisation's sheet again and "
+                                                            "confirm those checks.")
             ticks = confirm.get("checks")
             if not isinstance(ticks, list) or len(ticks) != len(hk["checks"]) or not all(c is True for c in ticks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(hk['checks'])} checks of the "
@@ -16956,6 +16987,7 @@ class Controller:
         the settings in force stay)."""
         self.hookup = None                             # (first: whatever fails after it, nothing plays unconfirmed)
         self.session = sess
+        self._mark_opening()                           # and no key read before is this one's
         self.project_change += 1
         if sess is not None:
             self._reopen = None                        # a project is open: there is none to go back to
