@@ -243,6 +243,41 @@ def test_d1_a_callback_that_will_not_stop_keeps_its_buffer(tmp_path):
     st.close()
 
 
+def test_d1_a_held_device_whose_stop_fails_is_still_given_back(tmp_path):
+    """(the controller's hold) the stop raises: close is tried all the same, which puts the device's settings back and
+    gives up sole use; the callback that did not stop is said in the log."""
+    from app.controller import Controller
+    from app.store import Store
+    hal, sink = _sink(tmp_path)
+    found = _as_found(hal, DAC)
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    try:
+        st = sink.open(OpenRequest(DAC, 48000, 24))
+        st.play(array_feed(np.zeros((9600, 2), dtype=np.int64), 24, loop=True), loop=True)
+        hal.plant(DAC, stop_fails=True)
+        st._handle["stopFails"] = True
+        c._dac_held = {"stream": st}
+        with c.lock:
+            got = c._dac_let_go("released")
+        assert got == {"device": DAC, "name": "Bench DAC", "restored": True} and c._dac_held is None and st.closed
+        assert _as_found(hal, DAC) == found and found["hog"] == -1 and not _records(sink)
+        said = [e["text"] for e in c.log()]
+        assert any("did not stop" in t and "kept, not freed" in t for t in said), said
+        assert st._kept_rings[0].ptr is not None                                    # (never freed under the callback)
+        # only where close fails too is it as before: said, and the record saved for the next start
+        hal.plant(DAC, stop_fails=False)
+        st = sink.open(OpenRequest(DAC, 48000, 24))
+        st.stop = st.close = lambda: (_ for _ in ()).throw(RuntimeError("it failed there"))
+        c._dac_held = {"stream": st}
+        with c.lock:
+            assert c._dac_let_go("released")["restored"] is False
+        assert "Its restore record is saved." in c.log()[-1]["text"] and _records(sink)
+        del st.stop, st.close
+        st.close()
+    finally:
+        c.shutdown()
+
+
 def test_d1_two_stops_at_once_take_it_apart_once(tmp_path):
     hal, sink = _sink(tmp_path, clock="real")
     with sink.open(OpenRequest(DAC, 48000, 24)) as st:

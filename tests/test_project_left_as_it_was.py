@@ -78,6 +78,15 @@ def test_the_dac_held_for_a_project_is_given_back_when_the_project_changes(ctl, 
     assert any("given back (its project is no longer open): its settings are as they were found." in t for t in said), said[-4:]
 
 
+def test_opened_again_the_project_still_has_the_line_that_the_dac_was_given_back(ctl):
+    _held(ctl)
+    ctl.open_project(str(ctl.session.path))
+    ctl.patch_settings({"thd": {"level": -21.0}})                                   # (the project's next save)
+    for log in (ctl.session.data["log"], _file(ctl)["log"]):
+        assert any("given back (its project is no longer open)" in e["text"] for e in log), [e["text"] for e in log][-4:]
+        assert [e["n"] for e in log] == list(range(1, len(log) + 1))
+
+
 def test_what_the_dac_given_back_left_stays_on_show_in_the_next_project(ctl, monkeypatch):
     _held(ctl)
     with ctl.lock:
@@ -183,6 +192,19 @@ def test_the_same_figure_set_as_the_other_quantity(ctl):
     assert ctl.session.data["noiseLimitAs"]["level"] is True
     ctl.apply_template("Mine")
     assert ctl.session.data["noiseLimitAs"] == _file(ctl)["noiseLimitAs"] == {"limit": 90.0, "level": False}
+
+
+@pytest.mark.parametrize("limit,said", (("90", 90.0), (90.0, "90"), ("90", "90")))
+def test_a_template_whose_noise_limit_is_a_number_written_as_text(ctl, limit, said):
+    """The settings check takes "90" as 90: what it was set as is still its own, not +90 dBV that every level passes."""
+    ctl.store.save_template("Text", {"format": "qa403-setup", "settings": {"limits": {"on": True, "noise": limit}, "noise": {"grade": "Level"}},
+                                     "noiseLimitAs": {"limit": said, "level": False}})
+    as_set = {"limit": 90.0, "level": False}
+    ctl.new_project("New", path={"mode": "Balanced"}, template="Text")
+    assert ctl.settings["limits"]["noise"] == 90.0 and ctl.session.data["noiseLimitAs"] == _file(ctl)["noiseLimitAs"] == as_set
+    ctl.new_project("Open", path={"mode": "Balanced"})
+    ctl.apply_template("Text")
+    assert ctl.settings["limits"]["noise"] == 90.0 and ctl.session.data["noiseLimitAs"] == _file(ctl)["noiseLimitAs"] == as_set
 
 
 @pytest.mark.parametrize("says", (None, "S/N", {"limit": 90.0, "level": "no"}, {"limit": 80.0, "level": False}, {"level": False}))
@@ -371,6 +393,31 @@ def test_it_is_judged_by_the_analyzer_that_answers(ctl, two_units, how, passed):
     ASKS[how](ctl)
     want = (384000, "On") if passed else (192000, "Off")
     assert (ctl.settings["analyzer"]["rate"], ctl.settings["analyzer"]["capture384"]) == want and ctl.qa.sample_rate == want[0]
+    assert _agree(ctl)
+
+
+@pytest.mark.parametrize("live", (False, True), ids=("", "Continuous mode on"))
+def test_384_khz_in_force_but_not_saved_is_said_so(ctl, two_units, monkeypatch, live):
+    """The change is saved at 192 kHz, the analyzer that answers has passed its check, and the project's file can't be
+    written then: the answer and the error line say so, and Continuous mode's end doesn't take the line's place."""
+    two_units.update(there=True, passed=True)
+    ctl.new_project("A", path={"mode": "Balanced"})
+    ctl.connect()
+    if live:
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+        ctl.live_start("thd")
+    real, n = type(ctl.session).save, [0]
+
+    def once(self):
+        n[0] += 1
+        return real(self) if n[0] == 1 else _full(self)
+    monkeypatch.setattr(type(ctl.session), "save", once)
+    got = ctl.patch_settings({"analyzer": {"demo": False, "rate": 384000, "capture384": "On"}}, person=True)
+    assert got["settings"]["analyzer"]["rate"] == 384000 and _file(ctl)["settings"]["analyzer"]["rate"] == 192000
+    said = "Connected, but the project file couldn't be written (the disk is full): the 384 kHz setting is not saved."
+    assert ctl.state()["error"] == said and got["notes"] == [said] and bool(got["liveStopped"]) is live
+    monkeypatch.setattr(type(ctl.session), "save", real)
+    ctl._save_settings()                                                           # and the next save has it
     assert _agree(ctl)
 
 

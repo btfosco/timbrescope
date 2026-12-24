@@ -601,6 +601,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
 - `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
   first (types, ranges, the ceiling, Start frequency below Stop frequency, frequencies below the Nyquist limit) and applies all or nothing.
   Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
+  Since 0.59.0, if the analyzer is connected again for the change and the project file can't be written then, `notes` holds
+  the state's `error`: "Connected, but the project file couldn't be written", with the cause. After a change of
+  `analyzer.demo` with 384 kHz in the same request, it adds that the 384 kHz setting is not saved.
   Since 0.23.0 the setting the window calls "Acquisition length" (the stretch of recording analysed for one reading of a
   DAC run; "Each reading lasts" before) is `dac.acquisitionS`; it was `dac.readS`. What keeps working with the old key:
   `PATCH /settings` takes `dac.readS` as `dac.acquisitionS` and its reply's `notes` say so (where both are sent,

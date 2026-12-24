@@ -1925,6 +1925,8 @@ class Controller:
             return self.rev
 
     # -- the analyzer ---------------------------------------------------------------------------------------------------
+    UNSAVED = "Connected, but the project file couldn't be written"      # the error line, where a connection's settings could not be saved
+
     def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None, asked384: Optional[dict] = None) -> dict:
         """Connect to the analyzer the settings name, `demo` and `rate` a change of them made with it: saved in the project
         whether it connects or not. Where neither the connection nor the save succeeds, that change is not made. `asked384`
@@ -2028,7 +2030,8 @@ class Controller:
             try:
                 self._save_settings()
             except OSError as e:                       # (connected: what could not be written is said, never "not changed")
-                self.error = f"Connected, but the project file couldn't be written ({self._os_words(e)})."
+                self.error = f"{self.UNSAVED} ({self._os_words(e)})" + (
+                    ": the 384 kHz setting is not saved." if asked384 and self._held_384(self.settings) else ".")
             self._bump()
             return self.status()
 
@@ -2651,6 +2654,7 @@ class Controller:
                 # "Between runs: outputs off" means now, not after the next run; and the tone plays only at the Level &
                 # distortion page's sine, frequency and level, while the hookup stands: a change to either stops it
                 self._stop_live_and_idle()
+            unsaved = None                             # the error line, where what the connection put in force is not saved
             if reconnect:
                 try:
                     self.connect(asked384=asked384)    # (it says what fails in the error line; the change stands, saved)
@@ -2658,9 +2662,11 @@ class Controller:
                     if not person:                     # (the program's own change, a DAC run's rate: it stops on it)
                         raise
                     self.error = str(e)
+                unsaved = self.error if (self.error or "").startswith(self.UNSAVED) else None
                 if stop_reason:                        # said once connected again (connecting clears the error line)
-                    self.error = "Continuous mode stopped: " + stop_reason
-                    self._log("live", self.error)
+                    stopped = "Continuous mode stopped: " + stop_reason
+                    self.error = unsaved or stopped
+                    self._log("live", stopped)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and self._analysis_changed(m, old, new):
                     if m in PR.PAGES and not self._analysis_changed(m, self._drawn_alike(m, old, new), new):
@@ -2686,15 +2692,15 @@ class Controller:
                 except OSError as e:
                     if not presaved:
                         raise
-                    self.error = (f"The project file couldn't be written after the change ({self._os_words(e)}): what the "
-                                  "noise limit was set as holds for this session only.")
+                    self.error = unsaved or (f"The project file couldn't be written after the change ({self._os_words(e)}): "
+                                             "what the noise limit was set as holds for this session only.")
             self._bump()
             out = {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
             # (the converter run's plan for these settings, so the window draws the reply with its own plan, 0.31.0)
             out["dacPlan"] = self._dac_plan_now(self.settings) if ST.dac_digital(self.settings) else {}
             out["needs"] = self.needs_info()            # (what a run would be refused for, as the settings now stand)
-            if renamed:
-                out["notes"] = renamed
+            if renamed or unsaved:
+                out["notes"] = renamed + ([unsaved] if unsaved else [])
             return out
 
     # what a recipe's run was checked against before anything played, held while it runs (final pass, L4)
@@ -10353,7 +10359,8 @@ class Controller:
         dev = getattr(st, "device", None)
         name, did = getattr(dev, "name", "The DAC"), getattr(dev, "id", None)
         try:
-            st.stop()
+            with contextlib.suppress(Exception):       # (one that will not stop: close stops it again, gives the device back
+                st.stop()                              # all the same and has it in its notes, said below)
             st.close()
         except Exception as e:                         # noqa: BLE001  said, and the record stays for the next start
             self._log("dac", f"{name} couldn't be given back cleanly ({why}): {e}. Its restore record is saved.", device=did)
@@ -16434,6 +16441,8 @@ class Controller:
         # analyzer's source, and nothing else in a project that names no playback device would let go of it
         self._dac_let_go("its project is no longer open")
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
+        if sess is not None and self.session is not None and os.path.realpath(sess.path) == os.path.realpath(self.session.path):
+            sess.reread()                              # (the same project opened again: with the lines just written)
         if self.session is not None:
             self._noise_limit_as()                     # (what its noise limit was set as, known should it stay on: _none_open)
         if sess is None and self.session is not None:
@@ -16602,10 +16611,15 @@ class Controller:
     def _setup_limit_as(setup: dict, limit: Any) -> Optional[dict]:
         """What a setup says its noise limit was set as, {limit, level}, where that limit is `limit`, the one now in force;
         None where it doesn't say (one saved before 0.59.0), or its limit was not taken."""
+        def number(v: Any) -> Optional[float]:         # as the settings check takes it: "90" is 90
+            try:
+                return ST.check_value("limits", "noise", v)
+            except ST.SettingsError:
+                return None
         s = setup.get("settings")
-        given = (s.get("limits") if isinstance(s, dict) and isinstance(s.get("limits"), dict) else {}).get("noise")
+        given = number((s.get("limits") if isinstance(s, dict) and isinstance(s.get("limits"), dict) else {}).get("noise"))
         rec = setup.get("noiseLimitAs")
-        if given is None or given != limit or not isinstance(rec, dict) or rec.get("limit") != limit or not isinstance(rec.get("level"), bool):
+        if given is None or given != limit or not isinstance(rec, dict) or number(rec.get("limit")) != limit or not isinstance(rec.get("level"), bool):
             return None
         return {"limit": limit, "level": rec["level"]}
 
