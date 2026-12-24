@@ -125,9 +125,10 @@ def test_ten_per_cent_in_opposite_polarity_is_measured_and_nothing_shared_is_a_b
         assert g["dbv"] == pytest.approx(10 * math.log10(-g["power"]), abs=0.01)
         g = runs[0.0]["byRate"][str(rate)]["sharedNoise"][f"{r}|{rate}"]["noise"]["none"]
         assert not g["measured"] and g["polarity"] is None
-        # (so many degrees of freedom that Student's point is the Gaussian's 3)
-        assert g["dof"] > 5000 and g["under"] == pytest.approx(abs(g["share"]) + 3 * g["shareSd"], rel=2e-3) and 0.01 < g["under"] < 0.04
-        assert g["dbv"] == pytest.approx(10 * math.log10(abs(g["power"]) + 3 * g["powerSd"]), abs=0.02)
+        # (Student's point is the Gaussian's 3 unless the blocks scattered more than steady noise does on average)
+        point = X.student_point(3.0, g["dof"])
+        assert 3.0 <= point < 5.0 and g["under"] == pytest.approx(abs(g["share"]) + point * g["shareSd"], rel=2e-3) and 0.01 < g["under"] < 0.05
+        assert g["dbv"] == pytest.approx(10 * math.log10(abs(g["power"]) + point * g["powerSd"]), abs=0.05)
 
 
 FS, N = 6000, 8400                     # (records of the trials: short ones, for speed; blocks of 0.34 s as at every rate)
@@ -211,9 +212,10 @@ def test_unequal_inputs_and_parts_of_opposite_sign_read_as_worked_out_by_hand():
 
 
 def test_the_stated_spread_is_the_spread_it_has():
-    """Over seeded trials: the standard deviation stated is the one the figure has, to 8 % (300 trials give it to 4 %), with
-    nothing in common, with a third and with nine tenths, for the weighted figures and the part out of phase, with the two
-    inputs equal and one ten times the other; and the mean is the share planted."""
+    """Over seeded trials: the standard deviation stated is mostly the one the figure has, to 12 % (300 trials give it to 4 %), and
+    never much under it (it takes in the blocks' own scatter where that is larger, by chance too), with nothing in common, with
+    a third and with nine tenths, for the weighted figures and the part out of phase, with the two inputs equal and one ten
+    times the other; and the mean is the share planted."""
     g = np.random.default_rng(3)
     for f, k in ((0.0, 1.0), (0.33, 1.0), (-0.33, 10.0), (0.9, 1.0)):
         got = []
@@ -224,8 +226,8 @@ def test_the_stated_spread_is_the_spread_it_has():
                        + [[o["noise"]["none"]["quadrature"][y] for y in ("share", "shareSd")]])
         got = np.array(got)
         for i in range(got.shape[1]):
-            seen, said = got[:, i, 0].std(ddof=1), math.sqrt((got[:, i, 1] ** 2).mean())
-            assert said == pytest.approx(seen, rel=0.12), (f, k, i, said, seen)
+            seen, said = got[:, i, 0].std(ddof=1), np.quantile(got[:, i, 1], (0.1, 0.5, 0.9))
+            assert said[:2] == pytest.approx(seen, rel=0.15) and said[2] < 1.6 * seen, (f, k, i, said, seen)
             assert got[:, i, 0].mean() == pytest.approx(f if i < 3 else 0.0, abs=4 * seen / math.sqrt(300) + 0.002), (f, k, i)
 
 
@@ -252,11 +254,11 @@ def test_independent_noise_is_not_measured_as_correlated(kind):
 
 
 @pytest.mark.parametrize("kind, share", (("white", 0.03), ("1/f", 0.25), ("narrow", -0.45)))
-def test_the_bound_holds_and_eight_standard_deviations_are_measured(kind, share):
-    """A share planted, over seeded records: its size passes the bound (or the interval, where it is measured) in no more than
-    one record in 200 (stated: 1 in 740 a side); and a figure standing 8 of its standard deviations from nought is measured,
-    never "under", in the narrow band too."""
-    g, passed, eight = np.random.default_rng(22), 0, 0
+def test_the_interval_and_the_bound_hold_and_a_figure_clear_of_nought_is_measured(kind, share):
+    """A share planted, over seeded records: it lies under the interval, over it, or over the bound in no more than one record in
+    200 each; and a figure standing from nought by Student's point for 5 standard deviations is measured, never "under", in the
+    narrow band too."""
+    g, passed, low, high, eight = np.random.default_rng(22), 0, 0, 0, 0
     for _ in range(TRIALS):
         e = _estimate(*_pair(g, kind, share), FS, 2500.0)
         if "notMeasured" in e:
@@ -264,21 +266,53 @@ def test_the_bound_holds_and_eight_standard_deviations_are_measured(kind, share)
         x = e["noise"]["none"]
         half = x["interval"][1] - x["share"]
         assert x["interval"][0] == pytest.approx(x["share"] - half) and (x["measured"] or x["under"] == pytest.approx(abs(x["share"]) + half))
-        passed += abs(share) > abs(x["share"]) + half
-        if abs(x["share"]) >= 8 * x["shareSd"]:
+        passed, low, high = passed + (abs(share) > abs(x["share"]) + half), low + (share < x["interval"][0]), high + (share > x["interval"][1])
+        if abs(x["share"]) >= 1.01 * X.student_point(5.0, x["dof"] or 1e9) * x["shareSd"]:          # (the entry's dof is rounded)
             eight += 1
             assert x["measured"] and x["under"] is None and x["polarity"] == ("same" if share > 0 else "opposite")
-    assert passed <= TRIALS / 200, passed
+    assert max(passed, low, high) <= TRIALS / 200, (passed, low, high)
     assert kind == "white" or eight > TRIALS / 20
 
 
-def test_a_true_share_of_eight_standard_deviations_reads_measured():
-    """White noise with 8 standard deviations of the figure in common: measured in every one of 400 records but one at most."""
-    g, missed = np.random.default_rng(23), 0
-    sd = _estimate(*_pair(g, "white", 0.0), FS, 2500.0)["noise"]["none"]["shareSd"]
-    for _ in range(400):
-        missed += not _estimate(*_pair(g, "white", 8 * sd), FS, 2500.0)["noise"]["none"]["measured"]
-    assert missed <= 1
+def test_the_interval_holds_at_both_ends_over_the_whole_band():
+    """20 Hz to 20 kHz at 48 kHz, the characterisation's own records: white, 1/f and narrow-band noise, the inputs equal and ten to
+    one in power, shares from nought to 10 %: the true share lies under the interval in one record in 100 at most, and over it
+    in one in 100 at most, for every weighting (38,000 records gave 0.8 and 0.4 in 1,000)."""
+    g, n, low, high = np.random.default_rng(24), 0, 0, 0
+    for i in range(300):
+        kind, ratio, share = ("white", "1/f", "narrow")[i % 3], (1.0, math.sqrt(10))[i // 3 % 2], (0.0, 0.02, 0.05, -0.1)[i // 6 % 4]
+        a, b = _pair(g, kind, share, 67584, 48000)
+        e = _estimate(a, ratio * b)
+        for x in e.get("noise", {}).values():
+            n, low, high = n + 1, low + (share < x["interval"][0]), high + (share > x["interval"][1])
+    assert n > 850 and low <= n / 100 and high <= n / 100, (n, low, high)
+
+
+def test_a_few_bins_that_hold_most_of_the_variance_give_few_degrees_of_freedom():
+    """Half of the noise in common everywhere but in 20 bins, where IN L has 341 times the noise and IN R a 341st of it and
+    nothing is in common. Those bins hold nineteen twentieths of the share's variance: its degrees of freedom are theirs (some
+    20,000 were stated, of all the bins alike). The cross power's variance is spread over all, and keeps its many."""
+    g, n, got = np.random.default_rng(25), 67584, []
+    f = np.fft.rfftfreq(n, 1 / 48000)
+    few = (f > 6000) & (f < 6000 + 20 * 48000 / 16384)
+    for _ in range(60):
+        s, a, b = np.fft.rfft(g.normal(0.0, 1e-6, (3, n)))
+        left, right = np.where(few, math.sqrt(341) * a, math.sqrt(0.5) * (a + s)), np.where(few, b / math.sqrt(341), math.sqrt(0.5) * (b + s))
+        x = _estimate(np.fft.irfft(left, n), np.fft.irfft(right, n))["noise"]["none"]
+        got.append([x["dof"] or 1e9, x["shareSd"], x["share"]])
+    dof, said, share = np.array(got).T
+    assert 15 < np.median(dof) < 250, np.median(dof)
+    assert math.sqrt(np.mean(said ** 2)) == pytest.approx(share.std(ddof=1), rel=0.35)
+
+
+def test_a_true_share_of_eight_standard_deviations_mostly_reads_measured_and_of_twelve_nearly_always():
+    """White noise with 8 and 12 analytic standard deviations of the figure in common: measured in five records of six, and in
+    39 of 40 (the blocks' own scatter, where by chance it is larger, asks for more)."""
+    g = np.random.default_rng(23)
+    sd = np.quantile([_estimate(*_pair(g, "white", 0.0), FS, 2500.0)["noise"]["none"]["shareSd"] for _ in range(40)], 0.1)
+    for z, most in ((8, 66), (12, 10)):
+        missed = sum(not _estimate(*_pair(g, "white", z * sd), FS, 2500.0)["noise"]["none"]["measured"] for _ in range(400))
+        assert missed <= most, (z, missed)
 
 
 def test_student_s_points():
@@ -307,6 +341,24 @@ def test_a_click_in_both_inputs_is_not_read_as_noise(click):
     assert "changed during the recording" in CH.SHARED_WHY["unsteady"]
 
 
+@pytest.mark.parametrize("start, end, most", ((0.0, 0.5, 0), (0.0, 2.2, 3), (1.8, 2.3, 0), (1.0, 3.5, 15), (3.6, 4.2, 0), (2.0, 4.2, 3)))
+def test_a_burst_common_to_both_inputs_hardly_ever_reads_as_measured(start, end, most):
+    """Broadband noise common to both inputs for a part of the record alone (from and to in blocks of 0.34 s: at the start, in the
+    middle and at the end, short and long), as strong as gives the whole record 4, 6 and 8 analytic standard deviations: the
+    whole band's scatter between the blocks is in the uncertainty. Of 75 records 11, 43 and 8 of the long ones' read measured
+    without it; from block 1 to 3.5, three fifths of the record, some still do, where the blocks by chance scatter little."""
+    n, got = 67584, 0
+    on = ((np.arange(n) >= start * 16384) & (np.arange(n) < end * 16384)).astype(float)
+    held = np.mean([np.average(on[i * 8192:i * 8192 + 16384], weights=np.hanning(16384) ** 2) for i in range(7)])
+    for z in (4, 6, 8):
+        g = np.random.default_rng(26)
+        for _ in range(25):
+            s, a, b = g.normal(0.0, 1e-6, (3, n))
+            s *= math.sqrt(z * 0.0047 / held) * on
+            got += _estimate(a + s, b + s).get("noise", {}).get("none", {}).get("measured", False)
+    assert got <= most, got
+
+
 def test_an_offset_moving_or_settling_in_both_inputs_is_not_read_as_correlated_noise():
     """A common slope of 1 mV/s, the same in every block, reads nothing in common (its straight line is off each block); an
     offset settling so far that its curve still reaches into the band gives no figure, and says why; so on one input,
@@ -319,10 +371,43 @@ def test_an_offset_moving_or_settling_in_both_inputs_is_not_read_as_correlated_n
         assert x["noise"]["none"]["share"] == pytest.approx(quiet["share"], abs=0.002) and not x["lines"]
         assert not x["noise"]["none"]["measured"]
     for move in (1e-3 * np.exp(-t / 0.05), 4e-3 * np.exp(-t / 0.3)):
-        assert _estimate(a + move, b + move) == {"notMeasured": "settling", "channel": None, "hz": None}
-        assert _estimate(a, b + 3 * move) == {"notMeasured": "settling", "channel": "R", "hz": None}
-    assert CH._shared_why({"notMeasured": "settling", "channel": "R"}).startswith("IN R was still settling")
-    assert CH._shared_why({"notMeasured": "settling", "channel": None}).startswith("each input was still settling")
+        assert _estimate(a + move, b + move) == {"notMeasured": "belowBand", "channel": None, "hz": None}
+        assert _estimate(a, b + 3 * move) == {"notMeasured": "belowBand", "channel": "R", "hz": None}
+    assert CH._shared_why({"notMeasured": "belowBand", "channel": "R"}).startswith("noise or drift below 20 Hz on IN R was too strong")
+    assert CH._shared_why({"notMeasured": "belowBand", "channel": None}).startswith("noise or drift below 20 Hz on both inputs was too strong")
+
+
+def test_strong_noise_below_the_band_gives_no_figure_and_is_not_called_settling():
+    """Four common components at 0.73 to 2.9 Hz, 200 uV falling as 1/sqrt(j), over 1 uV of noise in the band: what the window
+    leaks of them could make the figure, so there is none, and the cause given is true of them."""
+    g, t = np.random.default_rng(27), np.arange(67584) / 48000
+    for _ in range(8):
+        a, b = g.normal(0.0, 1e-6, (2, 67584))
+        slow = sum(2e-4 / math.sqrt(j) * math.sqrt(2) * np.sin(2 * np.pi * f * t + g.uniform(0, 2 * np.pi)) for j, f in enumerate((0.73, 1.46, 2.2, 2.9), 1))
+        e = _estimate(a + slow, b + slow)
+        assert e == {"notMeasured": "belowBand", "channel": None, "hz": None}
+        assert "settling" not in CH._shared_why(e) and "below 20 Hz" in CH._shared_why(e)
+
+
+def test_a_step_of_the_offset_is_not_read_as_correlated_noise():
+    """A common step of 1.4 uV over 1 uV of noise moved the share by 0.6 % (more than its standard deviation) and was read: a step
+    gives no figure where it could add 0.2 %, wherever it is, and names its input. One a quarter as high changes nothing; a
+    click is no step, nor is an even drift or an offset settling."""
+    g, t = np.random.default_rng(28), np.arange(67584) / 48000
+    a, b = g.normal(0.0, 1e-6, (2, 67584))
+    quiet = _estimate(a, b)["noise"]["none"]["share"]
+    for at in (0.14, 0.33, 0.7, 0.97, 1.27):
+        for size in (1.4e-6, -1e-5, 1e-3):
+            step = np.where(t < at, 0.0, size)
+            assert _estimate(a + step, b + step + 1e-3 * t) == {"notMeasured": "step", "channel": None, "hz": None}, (at, size)
+        step = np.where(t < at, 0.0, 1e-5)
+        assert _estimate(a + step, b) == {"notMeasured": "step", "channel": "L", "hz": None}, at
+        step = np.where(t < at, 0.0, 3.5e-7)
+        assert _estimate(a + step, b + step)["noise"]["none"]["share"] == pytest.approx(quiet, abs=0.0015), at
+    click = np.where(np.arange(67584) == 24000, 1e-2, 0.0)
+    assert _estimate(a + click, b + click)["notMeasured"] == "unsteady"
+    assert "noise" in _estimate(a, b + 1e-3 * np.exp(-t / 0.05))
+    assert CH._shared_why({"notMeasured": "step", "channel": None}).startswith("the DC offset on both inputs jumped during the recording")
 
 
 @pytest.mark.parametrize("hz", (17.0, 19.4))
@@ -628,20 +713,20 @@ def test_the_notes_name_what_was_left_out_what_is_out_of_phase_and_what_was_not_
     got = CH.shared_line(_record([_entry(lines=[usb])] * 8), 48000)
     assert got == {"state": "under", "words": "< 1.8 % (all ranges)",
                    "notes": ["Excluded: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"]}
-    settling = {"notMeasured": "settling", "channel": None}
+    settling = {"notMeasured": "belowBand", "channel": None}
     got = CH.shared_line(_record([_entry(lines=[usb], late=-0.61), _entry(lines=[_line(8000.9, -118.0), _line(1000.0, -140.0, named=False)], late=0.3),
                                   settling, settling, _entry(-0.05, lines=[_line(50.0, -100.0, common=False)]),
                                   _entry(lines=[_line(1000.0, -121.0), _line(2000.0, -125.0)]), 0.0, 0.0]), 48000)
     assert got["words"] == "−5.0 ± 0.6 % (+24 dBV) · < 1.8 % (0, +6, +30, +36, +42 dBV)"
     assert got["notes"] == [
-        "Not measured (+12, +18 dBV): each input was still settling, and its moving offset reached into the noise. Characterise again.",
+        "Not measured (+12, +18 dBV): noise or drift below 20 Hz on both inputs was too strong to exclude from the 20 Hz to 20 kHz band. Characterise again.",
         "Excluded: a line at 8.00 kHz common to both inputs, −123 to −118 dBV (0, +6 dBV)",
         "Excluded: 2 lines common to both inputs, the largest at 1.00 kHz, −121 dBV (+30 dBV)",
         "Excluded: a line at 50.0 Hz on IN L, −100 dBV (+24 dBV)",
         "Not in phase: 30.0 to 61.0 %, a quarter cycle apart (0, +6 dBV)"]
     # none on any range: one cause is the line itself, several are its notes
     got = CH.shared_line(_record([settling] * 8), 48000)
-    assert got["words"].startswith("Not measured: each input was still settling") and got["notes"] == []
+    assert got["words"].startswith("Not measured: noise or drift below 20 Hz on both inputs") and got["notes"] == []
     got = CH.shared_line(_record([settling] * 7 + [{"notMeasured": "line", "channel": "R", "hz": 8000.3}]), 48000)
     assert got["state"] == "notMeasured" and got["words"] == "Not measured on any range." and len(got["notes"]) == 2
     assert got["notes"][1].startswith("Not measured (+42 dBV): a line at 8.00 kHz on IN R was more than 15 dB above the noise")
@@ -777,7 +862,7 @@ def test_the_help_says_what_it_is_why_it_matters_and_what_it_does_not_cover():
     text = " ".join(t["paras"])
     assert t["title"] == CH.SHARED_NAME == "Correlated input noise"
     for part in ("geometric mean of the two inputs’ noise powers", "removes only the noise that is not correlated", "opposite polarity is subtracted",
-                 "opposite signs at different frequencies cancels", "one standard deviation", "99.8 % confidence", "“Excluded”", "“Not in phase”",
+                 "opposite signs at different frequencies cancels", "one standard deviation", "at least 99 of 100 simulated recordings", "“Excluded”", "“Not in phase”",
                  "no limit", "current noise", "hum picked up by the cables"):
         assert part in text, part
-    assert "the most it can be" not in text
+    assert "the most it can be" not in text and "99.8" not in text and "99.7" not in text

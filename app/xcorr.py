@@ -210,7 +210,7 @@ def check_band(x: Cross, lo: float, hi: float) -> dict:
 # noise powers. It is no fraction of either input's noise (all of a quiet input's noise can be a quarter of a loud one's:
 # 50 %), and parts of opposite sign at different frequencies cancel in it, as they do in the averaging itself.
 #
-# Its variance is the larger of two.
+# Its variance is the largest of three.
 # (a) The analytic one, for steady Gaussian noise. One block's bin has
 #         Var(Re C) = (A B + R^2 - I^2) / 2,  Var(A) = A^2,  Cov(Re C, A) = A R,  Cov(A, B) = R^2 + I^2     (R + jI = C)
 #     and rho's linearised form z = Re(C) / sqrt(Pa Pb) - rho/2 (Paa/Pa + Pbb/Pb) has the variance they give it, the
@@ -219,11 +219,12 @@ def check_band(x: Cross, lo: float, hi: float) -> dict:
 #     the blocks takes them all, so half-overlapped blocks are counted for what they are worth.
 # (b) The one seen: the bins cut into groups of neighbours, the variance of each group's mean over the blocks from its
 #     scatter between them, summed.
-# (b) far over (a), or the scatter of the whole band's sum (which moves together in a click or a burst both inputs pick
-# up), is a record whose noise was not steady: no figure is made of it.
+# (c) The same of the whole band's sum, which moves together in a click or a burst both inputs pick up.
+# (b) or (c) far over (a) is a record whose noise was not steady: no figure is made of it.
 # The thresholds are Student's points with the probabilities 5 and 3 standard deviations have for a Gaussian. The degrees
-# of freedom are (a)'s, from the bins it is summed over, joined by those of the scatter's excess over it (Welch and
-# Satterthwaite): the few that four or seven blocks alone would leave a narrow band never decide a figure by themselves.
+# of freedom are (a)'s, by what each bin adds to the very variance used (rho's or P's: a few bins can hold most of one and
+# little of the other), joined by those of the scatter's excess over it (Welch and Satterthwaite): the few that seven blocks
+# alone would leave a narrow band never decide a figure by themselves.
 #
 # Lines are no noise. Those that stand out are left out of both sums with the bins the window spreads them over, the
 # mains' own multiples (at the mains frequency found in the record) read by themselves, the others named with their levels.
@@ -252,15 +253,17 @@ SHARED_LINE_PART = 0.1              # lines common to both inputs are named wher
 SHARED_OVER = 10.0 ** 1.5           # lines this many times an input's noise (15 dB): past it what the window leaves of them
                                     # beyond SHARED_LINE_BINS, and their own skirts, would count as noise
 SHARED_SETTLE_S = (0.02, 0.05, 0.1, 0.2, 0.5, 1.0)     # the time constants an offset is looked for with
-SHARED_LEAK = 0.002                 # what an offset still settling may add to the cross power, over the noise (0.2 %) ...
+SHARED_LEAK = 0.002                 # what movement below the band, or a step, may add to the cross power, over the noise (0.2 %) ...
 SHARED_LEAK_OWN = 0.02              # ... and to an input's own power
+SHARED_STEP_OVER = 6.0              # a step of the offset stands this many times over three quarters of what is found in the
+                                    # record, noise and slow noise alike (6.9 standard deviations: never in 9,000 records of noise)
 SHARED_FLAT_RUN = 64                # this many equal samples in a row on an input: no converter's noise, a gap in the record
 SHARED_WEIGHTS = {"none": None, "A": "A", "CCIR-RMS": "ARM"}      # the names the noise figures use, and qa403.measure's
 
 
 class NotRead(ValueError):
     """A record no correlated noise can be read from; `why` is its cause's key: "short", "notFinite", "gap", "hum", "line",
-    "settling", "unsteady"; `channel` the input it was found on ("L", "R") or None; `hz` a line's frequency."""
+    "belowBand", "step", "unsteady"; `channel` the input it was found on ("L", "R") or None; `hz` a line's frequency."""
 
     def __init__(self, why: str, channel: Optional[str] = None, hz: Optional[float] = None):
         super().__init__(why)
@@ -392,6 +395,31 @@ class _Blocks:
         return (abs(float((g * np.real(dx * np.conj(dy))).mean(axis=0).sum())),
                 float((g * np.abs(dx) ** 2).mean(axis=0).sum()), float((g * np.abs(dy) ** 2).mean(axis=0).sum()))
 
+    def step(self, x: np.ndarray, y: np.ndarray, g: np.ndarray) -> Tuple[float, float, float]:
+        """What a step of the offset puts into the bins g > 0: (cross, L, R), V^2, noughts with none. It is looked for every 32nd
+        of a block: the level after less the level before over a quarter of a block either way (less near the ends), a slope
+        allowed for. Over a quarter of that width a step is as high, a click four times as high and a bend far lower."""
+        m = (self.k + 1) * self.n // 2
+        sums = [[np.concatenate([[0.0], np.cumsum(v)]) for v in (z, z * (np.arange(m) + 0.5))]
+                for z in (x[:m] - np.mean(x[:m]), y[:m] - np.mean(y[:m]))]
+
+        def height(p, w):
+            return np.array([4.0 / w * (c[p + w] - 2.0 * c[p] + c[p - w] - 1.5 / w * (ct[p + w] - ct[p - w] - p * (c[p + w] - c[p - w])))
+                             for c, ct in sums])
+        p = np.arange(self.n // 16, m - self.n // 16 + 1, self.n // 32)
+        w = np.minimum(self.n // 4, np.minimum(p, m - p))
+        h = height(p, w)
+        over = np.abs(h) * np.sqrt(w)
+        over /= np.maximum(np.quantile(over, 0.75, axis=1, keepdims=True), 1e-300)
+        c, i = np.unravel_index(np.argmax(over), over.shape)
+        near = height(np.arange(p[i] - self.n // 32, p[i] + self.n // 32 + 1), w[i] // 4)
+        j = np.argmax(np.abs(near[c]))
+        if over[c, i] < SHARED_STEP_OVER or not 0.5 < near[c, j] / h[c, i] < 2.0:
+            return 0.0, 0.0, 0.0
+        one = (np.arange(m) >= p[i] - self.n // 32 + j).astype(float)
+        leak = float(g @ _Blocks(one, one, self.n, len(g)).ma)
+        return abs(h[0, i] * h[1, i]) * leak, h[0, i] ** 2 * leak, h[1, i] ** 2 * leak
+
 
 @functools.lru_cache(maxsize=1)
 def _slow(n: int, k: int, fs: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -419,16 +447,16 @@ def _spread(v: np.ndarray, g: np.ndarray, k: int) -> float:
     return out
 
 
-def _seen(z: np.ndarray, k: int) -> Tuple[float, float, float]:
-    """(the variance of the blocks' mean of the sum over the bins, z [blocks, bins], from the groups' scatter, its degrees of
-    freedom, the same variance from the whole sum's scatter)."""
+def _seen(z: np.ndarray, k: int) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+    """The variance of the blocks' mean of the sum over the bins, z [blocks, bins]: from the groups' scatter, and from the whole
+    sum's, each with its degrees of freedom."""
     factor, dof = _between(k)
     n = z.shape[1]
     edges = np.linspace(0, n, max(1, n // SHARED_GROUP) + 1).astype(int)
     sums = np.add.reduceat(z, edges[:-1], axis=1)
     v = np.var(sums, axis=0, ddof=1) * factor * _edge()[np.minimum(np.diff(edges), 2 * SHARED_GROUP)]
     own = float(v.sum())
-    return own, dof * own ** 2 / float((v ** 2).sum()) if own > 0 else dof, float(sums.sum(axis=1).var(ddof=1)) * factor
+    return (own, dof * own ** 2 / float((v ** 2).sum()) if own > 0 else dof), (float(sums.sum(axis=1).var(ddof=1)) * factor, dof)
 
 
 @functools.lru_cache(maxsize=1)
@@ -445,8 +473,8 @@ def _variance(v: np.ndarray, g: np.ndarray, z: np.ndarray, dof: float, k: int, l
     """(the variance, its degrees of freedom, whether the noise was steady) of a sum over the bins: see above. v: each bin's
     analytic variance in one block; z: the blocks' own values, gains in; dof: the analytic one's; least: rounding."""
     a = max(_spread(v, g, k), least)
-    own, own_dof, whole = _seen(z, k)
-    steady = max(own, whole) <= SHARED_UNSTEADY * a
+    own, own_dof = max(_seen(z, k))
+    steady = own <= SHARED_UNSTEADY * a
     if own <= a:
         return a, dof, steady
     return own, own ** 2 / (a ** 2 / dof + (own - a) ** 2 / own_dof), steady
@@ -474,21 +502,30 @@ def _shared_over(s: _Blocks, g: np.ndarray, part: str = "re", line: Optional[Tup
     def own(a, b, r, o):
         cc = 0.5 * (a * b + r ** 2 - o ** 2)
         return cc, al ** 2 * cc + be ** 2 * a ** 2 + ga ** 2 * b ** 2 - 2 * al * r * (be * a + ga * b) + 2 * be * ga * (r ** 2 + o ** 2)
+
+    def free(v, al, be, ga):
+        """The degrees of freedom of the sum of g^2 v, v being read of the averaged spectra: each bin's v scatters as its derivatives
+        by A, B, R and I and their own variances say, so a few bins that hold most of the sum give it few."""
+        da, db = 0.5 * al ** 2 * mb + 2 * be ** 2 * ma - 2 * al * be * mr, 0.5 * al ** 2 * ma + 2 * ga ** 2 * mb - 2 * al * ga * mr
+        dr, do = al ** 2 * mr - 2 * al * (be * ma + ga * mb) + 4 * be * ga * mr, (4 * be * ga - al ** 2) * mo
+        r2, o2, da, db = 0.5 * (ma * mb + mr ** 2 - mo ** 2), 0.5 * (ma * mb - mr ** 2 + mo ** 2), da * ma, db * mb
+        both = 2 * da * db * (mr ** 2 + mo ** 2) / np.maximum(ma * mb, 1e-300) + 2 * (da + db) * (dr * mr + do * mo) + 2 * dr * do * mr * mo
+        scatter = float((g ** 4 * (da ** 2 + db ** 2 + dr ** 2 * r2 + do ** 2 * o2 + both)).sum())
+        return 2 * averages * float((g ** 2 * v).sum()) ** 2 / (width * scatter) if scatter > 0 else 1e6
     vp, vr = own(ma, mb, mr, mo)
-    if line is not None:
+    reach = _hann_reach()
+    averages, width = s.k / (1.0 + 2.0 * (s.k - 1) / s.k * reach[1][0]), reach[0][0] + 2 * reach[0][1:].sum()
+    if line is None:
+        dof, rdof = free(vp, 1.0, 0.0, 0.0), free(vr, al, be, ga)
+    else:                                                     # what scatters is the noise under the lines, read of the bins beside them
+        dof = rdof = averages * SHARED_BESIDE / width
         la, lb, lc = (x[lo:hi] for x in line)
         lp, lr = own(la, lb, *((lc.real, lc.imag) if part == "re" else (lc.imag, lc.real)))
         vp, vr = vp - lp, vr - lr
-    q = g ** 2 * ma * mb
-    reach = _hann_reach()
-    averages = s.k / (1.0 + 2.0 * (s.k - 1) / s.k * reach[1][0])
-    dof = averages * float(q.sum()) ** 2 / ((reach[0][0] + 2 * reach[0][1:].sum()) * (1.0 + rho ** 2) * float((q ** 2).sum()))
-    if line is not None:                                      # what scatters is the noise under the lines, read of the bins beside them
-        dof = averages * SHARED_BESIDE / (reach[0][0] + 2 * reach[0][1:].sum())
     keep = g > 0
     z = (g * c)[:, keep]
     var, vdof, steady = _variance(vp, g, z, dof, s.k, 1e-12 * root ** 2)
-    rvar, rdof, rsteady = _variance(vr, g, z / root - be * (g * a)[:, keep] - ga * (g * b)[:, keep], dof, s.k, 1e-12)
+    rvar, rdof, rsteady = _variance(vr, g, z / root - be * (g * a)[:, keep] - ga * (g * b)[:, keep], rdof, s.k, 1e-12)
     return {"p": p, "sd": math.sqrt(var), "dof": float(vdof), "rho": rho, "rhoSd": math.sqrt(rvar), "rhoDof": float(rdof), "of": root,
             "pa": pa, "pb": pb, "steady": steady and rsteady}
 
@@ -618,10 +655,10 @@ def shared_noise(left: np.ndarray, right: np.ndarray, fs: float, lo: float, hi: 
     if noise is None:
         raise NotRead("line")
 
-    cross, da, db = s.drift(x, y, fs, plain)
-    if cross > SHARED_LEAK * noise["of"] or da > SHARED_LEAK_OWN * noise["pa"] or db > SHARED_LEAK_OWN * noise["pb"]:
-        ra, rb = da / noise["pa"], db / noise["pb"]
-        raise NotRead("settling", None if min(ra, rb) > 0.1 * max(ra, rb) else "L" if ra > rb else "R")
+    for why, (cross, da, db) in (("belowBand", s.drift(x, y, fs, plain)), ("step", s.step(x, y, plain))):
+        if cross > SHARED_LEAK * noise["of"] or da > SHARED_LEAK_OWN * noise["pa"] or db > SHARED_LEAK_OWN * noise["pb"]:
+            ra, rb = da / noise["pa"], db / noise["pb"]
+            raise NotRead(why, None if min(ra, rb) > 0.1 * max(ra, rb) else "L" if ra > rb else "R")
 
     def beside(where):
         """The noise under the bins `where`, a bin (L, R, cross): the mean of the clear bins on either side."""
@@ -712,9 +749,9 @@ def _stands(s: Dict[str, float]) -> bool:
 
 def shared_figure(s: Optional[Dict[str, float]], im: Optional[Dict[str, float]] = None) -> Optional[Dict[str, object]]:
     """A correlated part as it is saved: {"share", "shareSd" (the correlation coefficient, signed: under nought, in opposite
-    polarity), "interval" (its 99.7 % interval, whatever is shown), "dof" (the degrees of freedom of shareSd), "power",
+    polarity), "interval" (Student's point for K_SIGMA either way, whatever is shown), "dof" (the degrees of freedom of shareSd), "power",
     "powerSd" (V^2, signed), "measured" (see _stands), "polarity" ("same", "opposite"; None where it is not measured: its sign is
-    not known), "under" (where it is not measured: a bound on its size either way at 99.8 % confidence, its distance from
+    not known), "under" (where it is not measured: a bound on its size either way, its distance from
     nought and Student's point for K_SIGMA times its standard deviation, 1 at most; else None), "dbv" (the measured part's
     level, or the bound's), "ofDbv" (the level it is a share of: the geometric mean of the two inputs' noise powers over the
     same bins), "quadrature" ({"share", "shareSd", "measured"}: the part in common a quarter cycle apart, which the figure

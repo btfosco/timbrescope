@@ -755,7 +755,8 @@ SHARED_WHY = {"overloaded": "an input overloaded with the inputs shorted. Check 
                      "shorting caps, then characterise again",
               "line": "a line at {hz} on {c} was more than 15 dB above the noise, so the noise could not be measured beside it. "
                       "Switch off what causes it, then characterise again",
-              "settling": "{c} was still settling, and its moving offset reached into the noise. Characterise again",
+              "belowBand": "noise or drift below 20 Hz on {c} was too strong to exclude from the 20 Hz to 20 kHz band. Characterise again",
+              "step": "the DC offset on {c} jumped during the recording, and part of the jump would count as noise. Characterise again",
               "unsteady": "the noise changed during the recording, as a click or a burst would change it. Characterise again",
               "short": "the recording was too short",
               "notFinite": "{c} returned values that are not numbers",
@@ -818,7 +819,7 @@ def _shared_why(e: Dict[str, Any]) -> str:
     why = SHARED_WHY.get(e.get("notMeasured"), "the recording could not be used")
     if e.get("notMeasured") == "line" and not e.get("hz"):
         why = why.replace("a line at {hz} on {c} was", "interference was")
-    return why.format(c="IN " + str(c) if c else "each input" if e.get("notMeasured") == "settling" else "an input",
+    return why.format(c="IN " + str(c) if c else "both inputs" if e.get("notMeasured") in ("belowBand", "step") else "an input",
                       hz=_line_hz(e["hz"]) if e.get("hz") else "")
 
 
