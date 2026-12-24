@@ -1688,6 +1688,10 @@ L2_BASIS_RECORD = "l2BasisRange"   # max_levels' record: {channel, and "" for th
                                     # basis that L2 is on, or None where its steps were read on ranges not put on one}
 
 
+# max_levels' record of its gain: {"part", "levelDbfs", "inputRange"} it was read at, and the range whose basis it is on
+GAIN_SOURCE_RECORD, GAIN_BASIS_RECORD = "gainSource", "gainBasisRange"
+
+
 def l2_step_db(record: Optional[Dict[str, Any]], char: Optional[Characterisation], rng: int,
                key: str) -> Optional[float]:
     """[design 7.2 item 7]: how much higher a level reads on range rng than on the basis the run's L2 is kept on, dB
@@ -2786,6 +2790,13 @@ def max_levels(inp: MeasInput) -> Result:
                                            "dB re 1 V at full scale")
                                     + (("t20 was left out of the run (not heard): this is the ladder's lowest step's",)
                                        if gain_from_ladder else ())))
+    if any(g is not None for g in gain.values()):
+        # [design 9.1, 7.2 item 7]: the part, the level and the input range the gain was read at, and the range whose basis
+        # it is on, for what says or compares it in this run and later ones
+        read_on = int(gain_src.capture.input_range)
+        res.record[GAIN_SOURCE_RECORD] = {"part": gain_src.name, "levelDbfs": float(gain_src.spec.level),
+                                          "inputRange": read_on}
+        res.record[GAIN_BASIS_RECORD] = read_on if _basis_step_db(ctx, gain_src, basis) is None else basis
     if not ladder:
         for key, label, unit in (("l1Dbfs", "Maximum input level (L1)", "dBFS"),
                                  ("l2V", "Maximum output level (L2)", "V")):

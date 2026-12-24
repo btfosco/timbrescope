@@ -556,7 +556,7 @@ def _parts(res: Optional[dict]) -> Dict[str, dict]:
 # Units of record figures by their key, as app.dacanalyse writes them [design 11.1]; any other key is read by its last
 # word ("warmupMin", "mainsHz", "offsetPpm"), so a figure is never printed without the unit its name gives.
 _KEY_UNITS = {"gainDbVfs": "dBV", "rate": "Hz", "dsdRate": "Hz", "captureRate": "Hz", "gridFs": "Hz", "fs": "Hz", "bits": "bits",
-              "pathBits": "bits", "width": "bits", "range": "dBV", "frames": "frames", "periodFrames": "frames",
+              "pathBits": "bits", "width": "bits", "range": "dBV", "inputRange": "dBV", "gainBasisRange": "dBV", "frames": "frames", "periodFrames": "frames",
               "framesPlayed": "frames", "ppm": "ppm", "pp": "steps peak to peak", "hz": "Hz",
               "bandsDb": "dB SA-CD"}      # dac.dsd.figures: the stream's power in each band above the audio band
 # entries whose unit their key does not say, by the entry they sit in: dac.dsd.figures' lines near half and a quarter
@@ -572,6 +572,7 @@ _KEY_NAMES = {"thdn": "THD+N", "readback": "read back from the system", "status"
               "header": "file header", "dacLevels": "levels of the last device check", "earlierL2V": "earlier L2",
               "broken": "records with the stream broken (7.3)",
               "l1Dbfs": "L1", "l2V": "L2", "l2VByChannel": "L2 by channel",
+              "gainSource": "the output at full scale worked out from", "gainBasisRange": "input range of the output at full scale",
               # (the output at digital full scale, a run's gain from codes to volts: its figure in dBV)
               "gainDbVfs": "output at full scale", "gainDbVfsByChannel": "output at full scale by channel", "dB": "dB", "dBc": "dBc", "dBFS": "dBFS",
               "dB SA-CD": "dB SA-CD",

@@ -503,14 +503,15 @@ def _own_high_noise(inp: MeasInput, part: Part, ch: str, lo: float, hi: float) -
                           "analyzer reads it from its shorted inputs)")
 
 
-def _l2_here(inp: MeasInput, part: Part) -> Tuple[Optional[float], str, List[str]]:
+def _l2_here(inp: MeasInput, part: Part, say: str = "") -> Tuple[Optional[float], str, List[str]]:
     """L2 (the maximum output level, [design 9.1]) in dBV, put on the input range this part was read on by the
     characterised steps between that and the range L2 is on (aes17.l2_on_range), its note, and the [AES17 5.2.11]
-    departure where a step is not characterised and the two are compared as read. (None, "", []): L2 is not known."""
+    departure where a step is not characterised and the two are compared as read. say: the note's first words in place of
+    "dB re L2, ..." (it holds "{l2}" for L2 in volts). (None, "", []): L2 is not known."""
     if inp.l2_v is None or not inp.l2_v > 0:
         return None, "", []
     cz, rng, l2 = _characterisation(inp), int(part.capture.input_range), float(inp.l2_v)
-    v, words = _A17.l2_on_range(inp, cz, part, "", l2,
+    v, words = _A17.l2_on_range(inp, cz, part, "", l2, say.format(l2=_W.num(l2, "V")) if say else
                                 f"dB re L2, {_W.num(l2, 'V')} ({_W.db(20.0 * math.log10(l2), 'dBV')})")
     deps: List[str] = []
     if _A17.l2_step_db(inp.record, cz, rng, "") is None:
@@ -2140,11 +2141,10 @@ def overload(inp: MeasInput) -> Result:
             res.readings.append(dash(ckey, clabel, UNIT_DB, "L2, the maximum output level, is not known"
                                      if lvl is not None else "the tone was not found", channel=ch))
         else:
-            want = 20.0 * math.log10(float(inp.l2_v)) + OVERLOAD_OVER_DB
-            res.readings.append(_companion(Reading(key=ckey, label=clabel, value=want - lvl, unit=UNIT_DB,
-                                                   channel=ch, notes=(f"L2 {_W.num(inp.l2_v, 'V')} plus "
-                                                                      f"{_W.db(OVERLOAD_OVER_DB)} less the output",)),
-                                           base))
+            # L2 put on the range this tone was read on; where that step is not characterised the figure says it is as read
+            l2_dbv, words, deps = _l2_here(inp, part, f"L2 {{l2}} plus {_W.db(OVERLOAD_OVER_DB)} less the output")
+            res.readings.append(_companion(Reading(key=ckey, label=clabel, value=l2_dbv + OVERLOAD_OVER_DB - lvl,
+                                                   unit=UNIT_DB, channel=ch, notes=(words,), departures=tuple(deps)), base))
         notch = _F.Notch(f0=f0, q=q, shape="second-order")
         # both through the standard low-pass, flat to both ends [AES17 5.2.5]
         resid = _band(part, ch, _G.AES17_LOW_HZ, edge, notch=notch, lowpass=True)

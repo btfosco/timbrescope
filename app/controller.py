@@ -11382,7 +11382,7 @@ class Controller:
     def _dac_levels(self, s: Optional[dict] = None) -> Optional[dict]:
         """(the lock held) L1 and L2 from the last `dac` run's record for the device and format of settings s
         (aes17.max_levels; [AES17 6.2.1, 6.2.6; design 9.1]): {l1Dbfs, l2V, l2VByChannel, l2BasisRange, gainDbVfs,
-        gainDbVfsByChannel, bitsInUse}, a None inside meaning not known; None when no `dac` run was made for them. The
+        gainDbVfsByChannel, gainSource, gainBasisRange, bitsInUse}, a None inside meaning not known; None when no `dac` run was made for them. The
         gain the check measured gives every later run's full scale in volts, as the window's (GET /state's gainDbVfs,
         read from the same result's channels when the record has none), so a DAC compressing at L1 under full scale
         reads the same in both."""
@@ -11403,7 +11403,10 @@ class Controller:
                 # [design 7.2 item 7]: the range whose basis each L2 is kept on (aes17.max_levels), so a later run puts
                 # it on its own tone's range by the steps between the two, never twice
                 "l2BasisRange": rec.get("l2BasisRange"),
-                "gainDbVfs": gain, "gainDbVfsByChannel": by, "bitsInUse": self._dac_bits_in_use(res),
+                "gainDbVfs": gain, "gainDbVfsByChannel": by,
+                # the part, level and input range that gain was read at, and the range it is on (aes17.max_levels)
+                "gainSource": rec.get("gainSource"), "gainBasisRange": rec.get("gainBasisRange"),
+                "bitsInUse": self._dac_bits_in_use(res),
                 # [design 4.3]: the lead-in the check's plays needed (the program playing the test files): the next
                 # run's plays start with it
                 "leadIn": (rec.get("plays") or {}).get("leadIn") if isinstance(rec.get("plays"), dict) else None}

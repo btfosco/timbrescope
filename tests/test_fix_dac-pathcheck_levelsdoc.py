@@ -25,4 +25,5 @@ def test_the_docstrings_do_not_say_the_gate_sets_this_runs_levels():
 def test_the_levels_handed_on_are_read_as_given_with_the_breaks_reason():
     kept = {"l2": {"L": 2.0}, "l1": -1.0, "gain": {"L": 6.0}, "why": "a break in the stream"}
     lv = PC._levels_now(MeasInput(parts={}, settings={}, record={PC.LEVELS_NOW: kept}))
-    assert lv == {"l2": {"L": 2.0}, "l1": -1.0, "gain": {"L": 6.0}, "why": "a break in the stream"}
+    # (with the input ranges they are on, none handed on here)
+    assert lv == {"l2": {"L": 2.0}, "l1": -1.0, "gain": {"L": 6.0}, "why": "a break in the stream", "basis": None, "gainBasis": None}

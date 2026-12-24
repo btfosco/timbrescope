@@ -1161,7 +1161,8 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
            missing: Optional[Mapping[str, bool]] = None,
            gains: Optional[Mapping[str, Tuple[float, float]]] = None,
            l1s: Optional[Tuple[Optional[float], Optional[float]]] = None,
-           now_why: Optional[str] = None, as_read: Optional[Mapping[str, str]] = None) -> PathCheck:
+           now_why: Optional[str] = None, as_read: Optional[Mapping[str, str]] = None,
+           gain_as_read: Optional[Mapping[str, str]] = None) -> PathCheck:
     """l2_v and earlier_v are volts, or {channel: volts}: each channel is judged against the maker's figure and
     against that channel's earlier run (a balance setting moves one channel only), and fails on either.
 
@@ -1183,7 +1184,8 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
 
     as_read: {channel: why} where this run's level and the earlier L2 were read on two input ranges whose step is not
     characterised: held against each other as read, which can show a level that moved but not one that didn't, so
-    "cannot tell" where it would be "confirmed" (that channel's earlierOk None)."""
+    "cannot tell" where it would be "confirmed" (that channel's earlierOk None); gain_as_read: the same of the two gains
+    (gainOk None)."""
     name = "level"
     l2 = _per_channel(l2_v)
     missing = dict(missing or {})
@@ -1252,11 +1254,14 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
         g = (gains or {}).get(ch, (gains or {}).get(""))
         if g is not None and info.get("earlierL2Missing") is None:
             d = float(g[0]) - float(g[1])
-            ok = abs(d) <= LEVEL_CONFIRM_EARLIER_DB
-            info.update(gainDb=d, gainOk=bool(ok))
-            add(ch, _earlier_word(d), "level-moved" if _earlier_word(d) == "failed" else "in-doubt-band")
+            ok, word, code = abs(d) <= LEVEL_CONFIRM_EARLIER_DB, _earlier_word(d), "in-doubt-band"
+            why = (gain_as_read or {}).get(ch)
+            if word == "confirmed" and why:
+                ok, word, code = None, "cannot tell", "range-step-unknown"
+            info.update(gainDb=d, gainOk=ok if ok is None else bool(ok))
+            add(ch, word, "level-moved" if word == "failed" else code)
             said.append(f"gain {_db2(d)} against the earlier run's {_X.num(float(g[1]), 'dB(V/FS)', n=4)} "
-                        f"({_earlier_within(d)})")
+                        f"({_earlier_within(d)}{'; ' + why if why else ''})")
         per[ch] = info
         lead = f"{ch} " if ch else ""
         parts.append(f"{lead}{_X.num(v, 'V', n=4)}" + (": " + ", ".join(said) if said else ""))
@@ -3299,10 +3304,13 @@ def _scale_from(inp: MeasInput, ch: Optional[str] = None) -> Tuple[Optional[floa
 
 def gain_scale_words(inp: MeasInput) -> str:
     """The words for a full scale estimated from the device check's gain, with the level and the input range that gain was
-    read at where the record holds them: "gainSource", {"part", "levelDbfs"} (t20, or the ladder's lowest step where t20
-    was not read), and "gainBasisRange", dBV. Not saved, not claimed."""
-    src, rng = (inp.record or {}).get("gainSource"), _finite((inp.record or {}).get("gainBasisRange"))
-    at = _finite(src.get("levelDbfs")) if isinstance(src, Mapping) else None
+    read at where the record holds them: "gainSource", {"part", "levelDbfs", "inputRange"} (t20, or the ladder's lowest
+    step where t20 was not read), else the range the gain is on, "gainBasisRange", dBV. Not saved, not claimed."""
+    src = (inp.record or {}).get("gainSource")
+    src = src if isinstance(src, Mapping) else {}
+    at, rng = _finite(src.get("levelDbfs")), _finite(src.get("inputRange"))
+    if rng is None:
+        rng = _finite((inp.record or {}).get("gainBasisRange"))
     return ("PCM full scale estimated from the gain the device check measured"
             + (f" at {_X.db(at, 'dBFS')}" if at is not None else " at a low level it did not save")
             + (f" on the {_X.num(int(rng), 'dBV', signed=int(rng) > 0)} input range" if rng is not None else "")
@@ -3393,7 +3401,8 @@ LEVELS_NOW = "levelsNow"
 
 def _levels_now(inp: MeasInput) -> Dict[str, Any]:
     """This run's levels as aes17.max_levels reads them from the ladder [AES17 6.2.6; design 9.1]: {"l2": L2 by
-    channel or None, "l1": L1 in dBFS or None, "gain": {channel: dB(V/FS)} at a linear drive (t20)}; {} without a
+    channel or None, "l1": L1 in dBFS or None, "gain": {channel: dB(V/FS)} at a linear drive (t20), "basis": the input
+    range each channel's L2 is on (aes17.L2_BASIS_RECORD), "gainBasis": the one the gain is on}; {} without a
     ladder or where it gives nothing. Where the run's record carries LEVELS_NOW (app.dacanalyse: this run's
     aes17.max_levels as a break in the stream left it, before the clock's gate, handover decision 8 [design 8.4,
     7.3]), those, never the procedure run again without them, with "why" the reason a level a break took away is
@@ -3401,7 +3410,8 @@ def _levels_now(inp: MeasInput) -> Dict[str, Any]:
     kept = (inp.record or {}).get(LEVELS_NOW)
     if isinstance(kept, Mapping):
         return {"l2": _per_channel(kept.get("l2")) or None, "l1": _finite(kept.get("l1")),
-                "gain": {k: v for k, v in _gains(kept.get("gain")).items() if k}, "why": kept.get("why")}
+                "gain": {k: v for k, v in _gains(kept.get("gain")).items() if k}, "why": kept.get("why"),
+                "basis": kept.get("basis"), "gainBasis": kept.get("gainBasis")}
     if not inp.parts_like("ladder:"):
         return {}
     from dac.meas import aes17 as _A17            # here: dac.meas imports this module through its registry
@@ -3412,7 +3422,40 @@ def _levels_now(inp: MeasInput) -> Dict[str, Any]:
     gain = {r.channel: float(r.value) for r in res.readings
             if r.key == "gainDbVfs" and r.channel and not r.is_dash and _finite(r.value) is not None}
     return {"l2": _per_channel((res.record or {}).get("l2VByChannel")) or None,
-            "l1": _finite((res.record or {}).get("l1Dbfs")), "gain": gain}
+            "l1": _finite((res.record or {}).get("l1Dbfs")), "gain": gain,
+            "basis": (res.record or {}).get(_A17.L2_BASIS_RECORD), "gainBasis": (res.record or {}).get(_A17.GAIN_BASIS_RECORD)}
+
+
+def _range_said(r) -> str:
+    return _X.num(int(r), "dBV", signed=int(r) > 0)
+
+
+def _as_read_words(now: Any, saved: bool, basis: Any) -> str:
+    """Why a level of this run (read on range `now`, None for more than one) and the earlier run's (on `basis`; saved: its
+    check saved that) are held against each other as read."""
+    return (("read on more than one input range" if now is None else f"read on the {_range_said(now)} input range")
+            + " and the earlier run's on "
+            + ("a range its check did not save" if not saved else
+               f"the {_range_said(basis)} range" if basis is not None else "more than one range")
+            + ", with the step between them not characterised, so an unmoved level is not shown")
+
+
+def _on_earlier(inp: MeasInput, vals: Mapping[str, float], now: Any, earlier: Any) -> Tuple[Dict[str, float], Dict[str, str]]:
+    """[design 7.2 item 7]: this run's levels by channel (dB) put on the input range the earlier check's are on, by the
+    characterised steps between the two, and for each channel with no such step why it is as read. now, earlier: {channel,
+    or "" for one that holds for all: the range, or None for more than one}; an earlier range not saved is taken as the
+    lowest range's, as aes17.l2_step_db takes it."""
+    from dac.meas import aes17 as _A17            # here: dac.meas imports this module through its registry
+    char = _A17._Ctx(inp).char
+    now, earlier = (dict(x) if isinstance(x, Mapping) else {} for x in (now, earlier))
+    out, as_read = {}, {}
+    for ch, v in vals.items():
+        n, key = now.get(ch, now.get("")), ch if ch in earlier else ""
+        step = None if n is None else _A17.l2_step_db({_A17.L2_BASIS_RECORD: earlier}, char, int(n), key)
+        out[ch] = float(v) - (step or 0.0)
+        if step is None:
+            as_read[ch] = _as_read_words(n, key in earlier, earlier.get(key))
+    return out, as_read
 
 
 def _l2_at_drive(inp: MeasInput, l1_dbfs: Optional[float]) -> Tuple[Optional[Dict[str, float]], Dict[str, str]]:
@@ -3442,13 +3485,9 @@ def _l2_at_drive(inp: MeasInput, l1_dbfs: Optional[float]) -> Tuple[Optional[Dic
             key = _A17._l2_key(ctx, ch)
             step = _A17.l2_step_db(inp.record, ctx.char, p.capture.input_range, key)
             if step is None:
-                saved = key in ((inp.record or {}).get(_A17.L2_BASIS_RECORD) or {})
-                basis = _A17._l2_basis(ctx, key)
-                rng = lambda r: _X.num(int(r), "dBV", signed=int(r) > 0)    # noqa: E731
-                as_read[ch] = (f"read on the {rng(p.capture.input_range)} input range and the earlier run's on "
-                               + ("a range its check did not save" if not saved else
-                                  f"the {rng(basis)} range" if basis is not None else "more than one range")
-                               + ", with the step between them not characterised, so an unmoved level is not shown")
+                as_read[ch] = _as_read_words(p.capture.input_range,
+                                             key in ((inp.record or {}).get(_A17.L2_BASIS_RECORD) or {}),
+                                             _A17._l2_basis(ctx, key))
             out[ch] = 10.0 ** ((_A17._db10(t["total"]) - (step or 0.0)) / 20.0)
         if out:
             return out, as_read
@@ -3494,12 +3533,19 @@ def _proc_level(inp: MeasInput) -> Result:
     # (its "dacLevels")
     dl = rec.get("dacLevels") if isinstance(rec.get("dacLevels"), Mapping) else {}
     e_gain = _gains(dl.get("gainDbVfsByChannel")) or _gains(dl.get("gainDbVfs"))
-    n_gain = lv.get("gain") or {}
+    n_gain, gain_as_read = lv.get("gain") or {}, {}
+    if now and lv:
+        # both checks' levels rest on the input ranges their ladders were read on, each saved with its own
+        step, as_read = _on_earlier(inp, dict.fromkeys(now, 0.0), lv.get("basis"), dl.get("l2BasisRange"))
+        now = {c: v * 10.0 ** (step[c] / 20.0) for c, v in now.items()}
+    if n_gain and e_gain:
+        n_gain, gain_as_read = _on_earlier(inp, n_gain, {"": lv.get("gainBasis")},
+                                           {"": dl["gainBasisRange"]} if dl.get("gainBasisRange") is not None else None)
     gains = {ch: (n_gain[ch], e_gain.get(ch, e_gain.get(""))) for ch in n_gain
              if e_gain.get(ch, e_gain.get("")) is not None}
     l1s = (lv.get("l1"), _finite(dl.get("l1Dbfs"))) if lv else None
     pc = _level(l2, float(maker) if maker else None, earlier or None, now_l2_v=now, missing=missing,
-                gains=gains or None, l1s=l1s, now_why=lv.get("why"), as_read=as_read)
+                gains=gains or None, l1s=l1s, now_why=lv.get("why"), as_read=as_read, gain_as_read=gain_as_read)
     if isinstance(l2, Mapping) or missing:
         got = dict(l2 or {}) if isinstance(l2, Mapping) else {}
         rds = [_fig_reading("fullScaleV", "Full-scale output", got[ch], "V", NOT_MEASURED, channel=ch) if ch in got

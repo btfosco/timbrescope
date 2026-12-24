@@ -3674,7 +3674,9 @@ run's L2 has no L2 of this run to be held against (with the reason this run has 
 at a linear drive was compared, as a gain change before a limit in the path leaves the output at L1 as it was; in a run
 with no ladder the tone's level is put on the input range the earlier L2 is on (the record's `l2BasisRange`) by the
 characterised step between the two, and where that step is not characterised the text says so and a level within the
-limits is `cannot tell`, never `confirmed`, that channel's `earlierOk` null;
+limits is `cannot tell`, never `confirmed`, that channel's `earlierOk` null; a run with a ladder of its own does the same
+with the range its L2 is on and the earlier check's (`dacLevels.l2BasisRange`), and with the ranges the two gains are on
+(`gainBasisRange`, that channel's `gainOk` null where the step is not characterised);
 `figures.makerOk` and `figures.earlierOk`, over both channels, are false where one is off, null where one was not
 compared, true only where every channel was compared and is within), `word length (toggle)`, `word length
 (sub-LSB tone)` and `word length (dither)` (three ways of seeing whether the low bits arrive; the toggle's
@@ -3731,7 +3733,7 @@ detail says why, where that capture can't be read or its tone does not stand ove
 where L1 is full scale (the record's `l2VByChannel`; the run's one L2 only where the record holds none by channel), both
 measured at full scale. Without either it is not measured and `figures.channels.<ch>.fullScaleMeasured` is false: worked
 out from the gain the device check measured at a low level (`gainDbVfsByChannel`; the text gives the level and the input
-range it was read at from the record's `gainSource` `{part, levelDbfs}` and `gainBasisRange`, and says so where the
+range it was read at from the record's `gainSource` `{part, levelDbfs, inputRange}`, and says so where the
 record does not hold them), else from L2 raised by L1's distance under full scale, else `dac.fullScaleV` as given, else
 what that channel shows in the run's other PCM parts; a tone where such a figure puts it is `cannot tell`, never
 `confirmed`, since a DAC may put out less at full scale than its gain makes;
@@ -3824,7 +3826,9 @@ stated) and `warmUp` `{statedMin, timed: false}` (as stated: the program does no
 input word length as `inputBits` (`dac.inputBits`, only when stated) and `bitsInUse` (the 6.7.3 toggle's figure from
 the last device check, the bits it showed in use, only where that check found them, `confirmed` or
 `failed`), which AES17 5.1.3's departure is judged against; `gainDbVfs` and
-`gainDbVfsByChannel` where a device check measured the gain, the check's own or carried from the last check for the
+`gainDbVfsByChannel` where a device check measured the gain, with `gainSource` `{part, levelDbfs, inputRange}` (the tone it
+was read from: the −20 dBFS one, or the ladder's lowest step where that was not read) and `gainBasisRange` (the input
+range whose basis it is on), the check's own or carried from the last check for the
 device and format into every later run (full scale in volts, beside every dBFS level, comes from it, as the window's
 does, else from L2 raised by L1); and in each part's `points` the remainder spectrum's averaging at the band sums'
 default block: `remainderPoints`, `remainderBlocks`, `overlapPct` and `effectiveAverages`. A procedure that reads a

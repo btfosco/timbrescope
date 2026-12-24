@@ -1656,7 +1656,9 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
         # [design 6.2, 9.1] (the record's own gainDbVfs is this run's once aes17.max_levels has run)
         rec["dacLevels"] = {"l1Dbfs": l1, "l2V": l2, "l2VByChannel": _plain(meta.get("l2VByChannel")),
                             "gainDbVfs": _num(meta.get("gainDbVfs")),
-                            "gainDbVfsByChannel": _plain(meta.get("gainDbVfsByChannel"))}
+                            "gainDbVfsByChannel": _plain(meta.get("gainDbVfsByChannel")),
+                            # the input ranges those levels are on, where the check saved them [design 7.2 item 7]
+                            **{k: _plain(meta[k]) for k in ("l2BasisRange",) + GAIN_READ_KEYS if meta.get(k) is not None}}
         rec["earlierL2V"] = _plain(meta.get("l2VByChannel")) or l2
     # [design 9.1]: the gain the last device check measured, when the run carries it (full scale in volts for the views)
     gain = _num(meta.get("gainDbVfs"))
@@ -1666,6 +1668,8 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
         by = {str(c): _num(v) for c, v in meta["gainDbVfsByChannel"].items() if _num(v) is not None}
         if by:
             rec["gainDbVfsByChannel"] = by
+    if gain is not None or rec.get("gainDbVfsByChannel"):
+        rec.update({k: _plain(meta[k]) for k in GAIN_READ_KEYS if meta.get(k) is not None})
     if meta.get("header") is not None:
         # [design 11.1]: the files' layout, not where on this computer the folder was (a path names the person)
         hdr = _plain(meta["header"])
@@ -1690,6 +1694,10 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
     rec["notes"] = notes
     return rec
 
+
+# where the DAC check read its gain (aes17.max_levels' record): the part, its level and input range, and the range whose
+# basis the gain is on; carried with it from the check's record to every later run's
+GAIN_READ_KEYS = (_A17.GAIN_SOURCE_RECORD, _A17.GAIN_BASIS_RECORD)
 
 # a departure of a reading withdrawn (aes17.withdrawn_departures), where no reading that stands departs by it
 WITHDRAWN_PLAYED = "A reading shown as a dash departs from AES17 in what was played: {what}."
@@ -2500,6 +2508,7 @@ def analyse(raw: Any, s: dict) -> dict:
             pre_gate = {"l2": _plain(res.record.get("l2VByChannel")), "l1": res.record.get("l1Dbfs"),
                         "gain": {r.channel: float(r.value) for r in res.readings
                                  if r.key == "gainDbVfs" and not r.is_dash and r.channel},
+                        "basis": _plain(res.record.get("l2BasisRange")), "gainBasis": res.record.get("gainBasisRange"),
                         "why": res.record.get("l2Why") or next((str(r.reason) for r in res.readings
                                                                 if r.key == "l2V" and r.is_dash and r.channel), None)}
         # [design 0, rule 3]: every label the result carries says its reading's own claim, worded in the one place (a
@@ -2591,6 +2600,11 @@ def analyse(raw: Any, s: dict) -> dict:
                 # the check measures afresh: an earlier check's gain carried in the meta does not stand for this one
                 record.pop("gainDbVfsByChannel", None)
                 record.pop("gainDbVfs", None)
+            for k in GAIN_READ_KEYS:
+                # where this gain was read, never an earlier check's beside it
+                record.pop(k, None)
+                if gains and res.record.get(k) is not None:
+                    record[k] = _plain(res.record[k])
             # [design 6.2, 8.4, 7.3]: path.level holds the earlier check's L2 against this run's as a break left it,
             # before the clock's gate (pre_gate), not the procedure run again without the broken captures (held for
             # the procedures of this run only)

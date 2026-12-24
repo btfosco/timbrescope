@@ -2106,9 +2106,9 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
         # [design 7.2 item 7]: the range whose basis that L2 is on (aes17.max_levels), so a level read on another range
         # is put on it by the steps between those two (aes17.l2_on_range)
         meta["l2BasisRange"] = dict(levels["l2BasisRange"])
-    for k in ("gainDbVfs", "gainDbVfsByChannel"):
+    for k in ("gainDbVfs", "gainDbVfsByChannel", "gainSource", "gainBasisRange"):
         # [design 9.1]: the last device check's measured gain, so a later run's full scale in volts comes from it as the
-        # window's does (app.dacanalyse reads it from the meta into the record)
+        # window's does, with where it was read (app.dacanalyse reads them from the meta into the record)
         if isinstance(levels, dict) and levels.get(k) is not None:
             meta[k] = levels[k]
     used = _bits_in_use(levels)
