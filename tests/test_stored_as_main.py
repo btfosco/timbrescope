@@ -74,7 +74,11 @@ round, 7 CSV hashes more: a run whose verdict is in force gains the row "verdict
 the limits saved with the run)"), analog/fr_limit and present/analogue_thd_failed; and the rows a limit now grades on
 their own figures (Crosstalk's rows, Where IMD reaches 1 %) give that figure in the readings at full precision where
 they gave the printed text, present/pages_an_imd_sweep, sweep_ac_xtalk, sweep_aw_xtalk, sweep_old_xtalk and
-words_wa_xtalk: the same value, to its rounding; no flag and no number of main's moved.)"""
+words_wa_xtalk: the same value, to its rounding; no flag and no number of main's moved.)
+(Changed on purpose after 0.59.0, the DAC path checks' words: 3 CSV hashes move by words alone, the DSD runs
+present/check_dc_dsd and words_ws_dac, whose DoP reason says "noise or distortion stands over the stream's own", and
+words_ws_tvl, whose DSD records "could not see a slip of one DoP frame" (was "a one-sample slip"); no flag and no number
+moved.)"""
 from __future__ import annotations
 
 import json

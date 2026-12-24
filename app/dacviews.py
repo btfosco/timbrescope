@@ -227,17 +227,24 @@ class _Levels:
             # [design 9.2]: the DSD-to-PCM offset is the output at 0 dB SA-CD against the output at PCM full scale
             sacd = fs * 10.0 ** (offset / 20.0)
         self.sacd = sacd if sacd is not None and sacd > 0 else None
-        # the DoP check (dac.pathcheck._dop) measures each channel's offset against the full-scale output it was given:
-        # the output at 0 dB SA-CD is that full scale moved by the offset [design 9.2]. No other producer writes it.
+        # the DoP check (dac.pathcheck._dop) measures each channel's offset against the full-scale output it was given,
+        # that channel's own (the check's one figure in a run saved before each channel kept its own): the output at
+        # 0 dB SA-CD is that full scale moved by the offset [design 9.2]. Else the channel's own output at 0 dB SA-CD as
+        # the run read it (sacdVByChannel)
         self.sacd_by: Dict[str, float] = {}
         for c in _checks_named(res, "dop"):
             figs = c.get("figures") or {}
             fs_dop = _finite(figs.get("fullScaleV"))
             for ch, info in dict(figs.get("channels") or {}).items():
                 off = _finite((info or {}).get("offsetDb"))
-                base = fs_dop if fs_dop is not None and fs_dop > 0 else self.full_scale_v(str(ch))
+                own = _finite((info or {}).get("fullScaleV")) if "fullScaleV" in (info or {}) else fs_dop
+                base = own if own is not None and own > 0 else self.full_scale_v(str(ch))
                 if off is not None and base is not None:
                     self.sacd_by.setdefault(str(ch), base * 10.0 ** (off / 20.0))
+        by = rec.get("sacdVByChannel")
+        for ch, v in (by.items() if isinstance(by, dict) else ()):
+            if _finite(v) is not None and float(v) > 0:
+                self.sacd_by.setdefault(str(ch), float(v))
         if self.sacd is None and self.sacd_by:
             self.sacd = min(self.sacd_by.values())     # a reading of both channels: the lower, as L2's is
         # (0.50.0) Three-tone's tones are in dBFS against the full scale the run fitted (spectra.three_tone's
@@ -287,7 +294,8 @@ class _Levels:
         elif unit == "dBFS":
             ref = self.full_scale_v(channel)
         else:
-            ref = self.sacd_by.get(channel, self.sacd) if unit == "dB SA-CD" else None
+            # a channel with no figure of its own beside another's is not given that one
+            ref = (None if unit != "dB SA-CD" else self.sacd_by.get(channel) if channel and self.sacd_by else self.sacd)
         if ref is None:
             return None
         v = ref * 10.0 ** (value / 20.0)

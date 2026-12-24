@@ -1957,7 +1957,7 @@
 "present/check_dc_clean.json.gz|tvf|flags": [],
 "present/check_dc_clean.json.gz|tvl|flags": [],
 "present/check_dc_clean.json.gz|xtalk|flags": [],
-"present/check_dc_dsd.json.gz|csv": "e5a3c2f2cf8d32a463cd3e48be22558aa5f6cdf7af454bedff7c87de5718c8df",
+"present/check_dc_dsd.json.gz|csv": "29c2ca6ed635533f2f507353287eb62a1de187674e06b8bab60f22249e6748cc",
 "present/check_dc_dsd.json.gz|dac|flags": [
 {
 "code": "check",
@@ -8426,7 +8426,7 @@
 "present/words_wd_xtalk.json.gz|tvf|flags": [],
 "present/words_wd_xtalk.json.gz|tvl|flags": [],
 "present/words_wd_xtalk.json.gz|xtalk|flags": [],
-"present/words_ws_dac.json.gz|csv": "fa7c50323420f673b9ac16fae7dea1739369973c7243c552116591a58c38dd01",
+"present/words_ws_dac.json.gz|csv": "c18651d277070cf4bde075a0347e2e772369bca710a8a7da4c310a5741ad9c9f",
 "present/words_ws_dac.json.gz|dac|flags": [
 {
 "code": "check",
@@ -8938,7 +8938,7 @@
 "text": "A dropout at −20 dB SA-CD"
 }
 ],
-"present/words_ws_tvl.json.gz|csv": "5a02ff0ce2e391cf541bd14e3226e6b2eaa1202ba65ba999ac7e252e8fc0a65d",
+"present/words_ws_tvl.json.gz|csv": "2fc2accfa481a3f775d12b699a94b5702a3ce01069a51c8dbd4f87d1affc0fa3",
 "present/words_ws_tvl.json.gz|imd|flags": [
 {
 "code": "check",

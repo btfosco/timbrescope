@@ -1685,6 +1685,9 @@ REASONS = {
     "player-tones": _r("inconclusive", "possibly player's tones", "The flagged block may be the converting player's own tones.",
                        "The flagged block may be a break in the stream, or come from other lines in the record or the player's "
                        "filter settling at the record's start or end."),
+    "line-unexplained": _r("failed", "line not explained", "A strong line where neither this rate nor another puts an image.",
+                           "A strong line sits where no standard rate puts the tone's image.",
+                           "Turn off resampling and any other sound in the playing system, then run again."),
     "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Check the DAC is chosen, unmuted and wired to the analyzer's inputs."),
@@ -1709,7 +1712,7 @@ REASONS = {
     "no-image": _r("missing", "no image seen", "The tone came through but no image of it was seen.",
                    "The rate-check tone came through but no image of it was seen: the DAC's filter may remove it."),
     "bits-unproven": _r("inconclusive", "later bits not shown", "The toggles past the bits shown could not be told in use.",
-                        "The toggles past the bits shown could not be told in use: the DAC's own noise hides them."),
+                        "The toggles past the bits shown could not be told in use: noise, or a USB frame-rate line, hides them."),
     "dithered-word-fits": _r("inconclusive", "a shorter word could fit", "A shorter word with dither would read the same.",
                              "A path that dithers to a shorter word reads the same past the bits shown."),
     "bits-short": _r("failed", "fewer bits in use", "Fewer bits move the output than the word sent.",
@@ -1761,7 +1764,9 @@ REASONS = {
                    "The DAC's output for a DSD tone was hiss, the tone with a burst of hiss, or no tone.",
                    "Check that the player plays DSD files, then run again."),
     "decode-unproven": _r("missing", "over the stream's noise", "The decoded noise stands over the stream's own: cause not shown.",
-                          "The decoded tone's noise and distortion stand over the stream's own; whose they are is not shown."),
+                          "The decoded tone's noise or distortion stands over the stream's own; where it comes from is not shown."),
+    "decode-differs": _r("missing", "unlike the stream's own", "The decoded figures do not match the stream's own.",
+                         "The decoded tone's THD+N or noise is under the stream's own, or the stream's own is not known."),
     "dop-level-off": _r("inconclusive", "decoded off its level", "Decoded, but at neither level a DSD-to-PCM offset gives.",
                         "The decoded tone is at neither level a DSD-to-PCM offset gives: 0 or about −6 dB.",
                         "Check the DAC's DSD volume or gain setting, then run again."),
@@ -1838,7 +1843,10 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
             past_tone = isinstance(tone, (int, float)) and isinstance(reach, (int, float)) and tone >= reach
             return "tone-past-reach" if past_tone or not isinstance(reach, (int, float)) else "image-past-reach"
         if word == "failed":
-            return ("resampled" if has("elsewhereHz") or has("displacedHz") else
+            bad = [x for x in chans if x.get("word") == "failed"] or every
+            moved = any(x.get("displacedHz") or (x.get("elsewhereHz") and not x.get("unexplained")) for x in bad)
+            return ("line-unexplained" if any(x.get("unexplained") for x in bad) and not moved else
+                    "resampled" if has("elsewhereHz") or has("displacedHz") else
                     "nothing-through" if any(x.get("toneSeen") is False and x.get("referenceSeen") is False for x in every) else
                     "reference-missing" if any(x.get("referenceSeen") is False for x in every) else None)
         if word == "cannot tell":
@@ -1897,7 +1905,12 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
         near = lambda x, a, b: (isinstance(x.get(a), (int, float)) and isinstance(x.get(b), (int, float))   # noqa: E731
                                 and abs(float(x[a]) - float(x[b])) <= DOP_MATCH_DB)
         matched = [x for x in chans if near(x, "thdnDb", "ownThdnDb") and near(x, "noiseDb", "ownNoiseDb")]
-        return "dop-level-unknown" if chans and len(matched) == len(chans) else "decode-unproven"
+        if chans and len(matched) == len(chans):
+            return "dop-level-unknown"
+        over = lambda x, a, b: (isinstance(x.get(a), (int, float)) and isinstance(x.get(b), (int, float))    # noqa: E731
+                                and float(x[a]) - float(x[b]) > DOP_MATCH_DB)
+        return ("decode-unproven" if not chans or any(over(x, "thdnDb", "ownThdnDb") or over(x, "noiseDb", "ownNoiseDb")
+                                                      for x in chans) else "decode-differs")
     if family == "deemphasis":
         return {"failed": "deemph-applied", "cannot tell": "deemph-unclear", "not shown": "few-points"}.get(word)
     if family == "lowpass" and word == "not shown" and not f:
@@ -2132,10 +2145,13 @@ def _continuity_records(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = N
         elif pl.get("word") in PILOT_WORDS and pl.get("word") != "confirmed":
             row = ("failed" if pl["word"] == "failed" else "cannot tell", f"the pilots around {label}: {text}")
         elif codes:
-            row = ("cannot tell", RECORD_WORDS.get(codes[0]) or REASONS.get(codes[0], {}).get("why", "").rstrip("."))
+            # (a DSD record is held to the DoP carrier's frame, not to one of its samples)
+            row = ("cannot tell", "it could not show a slip of one DoP frame, 16 DSD samples"
+                   if codes[0] == "coarse-slip" and x.get("frameDsdSamples") else RECORD_WORDS.get(codes[0]) or REASONS.get(codes[0], {}).get("why", "").rstrip("."))
         elif label in checked or pl.get("word") == "confirmed":
             row = ("confirmed", (f"the pilots around {label}: {text}" if pl.get("word") == "confirmed" else "nothing flagged")
-                   + (f"; the smallest slip it could show {_slip_words(slip)}" if not pl and slip is not None else ""))
+                   + (f"; the smallest slip it could show {_slip_words(slip)}" if not pl and slip is not None else "")
+                   + (f"; its {_unread_words(x['unreadS'])} not read by the block check" if not pl and x.get("unreadS") else ""))
         else:
             row = ("unrecorded", "")
         d = (describe("continuity", row[0], codes[0] if codes else None) if row[0] != "unrecorded"
@@ -2213,6 +2229,7 @@ _FINDINGS = (
     (re.compile(r"^nothing flagged\b.*"), "nothing found"),
     (re.compile(r"^nothing in it could show a slip\b.*"), "nothing in it could be timed"),
     (re.compile(r"^it could not show a slip of one frame\b.*"), "could not see a one-sample slip"),
+    (re.compile(r"^it could not show a slip of one DoP frame\b.*"), "could not see a slip of one DoP frame"),
     (re.compile(r"^not judged for continuity\b.*"), "not timed by design"),
     (re.compile(r"^the pilots round it depart\b.*"), "timing tones moved"),
 )
@@ -2237,6 +2254,12 @@ def short_finding(text: str) -> str:
             out.append(c)
     # (one kind found at several places: said once, with how many; the whole finding says where)
     return "; ".join(c + (f" ({out.count(c)} places)" if out.count(c) > 1 else "") for c in dict.fromkeys(out))
+
+
+def _unread_words(ends: Any) -> str:
+    """The ends of a record its block check left unread, in words (dac.pathcheck.unread_ends)."""
+    from dac.pathcheck import unread_ends
+    return unread_ends(ends)
 
 
 def _slip_words(s: float) -> str:

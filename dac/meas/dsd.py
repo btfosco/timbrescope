@@ -535,19 +535,29 @@ def _sacd_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str]:
 
 def _pcm_fs_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str]:
     """PCM full scale's output on channel ch, volts RMS of a full-scale sine: pcm:t0 of this run (its fitted line over
-    its amplitude as sent), else L2 at L1 [design 9.1] from the run, else dac.fullScaleV as the person gives it."""
+    its amplitude as sent, where it stands over its noise: a dead channel's fit is noise and no scale), else the device
+    check's gain at a linear drive, which holds whatever the DAC does at L1, else L2 at L1 [design 9.1] from the run,
+    channel ch's own where the record has L2 by channel (none for ch: not the other channel's), else dac.fullScaleV as
+    the person gives it."""
+    from dac import pathcheck as _PC               # here, as s11_lock has it: dac.pathcheck reads this module too
     if inp.has("pcm:t0"):
         p = inp.part("pcm:t0")
         try:
             lf = _tone(p, ch)
-            return _gain_v(lf) / math.sqrt(2.0), "PCM full scale read on pcm:t0, played on the same stream"
         except _Dash as e:
             return None, f"pcm:t0 could not be read: {e.reason}"
+        if not _PC._Rec(p, ch).seen(float(lf.line.freq)):
+            return None, "pcm:t0 could not be read: its tone does not stand over its noise"
+        return _gain_v(lf) / math.sqrt(2.0), "PCM full scale read on pcm:t0, played on the same stream"
+    v = _PC._gain_scale(inp, ch)
+    if v:
+        return v, _PC.GAIN_SCALE_WORDS
     if inp.l2_v and inp.l1_dbfs is not None:
-        by = (inp.record or {}).get("l2VByChannel") or {}
-        l2 = _fin(by.get(ch)) if isinstance(by, dict) else None
-        l2 = l2 if l2 is not None and l2 > 0 else float(inp.l2_v)
-        return l2 * 10.0 ** (-float(inp.l1_dbfs) / 20.0), "PCM full scale from L2 at L1 (9.1) of the device check"
+        by = (inp.record or {}).get("l2VByChannel")
+        by = _PC._per_channel(by) if isinstance(by, dict) else {}
+        l2 = by.get(ch) if by else float(inp.l2_v)
+        if l2:
+            return l2 * 10.0 ** (-float(inp.l1_dbfs) / 20.0), "PCM full scale from L2 at L1 (9.1) of the device check"
     given = _fin(((inp.settings or {}).get("dac") or {}).get("fullScaleV"))
     if given is not None and given > 0:
         return given, "PCM full scale as given (dac.fullScaleV), not measured"
@@ -561,7 +571,8 @@ def _pcm_fs_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str]:
 
 def s1_reference(inp: MeasInput) -> Result:
     """[design 10.3 S1, 9.2]: the output at 0 dB SA-CD (1 kHz, dsd:t0) in volts, and the DSD-to-PCM offset, the
-    output at 0 dB SA-CD against the output at PCM full scale (pcm:t0; else L2 at L1, else dac.fullScaleV as given):
+    output at 0 dB SA-CD against the output at PCM full scale (pcm:t0; else the device check's gain, else its L2 at L1,
+    else dac.fullScaleV as given):
     0 dB by the Scarlet Book's recommendation [SA-CD Part 2 E.1], about -6 dB on many DACs. The stream's own tone
     level as sent is printed beside. The record carries sacdV, sacdVByChannel, dsdOffsetDb and dsdOffsetDbByChannel,
     which app.dacanalyse keeps with the run [design 11.1]."""
@@ -870,13 +881,15 @@ def s2_highest(inp: MeasInput) -> Result:
                                        f"must start lower to find it"))
                 under = True
             elif found is None:
+                # both limits may be reached in one step: the level is the lower of the two crossings [AES17 6.2.1]
+                met = []
                 if thdn >= _T.L1_THDN_DB:
-                    found = (lvl if prev is None else _cross(prev[0], lvl, prev[1], thdn, _T.L1_THDN_DB),
-                             f"THD+N reaches {_W.db(_T.L1_THDN_DB)}")
-                elif comp is not None and comp <= -_T.L1_SHORTFALL_DB:
-                    found = (lvl if prev is None or prev[2] is None else
-                             _cross(prev[0], lvl, prev[2], comp, -_T.L1_SHORTFALL_DB),
-                             f"the output falls {_W.db(_T.L1_SHORTFALL_DB)} short of following")
+                    met.append((_cross(prev[0], lvl, prev[1], thdn, _T.L1_THDN_DB),
+                                f"THD+N reaches {_W.db(_T.L1_THDN_DB)}"))
+                if comp is not None and comp <= -_T.L1_SHORTFALL_DB:
+                    met.append((_cross(prev[0], lvl, prev[2], comp, -_T.L1_SHORTFALL_DB),
+                                f"the output falls {_W.db(_T.L1_SHORTFALL_DB)} short of following"))
+                found = min(met, key=lambda q: q[0], default=None)
             prev = (lvl, thdn, comp if comp is not None else math.nan)
         prof_top = max((float((p.sent.figures or {}).get("profile", {}).get("highestDbSacd") or lvl)
                         for lvl, n, p in pts), default=TOP_DB_SACD)
@@ -1938,7 +1951,8 @@ def s11_lock(inp: MeasInput) -> Result:
     """[design 10.3 S11]: lock and switching. Lock from the DoP path check (dac.pathcheck.dop) on the first DSD tone
     part, with each channel's PCM full scale from pcm:t0 where the run played it (so the decoded tone's level can be
     the witness [design 4.4, 6.2]; a balance moves one channel only [design 6.1, 13.1]), and the run's other DSD tone
-    parts looked at for a moment out of lock, as path.dop does (dac.pathcheck._lock_elsewhere); switching from PCM
+    parts, and each part's further captures, looked at for a moment out of lock, as path.dop does
+    (dac.pathcheck._lock_elsewhere); switching from PCM
     played on the same stream after DSD (pcm:t0: the DAC left DSD mode when DoP's markers stopped [DoP 1.1 §4: one
     missing marker switches back], read as its THD+N); a transient's peak where one was captured, else a dash saying
     none was [design 10.2 X21]."""

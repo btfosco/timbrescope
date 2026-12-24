@@ -3643,7 +3643,12 @@ with the computer's devices; `words` where it has none).
 **The four words.** Every path check ends in one of `confirmed`, `not shown`, `cannot tell` or `failed`, exactly those
 strings, never "passed": `rate` (the rate-check tone's image 100 Hz above it, where a converter at the signal's rate puts it, read on every
 driven channel; `failed` where an image stands well over the noise where a converter at another rate puts it, even
-beside the expected one, the places in `figures.displaced`; `cannot tell` where the expected image stands and a line
+beside the expected one, the places in `figures.displaced`, and where a line stronger than the expected image, or with
+no expected image seen, stands at no place a converter at any of the program's rates puts one: `figures.unexplained` is
+then true and the text says the path resampled to some other rate or another signal is present; where no expected image
+is seen and the line that fails the check lies on a multiple of the USB frame rate, the text says a USB frame-rate line
+can't be ruled out and `figures.usbLineHz` is that line; each channel is read beside the first of the run's 997 Hz
+tones that drives it; `cannot tell` where the expected image stands and a line
 over the noise stands elsewhere above half the rate, weaker than it and at none of the other rates' image places, the
 words naming it; the products of the tone and its images that an analogue stage makes (at k × the rate ± h × the tone,
 h from 0, a multiple of the rate itself, to 5) are expected beside the image and are neither; a line within 100 ppm
@@ -3651,7 +3656,7 @@ of a multiple of the USB frame rate (1 kHz; the USB lines are on their own clock
 stronger of the lines at the multiples either side, or one at a multiple of 8 kHz that stands less than 10 dB over the
 stronger of the lines at the multiples of 8 kHz either side, is a USB frame-rate line, not the DAC's, and is not taken
 for an image: where it lies at another rate's image place, the text names it and `figures.displacedLeftOut` lists it;
-it does not show the converter's own rate, and the run's summary says so beside a confirmed one. Where the expected
+it does not show the converter's own rate, and the run's summary and the procedure's own say so beside a confirmed one. Where the expected
 image is seen, a line on a USB multiple at another rate's image place counts as a resampled image only where the
 expected image, carried over by the same converter, stands beside it (at its mirrored place, within 10 dB of the level
 the image's ratio to the tone puts it at); without it, a line that stands over the multiples beside it gives
@@ -3665,7 +3670,9 @@ L2 the gate showed as a dash), so only a break withholds one; against the same D
 minutes) `cannot tell`, the text saying it can't be told from the reading's own spread, and only one past 0.3 dB
 `failed`; the gain at a linear drive against the earlier run's is judged in the same three zones; `cannot tell`, said, where an earlier
 run's L2 has no L2 of this run to be held against (with the reason this run has none), or where L1 moved more than 0.5 dB from the earlier run's and no gain
-at a linear drive was compared, as a gain change before a limit in the path leaves the output at L1 as it was), `word length (toggle)`, `word length
+at a linear drive was compared, as a gain change before a limit in the path leaves the output at L1 as it was;
+`figures.makerOk` and `figures.earlierOk`, over both channels, are false where one is off, null where one was not
+compared, true only where every channel was compared and is within), `word length (toggle)`, `word length
 (sub-LSB tone)` and `word length (dither)` (three ways of seeing whether the low bits arrive; the toggle's
 `figures.bitsInUse` counts a bit only where its record's noise rules out a shorter word with TPDF dither, which keeps
 the toggles' mean, and `figures.lastToggleSeen` is the last toggle seen to fall, so over a noisy analyzer a clean path
@@ -3673,44 +3680,61 @@ can show fewer bits than it toggles and is `cannot tell`; where a channel's late
 dither explains, `figures.channels.<ch>.ditheredFrom` names the bit, the bits in use are only those before it, even
 where a later toggle fails, and `figures.bitsInUseFound` is false; `figures.bitsInUse` is so the width the noise
 proves, and `figures.bitsByCriterion` the count by AES17 6.7.3 b's criterion alone, the toggles' fall, with
-`figures.bitsByCriterionFound` true where that count was found on every channel; where it is more than the width the
-noise proves, the reading "Bits in use (toggle, narrow band)" gives it with a note that the noise proves the narrower
-width kept, as a path dithered to that width would read the same, and the word is not `confirmed`; the toggle's tone
+`figures.bitsByCriterionFound` true where that count was found on every channel; the reading "Bits in use (toggle,
+narrow band)" gives that count wherever it was found, and where it is more than the width the
+noise proves, a note says that the noise proves the narrower
+width kept, as a path dithered to that width would read the same, and the word is not `confirmed`;
+`figures.channelsPlayed` lists the channels the toggles were played on: a count from one alone is that channel's (the
+reading's `channel`), and the text says the other was not played; the toggle's tone
 lies at a quarter of the rate, which at 48 and 96 kHz is a multiple of the USB frame rate (12 and 24 kHz), whose line
 is on its own clock: where the tone lies within 3 bins and 100 ppm of such a multiple, the line there is read in the
 same check's toneless records (`zero`, `zero:codes`), and a toggle's fall outside 3 to 9 dB, or a toggle gone where it
 should stand, that the line and the bin's noise together could explain is `cannot tell`, never `failed`, and no bit
-is counted past it; `figures.usbLine` `{hz, dbfs, read}` then gives the multiple and the strongest line read there
+is counted past it; nor is a toggle counted that would not stand 10 dB over its bin's noise with that line taken off,
+since the line alone could read so (`cannot tell`); `figures.usbLine` `{hz, dbfs, read}` then gives the multiple and the strongest line read there
 (`dbfs` null and `read` false where no toneless record was played), and `figures.usbNote` says that the toggle's bin may
-include that line, in the detail and among the notes of the reading "Bits in use (toggle, narrow band)"; the sub-LSB tone
+include that line, in the detail and among the notes of the reading "Bits in use (toggle, narrow band)", a dash
+included; the sub-LSB tone, here and in the dither check,
 is read on each channel against that channel's own full scale: the gain at a linear drive where the device check
 measured it (`gainDbVfsByChannel`), else this run's −20 dBFS tone, else its L2 raised by L1's distance under 0 dBFS
 (L2 is the output at L1; not used where L1 is only a bound), else that channel's figure in the run's other reference
 tones), `continuity` (no dropout,
 repeat or splice; `figures.byBlocksAlone` lists the records no other witness (pilots, predictor or periods) could
 show a slip of one frame in, `figures.slipByBlocks` every record whose quoted smallest slip rests on its block check,
-and for each the text names the places it tried, none within half a block of the blocks' ends; a record that could
+and for each the text names the places it tried, none within half a block of the blocks' ends; where the block check
+left a record's ends unread, `figures.parts.<label>.unreadS` is `[start, end]` in seconds, and the text and the
+record's row in the evidence say it, unless pilots time the whole stretch; a `failed` text names the records left out of the word as
+well; the text says that pilots round a record show a steady drift between them, not a clock that moved away and came
+back; a record that could
 not show a slip of one frame keeps the word from `confirmed` (`figures.notTimed` lists those nothing could time at
 all), except one the program does not time: played with no pilots round it, its tone on every driven channel over
 0.45 of the rate (the rate-check tone, a 44.1 kHz sweep's 20 kHz point) or too weak to time by its block check (a
 predicted scatter between blocks over 10 ns), or a DSD record with no tone (`dsd:zero`, `dsd:silence`: pilots round a
 DSD stream are not built), which is named in the text and in `figures.setAside` (and its part's
 `setAside`) and does not hold the word; a DSD record, carried over DoP, is held to one DoP carrier frame, the 16 DSD
-samples each DoP word carries for a channel and the least a transport can drop or repeat, not to one DSD sample:
-`figures.parts.<label>.frameS` is that frame in seconds and `frameDsdSamples` 16, and where the record's block check
+samples each DoP word carries for a channel and the least DoP can drop or repeat, not to one DSD sample:
+`figures.parts.<label>.frameS` is that frame in seconds and `frameDsdSamples` 16 (its `periods.<ch>.oneFrameTimes`, how
+far a slip of one frame would stand over what the period comparison flags, is for that frame too, with
+`oneDsdSampleTimes` beside it for one DSD sample), and where the record's block check
 could not tell only because its smallest slip was over one DSD sample yet within the carrier frame, nothing else
 flagged, that slip is taken as shown and `blocksOverOwnFrame` is true; the text names the DSD records so held),
 `channels` (left is left), and for DSD `dop` (each channel's decoded tone held against that
 channel's own PCM full scale, read as S11 reads it: from this run's `pcm:t0` where it was played (withheld, and the
-detail says why, where that capture can't be read), else that channel's own L2 at L1 (the record's `l2VByChannel`,
-else the run's L2), else `dac.fullScaleV` as given, else what that channel shows in the run's other PCM parts; its
-level and its match
-with the stream's own noise and THD+N each read and said, "locked" only where the tone is at its expected level;
+detail says why, where that capture can't be read or its tone does not stand over its noise), else from the gain the
+device check measured at −20 dBFS (`gainDbVfsByChannel`), else that channel's own L2 at L1 (the record's `l2VByChannel`;
+the run's one L2 only where the record holds none by channel), else `dac.fullScaleV` as given, else what that channel shows in the run's other PCM parts;
+S11's text says which it was, and `dsdOffsetDb` is worked out from the same figure; its
+level, and its noise and its THD+N each against
+the stream's own, are read and said one by one, "locked" only where the tone is at its expected level; where the noise is over the
+stream's own and the run played `dsd:silence` or `dsd:zero`, `figures.channels.<ch>.floors` sets beside it the floor
+read on each, `{record, floorDb, floorDbv, rangeDbv, sumDb, overSumDb}` (dB re the decoded tone, dBV, and the stream's
+own noise and that floor added as powers), without changing the word;
 `figures.judgedOn` names the capture judged, and the run's other single DSD tones at or under 0 dB SA-CD are looked at
-for lost lock, `figures.lockLookedAt`: a burst of hiss in any of them, or no decoded tone or the tone in a hiss in one
+for lost lock, `figures.lockLookedAt`, as are each tone's further captures, the one a range up and the first range read
+again (overloaded ones left out), `figures.lockLookedAtFurther`: a burst of hiss in any of them, or no decoded tone or the tone in a hiss in one
 at −20 dB SA-CD or over, `figures.lockLostElsewhere`, fails the check);
-`readback` and `bit for bit` where they exist; on the
-file route `de-emphasis`. Only `failed` says the path is wrong; `not shown` and `cannot tell` say what the run could
+`readback` and `bit for bit` where they exist; in a converter's frequency sweep, on either route,
+`de-emphasis`. Only `failed` says the path is wrong; `not shown` and `cannot tell` say what the run could
 not see, with the reason in `detail`. Beside the word, a check records why it is not `confirmed` as a
 short stable code, `reason` (for example `no-loopback`, `not-on-grid`, `under-noise`, `slip`), and each member's own in
 `reasons` (by channel, part, record, or reading and channel: `{"L": "moved"}`, `{"k1H3:t1|R": "under-noise"}`); a

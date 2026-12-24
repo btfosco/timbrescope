@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from present_claims import FIXTURES, claims, frozen, load  # noqa: E402
 
 import dac.native as N  # noqa: E402
+from dac.pathcheck import PILOTS_LIMIT_WORDS  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -44,6 +45,9 @@ def test_a_run_made_today_makes_the_claims_frozen_from_0_6_0(tmp_path):
         if "top" in want and "top" in got:
             quiet = {c["text"] for c in (rec.get("results") or {}).get("checks") or [] if c.get("outcome") == "noted"}
             assert quiet == {t for _, t in want["top"] if t.startswith("K2 two ranges") and " not shown: " in t}, (name, quiet)
+            # (changed on purpose after 0.59.0: continuity says beside the records timed by the pilots what these can't
+            # show; its level and the rest of its words as they were)
+            got = dict(got, top=[[lv, t.replace(f" ({PILOTS_LIMIT_WORDS})", "")] for lv, t in got["top"]])
             want = dict(want, top=[["ok" if t in quiet else lv, t] for lv, t in want["top"]])
         for k in want:
             assert got.get(k) == want[k], (name, k)
