@@ -51,8 +51,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   measurement. A card is at least 350 px wide at 1440 and 1280; where two of that width do not fit (a CSS container
   named `step`), there is one stack.
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
-  *Checked by `test_ui_rules_pattern.py`.* On a page it is a line of the card that it belongs to: the levels of a Stepped level
-  sweep that a DAC plays stand under Format, in Signal source.
+  *Checked by `test_ui_rules_pattern.py`.* On a page, such a fact is a line of the card that it belongs to. For example,
+  when a DAC plays a Stepped level sweep, the line Levels is under Format in the Signal source card.
 
 ## 2. Rows
 
@@ -73,10 +73,10 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   font's characters (`QA.textPx`), so no row is measured after it is drawn.
 
 - **Two to four choices are segmented buttons. Five or more are a pulldown.** `QA.choice` decides by the number of choices
-  offered; the code that asks for the control never does. A segmented button holds a short name alone ("64k", "Both tones, RMS"):
-  what a longer name would say stands under the control, as a fact of the choice that is made. (A setting that a step may take from the project is a pulldown whatever
-  the number: rule 7.) A setting whose number of choices depends on another
-  setting changes form with it. Segmented buttons that do not fit on one line keep their words on two lines, or stand
+  offered; the code that asks for the control never does. A segmented button has only a short name ("64k", "Both tones, RMS").
+  The line under the control gives the details of the selected choice. (A setting that a step may take from the project is a
+  pulldown whatever the number: rule 7.) A setting whose number of choices depends on another setting changes form with it.
+  Segmented buttons that do not fit on one line keep their words on two lines, or stand
   two by two, or one under the other. The tabs over a graph are not a setting, so the rule does not apply to them. The
   other exceptions, each with its reason, are in `EXEMPT` in `test_ui_rules_layout.py`.
 - **Both forms do the same.** Clicking the choice that is already selected does nothing, as in a pulldown, unless its
@@ -130,7 +130,7 @@ A click opens a popover beside the (i), and so do Return and Space. It holds the
 the setting is changed (`risks` in `help.json`, always whole), then a line for each choice where the choices need one, or
 the topic's paragraph about the setting, and More, which opens the topic in the Guide. It closes with Esc, with a click
 elsewhere, with a second click on the (i) and when a dialog opens over it. Opened from the keyboard, it takes the keyboard
-and gives it back to the (i). The paragraph goes on from the explanation above it: it says what to choose and never repeats the
+and gives it back to the (i). The paragraph follows the explanation above it. It says what to choose and never repeats the
 explanation. Resting the pointer on the (i) for 300 ms opens it too. *Checked by `test_ui_rules_text.py`
 and `test_ui_rules_protection.py`.*
 
@@ -144,13 +144,15 @@ step's settings in the sequence editor. It hides the explanations and the cards'
 Two meanings, two colours, each with a bar at the left of the row and words under the control:
 
 - **Blue: the setting is not at its default.** The line under the control reads "Default 1.4 s · Reset", the default muted and
-  written as the control writes it. Where the control's usual digits would name another value, the default has the digits it needs
-  ("Default 10.04 dBrG"), and a value that would look the same as its default is shown with all its digits. It is a fact, so
-  it is always shown. The default named is the value that Reset puts in: where a default depends on another setting (`DEFAULT_WHEN` in
-  `app/settings.py`: the window of a sweep from an outside source, a list of levels in volts), the one that goes with it. A list of
-  numbers is compared by its numbers, however it was typed (`isAt()`). `ownOf()` in `panels.js` says whether a row is marked,
+  written as the control writes it. If the control's usual number of digits would show a different value, the default is written
+  with as many digits as it needs ("Default 10.04 dBrG"), and a value that would look the same as its default is shown with
+  all its digits. It is a fact, so
+  it is always shown. The line names the value that Reset stores. If a default depends on another setting (`DEFAULT_WHEN` in
+  `app/settings.py`), it names the default that matches that setting. Examples are the window of a sweep from an external source and a
+  list of levels in volts. A list of numbers is compared by its numbers, however it was typed (`isAt()`). `ownOf()` in
+  `panels.js` says whether a row is marked,
   `ownLine()` draws the line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
-  The app refuses some defaults beside certain values of another setting; `QA.resetGuard()` in `core.js` lists them, and the pages and
+  The app refuses some defaults if another setting has certain values; `QA.resetGuard()` in `core.js` lists them, and the pages and
   the sequence editor both ask it. Burst period, whose default is 1000 cycles, must be longer than Burst length: while the app would
   refuse the default, the line names it without Reset, and Reset card resets both. A file, a noise and Off (listen only) have no
   frequency, so a frequency that is too high for a tone at this sample rate can be set without being shown. The reset of the waveform
@@ -162,12 +164,12 @@ A row has one bar. A field inside another setting's row (`nest()`, the number of
 row is marked, but keeps its line with its own Reset.
 
 The blue mark is on in the sequence editor and on the pages listed in `MARKS_DEFAULT` in `panels.js`. **To add a page**, put
-its id in that list, and add it to the pages of `test_the_mark_is_on_for_the_pages_listed_alone`. A page marks its own settings
-but for those that only say how a result is shown (kind `view`): the ones that its cards' Reset card puts back. The default comes
-from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` decides what Reset stores: the one that goes with the
-settings in force as it is applied, after every change made before it. On most pages, if a
-Reset would put one end of a range past the other, the app refuses it with the cause, as it refuses a typed value. On Noise & hum,
-IMD, Crosstalk sweep, CMRR and Output & input impedance the line has no Reset then, and says what to change first ("Default 7000 Hz ·
+its id in that list, and add it to the pages of `test_the_mark_is_on_for_the_pages_listed_alone`. A page marks the settings that
+Reset card resets. It does not mark a setting that only affects how a result is shown (kind `view`). The default comes
+from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` decides what Reset stores: the default that matches the
+settings in force when the reset is applied, after all earlier changes. On most pages, if Reset would move one end of a range
+past the other, the app refuses it and gives the cause, as it does for a typed value. On Noise & hum,
+IMD, Crosstalk sweep, CMRR and Output & input impedance the line then has no Reset and says what to change first ("Default 7000 Hz ·
 Change Lower tone frequency first"); Reset card resets both ends. The line of Second load names its default without Reset while the
 first load is the same ("Default 4 Ω · The same as the first load"), because no run can use two equal loads, and Reset card leaves
 that setting out.
@@ -241,7 +243,7 @@ the step sets in place of the project's, which is listed whatever its value, and
 
 A file or a folder is shown by its name, never by its path. Where a line names two files of the same name, each is given
 from the folder in which they differ: “A/tone.wav” (`QA.fileWords()`). Where a person may want to open the location, the
-link "Reveal in Finder" stands under the name (`reveal()` in `panels.js`). The app opens only these locations: its projects
+link "Reveal in Finder" is under the name (`reveal()` in `panels.js`). The app opens only these locations: its projects
 folder, the open project and the folder of sequences. Two places still show a path: the field File on Signal generator,
 where the path is what is typed, and the hover text of a project in a list.
 *`test_ui_rules_layout.py` checks the text of the measurement and settings pages.*
