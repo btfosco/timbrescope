@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 23 December 2026, at version 0.59.0.
+Last updated: 24 December 2026, at version 0.60.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,14 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.60.0 (the sequence editor and Level & distortion as the pattern); for later, or the owner's:
+    - [ ] a step whose DAC format comes from another step shows the rows of one format only
+    - [ ] with no project open, the editor draws every step as it would run in an analyzer project
+    - [ ] taking a level away from a step puts in the app's default where no value can be worked out
+    - [ ] the hookup sheet of a sequence still describes steps that are switched off (answered in issue #6,
+          question 5: only the steps that run; built in the next release)
+    - [ ] the two stacks of a page can differ much in height
+    - [ ] the Reset card of Stepped level sweep is cured with the other sweep pages
   - Left from 0.59.0 (a new project starts with the default settings); for later, or the owner's:
     - [ ] a single Noise & hum run applies a noise limit by the page's Noise limit metric, whatever the limit was
           set as (a sequence's step gives no verdict then): cured with item 6d
@@ -1338,7 +1346,7 @@ and feedback are queued in issue #6.
       marked "Default … · Reset"; what a step takes from the project shown as "Project · value"; no folder path
       in the window. In this order:
   - [x] (0.58.0) the shared code that every page draws with, and a test that walks every page against the rules
-  - [ ] the sequence editor and Level & distortion, complete, as the pattern
+  - [x] (0.60.0) the sequence editor and Level & distortion, complete, as the pattern
   - [ ] every other page, with its older text shortened in the same pass
   - [ ] the start page, the sheets and the Guide
 - [ ] **6d. The pages put back after a sequence run** (from 0.57.0; issue #6): a run leaves every measurement

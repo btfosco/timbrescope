@@ -1,7 +1,121 @@
 # Changes
 
-Changes to how Timbrescope computes its readings, newest first: what changed, why, and how far readings move. Changes
-to the window, the settings or the interface that leave every reading as it was are not listed here.
+Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
+settings are listed too, and say so where they leave every reading as it was.
+
+## Version 0.60.0, 24 December 2026: the sequence editor in two columns; a mark on each setting not at its default
+
+**What changed.** The sequence editor has a new arrangement:
+
+- **Its header** has the title and a tag: Draft if the sequence has never been saved, Unsaved if it has changes that
+  are not saved. The file path is gone. A saved sequence has the link Reveal in Finder instead.
+- **The step's header is one row**: which step it is, its measurement, its name, the arrows that move it, Duplicate
+  and Remove.
+- **Before the step runs is one line** while nothing is set there. It opens by itself when something is set there or
+  an entry is wrong. Each field has a short description, and its (i) gives the details.
+- **Pass or fail is a note beside Measurement settings** while the step has no limit of its own. The note says whether
+  the project's limit applies, Limits is off in the project, or the step is never graded. It shows the value of the
+  project's limit only if the run is certain to use it. A step's own limit also applies to later steps of the same
+  measurement that have no limit of their own. Add a limit opens a bar with Limit check, Limit and On failure, and
+  changes nothing until you use it.
+- **The cards stand in two columns**: what is played and its format at the left; the acquisition, the analysis and
+  most other cards at the right. For some measurements, one to three other cards, such as Analyzer input, are also at
+  the left, to make the columns more equal in height. There are no gaps between the cards, and no card changes column
+  while the editor is open. Labels are at the left of their controls, except where a control needs the full width of
+  the card.
+- **What comes from the project** is shown in two ways. A setting that a step can't change is a line in the card From
+  project. A setting that a step may change is a pulldown whose first entry is the project's value, such as Project ·
+  48 kHz. Once the step has its own value, the line under the control says Set in this step, and Use project removes
+  that value. If an earlier step of the sequence sets the value, the entry names that step.
+- **Show descriptions** is at the head of the step's settings too.
+- **A step that runs with a DAC shows one Generator level**, the one in dBFS. The one in dBV is for the analyzer's
+  outputs, which play nothing in such a step. If the step states it, no reset removes it, and the card From project
+  says so.
+- **A step that can run either way shows the settings for both.** A step without its own Signal source uses the one
+  that another step sets. If that step is turned off, the source can be different, so the step may run through the DAC
+  or through the analyzer's outputs. A line at the top of the step says so, and each card says when it is used.
+- **A level set relative to a measured level shows a figure only if the run is certain to play it.** A sequence file
+  can set a DAC's level as 20 dB under its maximum input level. The editor showed this as −20 dBFS, and Make it a
+  plain value saved −20 dBFS, even when the maximum was −6 dBFS and the run played −26 dBFS. It now shows −26 dBFS if
+  the project's last DAC check found that maximum. If an earlier step measures that maximum, the field shows a dash
+  and the reason, and Make it a plain value lets you enter a figure. The same applies to an output level that depends
+  on a gain measured by a step.
+- **The project's values follow the project** while the editor is open.
+
+**A setting that is not at its default has a blue row**, with the line "Default 1.4 s · Reset" under the control. The
+line shows the value that Reset restores, even if that value depends on another setting. For a frequency sweep from an
+outside source with Resample to FFT bin Off, the default window is Kaiser 14. For a level sweep with Custom list at
+the device's output, the default list is in volts or watts. The sequence editor has this in every step, instead of the
+tag Not the default and the ×. Level & distortion has it too, for the settings that Reset card resets. The other pages
+will get it when they are rearranged.
+
+**A setting changed since the run shown is amber**, on every page. Before, it was amber if it needed a new run and
+blue if it was already applied. Its tag, its line and its Undo have not changed. A setting that is also not at its
+default has an amber row with both lines.
+
+**The resets have one family of names**: Reset for one setting, Reset card (Defaults before), Reset step (Back to
+defaults before) and Reset all. Reset step also resets the DAC's settings that the step shows. Modified settings also
+lists every setting that a step sets instead of using the project's value, with the project's value beside it. For a
+step's own limit it shows what Reset all restores: the project's limit. In the Guide, the topic on Undo is now titled
+Undo, Redo and Reset.
+
+**New names in the sequence editor:** Instruction, Instruction drawing, Instruction shown, Result of the step before,
+Manual reading, Position in a run at all levels, On failure, Level location, Level entries, Add level choices, Preview
+entry, "Your own" entry and Default sequence level.
+
+**Smaller things on other pages.** Changes to the settings now reach the app one at a time, in the order you make
+them. Before, if you clicked Reset and entered a new value at once, the Reset could be applied last and overwrite the
+new value. A run, a saved preset, an export, and a new, opened or closed project wait for the changes made before
+them. If one of those changes fails, or if the app does not answer it within 30 s, the request that waits is not sent.
+A message gives the reason, for example "The run was not started because an earlier settings change failed." Stop also
+cancels a run that is still waiting. Reset all resets only the settings that were listed at the first click. The line
+that says why a choice is greyed out is now a warning only if that choice is the one in use. For example, under
+Averages on Noise & hum, Level & distortion and Signal generator, it is a warning if the averages selected are too
+many for one run at the FFT size selected. A warning appears if the DAC does not list the PCM rate that carries the
+selected DSD rate. The chips Attenuator out and Range automatic are gone from Analyzer input; Attenuator in stays. A
+project with one run says 1 run under its title. Buttons side by side now have different widths if equal widths would
+break a name over three lines.
+
+**What does not change.** What a sequence holds, what is saved in its file, what a step runs with and what it
+measures, with two exceptions. Reset step also resets the DAC's settings that the step shows. In 0.59.0 it did not. If
+a level sweep step has Sweep levels set to Custom and its level set at the device's output, but states no list, it
+runs from 0.01 to 1 V or from 0.01 to 10 W. In 0.59.0, the default list was in dBV and the run was refused. Any other
+edit gives the same file as in 0.59.0. The hookup confirmation and every limit are the same. Every warning and refusal
+of 0.59.0 has the same words, except the ones named above.
+
+**Why.** The owner asked on 22 December 2026 for an editor without gaps between its cards and without long texts, in
+which one look always has one meaning. The rules are in `docs/ui-rules.md`. The other pages follow this one.
+
+**How far readings move.** No reading changes.
+
+**What programs read now.** `GET /api/v1/schema` has `defaultWhen`, the defaults that depend on another setting. In
+the answer of `POST /api/v1/recipes/check`, each step has `projectLimit`, and its `setup` has `may` (whether the step
+may play the generator, and whether it may play through a DAC). `preview` is `null`, with the reason in `why`, if the
+run may play a different level. `default` and `aside` under `changes.fromDefaults` give the value that the step has
+without its own: `"PCM sample rate: 48 kHz (Project: 96 kHz)"`, `"Limit: −80 dB (Default: project limit)"`. A setting
+that a step may take from the project is listed there whatever its value, and so is a limit of the step's own. In the
+answer of `POST /api/v1/recipes/check`, the words of a changed field (`main`, `aside` and `text` under
+`changes.fromOriginal`) use the new names: "Instruction shown: Only right after the step before", "On failure: Stop
+the sequence", "Level location, “X”: Device input". The keys and the values are the same. `help.json` has twelve new
+topics whose names start with `step_`, and `terms.json` has new `rows` and one new entry under `cards`.
+
+**Known limits.** A step that runs with a DAC still shows the measurement's other settings that such a run does not
+use, such as Generator frequency. The two columns of cards are seldom the same height, because each card always stays
+on the same side. Settling tolerance has short choices in the editor (Within 0.1 dB) and still has the long ones on
+the sweep pages. On Level & distortion, a setting that only affects how a result is shown, such as Frequency scale,
+has no mark, because Reset card does not reset it.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The change was examined three times before release. The first examination led to these corrections: the editor
+hides no level that a run may play; Reset step and Modified settings cover exactly what is saved and what runs; and
+the sequence check says which of the project's limits grades a step. The second led to these: a step that can run
+through the DAC or from the analyzer's outputs shows the settings for both; a level set relative to a measured level
+shows no figure that the run may not play; Reset all resets only what its first click listed; and changes to the
+settings reach the app in the order they were made. The third, on that last correction, led to these: Stop cancels a
+run that is still waiting; a request that waits behind a change that failed is not sent; and a run or a change of
+project waits its turn behind the changes made before it. The new text in the window, the Guide and the documents was
+proofread last, together with the other paragraphs of this entry, and 94 sentences were corrected. The whole check ran
+on the release: 11,242 tests passed, none failed, and all 13 parts of the window's self-test passed.
 
 ## Version 0.59.0, 23 December 2026: a new project starts with the default settings
 
