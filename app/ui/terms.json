@@ -1589,7 +1589,10 @@
    ],
    "labelOnlyWas": [
     "Length"
-   ]
+   ],
+   "hintsByKey": {
+    "xtalk.len": "A longer sweep has a lower noise floor."
+   }
   },
   {
    "name": "Sweep points",
@@ -2055,7 +2058,7 @@
     "imd.ratio"
    ],
    "hintsByKey": {
-    "imd.ratio": "The lower tone’s amplitude relative to the upper tone."
+    "imd.ratio": "The lower tone relative to the upper tone."
    }
   },
   {
@@ -2116,7 +2119,7 @@
   {
    "name": "Number of tones",
    "kind": "setting",
-   "hint": "How many tones the multitone plays.",
+   "hint": "Spread evenly on a log scale, from 20 Hz up.",
    "basis": "the owner's brief for a multitone of a number of tones (20 December 2026): plain engineering wording, beside Tones per octave",
    "was": [],
    "status": "decided",
@@ -2233,7 +2236,7 @@
   {
    "name": "Input termination",
    "kind": "setting",
-   "hint": "What is connected to the DUT input for this reading.",
+   "hint": "What the DUT input is connected to.",
    "basis": "the owner's decision, 12 December 2026",
    "was": [
     "The device’s input"
@@ -2267,7 +2270,7 @@
   {
    "name": "Mains frequency",
    "kind": "setting",
-   "hint": "The mains frequency used to find the hum.",
+   "hint": "Used to find the hum lines.",
    "basis": "plain engineering wording",
    "was": [
     "Mains"
@@ -2287,7 +2290,7 @@
   {
    "name": "Nominal load impedance",
    "kind": "setting",
-   "hint": "The loudspeaker impedance for the damping factor.",
+   "hint": "Used to work out the damping factor.",
    "basis": "close to the industry's wording: IEC 60268-3 \"Rated load impedance\" (I3 15.6.1)",
    "was": [
     "Damping factor against"
@@ -2876,7 +2879,8 @@
     "across the load"
    ],
    "hintsByKey": {
-    "imp.rin": "The load that the analyzer’s input puts on the part."
+    "imp.rin": "The load that the analyzer’s input puts on the part.",
+    "zout.rin": "Part of each load on the DUT output."
    }
   },
   {
@@ -6495,7 +6499,7 @@
   {
    "name": "Middle tone frequency",
    "kind": "setting",
-   "hint": "The frequency of the middle tone.",
+   "hint": "The tone between the other two, f2.",
    "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",
@@ -6507,7 +6511,7 @@
   {
    "name": "Middle tone level",
    "kind": "setting",
-   "hint": "The middle tone’s level relative to the lower tone.",
+   "hint": "Relative to the lower tone.",
    "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",
@@ -6519,7 +6523,7 @@
   {
    "name": "Upper tone level",
    "kind": "setting",
-   "hint": "The upper tone’s level relative to the lower tone.",
+   "hint": "Relative to the lower tone.",
    "basis": "the owner's brief for three-tone intermodulation (20 December 2026): the industry's terms, after R. Cordell's in-band three-tone test (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",
@@ -8202,7 +8206,7 @@
     "n-105"
    ],
    "hintsByKey": {
-    "xtalk.method": "How crosstalk is measured.",
+    "xtalk.method": "Single tones, or one sweep of the whole band.",
     "cmrr.method": "How common-mode rejection is measured."
    }
   },
@@ -10222,7 +10226,7 @@
   {
    "name": "Impedance measured",
    "kind": "setting",
-   "hint": "Whether the DUT’s output or its input is measured.",
+   "hint": "Measures the DUT’s output or its input.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "The impedance of"
@@ -10381,7 +10385,7 @@
   {
    "name": "Loudspeaker load model",
    "kind": "setting",
-   "hint": "The loudspeaker used to predict the loaded response.",
+   "hint": "Used to predict the loaded response.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Response into a loudspeaker"
@@ -10603,7 +10607,7 @@
   {
    "name": "IMD type",
    "kind": "setting",
-   "hint": "Which tones are played and how they are analysed.",
+   "hint": "The test tones and how they are analysed.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Standard"
@@ -10737,7 +10741,11 @@
    ],
    "ids": [
     "n-022"
-   ]
+   ],
+   "hintsByKey": {
+    "imd.f1": "The low tone of your own pair, f1.",
+    "imd.tf1": "The lowest of the three tones, f1."
+   }
   },
   {
    "name": "Upper tone frequency",
@@ -10758,12 +10766,16 @@
    ],
    "ids": [
     "n-022"
-   ]
+   ],
+   "hintsByKey": {
+    "imd.f2": "The high tone of your own pair, f2.",
+    "imd.tf3": "The highest of the three tones, f3."
+   }
   },
   {
    "name": "IMD products",
    "kind": "setting",
-   "hint": "Which products are measured for a custom pair.",
+   "hint": "The products measured for a custom pair.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Products"
@@ -10814,7 +10826,7 @@
    "kind": "setting",
    "status": "kept",
    "built": true,
-   "hint": "The frequency of the SMPTE low tone.",
+   "hint": "60 Hz, or a frequency away from the mains.",
    "basis": "the owner, 13 December 2026: kept as it is",
    "was": [],
    "where": [
@@ -11044,7 +11056,7 @@
   {
    "name": "Multitone hum inclusion",
    "kind": "setting",
-   "hint": "Whether mains hum counts in TD+N, noise and SNR.",
+   "hint": "Whether hum counts in TD+N, noise and SNR.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Hum in TD+N and the noise"
@@ -11082,7 +11094,7 @@
   {
    "name": "Multitone crosstalk and SNR",
    "kind": "setting",
-   "hint": "Also measures crosstalk and SNR.",
+   "hint": "Adds crosstalk and SNR to a run at one level.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Crosstalk and SNR"
@@ -11099,7 +11111,7 @@
   {
    "name": "Measurement mode",
    "kind": "setting",
-   "hint": "One level, or a sweep of the level or the frequency.",
+   "hint": "One level, or a sweep of level or frequency.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Measure"
@@ -16286,7 +16298,7 @@
    "shownInPlace": true
   },
   {
-   "name": "Audio Precision’s: 13th, to ±750 Hz",
+   "name": "Standard: 13th",
    "kind": "choice",
    "status": "not yet decided",
    "built": true,
@@ -16301,7 +16313,7 @@
    "shownInPlace": true
   },
   {
-   "name": "SMPTE RP 120’s: 7th, to ±400 Hz",
+   "name": "SMPTE RP 120: 7th",
    "kind": "choice",
    "status": "not yet decided",
    "built": true,

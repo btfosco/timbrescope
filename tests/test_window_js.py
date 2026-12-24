@@ -1139,15 +1139,15 @@ def test_the_standard_s_order_count_is_the_one_read(app):
         got[std] = run(tmp, c, ctl, "return QA.panels('imd');")
     c.set(imd={"std": "SMPTE", "lowTone": "Off the mains"}, noise={"mains": 60})
     off = run(tmp, c, ctl, "return QA.panels('imd');")
-    assert "Audio Precision’s: 13th, to ±750 Hz" in got["SMPTE"] and "Audio Precision’s: 16th, to ±750 Hz" in off
+    assert "Standard: 13th" in got["SMPTE"] and "Standard: 16th" in off and "Sidebands to ±750 Hz, as Audio Precision reads them" in got["SMPTE"]
     # RP 120-2005's own reach, the pairs to 400 Hz, offered beside it for SMPTE alone
-    assert "RP 120’s: 7th, to ±400 Hz" in got["SMPTE"] and "RP 120’s: 9th, to ±400 Hz" in off and "The standard’s" not in got["SMPTE"]
-    assert not any("RP 120’s" in got[k] for k in ("DIN", "CCIF", "Custom"))
+    assert "SMPTE RP 120: 7th" in got["SMPTE"] and "SMPTE RP 120: 9th" in off
+    assert not any("SMPTE RP 120" in got[k] or "Audio Precision reads" in got[k] for k in ("DIN", "CCIF", "Custom"))
     # from the low tone as played: 50 Hz on a 131k block at 48 kHz is 50.17 Hz, and 14 x 50.17 Hz is past 750 Hz
     c.set(imd={"std": "SMPTE", "lowTone": "Off the mains", "fft": 131072}, noise={"mains": 60})
     off131 = run(tmp, c, ctl, "return QA.rate() + ' ' + QA.panels('imd');")
-    assert off131.startswith("48000 ") and "Audio Precision’s: 15th, to ±750 Hz" in off131 and "RP 120’s: 8th, to ±400 Hz" in off131
-    assert "The standard’s: 3rd" in got["DIN"] and "The standard’s: 3rd" in got["CCIF"] and "The standard’s: 5th" in got["Custom"]
+    assert off131.startswith("48000 ") and "Standard: 15th" in off131 and "SMPTE RP 120: 8th" in off131
+    assert "Standard: 3rd" in got["DIN"] and "Standard: 3rd" in got["CCIF"] and "Standard: 5th" in got["Custom"]
 
 
 def test_a_step_s_name_that_holds_its_load_isn_t_followed_by_it_again(app):

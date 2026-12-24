@@ -234,7 +234,10 @@
     "tvl.to": "A level sweep ends here. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power.",
     "wf.level": "The level of the test tone when Signal source is Generator.",
     "fr.level": "0 dBV is 1 V RMS, and the highest level that this field takes. A line stage typically takes −20 to −10 dBV, a power amplifier 0 dBV or a little more for full output, and a phono stage −50 dBV or less. To go above 0 dBV, set Level control to DUT output voltage or DUT output power.",
-    "tvf.level": "0 dBV is 1 V RMS, and the highest level that this field takes. A line stage typically takes −20 to −10 dBV, a power amplifier 0 dBV or a little more for full output, and a phono stage −50 dBV or less. To go above 0 dBV, set Level control to DUT output voltage or DUT output power."
+    "tvf.level": "0 dBV is 1 V RMS, and the highest level that this field takes. A line stage typically takes −20 to −10 dBV, a power amplifier 0 dBV or a little more for full output, and a phono stage −50 dBV or less. To go above 0 dBV, set Level control to DUT output voltage or DUT output power.",
+    "xtalk.level": "Each output plays at this level in turn. A higher level shows weaker leakage above the noise. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power.",
+    "cmrr.level": "Every pass plays at this level. A higher level lets you measure a higher rejection before the noise hides it. It can’t go above 0 dBV.",
+    "zout.level": "Both passes play at this level. Keep it low enough for the device to stay linear. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power."
    },
    "risks": {
     "imp.level": "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would.",
@@ -361,6 +364,9 @@
     "maxout.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
     "trend.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector.",
     "gen.weight": "Results with ITU-R 468 weighting are RMS here, but the standard specifies a quasi-peak meter. For a quasi-peak result, use Noise & hum and choose Quasi-peak under Detector."
+   },
+   "settings": {
+    "noise.weightUser": "Applies the curve that you imported on top of the one selected under Weighting, for example A-weighting through a filter. The result names both curves."
    }
   },
   "analysis": {
@@ -389,7 +395,12 @@
     "trend.fft": "With Trigger mode Timed, every block is analysed, and each logged sample combines the blocks of its interval. With Manual, each reading is one block. A longer block separates frequencies that lie closer together, but makes the shortest possible Logging interval longer.",
     "tvf.fft": "32k is quick for bench work. A larger size gives narrower bins, which a low tone needs, and makes each step longer. To lengthen the low steps alone, set FFT size mode to Adaptive.",
     "tvl.fft": "32k is quick for bench work. A larger size gives narrower bins, which a low tone needs, and makes each step longer.",
-    "maxout.fft": "A larger size gives narrower bins and makes each level longer. For a low tone the search uses a larger size by itself."
+    "maxout.fft": "A larger size gives narrower bins and makes each level longer. For a low tone the search uses a larger size by itself.",
+    "noise.fft": "A larger FFT size tells apart hum lines that lie closer together, and each result takes longer. The total noise does not depend on it.",
+    "imd.fft": "A larger FFT size tells apart products that lie closer to the tones, and each result takes longer. The app chooses the window: Rectangular for Multitone and NPR, Blackman-Harris for every other type.",
+    "xtalk.fft": "The noise floor falls 3 dB with each doubling, so a larger FFT size shows weaker leakage. Each step takes longer.",
+    "cmrr.fft": "The noise floor falls 3 dB with each doubling, so a larger FFT size can show a higher rejection. Each step takes longer.",
+    "zout.fft": "A larger FFT size lowers the noise in the result, and each step takes longer."
    }
   },
   "win": {
@@ -431,7 +442,8 @@
    ],
    "settings": {
     "gen.avg": "The blocks are counted back from the end of the run, and saved. The spectrum and the levels are calculated from them.",
-    "wave.avg": "Every period in every block is averaged into the one shown, so noise and hum that are not locked to the generator drop out. More blocks lower them further."
+    "wave.avg": "Every period in every block is averaged into the one shown, so noise and hum that are not locked to the generator drop out. More blocks lower them further.",
+    "noise.avg": "More averages make the noise floor steadier but not lower, except with Cross-correlation. For a long spectrogram, choose a small FFT size and 200 averages or more."
    },
    "risks": {
     "thd.avgType": "Synchronous averaging lowers random noise in the spectrum, level, THD, harmonics, waveform and transfer characteristic. THD+N, SNR and the noise results are read from a power average of the same blocks, as with Power. With Round to FFT bin Off, or with the generator off, the spectra are averaged by power instead."
@@ -491,7 +503,10 @@
    "title": "DUT gain (input-referred)",
    "paras": [
     "A gain taken off the measurement’s level result (Level, or Noise) and its spectrum and RTA (octave spectrum) view (in dBV, dBu, dBr, or W with a load: in V, or W with none, the graph stays in dBV at the analyzer’s inputs), so they refer to the device’s input rather than the analyzer’s; the card says input-referred. Noise spectral density at 1 kHz is also given referred to the device’s input. Every other level on the page stays at the analyzer’s inputs (residual levels, peaks, wideband, hum and hiss, the weighted and band figures, the largest hum line and the hum marker’s card, above the audio band, the harmonics and spurs tables, and the Waveform, Residual, Hum, Envelope and Spectrogram views) and, with a gain typed, says so; output power stays at the device’s output. A report gives that figure on a row of its own, marked so, beside the results at the analyzer’s inputs. In dBr against the left channel’s level the gain falls out of the ratio, since both levels have it: nothing is taken off the dBr figures, the graph or the report’s row, which is not marked input-referred; only the card’s small dBV figure is less the gain. Type a preamp’s gain, say 34 dB, and its noise reads as equivalent input noise. 0 dB shows what the analyzer sees. QuantAsylum calls it External gain."
-   ]
+   ],
+   "settings": {
+    "noise.extGain": "Enter the gain of the device, for example 34 dB for a preamplifier, to read its noise as equivalent input noise. With 0 dB, the noise is the level at the analyzer’s inputs."
+   }
   },
   "markers": {
    "hover": "Labels on the tone and harmonics in the spectrum.",
@@ -505,7 +520,10 @@
    "title": "Mains frequency",
    "paras": [
     "Which frequency the hum lines are looked for at: 60 Hz in North America, 50 Hz in most other places, with its second and third harmonics. The mains frequency and its third harmonic (50 and 150 Hz, or 60 and 180 Hz) usually point to magnetic pickup or a ground loop; twice the mains frequency (100 or 120 Hz) to ripple from a full-wave rectifier. It is the bench’s, for every measurement: changed, the runs the pages show are worked out again with it. Noise & hum counts the multiples of the frequency up to 3 kHz that stand clear of the noise. A DAC run reads the first five."
-   ]
+   ],
+   "settings": {
+    "noise.mains": "Choose 60 Hz in North America and 50 Hz in most other places. All measurements use this setting. Hum at the mains frequency usually comes from a ground loop or magnetic pickup, and hum at twice that frequency from a rectifier."
+   }
   },
   "snrref": {
    "hover": "The level signal to noise is measured against.",
@@ -515,7 +533,8 @@
     "Noise limit metric: Noise level holds the noise under a level in dBV, the usual spec for a power amplifier; SNR holds the signal-to-noise ratio (this reference minus the noise) above the limit, so stages of different gain are graded alike. The line, headphone and power-amplifier sequences grade the SNR against 1 V or the rated output; their limits are the app’s own yardsticks for a healthy stage, not a standard’s."
    ],
    "settings": {
-    "noise.grade": "What the limit of this page judges: the noise as a level in dBV, or the SNR relative to SNR reference level. With the SNR, devices of different gain are judged alike."
+    "noise.grade": "What the limit of this page judges: the noise as a level in dBV, or the SNR relative to SNR reference level. With the SNR, devices of different gain are judged alike.",
+    "noise.snrRef": "Enter the level that counts as nominal or full output: 0 dBV for a line-level device, or the rated output of a power amplifier. The SNR is this level minus the noise, and the results name the reference."
    }
   },
   "fr_method": {
@@ -541,7 +560,13 @@
     "fr.stop": "A log sweep’s response is shown up to about this frequency divided by 1.05. Stop a little above the highest frequency that you need. It must be below 0.49 of the sample rate.",
     "imp.stop": "A log sweep’s response is shown up to about this frequency divided by 1.05. Stop a little above the highest frequency that you need. It must be below 0.49 of the sample rate.",
     "tvf.stop": "20 kHz covers the audio band. With the ISO points, the last tone is the last ISO frequency at or below this one.",
-    "maxout.stop": "20 kHz covers the audio band. With the ISO points, the last tone is the last ISO frequency at or below this one."
+    "maxout.stop": "20 kHz covers the audio band. With the ISO points, the last tone is the last ISO frequency at or below this one.",
+    "xtalk.start": "With the ISO points, the first tone can lie above this frequency.",
+    "cmrr.start": "With the ISO points, the first tone can lie above this frequency.",
+    "zout.start": "With the ISO points, the first tone can lie above this frequency.",
+    "xtalk.stop": "With the ISO points, the last tone can lie below this frequency. It must be lower than about half the sample rate.",
+    "cmrr.stop": "With the ISO points, the last tone can lie below this frequency. It must be lower than about half the sample rate.",
+    "zout.stop": "With the ISO points, the last tone can lie below this frequency. It must be lower than about half the sample rate."
    }
   },
   "fr_fade": {
@@ -561,7 +586,8 @@
    ],
    "settings": {
     "fr.len": "A longer sweep has less noise and finer detail in the bass. 128k is plenty for a loopback; 512k or 1M suits a noisy device. A device that distorts needs a sweep of 2.7 s or more, so that its harmonics can be separated from the response.",
-    "imp.len": "A longer sweep has less noise and finer detail in the bass, where a loudspeaker has its resonance."
+    "imp.len": "A longer sweep has less noise and finer detail in the bass, where a loudspeaker has its resonance.",
+    "xtalk.len": "128k is plenty for a loopback. Choose 512k or 1M for a noisy device. The floor falls 3 dB with each doubling."
    }
   },
   "points": {
@@ -578,10 +604,13 @@
     "tvf.perOct": "3 gives third-octave steps, and 24 a fine curve.",
     "tvf.count": "How many tones the sweep plays between Start frequency and Stop frequency. For example, 200 tones over a narrow span show a resonance in detail.",
     "tvf.list": "Type the frequencies with commas or spaces between them; k means thousands. They are played in the order typed: 20, 50, 100, 1k, 10k, 20k. A DAC playing PCM plays them sorted.",
-    "imd.fPts": "The frequencies at which the pair of tones is measured. A step whose tones or products would leave the band is left out.",
+    "imd.fPts": "The pair of tones is measured at each point. A step whose tones or products would leave the band is left out.",
     "fr.ppo": "ISO, every 1/3 octave is the usual choice: 31 tones from 20 Hz to 20 kHz. Every 2/3 octave gives 15 tones from 25 Hz to 16 kHz. More points show more detail and take more time.",
     "maxout.pts": "ISO, every 2/3 octave gives 15 tones from 25 Hz to 16 kHz, and every 1/3 octave 31 tones from 20 Hz to 20 kHz. More points show more detail and take more time.",
-    "tvf.pts": "ISO, every 1/3 octave is the usual choice: 31 tones from 20 Hz to 20 kHz. More points show more detail and take more time. Points per octave and Number of points take a figure of your own, and Custom list plays the frequencies that you type."
+    "tvf.pts": "ISO, every 1/3 octave is the usual choice: 31 tones from 20 Hz to 20 kHz. More points show more detail and take more time. Points per octave and Number of points take a figure of your own, and Custom list plays the frequencies that you type.",
+    "xtalk.pts": "More points show more detail and take longer. From 20 Hz to 20 kHz, ISO, every 2/3 octave gives 15 tones, 25 Hz to 16 kHz. ISO, every 1/3 octave gives 31 tones.",
+    "cmrr.pts": "More points show more detail and take longer. From 20 Hz to 20 kHz, ISO, every 2/3 octave gives 15 tones, 25 Hz to 16 kHz. ISO, every 1/3 octave gives 31 tones.",
+    "zout.pts": "More points show more detail and take longer. From 20 Hz to 20 kHz, ISO, every 2/3 octave gives 15 tones, 25 Hz to 16 kHz. ISO, every 1/3 octave gives 31 tones."
    }
   },
   "spacing": {
@@ -601,7 +630,10 @@
    "settings": {
     "fr.dwell": "A loopback needs none. Choose 0.5 to 2 s for a valve stage with large coupling capacitors, an output transformer, or a device with a limiter, above all at low frequencies.",
     "tvf.dwell": "A loopback needs none. Choose 0.5 to 2 s for a valve stage with large coupling capacitors, an output transformer, or a device with a limiter, above all at low frequencies.",
-    "tvl.dwell": "A loopback needs none. Choose 0.5 to 2 s for a valve stage with large coupling capacitors, an output transformer, or a device with a limiter, above all at low frequencies."
+    "tvl.dwell": "A loopback needs none. Choose 0.5 to 2 s for a valve stage with large coupling capacitors, an output transformer, or a device with a limiter, above all at low frequencies.",
+    "xtalk.dwell": "A loopback needs none. Choose 0.5 to 2 s at low frequencies for a device that settles slowly, such as a valve stage with large coupling capacitors, an output transformer or a limiter.",
+    "cmrr.dwell": "A loopback needs none. Choose 0.5 to 2 s at low frequencies for a device that settles slowly, such as a valve stage with large coupling capacitors, an output transformer or a limiter.",
+    "zout.dwell": "A loopback needs none. Choose 0.5 to 2 s at low frequencies for a device that settles slowly, such as a valve stage with large coupling capacitors, an output transformer or a limiter."
    }
   },
   "fr_ref": {
@@ -727,7 +759,8 @@
     "On the IMD page, against level, the same stop watches IMD instead: for Multitone its TD+N, for NPR the IMD the NPR gives. The first step, and a result still falling as the level rises, may be over it there too; a result after a step that read a dash or was left out isn’t falling, so over the limit it stops the sweep."
    ],
    "settings": {
-    "tvl.stopAt": "The sweep ends at the first step above this figure, so that the device is not driven on into hard clipping. 3 % or 10 % suits a power amplifier. The first step may be above it, and so may a step whose THD+N is still falling, because noise reads high at a low level."
+    "tvl.stopAt": "The sweep ends at the first step above this figure, so that the device is not driven on into hard clipping. 3 % or 10 % suits a power amplifier. The first step may be above it, and so may a step whose THD+N is still falling, because noise reads high at a low level.",
+    "imd.stopAt": "Set it to keep an amplifier out of hard clipping. The first step may already be above the threshold, and so may a result that still falls as the level rises. For Multitone it applies to TD+N."
    }
   },
   "st_step": {
@@ -737,7 +770,8 @@
     "A level sweep’s THD+N stop lets a step pass that reads under the one before by half the level step (a tenth of a dB at least, half a dB at most), or that falls with the trend of the last four steps: a sweep that starts in a device’s noise falls about a dB a dB, and with 0.25 dB steps the old half-dB test ended it at step 2."
    ],
    "settings": {
-    "tvl.step": "2 dB gives a smooth curve. 0.5 dB shows precisely where clipping begins. If the levels are set at the DUT output, a step that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher steps are left out."
+    "tvl.step": "2 dB gives a smooth curve. 0.5 dB shows precisely where clipping begins. If the levels are set at the DUT output, a step that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher steps are left out.",
+    "imd.step": "Choose 2 dB for a smooth curve, or 0.5 dB near the top to see exactly where clipping begins."
    }
   },
   "st_freq": {
@@ -1058,7 +1092,8 @@
    ],
    "settings": {
     "noise.outputs": "With Every range, silence is played on each of the four output ranges in turn, and the inputs read the noise that the generator adds on it. The analyzer’s own noise and distortion, which results are compared with, then include it.",
-    "noise.settleTime": "With Measure, each input range is listened to for three seconds after the change, and the time that the inputs took to settle is saved. Switching transients then waits that long on that range instead of a fixed time."
+    "noise.settleTime": "With Measure, each input range is listened to for three seconds after the change, and the time that the inputs took to settle is saved. Switching transients then waits that long on that range instead of a fixed time.",
+    "noise.floors": "On measures the +6 and +42 dBV ranges as well, and Every range all eight. The outputs stay off. Higher ranges take larger signals but add more noise, so use the lowest range that clears your signal by 3 dB or more."
    }
   },
   "snrnoise": {
@@ -1185,7 +1220,17 @@
     "tvl.fromW": "The sweep climbs from here to Stop DUT output level. Quiet tones measure the device’s gain first, so that the generator can be set for each output.",
     "tvl.toV": "The sweep ends here or earlier: a level that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher levels are left out.",
     "tvl.toW": "The sweep ends here or earlier: a level that needs up to 0.1 dB more than the Generator level limit plays at the limit, and higher levels are left out.",
-    "wave.outVpp": "For a square wave, the step between the flat tops comes close to this voltage, and overshoot and sag add to it. A quiet probe reads the device’s gain first. A voltage that could take the analyzer’s inputs past 40 V peak is refused, with the overshoot of a square wave allowed for."
+    "wave.outVpp": "For a square wave, the step between the flat tops comes close to this voltage, and overshoot and sag add to it. A quiet probe reads the device’s gain first. A voltage that could take the analyzer’s inputs past 40 V peak is refused, with the overshoot of a square wave allowed for.",
+    "imd.outV": "The signal reaches the same peak at the DUT output as a sine of this voltage. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit.",
+    "imd.outW": "The signal reaches the same peak at the DUT output as a sine of this power into the load. Enter the load on the Project page. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit.",
+    "imd.fromV": "The sweep climbs from here to Stop DUT output level. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit.",
+    "imd.fromW": "The sweep climbs from here to Stop DUT output level. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit.",
+    "imd.toV": "The sweep ends early if this level needs more than the project’s Generator level limit allows.",
+    "imd.toW": "The sweep ends early if this level needs more than the project’s Generator level limit allows.",
+    "xtalk.outV": "Each output is set to this voltage by itself, even if the gains of the two channels differ. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit.",
+    "xtalk.outW": "Each output is set to this power into the load by itself, even if the gains of the two channels differ. Enter the load on the Project page. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit.",
+    "zout.outV": "The voltage at the DUT output in the first pass. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit.",
+    "zout.outW": "The power into the load in the first pass. Enter the load on the Project page. The app measures the gain with a quiet probe first, and never sets the generator above the project’s Generator level limit."
    }
   },
   "load_ohms": {
@@ -1251,7 +1296,7 @@
     "Type the loads’ measured resistances (a four-wire reading, warm), not their nominal values: the formula is exact for the loads as typed, so their errors scale the result (loads of 8.4 and 3.8 Ω typed as 8 and 4 read a 2 Ω output as 2.4 Ω, 0.02 Ω as 0.023). Sense at the amplifier’s own terminals with separate wires to the load: 23 mΩ of speaker cable in the sensing path reads a 0.02 Ω output as 0.066 Ω. A level drift of 0.001 dB between the two passes also reads as impedance, so let the amplifier warm up first."
    ],
    "settings": {
-    "zout.load2": "The load for the second pass. After the first pass the run stops for you to replace the first load with it, on its own wires. The two must differ. A smaller load takes more power at the same level: use one that is rated for twice the power that goes into it. If this load has a rating under Saved loads, the run stops when the rating is exceeded. 0 means no load: the analyzer’s input alone."
+    "zout.load2": "After the first pass the run stops for you to replace the first load with it, on its own wires. The two must differ. A smaller load takes more power at the same level: use one that is rated for twice the power that goes into it. If this load has a rating under Saved loads, the run stops when the rating is exceeded. 0 means no load: the analyzer’s input alone."
    }
   },
   "zout_open": {
@@ -1274,7 +1319,8 @@
     "Damping factor method: Complex |Z| takes the nominal impedance over the measured complex output impedance, the physical form; Scalar levels (AP) takes it from the two levels alone, Z = R (|V open| / |V loaded| − 1) generalised to the two loads, as Audio Precision derives it from two RMS sweeps. They agree for a resistive output; where the output is inductive they part above a few kilohertz (0.01 + j0.126 Ω at 20 kHz, a microhenry: |Z| gives 63, the scalar form about 730), so published APx figures match the scalar one. The results hold both."
    ],
    "settings": {
-    "zout.dfForm": "Complex |Z| divides the nominal impedance by the measured output impedance. Scalar levels (AP) works from the two levels alone, as Audio Precision does. They agree for a resistive output. For an inductive one they differ above a few kilohertz."
+    "zout.dfForm": "Complex |Z| divides the nominal impedance by the measured output impedance. Scalar levels (AP) works from the two levels alone, as Audio Precision does. They agree for a resistive output. For an inductive one they differ above a few kilohertz.",
+    "zout.nominal": "Enter the rated impedance of the loudspeaker. With 8 Ω, an output impedance of 1 Ω gives a damping factor of 8. Above about 20, the damping factor hardly changes the sound."
    }
   },
   "zout_show": {
@@ -1443,7 +1489,8 @@
    "settings": {
     "zout.cin": "The capacitance of the analyzer’s input and the cable, 100 to 250 pF for a metre of cable. It is removed from the result. It matters only for high output impedances; at 0 it is not counted.",
     "imp.cin": "The capacitance of the analyzer’s input and the cable, 100 to 250 pF for a metre of cable. It is removed from the result. It matters only for high output impedances; at 0 it is not counted.",
-    "imp.rin": "It is in parallel with the part, and is removed from the result. 100 kΩ is right for the jig, where IN R+ alone is connected to the part."
+    "imp.rin": "It is in parallel with the part, and is removed from the result. 100 kΩ is right for the jig, where IN R+ alone is connected to the part.",
+    "zout.rin": "Choose 100 kΩ for a single-ended output, which most valve equipment has. Choose 200 kΩ if the output drives both IN+ and IN−. The choice matters only with large loads or none."
    }
   },
   "fr_corners": {
@@ -1612,9 +1659,9 @@
    ],
    "settings": {
     "imd.lowTone": "The low tone of SMPTE is 60 Hz. On 60 Hz mains, hum falls on it and on the products. Away from mains plays 50 Hz on 60 Hz mains, and 60 Hz on 50 Hz mains.",
-    "imd.f1": "Any frequency, for a pair of your own. The two tones must be far enough apart for their products to be told from the tones themselves.",
-    "imd.f2": "Any frequency above Lower tone frequency, for a pair of your own.",
-    "imd.ratio": "The amplitude of the lower tone relative to the upper one: 1 for equal tones, 4 for a lower tone four times as large, as in SMPTE and DIN.",
+    "imd.f1": "Enter any frequency below Upper tone frequency. The two tones must be far enough apart for their products to be told from the tones themselves.",
+    "imd.f2": "Enter any frequency above Lower tone frequency and below 0.45 of the sample rate.",
+    "imd.ratio": "Enter 1 for equal tones, or 4 for a lower tone four times as large as the upper one, as in SMPTE and DIN.",
     "imd.kind": "Sidebands are read around the upper tone, for a low tone and a high one. Difference tones are read at multiples of the difference and beside the pair, for two tones close together."
    }
   },
@@ -1627,8 +1674,9 @@
    ],
    "settings": {
     "imd.floor": "After the sweep the generator goes silent, and the noise is read where the products fall. A product near this grey line is noise, not intermodulation.",
-    "imd.fStart": "The frequency where the sweep starts. With the ISO points the first step can lie above it.",
-    "imd.fStop": "The frequency where the sweep ends. With the ISO points the last step can lie below it."
+    "imd.fStart": "With the ISO points, the first tone can lie above this frequency.",
+    "imd.fStop": "With the ISO points, the last tone can lie below this frequency. Steps whose tones or products leave the band are left out.",
+    "imd.mode": "Single level shows the spectrum with every product marked. Level sweep shows how IMD changes with the level. Frequency sweep shows how it changes across the band, for SMPTE, DIN, CCIF and Custom."
    }
   },
   "imd_level": {
@@ -1639,7 +1687,8 @@
    ],
    "settings": {
     "imd.from": "A level sweep starts here and climbs to Stop generator level.",
-    "imd.to": "A level sweep ends here. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power."
+    "imd.to": "A level sweep ends here. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power.",
+    "imd.level": "The tones together reach the same peak as a sine of this level. For example, SMPTE at 0 dBV has 0.8 V RMS on the low tone and 0.2 V RMS on the high tone."
    }
   },
   "imd_ratio": {
@@ -1660,7 +1709,7 @@
     "A product counts only where it stands clear of the noise beside it: by a gate set for noise alone to make a product in no more than about 1 measurement in 1000 (measured on clean pairs, 1 to 8 in 10,000), every product, channel and step of a sweep counted together, with the floor estimate’s own scatter in. On both channels at one level that is about 8.9 dB for CCIF, 9.6 dB for the four pairs and 10.3 dB for SMPTE’s twelve; across a 21-step SMPTE sweep about 12 dB; higher for a product with fewer than 32 clean bins beside it, and never lower for one with more (the window widens to 63 for most of SMPTE’s products at 48 kHz on 65k, and a gate lowered for them let noise through nearly twice as often as set). Set for 1 run in 100 on each channel, a noise-made figure showed in a third to a half of clean default sweeps. The result gives the largest gate used, and each product its own."
    ],
    "settings": {
-    "imd.maxOrder": "How far up the orders of the products are counted. Each order is also reported by itself. Standard follows the IMD type; for Three-tone it is orders 2 and 3, the triple beats among them, and 2nd only leaves out the third order. An order that was set for another IMD type is treated as Standard there."
+    "imd.maxOrder": "Leave it at Standard to follow the IMD type. For SMPTE, Standard counts the sidebands to about ±750 Hz, as Audio Precision does, and SMPTE RP 120 counts them to about ±400 Hz. For Three-tone, Standard counts orders 2 and 3, including the triple beats. An order set for another IMD type is treated as Standard there. Each order is also reported by itself."
    }
   },
   "plot_imdsweep": {
@@ -1743,6 +1792,9 @@
    ],
    "risks": {
     "noise.density": "With Spectral density on, the level of the noise floor does not depend on the FFT size, but the level of a tone does. Use it for the noise floor, not for tones."
+   },
+   "settings": {
+    "noise.density": "Use it to compare noise floors measured at different FFT sizes, or with the figures in op-amp and valve data sheets."
    }
   },
   "spurs": {
@@ -1860,8 +1912,9 @@
     "Multitone spacing gives a second way to say how many: Number of tones, from 2 to the most that fit. The tones are then logarithmically spaced over the same band, placed by the same rules: each on a bin twice an odd number, 4 bins from the next at the least, so the even-order products fall between the tones, while odd-order products can fall on them. The most that fit is one in ten of the bins a tone may take in the band (341 at 48 kHz on 32k): more would leave too few gaps between the tones for the distortion to be read. A larger number is refused before anything plays, with the most that fit at that FFT size and rate; a larger FFT size fits more. With two tones there is no tone between two others, so the view against each tone has nothing to draw, and the response is read against whichever tone lies nearest 1 kHz, named as played. Tones per octave stays as it was."
    ],
    "settings": {
-    "imd.mtSpacing": "Tones per octave spaces the tones by a fixed step: three, six or twelve in each octave. Number of tones spreads as many as you enter evenly, on a log scale, from 20 Hz to the top of the band.",
-    "imd.mtCount": "From 2 to the most that fit at this FFT size and sample rate. More would leave too few gaps between the tones for the distortion to be read. A larger FFT size fits more."
+    "imd.mtSpacing": "Tones per octave spaces the tones by a fixed step: three, six or twelve in each octave. Number of tones spreads as many tones as you enter evenly, on a log scale, from 20 Hz to the top of the band.",
+    "imd.mtCount": "From 2 to the most that fit at this FFT size and sample rate. More would leave too few gaps between the tones for the distortion to be read. A larger FFT size fits more.",
+    "imd.mtDensity": "Three tones per octave is the usual minimum. Six or twelve show narrower features, but each tone plays at a lower level and a larger FFT size may be needed."
    }
   },
   "imd_mthum": {
@@ -1871,7 +1924,10 @@
     "Included, the default: counted, the lines’ total added back. No standard takes hum out of a distortion-plus-noise figure: THD+N counts everything but the tone inside its band, and Audio Precision’s multitone TD+N is everything left once the tones are taken away. With it TD+N compares with a sine’s THD+N over the same band and with other analyzers’ multitone TD+N, and a limit on TD+N grades a humming device as it would grade one that hisses.",
     "Excluded: TD+N, the noise and the SNR without the hum. It is for hum that comes from the bench rather than the device (a ground loop, an unshielded jig), the same purpose as a stated high-pass filter on a THD+N result: say so beside the figure, since it reads lower than other analyzers would. The hum is given apart either way (the results’ Hum row and the noise card), and the results give TD+N both ways.",
     "It is an analysis choice: the recording is the same, so a run can be read again under the other. The card, the results and a limit’s verdict on TD+N name which was used."
-   ]
+   ],
+   "settings": {
+    "imd.mtHum": "Included compares directly with THD+N and with the TD+N of other analyzers. Choose Excluded for hum that comes from the bench and not from the device, and say so with the result."
+   }
   },
   "imd_npr": {
    "title": "Noise power ratio (NPR)",
@@ -1913,7 +1969,10 @@
    "paras": [
     "A thin line over the spectrum: at each frequency, the loudest any single block reached, where the spectrum itself is their average. A crackle, a burst of interference or a valve that rings now and then lifts the peak line and hardly moves the average. It catches a crackle that the average hides.",
     "In a run it covers the run’s blocks (with one average, it is the spectrum itself). In continuous mode it runs from the moment continuous mode started until Reset peaks under the graph, or until the signal or the input range changes, or continuous mode starts again (a new FFT size, Round to FFT bin changed, a new target at the output)."
-   ]
+   ],
+   "settings": {
+    "noise.peak": "A crackle or a burst of interference shows here even if the average hides it. In continuous mode, Reset peaks under the graph starts it again."
+   }
   },
   "graph_zoom": {
    "title": "Zooming the graph",
@@ -1969,7 +2028,8 @@
     "Continuous mode settling time holds blocks within that time of a change at the outputs as settling (the analyzer’s own 50 ms otherwise), so a device’s latency (DSP, a digital link) or slow settling (valve bias, coupling capacitors) doesn’t enter the restarted average. A new value set while continuous mode runs acts from the next change."
    ],
    "settings": {
-    "thd.liveSettle": "In continuous mode, blocks that start within this time after a change at the outputs are not averaged. Use it for a device with a delay of its own (a digital link, signal processing) or one that settles slowly."
+    "thd.liveSettle": "In continuous mode, blocks that start within this time after a change at the outputs are not averaged. Use it for a device with a delay of its own (a digital link, signal processing) or one that settles slowly.",
+    "noise.liveHop": "Auto starts a new block every eighth of a block or every quarter of a second, whichever is longer. None waits for each block to fill. It applies to continuous mode only."
    }
   },
   "glitches": {
@@ -2109,7 +2169,8 @@
    ],
    "settings": {
     "tvf.dist": "Both show the same curves on the same scale: −40 dB is 1 %, −60 dB is 0.1 % and −80 dB is 0.01 %. Data sheets of amplifiers usually give percent.",
-    "tvl.dist": "dB and % show the same curves on the same scale: −40 dB is 1 % and −60 dB is 0.1 %. dBV shows THD+N and THD as levels at the inputs: noise is then a flat line, and distortion rises with the level."
+    "tvl.dist": "dB and % show the same curves on the same scale: −40 dB is 1 % and −60 dB is 0.1 %. dBV shows THD+N and THD as levels at the inputs: noise is then a flat line, and distortion rises with the level.",
+    "imd.dist": "−40 dB is 1 %, −60 dB is 0.1 % and −80 dB is 0.01 %. The curves stay the same."
    }
   },
   "st_avg": {
@@ -2233,7 +2294,8 @@
    "settings": {
     "thd.rtaBase": "Base 10 is the grid of IEC 61260, with the centre frequencies 1000 × 10^(3k/10b) Hz. Base 2 makes each octave exactly a factor of two. The two grids drift apart by 0.24 % an octave.",
     "noise.rtaBase": "Base 10 is the grid of IEC 61260, with the centre frequencies 1000 × 10^(3k/10b) Hz. Base 2 makes each octave exactly a factor of two. The two grids drift apart by 0.24 % an octave.",
-    "gen.rtaBase": "Base 10 is the grid of IEC 61260, with the centre frequencies 1000 × 10^(3k/10b) Hz. Base 2 makes each octave exactly a factor of two. The two grids drift apart by 0.24 % an octave."
+    "gen.rtaBase": "Base 10 is the grid of IEC 61260, with the centre frequencies 1000 × 10^(3k/10b) Hz. Base 2 makes each octave exactly a factor of two. The two grids drift apart by 0.24 % an octave.",
+    "noise.rta": "Each bar is the total level in its band and hardly depends on the FFT size. Choose 3, third octaves, for most specifications. Bands too narrow for the FFT size are left out."
    }
   },
   "maxout_mode": {
@@ -2459,7 +2521,10 @@
    "title": "Second graph pane",
    "paras": [
     "Another view of the same run under the main graph: the waveform under the spectrum, the spectrum under the scope, the bands or the spectrogram beside either. It follows continuous mode too. The cursor, the zoom and the notes belong to the main graph; the second pane is for looking."
-   ]
+   ],
+   "settings": {
+    "noise.panes": "For example, show the waveform under the spectrum. The cursor, the zoom and the notes belong to the main graph."
+   }
   },
   "overlay_how": {
    "title": "Overlays: earlier runs on the graph",
@@ -2898,7 +2963,10 @@
     "Choose a loudspeaker and the Output impedance run predicts that response, against its own value at 1 kHz, from the impedance it measured: no loudspeaker is connected. When the sweep, or an imported curve, doesn’t reach 1 kHz, it is against the nearest frequency both reach, and the results and the graph name it. An imported curve is known only over the range it covers: tones beyond it get no prediction, and a check says how many. Simulated 8 Ω and 4 Ω are a generic two-way (bass resonance at 50 Hz, crossover bump at 1.8 kHz, an inductive rise). Imported is your own loudspeaker’s impedance: a text file of frequency, ohms and degrees on each line (the ZMA files measuring programs write), or an Impedance run of this project made with the jig on the loudspeaker itself.",
     "It is the response at the loudspeaker’s terminals, relative to what a perfect amplifier would give there: what the amplifier adds to the loudspeaker’s own response. It assumes the output impedance measured at this level holds in use.",
     "The prediction is what arrives at the loudspeaker: the divider the loudspeaker makes with the output impedance, with the amplifier’s own open-circuit response (its e.m.f., from the first pass’s level and the load’s divider) added; the results also give the divider alone. The simulated 8 and 4 Ω loads are this app’s own two-way network (0.8 × nominal of voice-coil resistance, a 50 Hz resonance adding 4 × nominal at Q 1.2, a 1.8 kHz bump adding 1.25 × nominal at Q 0.7, 0.25 mH shunted by 2 × nominal), not Stereophile’s or HFN’s, so deviations needn’t match a review’s. An imported curve with no phase takes the minimum phase its magnitude implies (a loudspeaker is near minimum phase; taken as resistive it moved the prediction up to 0.25 dB), and a file written with decimal commas is read as such."
-   ]
+   ],
+   "settings": {
+    "zout.spk": "No loudspeaker is connected: the app works out its effect on the response from the impedance measured. Choose a simulated two-way loudspeaker, or import the impedance of your own."
+   }
   },
   "oob": {
    "title": "Out-of-band noise",
@@ -3329,7 +3397,10 @@
     "Log, the default, gives each octave the same width, as hearing does: 20 to 40 Hz takes as much room as 10 to 20 kHz. It is the axis for anything about how a device sounds, and the one every other graph here uses.",
     "Linear gives each hertz the same width. Harmonics then stand at even spacing, so a missing or extra one shows at once; sidebands sit symmetrically about their carrier; mains multiples line up like a comb; and the top octave, where a converter’s or a switching supply’s products gather, gets half the graph instead of a sliver. The bottom of the band is squeezed into the left edge: zoom in for it, or go back to Log.",
     "Only the axis changes: the results are the same either way. Pictures and reports follow the choice."
-   ]
+   ],
+   "settings": {
+    "noise.fscale": "Log gives each octave the same width. Linear gives each hertz the same width, so hum harmonics stand at even spacing."
+   }
   },
   "zin": {
    "hover": "The device’s output impedance from two loads, or its input impedance.",
@@ -3343,7 +3414,8 @@
     "Keep the level low: with the resistor in, what reaches the device is smaller still, and the measurement is taken where the device is linear."
    ],
    "settings": {
-    "zout.rs": "The resistor that you put in series with the generator for the second pass: one in the signal conductor of each channel, or one in each leg if the wiring is balanced. Choose a value near the impedance that you expect, so that the output falls by about half."
+    "zout.rs": "The resistor that you put in series with the generator for the second pass: one in the signal conductor of each channel, or one in each leg if the wiring is balanced. Choose a value near the impedance that you expect, so that the output falls by about half.",
+    "zout.side": "For DUT output, the app compares the levels into two loads. For DUT input, it compares the levels with and without a resistor in series with the generator."
    }
   },
   "api_follow": {
@@ -6033,7 +6105,10 @@
    "title": "Spectrogram colour map",
    "paras": [
     "Rainbow, the default, runs from violet through blue, green, yellow and orange to red: many clearly different colours, so levels far apart are told apart at a glance. Violet to yellow steps evenly in lightness, so equal steps of level look equal, and it suits colour-blind readers. The colour bar beside the graph gives the dBV each colour stands for."
-   ]
+   ],
+   "settings": {
+    "noise.sgColours": "Rainbow uses many clearly different colours. Violet to yellow changes evenly in lightness and suits colour-blind readers."
+   }
   },
   "sg_range": {
    "hover": "How many dB the colours span, and the level of the top one.",
@@ -6045,7 +6120,9 @@
     "thd.sgTopLevel": "The level that the top colour stands for. Enter the same level for each run to compare them on one scale.",
     "noise.sgTopLevel": "The level that the top colour stands for. Enter the same level for each run to compare them on one scale.",
     "gen.sgTopLevel": "The level that the top colour stands for. Enter the same level for each run to compare them on one scale.",
-    "fr.sgTopLevel": "The level that the top colour stands for. Enter the same level for each run to compare them on one scale."
+    "fr.sgTopLevel": "The level that the top colour stands for. Enter the same level for each run to compare them on one scale.",
+    "noise.sgRange": "A wide range, 150 dB or more, also shows the noise floor. A narrow range shows more detail in the loud parts.",
+    "noise.sgTop": "Peak takes the loudest level in the picture, rounded up to 10 dB. Choose Typed to enter a level and compare runs on one scale."
    }
   },
   "sg_axes": {
@@ -6053,7 +6130,10 @@
    "title": "Spectrogram orientation",
    "paras": [
     "Time across, the default, puts time along the bottom and frequency up the side, as most analyzers draw it: a log sweep rises from left to right with its harmonics above it. Frequency across puts frequency along the bottom, as the spectrum has it, and time up the side, oldest at the bottom. Only the drawing changes: nothing is measured again."
-   ]
+   ],
+   "settings": {
+    "noise.sgAxes": "Time across puts time along the bottom and frequency up the side. Frequency across puts frequency along the bottom, with the oldest time at the bottom."
+   }
   },
   "check384": {
    "title": "384 kHz check",
@@ -6256,9 +6336,9 @@
     "On a DAC project the page plays no tones of its own: from PCM, the IMD run plays three equal tones last in its set, from the test files or straight to the audio device, their peaks meeting at −1 dBFS before dither (each tone −10.54 dBFS), chosen on the DAC page under Three-tone frequencies: the default tones, or 8.6, 9.725 and 19.313 kHz, all three below 0.45 of 44.1 kHz. A DSD run plays AES17’s two pairs alone. The three tones are read by the same rules on the DAC’s own clock, against the three tones as measured. As for the other pairs on this page, products are counted up to the highest frequency the capture reads, 0.45 of the analyzer’s sample rate (86.4 kHz at 192 kHz), which for a 44.1 or 48 kHz file includes the sum products above half the DAC’s rate; a product on an image of a tone (a multiple of the DAC’s rate less or plus the tone) is left out, as one on a harmonic is. The view Three-tone spectrum draws the three tones’ capture with each tone and product marked. On a DAC project the Spectrum view draws each other signal of the set from its raw capture, one at a time (pick it in the row above the graph): a pair with its two tones and each product clear of the floor marked, its products in dB against the higher-frequency tone as Products, pair by pair gives them; the multitone whole. Test files written before Three-tone existed don’t hold it: the run plays them without it, and the line Not measured in this run, under the cards, names Three-tone IMD with what to do: write the test files again."
    ],
    "settings": {
-    "imd.tf1": "The lowest of the three tones, f1. It must be at least 20 Hz. The default tones, 9, 10.05 and 20 kHz, are those of Cordell’s in-band test.",
-    "imd.tf2": "The middle tone, f2. The difference f2 − f1 is one of the products read.",
-    "imd.tf3": "The highest tone, f3. Together with f1 and f2 it makes the triple beat f3 − f2 − f1 (or f2 + f1 − f3).",
+    "imd.tf1": "It must be at least 20 Hz. The default tones, 9, 10.05 and 20 kHz, are those of Cordell’s in-band test.",
+    "imd.tf2": "Enter a frequency between the other two. The difference f2 − f1 is one of the products read.",
+    "imd.tf3": "Together with f1 and f2 it makes a triple beat at f3 − f2 − f1, or at f2 + f1 − f3 if f3 is lower than f1 + f2.",
     "imd.tl2": "The level of the middle tone relative to the lower one: 0 dB for equal tones.",
     "imd.tl3": "The level of the upper tone relative to the lower one: 0 dB for equal tones."
    }

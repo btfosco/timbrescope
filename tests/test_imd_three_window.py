@@ -40,7 +40,7 @@ def test_maximum_imd_order_for_three_tones_offers_standard_and_2_and_reads_a_kep
     c, ctl, tmp = app
     bench(c, ctl)
     h = panel(c, ctl, tmp, std="Three-tone", maxOrder="Standard")
-    assert options(h, "maxOrder") == [("Standard", "Standard: orders 2 and 3"), ("2", "2nd only")]
+    assert options(h, "maxOrder") == [("Standard", "Standard: 2nd and 3rd"), ("2", "2nd only")]
     assert "set for another IMD type" not in text(h)
     h = panel(c, ctl, tmp, maxOrder=2)
     assert "set for another IMD type" not in text(h)
@@ -129,8 +129,8 @@ def test_the_reference_hints_say_what_each_reference_is(app):
     assert lines("imd.ccifRef, three tones") == {"Both, RMS": "Three tones at −4.8 dBV count as 0 dBV.", "Both tones": "The result is 4.8 dB lower for equal tones.",
                                                 "One tone": "The result is 4.8 dB higher for equal tones."}
     h = panel(c, ctl, tmp, ccifRef="Both tones")
-    assert ("Both tones", "All three, summed: V1 + V2 + V3") in options(h, "ccifRef")
+    assert ("Both tones", "All three, summed") in options(h, "ccifRef") and "Relative to V1 + V2 + V3" in text(h)
     assert "data-lines" not in panel(c, ctl, tmp, std="CCIF").split('data-set="imd.ccifRef"')[1][:200]
     c.set(imd={"std": "Three-tone"})
     h = text(panel(c, ctl, tmp, ccifRef="One tone"))
-    assert "One tone: the loudest as played (the upper if equal)" in h
+    assert "Relative to the loudest tone as played" in h

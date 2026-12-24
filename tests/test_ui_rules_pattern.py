@@ -348,11 +348,12 @@ def test_a_row_of_the_editor_that_the_step_states_is_blue(an, W):
 
 
 def test_the_mark_is_on_for_the_pages_listed_alone(an):
-    """The editor, Level & distortion and the pages arranged after it; another page's rows wait for its own release (panels.js MARKS_DEFAULT)."""
+    """The editor and every measurement page; a page that the list (panels.js MARKS_DEFAULT) does not name has no mark."""
     ctl, drive = an
-    got = drive("""const out = [QA.MARKS_DEFAULT]; for (const p of ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf', 'noise']) { const S = plain(QA.S.server.settings), keep = QA.settings; S[p].fft = 1; S[p].range = 12; QA.settings = () => S; const d = document.createElement('div'); try { d.innerHTML = QA.panels(p); } finally { QA.settings = keep; } out.push([p, d.querySelectorAll('.away').length > 0]); } return out;""")
-    on = ["thd", "fr", "tvf", "tvl", "maxout", "imp", "wave", "trend", "pop", "gen", "wf"]
-    assert got == [on] + [[p, True] for p in on] + [["noise", False]]
+    on = ["thd", "fr", "tvf", "tvl", "maxout", "imp", "wave", "trend", "pop", "gen", "wf", "noise", "imd", "xtalk", "cmrr", "zout"]
+    got = drive("""const L = QA.MARKS_DEFAULT, out = [plain(L)], marked = (p) => { const S = plain(QA.S.server.settings), keep = QA.settings; S[p].fft = 1; S[p].range = 12; QA.settings = () => S; const d = document.createElement('div'); try { d.innerHTML = QA.panels(p); } finally { QA.settings = keep; } return d.querySelectorAll('.away').length > 0; };
+      for (const p of out[0]) out.push([p, marked(p)]); const last = L.pop(); try { out.push(['without ' + last, marked(last)]); } finally { L.push(last); } return out;""")
+    assert got == [on] + [[p, True] for p in on] + [["without zout", False]]
 
 
 # -- the names and the list -------------------------------------------------------------------------------------------------------------------

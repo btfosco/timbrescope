@@ -73,7 +73,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   font's characters (`QA.textPx`), so no row is measured after it is drawn.
 
 - **Two to four choices are segmented buttons. Five or more are a pulldown.** `QA.choice` decides by the number of choices
-  offered; the code that asks for the control never does. (A setting that a step may take from the project is a pulldown whatever
+  offered; the code that asks for the control never does. A segmented button holds a short name alone ("64k", "Both tones, RMS"):
+  what a longer name would say stands under the control, as a fact of the choice that is made. (A setting that a step may take from the project is a pulldown whatever
   the number: rule 7.) A setting whose number of choices depends on another
   setting changes form with it. Segmented buttons that do not fit on one line keep their words on two lines, or stand
   two by two, or one under the other. The tabs over a graph are not a setting, so the rule does not apply to them. The
@@ -167,8 +168,7 @@ from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` decides wha
 settings in force as it is applied, after every change made before it. If a Reset would put one end of a range past
 the other, the app refuses it with the cause, as it refuses a typed value.
 
-*Checked by `test_ui_rules_pattern.py`, for the sweep pages by `test_ui_rules_phase3_sweeps.py`, and for the pages from Square &
-triangle response to Wow & flutter by `test_ui_rules_phase3_c.py`.*
+*Checked by `test_ui_rules_pattern.py`, and setting by setting by the `test_ui_rules_phase3_` file of each group of pages.*
 
 ## 7. What a step takes from the project
 
@@ -268,6 +268,4 @@ stands over it.*
 ## Decided, not built yet
 
 - **Two stacks of cards** on the Project, Signal path and Analyzer pages, as in the sequence editor (rule 1).
-- **The blue mark** of rule 6 on the measurement pages that `MARKS_DEFAULT` does not list yet: each page is added with the
-  release that arranges it.
 - **One filled button** in every other window (rule 8).

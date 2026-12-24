@@ -131,7 +131,7 @@
   // The pages whose rows are marked where their setting is away from the default: a tinted row with a blue bar at its left, and
   // under the control "Default 1.4 s · Reset". The sequence editor's are always marked; a page is added here with the release
   // that gives it its arrangement. (Amber is another mark: a setting changed since the run on show, `chg` below)
-  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf'];
+  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf', 'noise', 'imd', 'xtalk', 'cmrr', 'zout'];
   // How a row's setting stands to its default, or null where nothing is marked:
   // {kind: 'default', def} away from the default, which Reset puts back; in the sequence editor also {kind: 'project'}, stated in
   // the step in place of the project's, which Use project takes; {kind: 'token', def}, worked out when the step runs
@@ -222,7 +222,7 @@
     if (sent) return sent;
     if (x === null || x === undefined || x === '' || g + '.' + k === 'gen.file') return QA.valueWords(g, k, x);
     const t = (rel !== null && rel !== undefined ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/(^|, ?)-(?=\d)/g, '$1−');
-    return t + (unit ? ' ' + (rel !== null && rel !== undefined ? 'dBrG' : unit) : '');
+    return t + (unit ? (unit.charAt(0) === ':' ? '' : ' ') + (rel !== null && rel !== undefined ? 'dBrG' : unit) : '');      // ("4:1")
   };
   const undoTip = (it, words) => (it.inferred ? 'Put back ' + words + ', as this run was made'
     : it.recorded === false ? 'Put back the default, ' + words
@@ -936,7 +936,7 @@
       off: v * S[meas].fft > RUN_MOST && (v > 100 || +S[meas].avg === v) ? 'One run holds at most 8,388,608 samples, the averages times the FFT size. Choose a smaller FFT size.' : '' })));
     const avgHint = (meas) => {
       const n = +S[meas].avg || 1, t = QA.secs(n * S[meas].fft / rate), kind = n > 1 ? S[meas].avgType : '';
-      if (kind === 'Cross-correlation') return { fact: n + ' blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls. ' + t + ' per reading.' };
+      if (kind === 'Cross-correlation') return { fact: [t + ' per result', n + ' blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls.'] };
       if (kind === 'Synchronous' && meas === 'thd' && !syncOff()) return { fact: n + ' blocks averaged in time: random noise falls ' + (10 * Math.log10(n)).toFixed(1) + ' dB and harmonics under it appear. Applies to the spectrum, level, THD, harmonics, waveform and transfer characteristic. THD+N, SNR and noise results use the power average, which does not lower the noise. ' + t + ' per reading.' };
       return { fact: t + ' per result' };
     };
@@ -1476,7 +1476,7 @@
     noise(c) {
       const N = S.noise;
       return [
-        panel('Generator', 'noise_gen', [R.txt('Generator', 'Generator off', 'var(--text)', 'noise_gen'),
+        panel('Generator', 'noise_gen', [      // (its chip says that the generator is off)
           // what the device's input sees, kept with the run and printed with the result: a noise figure means little without it
           R.pick('noise', 'input', 'Input termination', ['Not stated', 'Shorted', 'Terminated', 'Generator, silent'], 'noise_input',
             N.input === 'Not stated' ? { warn: 'Say how the device’s input is terminated, and the result says so. A noise reading means little without it.' } : {}),
@@ -1540,7 +1540,7 @@
       };
       return [
         input ? panel('Series resistor', 'zin', series, [QA.ohms(Z.rs), 'var(--accent-weak)', 'var(--accent)'])
-          : panel('Loads', 'zout_loads', [what].concat(loads), [ld(R1).split(' (')[0] + ' → ' + ld(R2).split(' (')[0], 'var(--accent-weak)', 'var(--accent)']),
+          : panel('Loads', 'zout_loads', [what].concat(loads), (R1 > 0 && R2 > 0) || Z.openOk ? [ld(R1).split(' (')[0] + ' → ' + ld(R2).split(' (')[0], 'var(--accent-weak)', 'var(--accent)'] : null),
         panel('Sweep', 'zout', sweep.concat(c.outRows(d ? NaN : lv)), ['≈ ' + QA.secs(QA.estimate('zout'))]),
         panel('Each step', 'stepped', [c.rangeRow('zout', sig), c.dwellRow('zout'),
           R.pick('zout', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft')]),
@@ -1646,9 +1646,9 @@
           R.inp('cmrr', 'level', 'Generator level', 'dBV', 'gen_level', lh, (v) => m(v, 1))].concat(c.outRows(X.level)), ['≈ ' + QA.secs(QA.estimate('cmrr')) + ' + rewiring']),
         panel('Each step', 'stepped', [c.rangeRow('cmrr', X.level), c.dwellRow('cmrr'),
           R.pick('cmrr', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft')]),
-        panel('Differential and common-mode passes', 'cmrr', [R.txt('Differential pass', 'Wired as usual: the tones across the two legs of the device’s input', 'var(--text)', 'cmrr'),
-          R.txt('Common-mode pass', 'The app waits while you tie both legs together and feed them from ' + (c.w.out === 'balanced' ? 'OUT+' : 'the output') + ', ground to ground', 'var(--text)', 'cmrr'),
-          R.txt('Afterwards', 'Put the wiring back and confirm the hookup again: the app withdraws it', 'var(--text-2)', 'cmrr')]),
+        panel('Differential and common-mode passes', 'cmrr', [R.txt('Differential pass', 'Wired as usual', 'var(--text)', 'cmrr'),
+          R.txt('Common-mode pass', 'Both input legs tied together, fed from ' + (c.w.out === 'balanced' ? 'OUT+' : 'the output'), 'var(--text)', 'cmrr'),
+          R.txt('Afterwards', 'Restore the wiring and confirm the hookup again', 'var(--text-2)', 'cmrr')]),
       ];
     },
     trend(c) {
@@ -1705,16 +1705,16 @@
         // a DAC plays it: of these it reads From, To and Points (app.settings.dac_own_reads); its levels are the test's
         return [panel('Sweep', 'xtalk', [...startStop('xtalk'),
           R.pick('xtalk', 'pts', 'Sweep points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', c.fromDac(QA.dacPlan('xtalk', S, cr), S.xtalk, false)),
-          R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
-        panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')]),
-        panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'At digital zero, with dither alone where dither is on: nothing else drives it', 'var(--text)', 'xtalk')])];
+          R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped'),
+          R.txt('Undriven DUT input', 'Digital zero, plus the dither if it is on', 'var(--text-2)', 'xtalk')], isFinite(QA.estimate('xtalk')) ? ['≈ ' + QA.secs(QA.estimate('xtalk'))] : null),
+        panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk')])];
       }
       return [
         panel('Sweep', 'xtalk', rows.concat([c.wiringRows()[0]]), ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
         panel(swept ? 'Analyzer input' : 'Each step', 'stepped', swept ? [c.rangeRow('xtalk', sig)] : [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
           R.pick('xtalk', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft')]),
-        panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'Left on the analyzer’s silent output, 100 Ω a leg: nothing is played into it', 'var(--text)', 'xtalk'),
-          R.txt('DUT outputs', 'Loaded as in use', 'var(--text-2)', 'xtalk')]),
+        panel('Undriven channel', 'xtalk', [R.txt('Undriven DUT input', 'The analyzer’s silent output, 100 Ω per leg', 'var(--text)', 'xtalk'),
+          R.txt('DUT outputs', 'Both loaded as in normal use', 'var(--text-2)', 'xtalk')]),
       ];
     },
     imd(c) {
@@ -1752,7 +1752,7 @@
             : { fact: 'Plays ' + QA.hzShort(tb[2]) + (Math.abs(tb[2] - tb[1] - tb[0]) < 8.5 * tbin ? '' : ' · ' + (tb[2] > tb[1] + tb[0] ? 'f3 − f2 − f1' : 'f2 + f1 − f3') + ' at ' + QA.hzShort(Math.abs(tb[2] - tb[1] - tb[0]))) }),
           R.inp('imd', 'tl2', 'Middle tone level', 'dB', 'imd_three', {}, (v) => QA.sg(v, 1)),
           R.inp('imd', 'tl3', 'Upper tone level', 'dB', 'imd_three', {}, (v) => QA.sg(v, 1))] : []),
-        R.pick('imd', 'mode', 'Measurement mode', [{ v: 'Single', label: 'Single level' }, { v: 'Sweep', label: 'Level sweep' }, three ? { v: 'Frequency', label: 'Frequency sweep', off: 'Three tones have no rule for moving together across the band.' } : { v: 'Frequency', label: 'Frequency sweep' }], 'imd_mode', { fact: sweep && plan.length ? plan.length + ' levels, ' + I.step + ' dB apart' : '',
+        R.pick('imd', 'mode', 'Measurement mode', [{ v: 'Single', label: 'Single level' }, { v: 'Sweep', label: 'Level sweep' }, three ? { v: 'Frequency', label: 'Frequency sweep', off: 'Three tones have no rule for moving together across the band.' } : { v: 'Frequency', label: 'Frequency sweep' }], 'imd_mode', {
           warn: [sweep && !plan.length ? 'Check the levels.' : '', I.mode === 'Frequency' && periodic ? 'For two tones: Multitone and NPR fill the band already.' : ''] }),
         ...c.driveRows('imd')];
       if (I.std === 'Multitone') {
@@ -1779,16 +1779,21 @@
       if (!d && sweep) rows.push(R.inp('imd', 'from', 'Start generator level', 'dBV', 'imd_level', {}, (v) => m(v, 1)), R.inp('imd', 'to', 'Stop generator level', 'dBV', 'imd_level', top > 0 ? { bad: QA.over0() } : {}, (v) => m(v, 1)));
       if (sweep) rows.push(R.inp('imd', 'step', 'Step size', 'dB', 'st_step', plan.length ? { fact: levelsFact(plan.length, d) } : {}), R.pick('imd', 'stopAt', 'IMD stop threshold', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop', I.stopAt === 'Off' ? {} : { fact: 'Stops at the first step above ' + I.stopAt + ' % whose result isn’t falling.' }),
         R.pick('imd', 'floor', 'Noise-floor trace', ['On', 'Off'], 'imd_mode'));
+      const sizes = c.fftOpts([32768, 65536, 131072, 262144]).map((o) => { const at = o.label.indexOf(' · '); return { v: o.v, label: o.label.slice(0, at), tip: o.label.slice(at + 3) }; });
+      // what the products are read against, in the tones' names; the sidebands that an order counts, where the choice does not say
+      const against = { 'Both, RMS': three ? '√(V1² + V2² + V3²)' : '√(V1² + V2²)', 'Both tones': three ? 'V1 + V2 + V3' : 'V1 + V2', 'One tone': three ? 'the loudest tone as played' : 'V1' }[I.ccifRef];
+      const reach = I.std !== 'SMPTE' ? '' : I.maxOrder === 'Standard' ? 'Sidebands to ±750 Hz, as Audio Precision reads them' : I.maxOrder === 'RP 120 (to 400 Hz)' ? 'Sidebands to ±400 Hz, as RP 120 specifies' : '';
       return [
         panel('Generator', 'imd', rows.concat(c.outRows(d ? NaN : top, '', sweep)), [I.std]),
         c.inputPanel('imd', sig),
-        panel('Analysis', 'analysis', ([R.pick('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', { fact: 'Analysed with a ' + (periodic ? 'Rectangular' : 'Blackman-Harris') + ' window' })]
+        // (four sizes, so buttons: each by its size alone, its time and its bins in its tip and, of the one chosen, under them)
+        panel('Analysis', 'analysis', ([R.pick('imd', 'fft', 'FFT size', sizes, 'fft', { fact: ((sizes.find((o) => o.v === I.fft) || {}).tip || '') + ' · ' + (periodic ? 'Rectangular' : 'Blackman-Harris') + ' window' })]
           // (Three-tone: orders 2 and 3, or 2 alone; an order set for another IMD type (3rd, 5th, ...) is read as Standard, app/imd.py three_max_order)
-          .concat(three ? [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: orders 2 and 3' }, { v: 2, label: '2nd only' }], 'imd_orders', String(I.maxOrder) === '2' || I.maxOrder === 'Standard' ? {} : { warn: 'The ' + (isFinite(+I.maxOrder) ? (+I.maxOrder === 3 ? '3rd' : I.maxOrder + 'th') + ' order' : '“' + I.maxOrder + '”') + ' set for another IMD type is read as Standard here: orders 2 and 3, the triple beats among them.' })] : [])
-          .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: I.std === 'SMPTE' && !diff ? 'Audio Precision’s: ' + smpteOrder + 'th, to ±750 Hz' : 'The standard’s: ' + (diff || I.std === 'DIN' ? '3rd' : '5th') }].concat(I.std === 'SMPTE' ? [{ v: 'RP 120 (to 400 Hz)', label: 'SMPTE RP 120’s: ' + rp120Order + 'th, to ±400 Hz' }] : [], [{ v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }]), 'imd_orders')])
+          .concat(three ? [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: 2nd and 3rd' }, { v: 2, label: '2nd only' }], 'imd_orders', String(I.maxOrder) === '2' || I.maxOrder === 'Standard' ? {} : { warn: 'The ' + (isFinite(+I.maxOrder) ? (+I.maxOrder === 3 ? '3rd' : I.maxOrder + 'th') + ' order' : '“' + I.maxOrder + '”') + ' set for another IMD type is read as Standard here: orders 2 and 3, the triple beats among them.' })] : [])
+          .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'maxOrder', 'Maximum IMD order', [{ v: 'Standard', label: 'Standard: ' + (I.std === 'SMPTE' ? smpteOrder + 'th' : diff || I.std === 'DIN' ? '3rd' : '5th') }].concat(I.std === 'SMPTE' ? [{ v: 'RP 120 (to 400 Hz)', label: 'SMPTE RP 120: ' + rp120Order + 'th' }] : [], [{ v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }]), 'imd_orders', reach ? { fact: reach } : {})])
           .concat(periodic || three || I.std === 'DIM30' || I.std === 'DIM100' ? [] : [R.pick('imd', 'sum', 'IMD summation method', diff ? ['Voltages', 'Powers'] : ['Voltages', 'Powers', 'AM only (RP120)'], 'imd_sum', diff && I.sum === 'AM only (RP120)' ? { warn: 'AM only (RP120) reads sidebands: difference tones add as powers, 3 dB lower for an equal pair.' } : {})])
-          .concat(diff ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'Both tones, RMS: √(V1² + V2²)' }, { v: 'Both tones', label: 'Both tones, summed: V1 + V2' }, { v: 'One tone', label: 'One tone: V1' }], 'imd_ref')] : [])
-          .concat(three ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'All three tones, RMS: √(V1² + V2² + V3²)' }, { v: 'One tone', label: 'One tone: the loudest as played (the upper if equal)' }].concat(I.ccifRef === 'Both tones' ? [{ v: 'Both tones', label: 'All three, summed: V1 + V2 + V3' }] : []), 'imd_ref', { lines: 'imd.ccifRef, three tones' })] : [])
+          .concat(diff ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'Both tones, RMS' }, { v: 'Both tones', label: 'Both tones, summed' }, { v: 'One tone', label: 'One tone' }], 'imd_ref', { fact: 'Relative to ' + against })] : [])
+          .concat(three ? [R.pick('imd', 'ccifRef', 'IMD reference', [{ v: 'Both, RMS', label: 'All three, RMS' }, { v: 'One tone', label: 'One tone' }].concat(I.ccifRef === 'Both tones' ? [{ v: 'Both tones', label: 'All three, summed' }] : []), 'imd_ref', { lines: 'imd.ccifRef, three tones', fact: 'Relative to ' + against })] : [])
           .concat(I.std === 'Multitone' ? [R.pick('imd', 'mtHum', 'Multitone hum inclusion', ['Included', 'Left out'], 'imd_mthum', I.mtHum === 'Left out' ? { warn: 'The mains’ hum lines taken out of TD+N, the noise and the SNR too: for hum from the bench, not the device. Other analyzers’ TD+N holds it.' } : {})] : [])
           .concat(sweep ? [R.pick('imd', 'dist', 'Distortion unit', ['dB', '%'], 'st_dist')] : []))),
       ];
@@ -2284,7 +2289,7 @@
     trend: { trend: 'Generator', band: 'Bandwidth & weighting', trend_show: 'Display' },
     tvf: { 'stepped|Each step': 'Each step', band: 'Bandwidth & weighting', st_show: 'Display' },
     tvl: { 'stepped|Each step': 'Each step', band: 'Bandwidth & weighting', st_show: 'Display' },
-    xtalk: { 'stepped|Each step': 'Each step', 'stepped|Analyzer input': 'Analyzer input', 'xtalk|Undriven channel': 'Undriven channel' } };
+    xtalk: { 'stepped|Each step': 'Each step', 'stepped|Analyzer input': 'Analyzer input' } };
   // The creator's step (app/ui/js/creator.js): the measurement's own panels, drawn by the same renderers as its page,
   // over the settings the step would run with (c.S: the app's defaults, then its own values). While
   // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any
