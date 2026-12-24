@@ -1247,10 +1247,12 @@
   });
   // one setting of the page put back to its default (the Reset of its row): as Reset card does for a card's
   QA.on('setting-reset', async (t) => {
-    const r = await QA.resetKeys([t.dataset.g + '.' + t.dataset.k]);
+    // (with a hidden one that the app would refuse the default for: QA.resetGuard)
+    const { g, k } = t.dataset, G = QA.settings()[g], sch = ((QA.S.schema || {}).groups || {})[g] || {}, keys = [k].concat(QA.resetGuard(g, k, G, +QA.settings().analyzer.rate, QA.defaultIn(g, k, G)).also || []);
+    const r = await QA.resetKeys(keys.map((x) => g + '.' + x));
     if (!r || r.liveStopped) return;
-    const f = (((QA.S.schema || {}).groups || {})[t.dataset.g] || {})[t.dataset.k] || {};
-    QA.toast((f.label || 'The setting') + ' was reset to the default. Undo brings it back.', 5000);
+    const names = keys.map((x) => (sch[x] || {}).label || 'The setting'), two = names.length > 1;
+    QA.toast(names.map((n, i) => (i ? QA.lowerFirst(n) : n)).join(' and ') + (two ? ' were reset to the defaults. Undo brings them back.' : ' was reset to the default. Undo brings it back.'), 5000);
   });
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => {

@@ -1036,6 +1036,13 @@ window.QA = (() => {
     'tvl.list': (s) => ((s.tvl || {}).drive === 'Output volts' ? 'V' : (s.tvl || {}).drive === 'Output watts' ? 'W' : 'dBV'),
     'session.rated': (s) => ((s.session || {}).ratedUnit === 'V' || (s.session || {}).ratedUnit === 'mW' ? s.session.ratedUnit : 'W') };
   QA.unitOf = (g, k, s) => { const f = QA.UNIT_OF[g + '.' + k]; return f && s ? f(s) : null; };
+  // A file by its name, never its path; beside another of the same name, from the folder on in which the two differ
+  QA.fileWords = (v, other) => {
+    const a = String(v).split('/'), b = String(other || '').split('/'), end = (x, n) => x.slice(-n).join('/');
+    let n = 1;
+    while (other && other !== v && n < a.length && end(a, n) === end(b, n)) n += 1;
+    return '“' + end(a, n) + '”';
+  };
   // A setting's value in words where no control of this page writes it: the choice as named, a number with its unit
   // (a sample rate in kHz), a text in quotes, On or Off
   QA.valueWords = (group, key, v, s) => {
@@ -1043,7 +1050,7 @@ window.QA = (() => {
     if (v === null || v === undefined) return 'none';
     if (typeof v === 'boolean') return v ? 'On' : 'Off';
     if (group === 'dac' && key === 'device' && v === '') return 'none chosen';      // (a device never chosen)
-    if (group === 'gen' && key === 'file' && v !== '') return '“' + String(v).split('/').pop() + '”';      // (a file by its name, never its path)
+    if (group === 'gen' && key === 'file' && v !== '') return QA.fileWords(v);
     if (f.type === 'text') return v === '' ? (QA.UNIT_OF[group + '.' + key] ? 'none' : 'empty') : QA.UNIT_OF[group + '.' + key] ? v + ' ' + u : '“' + v + '”';
     const sent = QA.sentinelWords(group, key, v);
     if (sent) return sent;
@@ -1495,6 +1502,12 @@ window.QA = (() => {
     const row = (((QA.S.schema || {}).defaultWhen || {})[g + '.' + k] || []).find((r) => Object.keys(r.when).every((x) => is(x) === r.when[x]));
     return row ? row.default : (S[k] || {}).default;
   };
+  // Whether the app takes the default of a setting beside the rest of its group, G, at a sample rate (app/settings.py, check_consistency).
+  // stuck: it does not, and the line of the setting names the default without a Reset; also: the settings that a reset takes with it.
+  // A file, a noise and listening have no frequency, so theirs has no row and may be one that a tone may not have
+  const TONE_TOP = { gen: 0.45, trend: 0.475 };             // (of the sample rate)
+  QA.resetGuard = (g, k, G, rate, def) => (g === 'gen' && (k === 'on' || k === 'period') ? { stuck: !(k === 'on' ? def < G.period : G.on < def) }
+    : k === 'signal' && TONE_TOP[g] && G.freq >= TONE_TOP[g] * rate ? { also: ['freq'] } : {});
   const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
   const written = (send) => { inQueue = false; const p = send(); return inQueue ? p : counted(p); };      // (one in the queue is counted there)
   QA.resetKeys = (keys) => written(() => resetNow(keys));

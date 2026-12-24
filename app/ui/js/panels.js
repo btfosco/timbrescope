@@ -139,22 +139,21 @@
   const ownOf = (g, k) => {
     if (cr) return cr.mark ? cr.mark(g, k) : null;
     if (idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
-    const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]), fits = DEFAULT_FITS[g + '.' + k];
-    return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? { kind: 'default', def, stuck: !!fits && !fits(S[g], def) } : null;
+    const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]);
+    return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? Object.assign({ kind: 'default', def }, QA.resetGuard(g, k, S[g], +S.analyzer.rate, def)) : null;
   };
-  // The settings whose default the app refuses beside some values of another (app/settings.py, check_consistency): whether it takes
-  // it now. Where it would not, the line names the default without a Reset (stuck); Reset card puts back both
-  const DEFAULT_FITS = { 'gen.on': (G, d) => d < G.period, 'gen.period': (G, d) => G.on < d };
-  // its line under the control. words: the default as the control writes it, with its unit
+  // its line under the control. words: the default as the control writes it, with its unit. A default that the app would refuse now is
+  // named without a Reset, and one that takes a hidden setting with it names that too, "Default Sine at 1000 Hz" (QA.resetGuard)
   const ownLine = (g, k, lbl, own, words) => {
     if (!own) return '';
     // (a field with no label of its own, inside another's row, is named as the setting is)
     const at = `data-g="${esc(g)}" data-k="${esc(k)}"`, name = QA.lowerFirst(lbl || ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).label || 'this setting'), id = ` id="${tie('d', g, k)}"`;
     const link = (act, text, say) => `<button type="button" class="linkish" data-act="${act}"${cr ? ` data-i="${cr.step}"` : ''} ${at} data-ck="${esc(g + '.' + k)}" aria-label="${esc(say)}">${text}</button>`;      // (data-ck: once pressed it is gone, and the keyboard goes to the choice it was of)
     if (own.kind === 'project') return `<div class="hint fact own-line"${id}>Set in this step · ${link('creator-unset', 'Use project', 'Use project, ' + name)}</div>`;
-    const def = `<span class="own-def">Default ${QA.keepUnits(esc(words))}</span>`;
+    const also = (own.also || []).map((x) => (((QA.S.schema || {}).groups || {})[g] || {})[x] || {});
+    const def = `<span class="own-def">Default ${QA.keepUnits(esc([words].concat(also.map((f) => f.default + ' ' + f.unit)).join(' at ')))}</span>`;
     if (own.kind === 'token' || own.stuck) return `<div class="hint fact own-line"${id}>${def}</div>`;
-    return `<div class="hint fact own-line"${id}>${def} · ${link(cr ? 'creator-unset' : 'setting-reset', 'Reset', 'Reset ' + name)}</div>`;
+    return `<div class="hint fact own-line"${id}>${def} · ${link(cr ? 'creator-unset' : 'setting-reset', 'Reset', 'Reset ' + [name].concat(also.map((f) => QA.lowerFirst(f.label))).join(' and '))}</div>`;
   };
   // In the sequence editor a value worked out when the step runs has a tag beside its label
   const crLabel = (lbl, topic, g, k) => {
@@ -221,7 +220,7 @@
   const fieldWords = (g, k, x, unit, rel, fmt) => {
     const sent = QA.sentinelWords(g, k, x);
     if (sent) return sent;
-    if (x === null || x === undefined || x === '' || g + '.' + k === 'gen.file') return QA.valueWords(g, k, x);      // (a file by its name, never its path)
+    if (x === null || x === undefined || x === '' || g + '.' + k === 'gen.file') return QA.valueWords(g, k, x);
     const t = (rel !== null && rel !== undefined ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/(^|, ?)-(?=\d)/g, '$1−');
     return t + (unit ? ' ' + (rel !== null && rel !== undefined ? 'dBrG' : unit) : '');
   };
@@ -237,8 +236,9 @@
   const wasLine = (g, k, words, nowWords, undo) => {
     const it = chg && chg.items[g + '.' + k];
     if (!it || (chg.suppress[it.id] && !chg.inCard)) return '';          // (a row drawn unmarked: its values are in the card)
-    const w = words === undefined || words === null ? QA.valueWords(g, k, it.was) : words;
-    const now = nowWords === undefined || nowWords === null ? QA.valueWords(g, k, ((S || {})[g] || {})[k]) : nowWords;
+    const x = ((S || {})[g] || {})[k], files = g + '.' + k === 'gen.file' && it.was && x;      // (two files of one name: with the folders that differ)
+    const w = files ? QA.fileWords(it.was, x) : words === undefined || words === null ? QA.valueWords(g, k, it.was) : words;
+    const now = files ? QA.fileWords(x, it.was) : nowWords === undefined || nowWords === null ? QA.valueWords(g, k, x) : nowWords;
     const next = it.kind === 'run';
     // (a value this run's record does not hold but it was made with all the same: its value, said inferred, why on hover)
     const left = it.inferred ? `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b> <span class="was-inferred" tabindex="0" data-tip="${esc(it.inferredWhy || '')}" aria-describedby="${QA.tipId(it.inferredWhy || '')}">(${esc(it.inferredWord)})</span>`
@@ -651,6 +651,7 @@
     // never a panel's Defaults)
     rows.join('').replace(/<!--source-row-->[\s\S]*?<!--\/source-row-->/g, '').replace(/data-set="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { if (g === page && sch[k] && sch[k].kind !== 'view' && keys.indexOf(k) < 0) keys.push(k); return all; });
     if (!keys.length) return null;
+    keys.slice().forEach((k) => (QA.resetGuard(page, k, cur, +QA.settings().analyzer.rate, QA.defaultIn(page, k, cur)).also || []).forEach((x) => { if (keys.indexOf(x) < 0) keys.push(x); }));      // (a hidden one that the app would refuse the card's reset for)
     return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => !isAt(page, k, cur[k], QA.defaultIn(page, k, cur))).length };
   };
   // "2 changed" on a folded panel's head: how many settings in it changed since the run on show, so a change is never

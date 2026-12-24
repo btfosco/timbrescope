@@ -149,9 +149,11 @@ Two meanings, two colours, each with a bar at the left of the row and words unde
   `app/settings.py`: the window of a sweep from an outside source, a list of levels in volts), the one that goes with it. A list of
   numbers is compared by its numbers, however it was typed (`isAt()`). `ownOf()` in `panels.js` says whether a row is marked,
   `ownLine()` draws the line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
-  Some defaults are refused beside certain values of another setting: Burst period, whose default is 1000 cycles, must be longer than
-  Burst length. While the app would refuse the default, the line names it without Reset. `DEFAULT_FITS` in `panels.js` lists these
-  settings. Reset card still resets both.
+  The app refuses some defaults beside certain values of another setting; `QA.resetGuard()` in `core.js` lists them, and the pages and
+  the sequence editor both ask it. Burst period, whose default is 1000 cycles, must be longer than Burst length: while the app would
+  refuse the default, the line names it without Reset, and Reset card resets both. A file, a noise and Off (listen only) have no
+  frequency, so a frequency that is too high for a tone at this sample rate can be set without being shown. The reset of the waveform
+  or of the generator signal then resets the frequency too, and the line says so ("Default Sine at 1000 Hz · Reset").
 - **Amber: the setting was changed since the run on show.** The row keeps its tag and its line with both values and Undo
   (`wasLine()`). A row that is both is amber and has both lines, the run's first.
 
@@ -233,10 +235,12 @@ the step sets in place of the project's, which is listed whatever its value, and
 
 ## 10. Files and folders
 
-A file or a folder is shown by its name, never by its path. Where a person may want to open the location, the link "Reveal
-in Finder" stands under the name (`reveal()` in `panels.js`). The app opens only these locations: its projects
-folder, the open project and the folder of sequences. Two places still show a path: the field File on Signal generator, where the path is what is
-typed, and the hover text of a project in a list. *`test_ui_rules_layout.py` checks the text of the measurement and settings pages.*
+A file or a folder is shown by its name, never by its path. Where a line names two files of the same name, each is given
+from the folder in which they differ: “A/tone.wav” (`QA.fileWords()`). Where a person may want to open the location, the
+link "Reveal in Finder" stands under the name (`reveal()` in `panels.js`). The app opens only these locations: its projects
+folder, the open project and the folder of sequences. Two places still show a path: the field File on Signal generator,
+where the path is what is typed, and the hover text of a project in a list.
+*`test_ui_rules_layout.py` checks the text of the measurement and settings pages.*
 
 ## 11. Words
 

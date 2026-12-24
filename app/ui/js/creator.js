@@ -493,7 +493,7 @@
       mark(g, k) {
         if (!stated(g, k)) return null;
         const v = own[g][k], def = defNow(g, k);
-        return isTok(v) ? { kind: 'token', def } : mineOf(g, k) ? { kind: 'project' } : same(v, def) ? null : { kind: 'default', def };
+        return isTok(v) ? { kind: 'token', def } : mineOf(g, k) ? { kind: 'project' } : same(v, def) ? null : Object.assign({ kind: 'default', def }, QA.resetGuard(g, k, SS[g], +P.analyzer.rate, def));
       },
       // a value worked out when the step runs has a tag
       tag(g, k) {
@@ -985,7 +985,16 @@
     tidy(st.settings, g);
     return true;
   };
-  C.unset = (i, g, k) => { const c = cur(); dropTyped((gk) => gk === g + '.' + k); if (!unsetOne(c, stepOf(i), g, k)) return; delete c.fieldErr[i + ':' + g + '.' + k]; delete c.typing[i + ':' + g + '.' + k]; C.changed(); };
+  // (with a hidden one that the app would refuse the default for: QA.resetGuard)
+  C.unset = (i, g, k) => {
+    const c = cur();
+    if (!stepOf(i)) return;
+    const G = C.merged(c, +i)[g], also = projectOwn(g, k) ? [] : QA.resetGuard(g, k, G, +QA.S.server.settings.analyzer.rate, defaultIn(g, k, G)).also || [];
+    dropTyped((gk) => gk === g + '.' + k);
+    if (!unsetOne(c, stepOf(i), g, k)) return;
+    [k].concat(also).forEach((x) => { unsetOne(c, stepOf(i), g, x); delete c.fieldErr[i + ':' + g + '.' + x]; delete c.typing[i + ':' + g + '.' + x]; });
+    C.changed();
+  };
   // Reset all: every setting that Modified settings lists, in every step, and nothing that it does not list (an entry that
   // wasn't taken goes with its own setting alone). The editor has
   // no Undo, so a first click arms it and a second one does it; anything changed meanwhile disarms it (C.changed), and so does an
