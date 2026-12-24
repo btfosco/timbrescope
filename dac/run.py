@@ -1349,7 +1349,17 @@ class Runner:
             # on to that edge, which lies within half an envelope block of it, and half its fade beyond (the envelope
             # reads half at the fade's middle). The program's own bound.
             sounds = int(math.ceil((PILOT_TRIM_S + 0.5 * PILOT_ENV_BLOCK_S + 0.5 * PILOT_FADE_S) * fs))
-            if k0 < spans[0][1] + sounds or k1 > spans[1][0] - sounds:
+            first_ends, second_starts = spans[0][1] + sounds, spans[1][0] - sounds
+            seen_end = _second_pilot_end(left, right, fs, pilot_hz, spans)
+            if seen_end is not None:
+                # spans read in the wide envelope blocks place a pilot's inner edge to within a tenth of a second, so
+                # each inner edge is worked out from where the second pilot falls silent, by the feed's own lengths on
+                # the fit's clock: moved by as much as the placing puts that end away from where it was seen
+                off = seen_end - float(fit.capture_frame((n_sig + n_p) / rate))
+                edge = (0.5 * PILOT_ENV_BLOCK_S + 0.5 * PILOT_FADE_S) * fs
+                first_ends = max(first_ends, float(fit.capture_frame(0.0)) + off + edge)
+                second_starts = min(second_starts, float(fit.capture_frame(n_sig / rate)) + off - edge)
+            if k0 < first_ends or k1 > second_starts:
                 # the signal is read only between the pilots as they sound [design 8.5]
                 raise ValueError("the signal, placed by cross-correlation, does not lie between the pilots as they "
                                  "were seen in the record")
@@ -1566,6 +1576,27 @@ def _pilot_spans(left: np.ndarray, right: np.ndarray, fs: int, hz: float) -> Tup
             return _pilot_spans_in(left, right, fs, hz, PILOT_ENV_WIDE_S)
         except Refused:
             raise e
+
+
+def _second_pilot_end(left: np.ndarray, right: np.ndarray, fs: int, hz: float,
+                      spans: Tuple[Tuple[int, int], Tuple[int, int]]) -> Optional[int]:
+    """Where the second pilot falls silent in a capture whose pilots were found in blocks of PILOT_ENV_WIDE_S alone,
+    the capture frame to within half a block of PILOT_ENV_BLOCK_S: nothing plays after that pilot, so its last edge is
+    read in the short blocks whatever the signal before it was. None where the short blocks found both pilots (the
+    spans are then that sharp already)."""
+    try:
+        _pilot_spans_in(left, right, fs, hz, PILOT_ENV_BLOCK_S)
+        return None
+    except Refused:
+        pass
+    env, blk = _pilot_envelope(left, right, fs, hz)
+    a, b = spans[1][0] // blk + 1, spans[1][1] // blk
+    if env is None or b <= a:
+        return None
+    half = 0.5 * float(np.median(env[a:b]))
+    while b < len(env) and env[b] > half:
+        b += 1
+    return b * blk
 
 
 def _pilot_spans_in(left: np.ndarray, right: np.ndarray, fs: int, hz: float, block_s: float

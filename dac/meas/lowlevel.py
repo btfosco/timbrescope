@@ -430,6 +430,21 @@ def _value(key, label, value, unit, ch, *, reason, notes=(), bound=None) -> Read
     return Reading(key=key, label=label, value=float(value), unit=unit, channel=ch, bound=bound, notes=tuple(notes))
 
 
+def _drawn(series: Series) -> Series:
+    """A measured trace none of whose points is a reading, said so where it is built (dac.meas.aes17.linked), so a point
+    that happens to equal a reading is never taken for it when the clock's gate dashes that reading [design 8.4]."""
+    return _A17.linked(series, [None] * len(series.x))
+
+
+def _zero_unfit(part: Part) -> Optional[str]:
+    """Why a part played as digital zero is no idle reference, or None: digital zero is dither alone [AES17 3.14], and
+    all-zero codes may mute the DAC or stop its modulator, so nothing seen there is not nothing there."""
+    if _A17.dithered_zero(part.spec):
+        return None
+    return ("the part played as digital zero carried all-zero codes, not dither alone" if part.spec.kind == "zero" else
+            "the part played as digital zero is not dither alone")
+
+
 def _absent(res: Result, key: str, label: str, unit: str, reason: str) -> Result:
     res.readings.append(dash(key, label, unit, reason))
     res.summary = f"{label}: {reason}."
@@ -576,9 +591,9 @@ def x6_waveform(inp: MeasInput) -> Result:
                                     unit="", channel=ch))
         if math.isfinite(scale) and scale != 0:
             t = _ms_axis(part)
-            res.series.append(Series(key=f"lowtone:{ch}", label=f"Averaged output, {ch}", view="waveform", x=t,
-                                     y=[float(v) for v in al["avg"] / scale], x_unit="ms", y_unit=UNIT_LSB,
-                                     channel=ch))
+            res.series.append(_drawn(Series(key=f"lowtone:{ch}", label=f"Averaged output, {ch}", view="waveform", x=t,
+                                            y=[float(v) for v in al["avg"] / scale], x_unit="ms", y_unit=UNIT_LSB,
+                                            channel=ch)))
             res.series.append(Series(key=f"lowtoneSent:{ch}", label="As sent", view="waveform", x=t,
                                      y=[float(v) for v in al["sent"]], x_unit="ms", y_unit=UNIT_LSB, channel=ch,
                                      role="as sent"))
@@ -675,9 +690,9 @@ def x7_staircase(inp: MeasInput) -> Result:
         res.series.append(Series(key=f"staircaseSent:{ch}", label="As sent", view="staircase",
                                  x=[float(v) for v in a_idx], y=[float(v) for v in a_idx], x_unit="step",
                                  y_unit=UNIT_LSB, channel=ch, role="as sent"))
-        res.series.append(Series(key=f"staircaseWave:{ch}", label=f"Averaged output, {ch}", view="waveform",
-                                 x=_ms_axis(part), y=[float(v) for v in avg / scale], x_unit="ms", y_unit=UNIT_LSB,
-                                 channel=ch))
+        res.series.append(_drawn(Series(key=f"staircaseWave:{ch}", label=f"Averaged output, {ch}", view="waveform",
+                                        x=_ms_axis(part), y=[float(v) for v in avg / scale], x_unit="ms", y_unit=UNIT_LSB,
+                                        channel=ch)))
         rec[ch] = {"levelsLsb": [float(v) for v in lsb], "risesLsb": [float(v) for v in d], "scatterLsb": sd_d,
                    "word": word, "voltsPerLsb": scale, "periods": al["periods"]}
     res.record = {"staircase": rec}
@@ -1153,13 +1168,13 @@ def x8_idle_tones(inp: MeasInput) -> Result:
             if nl or o["waveformFound"] or o["autocorrFound"]:
                 found_any = True
             xs = [0.5 * (bb["lo"] + bb["hi"]) for bb in o["bins"] if bb is not None]
-            res.series.append(Series(key=f"idleAutocorr:{name}:{ch}", label=f"Autocorrelation departure, {name}, {ch}",
-                                     view="autocorr", x=xs, y=[bb["acZ"] for bb in o["bins"] if bb is not None],
-                                     x_unit=UNIT_LSB, y_unit="", channel=ch, kind="points"))
-            res.series.append(Series(key=f"idleNoise:{name}:{ch}", label=f"Noise at each offset, {name}, {ch}",
-                                     view="offsets", x=xs,
-                                     y=[_db10(bb["var"]) for bb in o["bins"] if bb is not None], x_unit=UNIT_LSB,
-                                     y_unit="dBV", channel=ch, kind="points"))
+            res.series.append(_drawn(Series(key=f"idleAutocorr:{name}:{ch}", label=f"Autocorrelation departure, {name}, {ch}",
+                                            view="autocorr", x=xs, y=[bb["acZ"] for bb in o["bins"] if bb is not None],
+                                            x_unit=UNIT_LSB, y_unit="", channel=ch, kind="points")))
+            res.series.append(_drawn(Series(key=f"idleNoise:{name}:{ch}", label=f"Noise at each offset, {name}, {ch}",
+                                            view="offsets", x=xs,
+                                            y=[_db10(bb["var"]) for bb in o["bins"] if bb is not None], x_unit=UNIT_LSB,
+                                            y_unit="dBV", channel=ch, kind="points")))
     # the floor, with a tone playing so that no mute is involved [design 10.2 X8]
     if inp.has(FLOOR_PART):
         fp = inp.part(FLOOR_PART)
@@ -1364,9 +1379,9 @@ def x14_jtest(inp: MeasInput) -> Result:
                                          x_unit="Hz", y_unit=UNIT_DBC, channel=ch, kind="stem", role="as sent"))
                 sp = _jtest_spectrum(inp.part("jtest"), ch)
                 if sp is not None:
-                    res.series.append(Series(key=f"jtestSpectrum:{ch}", label=f"J-test spectrum, {ch}",
-                                             view=VIEW_SPECTRUM, x=sp[0], y=sp[1], x_unit="Hz", y_unit=UNIT_DBC,
-                                             channel=ch))
+                    res.series.append(_drawn(Series(key=f"jtestSpectrum:{ch}", label=f"J-test spectrum, {ch}",
+                                                    view=VIEW_SPECTRUM, x=sp[0], y=sp[1], x_unit="Hz", y_unit=UNIT_DBC,
+                                                    channel=ch)))
             rec.setdefault(key, {})[ch] = o
     res.record = {"jtest": rec, "reading": "Audio Science Review's: coupling of bit activity into the analogue side"}
     r = res.reading("jtest")
@@ -1469,7 +1484,7 @@ def _zero_lines(inp: MeasInput, ch: str, freqs: Sequence[float]) -> Optional[Lis
     if not inp.has("zero"):
         return None
     z = inp.part("zero")
-    if _not_ready(z, split=True):
+    if _zero_unfit(z) or _not_ready(z, split=True):
         return None
     sp = _skirt_spec(np.asarray(z.split.remainder[ch], dtype=float), float(z.grid.fs))
     thr, med = _gamma_times(max(1.0, sp.effective_averages), JITTER_FALSE)
@@ -1607,7 +1622,7 @@ def x15_jitter(inp: MeasInput) -> Result:
                 if zero is None:
                     p["atZero"] = None
                     missing.append("digital zero (not played in this measurement)" if not inp.has("zero") else
-                                   "digital zero (its part was not analysed)")
+                                   f"digital zero ({_zero_unfit(inp.part('zero')) or 'its part was not analysed'})")
                 else:
                     p["atZero"] = bool(zero[i] or zero[len(o["pairs"]) + i])
                     checks.append("a line remains there at digital zero: not jitter [Dunn p.25]" if p["atZero"]
@@ -1649,13 +1664,16 @@ def x15_jitter(inp: MeasInput) -> Result:
                     key=f"jitterSkirt:{name}", label=f"Skirt on {_hz(f0)} as jitter, RMS", value=float(tot[0]) * 1e9,
                     unit=UNIT_NS, channel=ch, bound="<",
                     notes=(f"An upper bound: everything in the skirt taken as jitter, {span}.", gate_note)))
-                res.series.append(Series(key=f"jitterDensity:{name}:{ch}", label=f"Skirt as jitter density, {name}",
-                                         view=VIEW_SKIRT, x=[float(v) for v in offs],
-                                         y=[float(v) * 1e9 for v in o["density"]], x_unit="Hz", y_unit="ns/√Hz",
-                                         channel=ch, log_x=True))
-                res.series.append(Series(key=f"jitterTotal:{name}:{ch}", label=f"Running total, {name}",
-                                         view=VIEW_SKIRT, x=[float(v) for v in offs], y=[float(v) * 1e9 for v in tot],
-                                         x_unit="Hz", y_unit=UNIT_NS, channel=ch, log_x=True))
+                res.series.append(_drawn(Series(key=f"jitterDensity:{name}:{ch}", label=f"Skirt as jitter density, {name}",
+                                                view=VIEW_SKIRT, x=[float(v) for v in offs],
+                                                y=[float(v) * 1e9 for v in o["density"]], x_unit="Hz", y_unit="ns/√Hz",
+                                                channel=ch, log_x=True)))
+                # (the total from the nearest offset out is the skirt's reading; the others are none)
+                res.series.append(_A17.linked(Series(key=f"jitterTotal:{name}:{ch}", label=f"Running total, {name}",
+                                                     view=VIEW_SKIRT, x=[float(v) for v in offs],
+                                                     y=[float(v) * 1e9 for v in tot], x_unit="Hz", y_unit=UNIT_NS,
+                                                     channel=ch, log_x=True),
+                                              [f"jitterSkirt:{name}"] + [None] * (len(offs) - 1)))
                 if cz is not None and cz.close_in_s_rthz:
                     ys = [cz.close_in(float(v)) for v in offs]
                     res.series.append(Series(key=f"jitterAnalyzer:{name}:{ch}", label="The analyzer's own skirt",
@@ -1669,9 +1687,9 @@ def x15_jitter(inp: MeasInput) -> Result:
         if any(ch in by for by in reads.values()):
             v = max(called_all[ch]) if called_all[ch] else None
             why = "no sideband pair holds every check before being called jitter"
-            if not inp.has("zero"):
-                why += ("; digital zero was not played in this measurement, and nothing is called jitter until "
-                        "nothing remains there")
+            unfit = _zero_unfit(inp.part("zero")) if inp.has("zero") else "digital zero was not played in this measurement"
+            if unfit:
+                why += f"; {unfit}, and nothing is called jitter until nothing remains there"
             res.readings.append(_value("jitter", "Sidebands called jitter, the largest, peak",
                                        None if v is None else v * 1e9, UNIT_NS, ch, reason=why, notes=(gate_note,)))
     res.record = {"jitter": rec, "spanHz": JITTER_SPAN_HZ, "note": "peak jitter per pair; skirt totals are RMS"}
@@ -1723,14 +1741,18 @@ def x18_clock(inp: MeasInput) -> Result:
         slope = float(np.polyfit(ts, pp, 1)[0]) if np.ptp(ts) > 0 else None
         res.readings.append(_value("clockDriftOverTime", "Clock drift over the run", slope, "ppm/s", "",
                                    reason="the parts were read at one time", notes=(note,)))
-        res.series.append(Series(key="clock", label="Clock offset", view="clock", x=[float(v) for v in ts],
-                                 y=[float(v) for v in pp], x_unit="s", y_unit="ppm", kind="points"))
+        res.series.append(_A17.linked(Series(key="clock", label="Clock offset", view="clock",
+                                             x=[float(v) for v in ts], y=[float(v) for v in pp], x_unit="s",
+                                             y_unit="ppm", kind="points"),
+                                      ["clockPpm" if k == head_name else None for k, _, _ in timed]))
     else:
         res.readings.append(dash("clockDriftOverTime", "Clock drift over the run", "ppm/s",
                                  "the parts carry no times (two or more timed parts are needed)"))
-        res.series.append(Series(key="clock", label="Clock offset by part", view="clock",
-                                 x=[float(i) for i in range(len(fits))], y=[float(p.grid.fit.ppm) for _, p in fits],
-                                 x_unit="part", y_unit="ppm", kind="points"))
+        res.series.append(_A17.linked(Series(key="clock", label="Clock offset by part", view="clock",
+                                             x=[float(i) for i in range(len(fits))],
+                                             y=[float(p.grid.fit.ppm) for _, p in fits], x_unit="part", y_unit="ppm",
+                                             kind="points"),
+                                      ["clockPpm" if k == head_name else None for k, _ in fits]))
     res.record = {"clock": {k: {"ppm": float(p.grid.fit.ppm), "driftPpmPerS": float(p.grid.fit.drift_ppm_per_s),
                                 "source": p.grid.fit.source} for k, p in fits}, "label": OFFSET_LABEL}
     res.summary = f"Clock: {res.readings[0].words()}, {OFFSET_LABEL}."
@@ -1928,14 +1950,16 @@ def x24_rates(inp: MeasInput) -> Result:
     rates = sorted(table)
     keys = sorted({k for r in rates for k in table[r]})
     for k in keys:
-        # the series is on the channel its readings were read on; a point whose reading is on another channel (the
-        # record and the parts giving one figure key on two channels) is no point of this series' reading, so None
+        # a series is on the channel its readings were read on: where the record and the parts give one figure key on
+        # two (the record names no channel), a series for each, so every point follows its own reading
         made = [link.get(r, {}).get(k) for r in rates]
-        ch = next((m[1] for m in made if m is not None), "")
-        res.series.append(_A17.linked(Series(key=f"rates:{k}", label=k, view="rates", x=[float(r) for r in rates],
-                                             y=[table[r].get(k) for r in rates], x_unit="Hz", y_unit="",
-                                             channel=ch, kind="points"),
-                                      [m[0] if m is not None and m[1] == ch else None for m in made]))
+        for i, ch in enumerate(dict.fromkeys(m[1] for m in made if m is not None)):
+            own = [m is not None and m[1] == ch for m in made]
+            res.series.append(_A17.linked(Series(key=f"rates:{k}" + (f":{ch or 'both'}" if i else ""), label=k,
+                                                 view="rates", x=[float(r) for r in rates],
+                                                 y=[table[r].get(k) if o else None for r, o in zip(rates, own)],
+                                                 x_unit="Hz", y_unit="", channel=ch, kind="points"),
+                                          [m[0] if o else None for m, o in zip(made, own)]))
     res.record = {"byRate": {str(r): table[r] for r in rates}}
     res.summary = f"A pass at {len(rates)} rate{'s' if len(rates) != 1 else ''}."
     return res
@@ -1991,7 +2015,7 @@ def x26_own_noise(inp: MeasInput) -> Result:
             res.readings.append(dash(f"ownNoise:{name}", f"The DAC's own noise, {name}", UNIT_DBFS, NOT_MEASURED))
             continue
         part = inp.part(name)
-        why = _not_ready(part, split=True)
+        why = _not_ready(part, split=True) or (_zero_unfit(part) if name == "zero" else None)
         chans = _driven(part) if name == "t60" else list(CHANNELS)
         hi = min(_band_edge(inp), _reach(part)) if not why else 0.0
         for ch in chans:

@@ -1557,7 +1557,10 @@ def pilot_slip(phase1: float, phase2: float, predicted: float, freq_hz: float, r
     alone. "failed" only for a departure over the threshold that lies within it of a whole number of frames other than
     none (and only where the threshold is under half a frame, so whole numbers can be told apart). One over the
     threshold that is not a whole number of frames is the clock moving between the pilots beyond what the
-    interpolation allows [design 8.5], not frames lost or played twice: "cannot tell".
+    interpolation allows [design 8.5], not frames lost or played twice: "cannot tell". "confirmed" rests on the rate
+    taking one step, or moving steadily, from the first pilot's to the second's, which is what scatter_s bounds: a rate
+    that left and came back between them moves neither pilot's own rate (4.167 ppm for 5 s is one frame at 48 kHz), so
+    the words say it is not covered.
     Returns {"departureS", "frames", "wholeFrames", "whole" (bool: within the threshold of a whole number),
     "cycleFrames", "thresholdS", "smallestSlipS", "frameS", "departs" (bool: over the threshold), "slip" (bool: a
     slip of whole frames found, the word "failed"), "word", "text"}."""
@@ -1603,7 +1606,8 @@ def pilot_slip(phase1: float, phase2: float, predicted: float, freq_hz: float, r
         word = "confirmed"
         text = (f"Confirmed: the second pilot lands {_t(dep_s, True)} from where the first predicts it, inside "
                 f"{_t(thr)}; the smallest slip the pilots could show is {_t(smallest)}, so a slip of one frame "
-                f"({_t(frame_s)}) would have shown.")
+                f"({_t(frame_s)}) would have shown, unless the DAC's rate changed between the pilots and came back, "
+                f"which the two pilots alone can't show.")
     return {"departureS": dep_s, "frames": frames, "wholeFrames": whole, "whole": bool(near_whole),
             "cycleFrames": cycle, "thresholdS": thr, "smallestSlipS": smallest, "frameS": frame_s,
             "departs": bool(departs), "slip": bool(slip),

@@ -110,6 +110,13 @@ SENT_LEVEL_DB = 6.0               # such a peak is the signal's line after all w
                                   # lines sent as measured): a line on another clock is tens of decibels under a
                                   # full-level tone. The line then times the clock and "may include mains" [design 8.1,
                                   # 8.3]; the program's own choice
+USB_CLOCK_PPM = 100.0             # a USB frame rate is on the host's clock, so its line may lie this far off its
+                                  # nominal place on the analyzer's (two ordinary crystals of 50 ppm each; the same
+                                  # figure as dac.pathcheck's): a peak further than AMBIGUOUS_BINS from it but inside
+                                  # this may still be that line, where another line beside it could be the signal's.
+                                  # The program's own figure, not a USB tolerance
+USB_BESIDE_DB = 20.0              # ... such another line counts when it is at most this far under the peak: a DAC's
+                                  # own sidebands lie further under its tone. The program's own choice
 SKIRT_MARGIN = 4.0                # a peak beside one passed over so is a line of its own, and looked at, only when it
                                   # stands this many times (12 dB) over the skirt the line passed over puts there; the
                                   # program's own choice
@@ -583,6 +590,12 @@ def _not_an_image(ch: _Channel, got: Tuple[float, float], f: float, images: Sequ
     return got
 
 
+def _off_usb(f: float, h: float, bin_hz: float) -> bool:
+    """Whether a line read at f may be the USB frame rate h as the host's clock puts it (USB_CLOCK_PPM, and
+    AMBIGUOUS_BINS of the record's bins for where a line beside another reads)."""
+    return abs(f - h) <= USB_CLOCK_PPM * 1e-6 * h + AMBIGUOUS_BINS * bin_hz
+
+
 def _other_clock(h: float) -> str:
     return "USB frame rate" if any(abs(h - u) < 1e-9 for u in _T.USB_FRAME_HZ) else "mains multiple"
 
@@ -621,8 +634,12 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
     (_expected_rms; full_scale_v the DAC's RMS volts of a full-scale sine, one figure or one per channel): then it is
     the line, which may include the other [design 8.3], and the note says so. Else the next peak resolved from it is
     looked at instead (_peak's avoid: a
-    weaker signal line beside a stronger USB line); a line passed over so is still timed when another line of the signal sets
-    the ratio and it is found there, and is then the reference when it is the highest strong line [design 8.1]. An
+    weaker signal line beside a stronger USB line). A USB line is on the host's clock, so one USB_CLOCK_PPM or less off
+    its nominal place is looked out for too: where the strongest peak lies there, not at the level sent, and another
+    line within USB_BESIDE_DB of it is strong enough to time, that other line is taken when it lies outside what the USB
+    clock allows, and neither is when both lie inside it. A line passed over so is still timed when another line of the
+    signal sets the ratio and it is found there, and is then the reference when it is the highest strong line
+    [design 8.1]. An
     image of a sent line, k rate +- f, when `rate` is given (the rate-check tone's image is
     1234 ppm above it at 176.4 kHz [design 6.2]): it moves with the DAC's clock as the line does, so where it stands
     says nothing; the two are told apart by each other (_not_an_image). A line not found so is not the reference, and
@@ -648,6 +665,7 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
     on_other = None                           # (line, other clock's line, dB against the level sent or None) of the
                                               # first such peak strong enough to time
     note = ""
+    two = None                                # (line, USB frame rate) of the first such pair neither of which was taken
     for f in sorted(by_f, reverse=True):
         pad = OFFSET_SEARCH_PPM * 1e-6 * f
         for ln in by_f[f]:
@@ -670,6 +688,27 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
                         on_other = (f, h_on, None if not want else 20.0 * math.log10(got[1] / want))
                     # a weaker peak resolved from that line may be the signal's own [design 8.1]
                     got = _peak(ch, f - pad, f + pad, apart, AMBIGUOUS_BINS)
+            if got is not None:
+                usb = next((h for h in apart if h in _T.USB_FRAME_HZ and _off_usb(got[0], h, b)), None)
+                # (the signal's other lines, where the peak's ratio would put them, are no such line)
+                mine = [got[0] / f * g for g in sent]
+                beside = _peak(ch, f - pad, f + pad, apart + mine, AMBIGUOUS_BINS) if usb is not None else None
+                if (beside is not None and beside[1] >= got[1] * 10.0 ** (-USB_BESIDE_DB / 20.0)
+                        and _scatter_s(beside[1], _density_at(ch, beside[0], near), block_s, f)
+                        <= _T.WEAK_TONE_SCATTER_S):
+                    strongest = got
+                    want = _expected_rms(ln, lines, chans, apart, full_scale_v.get(ln.channel)
+                                         if isinstance(full_scale_v, Mapping) else full_scale_v)
+                    as_sent = [p for p in (got, beside)
+                               if want and abs(20.0 * math.log10(p[1] / want)) <= SENT_LEVEL_DB]
+                    if len(as_sent) == 1:
+                        got = as_sent[0]
+                    elif not _off_usb(beside[0], usb, b):
+                        got = beside
+                    else:
+                        doubtful.add(f)
+                        two, got = two or (f, usb), None
+                    coincide = coincide if got is strongest else None
             if got is not None:
                 got = _not_an_image(ch, got, f, [c for c in images if abs(c - f) >= sep], near, block_s)
             if got is None:
@@ -695,6 +734,12 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
                                         f"at {_hz(h)}, within a quarter of the record's resolution, {level}: it could "
                                         f"be that line alone, so it does not time the DAC's clock; the ratio is taken "
                                         f"from the pilots, or from a stronger part of the session, instead (8.5).")
+    if r0 is None and two is not None:
+        f, h = two
+        raise Refused("no_strong_line", f"Two lines stand where the signal's line at {_hz(f)} is looked for, both as "
+                                        f"near the USB frame rate at {_hz(h)} as a USB clock may lie, and either could "
+                                        f"be the USB line, so neither times the DAC's clock; the ratio is taken from "
+                                        f"the pilots, or from a stronger part of the session, instead (8.5).")
     if r0 is None:
         raise Refused("no_strong_line", "No line of the signal stands far enough over the noise to time the DAC's "
                                         "clock; the pilots give the ratio instead (8.5).")
