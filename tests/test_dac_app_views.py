@@ -129,7 +129,8 @@ def real():
     assert all(p.grid is not None for p in parts.values()), [n for n, p in parts.items() if p.grid is None]
     # the analyzer's own noise on every range at this capture rate, so standings are judged
     char = Characterisation(noise_dbv={f"{r}|{FS}": {"L": -116.0, "R": -116.0} for r in (0, 6, 12, 18, 24)})
-    inp = MeasInput(parts=parts, settings={"dac": {"supply": "", "control": "No volume control"}, "mainsHz": 50.0},
+    inp = MeasInput(parts=parts, settings={"dac": {"supply": "", "control": "No volume control"}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}},
                     analyzer=char.to_json(), l1_dbfs=0.0, l2_v=2.0)
     results = [meas.run(p, inp) for p in ("aes17.thdn", "aes17.dynamic_range", "aes17.idle_noise",
                                           "aes17.gain_matching", "aes17.max_levels", "aes17.response")]

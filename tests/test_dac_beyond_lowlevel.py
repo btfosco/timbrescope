@@ -34,7 +34,7 @@ from conftest import run_native_dir  # noqa: E402
 
 RATE = 48000
 T0 = 0.25                     # the capture starts this long after the play, clear of the filter's start transient
-SETTINGS = {"dac": {}, "mainsHz": 50.0}
+SETTINGS = {"dac": {}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
 QUIET = -130.0                # an analyzer floor (dBV in 20 Hz to 20 kHz) for readings far under -150 dBc
 
 
@@ -439,7 +439,8 @@ def test_t29_a_dac_without_idle_tones_is_not_accused():
 
 def test_idle_tones_floor_from_a_quiet_tone():
     f = _part("floor", _sig("sine", freq=1000.0, level=M.FLOOR_DBFS), SimulatedDac())
-    res = M.x8_idle_tones(_inp({"floor": f}, settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0}))
+    res = M.x8_idle_tones(_inp({"floor": f}, settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}))
     _readable(res)
     v = _get(res, "idleFloor", "L").value
     # the analyzer's -116 dBV in 20 Hz to 20 kHz, white

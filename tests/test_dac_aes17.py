@@ -101,7 +101,7 @@ STATED = {"temperatureC": 23.0, "warmupMin": 5.0, "emphasis": "No emphasis contr
 
 def _inp(parts, *, dac=None, analyzer=None, l1=0.0, l2=None, record=None):
     st = {"dac": {"supply": "the maker's own", "control": "No volume control", **STATED, **(dac or {})},
-          "mainsHz": 50.0}
+          "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
     return MeasInput(parts=dict(parts), settings=st, analyzer=analyzer, l1_dbfs=l1, l2_v=l2, record=record or {})
 
 

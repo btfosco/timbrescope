@@ -146,7 +146,8 @@ def test_dsd_thdn_with_a_24_khz_band_edge_needs_orders_2_to_20_only(dsd_t1):
         char = Characterisation(noise_dbv={f"{rng}|{part.capture.fs}": {"L": -150.0, "R": -150.0}},
                                 harmonics={f"{rng}|0": rows, f"{rng}|200": rows}).to_json()
         return MeasInput(parts={"dsd:t0": part}, analyzer=char,
-                         settings={"dac": {"bandEdge": 24000.0, "notchQ": 3.0}, "mainsHz": 50.0})
+                         settings={"dac": {"bandEdge": 24000.0, "notchQ": 3.0}, "mainsHz": 50.0,
+                                             "path": {"extL": 0.0, "extR": 0.0}})
 
     full = inp(_rows(20))
     t = D._thdn(full, part, "L")

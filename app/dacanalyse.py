@@ -2299,7 +2299,12 @@ def analyse(raw: Any, s: dict) -> dict:
         from dac.capture import Characterisation
         char_obj = char_json if isinstance(char_json, Characterisation) else Characterisation.from_json(char_json)
         char_json = char_obj.to_json()
-    char_key = _json_key(char_json)
+        # the figures of its own beside each harmonic, at the device as the readings are (dac.capture.own_figures)
+        char_obj = char_obj.at_device(s)
+    # the gain set before each input, which the readings were divided by (Signal path): the procedures put the analyzer's
+    # own figures at the device through it, and judge nothing against them where the run did not save it
+    path = dict(s.get("path") or {})
+    char_key = _json_key([char_json, None if char_obj is None else char_obj.before_db])
     # a DAC runs on its own clock, never the analyzer's [design 8]: nothing in a Raw says otherwise
     single_clock = False
     notes: List[str] = []
@@ -2394,7 +2399,7 @@ def analyse(raw: Any, s: dict) -> dict:
         # [design 10.3 S10]: the project's earlier DSD runs' figures at other rates (the controller gathers them,
         # merge_rates)
         record["dsdRates"] = _plain(meta["dsdRates"])
-    settings = {"dac": dac, meas.split("/")[0]: dict(s.get(meas.split("/")[0]) or {}), "mainsHz": mains}
+    settings = {"dac": dac, meas.split("/")[0]: dict(s.get(meas.split("/")[0]) or {}), "mainsHz": mains, "path": path}
     inp = _M.MeasInput(parts=parts, settings=settings, analyzer=char_json, l1_dbfs=l1, l2_v=l2, record=record)
 
     # the run decides, not the setting as it stands now: a DSD part (or the run's format words) makes it a DSD run

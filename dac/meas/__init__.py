@@ -11,6 +11,7 @@ the path checks of [design 6]."""
 from __future__ import annotations
 
 import importlib
+from dataclasses import replace
 from typing import Callable
 
 from dac.errors import NotBuilt, Refused
@@ -68,6 +69,25 @@ def grid_why(part) -> str:
     return " ".join(w for w in (str(x).strip() for x in (why or ())) if w).rstrip(".")
 
 
+def _not_placed(res: Result, inp: MeasInput) -> None:
+    """[AES17 5.2.11]: a reading not judged because the run did not save the gain before its input (the analyzer's own
+    figures can't then be put at the device: dac.capture.Characterisation.at_device) says that, in place of "not
+    known"."""
+    from dac.capture import NOT_PLACED_WORDS, own_figures
+    from dac.standing import NOT_KNOWN_WORDS
+    try:
+        cz = own_figures(inp.analyzer, inp.settings)
+    except (KeyError, TypeError, ValueError):
+        return
+    if cz is None:
+        return
+    for i, r in enumerate(res.readings):
+        st = r.standing
+        if st is not None and st.word == "not judged" and NOT_KNOWN_WORDS in st.text and r.channel in ("L", "R") \
+                and not cz.gain_known(r.channel):
+            res.readings[i] = replace(r, standing=replace(st, text=st.text.replace(NOT_KNOWN_WORDS, NOT_PLACED_WORDS)))
+
+
 def run(name: str, inp: MeasInput) -> Result:
     """get(name)(inp). A refusal (a missing part, a procedure not built, any Refused) becomes a Result whose reading is
     a dash with the refusal's words, and whose record keeps the refusal."""
@@ -82,6 +102,7 @@ def run(name: str, inp: MeasInput) -> Result:
         raise TypeError(f"procedure {name} gave {type(res).__name__}, not a Result")
     if not res.procedure:
         res.procedure = name
+    _not_placed(res, inp)
     # what each reading, series and check was made from, for a person to read: set here, where the result is made
     from .. import names as _names
     _names.stamp(res, inp)

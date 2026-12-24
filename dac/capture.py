@@ -17,7 +17,7 @@ measured.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -679,20 +679,69 @@ class Characterisation:
     loopback_tol_db: Dict[str, float] = field(default_factory=dict)
     mains_dbv: Dict[str, Dict[str, Dict[str, List[float]]]] = field(default_factory=dict)
     high_noise_dbv: Dict[str, Dict[str, List[float]]] = field(default_factory=dict)
+    # the gain before each input, dB, once the figures are put at the device (at_device); None: they are at the inputs,
+    # as read. Never in the JSON: it is the run's, not the unit's
+    before_db: Optional[Dict[str, Optional[float]]] = None
+
+    # -- where the figures stand --
+    def at_device(self, settings: Optional[Dict[str, Any]]) -> "Characterisation":
+        """These figures put where a run's readings are, at the device: the driver takes the gain set before each input
+        (settings path.extL, path.extR: under 0 for an attenuator or a divider) off every sample, so the analyzer's own is
+        to be read through it too. Its noise is that much higher at the device behind an attenuator; behind a gain it stays
+        as read at the inputs, since the noise of what gives the gain is not known (_at_device). Its distortion is looked up
+        at the level the tone has at the input (_looked_up). A channel whose gain the settings do not hold has no figure
+        (gain_known)."""
+        path = (settings or {}).get("path")
+        path = path if isinstance(path, dict) else {}
+        by = {c: path.get("ext" + c) for c in CHANNELS}
+        return replace(self, before_db={c: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                        and math.isfinite(v) else None for c, v in by.items()})
+
+    def gain_known(self, ch) -> bool:
+        """Whether a figure of this channel's can be put at the device (or stands at the inputs, as read)."""
+        return self.before_db is None or self.before_db.get(_channel(ch)) is not None
+
+    def before(self, ch) -> float:
+        """The gain before channel ch's input, dB: 0 where none is set, or none is known."""
+        return float((self.before_db or {}).get(_channel(ch)) or 0.0)
+
+    def _at_device(self, dbv: Optional[float], ch) -> Optional[float]:
+        """A level of the analyzer's own at its input, at the device: up by an attenuator's loss, never down by a gain."""
+        return None if dbv is None or not self.gain_known(ch) else float(dbv) - min(self.before(ch), 0.0)
+
+    def _looked_up(self, ch, under_db: float, look) -> Optional[Dict[str, Any]]:
+        """A distortion figure of the analyzer's own (look: under_db to {"dbc", "heldFromDb", "heldNearerTop", ...}) for a
+        tone whose level at the device is under_db under the range: at its level at the input, that less the gain before
+        it. Never less strict than at the level at the device, where such a figure was once looked up: the larger
+        of the two is taken, and one that would be the first limit there is shown, not judged against ("beforeDb"), as the
+        figures were read with nothing before the inputs. None where the gain is not known."""
+        if not self.gain_known(ch):
+            return None
+        b, plain = self.before(ch), look(under_db)
+        if b == 0.0:
+            return plain
+        got = look(under_db - b)
+        if got is None or got["heldNearerTop"]:
+            return got
+        if plain is None or plain["heldNearerTop"]:
+            return {**got, "heldFromDb": None, "heldNearerTop": True, "beforeDb": b, "words": _W.minus(
+                f"At this tone's level at the input, and read with nothing before the inputs: behind the "
+                f"{_W.db(b, signed=True)} set before this one it is shown, and nothing is judged against it.")}
+        return got if got["dbc"] >= plain["dbc"] else plain
 
     # -- lookups --
     def own_noise(self, rng, rate, ch) -> Optional[float]:
         """The input's own noise on a range at a capture rate for one channel, dBV; None when not measured."""
         row = self.noise_dbv.get(f"{_range(rng)}|{_num_key(rate)}")
         v = None if row is None else row.get(_channel(ch))
-        return None if v is None else float(v)
+        return self._at_device(v, ch)
 
     def own_mains(self, rng, rate, ch, mains_hz) -> Optional[List[float]]:
         """The input's own power-line figure on a range at a capture rate for one channel and mains frequency: the
         levels (dBV) in the five bands of [AES17 6.5.1], M = 1 to 5; None when not measured."""
         row = (self.mains_dbv.get(f"{_range(rng)}|{_num_key(rate)}") or {}).get(_num_key(mains_hz)) or {}
         v = row.get(_channel(ch))
-        return None if v is None else [float(x) for x in v]
+        return None if v is None or not self.gain_known(ch) else [self._at_device(x, ch) for x in v]
 
     def own_high_noise(self, rng, rate, ch, lo, hi) -> Optional[float]:
         """The input's own noise from lo to hi hertz, above the audio band, on a range at a capture rate for one channel,
@@ -706,7 +755,7 @@ class Characterisation:
         if lo < bands[0][0] - 1e-6 or hi > bands[-1][1] + 1e-6:
             return None
         p = sum(10.0 ** (float(x) / 10.0) for x, (a, b) in zip(v, bands) if min(b, hi) - max(a, lo) > 1e-6)
-        return 10.0 * math.log10(p) if p > 0 and math.isfinite(p) else None
+        return self._at_device(10.0 * math.log10(p), ch) if p > 0 and math.isfinite(p) else None
 
     def has_harmonics(self, rng) -> bool:
         """Whether the loopback harmonics of a range were characterised at all [design 7.2 item 5]."""
@@ -769,15 +818,17 @@ class Characterisation:
         heldNearerTop: no limit on the baseline there, see _by_under), never further under (how it goes there is not
         known)."""
         r, c, ok = _range(rng), _channel(ch), _num_key(offset_hz)
-        u = _finite(under_db, "the distance under the range")
         pts: Dict[float, float] = {}
         for key, row in self.imd_baseline.items():
             kr, ku = key.split("|")
             v = (row.get(c) or {}).get(ok)
             if int(kr) == r and v is not None:
                 pts[float(ku)] = float(v)
-        val, held = _by_under(pts, u, hold_further=False)
-        return None if val is None else {"dbc": val, "heldFromDb": held, "heldNearerTop": held_nearer_top(held, u)}
+
+        def at(u: float) -> Optional[Dict[str, Any]]:
+            val, held = _by_under(pts, u, hold_further=False)
+            return None if val is None else {"dbc": val, "heldFromDb": held, "heldNearerTop": held_nearer_top(held, u)}
+        return self._looked_up(c, _finite(under_db, "the distance under the range"), at)
 
     def loopback_tolerance_db(self, rng) -> float:
         """The tolerance of the loopback figure on a range [design 7.2 item 4], dB: the unit's own (the spread of B1's
@@ -796,9 +847,14 @@ class Characterisation:
         ("unit" or "starting value"), "source" ("grid" or "lowFreq"), "heldFromDb" (None, or the distance a held
         figure comes from), "heldNearerTop" (a figure used was held from a quieter tone: context only, no limit on the
         analyzer's own here, so nothing is to be verified or bounded against it [design 2.2, 11.2]; the figure, source
-        and heldFromDb are then that held one's), "words"}."""
+        and heldFromDb are then that held one's), "words"}. Figures put at the device (at_device): _looked_up, "beforeDb"
+        the gain before the input where the figure is shown for it and not judged against."""
         r, c, k = _range(rng), _channel(ch), _order(h)
-        u = _finite(under_db, "the distance under the range")
+        return self._looked_up(c, _finite(under_db, "the distance under the range"),
+                               lambda u: self._loopback_at(r, u, k, c, freq_hz))
+
+    def _loopback_at(self, r: int, u: float, k: int, c: str, freq_hz: Optional[float]) -> Optional[Dict[str, Any]]:
+        """loopback()'s figure for a tone u dB under range r at the input."""
         found: List[Tuple[float, Optional[float], str]] = []
         between = {"grid": larger_between(self._grid(r, str(k), c), u)}
         g, g_held = _by_under(self._grid(r, str(k), c), u, hold_further=False)
@@ -909,6 +965,20 @@ class Characterisation:
             high_noise_dbv={k: {c: [float(x) for x in v] for c, v in row.items()}
                             for k, row in (d.get("highNoiseDbv") or {}).items()},
         )
+
+
+# why nothing is judged against them where the gain before an input is not in the run's settings
+NOT_PLACED_WORDS = ("The analyzer's own figures are known at its inputs only: this run did not save whether a gain or an "
+                    "attenuator stood before them, so this figure is not judged against them.")
+
+
+def own_figures(analyzer: Any, settings: Optional[Dict[str, Any]]) -> Optional[Characterisation]:
+    """The analyzer's own figures a run's readings are judged against, at the device (Characterisation.at_device): the one
+    way every procedure gets them. analyzer: a Characterisation or its JSON; None without one."""
+    if not analyzer:
+        return None
+    cz = analyzer if isinstance(analyzer, Characterisation) else Characterisation.from_json(analyzer)
+    return cz.at_device(settings)
 
 
 def _plain(v: Any) -> Any:

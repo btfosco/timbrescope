@@ -802,7 +802,8 @@ def test_t18_loopback_agrees_with_the_programs_own_thd():
     tone = [lf for lf in part.split.lines["L"] if lf.line.role == "tone"][0]
     level = 20 * math.log10(tone.amp_v / math.sqrt(2))
     assert level == pytest.approx(ref["level"], abs=T18_TOL_DB)
-    res = MEAS.run("aes17.thdn", M.MeasInput({"t1": part}, {"dac": {"supply": "x"}, "mainsHz": 60.0}))
+    res = MEAS.run("aes17.thdn", M.MeasInput({"t1": part}, {"dac": {"supply": "x"}, "mainsHz": 60.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}))
     # the same arithmetic as the program's: the tone's own line and a narrow guard taken out (its ±10 Hz notch),
     # the residual against the whole signal
     narrow = res.reading("thdnNarrow", "L").value

@@ -454,9 +454,9 @@ def _absent(res: Result, key: str, label: str, unit: str, reason: str) -> Result
 def _characterisation(inp: MeasInput):
     if not inp.analyzer:
         return None
-    from dac.capture import Characterisation       # imported here so the module loads lightly
+    from dac.capture import own_figures            # imported here so the module loads lightly
     try:
-        return Characterisation.from_json(inp.analyzer)
+        return own_figures(inp.analyzer, inp.settings)
     except (KeyError, TypeError, ValueError):
         return None
 

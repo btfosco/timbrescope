@@ -23,7 +23,7 @@ from conftest import run_native_dir  # noqa: E402
 
 RATE, FS, T0 = 48000, 48000, 0.25
 SETTINGS = {"dac": {"supply": "The maker's supply", "control": "No volume control", "bandEdge": 20000.0,
-                    "notchQ": 3.0}, "mainsHz": 50.0}
+                    "notchQ": 3.0}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
 NOISE_DBV = -118.0
 SIDEBAND_DBC = -130.0
 

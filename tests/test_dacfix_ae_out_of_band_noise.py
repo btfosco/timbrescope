@@ -71,9 +71,7 @@ def zero():
 
 def _read(zero, char, path=(0.0, 0.0), **dac):
     """path: the gain set before each input, dB; None: a run that did not save it."""
-    settings = {**SETTINGS, "dac": {**SETTINGS["dac"], **dac}}
-    if path is not None:
-        settings["path"] = {"extL": path[0], "extR": path[1]}
+    settings = {**SETTINGS, "dac": {**SETTINGS["dac"], **dac}, "path": {"extL": path[0], "extR": path[1]} if path else {}}
     res = M.oob_noise(_inp({"zero": zero}, settings=settings, analyzer=None if char is None else char.to_json(),
                            l2_v=2.0))
     _readable(res)
@@ -132,9 +130,9 @@ def test_the_analyzers_noise_is_put_at_the_device_through_what_stands_before_eac
     assert right.standing.word == "verified" and right.standing.margin_db == pytest.approx(20.0 + v["R"] - v["L"], abs=0.01)
     assert res.record["oobNoise"]["ownDbv"]["L"] == pytest.approx(v["L"], abs=0.01)
     assert _get(res, "oobNoiseReL2", "L").standing.word == "limited by the analyzer"
-    # a preamplifier the other way: 5 dB under at the input, 25 dB under at the device
+    # a preamplifier the other way: its own noise is not known, so the analyzer's is not counted lower for its gain
     r = _get(_read(zero, _planted(v["L"] - 5.0, 40000.0), path=(20.0, 0.0)), "oobNoise", "L")
-    assert r.standing.margin_db == pytest.approx(25.0, abs=0.01), r.standing
+    assert r.standing.margin_db == pytest.approx(5.0, abs=0.01), r.standing
 
 
 def test_a_run_that_did_not_save_what_stood_before_the_inputs_is_not_judged(zero):

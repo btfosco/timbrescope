@@ -3865,7 +3865,12 @@ interval standing's (or a limit of the test signal's). The summary and the repor
 outward, and `text` says it in words; the CSV gives its two ends at full precision in the columns `range low` and
 `range high`. A reading either has the field or has no `vectorRange` key at all. Under `bound` the `interval` holds
 the upper end alone (its low end null): nothing keeps the DAC's own from nought. The analyzer's own figures come from
-its characterisation. The analyzer's own THD+N holds every one of its harmonics in the band of the orders the
+its characterisation, which reads it at its inputs, and are put at the device as the readings are, through the gain set
+before each input (`path.extL`, `path.extR`): its noise is higher there behind an attenuator, by the attenuator's loss, and
+behind a gain stays as read, since the noise of what gives the gain is not known; its distortion is the one at the level
+the tone has at the input, or at the device where that is larger, and one that would be the first limit there is shown and
+not judged against, as it was read with nothing before the inputs. A run whose settings do not hold that gain is `not
+judged`, and the text says so. The analyzer's own THD+N holds every one of its harmonics in the band of the orders the
 characterisation reads, 2 to 20 of 997 Hz (beyond the tenth too): where any of them has no loopback figure, a THD+N
 (and the residual's level in dBV beside it) is never `verified`; 9.54 dB or more clear of the noise and the harmonics
 known it is `not judged`, nearer them `limited by the analyzer` with no bound, as the harmonics not known add as
@@ -4194,9 +4199,8 @@ the five bands of AES17 6.5.1, dBV}}}, which a DAC's power-line products are jud
 before it was read has none, and those products are marked "not judged" until the step is run again; its own noise
 above the audio band, `figures.highNoiseDbv` {`"<range>|<rate>"`: {`L`, `R`: dBV in bands 2 kHz wide from 12 kHz to 0.45
 of the capture rate, the last band ending there}}, which a DAC's out-of-band noise, AES17 6.4.3, is judged against,
-summed over the band the reading covers, a band it cuts counted whole, and put at the device through the gain set before
-that input (`path.extL`, `path.extR`), as the reading is; where the run did not save that gain the out-of-band noise is
-"not judged"; a characterisation saved before it was read has none and stays current: the
+summed over the band the reading covers, a band it cuts counted whole, and put at the device as every figure of the
+analyzer's own is (`path.extL`, `path.extR`: Standings, above); a characterisation saved before it was read has none and stays current: the
 out-of-band noise alone is then "not judged", its departure saying why, until the step is run again; and, since 0.61.0,
 the correlated input noise, `figures.sharedNoise`, described below),
 `loopback` (loopback cables, unbalanced: its own harmonics of 997 Hz, H2 to H20, every one to the 20 kHz edge of the

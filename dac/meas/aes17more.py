@@ -134,6 +134,8 @@ POWER_LINE_OWN_UNKNOWN = ("AES17 5.2.11: the analyzer's own power-line figure is
 POWER_LINE_OWN_OLDER = ("AES17 5.2.11: the analyzer's own power-line figure is not known: its characterisation was "
                         "made before that figure was read, and a new characterisation (inputs shorted, 7.6) would "
                         "supply it")
+POWER_LINE_OWN_AT_INPUTS = ("AES17 5.2.11: the analyzer's own power-line figure is known at its inputs only: this run did "
+                            "not save whether a gain or an attenuator stood before them")
 BAND_MIN_BINS = 8                # a narrow band is read with bins at least this many to its width, the record allowing
                                  # (the program's own, so a band of fixed width in hertz holds several bins,
                                  # [AES17 B.5.1])
@@ -438,9 +440,9 @@ def _absent(res: Result, key: str, label: str, unit: str, reason: str) -> Result
 def _characterisation(inp: MeasInput):
     if not inp.analyzer:
         return None
-    from dac.capture import Characterisation       # the [design 7.6] figures; imported here so the module loads lightly
+    from dac.capture import own_figures            # the [design 7.6] figures; imported here so the module loads lightly
     try:
-        return Characterisation.from_json(inp.analyzer)
+        return own_figures(inp.analyzer, inp.settings)
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -468,6 +470,8 @@ def _own_mains(inp: MeasInput, part: Part, ch: str, mains: float) -> Tuple[Optio
     cz = _characterisation(inp)
     if cz is None:
         return None, POWER_LINE_OWN_UNKNOWN
+    if not cz.gain_known(ch):
+        return None, POWER_LINE_OWN_AT_INPUTS
     rng, fs = part.capture.input_range, part.capture.fs
     own = cz.own_mains(rng, fs, ch, mains)
     if own is not None and len(own) >= POWER_LINE_ORDERS and all(math.isfinite(o) for o in own):
@@ -476,28 +480,17 @@ def _own_mains(inp: MeasInput, part: Part, ch: str, mains: float) -> Tuple[Optio
     return None, (POWER_LINE_OWN_OLDER if older else POWER_LINE_OWN_UNKNOWN)
 
 
-def _before_input_db(inp: MeasInput, ch: str) -> Optional[float]:
-    """The gain set between the device and channel ch's input, dB (settings path.extL, path.extR: under 0 for an attenuator
-    or a divider), which the driver takes off every sample, so that the run's levels are the device's. None where the
-    run's settings do not hold it."""
-    path = (inp.settings or {}).get("path")
-    v = path.get("ext" + ch) if isinstance(path, dict) else None
-    return float(v) if isinstance(v, (int, float)) and math.isfinite(v) else None
-
-
 def _own_high_noise(inp: MeasInput, part: Part, ch: str, lo: float, hi: float) -> Tuple[Optional[float], Optional[str]]:
     """The analyzer's own noise from lo to hi hertz, above the audio band, for [AES17 6.4.3], to judge by [AES17 5.2.11]
     (read by the characterisation from its shorted-input records, an addition of the program's own to the table of
-    [design 7.6]), put where the run's levels are, at the device: the figure saved is at the input, and the gain before
-    that input (_before_input_db) is taken off it as off the samples. (dBV, None), or (None, the [AES17 5.2.11] departure
-    saying why it is not known, as _own_mains's)."""
+    [design 7.6]), at the device (dac.capture.Characterisation.at_device). (dBV, None), or (None, the [AES17 5.2.11]
+    departure saying why it is not known, as _own_mains's)."""
     cz = _characterisation(inp)
     rng, fs = part.capture.input_range, part.capture.fs
     own = None if cz is None else cz.own_high_noise(rng, fs, ch, lo, hi)
-    before = _before_input_db(inp, ch)
-    if own is not None and before is not None:
-        return own - before, None
     if own is not None:
+        return own, None
+    if cz is not None and not cz.gain_known(ch):
         return None, (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
                       f"{_W.num(hi / 1000.0, 'kHz')} is known at its inputs only, so it may supply all of this figure: "
                       f"this run did not save whether a gain or an attenuator stood before the inputs")
@@ -726,14 +719,21 @@ def mod_dist(inp: MeasInput) -> Result:
             rng = part.capture.input_range
             under = under_range_db(peak_dbv(a1 + a2), rng)
             got = cz.imd_baseline_dbc(rng, under, round(f1), ch)
+            under -= cz.before(ch)                   # as it is at the input, for the words
             if got is not None and got.get("heldNearerTop"):
                 # held from a quieter pair: context only, no limit on the baseline here, so nothing is judged against
                 # it [design 2.2, 11.2]; the figure is shown beside, where it was held from said
                 held_own = float(got["dbc"]) + 10.0 * math.log10(2.0) + 10.0 * math.log10(0.5 * a2 * a2 / ref_p)
-                own_note = (f"the analyzer in loopback, {_W.num(rng, 'dBV')} range, known only from a quieter pair "
+                own_note = (_W.minus(f"the analyzer in loopback, {_W.num(rng, 'dBV')} range, read with nothing before the "
+                            f"inputs: behind the {_W.db(float(got['beforeDb']), signed=True)} set before this one, nothing "
+                            f"judged against it") if got.get("beforeDb") is not None else
+                            f"the analyzer in loopback, {_W.num(rng, 'dBV')} range, known only from a quieter pair "
                             f"(held from {_W.db(float(got['heldFromDb']))} under the range, the pair "
                             f"{_W.db(under)} under it): no limit on its own here, nothing judged against it")
-                margin_words = ("AES17 5.2.11: the analyzer's own baseline is known here only from a quieter pair, "
+                margin_words = ("AES17 5.2.11: the analyzer's own baseline was read with nothing before its inputs, not "
+                                "through what is set before this one, so its three-times margin is not shown"
+                                if got.get("beforeDb") is not None else
+                                "AES17 5.2.11: the analyzer's own baseline is known here only from a quieter pair, "
                                 "no limit on its own at this level, so its three-times margin is not shown")
             elif got is not None:
                 own = float(got["dbc"]) + 10.0 * math.log10(2.0) + 10.0 * math.log10(0.5 * a2 * a2 / ref_p)
@@ -1873,7 +1873,8 @@ def oob_noise(inp: MeasInput) -> Result:
         # without that figure it may supply all of the reading: not judged
         own, unknown = _own_high_noise(inp, part, ch, lo, top)
         record["ownDbv"][ch] = own
-        before = _before_input_db(inp, ch)
+        cz = _characterisation(inp)
+        before = 0.0 if cz is None else min(cz.before(ch), 0.0)
         own_note = () if own is None else (_W.minus(
             f"the analyzer's own noise in this band, {_W.db(own, 'dBV')}, read with its inputs shorted on this input range "
             f"at this capture rate" + (f" and put at the device through the {_W.db(before, signed=True)} set before this "

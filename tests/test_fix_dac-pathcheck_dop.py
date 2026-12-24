@@ -104,7 +104,8 @@ def streams(native):
 
 
 def _inp(parts):
-    return MeasInput(parts=dict(parts), settings={"dac": {"bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0})
+    return MeasInput(parts=dict(parts), settings={"dac": {"bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}})
 
 
 def test_each_channel_is_held_against_its_own_pcm_full_scale(streams):
@@ -211,7 +212,8 @@ def test_the_fallback_l2_is_each_channels_own(streams):
     left, 1 V right, a balance [design 6.1, 13.1]), not the run's one figure (the lower channel's) on both. The DAC's
     right channel is 6 dB down on DSD as on PCM, so each decoded tone is -20 dBFS against its own channel's figure."""
     dsd = Player(_dac(gains=(0.0, -20.0 * math.log10(2.0)))).part("dsd:t20", streams["dsd:t20"])
-    inp = MeasInput(parts={"dsd:t20": dsd}, settings={"dac": {"bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0},
+    inp = MeasInput(parts={"dsd:t20": dsd}, settings={"dac": {"bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}},
                     l2_v=1.0, record={"l2VByChannel": {"L": 2.0, "R": 1.0}})
     pc = meas_run("path.dop", inp).checks[0]
     ch = pc.figures["channels"]

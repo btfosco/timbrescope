@@ -86,7 +86,7 @@ def _part(name, sig, seconds=1.1, *, fit=None, noise_dbv=-116.0, **dac_kw):
 
 
 def _inp(parts):
-    return MeasInput(parts=dict(parts), settings={"dac": {}, "mainsHz": 50.0})
+    return MeasInput(parts=dict(parts), settings={"dac": {}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}})
 
 
 def _readable(res: Result):

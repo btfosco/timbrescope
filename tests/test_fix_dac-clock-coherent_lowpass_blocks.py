@@ -50,7 +50,8 @@ def _part(name, level, periods, seed=1, fit=None):
 
 
 def _inp(parts):
-    st = {"dac": {"supply": "the maker's own", "control": "No volume control"}, "mainsHz": 50.0}
+    st = {"dac": {"supply": "the maker's own", "control": "No volume control"}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}
     return MeasInput(parts=dict(parts), settings=st, analyzer=None, l1_dbfs=0.0, l2_v=FULL_V, record={})
 
 

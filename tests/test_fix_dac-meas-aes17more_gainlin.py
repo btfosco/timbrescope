@@ -26,7 +26,7 @@ T0 = 0.25
 RATE = 48000
 SETTINGS = {"dac": {"supply": "The maker's supply", "control": "No volume control", "bandEdge": 20000.0,
                     "notchQ": 3.0, "temperatureC": 23.0, "warmupMin": 5.0, "emphasis": "No emphasis control"},
-            "mainsHz": 50.0}
+            "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
 
 
 @pytest.fixture(scope="module", autouse=True)

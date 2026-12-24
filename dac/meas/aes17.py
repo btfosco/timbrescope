@@ -653,10 +653,7 @@ class _Ctx:
         self.inp = inp
         st = inp.settings or {}
         self.dac: Dict[str, Any] = dict(st.get("dac") or {})
-        self.char: Optional[Characterisation] = None
-        if inp.analyzer:
-            self.char = (inp.analyzer if isinstance(inp.analyzer, Characterisation)
-                         else Characterisation.from_json(inp.analyzer))
+        self.char: Optional[Characterisation] = _CP.own_figures(inp.analyzer, inp.settings)
         self.q = float(self.dac.get("notchQ", _T.AES17_NOTCH_Q))
         self.edge_set = float(self.dac.get("bandEdge", _T.UPPER_BAND_EDGE_HZ) or _T.UPPER_BAND_EDGE_HZ)
         self.l1 = inp.l1_dbfs
@@ -751,13 +748,15 @@ class _Ctx:
         falls. [design 2.2]: there the input's low-level term is fixed under the range's full scale whatever the tone's
         level, and the figure read at the furthest distance holds it and what still falls with level, so the held one
         errs on the large side. None elsewhere, and None where another order or channel was read as far under as the tone
-        or further: there this order was missed, not out of reach. The program's own rule."""
+        or further: there this order was missed, not out of reach. The tone's level is the one at the input, or at the
+        device where that is further under (Characterisation.at_device). The program's own rule."""
         if self.char is None or int(part.capture.input_range) != _T.RANGES_DBV[0]:
             return None
         pts = self.char._grid(_T.RANGES_DBV[0], str(int(h)), ch)
-        u = float(part.capture.input_range) - float(tone_dbv)
-        if not pts or u <= self.char.furthest_under(_T.RANGES_DBV[0]):
+        u, b = float(part.capture.input_range) - float(tone_dbv), self.char.before(ch)
+        if not pts or not self.char.gain_known(ch) or min(u, u - b) <= self.char.furthest_under(_T.RANGES_DBV[0]):
             return None
+        u = max(u, u - b)
         far = max(pts)
         return float(pts[far]) + (u - far), far
 
@@ -1193,7 +1192,7 @@ def _volts_note(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any]) -> List[st
     words = ", ".join(str(a) if a == b else f"{a}, {b}" if b == a + 1 else f"{a} to {b}" for a, b in runs)
     many = len(held) > 1
     far = max(u for _, u in held)
-    tone_u = float(part.capture.input_range) - float(t["toneDbv"])
+    tone_u = float(part.capture.input_range) - float(t["toneDbv"]) - ctx.char.before(ch)
     return [f"the analyzer's own harmonic{'s' if many else ''} of order{'s' if many else ''} {words} in loopback "
             f"{'were' if many else 'was'} read only to {_W.db(far)} under the range, this tone being {_W.db(tone_u)} "
             f"under: held at the same level in volts, the term fixed under the range's full scale (2.2), which errs "
@@ -1221,6 +1220,11 @@ def _held_note(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any]) -> List[str
     if not held:
         return []
     hs = ", ".join(str(h) for h, _ in held)
+    b = next((float(lb["beforeDb"]) for _, lb in held if lb.get("beforeDb") is not None), None)
+    if b is not None:
+        return [_W.minus(f"the analyzer's own harmonic{'s' if len(held) > 1 else ''} {hs} in loopback "
+                         f"{'were' if len(held) > 1 else 'was'} read with nothing before the inputs: behind the "
+                         f"{_W.db(b, signed=True)} set before this one, neither verified nor bounded against")]
     far = max(float(lb["heldFromDb"]) for _, lb in held if lb.get("heldFromDb") is not None)
     return [_W.minus(f"the analyzer's own harmonic{'s' if len(held) > 1 else ''} {hs} in loopback "
                      f"{'are' if len(held) > 1 else 'is'} known here only from a quieter tone (held from "
@@ -1307,7 +1311,17 @@ def with_held(r: Reading, held: Optional[Dict[str, Any]]) -> Reading:
     return dataclasses.replace(r, standing=st)
 
 
+def held_why(held: Dict[str, Any]) -> str:
+    """Why a loopback figure is no limit on the analyzer's own here, in a few words (heldNearerTop)."""
+    return ("known only from a quieter tone" if held.get("beforeDb") is None else
+            "read with nothing before the inputs, not through what is set before this one")
+
+
 def _held_words(held: Dict[str, Any]) -> str:
+    if held.get("beforeDb") is not None:
+        return _W.minus(f"The analyzer in loopback at this tone's level at the input, {_W.db(float(held['dbc']), 'dBc')}, was "
+                        f"read with nothing before the inputs: behind the {_W.db(float(held['beforeDb']), signed=True)} set "
+                        f"before this one it is shown, no limit on its own here")
     return _W.minus(f"The analyzer in loopback is known here only from a quieter tone "
                     f"({_W.db(float(held['dbc']), 'dBc')}, held from {_W.db(float(held['heldFromDb']))} under the range): its own harmonic is usually "
                     f"larger nearer the range's top, so that figure is no limit on it here")

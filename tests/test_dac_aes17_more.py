@@ -33,7 +33,7 @@ RATE = 48000
 T0 = 0.25                     # the capture starts this long after the play, clear of the filter's start transient
 SETTINGS = {"dac": {"supply": "The maker's supply", "control": "No volume control", "bandEdge": 20000.0,
                     "notchQ": 3.0, "temperatureC": 23.0, "warmupMin": 5.0, "emphasis": "No emphasis control"},
-            "mainsHz": 50.0}
+            "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -223,7 +223,7 @@ def test_gain_nonlinearity_finds_a_planted_gain_error_and_stops_by_the_rule():
     assert M.IDLE_STANDS_IN in _get(res2, "gainNonlinearity:-40", "R").departures
     assert M.IDLE_STANDS_IN not in _get(res, "gainNonlinearity", "L").departures
     # an unstated supply is a departure [AES17 4.2], and the figure is no longer under the standard's name
-    res3 = M.gain_nonlinearity(_inp(parts, settings={"dac": {}, "mainsHz": 50.0}))
+    res3 = M.gain_nonlinearity(_inp(parts, settings={"dac": {}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}))
     h = _get(res3, "gainNonlinearity", "L")
     assert any(d.startswith("AES17 4.2") for d in h.departures) and h.named == "by the method of AES17 6.3.7"
     # steps of 10 dB, not 5: a departure by [AES17 6.3.7], and the name follows
@@ -939,7 +939,7 @@ def test_every_reading_carries_the_runs_departures_as_aes17_words_them():
     # dac.meas.aes17
     sig = _sig("sine", freq=997.0, level=-6.0, dither="off")
     stab = {f"stab:{n}": _part(f"stab:{n}", sig, SimulatedDac(seed=n + 1), meta={"atS": 30.0 * n}) for n in range(2)}
-    st = {"dac": dict(SETTINGS["dac"], bandEdge=22000.0, notchQ=5.0), "mainsHz": 50.0}
+    st = {"dac": dict(SETTINGS["dac"], bandEdge=22000.0, notchQ=5.0), "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
     r = _get(M.gain_stability(_inp(stab, l1_dbfs=0.0, settings=st)), "gainStability", "L")
     assert "AES17 5.1.3: the stimulus is not dithered" in r.departures
     assert "AES17 4.3: the band-edge is 22000 Hz, not 20000 Hz" in r.departures
@@ -975,7 +975,7 @@ def test_gain_stability_an_hour_at_a_minute_meets_the_clause():
 def test_the_high_pass_starts_follow_the_band_edge(zero192):
     # [AES17 5.2.6]'s high-pass is flat from 1.3 times a band-edge other than 20 kHz; the images' sum starts at the
     # same share over it as 24 kHz is over 20 kHz (the program's own choice for 6.6.7 [design 10.1])
-    st = {"dac": dict(SETTINGS["dac"], bandEdge=40000.0), "mainsHz": 50.0}
+    st = {"dac": dict(SETTINGS["dac"], bandEdge=40000.0), "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
     res = M.oob_noise(_inp({"zero": zero192}, settings=st))
     _readable(res)
     assert res.record["oobNoise"]["fromHz"] == pytest.approx(52000.0)
@@ -1034,7 +1034,8 @@ def test_each_procedure_writes_its_own_claim_into_its_label_before_any_view_rela
     sig = _sig("sine", freq=997.0, level=-6.0)
     stab = {f"stab:{n}": _part(f"stab:{n}", sig, SimulatedDac(seed=n + 1), meta={"atS": 30.0 * n}) for n in range(2)}
     over = {"over": _part("over", _sig("sine", freq=997.0, level=-3.0), SimulatedDac(a3=1e-3))}
-    edge = {"dac": dict(SETTINGS["dac"], bandEdge=22000.0), "mainsHz": 50.0}     # a departure: "by the method of"
+    edge = {"dac": dict(SETTINGS["dac"], bandEdge=22000.0), "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}     # a departure: "by the method of"
     seen = set()
     for proc, parts, kw in ((M.gain_stability, stab, {}), (M.gain_stability, stab, {"settings": edge}),
                             (M.overload, over, {"l2_v": 1.0}), (M.overload, over, {"l2_v": 1.0, "settings": edge}),

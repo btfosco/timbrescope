@@ -3979,8 +3979,8 @@ class _FileListener:
         if self._fsv is not None:
             # the full scale the fit was given, kept with the record, so the record analysed again is timed as here
             first.meta["fitFullScaleV"] = self._fsv
-        part = analyse_part(plan.name, sent, first, up=up_cap, again=again_cap, characterisation=self.ch,
-                            full_scale_v=self._fsv)
+        part = analyse_part(plan.name, sent, first, up=up_cap, again=again_cap, characterisation=_CP.own_figures(
+            self.ch, {"path": dict(zip(("extL", "extR"), self._ext()))}), full_scale_v=self._fsv)
         if self._learn_signal:
             # its pilot clipped: the first reading of it that did not clip gives the full scale for the files after it
             self._learn_signal = False

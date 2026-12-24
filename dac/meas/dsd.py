@@ -305,11 +305,8 @@ class _Char:
     """The analyzer's own figures from the unit's characterisation (inp.analyzer), or nothing."""
 
     def __init__(self, inp: MeasInput):
-        self.char = None
-        if inp.analyzer:
-            from dac.capture import Characterisation
-            self.char = (inp.analyzer if isinstance(inp.analyzer, Characterisation)
-                         else Characterisation.from_json(inp.analyzer))
+        from dac.capture import own_figures
+        self.char = own_figures(inp.analyzer, inp.settings)
 
     def noise_v2(self, part: _M.Part, ch: str, lo: float, hi: float, weight: str = "none",
                  notch: Optional[_F.Notch] = None) -> Optional[float]:

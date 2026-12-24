@@ -21,7 +21,7 @@ from dac.sim.dac import SimulatedDac, capture, lines_of
 from conftest import run_native_dir  # noqa: E402
 
 SETTINGS = {"dac": {"supply": "The maker's supply", "control": "No volume control", "bandEdge": 20000.0,
-                    "notchQ": 3.0}, "mainsHz": 50.0}
+                    "notchQ": 3.0}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
 T0 = 0.25
 FS = 192000
 

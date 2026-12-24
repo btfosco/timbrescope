@@ -1400,6 +1400,11 @@ class Runner:
         outside = float(max(x[:k0].max(initial=0.0), x[k1:].max(initial=0.0)))
         return whole * inside / top, whole * outside / top
 
+    def _own_figures(self) -> Optional[_CP.Characterisation]:
+        """The unit's figures at the device, as the readings are, for the harmonics' record (dac.capture.own_figures)."""
+        e = getattr(self.qa, "ext_db", None) or (0.0, 0.0)
+        return _CP.own_figures(self.characterisation, {"path": {"extL": float(e[0] or 0.0), "extR": float(e[1] or 0.0)}})
+
     # -- parts
     def part(self, plan: Plan) -> _M.Part:
         """Capture the plan (and, with ranges "two", one range up and the first range again [design 7.2 items 2, 3, 5]),
@@ -1428,7 +1433,7 @@ class Runner:
             # the full scale the fit was given, kept with the record, so the record analysed again is timed as here
             first.meta["fitFullScaleV"] = full_scale
         part = analyse_part(plan.name, sent, first, fit=self.session_fit, up=up, again=again,
-                            single_clock=self.single_clock, characterisation=self.characterisation,
+                            single_clock=self.single_clock, characterisation=self._own_figures(),
                             full_scale_v=full_scale)
         info = first.meta.get("analysis") or {}
         self._learn_full_scale(part, info)

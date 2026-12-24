@@ -683,11 +683,9 @@ def _summary(res: Result, key: str, what: str) -> str:
 def _characterisation(inp: MeasInput):
     if not inp.analyzer:
         return None
-    from dac.capture import Characterisation
-    if isinstance(inp.analyzer, Characterisation):
-        return inp.analyzer
+    from dac.capture import own_figures
     try:
-        return Characterisation.from_json(inp.analyzer)
+        return own_figures(inp.analyzer, inp.settings)
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -911,7 +909,7 @@ def _judged_sinad(inp: MeasInput, part: Part, ch: str, r: Reading, tone: LineFit
     p_tone = 0.5 * tone.amp_v ** 2
     f0 = float(tone.line.freq)
     own_noise = _own_noise_v2(inp, part, ch, lo, hi)
-    own_harm, unknown, held, beyond = 0.0, [], False, []
+    own_harm, unknown, held, beyond = 0.0, [], "", []
     cz = _characterisation(inp)
     tone_dbv = _db20(tone.amp_v / math.sqrt(2.0))
     # [AES17 5.2.11, Table 2]: every harmonic of the analyzer's own in the band counts, beyond the tenth too
@@ -932,7 +930,7 @@ def _judged_sinad(inp: MeasInput, part: Part, ch: str, r: Reading, tone: LineFit
                 continue
             # one held from a quieter tone is no limit on the analyzer's own here [design 2.2, 11.2]
             unknown.append(h)
-            held = held or lb is not None
+            held = held or (_A17.held_why(lb) if lb is not None else "")
         else:
             own_harm += p_tone * 10.0 ** (float(lb["dbc"]) / 10.0)
     if own_noise is not None and beyond:
@@ -946,7 +944,7 @@ def _judged_sinad(inp: MeasInput, part: Part, ch: str, r: Reading, tone: LineFit
         hs = ", ".join(str(h) for h in unknown)
         why = (f"the analyzer's own harmonic{'s' if len(unknown) > 1 else ''} {hs} in this band "
                f"{'are' if len(unknown) > 1 else 'is'} not characterised"
-               f"{' (or known only from a quieter tone, no limit nearer the range top)' if held else ''}: "
+               f"{(' (or ' + held + (', no limit nearer the range top)' if 'quieter' in held else ')')) if held else ''}: "
                f"{'they add' if len(unknown) > 1 else 'it adds'} to the DAC's as vectors and may cancel them")
         margin = own_db - float(r.value)
         if margin < _T.THREE_TIMES_DB:

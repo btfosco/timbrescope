@@ -19,7 +19,7 @@ from conftest import run_native_dir  # noqa: E402
 RATE, FS, T0 = 48000, 192000, 0.25
 EDGE = 15000.0
 SETTINGS = {"dac": {"supply": "The maker's supply", "control": "No volume control", "bandEdge": EDGE,
-                    "notchQ": 3.0}, "mainsHz": 50.0}
+                    "notchQ": 3.0}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
 SPUR_HZ, SPUR_V = 21000.0, 1e-3          # a spur at 21 kHz, 1 mV peak, added at the output
 
 

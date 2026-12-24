@@ -69,7 +69,8 @@ def _x8(dac):
                   digest=sig.digest, meta={})
     g = RS.to_grid(cap, cf, sig.period, RATE, periods=periods)
     part = Part(name="slow", spec=sig.spec, sent=sig, capture=cap, grid=g, split=C.split(g, sig))
-    return M.x8_idle_tones(MeasInput(parts={"slow": part}, settings={"dac": {}, "mainsHz": 50.0}))
+    return M.x8_idle_tones(MeasInput(parts={"slow": part}, settings={"dac": {}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}))
 
 
 def _get(res, key, ch=None):

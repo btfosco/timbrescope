@@ -31,7 +31,8 @@ from dac.sim.dac import SimulatedDac, capture, lines_of, response_u
 from conftest import run_native_dir  # noqa: E402
 
 T0 = 0.25                     # the capture starts this long after the play, clear of the filter's start transient
-SETTINGS = {"dac": {"supply": "The maker's supply", "bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0}
+SETTINGS = {"dac": {"supply": "The maker's supply", "bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0,
+                    "path": {"extL": 0.0, "extR": 0.0}}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -296,7 +297,7 @@ def test_x10_on_the_simulated_filters_finds_their_edges_and_stop_band():
         parts = {"noise:periodic": _part("noise:periodic", nz, SimulatedDac(filter=name), fs=192000, periods=8)}
         parts.update({n: _part(n, s, SimulatedDac(filter=name), fs=192000) for n, s in tones.items()})
         res = meas.run("spectra.x10_filter", _inp(parts, settings={"dac": {"doesNotOversample": name == "slow"},
-                                                                  "mainsHz": 50.0}))
+                                                                  "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}))
         _readable(res)
         got[name] = res
     sharp, slow = got["sharp"], got["slow"]
@@ -379,7 +380,8 @@ def test_x2_perfect_16_bit_dithered_path_reads_enob_about_15_2_bits(tones16):
         assert abs(_get(res, "excessNoise", ch).value) < 1.0         # the ideal floor of 16 bits, near enough
         assert _get(res, "sfdr", ch).bound == ">"                    # a dithered path's largest spur is a bin of noise
     assert res.reading("snrBits") is None                            # bits as dB over 6 only when asked
-    asked = meas.run("spectra.x2_figures", _inp(tones16, settings={"dac": {"bitsAsDbOver6": True}, "mainsHz": 50.0}))
+    asked = meas.run("spectra.x2_figures", _inp(tones16, settings={"dac": {"bitsAsDbOver6": True}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}))
     assert "not ENOB" in _get(asked, "snrBits").label
 
 
@@ -576,7 +578,8 @@ def test_x13_marks_folding_candidates_by_the_folding_rate(wide192):
     r = _get(res, "fold:wide:2")
     assert "candidate" in " ".join(r.notes) and re.search(r"folded to 590\d Hz", r.label)   # 44.1 kHz less 38.2
     over = meas.run("spectra.x13_folding", _inp({"wide": wide192}, settings={"dac": {"foldingRate": 352800},
-                                                                             "mainsHz": 50.0}))
+                                                                             "mainsHz": 50.0,
+                                                                                                 "path": {"extL": 0.0, "extR": 0.0}}))
     assert _get(over, "foldCandidates:wide").value == 0               # an 8 x oversampling DAC folds none in reach
 
 
@@ -599,7 +602,8 @@ def test_x11_peaks_by_oversampling_and_the_folding_label():
     assert {s.y_unit for s in res.series if s.view == "impulse"} == {"fraction of full-scale peak"}
     nos = meas.run("spectra.x11_impulse", _inp({"impulse": _part("impulse", imp, SimulatedDac(filter="none"),
                                                                  fs=192000, periods=4)},
-                                               settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0}))
+                                               settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0,
+                                                                   "path": {"extL": 0.0, "extR": 0.0}}))
     _readable(nos)
     assert any("may be the analyzer's" in n for n in _get(nos, "impulsePeak").notes)
     assert nos.record["foldedNearNyquist"]["impulse"] == ["L", "R"]
@@ -1011,7 +1015,7 @@ def test_f3_a_sequence_whose_periods_disagree_is_a_dash_not_a_clip():
     rate = 48000
     parts = {f"headroom:mls:{f}": _part(f"headroom:mls:{f}", _sig("headroom-mls", rate=rate, params={"fraction": f}),
                                         SimulatedDac(), periods=2) for f in (0.5, 1)}
-    inp = _inp(parts, settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0})
+    inp = _inp(parts, settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}})
     good = _get(meas.run("spectra.x12_peaks", inp), "headroomClip:mls")
     assert good.bound == ">" and good.value > 6.0, good.words()
     g = parts["headroom:mls:1"].grid
@@ -1054,7 +1058,8 @@ def test_f3_the_headroom_sequence_between_pilots_through_dac_run_reads_no_clip_a
     finally:
         stream.close()
     assert fake.voiced_with_source == 0
-    res = meas.run("spectra.x12_peaks", _inp(parts, settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0}))
+    res = meas.run("spectra.x12_peaks", _inp(parts, settings={"dac": {"fullScaleV": 2.0}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}))
     _readable(res)
     for ch in "LR":
         r = _get(res, "headroomClip:mls", ch)

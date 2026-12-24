@@ -1221,7 +1221,7 @@ DEFAULT_HZ, SECOND_HZ = SETS[0][1], SETS[1][1]
 def _three_of(part):
     from dac.meas import spectra as SP
     from dac.model import MeasInput
-    return SP.three_tone(MeasInput(parts={"threetone": part}, settings={"mainsHz": 50.0}, analyzer=None, l1_dbfs=None,
+    return SP.three_tone(MeasInput(parts={"threetone": part}, settings={"mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}, analyzer=None, l1_dbfs=None,
                                    l2_v=None, record={}))
 
 

@@ -128,7 +128,8 @@ def clean(streams):
 
 
 def _inp(parts, **kw):
-    return MeasInput(parts=dict(parts), settings={"dac": {"bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0},
+    return MeasInput(parts=dict(parts), settings={"dac": {"bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}},
                      **kw)
 
 

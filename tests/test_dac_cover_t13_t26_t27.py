@@ -345,7 +345,8 @@ def _a2_for(dbc, amp):
 
 
 def _k5(part):
-    return meas.run("turnback.k5_methods", MeasInput(parts={"t1": part}, settings={"dac": {}, "mainsHz": 50.0}))
+    return meas.run("turnback.k5_methods", MeasInput(parts={"t1": part}, settings={"dac": {}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}))
 
 
 def test_t27_the_two_methods_agree_at_every_offset_of_t3():

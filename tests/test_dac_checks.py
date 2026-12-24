@@ -89,7 +89,8 @@ def _cubic(dbc, peak_v, delay=0):
 
 
 def _inp(parts, *, analyzer=None, l2=None, record=None, dac=None):
-    st = {"dac": {"supply": "the maker's own", "control": "No volume control", **(dac or {})}, "mainsHz": 50.0}
+    st = {"dac": {"supply": "the maker's own", "control": "No volume control", **(dac or {})}, "mainsHz": 50.0,
+                        "path": {"extL": 0.0, "extR": 0.0}}
     return MeasInput(parts=dict(parts), settings=st, analyzer=analyzer, l1_dbfs=0.0, l2_v=l2, record=record or {})
 
 

@@ -189,10 +189,7 @@ def _sentence(*bits: str) -> str:
 
 
 def _char(inp: MeasInput) -> Optional[Characterisation]:
-    a = inp.analyzer
-    if not a:
-        return None
-    return a if isinstance(a, Characterisation) else Characterisation.from_json(a)
+    return _CP.own_figures(inp.analyzer, inp.settings)
 
 
 def _dac_settings(inp: MeasInput) -> Dict[str, Any]:
@@ -803,7 +800,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
             if limited:
                 top = max(known)
                 which = (diff_words if diff_db is not None and top == diff_db
-                         else "the analyzer in loopback, known only from a quieter tone" if lb_db is None
+                         else f"the analyzer in loopback, {_A17.held_why(lb)}" if lb_db is None
                          else "the analyzer in loopback")
                 limited_any.append(h)
                 hr = dataclasses.replace(hr, standing=_M.Standing(
@@ -819,7 +816,7 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                 # [design 7.2 items 2 and 4, 2.2]: the difference between ranges is not the analyzer's share, so
                 # without the analyzer in loopback at this level (or with one held from a quieter tone) nothing clears
                 no_lb.append(h)
-                why = ("known only from a quieter tone" if lb is not None and lb.get("heldNearerTop")
+                why = (_A17.held_why(lb) if lb is not None and lb.get("heldNearerTop")
                        else "not known at this distance under the range")
                 over = (f"{_db(harm_dbc - diff_db)} over {diff_words}, but the analyzer in loopback is {why}"
                         if diff_db is not None else f"the analyzer in loopback is {why}")

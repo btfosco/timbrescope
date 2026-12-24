@@ -169,7 +169,7 @@ def test_a_held_modulation_distortion_baseline_is_shown_and_not_judged_against()
     rng, fs = p.capture.input_range, p.capture.fs
     under = under_range_db(peak_dbv(float(np.max(np.abs(p.capture.left)))), rng)
     settings = {"dac": {"supply": "The maker's supply", "control": "No volume control", "bandEdge": 20000.0,
-                        "notchQ": 3.0}, "mainsHz": 50.0}
+                        "notchQ": 3.0}, "mainsHz": 50.0, "path": {"extL": 0.0, "extR": 0.0}}
     noise = [{"range": rng, "rate": fs, "L": -160.0, "R": -160.0}]
 
     def run(unders):
