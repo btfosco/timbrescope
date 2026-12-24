@@ -540,13 +540,13 @@ def test_the_recipe_sheet_takes_which_steps_listen_from_the_run_s_own_walk(app):
     says = lambda rid: recipe_plays(tmp, ctl, c.schema(), rid)      # noqa: E731
     both, one, none = save("Both play", "imd", "tvl"), save("One listens", "noise", "tvl"), save("None plays", "noise", "pop")
     assert "plays nothing" not in says(both) and "No step plays a tone" not in says(both)
-    assert "Step 1 plays nothing (it listens): the first tone is step 2’s." in says(one)
-    assert "No step plays a tone: every one listens." in says(none)
+    assert "Step 1 plays nothing: it listens. The first tone plays in step 2." in says(one)
+    assert "No step plays a tone. Every step only listens." in says(none)
     # a digital source: the app's own list then names the pages a DAC plays, and the sheet follows it
     c.set(dac={"source": "Audio device"})
     st = ctl.state()
     assert set(ST.DAC_CAPABLE) <= set(st["dac"]["silent"])
-    assert "Every step is played by the DAC" in says(both) and "every one listens" not in says(both)
+    assert "Every step plays through the DAC" in says(both) and "Every step only listens" not in says(both)
 
 
 def test_the_hookup_for_a_digital_source_shows_the_dac_and_the_analyzer_s_outputs_unconnected(app):
@@ -693,8 +693,8 @@ def test_a_recipe_step_plays_by_its_own_settings_and_the_app_s_defaults(app):
         assert [x["plays"] for x in c.hookup(recipe=rid)["recipe"]["steps"]] == want[name], name
         words[name] = recipe_plays(tmp, ctl, c.schema(), rid)
     assert "No step plays a tone" not in words["project"] and "listens" not in words["project"]
-    assert "Step 1 plays nothing (it listens): the first tone is step 2’s." in words["own"]
-    assert "Every step is played by the DAC" in words["dac"]
+    assert "Step 1 plays nothing: it listens. The first tone plays in step 2." in words["own"]
+    assert "Every step plays through the DAC" in words["dac"]
 
 
 def test_the_dsd_modulator_s_profiles_are_shown_with_their_own_figures(app):

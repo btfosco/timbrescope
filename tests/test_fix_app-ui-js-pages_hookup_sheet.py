@@ -28,8 +28,8 @@ def test_the_dac_recipes_sheets_draw_the_dac_and_say_the_dac_plays(app):
     for rid in ("dac-quick", "dac-aes17", "dac-posting", "dac-dsd"):
         sheet = _sheet(c, ctl, tmp, "recipe", "dac", rid)
         assert DAC_SVG in sheet, rid
-        assert "every one listens" not in sheet and "plays nothing (it listens)" not in sheet, rid
-        assert "played by the DAC" in sheet, rid
+        assert "Every step only listens" not in sheet and "plays nothing: it listens" not in sheet, rid
+        assert "through the DAC" in sheet, rid
         assert "the DAC plays the test signals" in sheet, rid              # the app's lead, beside it
 
 

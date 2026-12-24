@@ -35,7 +35,7 @@ from test_window_js import app, window_js, window_js_async  # noqa: F401
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "hookup_ticks.json"
 DAC, FILES, AO = "Audio device", "Test files", "Analyzer outputs"
 SHARP = "sim-sharp-filter"
-SILENT = ("play nothing for", "outputs stay silent")
+SILENT = ("outputs are silent", "outputs stay silent")
 QUICK = {"thd": {"fft": 8192, "avg": 1}, "noise": {"fft": 8192, "avg": 1}, "imd": {}, "tvl": {}}
 BY = "Sam, at the bench"
 REST = {"meas": "rest", "name": "Wait", "seconds": 5}
@@ -184,7 +184,7 @@ def test_step_1_off_sets_nothing_and_step_2_plays_from_the_analyzer(two, played)
     c, ctl, _ = a
     got = drawn(a, rid, off=[0])
     said = got["said"]
-    assert "“Two steps” runs 1 step, " in said and got["ready"] and not got["line"]
+    assert "“Two steps” runs 1 step." in said and got["ready"] and not got["line"]
     assert "DAC" not in said and not any(x in said for x in SILENT), said
     assert "never above +0.0 dBV at the device" in said              # the analyzer's own lead, as for any analyzer run
     # and the run does what the sheet says
@@ -198,20 +198,20 @@ def test_step_1_on_has_both_played_by_the_dac(two):
     a, rid = two
     said = sheet(a, rid, off=[])
     assert "“Two steps” runs 2 steps, " in said
-    assert "Every step is played by the DAC, fed codes, at levels up to its full scale; the analyzer’s outputs play nothing for any of them." in said, said
+    assert "Every step plays through the DAC, at levels up to its full scale. The analyzer’s outputs are silent throughout." in said, said
 
 
 def test_step_2_alone_run_again_is_played_by_the_analyzer(two):
     """Run again, one step: the step that sets the source is left out of it, as the run leaves it out."""
     a, rid = two
     said = sheet(a, rid, off=[], ui={"pendingOnly": [1]}, only="1")
-    assert "runs 1 step, " in said and "DAC" not in said, said
+    assert "runs 1 step." in said and "DAC" not in said, said
     said = sheet(a, rid, off=[], ui={"pendingOnly": [0]}, only="0")
-    assert "runs 1 step, at its own level." in said, said
-    assert "Step 1 is played by the DAC, fed codes, at levels up to its full scale; the analyzer’s outputs play nothing for it." in said, said
+    assert "runs 1 step." in said, said
+    assert "Step 1 plays through the DAC, at levels up to its full scale. The analyzer’s outputs are silent for it." in said, said
     # the ticks don't count in a run of some steps again
     said = sheet(a, rid, off=[1], ui={"pendingOnly": [1]}, only="1")
-    assert "runs 1 step, " in said and "DAC" not in said, said
+    assert "runs 1 step." in said and "DAC" not in said, said
 
 
 def test_an_empty_list_of_steps_is_refused_and_not_taken_for_every_step(two):
@@ -219,7 +219,7 @@ def test_an_empty_list_of_steps_is_refused_and_not_taken_for_every_step(two):
     for only in ("", ",", "one"):
         with pytest.raises(ClientError) as e:
             read(c, rid, only=only)
-        assert (e.value.status, e.value.code) == (400, "bad_query") and "only is a list of the steps to run" in e.value.message, only
+        assert (e.value.status, e.value.code) == (400, "bad_query") and "only must be a list of step numbers" in e.value.message, only
     assert plays(c, rid, only="1") == {2: "analyzer"}
 
 
@@ -228,10 +228,10 @@ def test_a_step_brought_in_by_the_one_that_uses_it_is_named(app):  # noqa: F811
     c.new_project("Bench", dut="device", device="Amp", load=8)
     rid = seq(c, "Uses", [step("noise", "Listens"), step("thd", "Sets it", DAC), dict(step("imd", "Uses it"), usesPrevious=True)])
     said = sheet(app, rid, ui={"pendingOnly": [2]}, only="2")
-    assert "runs 2 steps" in said and "Every step is played by the DAC" in said, said
+    assert "runs 2 steps" in said and "Every step plays through the DAC" in said, said
     # and turned off with it: the step left listens
     said = sheet(app, rid, off=[1])
-    assert "runs 1 step, " in said and "DAC" not in said and "No step plays a tone: every one listens." in said, said
+    assert "runs 1 step." in said and "DAC" not in said and "No step plays a tone. Every step only listens." in said, said
 
 
 def test_both_groups_are_named_each_with_what_plays_it(app):  # noqa: F811
@@ -243,17 +243,20 @@ def test_both_groups_are_named_each_with_what_plays_it(app):  # noqa: F811
     rid = seq(c, "Both", [step("thd", "One"), step("thd", "Two", AO, level=-20.0), step("noise", "Three"), step("thd", "Four", level=-12.34),
                           step("thd", "Five", DAC)])
     said = sheet(app, rid)
-    assert "Steps 1 and 5 are played by the DAC, fed codes, at levels up to its full scale; the analyzer’s outputs play nothing for them." in said, said
-    assert "Steps 2 and 4 play from the analyzer’s outputs, never above −12.3 dBV at the device." in said, said
+    assert "Steps 1 and 5 play through the DAC, at levels up to its full scale. The analyzer’s outputs are silent for them." in said, said
+    assert "Steps 2 and 4 play from the analyzer’s outputs, up to −12.3 dBV at the device." in said, said
     assert "Step 3 plays nothing: it listens." in said
+    assert said.index("Steps 1 and 5 play") < said.index("Steps 2 and 4 play")
+    after = sheet(app, rid, off=[0])                        # in the steps' order: the analyzer's come first here
+    assert after.index("Steps 2 and 4 play from") < after.index("Step 5 plays through the DAC"), after
     assert "outputs stay silent" not in said and "the DAC plays the test signals" not in said, said
     said = sheet(app, rid, off=[1])
-    assert "Every step is played by the DAC" in said and "from the analyzer’s outputs" not in said, said
+    assert "Every step plays through the DAC" in said and "from the analyzer’s outputs" not in said, said
     assert "The analyzer's outputs stay silent: the DAC plays the test signals" in said      # the DAC hookup's own lead, true here
     # step 2's own level is no part of what plays once it is off, nor step 4 of the analyzer's
     said = sheet(app, rid, off=[0, 2, 3, 4])
-    assert "DAC plays" not in said and "played by the DAC" not in said and "outputs stay silent" not in said, said
-    assert "Step 2 plays from the analyzer’s outputs, never above −20.0 dBV at the device." in said, said
+    assert "DAC plays" not in said and "through the DAC" not in said and "outputs stay silent" not in said, said
+    assert "Step 2 plays from the analyzer’s outputs, up to −20.0 dBV at the device." in said, said
     # steps that listen alone: nothing that the DAC plays, so nothing says that it does
     rid = seq(c, "Listens", [step("noise", "Quiet", AO)])
     said = sheet(app, rid)
@@ -265,7 +268,7 @@ def test_an_analyzer_only_sequence_has_the_ordinary_sheet(app):  # noqa: F811
     c.new_project("Line", dut="device", device="Line stage", load=10000)
     said = sheet(app, "line-solid")
     assert "“Line stage, solid-state” runs 9 steps" in said and "DAC" not in said, said
-    assert "Step 1 plays nothing (it listens): the first tone is step 2’s." in said
+    assert "Step 1 plays nothing: it listens. The first tone plays in step 2." in said
     assert "never above +0.0 dBV at the device" in said and said.count("never above") == 1
 
 
@@ -275,17 +278,17 @@ def test_a_dac_only_sequence_says_every_step_and_its_lead(app):  # noqa: F811
     c.set(dac={"source": FILES, "player": "This computer"})
     rid = seq(c, "Codes", [step("thd", "One"), step("noise", "Two"), step("imd", "Three")], session={"dut": "none"})
     got = drawn(app, rid)
-    assert "Every step is played by the DAC" in got["said"] and "The analyzer's outputs stay silent" in got["said"] and got["ready"], got
+    assert "Every step plays through the DAC" in got["said"] and "The analyzer's outputs stay silent" in got["said"] and got["ready"], got
     said = sheet(app, rid, off=[0])
-    assert "runs 2 steps" in said and "Every step is played by the DAC" in said, said
+    assert "runs 2 steps" in said and "Every step plays through the DAC" in said, said
 
 
 def test_every_step_off_says_why_nothing_can_run(two):
     a, rid = two
     c, _, _ = a
     got = drawn(a, rid, off=[0, 1])
-    assert got["line"] == "What this sequence plays could not be worked out: Every step of Two steps is turned off: tick a step to run. Retry", got
-    assert not got["ready"] and "played by" not in got["said"] and "level" not in got["said"].split("Tones play")[0], got
+    assert got["line"] == "Couldn’t work out what this sequence plays. Every step of Two steps is turned off: tick a step to run. Retry", got
+    assert not got["ready"] and "through the DAC" not in got["said"] and "level" not in got["said"].split("Tones play")[0], got
     with pytest.raises(ClientError) as e:
         read(c, rid)
     assert e.value.code == "all_steps_off"
@@ -310,13 +313,13 @@ def test_in_a_second_round_a_source_holds_for_the_steps_before_it(app):  # noqa:
     assert read(c, rid, every="level")["recipe"]["rounds"] == 2
     assert plays(c, rid, every="level") == {(1, 1): "analyzer", (1, 2): "dac", (2, 1): "dac", (2, 2): "dac"}
     said = sheet(app, rid, off=[], ui=ui, every="level")
-    assert "Step 2 is played by the DAC" in said, said
-    assert "Step 1 plays from the analyzer’s outputs in round 1, never above −30.0 dBV at the device, and is played by the DAC in round 2." in said, said
+    assert "Step 2 plays through the DAC" in said, said
+    assert "Step 1 plays from the analyzer’s outputs in round 1, up to −30.0 dBV at the device, and plays through the DAC in round 2." in said, said
     assert "Every step" not in said
     said = sheet(app, rid, off=[1], ui=ui, every="level")
     assert "DAC" not in said and "all 2 levels in “Level” in turn" in said, said
     one = sheet(app, rid, off=[], ui={"recipeEvery": {rid: ""}}, every="false")      # once, at the level chosen: each step one answer
-    assert "Step 1 plays from the analyzer’s outputs, never above −30.0 dBV at the device." in one and "round" not in one, one
+    assert "Step 1 plays from the analyzer’s outputs, up to −30.0 dBV at the device." in one and "round" not in one, one
 
 
 def test_a_step_that_its_switch_turns_off_sets_nothing(app):  # noqa: F811
@@ -337,14 +340,14 @@ def test_the_other_sentences_name_only_steps_that_will_run(app):  # noqa: F811
     rid = seq(c, "Named", [step("thd", "One", drive="Output watts", outW=1.0), step("tvl", "Two"), dict(step("thd", "Three"), load=4),
                            step("zout", "Four", load2=16.0), dict(step("thd", "Five"), settings={"thd": QUICK["thd"], "path": {"chan": "Left"}}), step("thd", "Six")])
     every = sheet(app, rid)
-    assert "a quiet probe reads the gain first" in every and "Step 2 raises the level step by step" in every, every
-    assert "It stops to ask for a load of 4 Ω before step 3, a second load of 16 Ω at step 4 and the 4 Ω load put back before step 5." in every, every
-    assert "as the step sets it, before step 5." in every, every
+    assert "a quiet test tone measures the gain first" in every and "Step 2 raises the level gradually" in every, every
+    assert "The run stops before step 3 for a load of 4 Ω, at step 4 for a second load of 16 Ω and before step 5 for the 4 Ω load to be put back." in every, every
+    assert "before step 5 for you to change the wiring." in every, every
     said = sheet(app, rid, off=[0, 1, 2, 3, 4])
-    assert "probe" not in said and "raises the level" not in said and "step 5" not in said and "step 3" not in said, said
+    assert "quiet test tone" not in said and "raises the level" not in said and "step 5" not in said and "step 3" not in said, said
     # what a step turned off would have connected or set, the next step on it asks for itself (_carry_bench), and is named
-    assert "It stops to ask for a load of 4 Ω before step 6." in said, said
-    assert "It stops for the wiring to be changed, as the step sets it, before step 6." in said, said
+    assert "The run stops before step 6 for a load of 4 Ω." in said, said
+    assert "The run stops before step 6 for you to change the wiring." in said, said
 
 
 def test_a_level_not_known_before_the_run_is_the_most_the_project_allows(app):  # noqa: F811
@@ -352,9 +355,9 @@ def test_a_level_not_known_before_the_run_is_the_most_the_project_allows(app):  
     c.new_project("Set out", dut="device", device="Amp", load=8, ceiling=6)
     c.set(dac={"source": DAC, "device": SHARP})
     rid = seq(c, "Set out", [step("thd", "One"), step("thd", "Two", AO, drive="Output volts", outV=1.0)])
-    assert "Step 2 plays from the analyzer’s outputs, never above +6.0 dBV at the device." in sheet(app, rid)
+    assert "Step 2 plays from the analyzer’s outputs, up to +6.0 dBV at the device." in sheet(app, rid)
     rid = seq(c, "Typed", [step("thd", "One"), step("thd", "Two", AO, level=-9.96)])
-    assert "never above −9.9 dBV at the device." in sheet(app, rid)      # rounded up: never less than it plays
+    assert "up to −9.9 dBV at the device." in sheet(app, rid)      # rounded up: never less than it plays
 
 
 # -- the rests, the rounds, the loads and the levels: as the run has them ---------------------------------------------------
@@ -369,7 +372,7 @@ def test_a_rest_before_a_step_that_is_off_is_taken_before_the_next_step_that_run
     run(c, rid)
     assert sorted(ctl.job.rests) == [(0, 1), (0, 4)]                 # the run rested where the sheet counted
     said = sheet(app, rid, off=[2, 3, 5])                           # nothing runs after them: neither is taken
-    assert "“Rests” runs 1 step, " in said and read(c, rid)["recipe"]["rests"] == [], said
+    assert "“Rests” runs 1 step." in said and read(c, rid)["recipe"]["rests"] == [], said
 
 
 def test_a_run_at_every_level_whose_steps_on_the_level_are_off_is_one_round(app):  # noqa: F811
@@ -380,12 +383,12 @@ def test_a_run_at_every_level_whose_steps_on_the_level_are_off_is_one_round(app)
     ui = {"recipeEvery": {rid: "level"}}
     assert "all 2 levels in “Level” in turn" in sheet(app, rid, off=[], ui=ui, every="level")
     said = sheet(app, rid, off=[0], ui=ui, every="level")
-    assert "“One round” runs 1 step, at its own level." in said and "in turn" not in said and "sequence’s level" not in said, said
+    assert "“One round” runs 1 step." in said and "in turn" not in said and "Sequence level" not in said, said
     assert read(c, rid, every="level")["recipe"]["rounds"] == 1
     run(c, rid, every="level")
     assert len(c.runs()) == 1
     said = sheet(app, rid, off=[], ui=dict(ui, pendingOnly=[1]), every="level", only="1")       # and left out of a run again
-    assert "runs 1 step, at its own level." in said, said
+    assert "runs 1 step." in said, said
 
 
 def test_what_a_preset_sets_is_described_as_the_run_takes_it(app, played):  # noqa: F811
@@ -398,8 +401,8 @@ def test_what_a_preset_sets_is_described_as_the_run_takes_it(app, played):  # no
     rid = older_sequence.put(ctl, {"name": "Of presets", "session": {"dut": "device"}, "steps": [
         {"meas": "zout", "name": "Zout", "preset": "16 ohm"}, {"meas": "imd", "name": "Sweep", "preset": "Sweep"}, step("thd", "Then")]})
     said = sheet(app, rid)
-    assert "It stops to ask for a second load of 16 Ω at step 1 and the 8 Ω load put back before step 2." in said, said
-    assert "Step 2 raises the level step by step, up to its target or the ceiling." in said, said
+    assert "The run stops at step 1 for a second load of 16 Ω and before step 2 for the 8 Ω load to be put back." in said, said
+    assert "Step 2 raises the level gradually, up to its target or the Generator level limit." in said, said
     got = {x["step"]: x["neverAboveDbv"] for x in read(c, rid)["recipe"]["steps"]}
     assert (got[0], got[1]) == (-33.0, -30.0)
     asked = []
@@ -483,7 +486,7 @@ def test_a_level_just_typed_is_the_one_described(app):  # noqa: F811
     rid = seq(c, "Typed", [step("thd", "One", level=TOKEN)], levels={"level": dict(LEVEL["level"], custom="V")})
     ui = {"recipeLevel": {rid: {"level": {"own": "0.5"}}}, "pendingLevels": {"level": 0.5}}
     said = sheet(app, rid, ui=ui, levels={"level": 0.5})
-    assert "(the sequence’s level: 0.5 V)" in said, said
+    assert "Sequence level: 0.5 V." in said, said
 
 
 def test_a_custom_list_of_levels_is_described_by_its_own_top(app, played):  # noqa: F811
@@ -538,7 +541,7 @@ def test_what_the_dac_plays_is_what_the_sheet_says(app, played, one_part):  # no
     dac_project(c, ctl)
     rid = seq(c, "Codes", [step("thd", "Tone"), step("noise", "Dither"), step("thd", "Off", AO)])
     got = drawn(app, rid, off=[2])
-    assert "Every step is played by the DAC" in got["said"] and got["ready"], got
+    assert "Every step plays through the DAC" in got["said"] and got["ready"], got
     assert run(c, rid)["state"] == "done", c.job()
     assert played.by == {1: "dac", 2: "dac"} and plays(c, rid) == {1: "dac", 2: "dac"}
 
@@ -553,7 +556,7 @@ def test_a_run_over_both_families_says_when_the_hookup_is_checked_again(app, pla
     c.set(dac={"formats": "48k/24, dsd64"})
     rid = seq(c, "Each format", [step("noise", "Noise"), step("noise", "Again")], everyFormat=True)
     got = drawn(app, rid)
-    assert "It stops for the DAC hookup to be checked in DSD before step 1 in round 2." in got["said"] and got["ready"], got
+    assert "The run stops before step 1 in round 2 for you to check the DAC hookup again for DSD." in got["said"] and got["ready"], got
     assert [(x["round"], x["step"], x["hookup"]) for x in read(c, rid)["recipe"]["steps"] if x["hookup"]] == [(1, 0, "DSD")]
     asked = []
     assert run(c, rid, asked)["state"] == "done"
@@ -580,7 +583,7 @@ def test_a_dac_project_whose_steps_all_play_from_the_analyzer(app, played):  # n
     rid = seq(c, "Outputs", [step("thd", "One", AO), step("thd", "Two", AO)])
     was, lines = ctl.get_settings(), len(c.log())
     got = drawn(app, rid)
-    assert got["line"] == ("Step 1 plays from the analyzer's outputs, and this project is set up for a DAC. Set Signal source to Generator on "
+    assert got["line"] == ("Step 1 plays from the analyzer’s outputs, but this project is set up for a DAC. Set Signal source to Generator on "
                            + PAGE + " first."), got
     assert not got["ready"] and "DAC plays" not in got["said"] and "Every step plays from the analyzer’s outputs" in got["said"], got
     assert ctl.get_settings() == was and len(c.log()) == lines and not c.hookup()["confirmed"]
@@ -598,8 +601,8 @@ def test_a_dac_project_with_steps_of_both_kinds(app, played, one_part):  # noqa:
     dac_project(c, ctl)
     rid = seq(c, "Both", [step("noise", "One"), step("thd", "Two", AO), step("noise", "Three", DAC), step("thd", "Four", AO)])
     got = drawn(app, rid)
-    assert got["line"] == ("Step 2 plays from the analyzer's outputs, and this project is set up for a DAC. One run can't use both: turn steps 2 and 4 "
-                           "off, or turn steps 1 and 3 off and set Signal source to Generator on " + PAGE + " first."), got
+    assert got["line"] == ("Step 2 plays from the analyzer’s outputs, but this project is set up for a DAC. One run can’t use both. Turn off steps 2 and 4. "
+                           "Or turn off steps 1 and 3, and set Signal source to Generator on " + PAGE + "."), got
     assert not got["ready"] and "the DAC plays the test signals" not in got["said"], got
     end, why, kept = stopped(c, ctl, rid)
     assert end == "failed" and why.startswith("Step 2, Two: the hookup isn't confirmed") and kept == 1 and played.by == {1: "dac"}
@@ -617,13 +620,13 @@ def test_an_analyzer_project_with_a_step_that_sets_a_dac(app, played):  # noqa: 
     c.connect(demo=True)
     both = seq(c, "Second", [step("thd", "One"), step("thd", "Two", FILES)])
     got = drawn(app, both)
-    assert got["line"] == ("Step 2 plays through a DAC, and this project is set up for the analyzer's outputs. One run can't use both: turn step 2 off, "
-                           "or turn step 1 off and set Signal source to File playback on " + PAGE + " first."), got
+    assert got["line"] == ("Step 2 plays through a DAC, but this project is set up for the analyzer’s outputs. One run can’t use both. Turn off step 2. "
+                           "Or turn off step 1, and set Signal source to File playback on " + PAGE + "."), got
     assert not got["ready"]
     assert stopped(c, ctl, both)[0] == "dac_hookup_not_confirmed" and played.by == {} and ctl.settings["dac"]["source"] == AO
     first = seq(c, "First", [step("thd", "One", FILES), step("noise", "Two")])
     got = drawn(app, first)
-    assert got["line"] == ("Step 1 plays through a DAC, and this project is set up for the analyzer's outputs. Set Signal source to File playback on "
+    assert got["line"] == ("Step 1 plays through a DAC, but this project is set up for the analyzer’s outputs. Set Signal source to File playback on "
                            + PAGE + " first."), got
     c.set(dac={"source": FILES})
     assert drawn(app, first)["ready"]
@@ -641,7 +644,7 @@ def test_a_dac_s_hookup_in_another_format_and_another_bench(app):  # noqa: F811
     c, ctl, _ = app
     dac_project(c, ctl)
     got = drawn(app, "dac-dsd")
-    assert got["line"] == ("Step 1 plays through a DAC, with another hookup than this one (the format, from PCM to DSD). Set Format to DSD on "
+    assert got["line"] == ("Step 1 plays through a DAC but needs a different hookup (the format, from PCM to DSD). Set Format to DSD on "
                            + PAGE + " first."), got
     assert not got["ready"]
     got = drawn(app, "analyzer")                                    # for cables only, on a project with a device
@@ -655,7 +658,7 @@ def test_a_wiring_or_a_load_that_the_run_asks_for_does_not_hold_the_sheet_back(a
     left = dict(step("thd", "Left"), settings={"thd": QUICK["thd"], "path": {"chan": "Left"}})
     rid = seq(c, "Stops", [step("thd", "One"), left, dict(step("thd", "Load"), load=4), step("thd", "Last")])
     got = drawn(app, rid)
-    assert got["ready"] and "It stops to ask for a load of 4 Ω before step 3." in got["said"] and "before step 2." in got["said"], got
+    assert got["ready"] and "The run stops before step 3 for a load of 4 Ω." in got["said"] and "before step 2 " in got["said"], got
     asked = []
     assert run(c, rid, asked)["state"] == "done"
     assert asked == [(2, "wiring", None), (3, "load", 4)] and set(played.by.values()) == {"analyzer"}
@@ -666,10 +669,10 @@ def test_until_the_description_is_there_the_sheet_cannot_be_confirmed(two):
     a, rid = two
     c, ctl, tmp = a
     got = drawn(a, rid, off=[0], plan={"data": None, "err": None})
-    assert not got["ready"] and got["line"] == "Working out what this sequence plays. It can be confirmed once that is shown." and not got["retry"], got
+    assert not got["ready"] and got["line"] == "Working out what this sequence plays. You can confirm the hookup when the description appears." and not got["retry"], got
     assert "own level" not in got["said"], got                      # nothing is said of what plays
     got = drawn(a, rid, plan={"data": None, "err": "The app stopped answering."})
-    assert not got["ready"] and got["retry"] and got["line"] == "What this sequence plays could not be worked out: The app stopped answering. Retry", got
+    assert not got["ready"] and got["retry"] and got["line"] == "Couldn’t work out what this sequence plays. The app stopped answering. Retry", got
     # pressed all the same (Return, a click that was under way): nothing is confirmed
     ans = window_js_async(tmp, """
       var sent = [], hk = QA.S.server.hookup; QA.post = function (p) { sent.push(p); return Promise.resolve({}); };
@@ -709,7 +712,7 @@ def test_a_run_that_would_play_otherwise_than_described_is_refused_and_nothing_s
     c.save_preset("thd", "Mine", {"level": -30.0, "fft": 8192})
     steps = [{"meas": "thd", "name": "One", "preset": "Mine"}, step("thd", "Two", level=-20.0)]
     rid = older_sequence.put(ctl, {"name": "Changes", "session": {"dut": "device"}, "steps": steps})
-    words = "The sequence changed after its hookup was described. Read the sheet again."
+    words = "The sequence has changed since the hookup sheet was shown. Read the sheet again."
 
     def sent(change, plan=None, **kw):
         """Described, confirmed, then changed before the run is sent."""
@@ -760,7 +763,7 @@ FLOW = """
   QA.post = function (p, b) {
     sent.push([p, JSON.parse(JSON.stringify(b))]);
     if (p === '/api/v1/hookup/confirm') return Promise.resolve(Object.assign(answer(), { recipe: undefined, confirmed: true }));
-    if (mode === 'changed' && sent.length === 2) return Promise.reject({ code: 'plan_changed', message: 'The sequence changed after its hookup was described. Read the sheet again.', detail: {} });
+    if (mode === 'changed' && sent.length === 2) return Promise.reject({ code: 'plan_changed', message: 'The sequence has changed since the hookup sheet was shown. Read the sheet again.', detail: {} });
     return Promise.resolve({});
   };
   var shown = function () { var h = QA.pages.sheet(); return { open: !!QA.S.ui.sheet, off: /data-act="hookup-confirm"[^>]*disabled/.test(h), line: (/seq-line"[^>]*>([^<]*)/.exec(h) || [])[1] || '' }; };
@@ -798,7 +801,7 @@ def test_run_on_the_card_reads_the_description_waits_for_it_and_sends_its_plan(a
                         **({"only": [0, 1]} if steps else {}))
             assert ans["sent"][1] == [f"/api/v1/recipes/{rid}/run", body]
             if mode == "changed":                                   # the sheet again, to be read, with why
-                assert ans["end"]["open"] and ans["toast"] == "The sequence changed after its hookup was described. Read the sheet again." and len(ans["gets"]) == 2
+                assert ans["end"]["open"] and ans["toast"] == "The sequence has changed since the hookup sheet was shown. Read the sheet again." and len(ans["gets"]) == 2
             else:
                 assert not ans["end"]["open"] and len(ans["gets"]) == 1
 
@@ -846,9 +849,9 @@ def test_in_the_window_run_describes_confirms_and_plays_what_it_described(tmp_pa
                    " await until(function () { return !QA.S.server.hookup.confirmed && !((QA.S.server.recipeOff || {})['" + rid + "'] || []).length; }); "
                    + run_it % rid + " await until(function () { return /^Step/.test(S().line); }); return S();")])
         said = got[0]["said"]
-        assert "“Seen” runs 2 steps" in said and "Step 2 plays nothing (it listens): the first tone is step 3’s." in said and "DAC" not in said, said
+        assert "“Seen” runs 2 steps" in said and "Step 2 plays nothing: it listens. The first tone plays in step 3." in said and "DAC" not in said, said
         assert saw.by == {2: "nothing", 3: "analyzer"} and saw.most[3] == pytest.approx(-13.0, abs=0.2)
-        assert got[1]["off"] is True and got[1]["line"].startswith("Step 1 plays through a DAC, and this project is set up for the analyzer's outputs."), got[1]
+        assert got[1]["off"] is True and got[1]["line"].startswith("Step 1 plays through a DAC, but this project is set up for the analyzer’s outputs."), got[1]
         assert ctl.hookup is None and len(ctl.jobs) == 1
     finally:
         ctl.shutdown()
@@ -1071,16 +1074,16 @@ LEFT = {"meas": "thd", "name": "Left", "settings": {"thd": dict(QUICK["thd"], le
 BENCH = {
     # the rounds end with Output impedance's 4 Ω on: of the steps after them, the one into 4 Ω comes first
     "regrouped": (8, [step("thd", "Tone", level=TOKEN), ZOUT, dict(step("thd", "Into 8", level=-40.0), series="last"), dict(step("thd", "Into 4", level=-40.0), load=4, series="last")],
-                  "It stops to ask for a second load of 4 Ω at step 2 in round 1, the 8 Ω load put back before step 1 in round 2, a second load of 4 Ω at step 2 in round 2, "
-                  "a load of 4 Ω before step 4 and a load of 8 Ω before step 3."),
+                  "The run stops at step 2 in round 1 for a second load of 4 Ω, before step 1 in round 2 for the 8 Ω load to be put back, at step 2 in round 2 for a second load of 4 Ω, "
+                  "before step 4 for a load of 4 Ω and before step 3 for a load of 8 Ω."),
     # the same, where the step into 4 Ω needs what the one before it measures: as planned
     "as planned": (8, [step("tvl", "Sweep", **{"from": TOKEN, "to": -10.0, "step": 10.0}), ZOUT, dict(step("thd", "Into 8", level=-40.0), series="last"), FROM_GAIN],
-                   "It stops to ask for a second load of 4 Ω at step 2 in round 1, the 8 Ω load put back before step 1 in round 2, a second load of 4 Ω at step 2 in round 2, "
-                   "the 8 Ω load put back before step 3 and a load of 4 Ω before step 4."),
+                   "The run stops at step 2 in round 1 for a second load of 4 Ω, before step 1 in round 2 for the 8 Ω load to be put back, at step 2 in round 2 for a second load of 4 Ω, "
+                   "before step 3 for the 8 Ω load to be put back and before step 4 for a load of 4 Ω."),
     "none on the Project page": (0, [step("thd", "Tone", level=TOKEN), dict(step("thd", "Into 4", level=TOKEN), load=4)],
-                                 "It stops to ask for a load of 4 Ω before step 2 in round 1, the load taken off before step 1 in round 2 and a load of 4 Ω before step 2 in round 2."),
+                                 "The run stops before step 2 in round 1 for a load of 4 Ω, before step 1 in round 2 for the load to be taken off and before step 2 in round 2 for a load of 4 Ω."),
     "the wiring": (8, [step("thd", "Both", level=TOKEN), LEFT],
-                   "It stops for the wiring to be changed, as the step sets it, before step 2 in round 1, step 1 in round 2 and step 2 in round 2."),
+                   "The run stops before step 2 in round 1, step 1 in round 2 and step 2 in round 2 for you to change the wiring."),
 }
 
 
@@ -1112,16 +1115,16 @@ def test_a_step_that_listens_and_stops_at_the_bench_on_another_hookup_is_not_off
     same step without a stop runs, and so does one whose own instruction comes before its set-up."""
     c, ctl, _ = app
     dac_project(c, ctl)
-    own = " with Signal source set to Generator, and this project is set up for a DAC. "
+    own = " runs with Signal source set to Generator and stops for you at the bench, but this project is set up for a DAC. "
     alone = "Set Signal source to Generator on " + PAGE + " first."
     quiet = step("noise", "Quiet", AO)
     cases = (
-        ([cross()], 1, "Step 1 stops at the bench" + own + alone),
-        ([quiet, dict(step("noise", "Asks", AO), ask="Short the inputs.")], 2, "Step 2 stops at the bench" + own + alone),
-        ([quiet, dict(step("noise", "Asks", AO), note="The bias")], 2, "Step 2 stops at the bench" + own + alone),
-        ([quiet, dict(step("noise", "Load", AO), load=4)], 2, "Step 2 stops at the bench" + own + alone),
-        ([step("noise", "Codes"), cross()], 2, "Step 2 stops at the bench" + own + "One run can't use both: turn step 2 off, or turn step 1 off and set "
-         "Signal source to Generator on " + PAGE + " first."),
+        ([cross()], 1, "Step 1" + own + alone),
+        ([quiet, dict(step("noise", "Asks", AO), ask="Short the inputs.")], 2, "Step 2" + own + alone),
+        ([quiet, dict(step("noise", "Asks", AO), note="The bias")], 2, "Step 2" + own + alone),
+        ([quiet, dict(step("noise", "Load", AO), load=4)], 2, "Step 2" + own + alone),
+        ([step("noise", "Codes"), cross()], 2, "Step 2" + own + "One run can’t use both. Turn off step 2. Or turn off step 1, and set "
+         "Signal source to Generator on " + PAGE + "."),
         ([quiet, dict(quiet, name="Again")], None, ""),
         ([dict(quiet, ask="Short the inputs.", note="The bias"), quiet], None, ""))
     for k, (steps, at, line) in enumerate(cases):

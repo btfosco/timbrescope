@@ -1767,7 +1767,7 @@
     if (ask.levels) q.levels = ask.levels;
     if (ask.every !== undefined) q.every = String(ask.every);
     if (ask.only) q.only = ask.only.join(',');
-    const over = (data, err) => { P.data = data; P.err = data ? null : err || 'the app gave no answer.'; if (QA.S.ui.seqPlan === P) QA.render(); };
+    const over = (data, err) => { P.data = data; P.err = data ? null : err || 'The app did not answer.'; if (QA.S.ui.seqPlan === P) QA.render(); };
     return (async () => QA.get('/api/v1/hookup', q))().then((x) => over((x && x.recipe) || null), (e) => over(null, String((e && e.message) || e)));
   };
   // (the words for before it starts are the answer's too: where they changed since the sheet was opened, it shows the new ones,
@@ -1787,8 +1787,8 @@
     const P = r ? sequencePlan(r) : null;
     if (!P || (P.data && !P.data.blocked)) return '';
     if (P.data) return `<p class="hint warn seq-line" role="status">${esc(P.data.blocked.words)}</p>`;
-    if (!P.err) return '<p class="hint seq-line" role="status">Working out what this sequence plays. It can be confirmed once that is shown.</p>';
-    return `<p class="hint warn seq-line" role="status">${esc('What this sequence plays could not be worked out: ' + P.err)} <button type="button" class="linkish" data-act="sequence-again">Retry</button></p>`;
+    if (!P.err) return '<p class="hint seq-line" role="status">Working out what this sequence plays. You can confirm the hookup when the description appears.</p>';
+    return `<p class="hint warn seq-line" role="status">${esc('Couldn’t work out what this sequence plays. ' + P.err)} <button type="button" class="linkish" data-act="sequence-again">Retry</button></p>`;
   };
   // What a recipe will play, in words, for the hookup sheet before it runs, of the steps that will run alone: how they set
   // their level (a probe of the gain first where it is the device's output), what searches up to the ceiling, the loads it
@@ -1805,27 +1805,27 @@
     const out = [], n = run.length + D.rests.length;                         // (a timed rest is a row of its own)
     // a level that the run goes through entry by entry is said as the series (R4), never as one pick
     const at = D.levels.map((v) => (v.all ? QA.everyWords(v.label, v.all).replace(/^Run at /, '') + ' in turn' : v.text)).filter(Boolean);
-    out.push('“' + D.name + '” runs ' + n + ' step' + (n === 1 ? ', at' : 's, each at') + ' its own level' + (at.length ? ' (the sequence’s level: ' + at.join(', ') + ')' : '') + '.');
-    if (D.steps.some((x) => x.probe)) out.push('Where a step’s level is the device’s output, a quiet probe reads the gain first and the generator is set from it.');
+    out.push('“' + D.name + '” runs ' + n + (n === 1 ? ' step.' : ' steps, each at its own level.') + (at.length ? ' Sequence level: ' + at.join(', ') + '.' : ''));
+    if (D.steps.some((x) => x.probe)) out.push('If a step sets its level at the device’s output, a quiet test tone measures the gain first. The generator is then set from that gain.');
     const search = run.filter((i) => on[i].some((x) => x.search));
-    if (search.length) out.push('Step' + (search.length === 1 ? ' ' : 's ') + search.map((i) => i + 1).join(', ') + ' raise' + (search.length === 1 ? 's' : '') + ' the level step by step, up to ' + (search.length === 1 ? 'its' : 'their') + ' target or the ceiling.');
+    if (search.length) out.push(named(search) + (search.length === 1 ? ' raises the level gradually, up to its' : ' raise the level gradually, up to their') + ' target or the Generator level limit.');
     // the loads it stops to ask for, in the order it asks: the first load put back after Output impedance's second one, a step's
     // own, and that second load, partway through its step
     const TIMES = { 2: 'twice', 3: 'three times', 4: 'four times', 10: 'ten times', 0.5: 'half', 0.25: 'a quarter of', 0.1: 'a tenth of' };
     const loads = [], ask = (x) => loads.push(x), at1 = (x) => 'step ' + (x.step + 1) + (on[x.step].length > 1 ? ' in round ' + (x.round + 1) : '');
     D.steps.forEach((x) => {
-      const before = ' before ' + at1(x), s2 = x.load2, here = ' at ' + at1(x);
-      if (x.putBack !== null) ask((x.putBack > 0 ? 'the ' + QA.ohms(x.putBack) + ' load put back' : 'the load taken off') + before);
-      if (x.load !== null) ask((x.load > 0 ? 'a load of ' + QA.ohms(x.load) : 'the load taken off') + before);
-      if (s2) ask(s2.ohms > 0 ? 'a second load of ' + QA.ohms(s2.ohms) + (s2.times ? ' (' + (TIMES[s2.times] || s2.times + ' times') + ' the first, ' + QA.ohms(s2.first) + ')' : '') + here
-        : 'the load taken off' + here + ' (the analyzer’s input alone)');
+      const before = 'before ' + at1(x) + ' for ', s2 = x.load2, here = 'at ' + at1(x) + ' for ';
+      if (x.putBack !== null) ask(before + (x.putBack > 0 ? 'the ' + QA.ohms(x.putBack) + ' load to be put back' : 'the load to be taken off'));
+      if (x.load !== null) ask(before + (x.load > 0 ? 'a load of ' + QA.ohms(x.load) : 'the load to be taken off'));
+      if (s2) ask(here + (s2.ohms > 0 ? 'a second load of ' + QA.ohms(s2.ohms) + (s2.times ? ' (' + (TIMES[s2.times] || s2.times + ' times') + ' the first, ' + QA.ohms(s2.first) + ')' : '')
+        : 'the load to be taken off, leaving only the analyzer’s input'));
     });
-    if (loads.length) out.push('It stops to ask for ' + list(loads) + '.');
+    if (loads.length) out.push('The run stops ' + list(loads) + '.');
     // the wiring it stops to have changed (the outputs' and inputs' wiring, the channels, the attenuator after the outputs, the
     // gain before the inputs), and a DAC's hookup in its other format family, checked again [design 12.3]
     const rewired = D.steps.filter((x) => x.rewired);
-    if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before ' + (rewired.length > 1 && rewired.every((x) => on[x.step].length === 1) ? 'steps ' + list(rewired.map((x) => x.step + 1)) : list(rewired.map(at1))) + '.');
-    if (!D.blocked) D.steps.filter((x) => x.hookup).forEach((x) => out.push('It stops for the DAC hookup to be checked in ' + x.hookup + ' before ' + at1(x) + '.'));
+    if (rewired.length) out.push('The run stops before ' + (rewired.length > 1 && rewired.every((x) => on[x.step].length === 1) ? 'steps ' + list(rewired.map((x) => x.step + 1)) : list(rewired.map(at1))) + ' for you to change the wiring.');
+    if (!D.blocked) D.steps.filter((x) => x.hookup).forEach((x) => out.push('The run stops before ' + at1(x) + ' for you to check the DAC hookup again for ' + x.hookup + '.'));
     // what plays them: a step a DAC plays is no step that listens (the DAC plays its signals, up to its full scale [design 12.3]);
     // where a DAC plays some, or its hookup is the one to confirm, those the analyzer's outputs play are named too, with the
     // most they give the device, rounded up (a sequence the analyzer alone plays: the sheet's lead gives it). A step that one
@@ -1833,18 +1833,17 @@
     const all = (i, what) => on[i].every((x) => x.plays === what), some = (i, what) => on[i].some((x) => x.plays === what);
     const dac = run.filter((i) => all(i, 'dac')), outs = run.filter((i) => all(i, 'analyzer')), quiet = run.filter((i) => all(i, 'nothing'));
     const mixed = run.filter((i) => dac.indexOf(i) < 0 && outs.indexOf(i) < 0 && quiet.indexOf(i) < 0);
-    const most = (is) => { const v = Math.max.apply(null, [].concat.apply([], is.map((i) => on[i])).filter((x) => x.neverAboveDbv !== null).map((x) => x.neverAboveDbv)); return 'never above ' + sg(Math.ceil(v * 10 - 1e-6) / 10, 1) + ' dBV at the device'; };
-    if (dac.length) {
-      out.push((dac.length === n && n > 1 ? 'Every step is' : named(dac) + (dac.length === 1 ? ' is' : ' are'))
-        + ' played by the DAC, fed codes, at levels up to its full scale; the analyzer’s outputs play nothing for ' + (dac.length === 1 ? 'it' : dac.length === n ? 'any of them' : 'them') + '.');
-    }
+    const most = (is) => { const v = Math.max.apply(null, [].concat.apply([], is.map((i) => on[i])).filter((x) => x.neverAboveDbv !== null).map((x) => x.neverAboveDbv)); return 'up to ' + sg(Math.ceil(v * 10 - 1e-6) / 10, 1) + ' dBV at the device'; };
+    const byDac = dac.length ? (dac.length === n && n > 1 ? 'Every step plays' : named(dac) + (dac.length === 1 ? ' plays' : ' play'))
+      + ' through the DAC, at levels up to its full scale. The analyzer’s outputs are silent ' + (dac.length === 1 ? 'for it' : dac.length === n ? 'throughout' : 'for them') + '.' : '';
     const hkDac = !!((QA.S.server || {}).hookup || {}).dac;
     if (dac.length || mixed.length || (hkDac && outs.length)) {
-      if (outs.length) out.push((outs.length === n && n > 1 ? 'Every step plays' : named(outs) + (outs.length === 1 ? ' plays' : ' play')) + ' from the analyzer’s outputs, ' + most(outs) + '.');
+      const byOuts = !outs.length ? '' : (outs.length === n && n > 1 ? 'Every step plays' : named(outs) + (outs.length === 1 ? ' plays' : ' play')) + ' from the analyzer’s outputs, ' + most(outs) + '.';
+      out.push(...(outs[0] < dac[0] ? [byOuts, byDac] : [byDac, byOuts]).filter(Boolean));      // (in the steps' order)
       mixed.forEach((i) => {
         const rounds = (what) => { const l = on[i].filter((x) => x.plays === what).map((x) => x.round + 1); return 'in round' + (l.length === 1 ? ' ' : 's ') + list(l); };
         out.push(named([i]) + ' ' + [some(i, 'analyzer') ? 'plays from the analyzer’s outputs ' + rounds('analyzer') + ', ' + most([i]) : '', some(i, 'nothing') ? 'plays nothing ' + rounds('nothing') : '',
-          some(i, 'dac') ? 'is played by the DAC ' + rounds('dac') : ''].filter(Boolean).join(', and ') + '.');
+          some(i, 'dac') ? 'plays through the DAC ' + rounds('dac') : ''].filter(Boolean).join(', and ') + '.');
       });
       if (quiet.length) out.push(named(quiet) + (quiet.length === 1 ? ' plays nothing: it listens.' : ' play nothing: they listen.'));
       return out.join(' ');
@@ -1852,8 +1851,8 @@
     // the steps before the analyzer's first tone, or every step without one, said to listen
     const first = D.steps.findIndex((x) => x.plays === 'analyzer');
     const before = D.steps.slice(0, Math.max(0, first)).map((x) => x.step).filter((i, k, l) => l.indexOf(i) === k && all(i, 'nothing'));
-    if (first < 0) out.push('No step plays a tone: every one listens.');
-    else if (before.length) out.push(named(before) + ' play' + (before.length > 1 ? '' : 's') + ' nothing (' + (before.length > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (D.steps[first].step + 1) + '’s.');
+    if (first < 0) out.push('No step plays a tone. Every step only listens.');
+    else if (before.length) out.push(named(before) + (before.length > 1 ? ' play nothing: they listen.' : ' plays nothing: it listens.') + ' The first tone plays in step ' + (D.steps[first].step + 1) + '.');
     return out.join(' ');
   };
   // The sheet's lead before a sequence: the app's own for it (GET /hookup's recipe.lead: the hookup's, less that the DAC plays the

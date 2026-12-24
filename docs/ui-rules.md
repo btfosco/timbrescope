@@ -238,16 +238,17 @@ typed, and the hover text of a project in a list. *`test_ui_rules_layout.py` che
 ## The hookup confirmation
 
 The dialog that asks a person to compare the hookup with the bench is a safety check. Layout and wording changes never
-apply to it: its words, its ticks and when it appears stay the same. It is as it was in version 0.57.0, but for what it
-says above the ticks before a sequence, which since then describes only the steps that will run (the owner's decision). A sequence
-is confirmed only with that description on the sheet: while the app works it out, when it could not be given, and where
-the run is certain to be refused or to stop, one line over the ticks says so and Confirm and run is disabled. The settings
+apply to it: its words, its ticks and when it appears stay the same. It is as it was in version 0.57.0, with one
+exception: before a sequence, the text above the ticks now describes only the steps that will run (the owner's decision).
+A sequence can be confirmed only when that description is on the sheet. Confirm and run is disabled, and one line above
+the ticks says why, in three cases: the app is still working out the description, it could not work it out, or the run
+would certainly be refused or stop. The settings
 that it shows under Test conditions are drawn by the same builders with `idPre` set to `hk-`; the builders then write
 the texts of that version (`SHEET_HINT` in `panels.js`), and leave out `data-fit`, `data-ck` and the width of a number's
 field. Its (i)s (`QA.sheetInfo`) open their topic in the dialog itself, never a popover, and none of the rules above
 applies to it.
-*`test_hookup_sheet.py` compares its markup with the one of 0.57.0; `test_hookup_sheet_steps_that_run.py` holds the words
-before a sequence to what the run does, and the ticks to their words; `test_ui_rules_protection.py` checks that no popover
+*`test_hookup_sheet.py` compares its markup with the one of 0.57.0; `test_hookup_sheet_steps_that_run.py` checks that
+the text before a sequence matches what the run does, and that the tick sentences have not changed; `test_ui_rules_protection.py` checks that no popover
 stands over it.*
 
 ## Decided, not built yet

@@ -22,7 +22,7 @@ from app.store import Store
 BY = "Sam, at the bench"
 OTHER = "These checks were read in another project"
 AGAIN = "The project has been opened again since these checks were read"
-CLOSED = "The project these checks were read in has been closed"
+CLOSED = "The project has been closed since these checks were read"
 OPENED = "A project has been opened since these checks were read"
 MARK = r"\|(?:no )?project [0-9a-f]{16}$"
 AMP = {"dut": "device", "device": "Amp", "load": 8}
@@ -67,7 +67,7 @@ def refused(b, hk, words=OTHER):
     lines = len(b.c.log())
     with pytest.raises(ClientError) as e:
         send(b.c, hk)
-    assert (e.value.status, e.value.code) == (409, "hookup_changed") and e.value.message.startswith(words + ": "), e.value.message
+    assert (e.value.status, e.value.code) == (409, "hookup_changed") and e.value.message.startswith(words + ". "), e.value.message
     said = said_in(e.value)                                    # and the window's sentence, with nothing of the API's in it
     assert said.startswith(words + ". ") and "GET" not in said and "key" not in said.replace(words, ""), said
     assert b.c.hookup()["confirmed"] is False and b.ctl.hookup is None
@@ -346,7 +346,7 @@ def test_one_confirming_while_another_opens_projects_never_confirms_the_wrong_on
 def test_the_app_started_again_has_no_confirmation_and_takes_no_key_from_before(bench):
     pa, a = first(bench)
     assert send(bench.c, a)["confirmed"]
-    said = "The key was not given by the app since it was last started"
+    said = "The app has not given this key since it was last started"
     bench.stop()
     bench.start()                                                   # with no project, one opened then
     bench.c.connect(demo=True)
@@ -440,7 +440,7 @@ def test_the_characterisation_s_ticks_are_refused_once_another_project_is_open_o
     def no(confirm, words):
         with pytest.raises(ClientError) as e:
             bench.c.characterise(by=BY, steps=["shorted"], confirm=confirm)
-        assert (e.value.status, e.value.code) == (409, "hookup_changed") and e.value.message.startswith(words + ": "), e.value.message
+        assert (e.value.status, e.value.code) == (409, "hookup_changed") and e.value.message.startswith(words + ". "), e.value.message
         assert bench.ctl.job is None
     no(none, OPENED)
     bench.c.new_project("B", dut="none")
@@ -514,8 +514,8 @@ def test_a_key_without_a_project_or_that_is_no_key_says_so(bench):
     _, a = first(bench)
     refused(bench, dict(a, key=re.sub(MARK, "", a["key"])), "The key does not say which project its checks were read in")
     for bad in ("nonsense", "|", "project 0123456789abcdef"):
-        refused(bench, dict(a, key=bad), "The key sent is not the key of a hookup")
-    refused(bench, dict(a, key=re.sub(MARK, "|project 0123456789abcdef", a["key"])), "The key was not given by the app since it was last started")
+        refused(bench, dict(a, key=bad), "This is not a hookup key")
+    refused(bench, dict(a, key=re.sub(MARK, "|project 0123456789abcdef", a["key"])), "The app has not given this key since it was last started")
     bench.c.close_project()
     refused(bench, dict(a, key=re.sub(MARK, "", a["key"])), "The key does not say which project its checks were read in")
 

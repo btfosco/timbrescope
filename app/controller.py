@@ -3413,13 +3413,13 @@ class Controller:
         if mark is None:
             known = bare.startswith("char|") or self._dac_key_parts(bare) or self._hookup_key_parts(bare)
             return ("The key does not say which project its checks were read in" if known else
-                    "The key sent is not the key of a hookup")
+                    "This is not a hookup key")
         if mark not in self._marks:
-            return "The key was not given by the app since it was last started"
+            return "The app has not given this key since it was last started"
         was, now = self._marks[mark], self._marks[self._hookup_mark]
         if now is None:
             return ("A project has been opened and closed since these checks were read" if was is None else
-                    "The project these checks were read in has been closed")
+                    "The project has been closed since these checks were read")
         if was is None or "unknown" in (was, now):
             return "A project has been opened since these checks were read"
         return ("The project has been opened again since these checks were read" if was == now else
@@ -4066,10 +4066,12 @@ class Controller:
                     raise ApiError(400, "bad_request", "key: the hookup's key as GET /hookup gave it with the checks read out, "
                                                        "so the confirmation is of those checks.")
                 if key != self._hookup_key():
-                    why = self._key_elsewhere(key) or ("The hookup changed since its checks were read ("
-                                                       + self._hookup_key_change_words(key, self._hookup_key()) + ")")
-                    raise ApiError(409, "hookup_changed", why + ": read GET /hookup's checks out again and confirm those.",
-                                   say=why + ". Tick the checks again as they are now.")
+                    why, say = self._key_elsewhere(key), "Read the checks again and tick each one."
+                    if why is None:                    # (its message written out whole, for the table of codes in docs/api-reference.md)
+                        moved = self._hookup_key_change_words(key, self._hookup_key())
+                        raise ApiError(409, "hookup_changed", f"The hookup changed since its checks were read ({moved}). Read the checks from GET /hookup out again and confirm them.",
+                                       say=f"The hookup changed since its checks were read ({moved}). {say}")
+                    raise ApiError(409, "hookup_changed", f"{why}. Read the checks from GET /hookup out again and confirm them.", say=f"{why}. {say}")
             info = self.hookup_info()
             if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
@@ -5632,7 +5634,7 @@ class Controller:
         compared). Where the run would now be described otherwise, it is refused (409 plan_changed) and the hookup's
         confirmation, given on that description, ends."""
         if described is not None and not isinstance(described, str):
-            raise ApiError(400, "bad_request", "plan is the text that GET /hookup?recipe= gave as recipe.plan.")
+            raise ApiError(400, "bad_request", "plan must be the recipe.plan text from GET /hookup?recipe=<id>.")
         clean, passes, every, stepped, off_you, run_only = self._recipe_asked(rid, levels, every, only)
         decl, rests = clean.get("levels") or {}, [k for k, st in enumerate(clean["steps"]) if RC.is_rest(st)]
         recipe = passes[0]
@@ -5654,7 +5656,7 @@ class Controller:
                 raise ApiError(409, "capture_only", "384 kHz is capture only: a sequence plays signals. Choose 192 kHz or lower.")
             if described is not None and described != self._sequence_facts(clean, copy.deepcopy(passes), every, off_you)["plan"]:
                 self._end_hookup("the sequence changed after its hookup was described")
-                raise ApiError(409, "plan_changed", "The sequence changed after its hookup was described. Read the sheet again.")
+                raise ApiError(409, "plan_changed", "The sequence has changed since the hookup sheet was shown. Read the sheet again.")
             entries = len(passes)
             passes, plan, steps_of, once_in, after, skipped, kept_first, refer = self._plan_rounds(passes, every)
             # every step of every round, against the project, before anything is asked: in the order the run takes them,
@@ -5899,19 +5901,19 @@ class Controller:
         by = {w: sorted({x["step"] + 1 for x in steps if x["plays"] == w}) for w in ("dac", "analyzer")}
         listed = lambda v: ("step " if len(v) == 1 else "steps ") + (", ".join(map(str, v[:-1])) + " and " if len(v) > 1 else "") + str(v[-1])      # noqa: E731
         source = TM.choice_label("dac", "source", s["dac"]["source"])
-        does = {"dac": "plays through a DAC", "analyzer": "plays from the analyzer's outputs",
-                "nothing": f"stops at the bench with Signal source set to {source}"}[stopped["plays"]]
+        does = {"dac": "plays through a DAC", "analyzer": "plays from the analyzer’s outputs",
+                "nothing": f"runs with Signal source set to {source} and stops for you at the bench"}[stopped["plays"]]
         own = by.get(stopped["plays"]) or sorted({n, *by["analyzer"]})
         if (stopped["plays"] == "dac") == ST.dac_digital(self.settings):       # a DAC's hookup both, or the analyzer's both
             moved = [f"{ST.SCHEMA['dac'][k].label} to {TM.choice_label('dac', k, s['dac'][k])}" for k in ("source", "format", "output", "fullScaleV")
                      if s["dac"].get(k) != self.settings["dac"].get(k)]
-            return (f"Step {n} {does}, with another hookup than this one ({self._hookup_changed_words(self.settings, s)}). "
-                    + (f"Set {', '.join(moved)} on {page} first." if moved else "Change the project's settings to match first."))
-        what = f"Step {n} {does}, and this project is set up for " + ("the analyzer's outputs. " if stopped["plays"] == "dac" else "a DAC. ")
+            return (f"Step {n} {does} but needs a different hookup ({self._hookup_changed_words(self.settings, s)}). "
+                    + (f"Set {', '.join(moved)} on {page} first." if moved else "Change the project’s settings to match the step first."))
+        what = f"Step {n} {does}, but this project is set up for " + ("the analyzer’s outputs. " if stopped["plays"] == "dac" else "a DAC. ")
         others = by["analyzer" if stopped["plays"] == "dac" else "dac"]
         if others:
-            return what + (f"One run can't use both: turn {listed(own)} off, or turn {listed(others)} off and set "
-                           f"Signal source to {source} on {page} first.")
+            return what + (f"One run can’t use both. Turn off {listed(own)}. Or turn off {listed(others)}, and set "
+                           f"Signal source to {source} on {page}.")
         return what + f"Set Signal source to {source} on {page} first."
 
     @staticmethod
@@ -11715,9 +11717,9 @@ class Controller:
                                                    "GET /api/v1/analyzer/characterisation gives it.")
             if confirm.get("key") != hk["key"]:
                 why = (self._key_elsewhere(confirm["key"]) if isinstance(confirm.get("key"), str) else None) or (
-                    "The characterisation's hookup is not the one these checks were read for (the level chosen, or the analyzer connected)")
-                raise ApiError(409, "hookup_changed", why + ": read GET /api/v1/analyzer/characterisation's sheet again and "
-                                                            "confirm those checks.")
+                    "These checks were read for a different characterisation hookup: the level or the analyzer has changed since")
+                raise ApiError(409, "hookup_changed", why + ". Get the sheet again with GET /api/v1/analyzer/"
+                                                            "characterisation and confirm its checks.")
             ticks = confirm.get("checks")
             if not isinstance(ticks, list) or len(ticks) != len(hk["checks"]) or not all(c is True for c in ticks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(hk['checks'])} checks of the "

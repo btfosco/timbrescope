@@ -1965,52 +1965,58 @@ All three are kind `run`.
   carries a drawing of the same form, of the state to reach, with what changes marked `changed`. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
-  an unplug, and turning demo mode on or off withdraw it (a rate change keeps it). It belongs to the open project too:
-  opening, making, copying or closing one ends it, and its key is of that project alone (see `key`, below).
-- `GET /api/v1/hookup?recipe=<id>`: the same answer, with what a run of that sequence would play and stop for, for whoever
-  confirms the hookup before it (the hookup sheet's words above the ticks are made from it). The run is asked for as `POST
-  /recipes/{id}/run` asks for it: `levels=<the run's levels, as JSON>` (`{"level": "2.83v"}`, `{"level": 1.5}`: the same
-  object, so a choice named "1" and a value of 1 are never taken for each other; 400 `bad_query` for anything else),
-  `every=<a level's name, true or false>`, `only=<steps, from 0, with commas between them>` (sent empty, 400
-  `bad_query`); what is left out is as the project saves it, and what the run would refuse of these is refused here with
-  the same code (`409 all_steps_off`, `400 bad_level`). It is worked out by the check that the run itself makes before anything
-  plays. `recipe` is `{id, name, before, lead, plan, blocked, rounds, levels, rests, steps}`:
-  - `before`: what the person is to know or set before the sequence starts, at the levels asked for (empty: nothing).
+  an unplug, and turning demo mode on or off withdraw it (a rate change keeps it). It also belongs to the open project.
+  Opening, making, copying or closing a project ends it, and its key is valid only for that project (see `key`, below).
+- `GET /api/v1/hookup?recipe=<id>`: the same answer, and in `recipe` what a run of that sequence would play and stop for.
+  The hookup sheet's description of a sequence is made from it. The options are those of `POST /recipes/{id}/run`:
+  `levels=<JSON object>` (`{"level": "2.83v"}`, `{"level": 1.5}`), `every=<a level's name, true or false>` and
+  `only=<step numbers from 0, separated by commas>`. In `levels`, `"1"` is a choice with that name and `1` is a value. An
+  option that you leave out is as saved in the project. A `levels` that is not a JSON object, or an empty `only`, is
+  refused, 400 `bad_query`. Anything else that the run would refuse is refused here with the same code
+  (`409 all_steps_off`, `400 bad_level`). It comes from the same check that the run makes before anything plays. `recipe` is `{id, name, before, lead, plan, blocked, rounds, levels, rests, steps}`:
+  - `before`: what the person must know or do before the sequence starts, at the levels requested. Empty if there is nothing.
   - `steps`: `[{round, step, plays, neverAboveDbv, search, probe, rewired, putBack, load, hookup, load2}]`, the steps that
-    will run, in the order they run, each in each round it runs in (`round` and `step` from 0); the steps that run once after
-    the last round are in the order that the run takes them, from the load that the rounds leave connected. A step that is turned off,
-    or left out of a run of some steps again, is not listed and sets nothing: the Signal source it would have set
-    (`dac.source`) does not hold for the steps after it. `plays`: `dac`, `analyzer` (its outputs) or `nothing` (it
-    listens). `neverAboveDbv`: the most the analyzer's outputs give the device in that step, in dBV (its highest generator
-    level, a list of its own included, or, for a level set at the device's output or not known before the run, the limit
-    the outputs are held to), `null` where they play nothing. `search`: whether they raise the level step by step.
-    `probe`: whether a quiet probe reads the gain first. Then what the run stops to ask for, in this order: `rewired`,
-    whether the wiring is to be changed; `putBack`, the load put back after the step before it left Output impedance's second
-    load on; `load`, the load to connect (0: taken off); `hookup`, `PCM` or `DSD` where the DAC's hookup is to be
-    checked again in that format; `load2`, `{ohms, first, times}`, the second load that Output impedance asks for during the step
-    (`times` the first, where the sequence states it so). `null` where it asks for no such thing.
-  - `rests`: the timed rests that are taken, by their place in the sequence. `rounds`: how many times the steps that follow
-    the level run. `levels`: `[{level, label, text, all}]`, of the levels that a step which runs uses, and of the switches of
-    the steps that this run can run (a switch of a step that is turned off, or left out of a run of some steps again, is not
-    listed): the choice, in words, and `all`, the number of rounds, where the run goes through every entry in turn (else `null`).
-  - `lead`: the hookup's own, without the words that the DAC plays the test signals and the analyzer's outputs stay silent
-    unless a DAC plays every tone.
-  - `blocked`: `null`, or `{step, code, words}` where the run is certain to be refused, or to stop before a step plays, with
-    this hookup confirmed as it stands: `step` (from 0, or `null`), the cause and what to do in `words`. `code` is
-    `other_hookup` where a step needs another hookup than the project's (one that plays through a DAC in a project set up for
-    the analyzer's outputs, or the other way round: a run asks for a change of wiring, of load, and of the DAC's format, but
-    never of the source; also one that plays nothing from the analyzer's outputs, in a project set up for a DAC, where the run
-    stops at the bench once such a step has ended the DAC's hookup: at its splitter instruction, a later step's own
-    instruction, its load or its wiring), else the code that the run would be refused with (`wrong_bench`, `level_unmet`, `step_unfit`,
-    `dac_source_set`, `dac_source_needed`, `capture_only`); `steps` is empty where the check did not get to the last step. The
-    window then shows the words over the ticks and does not offer Confirm and run. A DAC that has not been checked is not
-    looked at here: the run says so when it is sent (`409 dac_not_checked`).
-  - `plan`: 16 hexadecimal digits, a digest of all this and of what the run reads that changes what it plays: each step's
-    settings, its instruction (`ask`) and the reading it asks for (`note`), what it is graded by where the run stops if it fails
-    (`onFail` `"stop"`), how long each rest is, and the analyzer's sample rate. The test conditions of the DAC page are not in
-    it. Send it with the run (`POST /recipes/{id}/run {plan}`): a run that would now be described otherwise is refused.
+    will run, in the order they run (`round` and `step` from 0). A step that runs in several rounds is listed once for each.
+    Steps that run once, after the last round, may be in a different order from the sequence's: those that use the load
+    already connected come first. A step that is turned off, or left out by `only`, is not listed. Its settings, such as
+    Signal source (`dac.source`), do not apply to the steps after it. `plays`: `dac`, `analyzer` (its outputs) or `nothing` (it
+    listens). `neverAboveDbv`: the highest level that the analyzer's outputs give the device in that step, in dBV, or
+    `null` if they play nothing. It is the step's highest generator level, a level list of its own included. If the level is
+    set at the device's output, or is not known before the run, it is the limit for the outputs. `search`: whether they raise the level step by step.
+    `probe`: whether a quiet probe reads the gain first. The rest say what the run stops for, in this order, and are `null`
+    where there is no such stop (`rewired` is then `false`):
+    - `rewired`: whether the wiring must be changed.
+    - `putBack`: the first load, to be connected again after Output impedance's second load (0: disconnect the load).
+    - `load`: the load to connect (0: disconnect the load).
+    - `hookup`: `PCM` or `DSD`, if the DAC's hookup must be checked again for that format.
+    - `load2`: `{ohms, first, times}`, the second load during an Output impedance step (`ohms` 0: none, only the analyzer's
+      input). `times` is its ratio to the first load, if the sequence states one, else `null`.
+  - `rests`: the timed rests that will run, by their step number from 0. `rounds`: how many times the run goes through the
+    steps whose settings follow the level, or through the DAC page's list of formats (1 in a run at one level).
+    `levels`: `[{level, label, text, all}]`, the levels used by the steps that will run, and the switches of the steps that
+    this run includes. `text` is the choice, in words. `all` is the number of rounds if the run goes through every entry in
+    turn, else `null`.
+  - `lead`: the sheet's opening sentence. It is the hookup's `lead`, but it says that the DAC plays the test signals and the
+    analyzer's outputs stay silent only if a DAC plays every tone.
+  - `blocked`: `null`, or `{step, code, words}` if the run would certainly be refused, or stop before a step plays, even with
+    this hookup confirmed. `step` is the step (from 0) or `null`. `words` gives the cause and what to do. `code` is
+    `other_hookup` if a step needs a different hookup from the project's. There are two cases. (1) A step plays through a
+    DAC in a project set up for the analyzer's outputs, or the other way round, or through a DAC set up differently from the
+    project's. A run can stop for a change of wiring or load, and for a change between PCM and DSD if some of its steps
+    play in the project's own format, but never for a change of Signal source. (2) In a project set up for a DAC, a step that
+    only listens has Signal source set to Generator, which ends the DAC's hookup confirmation, and the run then stops at the
+    bench: for the splitter in that step, or, at a later step that only listens, for its instruction, the reading it asks
+    for, its load or its wiring. A later step that plays through the DAC is held up in the same way. Otherwise `code` is the one that the run would be refused with (`wrong_bench`,
+    `level_unmet`, `step_unfit`, `dac_source_set`, `dac_source_needed`, `capture_only`); `steps` is empty where the check did
+    not get to the last step. The window then shows `words` above the ticks, and Confirm and run is disabled. This answer does
+    not say whether the DAC has been checked. If it has not, the run is refused (`409 dac_not_checked`).
+  - `plan`: 16 hexadecimal digits, a digest of the fields above and of everything else that affects the run: each step's
+    settings, its instruction (`ask`), the reading it asks for (`note`), its limits if a fail stops the run (`onFail`
+    `"stop"`), the length of each rest, and the analyzer's sample rate. It does not include the test conditions on the DAC
+    page. Send it with the run (`POST /recipes/{id}/run {plan}`): if the sequence has changed since that description was
+    read, the run is refused.
 
-  It changes no check, no key and no confirmation.
+  Reading it does not change the checks, the key or the confirmation.
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], key: "…", by: "who confirmed it, and how"}`: one `true`
   for each entry of `GET /hookup`'s `checks`, in order (five on a plain hookup with a device, four on a plain loopback since 0.43.0, whose cables are one check; a
   load named, an attenuator after the outputs (`path.pad`), a gain before the inputs, unbalanced inputs and a raised
@@ -2020,11 +2026,11 @@ All three are kind `run`.
   with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
   changed the wiring, channels, device, load, the load's rating, attenuator or ceiling, or opened another project), the
   confirmation is refused, 409
-  `hookup_changed`, and nothing is recorded: read the checks
-  out again and confirm those. Its message says why: what differs ("the load, from 8 Ω to 4 Ω"), that the checks were read in
-  another project, that the project has been opened again or closed since, or that the key names no project or is no
-  hookup's key; `say` is the same for the window. A script that opens, makes, copies or imports a project reads `GET /hookup`
-  again in it and has its checks confirmed there, even where its wiring is the last project's. Over HTTP `key` is required (400 `bad_request` without one). A block past the analyzer's inputs' limit latched
+  `hookup_changed`, and nothing is recorded. Read the checks
+  out again and confirm them. The message gives the reason: what differs ("the load, from 8 Ω to 4 Ω"), that the checks were
+  read in another project, that the project has been closed or opened again since, or that the key is not valid. `say` is the
+  same reason in the window's words. A script that opens, makes, copies or imports a project must read `GET /hookup` again
+  and have the checks confirmed again, even if the wiring is the same. Over HTTP `key` is required (400 `bad_request` without one). A block past the analyzer's inputs' limit latched
   and not yet said (continuous mode or the tone between runs had just read it) is said first and the confirmation refused, 409
   `input_limit`, nothing recorded: confirm again. The Python client's `confirm_hookup(by, checks,
   key)` sends, when `key` is left out, the key of that client's own last `hookup()` read (the checks it was given to
@@ -2045,13 +2051,13 @@ All three are kind `run`.
 The confirmation belongs to a `key` made of the wiring out and in, the channels that play, what's connected, the device,
 its load and the load's rating (`session.loadWatts`, which the load's check states), the jig's resistor, any gain before
 the inputs, a raised ceiling, the attenuator after the outputs and demo mode: everything the checks say, so checks that
-read otherwise have another key. Changing any of them makes it lapse. It ends in `|project <mark>`, or
-`|no project <mark>` with none open: 16 hexadecimal digits made at random each time a project comes to be open (new, opened,
-opened again, copied, imported, made from a template, or opened as the app starts) and each time none is. Nothing of the
-project goes into the mark, and it is held in memory alone: the project's file, its log and its copies have the key without
-it. A confirmation therefore counts only for the project whose checks were read, for as long as it stays open; one closed and
-opened again is confirmed again, by its checks read again. A key without a mark (saved by an earlier version, or taken
-from the log) is refused. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
+read otherwise have another key. Changing any of them makes it lapse. The key ends in `|project <mark>`, or in
+`|no project <mark>` if none is open. The mark is 16 random hexadecimal digits. A new one is made each time a project is
+opened (new, opened, opened again, copied, imported, made from a template, or opened as the app starts) or closed. It
+contains nothing about the project and is never saved: the project's file, log and copies have the key without it. A
+confirmation therefore counts only for the project whose checks were read, for as long as it stays open. If you close it and
+open it again, its checks must be read and confirmed again. A key without a mark (saved by an earlier version, or taken
+from the log) is refused. A run that plays a tone without a confirmation gets `409 hookup_not_confirmed`. Noise & hum, and
 Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need no confirmation.
 
 ## Runs and jobs
@@ -2442,9 +2448,9 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   note, steps}` (and, for a sequence with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
   `{"level": "2v"}`, a choice's id or a number in the level's own unit (400 `bad_level` for a level or choice it
   doesn't have; 400 `bad_request` when `levels` isn't an object); a level not given runs at the one the project saves for the sequence (below), else at its default.
-  `plan` is `recipe.plan` of the `GET /hookup?recipe=` whose description was read before the run, asked for as the run is:
-  where the run would now be described otherwise (the sequence, a preset it names, a setting or a tick changed since) it is refused, 409
-  `plan_changed`, nothing plays, and the hookup's confirmation, given on that description, ends. Without it nothing is compared.
+  `plan` is `recipe.plan` from `GET /hookup?recipe=<id>`, read before the run with the same options. If the sequence, a preset
+  it names, a setting or a tick has changed since that description was read, in a way that affects the run, the run is
+  refused, 409 `plan_changed`. Nothing plays, and the hookup's confirmation ends. Without `plan` nothing is compared.
   `every` (a level's name, or `true` for the sequence's first level; 400 `bad_level` on a sequence with no levels, or when
   the level named, or the first, offers one entry, as the file check refuses it) runs the
   sequence at each entry of that level in turn, as one job, from the lowest level to the highest as the project works
@@ -2766,9 +2772,9 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   `recipe {id, name, run, step, stepName}` (with `levels` for a sequence that has them, for a round of a run at every
   level `pass` and `level`, its entry in words, `referred {round, run}` on a round's run of a recording made in another
   round, and `marginal: false` for a step graded pass or fail only) and `load`, the load the step had connected.
-- `GET /api/v1/recipes/{id}`: one sequence, bound at its default levels, or at `?levels=<as a run takes them, as JSON>`
-  (`{"level": "2v", "level33": "same-voltage"}`), or `?pick.<level>=<choice id or number>`
-  (`?pick.level=2v&pick.level33=same-voltage`; a number that is also a choice's id is read as that choice): its words and values as they would run. `?raw=1`: as its file has it,
+- `GET /api/v1/recipes/{id}`: one sequence, bound at its default levels, at the levels in `?levels=<JSON object>`
+  (`{"level": "2v", "level33": "same-voltage"}`), or at `?pick.<level>=<choice id or number>`
+  (`?pick.level=2v&pick.level33=same-voltage`; a number that is also a choice's id is taken as that choice): its words and values as they would run. `?raw=1`: as its file has it,
   levels, tokens and placeholders as written, with `id`, `kind` and `file` (the levels sent are then ignored). To change the
   levels themselves (a choice's words or value), start from `?raw=1`: a bound form sent back with its `levels` edited
   no longer matches its own templates, so a plain value worked out from an edited choice is saved as sent and stops
@@ -3473,7 +3479,7 @@ DAC's readings are scaled for it, as an analogue run's are, and a check says it)
 `dac|Test files|test-files|PCM|Unbalanced|in balanced|player This computer`): changing the source, the device, the
 format family, `dac.output`, the analyzer's input wiring (the Signal path's), who plays the test files, the gain or
 divider before the inputs or `dac.fullScaleV` makes the confirmation lapse, as each is stated in the checks. Like every
-hookup's key it ends in a mark of the opening it was read in ([The hookup check](#the-hookup-check)). A DAC check counts for later runs only
+hookup key, it ends in the mark of the open project ([The hookup check](#the-hookup-check)). A DAC check counts for later runs only
 with the same `dac.player` (one saved from before the setting counts as `"I play them"`) and the same `dac.conversion`
 (one saved from before the setting counts as `"None"`). It is confirmed as any hookup is
 (`POST /hookup/confirm` with the checks, the key read and `by`), and nothing plays to a DAC without it: 409
@@ -3938,10 +3944,11 @@ person, and `sheet.levels` gives each `{dbv, vrms, label, adds, covers, enabled,
 "+10.0 dBV"), `adds` what it measures that the level under it doesn't, `covers` (since 0.54.0, below) what a DAC is judged
 on with it, and its own hookup `{key, checks, lead}`: nothing
 but the analyzer connected; it plays up to that level; and above 0 dBV, that level in V RMS and V peak, and that no
-shorting cap or terminator is on any output (OUT L+, OUT L−, OUT R+, OUT R−). The key names the level exactly, the
-analyzer connected (demo or real, which unit, by a digest, never the serial) and, by the mark that ends every hookup's key
-([The hookup check](#the-hookup-check)), the project open or that none is: `confirm: {key, checks: [true, ...]}`,
-once the person at the bench has read the checks, stands for that level on that analyzer only, until a project is opened or closed. **Inside an open
+shorting cap or terminator is on any output (OUT L+, OUT L−, OUT R+, OUT R−). The key contains the
+exact level and the connected analyzer (demo or real, and a digest that identifies the unit, never the serial). Like every
+hookup key, it ends in the mark of the open project, or of no project ([The hookup check](#the-hookup-check)). Send
+`confirm: {key, checks: [true, ...]}` once the person at the bench has read the checks. It counts only for that level on
+that analyzer, until a project is opened or closed. **Inside an open
 project its ceiling still holds**: a level above it has `enabled` false and `why` saying to close the project or raise
 its ceiling on its Project page, and is refused, `409 level_above_ceiling`; no ceiling is ever changed by the
 characterisation. With **no project** open the three levels are offered, capped only by the analyzer's own limit
@@ -7519,8 +7526,8 @@ shown to a person.
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
 | 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that isn't the one up: one answered already, so the job asks something else now, or a number the job never showed (the message says which, and quotes the prompt up); nothing was carried on |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
-| 409 | `hookup_changed` | the hookup confirmation's `key` isn't the hookup's now: it changed since its checks were read, or they were read in another project, or before this one was opened (the message says which); nothing is recorded |
-| 409 | `plan_changed` | a sequence's run was sent with the `plan` of a description that no longer holds: the sequence, or what it plays, changed since `GET /hookup?recipe=` gave it; nothing plays and the hookup's confirmation ends |
+| 409 | `hookup_changed` | the `key` of the hookup confirmation is no longer valid: the hookup changed after the checks were read, or they were read in another project or before this one was opened. The message says which. Nothing is recorded |
+| 409 | `plan_changed` | the `plan` sent with a sequence's run is out of date: the sequence, or what it plays, has changed since `GET /hookup?recipe=<id>`. Nothing plays, and the hookup's confirmation ends |
 | 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` or without its `key` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user); or a job's Continue without the `prompt` it answers |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_measurement`, `wrong_measurement`, `not_live` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |

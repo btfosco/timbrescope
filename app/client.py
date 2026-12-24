@@ -165,10 +165,10 @@ class Client:
 
     def hookup(self, recipe: Optional[str] = None, levels: Optional[dict] = None, every=None, only: Optional[list] = None):
         """The hookup checks for the current wiring, and whether they're confirmed. Its `key` is kept: confirm_hookup
-        without one confirms the checks of this read. The key is of the open project alone: read again after another is
-        opened. `recipe`: a sequence about to run, with levels, every and only as run_recipe takes them: the answer's
-        `recipe` then says what each step that will run plays, how loud and what the run stops for, whether it is certain to
-        be refused or stopped (blocked), and its `plan`, for run_recipe."""
+        without one confirms the checks of this read. The key is valid only for the open project. Call hookup() again
+        after you open another. `recipe`: the id of a sequence you are about to run. `levels`, `every` and `only` are as in
+        run_recipe. The answer's `recipe` then says what each step will play and how loud, what the run stops for, and why
+        it can't run through, if so (`blocked`). Pass its `plan` to run_recipe."""
         q: Dict[str, Any] = {}
         if recipe is not None:
             q = dict({"recipe": recipe}, **({"levels": json.dumps(levels)} if levels else {}))
@@ -334,8 +334,8 @@ class Client:
         once at each entry of that level in turn, each pass a recipe run of its own. It waits wherever a step asks
         something (state waiting): continue_job, once the person at the bench has done it. wait: until it ends or waits.
         only: the steps (from 0) to run again alone, with the steps whose results they use; left out, every step the
-        project keeps ticked (set_recipe_steps). plan: hookup(recipe=...)'s recipe.plan, where its description was read
-        out before the run: a run that would now play otherwise is refused (409 plan_changed)."""
+        project keeps ticked (set_recipe_steps). plan: recipe.plan from hookup(recipe=...). If the sequence has changed
+        since that description was read, the run is refused (409 plan_changed)."""
         body = self._shown({}, show)
         if plan is not None:
             body["plan"] = plan
@@ -1309,8 +1309,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("kind", help="run: what waits for the next run; applied: the analysis settings; all: every change but a "
                                 "sequence step's; or one setting as group.key (thd.freq)")
     p = sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
-    p.add_argument("--recipe", metavar="ID", help="a sequence about to run: with what each of its steps that will run plays")
-    p.add_argument("--level", action="append", default=[], metavar="NAME=CHOICE", help="with --recipe: a level it is to run at, as recipe takes it")
+    p.add_argument("--recipe", metavar="ID", help="also show what each step of this sequence would play")
+    p.add_argument("--level", action="append", default=[], metavar="NAME=CHOICE", help="with --recipe: the level to run at, written as for the recipe command")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
     p.add_argument("--by", required=True, help="who confirmed it, and how: saved in the project's log")
     p.add_argument("--key", required=True, help="the key the hookup command gave with the checks that were read out: refused "
