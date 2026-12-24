@@ -72,8 +72,15 @@ The further behaviours of [design 13.1], each off unless set, each reported in t
   locked and lost lock, as far as the renders have reached (frames fetched only for the filter's look-ahead are not
   reported until a render reaches them).
 
+- player {"idle", "under_dbfs", "sideband"}: the DAC is fed by a player that converts what it plays (a long
+  linear-phase oversampling filter, then a one-bit modulator). The filter is LONG_PASS_EDGE to LONG_STOP_EDGE of the
+  rate, so a tone 50 Hz under half the rate comes through and its image does not; "idle" [(Hz, dBFS), ...] are
+  the modulator's own idle tones, sounding only while the codes' RMS is under under_dbfs
+  (PLAYER_IDLE_UNDER_DBFS); "sideband" (Hz, dB) is a pair of lines that far either side of each of the signal's, that
+  far under it. The program's own model of a kind of player, not of any product.
+
 They run in this order: the saturating interpolator, the volume control, the idle tone (an analogue-side tone, so
-the volume leaves it), the DAC's noise, the mute.
+the volume leaves it), the player's own tones, the DAC's noise, the mute.
 
 It shares no machinery with the analysis (dac.clock) [design 13.1], and never imports the app.
 """
@@ -92,12 +99,17 @@ from dac.files import dop as _dop
 from dac.sim import interp
 
 FILTERS = ("sharp", "slow", "minimum", "none")
+_LONG = "a converting player's long filter"      # not a DAC's own: only with SimulatedDac's player
 
 # The reconstruction filters' shapes, in fractions of the DAC's rate [design 13.1]: the simulator's own models of a
 # sharp, a slow, a minimum-phase and no filter, set by these figures (none is a particular DAC's).
 SHARP_PASS_EDGE = 0.4535       # flat to here (20 kHz at 44.1 kHz)
 SHARP_STOP_EDGE = 0.5          # 100 dB down from half the rate (an S-curve in dB between)
 STOP_DB = -100.0
+LONG_PASS_EDGE = 0.4988        # a converting player's long filter: flat to here ...
+LONG_STOP_EDGE = 0.5011        # ... and LONG_STOP_DB down from here (50 Hz past half of 44.1 or 48 kHz)
+LONG_STOP_DB = -160.0
+PLAYER_IDLE_UNDER_DBFS = -93.0   # its modulator's idle tones sound under signals weaker than this (RMS)
 SLOW_3DB_AT = 0.45             # the slow filter's half-power point
 SLOW_ORDER = 10                # its fall in dB goes as (u / 0.45)^10: -3.25 dB at 0.4535, -22 dB at 0.55
 NOISE_BAND_HZ = 19980.0        # 20 Hz to 20 kHz: the band the noise levels are stated in, as qa403/fake.py has it
@@ -162,6 +174,9 @@ def _minimum_phase(u: np.ndarray) -> np.ndarray:
 
 def response_u(name: str, u) -> np.ndarray:
     """The filter's complex response at u = frequency over the DAC's rate (either sign, any size: images too)."""
+    if name == _LONG:                      # a converting player's (SimulatedDac's player), linear phase
+        z = np.clip((np.abs(np.asarray(u, dtype=float)) - LONG_PASS_EDGE) / (LONG_STOP_EDGE - LONG_PASS_EDGE), 0.0, 1.0)
+        return 10.0 ** (LONG_STOP_DB / 20.0 * np.where(z <= 0.5, 2 * z * z, 1 - 2 * (1 - z) ** 2)) + 0j
     if name not in FILTERS:
         raise ValueError(f"unknown filter {name!r}; one of {', '.join(FILTERS)}")
     u = np.asarray(u, dtype=float)
@@ -259,7 +274,7 @@ class SimulatedDac:
                  channel_gain_db: Tuple[float, float] = (0.0, 0.0),
                  mute_after: Optional[int] = None, headroom_db: Optional[float] = None, headroom_mode: str = "clip",
                  idle_tone: Optional[Dict[str, float]] = None, volume_db: float = 0.0,
-                 dsd: Optional[Dict[str, Any]] = None):
+                 dsd: Optional[Dict[str, Any]] = None, player: Optional[Dict[str, Any]] = None):
         if filter not in FILTERS:
             raise ValueError(f"unknown filter {filter!r}; one of {', '.join(FILTERS)}")
         if not full_scale_v > 0:
@@ -319,6 +334,10 @@ class SimulatedDac:
         self.dsd = _check_dsd(dsd)
         self._dop_log: Dict[str, Any] = {"lost": set(), "locked": set(), "reach": -1}
         self.extra_stages += [_saturate, _volume, _idle]
+        self.player = None if player is None else dict(player)
+        if self.player is not None:
+            self.filter = _LONG
+            self.extra_stages.append(_player_tones)
         self.final_stages: List[Callable[["SimulatedDac", np.ndarray, _Span], np.ndarray]] = [_mute]
         rng = np.random.default_rng([self.seed, _S_WANDER])
         hz = self.wander_hz * rng.uniform(WANDER_LOW, 1.0, WANDER_PARTS)
@@ -643,6 +662,7 @@ class SimulatedDac:
             "final_stages": [getattr(s, "__name__", repr(s)) for s in self.final_stages],
             "mute_after": self.mute_after, "headroom_db": self.headroom_db, "headroom_mode": self.headroom_mode,
             "idle_tone": None if self.idle_tone is None else dict(self.idle_tone), "volume_db": self.volume_db,
+            **({} if self.player is None else {"player": dict(self.player)}),
             "dsd": None if self.dsd is None else dict(self.dsd),
             "dop_lock": {k + "_at": sorted(f for f in self._dop_log[k] if f <= self._dop_log["reach"])
                          for k in ("lost", "locked")},
@@ -990,6 +1010,30 @@ def _idle(dac: SimulatedDac, v: np.ndarray, span: _Span) -> np.ndarray:
         if "from_lsb" in tone or "to_lsb" in tone:
             out *= _idle_sounds(tone, dc)
         v[mask] += amp * out
+    return v
+
+
+def _player_tones(dac: SimulatedDac, v: np.ndarray, span: _Span) -> np.ndarray:
+    """A converting player's own tones: a pair of lines either side of each of the signal's, and its modulator's idle
+    tones in the blocks of IDLE_BLOCK frames whose
+    codes' RMS is under under_dbfs (read from the codes: a file is played with no lines declared)."""
+    p = dac.player
+    peaks = dac._peaks()
+    limit = 10.0 ** (float(p.get("under_dbfs", PLAYER_IDLE_UNDER_DBFS)) / 10.0) / 2.0     # (the power of a sine there)
+    active, _ = dac._active(span)
+    for seg, mask, q in active:
+        t = q / seg.rate
+        if p.get("sideband"):
+            off, db = p["sideband"]
+            v[mask] *= 1.0 + 2.0 * 10.0 ** (db / 20.0) * np.cos(2 * math.pi * off * t)[:, None]
+        if p.get("idle"):
+            block = np.floor(np.maximum(q, 0.0) / IDLE_BLOCK).astype(np.int64)
+            j0, j1 = int(block.min()), int(block.max()) + 1
+            codes = dac._codes_raw(seg, j0 * IDLE_BLOCK, (j1 - j0) * IDLE_BLOCK) / seg.scale
+            weak = np.mean(codes.reshape(j1 - j0, IDLE_BLOCK, 2) ** 2, axis=1) < limit
+            for hz, dbfs in p["idle"]:
+                tone = 10.0 ** (dbfs / 20.0) * np.cos(2 * math.pi * hz * t)
+                v[mask] += peaks[None, :] * tone[:, None] * weak[block - j0]
     return v
 
 
