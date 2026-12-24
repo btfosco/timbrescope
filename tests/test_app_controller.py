@@ -1965,7 +1965,7 @@ def test_a_round_s_run_of_a_recording_taken_out_of_the_project_since_couldn_t_ru
                 break
             if j["series"]["index"] == 1 and trashed is None:
                 trashed = next(r["runId"] for r in j["results"] if r["measurement"] == "noise")
-                c.delete_run(trashed)
+                c.session.delete_run(trashed)          # (in the project's folder: the app refuses it while a sequence runs)
             c.continue_job(job["id"], by="the trash test", answer=f"23{k} V")
         assert j["state"] == "done", j.get("error")
         assert trashed is not None
@@ -3410,6 +3410,17 @@ def test_the_rated_output_s_unit_follows_the_kind_of_device_until_a_rating_is_gi
         c.shutdown()
 
 
+def _in_the_preset_file(c, m, name, **settings):
+    """A preset changed (or, with no settings, taken out) in its file, as another program might: the app refuses it while a
+    sequence runs (tests/test_pages_after_sequence.py)."""
+    saved = c.store.presets()
+    if settings:
+        saved[m][name]["settings"].update(settings)
+    else:
+        del saved[m][name]
+    c.store.save_presets(saved)
+
+
 def _edit_at(c, job, at, edit, by="the mid-run test"):
     """Carry a job through its stops, making `edit()` once at the first whose words start with `at`: (the job, the words
     of every stop)."""
@@ -3472,8 +3483,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
              "settings": {"fr": {"drive": "Output watts", "outW": {"level": "W"}}}}]})
         confirm(c)
         j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
-                           lambda: c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0,
-                                                                "emph": "RIAA inv", "range": "Auto"}))
+                           lambda: _in_the_preset_file(c, "fr", "Flat", emph="RIAA inv"))
         assert j["state"] == "done" and played == []
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Response at a third of rated: fr.emph (Generator EQ) is “RIAA inv” here, "
@@ -3482,7 +3492,7 @@ def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_ke
         # taken out
         c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
         confirm(c)
-        j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1", lambda: c.delete_preset("fr", "Flat"))
+        j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1", lambda: _in_the_preset_file(c, "fr", "Flat"))
         assert j["state"] == "done" and played == []
         assert j["recipe"]["note"] == (
             "1 of 2 steps couldn't run: Step 2, Response at a third of rated: no preset “Flat” for Frequency response: it was "
@@ -3627,7 +3637,7 @@ def test_a_load_left_on_by_a_step_that_couldn_t_run_is_asked_for_again_where_it_
 
 def _load_left_on(c, step3, first=None, also=None):
     """A recipe whose step into 8 Ω, between steps into 4 Ω, is kept as couldn't run with nothing asked (its saved setup
-    saved again at step 1's stop), so the 4 Ω load connected for step 1 (and `also`, a step after it into 4 Ω) stays on
+    changed in its file at step 1's stop), so the 4 Ω load connected for step 1 (and `also`, a step after it into 4 Ω) stays on
     for `step3`: (the job, its load stops (recipe step, words))."""
     c.save_preset("thd", "P", {"freq": 1000.0, "outW": 1.0, "drive": "Output watts"})     # (named in the file, as an earlier version wrote it)
     steps = [first or {"meas": "thd", "name": "Into 4 Ω at 1 W", "load": 4.0, "ask": "Ready for step 1? Then Continue.",
@@ -3639,7 +3649,7 @@ def _load_left_on(c, step3, first=None, also=None):
     c.patch_settings({"session": {"load": 8.0}})                       # the run starts on the 8 Ω load
     confirm(c)
     j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
-                       lambda: c.save_preset("thd", "P", {"freq": 1000.0, "outW": 3.0, "drive": "Output watts"}))
+                       lambda: _in_the_preset_file(c, "thd", "P", outW=3.0))
     assert j["state"] == "done", j.get("error")
     return j, [x for x in seen if "load" in x and "Ready" not in x]
 
