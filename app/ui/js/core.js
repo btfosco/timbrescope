@@ -9,8 +9,23 @@ window.QA = (() => {
   // -- the API ----------------------------------------------------------------------------------------------------------
   // (an Undo, Defaults, a preset or a setup on its way: which settings it moves is known once it has answered)
   QA.moving = 0;
+  // Every request that changes the settings goes out in its turn, in the order the person made them: sent once the one before it is
+  // answered or has failed, since the app answers in threads and two sent together may be applied either way round. What starts a
+  // run, stores the settings, or opens or closes a project goes after the changes made before it. Nothing else waits, a Stop least
+  // of all. One that is not answered in TURN_MS holds up the others no longer
+  const CHANGES = /^(PATCH \/api\/v1\/(settings|project)|POST \/api\/v1\/(settings\/\w+|setup|presets\/[^/]+\/apply|generator-reference))$/;
+  const AFTER = /^POST \/api\/v1\/(run|repeat|live\/start|recipes\/[^/]+\/run|presets\/[^/]+|setup\/export|project\/\w[\w-]*|projects(\/open|\/import)?)$/;
+  QA.TURN_MS = 30000;
+  let turn = null;                                            // the latest change under way or waiting; none: null
+  const inTurn = (what, send) => {
+    const p = turn && (CHANGES.test(what) || AFTER.test(what)) ? turn.then(send) : send();
+    if (CHANGES.test(what)) {
+      const mine = turn = (turn || Promise.resolve()).then(() => new Promise((done) => { const t = setTimeout(done, QA.TURN_MS), over = () => { clearTimeout(t); done(); }; p.then(over, over); })).then(() => { if (turn === mine) turn = null; });
+    }
+    return p;
+  };
   QA.api = (method, path, body) => {
-    const p = ask(method, path, body);
+    const p = inTurn(method + ' ' + path, () => ask(method, path, body));
     if (method === 'POST' && /^\/api\/v1\/(settings\/|setup$|presets\/.*\/apply$)/.test(path)) { QA.moving += 1; const done = () => { QA.moving -= 1; }; p.then(done, done); }
     return p;
   };
@@ -1280,7 +1295,7 @@ window.QA = (() => {
     box.innerHTML = html;
     if (!box.querySelector) return true;
     return Array.prototype.every.call(el.querySelectorAll('input, textarea'), (f) => {
-      if (f === skip || f.type === 'checkbox' || f.type === 'radio' || f.type === 'hidden') return true;
+      if (f === skip || f.readOnly || f.type === 'checkbox' || f.type === 'radio' || f.type === 'hidden') return true;      // (one that only shows a value: nothing is typed in it)
       const k = QA.focusKey(f), n = k ? box.querySelector(k.sel) : null;
       if (!n) return true;
       return (f.tagName === 'TEXTAREA' ? n.value : (n.getAttribute('value') || '')) === f.value;
