@@ -1269,11 +1269,6 @@ def test_a_run_not_refused_is_the_heads_own(case, tmp_path, monkeypatch):
     route, levels, ext, meas = case
     raw, s = G.run(route, levels, ext, tmp_path, meas=meas)
     got = json.loads(json.dumps(G.whole(raw, s)))
-    # (since then: a later run says that the saved check its L2 comes from did not record the input range, as this one's)
-    from app import dacanalyse as DA
-    notes = got["result"]["dac"]["record"]["notes"]
-    assert notes.count(DA.L2_RANGE_NOT_RECORDED) == (1 if levels and meas == "thd" else 0)
-    got["result"]["dac"]["record"]["notes"] = [n for n in notes if n != DA.L2_RANGE_NOT_RECORDED]
     if G.key(*case) in LOOKED:
         assert looks == [0]
         assert set(got["arrays"]) == set(want["arrays"])

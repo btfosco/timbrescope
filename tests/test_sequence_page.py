@@ -349,13 +349,8 @@ def _clean(v):
     return v
 
 
-# (since then: a confirmed pilots' check says what two pilots can't show)
-NOT_SHOWN = ", unless the DAC's rate changed between the pilots and came back, which the two pilots alone can't show"
-
-
 def _digest(v) -> str:
-    text = json.dumps(_clean(v), sort_keys=True, default=str).replace(NOT_SHOWN, "")
-    return hashlib.sha256(text.encode()).hexdigest()
+    return hashlib.sha256(json.dumps(_clean(v), sort_keys=True, default=str).encode()).hexdigest()
 
 
 def _run_whole(tmp_path, rid):
@@ -404,6 +399,9 @@ def test_a_whole_sequence_saves_the_same_runs_and_figures_as_0_51_0(tmp_path, mo
     sequence moves by one after the rest the amplifier sequences gain, and nothing else."""
     if rid.startswith("dac-"):
         pytest.importorskip("dac.native")
+        # (what later versions changed on purpose has tests of its own, named there)
+        import as_0_59
+        as_0_59.put_back(monkeypatch)
         # (the fixture was made with an Acquisition length of 0.25 s set on the DAC page, for time; since 0.57.0 each
         # step puts that page's settings back to the defaults, so it is kept from this one here)
         real = RC.defaults_patch
