@@ -411,6 +411,7 @@
     ['D', 'Graph first', 'The graph ahead of the cards, the settings on the right']];
 
   // -- the title bar: what's on show, and how the settings differ from it -----------------------------------------------------
+  const NO_LEVELS = 'Nothing to play: the level list is not valid';
   // The signal's path as the page is set, in order: what plays, out of where, through what, into where, read how; one
   // item each ([] where the page has no next run to say)
   function chainParts(page) {
@@ -438,7 +439,8 @@
     // (what plays up to its level: the words from "(a peak as a sine’s)" on left out, else from the first bracket, so a
     // pair's ratio, "60 Hz and 7 kHz (4:1)", keeps its level after it)
     const pt = QA.needsTone(page) ? QA.playText(page) : '', peakAt = pt.indexOf(' (a peak as a sine’s)');
-    const plays = QA.needsTone(page) ? (peakAt >= 0 ? pt.slice(0, peakAt) : pt.replace(/ \(.*$/, '')) : 'Nothing played' + (listens ? ': ' + listens[1] : '');
+    // (a level sweep's list that a run refuses has no levels to name)
+    const plays = page === 'tvl' && QA.badLevelList(g) ? NO_LEVELS : QA.needsTone(page) ? (peakAt >= 0 ? pt.slice(0, peakAt) : pt.replace(/ \(.*$/, '')) : 'Nothing played' + (listens ? ': ' + listens[1] : '');
     const outs = QA.needsTone(page) ? 'OUT ' + (page === 'imp' ? 'L' : S.path.chan === 'Both' ? 'L, R' : S.path.chan === 'Left' ? 'L' : 'R') + ' ' + (w.out === 'balanced' ? 'balanced' : 'unbalanced') : null;
     // (a page that only listens, on a converter project with nothing else named: what it hears is the DAC's output)
     const hearsDac = QA.isDigital(S) && ss.dut === 'none' && !QA.needsTone(page);
@@ -527,7 +529,7 @@
     // (a DAC page whose DAC is not checked at this format: said before Run is pressed, as the refusal would say it)
     const unchecked = page !== 'dac' && QA.dacUnchecked(page);
     // (a page whose run needs what the project does not give yet: said before Run is pressed, as the refusal says it)
-    const need = QA.needs(page);
+    const need = QA.needs(page) || (page === 'tvl' && !QA.dacRun(page, QA.settings()) && QA.badLevelList(QA.settings().tvl) ? QA.lowerFirst(NO_LEVELS) : '');
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · being read…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : going ? 'Running now: its results show when it ends' : unchecked ? 'Not run yet · the DAC check comes first · will play ' + QA.playText(page) : need ? 'Not run yet · ' + need : QA.playText(page) === QA.GEN_CHOSEN ? 'Not run yet · ' + QA.GEN_CHOSEN : 'Not run yet · will play ' + QA.playText(page);
     // (the run among every run of the project, not only the latest 60 the state carries: one not yet to hand says no
     // date and nothing of what was connected, never a "loopback check" it was not)

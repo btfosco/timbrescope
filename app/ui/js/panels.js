@@ -49,6 +49,12 @@
     }
     return out;
   };
+  // Whether a setting stands at `def`: a list of numbers by its numbers, however it was typed (the typographic minus sign, 1k for 1000)
+  const LISTS = ['fr.marks', 'tvf.list', 'tvf.nest', 'tvl.list', 'tvl.nest'];
+  const isAt = (g, k, v, def) => { const w = LISTS.indexOf(g + '.' + k) >= 0 ? (x) => QA.parseList(x) || x : (x) => x; return JSON.stringify(w(v)) === JSON.stringify(w(def)); };
+  // Whether a level sweep's own list, in the unit that its levels are set by, is one that a run refuses (engine.level_list): none, a
+  // word, a level at the output that is not above 0, or one at the generator above 0 dBV
+  QA.badLevelList = (T) => { const l = QA.parseList(T.list); return T.plan === 'Custom' && (!l || !l.length || l.some((x) => (T.drive === 'Generator' ? x > 0 : !(x > 0)))); };
   QA.stepPoints = (g, kind, meas) => {
     if (kind === 'tvl' && (meas || 'tvl') === 'tvl' && g.plan === 'Custom') {     // your own list, lowest first, as dBV
       const d = g.drive && g.drive !== 'Generator' ? QA.drive('tvl') : null, l = QA.parseList(g.list);
@@ -134,7 +140,7 @@
     if (cr) return cr.mark ? cr.mark(g, k) : null;
     if (idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
     const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]);
-    return f && f.kind !== 'view' && JSON.stringify(S[g][k]) !== JSON.stringify(def) ? { kind: 'default', def } : null;
+    return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? { kind: 'default', def } : null;
   };
   // its line under the control. words: the default as the control writes it, with its unit
   const ownLine = (g, k, lbl, own, words) => {
@@ -563,7 +569,8 @@
       const U = under(g, k, h);
       // (a field of the person's that 0 stands empty for: an empty box with "not entered" in it, never a "0")
       const zero = !fe && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && !(+v);
-      // (a figure rounded to the words of the default beside it, −0.04 dBV to "0.0": both with every digit they have)
+      // (a figure rounded to the words of the default beside it, −0.04 dBV to "0.0": with every digit it has; and the default itself
+      // wherever the field's usual digits would name another one, 10.04 dBrG as "10.0")
       const written = (x) => (rel !== null ? m(x - rel, 1) : fmt ? fmt(x) : x === null || x === undefined ? '' : String(x));
       const alike = !!own && own.kind === 'default' && typeof v === 'number' && typeof own.def === 'number' && v !== own.def && written(v) === written(own.def);
       const every = (x) => String(+(+x - (rel || 0)).toPrecision(12)).replace(/^-/, '−');
@@ -575,7 +582,7 @@
       const said_ = told(g, k, idPre !== 'hk-' && unitIn(said || lbl, rel !== null ? 'dBrG' : unit) ? '' : unit, U, own);
       const C = pr ? QA.choice({ attrs: `data-set="${g}.${k}"`, ck: g + '.' + k, value: pr.stated || pr.typing || fe ? OTHER : PROJECT, name: lbl, cls: own ? 'away' : '', said: said_,
         options: [projectEntry(Object.assign({}, pr, { on: !(pr.stated || pr.typing || fe) }), typedWords(g, k, pr.v, unit)), { v: OTHER, label: 'Other value' }] }) : null;
-      const mine = ownLine(g, k, lbl, own, !own || own.kind === 'project' ? '' : alike && QA.num(written(own.def)) !== QA.num(every(own.def)) ? every(own.def) + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : '') : fieldWords(g, k, own.def, unit, rel, fmt));
+      const mine = ownLine(g, k, lbl, own, !own || own.kind === 'project' ? '' : typeof own.def === 'number' && QA.num(written(own.def)) !== QA.num(every(own.def)) ? every(own.def) + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : '') : fieldWords(g, k, own.def, unit, rel, fmt));
       if (C && !(pr.stated || pr.typing || fe)) return `${rowOpen(g, k, st, C.fit, own)}${label(lbl, topic, st, g, k)}${C.html}${mine}${U.html}</div>`;
       return `${rowOpen(g, k, st, C ? C.fit : 1, own)}${label(lbl, topic, st, g, k)}${C ? C.html : ''}<div class="field ${U.bad ? 'bad' : st || (own ? 'away' : '')}${numeric(g, k)}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(pr && !pr.stated && !fe ? '' : shown)}"${zero || (pr && !pr.stated) ? ' placeholder="not entered"' : ''} aria-label="${esc((said || lbl) + (C ? ', other value' : ''))}"${said_} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${mine}${U.html}${cr ? crFollow(g, k) : ''}</div>`;
     },
@@ -641,7 +648,7 @@
     // never a panel's Defaults)
     rows.join('').replace(/<!--source-row-->[\s\S]*?<!--\/source-row-->/g, '').replace(/data-set="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { if (g === page && sch[k] && sch[k].kind !== 'view' && keys.indexOf(k) < 0) keys.push(k); return all; });
     if (!keys.length) return null;
-    return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(QA.defaultIn(page, k, cur))).length };
+    return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => !isAt(page, k, cur[k], QA.defaultIn(page, k, cur))).length };
   };
   // "2 changed" on a folded panel's head: how many settings in it changed since the run on show, so a change is never
   // out of sight
@@ -1659,7 +1666,7 @@
         .concat([R.pick('maxout', 'metric', 'Target metric', ['THD+N', 'THD'], 'maxout_target'),
           R.pick('maxout', 'target', 'Target distortion', [0.1, 0.3, 0.5, 1, 2, 3, 5, 10].map((v) => ({ v, label: v + ' % (' + m(20 * Math.log10(v / 100), 1) + ' dB)' })), 'maxout_target'),
           R.inp('maxout', 'startLevel', 'Start generator level', 'dBV', 'maxout_levels', {}, (v) => m(v, 1)),
-          R.inp('maxout', 'top', 'Stop generator level', 'dBV', 'maxout_levels', X.top < X.startLevel ? { bad: 'At least the Start generator level, or the search has nowhere to go.' }
+          R.inp('maxout', 'top', 'Stop generator level', 'dBV', 'maxout_levels', X.top < X.startLevel ? { bad: 'Below Start generator level, so the search has no levels to try. Enter that level or a higher one.' }
           : { fact: 'No higher than ' + QA.volts(Math.min(X.top, QA.ceiling())) + ' RMS', warn: X.top > QA.ceiling() ? 'Above this project’s Generator level limit, ' + QA.ceilingText() + ': the search stops there. For a device that needs more, raise Generator level limit on the Project page.' : '' }, (v) => m(v, 1))]);
       return [
         panel('Search', 'maxout', rows.concat(c.outRows(X.top, '', true)), ['≈ ' + QA.secs(QA.estimate('maxout'))]),
@@ -1992,8 +1999,8 @@
       : { bad: ownPts ? 'Check the list.' : 'Check Start frequency and Stop frequency' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 steps at most.' : '.') };
     const listRow = () => R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', !QA.parseList(F.list) ? { bad: NOT_A_NUMBER } : QA.isDigital(S) ? c.fromDac(dp, F, true) : {});
     const isoPts = F.pts === 'ISO' || F.pts === 'ISO3';
-    const spacingRow = () => (isoDac('tvf') || isoPts ? offRow(R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', { warn: isoDac('tvf') && S.dac.format === 'DSD' ? 'Not used by a DAC run playing DSD: its own octave points.'
-      : F.pts === 'Custom' ? 'Not used: your list is played as written.' : 'Not used: the ISO frequencies are log-spaced already.' })) : R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing'));
+    const spacingRow = () => (isoDac('tvf') || isoPts ? offRow(R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', isoDac('tvf') && S.dac.format === 'DSD' ? { warn: 'Not used by a DAC run playing DSD: its own octave points.' }
+      : F.pts === 'Custom' ? { warn: 'Not used: your list is played as written.' } : { fact: 'Not used: the ISO frequencies already have log spacing.' })) : R.pick('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing'));
     const perOctRow = () => R.inp('tvf', 'perOct', 'Points per octave', '', 'points');
     const planRows = tvf ? (ownPts ? [] : startStop('tvf')).concat([
       R.pick('tvf', 'pts', 'Sweep points', ptsOpts, 'points', ptsHint, countIn)], F.pts === 'PPO' ? [perOctRow()] : [], [ownPts ? listRow() : spacingRow()]) : [];
@@ -2006,11 +2013,11 @@
         ...c.driveRows('tvl'),
         // (a list of one's own: the field inside the Levels row, after Level control, which says what the levels are)
         R.pick('tvl', 'plan', 'Sweep levels', [{ v: 'Steps', label: 'Uniform steps' }, { v: 'Custom', label: 'Custom list' }], 'st_levels', {},
-          F.plan === 'Custom' ? nest(R.inp('tvl', 'list', '', dr ? dr.unit : 'dBV', null, !n ? { bad: 'Check the list: numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.' }
+          F.plan === 'Custom' ? nest(R.inp('tvl', 'list', '', dr ? dr.unit : 'dBV', null, !n || (dr && QA.badLevelList(F)) ? { bad: 'Check the list: numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.' }
             : top > 0 ? { bad: n + ' levels: the top one is above 0 dBV, the most a level typed here may be.' } : { fact: levelsFact(n, dr) }), 'Level list') : '')].concat(dr || F.plan === 'Custom' ? [] : [
         R.inp('tvl', 'from', 'Start generator level', 'dBV', 'gen_level', {}, (v) => m(v, 1)),
         R.inp('tvl', 'to', 'Stop generator level', 'dBV', 'gen_level', top > 0 ? { bad: QA.over0() } : isFinite(top) ? { fact: 'Up to ' + vt(top) + ' RMS at the device' } : {}, (v) => m(v, 1))], [
-        ...(F.plan === 'Custom' ? [] : [R.inp('tvl', 'step', 'Step size', 'dB', 'st_step', n ? { fact: levelsFact(n, dr) } : { bad: 'Check the step.' })]),
+        ...(F.plan === 'Custom' ? [] : [R.inp('tvl', 'step', 'Step size', 'dB', 'st_step', n ? { fact: levelsFact(n, dr) } : { bad: dr && dr.err ? 'The steps cannot be worked out without the load. Enter it on the Project page.' : 'A sweep takes at most 400 steps. Enter a larger step size.' })]),
         R.pick('tvl', 'stopAt', 'THD+N stop threshold', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop',
           F.stopAt !== 'Off' ? { fact: 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.' } : dr ? { warn: 'Runs to the end whatever the distortion: for an amplifier, a stop at 3 % or 10 % spares it hard clipping.' } : {})]);
     const showOpts = ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v }));

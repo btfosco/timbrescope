@@ -142,11 +142,12 @@ step's settings in the sequence editor. It hides the explanations and the cards'
 Two meanings, two colours, each with a bar at the left of the row and words under the control:
 
 - **Blue: the setting is not at its default.** The line under the control reads "Default 1.4 s · Reset", the default muted and
-  written as the control writes it, and a value that would look the same as its default is shown with all its digits. It
-  is a fact, so it is always shown. The default named is the value that Reset puts in: where a default depends on
-  another setting (`DEFAULT_WHEN` in `app/settings.py`: the window of a sweep from an outside source, a list of levels
-  in volts), the one that goes with it. `ownOf()` in `panels.js` says whether a row is marked, `ownLine()` draws the
-  line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
+  written as the control writes it. Where the control's usual digits would name another value, the default has the digits it needs
+  ("Default 10.04 dBrG"), and a value that would look the same as its default is shown with all its digits. It is a fact, so
+  it is always shown. The default named is the value that Reset puts in: where a default depends on another setting (`DEFAULT_WHEN` in
+  `app/settings.py`: the window of a sweep from an outside source, a list of levels in volts), the one that goes with it. A list of
+  numbers is compared by its numbers, however it was typed (`isAt()`). `ownOf()` in `panels.js` says whether a row is marked,
+  `ownLine()` draws the line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
 - **Amber: the setting was changed since the run on show.** The row keeps its tag and its line with both values and Undo
   (`wasLine()`). A row that is both is amber and has both lines, the run's first.
 
@@ -156,7 +157,8 @@ row is marked, but keeps its line with its own Reset.
 The blue mark is on in the sequence editor and on the pages listed in `MARKS_DEFAULT` in `panels.js`. **To add a page**, put
 its id in that list, and add it to the pages of `test_the_mark_is_on_for_the_pages_listed_alone`. A page marks its own settings
 but for those that only say how a result is shown (kind `view`): the ones that its cards' Reset card puts back. The default comes
-from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` gives Reset the same one. If a Reset would put one end of a range past
+from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` decides what Reset stores: the one that goes with the
+settings in force as it is applied, after every change made before it. If a Reset would put one end of a range past
 the other, the app refuses it with the cause, as it refuses a typed value.
 
 *Checked by `test_ui_rules_pattern.py`, and for the sweep pages by `test_ui_rules_phase3_sweeps.py`.*

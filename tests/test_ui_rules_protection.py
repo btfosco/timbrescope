@@ -75,7 +75,10 @@ def test_every_warning_refusal_and_consequence_of_0_57_0_is_where_it_belongs(ser
 # where the words of 0.57.0 are not the window's any more, each with its reason
 RATING = ("0.57.0 said that a level set at the generator shows in red once it exceeds the rating; the engine reports it only from 0.1 dB over "
           "(app/engine.py, _parts_words), and the text says so")
-NOT_AS_IT_WAS = {("panels.js 1625", "Load power rating"): RATING, ("panels.js 1752", "Divider voltage rating"): RATING}
+PLAIN = "0.57.0 did not say what is wrong and what to enter; the text now does"
+ISO = "0.57.0 warned of a setting that is off as the page comes, with nothing wrong: it is a fact"
+NOT_AS_IT_WAS = {("panels.js 1625", "Load power rating"): RATING, ("panels.js 1752", "Divider voltage rating"): RATING, ("panels.js 1441", "Stop generator level"): PLAIN,
+                 ("panels.js 1806", "Step size"): PLAIN, ("panels.js 1791", "Spacing"): ISO, ("panels.js 1797", "Spacing"): ISO}
 
 
 def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
@@ -87,6 +90,9 @@ def test_every_warning_and_refusal_of_0_57_0_is_in_its_own_words():
     lost = [(w["at"], w["control"], t) for w in WARNINGS for t in w["text"] if t not in code]
     assert [x for x in lost if x[:2] not in NOT_AS_IT_WAS] == []
     assert {x[:2] for x in lost} == set(NOT_AS_IT_WAS), "an exception that is none any more"
+    # (of an entry with an exception, the one text alone)
+    assert [t for a, c, t in lost if (a, c) in NOT_AS_IT_WAS and NOT_AS_IT_WAS[(a, c)] is not RATING] == [
+        "At least the Start generator level, or the search has nowhere to go.", "Not used: the ISO frequencies are log-spaced already.", "Not used: the ISO frequencies are log-spaced already.", "Check the step."]
     assert "it by more than 0.1 dB shows in red after the run." in code and len(WARNINGS) > 165
 
 
