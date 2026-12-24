@@ -655,12 +655,30 @@ WIRE = r"""const real = window.fetch, log = [], held = [], reads = []; let hold 
       const answer = (b, status) => new Response(JSON.stringify(b || {}), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
       window.fetch = (u, o) => { const verb = (o && o.method) || 'GET', line = verb + ' ' + u.replace('/api/v1/', ''); if (verb === 'GET') { if (u === '/api/v1/state') reads.push(u); if (u !== '/api/v1/hookup') return real(u, o); const h = () => answer(Object.assign({}, QA.S.server.hookup, { confirmed: true })); return hookup ? hookup.then(h) : Promise.resolve(h()); }
         if (/(view|window|check)$/.test(u)) return real(u, o); log.push(line); if (!hold.test(line)) return Promise.resolve(answer());
-        return new Promise((a, z) => held.push({ line, ok: () => a(answer()), no: (m) => a(answer({ error: { code: 'refused', message: m } }, 400)), dead: () => z(new Error('no line')), go: () => real(u, o).then(a, z) })); };
+        return new Promise((a, z) => held.push({ line, ok: () => a(answer()), no: (m, code) => a(answer({ error: { code: code || 'refused', message: m } }, code ? 409 : 400)), dead: () => z(new Error('no line')), go: () => real(u, o).then(a, z) })); };
       const tick = (ms) => new Promise((r) => setTimeout(r, ms === undefined ? 40 : ms)), said = () => { const n = QA.toastLog.slice(), out = n.slice(Math.max(0, n.length - 4)); QA.toastLog.length = 0; return out; }, avg = (n) => { QA.set('thd', 'avg', n); };
       const clear = async () => { held.splice(0).forEach((h) => h.ok()); await tick(); held.splice(0).forEach((h) => h.ok()); await tick(); log.length = 0; reads.length = 0; QA.S.ui.fieldErr = {}; said(); }, post = (p, b) => { QA.post('/api/v1/' + p, b || {}).catch(QA.fail); }, out = {};
       await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.S.ui.sheet = null; await clear();
       try {"""
 DONE = "} finally { window.fetch = real; QA.TURN_MS = 30000; QA.S.ui.fieldErr = {}; QA.S.ui.sheet = null; } return out;"
+HELD = "A test sequence is running. Settings can be changed when it has ended."
+
+
+@need_browser
+def test_a_change_refused_because_a_sequence_runs_has_its_turn_and_no_more(an):
+    """The refusal (409 busy) lets the next change go, a limit among them; what waited for the refused change is not sent and says
+    why; Stop waits for nothing. A sequence asked for behind a change still waits for it, and a change made after that waits for the
+    sequence's answer."""
+    ctl, drive = an
+    got = drive(WIRE + """avg(2); QA.set('limits', 'thd', -50); post('setup/export', { path: '/x' }); post('outputs/off'); await tick(); out.first = log.slice();
+        held.shift().no('%s', 'busy'); await tick(); out.second = log.slice(); out.err = QA.S.ui.fieldErr['thd.avg']; out.said = said(); held.shift().ok(); await tick(); out.third = log.slice(); await clear();
+        hold = /^(PATCH|POST recipes)/; avg(4); post('recipes/x/run'); QA.set('limits', 'thd', -60); await tick(); out.order = [log.slice()]; held.shift().ok(); await tick(); out.order.push(log.slice()); held.shift().ok(); await tick(); out.order.push(log.slice()); await clear();""" % HELD + DONE)
+    change, stop, run = "PATCH settings", "POST outputs/off", "POST recipes/x/run"
+    assert got["first"] == [change, stop] and got["second"] == got["third"] == [change, stop, change], got
+    assert got["err"] == {"text": HELD + " Not changed."} and any(HELD in x and x.startswith("The project settings were not exported because") for x in got["said"]), got
+    assert got["order"] == [[change], [change, run], [change, run, change]], got["order"]
+
+
 STARTS = {"run": "QA.actions.single()", "live": "QA.actions.live()", "repeat": "QA.actions.repeat()", "recipe": "post('recipes/x/run')"}
 
 

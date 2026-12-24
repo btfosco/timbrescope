@@ -514,13 +514,15 @@ ROUTES = {
 @pytest.mark.parametrize("route", ROUTES)
 def test_every_route_that_writes_such_a_setting_is_refused(c, tmp_path, route):
     c.save_preset("thd", "Mine", {"freq": 700.0})
+    as_step = {**{k: v for k, v in ST.defaults()["noise"].items() if k != "snrRef"}, **NOISE["settings"]["noise"]}
+    c.save_preset("noise", "As the step", as_step)
     c.save_template("T")
     file = c.export_setup(str(tmp_path / "s.json"))["path"]
     c.patch_settings({"thd": {"freq": 450.0}})
     confirm(c)
     before = pages(c)
     jid = waiting(c, THD, NOISE, NOISE)
-    c.save_preset("noise", "As the step")
+    assert {k: c.settings["noise"][k] for k in as_step} == as_step
     refused(c, lambda: ROUTES[route](c, file))
     assert "speaker" not in c.settings
     for ask in (c.undo, c.redo, lambda: c.revert("thd", "all")):                   # (as they were: their own words)
@@ -569,8 +571,7 @@ def test_the_settings_are_held_until_the_pages_are_back(c, monkeypatch):
 
 
 def test_what_may_be_done_while_it_runs_as_before(c):
-    """Outputs off, the answers to its prompts, the limits and their verdicts, a label; and what neither a step nor its end
-    writes: a weighting curve, a page preset saved."""
+    """Outputs off, the answers to its prompts, the limits and their verdicts, a label."""
     first = c.wait_job(c.run("fr")["id"], 60)["runIds"][0]
     before = pages(c)
     jid = waiting(c, THD, NOISE)
@@ -578,14 +579,13 @@ def test_what_may_be_done_while_it_runs_as_before(c):
     c.set_defaults(["limits.fr", "limits.on"])
     c.patch_settings({"limits": {"on": True, "fr": 0.5}}, person=True)
     assert c.set_analysis("fr", "as measured", regrade=True, run=first)["gradedNow"] is True
-    c.set_user_weighting("Mine", [[20.0, -3.0], [1000.0, 0.0], [20000.0, -1.0]])
-    c.save_preset("thd", "Meanwhile")
+    c.set_note(first, "Read meanwhile")
     c.patch_settings({"session": {"tubes": "ECC83"}}, person=True)
     assert c.undo_info()["recipe"] is True
     c.outputs_off()
     assert c.wait_job(jid, 60)["state"] == "cancelled"
     assert moved(before, pages(c)) == {"session.tubes": (before["session"]["tubes"], "ECC83")}
-    assert c.settings["limits"]["fr"] == 0.5 and c.results("fr")["gradedNow"] is True and c.settings["userWeighting"]["name"] == "Mine"
+    assert c.settings["limits"]["fr"] == 0.5 and c.results("fr")["gradedNow"] is True and c.run_record(first)["note"] == "Read meanwhile"
     c.undo()                                                     # (the person's own change, one step as before)
     assert moved(before, pages(c)) == {}
 
@@ -872,8 +872,8 @@ def test_undo_to_a_run_s_value_never_plays_a_mix_of_the_run_and_the_page(c, m, p
     c.patch_settings({m: page})
     left = c.settings[m]["range"]
     r = c.revert(m, group=m, key=row)
-    group = ST.goes_with(m, m, row, {m: page}, was)
-    assert (m, row) in group and {k: c.settings[m][k] for _, k in group} == {k: was[m][k] for _, k in group}
+    group = ST.goes_with(m, m, row, was)
+    assert (m, row) in group and {gk: c.settings[gk[0]][gk[1]] for gk in group} == {gk: was[gk[0]][gk[1]] for gk in group}
     assert r["reverted"] == [{"group": m, "key": row}] and c.settings[m]["range"] == left
     assert E.peak_level(m, c.settings) == E.peak_level(m, was)
     assert not [x for x in c.all_changes()[m]["run"] if (x["group"], x["key"]) in group]
@@ -915,20 +915,18 @@ def test_undo_of_the_signal_source_brings_the_device_the_format_and_the_level_pl
     assert ST.back_to_run("tvf", "tvf", "source", now, old)[1] == []
 
 
-def test_every_level_is_in_a_group_with_the_settings_that_decide_whether_it_is_played():
+def test_every_level_that_is_played_goes_back_with_what_decides_whether_it_is():
     """From the schema's own conditions: a level that a setting of its page brings into force goes back with that setting."""
     import re
     looked = 0
     for g, k in sorted(ST.PLAYED_LEVELS):
         f = ST.SCHEMA[g][k]
-        if g not in ST.LEVEL_GROUP or f.kind != "run":
+        if g not in ST.MEASUREMENTS or f.kind != "run":
             continue
-        assert (g, k) in ST.LEVEL_GROUP[g] or (g, k) in {("imd", "ratio"), ("imd", "tl2"), ("imd", "tl3")}, (g, k)      # (the tones' balance: the level is the peak of all)
-        by = set(re.findall(r"(\w+) (?:==|!=|in|not in) ", getattr(f.relevant, "when", "") or ""))
-        by = {x for x in by if x in ST.SCHEMA[g] and ST.SCHEMA[g][x].kind == "run" and x not in ("std", "mtSpacing")}
-        if (g, k) in ST.LEVEL_GROUP[g]:
-            assert {(g, x) for x in by} <= set(ST.LEVEL_GROUP[g]) | {("tvf", "source")}, (g, k, by)
-            looked += len(by)
+        plays = ST.what_plays(g)
+        by = {x for x in re.findall(r"(\w+) (?:==|!=|in|not in) ", getattr(f.relevant, "when", "") or "") if x in ST.SCHEMA[g]}
+        assert {(g, k), *((g, x) for x in by)} <= set(plays), (g, k, by)
+        looked += len(by)
     assert looked > 30
 
 
@@ -1006,24 +1004,6 @@ def test_a_fault_in_putting_back_ends_with_the_settings_from_before_the_run_in_t
     monkeypatch.undo()
     assert moved(before, pages(c)) == {} and moved(before, pages(c, stored(c))) == {}
     assert c.hookup is None and "made to fail" in c.error
-
-
-def test_where_not_even_that_works_the_pages_are_said_to_have_the_steps_settings(c, monkeypatch):
-    jid = waiting(c, THD, NOISE)
-
-    def no(*a, **k):
-        raise RuntimeError("made to fail")
-    monkeypatch.setattr(Controller, "_pages_back", no)
-    monkeypatch.setattr(Controller, "_held_384", no)
-    c.cancel_job(jid)
-    assert c.jobs[jid].done.wait(8)
-    c.jobs[jid].thread.join(10)
-    monkeypatch.undo()
-    assert c.settings["thd"]["freq"] == 2000.0 and c.hookup is None and c.idle is None
-    said = "The pages have the settings of the sequence’s steps."
-    assert said in c.error and any(said in e["text"] for e in c.session.data["log"])
-    c.patch_settings({"thd": {"freq": 500.0}}, person=True)       # and what is changed from there is saved
-    assert stored(c)["thd"]["freq"] == 500.0
 
 
 def test_an_analyzer_that_fails_as_it_is_connected_again_leaves_the_settings_from_before_the_run(dac, monkeypatch):
@@ -1411,8 +1391,7 @@ def test_settings_handed_out_during_a_run_are_the_project_s_never_a_step_s(c, tm
         assert (s["thd"]["freq"], s["thd"]["level"], s["noise"]["fft"]) == (440.0, -30.0, 16384)
         assert s.get("session", {}).get("device", "Named meanwhile") == "Named meanwhile"      # (a file holds no details of the device)
         assert s["limits"] == c.settings["limits"]
-    c.save_preset("thd", "As it is")                             # a page preset holds the page as it is at that moment
-    assert c.presets("thd")[0]["settings"]["freq"] == 2000.0
+    refused(c, lambda: c.save_preset("thd", "As it is"))         # (a page preset would hold a step's)
     c.cancel_job(jid)
     c.wait_job(jid, 60)
     assert moved(before, pages(c)) == {"session.device": (before["session"]["device"], "Named meanwhile")}
@@ -1455,3 +1434,459 @@ def records(folder):
 def test_what_a_run_saves_is_what_0_58_1_saved(tmp_path):
     """The fixture: this file's records(), run with 0.58.1's code (cb2b2e11)."""
     assert records(tmp_path) == json.loads(FIX.read_text(encoding="utf-8"))
+
+
+# == the closing read's points ====================================================================================================
+# -- every request that writes is refused while a sequence runs, but a short list -----------------------------------------------------
+# (what is still answered then, by the name of its route: a route added later is refused unless it is added here and to the server's list)
+ANSWERED = {
+    "Stop, Outputs off, quitting": ["post_job_cancel", "post_outputs_off", "post_live_stop", "post_hookup_revoke", "post_quit", "post_quit_answer"],
+    "the run's own prompts": ["post_job_continue", "post_job_abort_step", "post_job_skip_rest", "post_hookup_confirm"],
+    "by the setting (_held_in_recipe)": ["patch_settings", "patch_project", "post_settings_defaults"],
+    "the limits and the verdicts": ["put_limit_rules", "patch_limit_rules", "put_limit_curve", "delete_limit_curve", "post_results_analysis"],
+    "the labels of a run": ["put_run_name", "put_run_note", "put_run_annotations"],
+    "what the window shows": ["put_view", "put_overlays", "put_reference", "post_run_open", "patch_prefs", "post_alerts_clear", "post_window",
+                              "post_window_front", "post_dialog", "post_reveal", "post_selftest", "post_selftest_reads"],
+    "what only reads or exports": ["post_recipe_check", "post_recipe_load_preset", "post_recipe_import", "post_recipe_export", "post_dac_signal",
+                                   "post_tvf_testfile", "post_run_analyse", "post_runs_export", "post_runs_import", "post_compare_save", "post_run_audio",
+                                   "post_run_residual", "post_export_png", "post_report", "post_diagnostics_bundle", "post_setup_export", "post_project_export",
+                                   "post_check384_export"],
+}
+# (of those, the ones answered only while they write nothing, with a body that would write)
+IF_IT_ONLY_READS = {"post_recipe_import": {"path": "/x.json"}, "post_run_analyse": {"keep": True}, "post_runs_import": {"path": "/x.zip"}, "post_run_open": {"settings": "run"}}
+
+
+@pytest.fixture
+def api(c, tmp_path):
+    from app.client import Client
+    from app.server import AppServer
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json").start()
+    client = Client(api_file=tmp_path / "api.json")
+    yield lambda method, path, body=None: client.request(method, "/api/v1/" + path, body)
+    srv.stop()
+
+
+def held(ask, *a):
+    """The request is answered 409 busy in the words."""
+    from app.client import ClientError
+    with pytest.raises(ClientError) as e:
+        ask(*a)
+    assert (e.value.status, e.value.code) == (409, "busy") and HELD in str(e.value), (a, str(e.value))
+
+
+def test_every_route_that_writes_is_refused_during_a_sequence_but_the_list(c, api):
+    from app.server import ROUTES
+    from test_api_audit import _route_sample
+    free = {n for names in ANSWERED.values() for n in names}
+    writes = {n: (m, _route_sample(p)[len("/api/v1/"):]) for m, p, n, _ in ROUTES if m != "GET"}
+    assert free <= set(writes) and len(set(writes) - free) > 45
+    c.save_preset("thd", "a-name", {"freq": 700.0})
+    c.save_template("a-name")
+    c.set_parts({"loads": [{"ohms": 4.0, "watts": 1.0}], "dividers": []})
+    first = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    jid = waiting(c, THD, NOISE)
+    had = copy.deepcopy((c.settings, stored(c), c.store.presets(), c.store.parts(), c.store.templates(), [r["id"] for r in c.runs()], c.hookup))
+    for name in sorted(set(writes) - free):
+        held(api, *writes[name])
+    for name, body in IF_IT_ONLY_READS.items():
+        held(api, *writes[name], body)
+    assert (c.settings, stored(c), c.store.presets(), c.store.parts(), c.store.templates(), [r["id"] for r in c.runs()], c.hookup) == had
+    # on the list, each is answered by its own rules, never in those words
+    for name in ("post_run_analyse", "post_run_open", "put_run_note", "put_overlays", "post_recipe_check", "post_setup_export", "post_results_analysis", "post_alerts_clear"):
+        m, path = writes[name]
+        try:
+            api(m, path, {"mode": "as measured"} if name == "post_results_analysis" else {})
+        except Exception as e:                                    # noqa: BLE001
+            assert HELD not in str(e), name
+    assert first and through(c, jid)["state"] == "done"
+
+
+def test_the_list_of_the_server_is_the_one_written_here():
+    from app.server import WHILE_A_SEQUENCE_RUNS
+    assert set(WHILE_A_SEQUENCE_RUNS) == {n for names in ANSWERED.values() for n in names}
+    assert {n for n, only in WHILE_A_SEQUENCE_RUNS.items() if only is not None} == set(IF_IT_ONLY_READS)
+
+
+def test_what_a_step_that_waits_still_reads_can_t_be_changed_under_it(c, api):
+    """The preset it names, the rating of the load it asks for, the weighting it reads by."""
+    c.save_preset("thd", "Loud", {"freq": 1000.0, "level": -20.0, "fft": 8192})
+    c.set_parts({"loads": [{"ohms": 4.0, "watts": 1.0}], "dividers": []})
+    c.set_user_weighting("Mine", [[20.0, -3.0], [1000.0, 0.0], [20000.0, -1.0]])
+    rid = older_sequence.put(c, {"format": "timbrescope-recipe", "version": 1, "name": "Waits", "steps": [
+        dict(NOISE, name="First"), {"meas": "thd", "name": "By preset", "preset": "Loud", "load": 4.0}]})
+    jid = c.run_recipe(rid, show=False)["id"]
+    until(lambda: c.job_info(jid)["state"] == "waiting")
+    held(api, "PUT", "presets/thd", {"name": "Loud", "settings": {"freq": 10000.0}})
+    held(api, "DELETE", "presets/thd/Loud")
+    held(api, "PUT", "parts", {"loads": [], "dividers": []})
+    held(api, "PUT", "weighting", {"name": "Louder", "points": [[20.0, 0.0], [20000.0, 20.0]]})
+    held(api, "PUT", "weighting", {"points": None})
+    j = through(c, jid)
+    assert j["state"] == "done" and len(j["runIds"]) == 2, j
+    s = c.run_record(j["runIds"][1])["settings"]
+    assert (s["thd"]["freq"], s["session"]["load"], s["session"]["loadWatts"], s["userWeighting"]["name"]) == (1000.0, 4.0, 1.0, "Mine")
+    assert api("PUT", "parts", {"loads": [], "dividers": []})["loads"] == []          # taken once it has ended
+
+
+def test_the_dac_check_s_records_can_t_be_changed_under_a_sequence(dac, tmp_path):
+    from app.client import Client
+    from app.server import AppServer
+    c = dac
+    check = [r["id"] for r in c.runs() if r["meas"] == "dac"][-1]
+    level = c._dac_last(c.settings)
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        client = Client(api_file=tmp_path / "api.json")
+        ask = lambda m, p, b=None: client.request(m, "/api/v1/" + p, b)      # noqa: E731
+        jid = c.run_recipe(seq(c, "DAC noise", [dict(DAC_NOISE, ask="Ready?")]), show=False)["id"]
+        until(lambda: c.job_info(jid)["state"] == "waiting")
+        held(ask, "DELETE", f"runs/{check}")
+        held(ask, "POST", "runs/import", {"path": "/x.zip"})
+        held(ask, "POST", f"trash/{check}/restore")
+        held(ask, "POST", f"runs/{check}/analyse", {"keep": True})
+        assert through(c, jid)["state"] == "done"
+        assert check in [r["id"] for r in c.runs()] and c._dac_last(c.settings) == level
+    finally:
+        srv.stop()
+
+
+def test_a_write_that_passed_the_door_as_the_run_was_accepted_is_refused_where_it_writes(c, tmp_path):
+    """What a waiting step reads is held under the same lock as the run's acceptance, for a request that was let in before it."""
+    c.save_preset("thd", "Mine", {"freq": 700.0})
+    a = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    file = str(tmp_path / "x.zip")
+    c.export_runs([a], file)
+    jid = waiting(c, THD, NOISE)
+    for ask in (lambda: c.save_preset("thd", "Mine", {"freq": 900.0}), lambda: c.delete_preset("thd", "Mine"), lambda: c.set_parts({"loads": []}),
+                lambda: c.set_user_weighting("Mine", [[20.0, 0.0], [20000.0, 0.0]]), lambda: c.set_fr_calibration(a), c.clear_fr_calibration,
+                lambda: c.set_fr_curve("Mine", [[20.0, 0.0], [20000.0, 0.0]]), lambda: c.delete_run(a), lambda: c.restore_run(a),
+                lambda: c.import_runs(file), lambda: c.set_speaker(None)):
+        refused(c, ask)
+    through(c, jid)
+    c.save_preset("thd", "Mine", {"freq": 900.0})
+
+
+def test_a_run_answered_over_the_api_completes_with_every_kind_of_step(c, api):
+    """A load, a wiring, a question, an instruction, a limit of its own, a nested sweep, a preset, a rest, a level found at the output."""
+    c.save_preset("noise", "Quiet", {"fft": 8192})
+    before = pages(c)
+    rid = older_sequence.put(c, {"format": "timbrescope-recipe", "version": 1, "name": "Every kind", "steps": [
+        dict(THD, load=4.0), dict(NOISE, preset="Quiet", settings={}, note="Mains volts"), {"meas": "rest", "name": "Rest", "seconds": 5},
+        {"meas": "tvf", "name": "Two levels", "settings": {"tvf": {"drive": "Generator", "level": -20.0, "nest": "-30", "pts": "1", "start": 1000.0, "stop": 2000.0}}},
+        {"meas": "thd", "name": "At the output", "settings": {"thd": {"drive": "Output volts", "outV": 1.0, "fft": 8192}}},
+        {"meas": "fr", "name": "One side", "ask": "Ready?", "settings": {"fr": {"len": 65536, "level": -20.0}, "path": {"chan": "Left"}}}]})
+    jid = api("POST", f"recipes/{rid}/run", {"show": False})["id"]
+    end = time.monotonic() + 120
+    while True:
+        j = api("GET", f"jobs/{jid}/wait")
+        if j["state"] != "waiting":
+            break
+        assert time.monotonic() < end, j
+        needs = j["prompt"].get("needs") or ""
+        api("POST", f"jobs/{jid}/continue", {"prompt": j["prompt"]["n"], "by": "the test", **({"answer": "230"} if "answer" in needs else {})})
+    assert j["state"] == "done" and {s.get("status") for s in j["recipe"]["steps"]} <= {"passed", "measured", "rested"}, [s.get("status") for s in j["recipe"]["steps"]]
+    assert moved(before, pages(c)) == {}
+
+
+# -- where the sequence meets the projects: the snapshot is never put into another one -------------------------------------------------------
+def test_a_project_asked_for_as_a_run_ends_waits_for_the_pages_and_takes_nothing_of_the_run(c, api, monkeypatch):
+    before, first = pages(c), c.session.path
+    for ask in (("POST", "projects", {"name": "Next"}), ("POST", "projects/open", {"path": str(first)}), ("POST", "project/close", {}), ("DELETE", "project", {"confirm": "A line stage"})):
+        jid = waiting(c, THD, NOISE)
+        held(api, *ask)
+        through(c, jid)
+        confirm(c)                                                # (a run that stopped to ask ends with the hookup withdrawn)
+    got, real = [], Controller._pages_back
+
+    def back(self, job):
+        t = threading.Thread(target=lambda: got.append(c.new_project("Next")))
+        t.start()
+        time.sleep(0.2)
+        assert t.is_alive() and self.session.path == first        # (it waits: the pages are being put back)
+        real(self, job)
+        got.append(t)
+    monkeypatch.setattr(Controller, "_pages_back", back)
+    jid = c.run_recipe(seq(c, "Ends", [THD]), show=False)["id"]
+    c.jobs[jid].thread.join(60)
+    next(x for x in got if isinstance(x, threading.Thread)).join(30)
+    monkeypatch.undo()
+    assert c.session.path != first and c._before_run is None
+    assert moved(before, pages(c, stored(c, first))) == {}
+    fresh = ST.defaults()
+    for s in (c.settings, stored(c)):
+        assert (s["thd"], s["noise"]["fft"], s["session"]["notes"]) == (fresh["thd"], fresh["noise"]["fft"], "")
+
+
+# -- a fault as the run ends: the file is written only with the snapshot in force -------------------------------------------------------------
+def test_where_holding_384_khz_fails_twice_the_file_keeps_the_settings_from_before_the_run(c, monkeypatch):
+    before, where = pages(c), c.session.path
+    jid = waiting(c, THD, NOISE)
+
+    def no(*a, **k):
+        raise RuntimeError("made to fail")
+    monkeypatch.setattr(Controller, "_held_384", no)
+    c.cancel_job(jid)
+    assert c.jobs[jid].done.wait(8)
+    c.jobs[jid].thread.join(10)
+    monkeypatch.undo()
+    assert c.settings["thd"]["freq"] == 2000.0 and c.hookup is None and c.idle is None
+    assert moved(before, pages(c, stored(c))) == {}
+    said = ("The pages have the settings of the sequence’s steps.", "The project file has the settings from before the run")
+    assert all(x in c.error for x in said) and any(all(x in e["text"] for x in said) for e in c.session.data["log"])
+    # (whatever is saved meanwhile, a label, a limit or another setting among it)
+    c.patch_settings({"limits": {"thd": -44.0}}, person=True)
+    c.patch_settings({"thd": {"avg": 4}}, person=True)
+    c.set_run_name(c.runs()[0]["id"], "Named")
+    assert moved(before, pages(c, stored(c))) == {} and stored(c)["limits"]["thd"] == -44.0
+    # a new project has none of it, and the project opened again has the settings from before the run
+    c.new_project("Another")
+    assert c._before_run is None and c.settings["thd"] == ST.defaults()["thd"]
+    c.open_project(where)
+    assert moved(before, pages(c)) == {} and moved(before, pages(c, stored(c))) == {}
+    c.patch_settings({"thd": {"avg": 8}}, person=True)
+    assert stored(c)["thd"]["avg"] == 8
+
+
+# -- Undo to a run's value: everything that decides what is played -----------------------------------------------------------------------------
+UNDO_ALL = "Undo puts back everything that decides what this run played."
+
+
+def test_undo_of_a_level_brings_the_channels_the_attenuation_and_the_output_range_of_the_run(c):
+    c.patch_settings({"path": {"chan": "Left", "pad": 0.0}, "thd": {"level": -20.0}, "analyzer": {"outRange": 8}})
+    confirm(c)
+    rid = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    was = c.run_record(rid)["settings"]
+    c.patch_settings({"path": {"chan": "Both", "pad": 20.0}, "thd": {"level": -40.0, "avg": 4, "win": "Hann", "range": 18}, "analyzer": {"outRange": "Auto"}})
+    rows = {(x["group"], x["key"]): x for x in c.all_changes()["thd"]["run"] + c.all_changes()["thd"]["applied"]}
+    assert rows[("thd", "level")]["undoWith"] == rows[("path", "chan")]["undoWith"] == UNDO_ALL
+    assert "undoWith" not in rows[("thd", "win")] and "undoWith" not in rows[("thd", "range")] and "undoWith" not in rows[("thd", "avg")]
+    r = c.revert("thd", group="thd", key="level")
+    s = c.settings
+    assert (s["thd"]["level"], s["path"]["chan"], s["path"]["pad"], s["analyzer"]["outRange"]) == (-20.0, "Left", 0.0, 8)
+    assert E.pad_db(s) == E.pad_db(was) and E.peak_level("thd", s) == E.peak_level("thd", was) and ST.wiring(s["path"]) == ST.wiring(was["path"])
+    assert (s["thd"]["win"], s["thd"]["avg"], s["thd"]["range"]) == ("Hann", 4, 18)          # (how it is read goes back by itself)
+    assert {"chan", "pad", "outRange"} <= {x["key"] for x in r["with"]} and c.hookup is None      # another hookup: asked again
+    c.revert("thd", group="thd", key="win")
+    assert c.settings["thd"]["win"] == "Flat top" and c.settings["thd"]["avg"] == 4
+
+
+def test_undo_of_a_target_in_watts_brings_the_load_it_was_into(c):
+    c.patch_settings({"thd": {"drive": "Output watts", "outW": 0.01}, "session": {"load": 8.0, "loadWatts": 25.0}})
+    confirm(c)
+    c.wait_job(c.run("thd")["id"], 60)
+    c.patch_settings({"thd": {"drive": "Generator"}, "session": {"load": 100.0, "loadWatts": 5.0}})
+    c.revert("thd", group="thd", key="drive")
+    assert (c.settings["thd"]["drive"], c.settings["session"]["load"], c.settings["session"]["loadWatts"]) == ("Output watts", 8.0, 25.0)
+
+
+def test_undo_never_raises_the_generator_level_limit_nor_allows_an_open_circuit(c):
+    was, now = ST.defaults(), ST.defaults()
+    was["session"]["ceiling"], was["zout"]["openOk"], was["path"]["extMaxV"] = ST.SCHEMA["session"]["ceiling"].hi, True, 1000.0
+    for m in ST.MEASUREMENTS:
+        for g, k in ST.what_plays(m):
+            got, _ = ST.back_to_run(m, g, k, now, was)
+            assert not {("session", "ceiling"), ("zout", "openOk"), ("path", "extMaxV")} & (set(got) - {(g, k)}), (m, g, k)
+
+
+def test_undo_is_not_offered_where_the_run_did_not_save_what_decides_what_it_played(c):
+    c.patch_settings({"path": {"pad": 0.0}})
+    confirm(c)
+    rid = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    p = Path(c.session.path) / "runs" / f"{rid}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    del rec["settings"]["path"]["pad"]
+    p.write_text(json.dumps(rec), encoding="utf-8")
+    c.patch_settings({"thd": {"level": -40.0, "win": "Hann"}})
+    had = copy.deepcopy(c.settings)
+    row = next(x for x in c.all_changes()["thd"]["run"] if x["key"] == "level")
+    assert ST.SCHEMA["path"]["pad"].label in row["noUndo"] and "undoWith" not in row
+    with pytest.raises(ApiError) as e:
+        c.revert("thd", group="thd", key="level")
+    assert (e.value.status, e.value.code) == (409, "run_unsaved") and c.settings == had
+    c.revert("thd", group="thd", key="win")                       # (a reading's setting needs none of it)
+    assert c.settings["thd"]["win"] == "Flat top"
+
+
+def test_the_row_says_what_undo_brings_with_it_and_gives_the_reason_in_place_of_a_button_where_there_is_none(c, tmp_path):
+    from test_changed_column_window import text
+    from test_window_js import window_js
+    c.patch_settings({"path": {"pad": 0.0}})
+    confirm(c)
+    rid = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    c.patch_settings({"thd": {"level": -40.0, "win": "Hann"}, "path": {"chan": "Left"}})
+    schema = _schema(c)
+
+    def rows():
+        col = window_js(tmp_path, "QA.S.server.view.page = 'thd'; return QA.panels('thd');", c.state(), schema, {})
+        return {k: col[col.index(f'data-chg="thd.{k}"'):].split('<div class="was">')[1].split("</div>")[0] for k in ("level", "win")}
+    got = rows()
+    assert UNDO_ALL in text(got["level"]) and 'data-act="revert-one" data-g="thd" data-k="level"' in got["level"]
+    assert UNDO_ALL not in text(got["win"]) and 'data-act="revert-one"' in got["win"]
+    _without(c, rid, ("path", "pad"))
+    got = rows()
+    why = f"Undo is not available because this run did not save “{ST.SCHEMA['path']['pad'].label}”, which goes with this setting."
+    assert why in text(got["level"]) and "<button" not in got["level"] and UNDO_ALL not in text(got["level"])
+    assert 'data-act="revert-one"' in got["win"]
+
+
+def test_every_setting_of_every_measurement_is_in_exactly_one_of_the_three():
+    """Decides what is played, only how the result is taken or read, only what is shown. The first is written out here, so that a
+    setting added later has to be put in one of them."""
+    groups = [*ST.MEASUREMENTS, "path", "analyzer"]
+    for g in groups:
+        for k, f in ST.SCHEMA[g].items():
+            assert ST.decides(g, k) in ("played", "read", "shown"), (g, k)
+            assert (ST.decides(g, k) == "shown") == (f.kind in ("view", "label")) and (f.kind != "analysis" or ST.decides(g, k) == "read"), (g, k)
+    got = {g: " ".join(k for k in ST.SCHEMA[g] if ST.decides(g, k) == "played") for g in groups}
+    assert got == PLAYED, {g: (set(got[g].split()) ^ set(PLAYED.get(g, "").split())) for g in groups if got[g] != PLAYED.get(g)}
+    read = {g: " ".join(k for k, f in ST.SCHEMA[g].items() if f.kind == "run" and ST.decides(g, k) == "read") for g in groups}
+    assert {g: v for g, v in read.items() if v} == READ_ONLY
+
+
+# (each page's settings that need a new run, by what they decide)
+PLAYED = {
+    "thd": "wave freq round level drive outV outW fft xtalk release snr",
+    "fr": "method start stop level emph emphTop drive outV outW len fade sweeps noise periodic nfft ppo dwell",
+    "noise": "outputs",
+    "tvf": "source steadiness listen quiet silence emph emphTop start stop pts perOct count list nest spacing level drive outV outW dwell regulate approach settle settleFloor settleOn fft floor fftMode",
+    "tvl": "freq from to drive fromV toV fromW toW step plan list nest stopAt dwell settle settleFloor settleOn fft floor",
+    "xtalk": "start stop method pts level drive outV outW dwell fft len",
+    "zout": "side rs load2 start stop pts level drive outV outW dwell fft",
+    "cmrr": "start stop pts level dwell fft method",
+    "wave": "shape freq drive vpp outVpp fft",
+    "imd": "std f1 f2 ratio kind tf1 tf2 tf3 tl2 tl3 lowTone mtDensity mtSpacing mtCount mtExtra mode fStart fStop fPts drive level outV outW from to fromV toV fromW toW step stopAt floor fft",
+    "maxout": "mode freq start stop pts metric target startLevel top fft hold confirm",
+    "trend": "signal freq level by duration every fft",
+    "pop": "duration",
+    "gen": "signal freq level f2 ratio on period down modHz depth deviation file phaseR polR noiseTop duration fft",
+    "imp": "start stop level len",
+    "wf": "source carrier duration level rate depth",
+    "dac": "source device player format rate bits inputBits dsdRate transport dsdFile dither zero profile modDither seed level threeTones acquisitionS checks formats",
+    "nmod": "what",
+    "oob": "what",
+    "lowlevel": "what offsetPlan offset toneAt",
+    "jtest": "bits",
+    "path": "mode out in chan pad extL extR",
+    "analyzer": "rate capture384 outRange",
+}
+READ_ONLY = {
+    "thd": "range avg",
+    "fr": "range navg",
+    "noise": "range fft avg floors settleTime input inputOhms",
+    "tvf": "range avg",
+    "tvl": "range avg",
+    "xtalk": "range",
+    "zout": "openOk range",
+    "cmrr": "range",
+    "wave": "range avg",
+    "imd": "range",
+    "maxout": "range",
+    "trend": "what range win band lo hi weight weightUser",
+    "pop": "range",
+    "gen": "range avg",
+    "imp": "range",
+    "wf": "range",
+    "dac": "capture settleS",
+    "path": "extMaxV",
+    "analyzer": "settle relock",
+}
+
+
+# -- a field that the run did not save stays so through a recalculation -------------------------------------------------------------------------
+def _without(c, rid, *keys):
+    p = Path(c.session.path) / "runs" / f"{rid}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    for g, k in keys:
+        del rec["settings"][g][k]
+    p.write_text(json.dumps(rec), encoding="utf-8")
+
+
+def test_a_recalculation_that_is_saved_says_of_no_field_that_the_run_saved_it(c):
+    from app import reanalyse as RA
+    rid = _page_then(c, load=16.0, loadWatts=100.0)
+    _without(c, rid, ("session", "loadWatts"), ("thd", "wave"), ("noise", "grade"))
+    out = RA.for_app(c, rid, {"keep": True, "settings": {"thd": {"win": "Hann"}}})
+    rec = c.run_record(out["keptAs"])
+    s = rec["settings"]
+    assert "loadWatts" not in s["session"] and "wave" not in s["thd"] and "grade" not in s["noise"] and s["thd"]["win"] == "Hann"
+    assert {a["setting"] for a in rec["assumed"]} >= {"session.loadWatts", "thd.wave"}
+    c.open_run(out["keptAs"])
+    why = "this run did not save “Load power rating”"
+    row = next(x for x in c.all_changes()["thd"]["run"] if x["key"] == "load")
+    assert why in row["noUndo"]
+    with pytest.raises(ApiError) as e:
+        c.revert("thd", group="session", key="load")
+    assert e.value.code == "run_unsaved" and c.settings["session"]["loadWatts"] == 100.0
+    again = RA.for_app(c, out["keptAs"], {})                      # and it is worked out again as it was
+    assert again["sameAsKept"] is True, again["differences"]
+    # a copy that an earlier version saved holds the defaults that it filled in, listed as assumed: still not the run's
+    p = Path(c.session.path) / "runs" / f"{out['keptAs']}.json"
+    rec["settings"]["session"]["loadWatts"] = 0.0
+    p.write_text(json.dumps(rec), encoding="utf-8")
+    assert why in next(x for x in c.all_changes()["thd"]["run"] if x["key"] == "load")["noUndo"]
+    with pytest.raises(ApiError) as e:
+        c.revert("thd", group="session", key="load")
+    assert e.value.code == "run_unsaved" and c.settings["session"]["loadWatts"] == 100.0
+
+
+def test_a_step_size_that_a_custom_list_doesn_t_use_is_not_missed(c):
+    c.patch_settings({"tvl": {"plan": "Custom", "list": "-40, -30", "fft": 8192}})
+    confirm(c)
+    rid = c.wait_job(c.run("tvl")["id"], 60)["runIds"][0]
+    _without(c, rid, ("tvl", "step"))
+    c.patch_settings({"tvl": {"plan": "Steps", "from": -20.0, "to": -10.0, "step": 10.0}})
+    c.revert("tvl", group="tvl", key="plan")
+    assert (c.settings["tvl"]["plan"], c.settings["tvl"]["list"]) == ("Custom", "-40, -30")
+    # (a run in steps did use it)
+    c.patch_settings({"tvl": {"plan": "Steps", "from": -20.0, "to": -10.0, "step": 10.0}})
+    confirm(c)
+    rid = c.wait_job(c.run("tvl")["id"], 60)["runIds"][0]
+    _without(c, rid, ("tvl", "step"))
+    c.patch_settings({"tvl": {"plan": "Custom"}})
+    with pytest.raises(ApiError) as e:
+        c.revert("tvl", group="tvl", key="plan")
+    assert e.value.code == "run_unsaved" and "Step size" in e.value.message
+
+
+# -- the noise limit: the figure and what it was set as go together --------------------------------------------------------------------------------
+def test_a_preset_s_limit_given_by_itself_is_checked_and_is_of_the_preset_s_metric(c):
+    c.patch_settings({"noise": {"grade": "Level"}, "limits": {"on": True, "noise": -100.0}})
+    c.patch_settings({"noise": {"grade": SNR}})                   # (−100 dBV, over a page graded by the SNR)
+    c.save_preset("noise", "Eighty", limit=80)
+    p = c.presets("noise")[0]
+    assert p["limit"] == 80.0 and p["settings"]["grade"] == SNR
+    with pytest.raises(ApiError) as e:
+        c.save_preset("noise", "Not a limit", limit="loud")
+    assert e.value.status == 400 and [x["name"] for x in c.presets("noise")] == ["Eighty"]
+    c.save_preset("noise", "As it is")
+    assert next(x for x in c.presets("noise") if x["name"] == "As it is")["limit"] is None
+    c.patch_settings({"limits": {"noise": 40.0}})
+    c.apply_preset("noise", "Eighty")
+    assert c.settings["limits"]["noise"] == 80.0 and c.session.data["noiseLimitAs"] == {"limit": 80.0, "level": False}
+
+
+@pytest.mark.parametrize("what", ["preset", "template", "older template", "settings", "a change by hand", "Defaults"])
+def test_the_same_figure_of_the_other_metric_is_another_limit(c, what):
+    level = {"limit": -100.0 if what != "Defaults" else -110.0, "level": True}
+    c.patch_settings({"noise": {"grade": "Level"}, "limits": {"on": True, "noise": level["limit"]}})
+    c.save_preset("noise", "P")
+    c.save_template("T")
+    setup = c.setup()
+    if what == "older template":                                  # (saved before 0.59.0: nothing says what its limit was set as)
+        saved = c.store.templates()["T"]
+        del saved["noiseLimitAs"]
+        c.store.save_template("T", saved)
+    c.patch_settings({"noise": {"grade": SNR}, "limits": {"noise": level["limit"]}})
+    c.patch_settings({"noise": {"grade": "Level"}})
+    assert c.session.data["noiseLimitAs"] == dict(level, level=False)
+    confirm(c)
+    rid = c.wait_job(c.run("noise")["id"], 60)["runIds"][0]
+    regraded = lambda: c.set_analysis("noise", "as measured", regrade=True, run=rid)["verdict"]      # noqa: E731
+    assert regraded() is None
+    stamp = c.state()["stamps"]["noise"]
+    {"preset": lambda: c.apply_preset("noise", "P"), "template": lambda: c.apply_template("T"), "older template": lambda: c.apply_template("T"), "settings": lambda: c.apply_setup(setup),
+     "a change by hand": lambda: c.patch_settings({"limits": {"noise": -100.0}}, person=True), "Defaults": lambda: c.set_defaults(["limits.noise"])}[what]()
+    assert c.settings["limits"]["noise"] == level["limit"] and c.session.data["noiseLimitAs"] == level == kept(c)["noiseLimitAs"]
+    assert c.state()["stamps"]["noise"] > stamp and regraded() is not None
+    c.undo()                                                      # one step back: the figure with what it was
+    assert c.session.data["noiseLimitAs"] == dict(level, level=False) == kept(c)["noiseLimitAs"]

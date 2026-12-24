@@ -1289,7 +1289,12 @@ def preset_noise_limit(step: dict, presets: Optional[dict]) -> Optional[dict]:
     kept = ((presets or {}).get("noise") or {}).get(step["preset"])
     if not isinstance(kept, dict) or kept.get("limit") is None:
         return None
-    return {"limit": kept["limit"], "level": (kept.get("settings") or {}).get("grade") != "S/N against the reference"}
+    return {"limit": kept["limit"], "level": preset_level(kept)}
+
+
+def preset_level(preset: dict) -> bool:
+    """Whether a Noise & hum preset's limit is a level in dBV (else an SNR): the metric its settings were saved with."""
+    return (preset.get("settings") or {}).get("grade") != "S/N against the reference"
 
 
 def limit_defaults(recipe: Optional[dict], presets: Optional[dict] = None) -> Dict[str, dict]:

@@ -1401,6 +1401,7 @@
     const why = (QA.terms.rows || {})[presets.length ? 'stepPreset' : 'stepPresetNone'];
     const head = `<div class="cr-sethead"><h3>Measurement settings</h3>${QA.infoBtn('recipe_step', 'About a sequence’s steps')}${limitNote(c, i)}<span class="grow"></span>${QA.whySwitch()}`
       + `<button type="button" class="linkish" data-act="creator-step-defaults" data-i="${i}" title="Resets the step’s settings to the defaults. Values that follow the level or are worked out when the step runs do not change.">Reset step</button></div>`
+      + (QA.showWhy() ? '<p class="cr-note">After a run, every page has the settings it had before.</p>' : '')
       + `<div class="cr-presets"><label for="crPreset">${esc(loads)}</label><select data-cs="preset" id="crPreset" data-i="${i}" aria-label="${esc(loads)}" aria-describedby="crPresetSays" ${presets.length ? '' : 'disabled'}>${opt('', presets.length ? 'Choose a preset' : 'No presets saved', true)}${presets.map((p) => opt(p, p, false)).join('')}</select>${why ? `<span class="hint fact" id="crPresetSays">${esc(why)}</span>` : ''}`
       + (s.preset ? `<button type="button" class="tool" data-act="creator-preset-drop" data-i="${i}">Continue without the preset</button><div class="hint bad" role="status">${esc(QA.signed('bad', 'The preset “' + s.preset + '” no longer exists. Load another preset, or choose Continue without the preset.'))}</div>`
         : said ? `<div class="hint fact" role="status">${esc(said.text)}</div>` : '') + '</div>';

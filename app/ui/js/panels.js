@@ -228,12 +228,12 @@
     : it.recorded === false ? 'Put back the default, ' + words
     : it.used === false ? 'Put back ' + words + ', the value saved with this run' : 'Put back ' + words + ', as ' + chg.ref.had);
   const wasUndo = (it, words) => (it.recipe ? `<span class="was-by">${esc(QA.lowerFirst(it.recipe))}</span>`
-    : chg.busy ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-describedby="${QA.tipId(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
+    : chg.busy ? '' : it.noUndo ? `<span class="was-by">${esc(it.noUndo)}</span>` : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-describedby="${QA.tipId(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>` + (it.undoWith ? `<span class="was-by">${esc(it.undoWith)}</span>` : ''));
   // the one form of a changed setting, on its row and in the card, each value as its control writes it (words,
-  // nowWords; left out, as the setting is written), then its own Undo: one that waits for the next run, "This run
+  // nowWords; left out, as the setting is written), then its own Undo (with what else it puts back, or why there is none): one that waits for the next run, "This run
   // 1000 Hz → next run 2000 Hz" (a held live view: "When it stopped …"); one the readings use, or on a run shown as
   // measured do not yet, "Was 3 → now 5" ("this run" is the run whose results are on the page, whichever it is)
-  const wasLine = (g, k, words, nowWords, undo) => {
+  const wasLine = (g, k, words, nowWords) => {
     const it = chg && chg.items[g + '.' + k];
     if (!it || (chg.suppress[it.id] && !chg.inCard)) return '';          // (a row drawn unmarked: its values are in the card)
     const x = ((S || {})[g] || {})[k], files = g + '.' + k === 'gen.file' && it.was && x;      // (two files of one name: with the folders that differ)
@@ -245,7 +245,7 @@
       : it.recorded === false ? 'Not recorded with this run' : it.used === false ? 'Not used by this run'
       : `${next ? chg.ref.was : 'Was'} <b class="num">${QA.keepUnits(esc(w))}</b>`;
     const err = (QA.S.ui.revertErr || {})[it.id];
-    return `<div class="was"><span class="was-text" id="${tie('w', g, k)}">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${undo || wasUndo(it, w)}</div>`
+    return `<div class="was"><span class="was-text" id="${tie('w', g, k)}">${left} → ${next ? 'next run' : 'now'} <b class="num">${QA.keepUnits(esc(now))}</b></span>${wasUndo(it, w)}</div>`
       + (err ? `<div class="hint bad" role="alert">${esc(QA.signed('bad', err))}</div>` : '');
   };
   // a choice's two values: this run's and the one the next run uses
@@ -1047,17 +1047,14 @@
     const itD = chg && chg.items['dac.source'], itT = chg && (chg.items['tvf.source'] || (itD && itD.pair));
     const g0 = itD || !itT ? 'dac' : 'tvf', st = markFor(g0, 'source');
     const U = under(g0, 'source', fe ? refused(h, fe.text) : ext || !dig ? {} : h);
-    const wasD = itD ? itD.was : d.source, wasT = itT ? itT.was : T.source, wasWord = word(wasD, wasT);
+    const wasWord = word(itD ? itD.was : d.source, itT ? itT.was : T.source);
     const C = QA.choice({ attrs: '', ck: 'dac.source', value: nowWord, cls: st || '', name: 'Signal source', said: ` aria-describedby="${[tie('t', g0, 'source'), tie('w', g0, 'source')].concat(U.ids).join(' ')}"`,
       options: opts.map(([gk, v, tip, patch]) => {
         const lbl = word(gk === 'tvf.source' ? 'Analyzer outputs' : v, gk === 'tvf.source' ? 'Outside source' : 'The analyzer');
         return { v, label: lbl, tip, patch, attrs: `data-set="${gk}"`, on: lbl === nowWord };
       }) });
-    // the pair's Undo: both keys back as the run on show had them, in one change (none while a sequence set either)
-    const pairUndo = itD && itD.pair && !chg.busy && !itD.recipe && !itD.pair.recipe
-      ? `<button type="button" class="was-undo" data-act="set-many" data-patch="${esc(JSON.stringify(both(wasD, wasT)))}" data-tip="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-describedby="${QA.tipId('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-label="${esc('Undo Signal source: put back ' + wasWord)}">Undo</button>` : null;
     return `<!--source-row-->${rowOpen(g0, 'source', st, C.fit)}${label('Signal source', 'dac_source', st, g0, 'source')}${C.html}`
-      + `${wasLine(g0, 'source', wasWord, nowWord, pairUndo)}${U.html}</div><!--/source-row-->`;
+      + `${wasLine(g0, 'source', wasWord, nowWord)}${U.html}</div><!--/source-row-->`;
   };
   // Where the signal comes from, and the device: the Signal source rows of every DAC page and of each DAC-capable one
   // [design 12.2, 12.7]
@@ -1843,10 +1840,10 @@
       // connected, the load on the output, the rated output, its unit and the load it is into are shown, not changed, and
       // the reason is said once, above them
       const runJob = QA.jobActive(QA.S.server.job) && QA.S.server.job.kind === 'recipe' ? QA.S.server.job : null;
-      const heldWhy = runJob ? 'While the sequence ' + ((runJob.recipe || {}).name || '') + ' runs, what’s connected, the load on its output and the rated output stay as its run was checked against: stop it to change them.' : '';
+      const heldWhy = runJob ? 'While the sequence ' + ((runJob.recipe || {}).name || '') + ' runs, what’s connected, the load on its output and the rated output stay as its run was checked against. They can be changed when the run has ended.' : '';
       // each held field says why where it is too (its tooltip), the reason above being out of view lower down the page;
       // a held field shows its value without the box of one to type in, and a held pulldown likewise (app.css .held)
-      const heldTip = runJob ? esc('Held while the sequence ' + ((runJob.recipe || {}).name || '') + ' runs: its run was checked against it. Stop it to change it.') : '';
+      const heldTip = runJob ? esc('Held while the sequence ' + ((runJob.recipe || {}).name || '') + ' runs: its run was checked against it. It can be changed when the run has ended.') : '';
       const held = (html) => (runJob ? html.replace(/<input data-set=/g, () => `<input disabled aria-disabled="true" title="${heldTip}" data-set=`).replace(/<button type="button" data-set=/g, () => `<button type="button" disabled aria-disabled="true" title="${heldTip}" data-set=`)
         .replace(/data-act="rated-into"/g, () => `data-act="rated-into" disabled aria-disabled="true" title="${heldTip}"`).replace(/<select data-part="loads"/g, () => `<select disabled aria-disabled="true" class="held" title="${heldTip}" data-part="loads"`)
         .replace(/<div class="field /g, () => `<div title="${heldTip}" class="field held `).replace(/<div class="segs /g, () => `<div title="${heldTip}" class="segs held `) : html);
@@ -1880,7 +1877,7 @@
               // while the rating is into the load named with it and a step left another above (ratedElse)
               held(R.inp('session', 'rated', 'DUT rated output', s.ratedUnit === 'V' || s.ratedUnit === 'mW' ? s.ratedUnit : 'W', 'rated', ratedNoLoad ? { warn: (s.ratedUnit === 'mW' ? 'Milliwatts' : 'Watts') + (s.load > 0 ? ' need the load they’re into, and the ' + s.load + ' Ω above was connected by a sequence’s step, which doesn’t stand in for it: name the load the rating is into, or give the rating in volts.' : ' need the load above: name it, or give the rating in volts.') }
                 : { fact: ratedElse ? 'Into the ' + s.ratedLoad + ' Ω named with it: the ' + s.load + ' Ω above was connected by a sequence’s step.' + (runJob ? '' : ' Naming a load puts the rating into it; Rated into ' + s.load + ' Ω names that one.') : '',
-                  warn: runJob && s.rated > 0 ? 'Held while the sequence runs: stop it to change it.' : '' })),
+                  warn: runJob && s.rated > 0 ? 'Held while the sequence runs. It can be changed when the run has ended.' : '' })),
               ...((ratedNoLoad && s.load > 0) || ratedElse ? [held(`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Rated into ' + s.load + ' Ω', 'rated-into', 'title="The rating is into the load above"')}</div></div>`)] : []),
               held(R.pick('session', 'ratedUnit', 'DUT rated output unit', ['W', 'mW', 'V'], 'rated')),
               held(partsRow('loads')), ceilRow()]),
@@ -2154,7 +2151,7 @@
   };
   // The card at the top of a measurement's column, there only while settings differ from this run: how many (every
   // changed row, folded or not, and every change with no row here), where they are, and Undo all, which puts back each of
-  // them but those a recipe's step set; under it, a row for each change this column has no row for: its name, where it is
+  // them (none while a sequence runs); under it, a row for each change this column has no row for: its name, where it is
   // set, both values and its own Undo
   const WHERE = { path: 'signal', analyzer: 'analyzer', session: 'session', dac: 'dac' };
   // This page's own settings that no control in the window sets, whatever is chosen (tests/test_changed_column_window.py
@@ -2206,8 +2203,9 @@
     const list = chg.list;
     if (!list.length) return '';
     chg.inCard = true;
-    const n = list.length, recipes = list.filter((it) => it.recipe), own = list.filter((it) => !it.recipe);
-    // the recipes that set any of them, by name and step (said in the card, where its row may be folded or listed)
+    const n = list.length, recipes = list.filter((it) => it.recipe);
+    // the recipes that set any of them, by name and step (said in the card, where its row may be folded or listed): while a
+    // sequence runs alone, as its end puts every page back
     const names = recipes.map((it) => String(it.recipe).replace(/^Set by the sequence /, '')).filter((v, i, x) => x.indexOf(v) === i);
     const byWords = recipes.length ? ', ' + recipes.length + ' by the sequence ' + names.join('; ') : '';
     const lost = list.filter((it) => !chg.claimed[it.id]), onRows = n - lost.length;
@@ -2217,13 +2215,13 @@
     const countWords = `${n} setting${n === 1 ? '' : 's'} changed`;
     const count = `<span class="chg-n">${onRows ? `<button type="button" class="chg-go" data-act="chg-show" data-tip="Show the next changed setting in this column" aria-label="${countWords}: show the next">${countWords}</button>` : `<b>${countWords}</b>`} <span class="nw">since ${chg.ref.since}</span>${esc(byWords)}</span>`;
     // Undo all: its hover line says when it moves the readings on the page (a change in them goes back with it)
-    const moves = own.some((it) => it.kind === 'applied' && it.inReadings !== false);
-    const dflt = own.filter((it) => it.recorded === false).length;
-    const allTip = (own.length === 1 && n === 1 ? (dflt ? 'Put it back to its default' : 'Put it back as ' + chg.ref.had)
-      : (recipes.length ? 'Put back the ' + own.length + ' not set by the sequence' : 'Put all ' + n + ' back as ' + chg.ref.hadThem)
+    const moves = list.some((it) => it.kind === 'applied' && it.inReadings !== false);
+    const dflt = list.filter((it) => it.recorded === false).length;
+    const allTip = (n === 1 ? (dflt ? 'Put it back to its default' : 'Put it back as ' + chg.ref.had)
+      : 'Put all ' + n + ' back as ' + chg.ref.hadThem
         + (dflt ? ', ' + dflt + ' to ' + (dflt === 1 ? 'its default' : 'their defaults') : '')) + (moves ? ', results too' : '');
     const all = chg.busy ? '<span class="chg-busy">No undo while a sequence runs</span>'
-      : !own.length ? '' : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-describedby="${QA.tipId(allTip)}">${recipes.length ? 'Undo the other ' + own.length : n === 1 ? 'Undo' : 'Undo all'}</button>`;
+      : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-describedby="${QA.tipId(allTip)}">${n === 1 ? 'Undo' : 'Undo all'}</button>`;
     const allErr = (QA.S.ui.revertErr || {})['*'];
     // where they are: on their rows (folded ones counted), or listed here under the page each is set on (a link to it)
     // or, one of this page's own with no row now, under where it is set

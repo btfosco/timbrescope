@@ -1361,14 +1361,14 @@
   QA.on('connect', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: false })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('connect-demo', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: true })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('disconnect', () => call(() => QA.post('/api/v1/disconnect', {})));
-  // the settings column's Undo: one setting back as the run on show has it, or (Undo all) every change but a recipe step's
+  // the settings column's Undo: one setting back as the run on show has it, or (Undo all) every change
   // The column's Undo goes through what a settings change goes through (QA.set): the settings, the changes and the stamps
   // taken, the reason under a field it puts back cleared, a stopped live view said; a second setting the rules moved with
   // it is named; a refusal is said on the row it came from (or the card, for Undo all), in the app's words
   const revert = async (where, ask) => {
     QA.S.ui.revertErr = {};
     let r = null;
-    const listed = (id) => QA.changedItems(QA.page()).some((it) => id === '*' ? !it.recipe : it.id === id);
+    const listed = (id) => QA.changedItems(QA.page()).some((it) => id === '*' || it.id === id);
     try {
       r = await ask();
     } catch (e) {
@@ -1384,12 +1384,12 @@
     QA.takeSettings(r);
     (r.reverted || []).concat(r.with || []).forEach((x) => { delete QA.S.ui.fieldErr[x.group + '.' + x.key]; });
     if (r.liveStopped) QA.toast('Continuous mode stopped: ' + r.liveStopped, 7000);
+    // (what else it moved, each with its value; many, by their names)
+    else if ((r.with || []).length > 3) QA.toast('Also put back: ' + r.with.slice(0, 3).map((x) => x.label).join(', ') + ' and ' + (r.with.length - 3) + ' more.', 7000);
     else if ((r.with || []).length) QA.toast(r.with.map((x) => x.label + ' went with it, to ' + QA.valueWords(x.group, x.key, x.value)).join('; ') + '.', 7000);
     QA.render();
     return r;
   };
-  // a change of several settings as one (the Stepped frequency sweep's Signal source put back as the run on show had it)
-  QA.on('set-many', (t) => { const p = JSON.parse(t.dataset.patch || '{}'); return Object.keys(p).length ? QA.setMany(p) : null; });
   QA.on('revert-one', (t) => revert(t.dataset.g + '.' + t.dataset.k, () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k })));
   QA.on('revert-all', () => revert('*', () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: 'all' })));
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh && !sh.committing) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } else if (sh) { t.checked = !!sh.checks[+t.dataset.i]; } });

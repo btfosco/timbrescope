@@ -38,6 +38,34 @@ M_LIST = "|".join(ST.MEASUREMENTS)        # every measurement's key, for the rou
 M_RE = "(" + M_LIST + ")"
 
 
+# While a test sequence runs, from the moment the run is accepted until its end has put the pages back, every request that
+# writes is refused (Handler._held_by_sequence: 409 busy, Controller.HELD_WORDS), but these, by the name of their route: a
+# route that is not here is refused then, so one added later has to be put here on purpose. None: answered by its own rules
+# as at any time; else what its body must be, that it writes nothing. The run's own thread asks nothing here.
+WHILE_A_SEQUENCE_RUNS: Dict[str, Optional[Callable[[dict], bool]]] = {
+    # Stop, Outputs off, the hookup withdrawn, quitting
+    "post_job_cancel": None, "post_outputs_off": None, "post_live_stop": None, "post_hookup_revoke": None, "post_quit": None, "post_quit_answer": None,
+    # the run's own prompts: Continue with its answer, Abort this step, Skip on a rest, the hookup's confirmation
+    "post_job_continue": None, "post_job_abort_step": None, "post_job_skip_rest": None, "post_hookup_confirm": None,
+    # the settings, decided one by one (Controller._need_no_recipe): the limits, what only shows, the project's labels
+    "patch_settings": None, "patch_project": None, "post_settings_defaults": None,
+    # the limits on readings, the limit curves, and the verdict that a page shows
+    "put_limit_rules": None, "patch_limit_rules": None, "put_limit_curve": None, "delete_limit_curve": None, "post_results_analysis": None,
+    # the labels of a run: its name, its note, the notes on its graph
+    "put_run_name": None, "put_run_note": None, "put_run_annotations": None,
+    # what the window shows
+    "put_view": None, "put_overlays": None, "put_reference": None, "post_run_open": lambda b: b.get("settings", "page") != "run",
+    "patch_prefs": None, "post_alerts_clear": None, "post_window": None, "post_window_front": None, "post_dialog": None, "post_reveal": None,
+    "post_selftest": None, "post_selftest_reads": None,
+    # what only reads, and what writes a file to take away (not /dac/testfiles: a step with File playback reads the set last written)
+    "post_recipe_check": None, "post_recipe_load_preset": None, "post_recipe_import": lambda b: b.get("save", True) is False,
+    "post_recipe_export": None, "post_dac_signal": None, "post_tvf_testfile": None,
+    "post_run_analyse": lambda b: b.get("keep", False) is False, "post_runs_import": lambda b: bool(b.get("list")), "post_runs_export": None,
+    "post_compare_save": None, "post_run_audio": None, "post_run_residual": None, "post_export_png": None, "post_report": None,
+    "post_diagnostics_bundle": None, "post_setup_export": None, "post_project_export": None, "post_check384_export": None,
+}
+
+
 def show_in_finder(path: str) -> None:
     """The Finder, on a file or a folder. No test reaches it: tests/conftest.py puts a stand-in here, and an app that a test
     starts as a process of its own is told not to open it (TIMBRESCOPE_FINDER=off)."""
@@ -172,6 +200,17 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "bad_request", unknown_fields_words(f"{method} {path}", unknown, allowed),
                            fields=unknown, allowed=list(allowed))
 
+    def _held_by_sequence(self, method: str, name: str) -> None:
+        """While a test sequence runs, whatever would write is refused, but what WHILE_A_SEQUENCE_RUNS names: the one place that
+        every request passes."""
+        if method in ("GET", "HEAD"):
+            return
+        only = WHILE_A_SEQUENCE_RUNS.get(name, lambda b: False)
+        if only is None or only(self._body()):
+            return
+        with self.ctl.lock:
+            self.ctl._need_no_recipe()
+
     def _host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").split(":")[0]
         return host in ("127.0.0.1", "localhost")
@@ -225,6 +264,7 @@ class Handler(BaseHTTPRequestHandler):
                 mt = re.fullmatch(pattern, path)
                 if mt and m == method:
                     self._check_fields(method, path, name)
+                    self._held_by_sequence(method, name)
                     return getattr(self, name)(*mt.groups())
             if any(re.fullmatch(p, path) for _, p, _, _ in ROUTES):
                 return self._error(405, "method_not_allowed", f"{method} isn't allowed on {path}.")
@@ -415,7 +455,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_settings(self):
         self._json(200, self.ctl.get_settings())
 
-    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only the limits, view settings and the project's labels can be changed (409 busy).")
+    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only the limits, view settings and the project's labels can be changed (409 busy); nearly every other request that writes is refused then too.")
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body(), person=True))
 

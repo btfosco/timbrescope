@@ -188,17 +188,24 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     return settings, assumed
 
 
-ANSWER_KEYS = ("shownRate", "shownFormat", "volume", "fullScaleV", "shows", "shownFilter", "shownMode", "shownFirmware")
-
-
-def _kept_answer_settings(settings: dict, assumed: List[dict]) -> None:
-    """A recalculation kept as a run: its settings without the DAC's typed answers that own settings filled with the
-    program's defaults (listed as assumed), so it holds what the first run kept, no more, and a recalculation of the
-    copy gives what the first run would (0.31.0)."""
-    filled = {a["setting"][len("dac."):] for a in assumed if str(a.get("setting") or "").startswith("dac.")}
-    d = settings.get("dac")
-    if isinstance(d, dict) and filled & set(ANSWER_KEYS):
-        settings["dac"] = {k: v for k, v in d.items() if not (k in ANSWER_KEYS and k in filled)}
+def _as_saved(settings: dict, record: dict, changed: List[dict]) -> dict:
+    """The settings of a recalculation as it is saved as a run: a field that the run's own record does not hold, and that nobody
+    changed, is left out as it was there, for own_settings filled it with the program's default: what the run did not save
+    stays not saved, and a recalculation of the copy gives what one of the first run would."""
+    have = ST.without_retired(ST.renamed_keys(record.get("settings") or {}))
+    asked = {c["setting"] for c in changed}
+    filled = own_settings(record)[0]
+    out = {}
+    for g, kv in settings.items():
+        if g not in ST.SCHEMA or not isinstance(kv, dict):
+            out[g] = kv
+            continue
+        mine = have.get(g) if isinstance(have.get(g), dict) else {}
+        # (one moved from what was filled in, by the rules that tie it to a change: how the copy was read)
+        out[g] = {k: v for k, v in kv.items() if k not in ST.SCHEMA[g] or k in mine or _where(g, k) in asked or filled[g].get(k) != v}
+        if not out[g] and g not in have:
+            del out[g]
+    return out
 
 
 def _kept_answers(results: Any, assumed: List[dict]) -> None:
@@ -588,8 +595,7 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
     out = analyse_capture(raw, record, changes=changes, rid=rid)
     out["keptAs"] = None
     if keep:
-        settings = dict(out["settings"])
-        _kept_answer_settings(settings, out["assumed"])   # (a DAC's answers the first run never kept: not kept now either)
+        settings = _as_saved(out["settings"], record, out["changed"])
         # the mass on the cone the recording was made with, a setting this version took out: how it was made, not how it
         # is read, so kept with the copy's own settings as the original kept it (measured_under says it; nothing reads it)
         made = condition_values(m, record.get("settings"), record.get("results")).get("massG")
@@ -644,9 +650,11 @@ def for_app(ctl: Any, rid: str, body: Optional[dict]) -> dict:
     with ctl.lock:
         sess = ctl._need_project("analyse a run again")
 
+    def current() -> bool:                             # (asked under the lock, as the result is about to be saved)
+        ctl._need_no_recipe()                          # (a DAC's check saved again would change the levels of a sequence's steps)
+        return ctl.session is sess
     try:
-        out = analyse_again(sess, rid, changes=body.get("settings"), keep=keep, lock=ctl.lock,
-                            current=lambda: ctl.session is sess)
+        out = analyse_again(sess, rid, changes=body.get("settings"), keep=keep, lock=ctl.lock, current=current)
     except Refused as e:
         raise ApiError(e.status, e.code, e.message) from None
     if out.get("keptAs"):

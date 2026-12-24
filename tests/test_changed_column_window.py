@@ -164,18 +164,15 @@ def test_a_recipe_steps_setting_has_no_undo_and_none_is_offered_while_a_recipe_r
     st["view"]["page"] = "thd"
     said = "Set by the sequence “Line stage”, step 2"
     st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0, recipe=said), item("thd", "fft", 131072)], "applied": [item("thd", "win", "Hann")]}
+    # (a step's settings are on a page only while its sequence runs: no Undo anywhere in the column then, and the line says why)
+    st["job"] = {"id": "j0001", "kind": "recipe", "state": "running", "recipe": {"name": "Line stage", "steps": [], "run": "q0001"},
+                 "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 0, "n": 1}, "results": []}
     col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
     row = re.search(r'data-chg="thd.freq"[^>]*>.*?<div class="was">(.*?)</div>', col).group(1)
     assert "set by the sequence “Line stage”, step 2" in text(row) and "was-undo" not in row
-    assert 'data-act="revert-one" data-g="thd" data-k="fft"' in col and 'data-act="revert-one" data-g="thd" data-k="win"' in col
     head = text(top(col))
-    assert head.startswith("3 settings changed since this run, 1 by the sequence “Line stage”, step 2") and "Undo the other 2" in head
-    # (Undo all says when it moves the readings on the page: the window, in them, goes back with it)
-    assert 'data-tip="Put back the 2 not set by the sequence, results too"' in top(col)
-    # every change the recipe's: nothing to put back, no button
-    st["changes"]["thd"] = {"run": [item("thd", "freq", 1000.0, recipe=said)], "applied": []}
-    col = window_js(tmp, "return QA.panels('thd');", st, c.schema(), {})
-    assert "1 setting changed since this run, 1 by the sequence “Line stage”, step 2" in text(top(col)) and "revert-all" not in col and "was-undo" not in col
+    assert head.startswith("3 settings changed since this run, 1 by the sequence “Line stage”, step 2") and "No undo while a sequence runs" in head
+    assert "revert-all" not in col and "was-undo" not in col
     # a recipe running: no Undo anywhere in the column, and the line says why
     st["changes"]["thd"] = {"run": [item("thd", "fft", 131072)], "applied": [item("analyzer", "settle", 0.1)]}
     st["job"] = {"id": "j0001", "kind": "recipe", "state": "running", "recipe": {"name": "Line stage", "steps": [], "run": "q0001"},
