@@ -7793,7 +7793,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | For | Methods |
 |---|---|
 | The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `selftest_report`, `selftest_hold_reads`, `quit`, `quit_ask`, `quit_answer`, `diagnostics_bundle` |
-| Settings | `schema`, `settings`, `windows`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
+| Settings | `schema`, `settings`, `windows`, `set`, `undo`, `redo`, `put_settings_back`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
 | Test sequences and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `load_step_preset`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `recipe_steps`, `set_recipe_steps`, `abort_step`, `skip_rest`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |

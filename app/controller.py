@@ -3511,8 +3511,8 @@ class Controller:
         except KeyError:
             return None
 
-    WHOLE_WORDS = ("This run was made by a test sequence, so its settings are used all together: “Use this run’s settings” in the "
-                   "window, or POST /runs/{id}/open with settings run.")
+    WHOLE_WORDS = ("This run was made by a test sequence, so its settings are used all together: choose “Use this run’s settings” at the "
+                   "top of the settings column.")
 
     def _of_sequence(self, rec: Optional[dict]) -> bool:
         """(the lock held or not) Whether a sequence's step made the run, itself or as the run it was recalculated from: its settings
