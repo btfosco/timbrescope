@@ -5652,7 +5652,7 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
             if int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
                 raise ApiError(409, "capture_only", "384 kHz is capture only: a sequence plays signals. Choose 192 kHz or lower.")
-            if described is not None and described != self._sequence_facts(clean, copy.deepcopy(passes), every)["plan"]:
+            if described is not None and described != self._sequence_facts(clean, copy.deepcopy(passes), every, off_you)["plan"]:
                 self._end_hookup("the sequence changed after its hookup was described")
                 raise ApiError(409, "plan_changed", "The sequence changed after its hookup was described. Read the sheet again.")
             entries = len(passes)
@@ -5763,14 +5763,15 @@ class Controller:
     def sequence_plays(self, rid: str, levels: Any = None, every: Any = None, only: Any = None) -> dict:
         """What a run of a recipe asked for so would play, for the hookup sheet (GET /hookup's `recipe`; _sequence_facts).
         Refused where what is asked for is none a run would take (_recipe_asked)."""
-        clean, passes, every, _, _, _ = self._recipe_asked(str(rid), levels, every, only)
+        clean, passes, every, _, left, _ = self._recipe_asked(str(rid), levels, every, only)
         with self.lock:
-            return dict({"id": str(rid)}, **self._sequence_facts(clean, passes, every))
+            return dict({"id": str(rid)}, **self._sequence_facts(clean, passes, every, left))
 
-    def _sequence_facts(self, clean: dict, passes: List[dict], every: Optional[str]) -> dict:
+    def _sequence_facts(self, clean: dict, passes: List[dict], every: Optional[str], left: Iterable[int]) -> dict:
         """(the lock held) What a run of a recipe would play and stop for, bound as _recipe_asked gives it, read off the walk that
         the run's own check makes before anything plays (_recipe_unfit) and the rules it sets a step up by, so the two never
-        differ: {name, plan, blocked, rounds, levels, rests, steps}.
+        differ: {name, before, plan, blocked, rounds, levels, rests, steps}. `left`: the steps left out by their ticks, or of a run
+        of some steps again.
 
         steps: [{round, step (both from 0), plays: "dac", "analyzer" (its outputs) or "nothing" (it listens), neverAboveDbv: the
         most the analyzer's outputs give the device in it, None where they play nothing, search: whether they raise the level
@@ -5781,19 +5782,27 @@ class Controller:
         each None (false) for no such stop}], in the order they run. Only the steps that will run: one turned off, or left out of
         a run of some steps again, plays nothing and sets nothing. rests: the timed rests that are taken, by their place.
         rounds: how many times the steps that follow the level are run; levels: [{level, label, text, all: the rounds, where the
-        run goes through every entry in turn, else None}], of the levels that a step which runs uses.
+        run goes through every entry in turn, else None}], of the levels that a step which runs uses, and the switches of the steps
+        that this run can run. before: what is to be known or set before it starts, at the levels asked for.
         blocked: None, or why a run is certain to be refused, or to stop before a step plays, on this hookup confirmed as it
         stands: {step (from 0) or None, code, words}; steps is [] where the run's own check did not get to the end.
-        plan: a digest of all this and of what each step's settings play."""
+        plan: a digest of all this, of what each step's settings play at the analyzer's sample rate, of its instruction and the
+        reading it asks for, of what it is graded by where the run stops at it if it fails, and of how long each rest is."""
         name = passes[0]["name"]
         passes, plan, _, once_in, after, _, _, refer = self._plan_rounds(passes, every)
         walk: List[dict] = []
         dacs: list = []
         found = self._recipe_unfit(clean, passes, plan, self.settings, refer, once_in, dac_runs=dacs, walk=walk)
+        at = next((g for g, (r, i) in enumerate(plan) if i in after and r == len(passes) - 1), None) if found is None else None
+        if at is not None:                             # the steps after the rounds, in the order that the job will take them
+            *_, on, back = self._sequence_stops(passes, [x for x in walk if (x["round"], x["step"]) in plan[:at]])
+            again: List[dict] = []
+            order, _, _ = self._after_order((clean, self.settings), passes, plan, at, after, refer, once_in, on, back, walk=again)
+            plan, walk = (order, again) if order is not None else (plan, walk)
         rests: Dict[int, set] = {}
         for r, i in plan:
             rests.setdefault(r, set()).update(self._rests_due(passes[r]["steps"], i, rests.get(r, ())))
-        steps, stopped = self._sequence_stops(passes, walk)
+        steps, stopped, _, _ = self._sequence_stops(passes, walk)
         here = self._hookup_key()
         both = any(self.hookup_key_of(s) == here for *_, s in dacs)
         needs = None
@@ -5815,25 +5824,39 @@ class Controller:
         decl, words = clean.get("levels") or {}, passes[0].get("levelText") or {}
         ran = {i for _, i in plan}
         used = {t.get("param", "level") for i, _g, _k, t in LV.tokens(clean) if i in ran}
+        # (a step can run here where it isn't left out and none that it uses the result of is off: its switch then decides)
+        written, deps, bound = clean["steps"], RC.depends_on(clean["steps"]), passes[0]["steps"]
+        used |= {st["switch"] for k, st in enumerate(written) if st.get("switch") and k not in left
+                 and not any(bound[d["step"]].get("off") for d in deps.get(k, []))}
         rounds = len({r for r, i in plan if i not in after}) or 1
-        out = {"name": name, "blocked": blocked, "rounds": rounds, "rests": sorted(set().union(*rests.values())),
+        out = {"name": name, "before": passes[0].get("before") or "", "blocked": blocked, "rounds": rounds, "rests": sorted(set().union(*rests.values())),
                "levels": [{"level": n, "label": decl[n]["label"], "text": words.get(n) or "", "all": rounds if n == every and rounds > 1 else None}
-                          for n in decl if n in used or LV.is_switch(decl[n])],
+                          for n in decl if n in used],
                "steps": steps if found is None else []}
 
         def plays(x: dict) -> dict:                    # (what a step's run settings play; the test conditions typed on the sheet do not)
             return {g: {k: x["s"][g].get(k) for k, f in ST.SCHEMA[g].items() if f.kind == "run" and k not in DAC_CONDITIONS}
                     for g in (x["meas"], "path") + (("dac",) if self._dac_run(x["meas"], x["s"]) else ())}
-        told = [out, [[x["meas"], x["name"], plays(x)] for x in walk]]
+
+        def rules(x: dict) -> list:                    # (what it asks of the person, and, where the run stops at a fail, what decides that)
+            st, m, s = passes[x["round"]]["steps"][x["step"]], x["meas"], x["s"]
+            graded = [st.get("limit"), self.settings["limits"]["on"], s["limits"].get(m), s.get("moreLimits"),
+                      {k: v for k, v in s[m].items() if k not in DAC_CONDITIONS}]
+            return [st.get("ask"), st.get("note"), graded if st.get("onFail") == "stop" else None]
+        told = [out, self.settings["analyzer"]["rate"], [bound[k].get("seconds") for k in out["rests"]],
+                [[x["meas"], x["name"], plays(x), rules(x)] for x in walk]]
         return dict(out, plan=hashlib.sha256(json.dumps(told, sort_keys=True, default=str).encode()).hexdigest()[:16])
 
-    def _sequence_stops(self, passes: List[dict], walk: List[dict]) -> Tuple[List[dict], Optional[dict]]:
+    def _sequence_stops(self, passes: List[dict], walk: List[dict]) -> Tuple[List[dict], Optional[dict], float, Optional[float]]:
         """(the lock held) The steps of _sequence_facts, from the walk of the run's own check ([{round, step, meas, was: the settings
         in force before it, at: with its load connected, s: as it is set up, known: whether every value in it is known before the
         run}]), and the first that this hookup, confirmed, does not let play ({step, plays, s}), or None: a confirmation is carried
         over a stop that asks for what changes (the wiring, a load, a DAC's other format family: _recipe_step_setup), and ends at
-        any other change of the hookup, as patch_settings ends it."""
+        any other change of the hookup, as patch_settings ends it. A step that listens (`plays` nothing) is held back too where a
+        run started on a DAC's hookup stops at the bench once that has ended: Continue there finds none (_pause). Then the load on
+        as they end, and the first load where that is Output impedance's second, to be put back, else None."""
         out, stopped, held, first = [], None, self._hookup_key(), None
+        on, dac, last = E.load_ohms(self.settings), held.startswith("dac|"), None
         for x in walk:
             was, at, s, m = x["was"], x["at"], x["s"], x["meas"]
             st = passes[x["round"]]["steps"][x["step"]]
@@ -5846,21 +5869,29 @@ class Controller:
             if family or held != self.hookup_key_of(s):
                 held = self.hookup_key_of(s) if family else None
             plays = "dac" if self._dac_run(m, s) else "analyzer" if E.needs_tone(m, s) else "nothing"
-            if plays != "nothing" and held is None and stopped is None:
-                stopped = {"step": x["step"], "plays": plays, "s": s}
             load = E.load_ohms(at) if abs(E.load_ohms(at) - E.load_ohms(was)) > 1e-9 else None
             back, first, load2 = first if load is None else None, None, None
+            # its stops before it is set up (one that undoes the step before it is shown after that step, whatever comes next;
+            # the first step's own only in the first round), and the splitter's after
+            owed = last is not None and last["step"] != x["step"] and passes[last["round"]]["steps"][last["step"] + 1:][:1]
+            asks = (st.get("note") or (owed and owed[0].get("ask") and owed[0].get("askAfterPrevious"))
+                    or (st.get("ask") and not st.get("askAfterPrevious") and (x["step"] or not x["round"])))
+            halts = dac and (E.xcorr_chosen(m, s) or (not holds and (rewire or asks or load is not None or back is not None)))
+            if (plays != "nothing" or halts) and held is None and stopped is None:
+                stopped = {"step": x["step"], "plays": plays, "s": s}
+            on, last = load if load is not None else back if back is not None else on, x
             if m == "zout" and s[m].get("side") != "Input":
                 first, second = E._zout.loads_of(s)
                 said = ((st.get("settings") or {}).get(m) or {}).get("load2")
                 load2 = {"ohms": second, "first": first, "times": said.get("timesLoad") if isinstance(said, dict) else None}
+                on = second
             out.append({"round": x["round"], "step": x["step"], "plays": plays,
                         "neverAboveDbv": self._never_above(m, s, x["known"]) if plays == "analyzer" else None,
                         "search": plays == "analyzer" and (m in ("maxout", "tvl") or (m == "imd" and s[m].get("mode") == "Sweep")),
                         "probe": plays == "analyzer" and (s[m].get("drive") or "Generator") != "Generator",
                         "rewired": bool(rewire), "putBack": back, "load": load,
                         "hookup": self._dac_hookup_parts(s)["family"] if family else None, "load2": load2})
-        return out, stopped
+        return out, stopped, on, first
 
     def _other_hookup_words(self, stopped: dict, steps: List[dict]) -> str:
         """Why a run stops at a step that needs another hookup than the project's (_sequence_facts' blocked), and what to do."""
@@ -5868,16 +5899,18 @@ class Controller:
         by = {w: sorted({x["step"] + 1 for x in steps if x["plays"] == w}) for w in ("dac", "analyzer")}
         listed = lambda v: ("step " if len(v) == 1 else "steps ") + (", ".join(map(str, v[:-1])) + " and " if len(v) > 1 else "") + str(v[-1])      # noqa: E731
         source = TM.choice_label("dac", "source", s["dac"]["source"])
-        through = "through a DAC" if stopped["plays"] == "dac" else "from the analyzer's outputs"
+        does = {"dac": "plays through a DAC", "analyzer": "plays from the analyzer's outputs",
+                "nothing": f"stops at the bench with Signal source set to {source}"}[stopped["plays"]]
+        own = by.get(stopped["plays"]) or sorted({n, *by["analyzer"]})
         if (stopped["plays"] == "dac") == ST.dac_digital(self.settings):       # a DAC's hookup both, or the analyzer's both
             moved = [f"{ST.SCHEMA['dac'][k].label} to {TM.choice_label('dac', k, s['dac'][k])}" for k in ("source", "format", "output", "fullScaleV")
                      if s["dac"].get(k) != self.settings["dac"].get(k)]
-            return (f"Step {n} plays {through}, with another hookup than this one ({self._hookup_changed_words(self.settings, s)}). "
+            return (f"Step {n} {does}, with another hookup than this one ({self._hookup_changed_words(self.settings, s)}). "
                     + (f"Set {', '.join(moved)} on {page} first." if moved else "Change the project's settings to match first."))
-        what = f"Step {n} plays {through}, and this project is set up for " + ("the analyzer's outputs. " if stopped["plays"] == "dac" else "a DAC. ")
+        what = f"Step {n} {does}, and this project is set up for " + ("the analyzer's outputs. " if stopped["plays"] == "dac" else "a DAC. ")
         others = by["analyzer" if stopped["plays"] == "dac" else "dac"]
         if others:
-            return what + (f"One run can't use both: turn {listed(by[stopped['plays']])} off, or turn {listed(others)} off and set "
+            return what + (f"One run can't use both: turn {listed(own)} off, or turn {listed(others)} off and set "
                            f"Signal source to {source} on {page} first.")
         return what + f"Set Signal source to {source} on {page} first."
 
@@ -8128,45 +8161,53 @@ class Controller:
         """As the rounds of a run at every level end (the lock held; plan[at:]: the steps run once after the last round,
         grouped by load from the one the plan expected the rounds to end on, _plan_rounds): grouped from the load actually
         on (L2), the job's own record (job.bench_load), so no load is connected twice: a round's steps that couldn't run
-        leave another load on than the plan expected. That load's steps first, in the order planned, then the others as
-        planned, those before the first step that asks something of the bench only (none moves across it:
-        _grouped_by_load). Output impedance's second load, left on by the last step of the rounds, counts as the load it is put
-        back to, unless a step after the rounds runs into it. The check made before the run started is made again for
-        that order (job.checked): where it would refuse it (a step that leaves a setting to the page would find it as a
-        round left it, not as the step planned before it), the steps run as planned, and the log says why."""
-        tail = plan[at:]
-        if len(tail) < 2 or any(r != tail[0][0] or k not in job.after for r, k in tail):
+        leave another load on than the plan expected (_after_order). The check made before the run started is made again for
+        that order (job.checked): where it would refuse it, the steps run as planned, and the log says why."""
+        on = float(job.bench_load if job.bench_load is not None else (self.settings["session"].get("load") or 0.0))
+        due = job.restore_due or job.bench_off or {}
+        order, found, on = self._after_order(job.checked, job.passes, plan, at, job.after, job.refer, job.once_in, on,
+                                             float(due.get("load") or 0.0) if due.get("kind") == "load" else None, job.presets_seen)
+        if found is not None:
+            self._log("job", f"After the last round, the steps run once run as planned, though the load on as the rounds "
+                             f"ended is {'none' if on <= 0 else W.ohms(on)}: in another order {found[0].message}", job=job.id)
+        if order is None:
             return
-        steps = job.passes[tail[0][0]]["steps"]
+        plan[at:] = order[at:]
+        job.round_steps[plan[at][0]] = [k for r, k in plan if r == plan[at][0]]
+        job.after = [k for _, k in plan[at:]]
+        self._log("job", f"After the last round, the steps run once start with those into {'no load' if on <= 0 else W.ohms(on)}, "
+                         "the load on as the rounds ended, so no load is connected twice: "
+                         + ", ".join(f"step {k + 1}" for _, k in plan[at:]) + ".", job=job.id)
+
+    def _after_order(self, checked: Optional[tuple], passes: List[dict], plan: List[Tuple[int, int]], at: int, after: List[int], refer: Any,
+                     once_in: Dict[int, int], on: float, back: Optional[float], presets: Optional[dict] = None,
+                     walk: Optional[list] = None) -> Tuple[Optional[list], Optional[Tuple[ApiError, int]], float]:
+        """(the lock held) The plan with the steps run once after the last round (plan[at:]) in the order they run from the load on
+        as the rounds end (`on`): that load's steps first, in the order planned, then the others as planned, those before the
+        first step that asks something of the bench only (none moves across it: _grouped_by_load); or None where they run as
+        planned. Output impedance's second load, left on by the last step of the rounds, counts as the load it is put back to
+        (`back`, else None), unless a step after the rounds runs into it. Then why the check made before the run (`checked`:
+        what it worked from), made again for that order, refuses it, so that they run as planned (a step that leaves a setting
+        to the page would find it as a round left it, not as the step planned before it), or None; and the load they start
+        from. The job (_group_after) and the hookup sheet (_sequence_facts; `walk`: filled for that order) both ask here."""
+        tail = plan[at:]
+        if len(tail) < 2 or any(r != tail[0][0] or k not in after for r, k in tail):
+            return None, None, on
+        steps = passes[tail[0][0]]["steps"]
 
         def into(k: int) -> float:                     # none (a step that measures into none, `noLoad`): 0
             return float(steps[k].get("load") or 0.0)
-        on = float(job.bench_load if job.bench_load is not None else (self.settings["session"].get("load") or 0.0))
-        back = job.restore_due or job.bench_off
-        if back is not None and back.get("kind") == "load" and not any(abs(into(k) - on) <= 1e-9 for _, k in tail):
-            on = float(back.get("load") or 0.0)
+        if back is not None and not any(abs(into(k) - on) <= 1e-9 for _, k in tail):
+            on = back
         # only those before the first step that asks something of the bench: none moves across it (_grouped_by_load)
         b = next((n for n, (_, k) in enumerate(tail) if self._asks_of_bench(steps[k])), len(tail))
         free = tail[:b]
         first = [x for x in free if abs(into(x[1]) - on) <= 1e-9]
         if not first or abs(into(tail[0][1]) - on) <= 1e-9:
-            return                                     # as planned
-        order = first + [x for x in free if x not in first] + tail[b:]
-        if job.checked is not None:
-            # the check before anything played, made again for this order (a step that leaves a setting to the page
-            # finds it as the steps before it now leave it): where it would refuse it, the steps run as planned
-            found = self._recipe_unfit(job.checked[0], job.passes, plan[:at] + order, job.checked[1], job.refer, job.once_in,
-                                       presets=job.presets_seen)
-            if found is not None:
-                self._log("job", f"After the last round, the steps run once run as planned, though the load on as the rounds "
-                                 f"ended is {'none' if on <= 0 else W.ohms(on)}: in another order {found[0].message}", job=job.id)
-                return
-        plan[at:] = order
-        job.round_steps[tail[0][0]] = [k for r, k in plan if r == tail[0][0]]
-        job.after = [k for _, k in plan[at:]]
-        self._log("job", f"After the last round, the steps run once start with those into {'no load' if on <= 0 else W.ohms(on)}, "
-                         "the load on as the rounds ended, so no load is connected twice: "
-                         + ", ".join(f"step {k + 1}" for _, k in plan[at:]) + ".", job=job.id)
+            return None, None, on                      # as planned
+        order = plan[:at] + first + [x for x in free if x not in first] + tail[b:]
+        found = self._recipe_unfit(checked[0], passes, order, checked[1], refer, once_in, presets=presets, walk=walk) if checked is not None else None
+        return (order if found is None else None), found, on
 
     def _stopped_before(self, job: Job, plan: List[Tuple[int, int]], at: int, pi: int, i: int) -> bool:
         """Whether a recipe's step is skipped because its round stopped at a failed step, as the recipe says (the lock

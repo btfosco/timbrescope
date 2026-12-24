@@ -436,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_settings_defaults(self):
         self._json(200, self.ctl.set_defaults(self._body().get("keys")))
 
-    @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed. ?recipe=<id>: with what a run of that sequence would play and stop for, from the steps that will run: recipe: {id, name, lead, plan, blocked: null or {step, code, words}, rounds, levels, rests, steps: [{round, step, plays: dac | analyzer | nothing, neverAboveDbv, search, probe, rewired, putBack, load, hookup, load2}]}; asked for as the run is: levels=<the run's levels, as JSON>, every=<a level's name, true or false>, only=<steps, from 0: 1,2>, and refused as the run is. blocked: why the run is certain to be refused or to stop before a step plays; plan: a digest to send with the run (POST /recipes/{id}/run).")
+    @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed. ?recipe=<id>: with what a run of that sequence would play and stop for, from the steps that will run: recipe: {id, name, before, lead, plan, blocked: null or {step, code, words}, rounds, levels, rests, steps: [{round, step, plays: dac | analyzer | nothing, neverAboveDbv, search, probe, rewired, putBack, load, hookup, load2}]}; asked for as the run is: levels=<the run's levels, as JSON>, every=<a level's name, true or false>, only=<steps, from 0: 1,2>, and refused as the run is. blocked: why the run is certain to be refused or to stop before a step plays; plan: a digest to send with the run (POST /recipes/{id}/run).")
     def get_hookup(self):
         rid, q = self.query.get("recipe"), self.query
         if not rid:

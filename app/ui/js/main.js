@@ -1463,7 +1463,7 @@
     return !Object.keys((sh && sh.edited) || {}).some((k) => QA.S.ui.fieldErr[k]);
   };
   // (a sequence's, only with what it plays on the sheet: QA.sequenceReady; its hookup confirmed already, nothing is described)
-  const sheetReady = (sh) => !!sh && QA.S.ui.sheet === sh && sh.checks.every(Boolean) && (!sh.before || sh.beforeOk) && (sh.action !== 'recipe' || sh.hookupHeld || !!QA.sequenceReady());
+  const sheetReady = (sh) => !!sh && QA.S.ui.sheet === sh && sh.checks.every(Boolean) && (sh.action !== 'recipe' || sh.hookupHeld || !!QA.sequenceReady()) && (!sh.before || sh.beforeOk);
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
     if (!sheetReady(sh) || sh.committing) return;

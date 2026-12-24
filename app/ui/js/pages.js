@@ -1770,7 +1770,15 @@
     const over = (data, err) => { P.data = data; P.err = data ? null : err || 'the app gave no answer.'; if (QA.S.ui.seqPlan === P) QA.render(); };
     return (async () => QA.get('/api/v1/hookup', q))().then((x) => over((x && x.recipe) || null), (e) => over(null, String((e && e.message) || e)));
   };
-  const sequencePlan = (r) => { let P = QA.S.ui.seqPlan; if (!P || P.mark !== QA.sequenceMark(r)) { QA.readSequence(r); P = QA.S.ui.seqPlan; } return P; };
+  // (the words for before it starts are the answer's too: where they changed since the sheet was opened, it shows the new ones,
+  // and Done is asked again)
+  const sequencePlan = (r) => {
+    let P = QA.S.ui.seqPlan;
+    if (!P || P.mark !== QA.sequenceMark(r)) { QA.readSequence(r); P = QA.S.ui.seqPlan; }
+    const sh = QA.S.ui.sheet, now = P.data ? P.data.before : undefined;
+    if (sh && sh.action === 'recipe' && now !== undefined && now !== (sh.before || '')) { sh.before = now; sh.beforeOk = false; }
+    return P;
+  };
   // The description on the sheet of the sequence about to run, where it is one to confirm and run: here, for this very run, and
   // of a run that this hookup lets play through (else null)
   QA.sequenceReady = () => { const r = QA.recipeOf(QA.S.ui.pendingRecipe), P = r ? sequencePlan(r) : null; return P && P.data && !P.data.blocked ? P.data : null; };
@@ -1804,9 +1812,9 @@
     // the loads it stops to ask for, in the order it asks: the first load put back after Output impedance's second one, a step's
     // own, and that second load, partway through its step
     const TIMES = { 2: 'twice', 3: 'three times', 4: 'four times', 10: 'ten times', 0.5: 'half', 0.25: 'a quarter of', 0.1: 'a tenth of' };
-    const loads = [], ask = (x) => { if (loads.indexOf(x) < 0) loads.push(x); };
+    const loads = [], ask = (x) => loads.push(x), at1 = (x) => 'step ' + (x.step + 1) + (on[x.step].length > 1 ? ' in round ' + (x.round + 1) : '');
     D.steps.forEach((x) => {
-      const before = ' before step ' + (x.step + 1), s2 = x.load2, here = ' at step ' + (x.step + 1);
+      const before = ' before ' + at1(x), s2 = x.load2, here = ' at ' + at1(x);
       if (x.putBack !== null) ask((x.putBack > 0 ? 'the ' + QA.ohms(x.putBack) + ' load put back' : 'the load taken off') + before);
       if (x.load !== null) ask((x.load > 0 ? 'a load of ' + QA.ohms(x.load) : 'the load taken off') + before);
       if (s2) ask(s2.ohms > 0 ? 'a second load of ' + QA.ohms(s2.ohms) + (s2.times ? ' (' + (TIMES[s2.times] || s2.times + ' times') + ' the first, ' + QA.ohms(s2.first) + ')' : '') + here
@@ -1815,9 +1823,9 @@
     if (loads.length) out.push('It stops to ask for ' + list(loads) + '.');
     // the wiring it stops to have changed (the outputs' and inputs' wiring, the channels, the attenuator after the outputs, the
     // gain before the inputs), and a DAC's hookup in its other format family, checked again [design 12.3]
-    const rewired = run.filter((i) => on[i].some((x) => x.rewired));
-    if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before step' + (rewired.length === 1 ? ' ' : 's ') + list(rewired.map((i) => i + 1)) + '.');
-    if (!D.blocked) D.steps.filter((x) => x.hookup).forEach((x) => out.push('It stops for the DAC hookup to be checked in ' + x.hookup + ' before step ' + (x.step + 1) + (on[x.step].length > 1 ? ' in round ' + (x.round + 1) : '') + '.'));
+    const rewired = D.steps.filter((x) => x.rewired);
+    if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before ' + (rewired.length > 1 && rewired.every((x) => on[x.step].length === 1) ? 'steps ' + list(rewired.map((x) => x.step + 1)) : list(rewired.map(at1))) + '.');
+    if (!D.blocked) D.steps.filter((x) => x.hookup).forEach((x) => out.push('It stops for the DAC hookup to be checked in ' + x.hookup + ' before ' + at1(x) + '.'));
     // what plays them: a step a DAC plays is no step that listens (the DAC plays its signals, up to its full scale [design 12.3]);
     // where a DAC plays some, or its hookup is the one to confirm, those the analyzer's outputs play are named too, with the
     // most they give the device, rounded up (a sequence the analyzer alone plays: the sheet's lead gives it). A step that one

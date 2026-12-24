@@ -755,7 +755,7 @@ FLOW = """
     gets.push([p, q ? JSON.parse(JSON.stringify(q)) : null]);
     if (p === '/api/v1/hookup' && q) return mode === 'late' ? new Promise(function (r) { hold = function () { r(answer()); }; }) : Promise.resolve(answer());
     if (p === '/api/v1/hookup') return Promise.resolve(Object.assign(answer(), { recipe: undefined }));
-    return Promise.resolve(Object.assign({}, QA.recipeOf(R), { before: '' }));
+    return Promise.resolve(Object.assign({}, QA.recipeOf(R), { before: H.recipe.before }));
   };
   QA.post = function (p, b) {
     sent.push([p, JSON.parse(JSON.stringify(b))]);
@@ -942,6 +942,197 @@ def test_what_every_built_in_sequence_plays(app, project):  # noqa: F811
     c.set(dac={"source": project})
     got = {r["id"]: letters(c, r["id"]) for r in canned.load()}
     assert got == {rid: x[0 if project == AO else 1] for rid, x in BUILT_IN.items()}, got
+
+
+# -- the closing read's points: the whole of what the sheet says is in the plan, and the stops are the job's own --------------
+HELD = {"name": "Held", "session": {"dut": "device"}, "before": "Warm the amplifier up for 20 minutes.", "steps": [
+    dict(step("thd", "One"), ask="Set the volume to half.", onFail="stop", limit=-60.0), dict(REST, seconds=60), step("thd", "Two", level=-20.0)]}
+
+
+def held(first=None, seconds=60, **top):
+    one, rest, two = HELD["steps"]
+    return dict(HELD, steps=[dict(one, **(first or {})), dict(rest, seconds=seconds), two], **top)
+
+
+def test_the_instructions_the_rests_the_stopping_rules_and_the_analyzer_s_rate_are_in_the_plan(app):  # noqa: F811
+    """What the sheet shows, and what the run reads that changes what plays: with any of it changed after the description was
+    read, the run is refused; with it put back, the plan is the one it was."""
+    c, ctl, _ = app
+    c.new_project("Held", dut="device", device="Amp", load=8)
+    c.set(analyzer={"rate": 48000})
+    c.connect(demo=True)
+    rid = older_sequence.put(ctl, HELD)
+    first = read(c, rid)["recipe"]
+    edit = lambda *a, **k: (lambda: older_sequence.put(ctl, held(*a, **k)))      # noqa: E731
+    changes = {"what to do before it starts": edit(before="Warm the amplifier up for two hours."), "no such words": edit(before=""),
+               "a rest made shorter": edit(seconds=5), "a step's instruction": edit({"ask": "Set the volume to a tenth."}),
+               "a reading asked for": edit({"note": "The bias"}), "what a failed step does": edit({"onFail": "continue"}),
+               "the limit it stops at": edit({"limit": -40.0}), "the analyzer's rate": lambda: c.set(analyzer={"rate": 96000})}
+    missed = []
+    for name, change in changes.items():
+        plan = read(c, rid)["recipe"]["plan"]
+        assert plan == first["plan"], name
+        c.confirm_hookup(by=BY, key=c.hookup()["key"])
+        change()
+        if read(c, rid)["recipe"]["plan"] == plan:
+            missed.append(name)
+        else:
+            with pytest.raises(ClientError) as e:
+                c.run_recipe(rid, plan=plan)
+            assert e.value.code == "plan_changed" and not c.hookup()["confirmed"] and not ctl.jobs, name
+        older_sequence.put(ctl, HELD)
+        c.set(analyzer={"rate": 48000})
+    assert missed == []
+    assert first["before"] == "Warm the amplifier up for 20 minutes."
+    # the project's own limits, where a step stops at them and has none of its own; where no step stops, they change nothing
+    for on_fail, moves in (("stop", True), ("continue", False)):
+        older_sequence.put(ctl, held({"limit": None, "onFail": on_fail}))
+        c.set(limits={"on": True, "thd": -80.0})
+        plan = read(c, rid)["recipe"]["plan"]
+        c.set(limits={"thd": -50.0})
+        assert (read(c, rid)["recipe"]["plan"] != plan) is moves, on_fail
+        plan = read(c, rid)["recipe"]["plan"]
+        c.set(limits={"on": False})
+        assert (read(c, rid)["recipe"]["plan"] != plan) is moves, on_fail
+
+
+def test_words_for_before_it_starts_that_changed_are_shown_and_done_is_asked_again(app):  # noqa: F811
+    """The sheet open with Done ticked, the words then changed: the sheet asks again, shows the new ones and takes no Done for
+    the old."""
+    c, ctl, tmp = app
+    c.new_project("Held", dut="device", device="Amp", load=8)
+    rid = older_sequence.put(ctl, HELD)
+    old = read(c, rid)["recipe"]
+    older_sequence.put(ctl, held(before="Warm the amplifier up for two hours."))
+    new = read(c, rid)["recipe"]
+    ans = window_js(tmp, """
+      var r = QA.recipeOf(%s), hk = QA.S.server.hookup; QA.S.ui.pendingRecipe = r.id;
+      QA.S.ui.sheet = { action: 'recipe', meas: 'thd', checks: hk.checks.map(function () { return true; }), why: false, key: hk.key, before: 'Warm the amplifier up for 20 minutes.', beforeOk: true };
+      var see = function (d) { QA.S.ui.seqPlan = { mark: QA.sequenceMark(r), data: d, err: null }; var h = QA.pages.sheet(); return [/20 minutes/.test(h), /two hours/.test(h), /data-act="before-check" checked/.test(h), /data-act="hookup-confirm"[^>]*disabled/.test(h)]; };
+      var out = [see(%s), see(%s)]; QA.S.ui.sheet.beforeOk = true; out.push(see(%s)); out.push(see(%s)); return out;"""
+                    % (json.dumps(rid), json.dumps(old), json.dumps(new), json.dumps(new), json.dumps(dict(new, before=""))), ctl.state(), c.schema(), {})
+    assert ans[0] == [True, False, True, False]                     # as it was opened: Done, and ready
+    assert ans[1] == [False, True, False, True]                     # the new words, Done not ticked, nothing to confirm with
+    assert ans[2] == [False, True, True, False]                     # ticked for these
+    assert ans[3] == [False, False, False, False]                   # none any more: nothing to tick
+
+
+def test_a_switch_of_a_step_that_this_run_cannot_run_is_no_part_of_it(app):  # noqa: F811
+    c, ctl, _ = app
+    c.new_project("Switches", dut="device", device="Amp", load=8)
+    c.connect(demo=True)
+    yes_no = lambda label: {"label": label, "switch": True, "default": "yes", "choices": [      # noqa: E731
+        {"id": "yes", "label": "Yes", "short": label + ": yes", "on": True}, {"id": "no", "label": "No", "short": label + ": no", "on": False}]}
+    rid = seq(c, "Switches", [dict(step("thd", "One"), switch="one"), dict(step("thd", "Two", level=-20.0), switch="two"),
+                              dict(step("imd", "Uses one"), usesPrevious=True, switch="three")],
+              levels={"one": yes_no("First"), "two": yes_no("Second"), "three": yes_no("Third")})
+
+    def got(only=None, **picks):
+        x = read(c, rid, levels=picks, **({"only": only} if only else {}))["recipe"]
+        return x["plan"], [v["level"] for v in x["levels"]]
+    # step 2 alone, run again: the switch of step 1 is no part of it, nor said; its own is
+    on, off = got("1", one="yes"), got("1", one="no")
+    assert on == off and on[1] == ["two"], (on, off)
+    # the same by the ticks: steps 2 and 3 turned off
+    c.set_recipe_steps(rid, [1])
+    assert c.recipe_steps(rid)["off"] == [1, 2]
+    assert got(two="yes") == got(two="no") == got(three="no") and got()[1] == ["one"]
+    assert "Second" not in sheet(app, rid) and "First: yes" in sheet(app, rid)
+    c.set_recipe_steps(rid, [])
+    # a step that uses one whose switch is off can't run either, whatever its own switch says
+    assert got(two="no", three="yes") == got(two="no", three="no") and got(two="no")[1] == ["one", "two"]
+    assert got(two="yes", three="yes")[0] != got(two="yes", three="no")[0]
+    # and the run described with one pick, sent with the other, is the same run
+    plan = got("1", one="yes")[0]
+    c.confirm_hookup(by=BY, key=c.hookup()["key"])
+    assert c.run_recipe(rid, levels={"one": "no"}, only=[1], plan=plan, wait=True)["state"] == "done"
+
+
+def bench_stops(c, ctl, rid, **kw):
+    """The loads and the wiring that a run stops to ask for, in the order it asks: [(round, step, ohms or "wiring")]."""
+    c.confirm_hookup(by=BY, key=c.hookup()["key"])
+    j, out = c.run_recipe(rid, wait=True, **kw), []
+    while j["state"] == "waiting":
+        p, at = j["prompt"], (ctl.job.pass_index + 1, j["progress"]["index"] + 1)
+        if p.get("step") == "wiring":
+            out.append(at + ("wiring",))
+        elif p.get("measurement") == "zout" and p.get("to") is not None and p.get("step") is None:
+            out.append(at + (float(p["to"]),))
+        elif p.get("step") in ("load", "restore"):
+            out.append(at + (float(p["load"]),))
+        j = c.wait(c.continue_job(j["id"], by=BY, prompt=p["n"])["id"])
+    assert j["state"] == "done", j
+    return out
+
+
+ZOUT = step("zout", "Zout", load2=4.0, pts="1", fft=8192, level=TOKEN)
+FROM_GAIN = {"meas": "noise", "name": "Against the gain", "load": 4, "series": "last", "settings": {"noise": dict(QUICK["noise"], snrRef={"fromGain": {"mv": 5}})}}
+LEFT = {"meas": "thd", "name": "Left", "settings": {"thd": dict(QUICK["thd"], level=TOKEN), "path": {"chan": "Left"}}}
+BENCH = {
+    # the rounds end with Output impedance's 4 Ω on: of the steps after them, the one into 4 Ω comes first
+    "regrouped": (8, [step("thd", "Tone", level=TOKEN), ZOUT, dict(step("thd", "Into 8", level=-40.0), series="last"), dict(step("thd", "Into 4", level=-40.0), load=4, series="last")],
+                  "It stops to ask for a second load of 4 Ω at step 2 in round 1, the 8 Ω load put back before step 1 in round 2, a second load of 4 Ω at step 2 in round 2, "
+                  "a load of 4 Ω before step 4 and a load of 8 Ω before step 3."),
+    # the same, where the step into 4 Ω needs what the one before it measures: as planned
+    "as planned": (8, [step("tvl", "Sweep", **{"from": TOKEN, "to": -10.0, "step": 10.0}), ZOUT, dict(step("thd", "Into 8", level=-40.0), series="last"), FROM_GAIN],
+                   "It stops to ask for a second load of 4 Ω at step 2 in round 1, the 8 Ω load put back before step 1 in round 2, a second load of 4 Ω at step 2 in round 2, "
+                   "the 8 Ω load put back before step 3 and a load of 4 Ω before step 4."),
+    "none on the Project page": (0, [step("thd", "Tone", level=TOKEN), dict(step("thd", "Into 4", level=TOKEN), load=4)],
+                                 "It stops to ask for a load of 4 Ω before step 2 in round 1, the load taken off before step 1 in round 2 and a load of 4 Ω before step 2 in round 2."),
+    "the wiring": (8, [step("thd", "Both", level=TOKEN), LEFT],
+                   "It stops for the wiring to be changed, as the step sets it, before step 2 in round 1, step 1 in round 2 and step 2 in round 2."),
+}
+
+
+@pytest.mark.parametrize("name", BENCH)
+def test_the_stops_at_the_bench_are_the_job_s_own_each_in_its_order(app, name):  # noqa: F811
+    c, ctl, _ = app
+    load, steps, words = BENCH[name]
+    c.new_project("Bench", dut="device", device="Amp", load=load)
+    c.connect(demo=True)
+    rid = seq(c, "Bench", steps, levels=LEVEL)
+    said = sheet(app, rid, ui={"recipeEvery": {rid: "level"}}, every="level")
+    told = []
+    for x in read(c, rid, every="level")["recipe"]["steps"]:
+        at = (x["round"] + 1, x["step"] + 1)
+        told += [at + (y,) for y in (x["putBack"], "wiring" if x["rewired"] else None, x["load"], (x["load2"] or {}).get("ohms")) if y is not None]
+    asked = bench_stops(c, ctl, rid, every="level")
+    assert asked and told == asked, (told, asked)
+    assert words in said, said
+
+
+def cross(name="Cross", source=AO, **more):
+    st = step("noise", name, source, avg=2, avgType="Cross-correlation")
+    return dict(st, **more)
+
+
+def test_a_step_that_listens_and_stops_at_the_bench_on_another_hookup_is_not_offered(app, played, one_part):  # noqa: F811
+    """A DAC project, a Noise & hum step on the analyzer's outputs that is cross-correlated: it plays nothing, its set-up ends
+    the DAC's hookup, and Continue at its splitter instruction finds none. The run ends there, so the sheet says so. The
+    same step without a stop runs, and so does one whose own instruction comes before its set-up."""
+    c, ctl, _ = app
+    dac_project(c, ctl)
+    own = " with Signal source set to Generator, and this project is set up for a DAC. "
+    alone = "Set Signal source to Generator on " + PAGE + " first."
+    quiet = step("noise", "Quiet", AO)
+    cases = (
+        ([cross()], 1, "Step 1 stops at the bench" + own + alone),
+        ([quiet, dict(step("noise", "Asks", AO), ask="Short the inputs.")], 2, "Step 2 stops at the bench" + own + alone),
+        ([quiet, dict(step("noise", "Asks", AO), note="The bias")], 2, "Step 2 stops at the bench" + own + alone),
+        ([quiet, dict(step("noise", "Load", AO), load=4)], 2, "Step 2 stops at the bench" + own + alone),
+        ([step("noise", "Codes"), cross()], 2, "Step 2 stops at the bench" + own + "One run can't use both: turn step 2 off, or turn step 1 off and set "
+         "Signal source to Generator on " + PAGE + " first."),
+        ([quiet, dict(quiet, name="Again")], None, ""),
+        ([dict(quiet, ask="Short the inputs.", note="The bias"), quiet], None, ""))
+    for k, (steps, at, line) in enumerate(cases):
+        c.set(noise={"avgType": "Power"}, dac={"source": DAC})      # (a run that ends there leaves its step's settings)
+        rid = seq(c, f"Listens {k}", steps)
+        got = drawn(app, rid)
+        end, why, kept = stopped(c, ctl, rid)
+        # what the run does, first: it ends at that step's Continue, or goes through
+        assert (end, kept) == (("done", len(steps)) if at is None else ("failed", at - 1)), (k, end, why, kept)
+        assert at is None or "nothing more was played" in why, (k, why)
+        assert (got["line"], got["ready"]) == (line, at is None), (k, got)
 
 
 # -- the Python client and the command line -----------------------------------------------------------------------------------
