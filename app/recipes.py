@@ -1342,26 +1342,48 @@ def runs_with_dac(step: dict, settings: dict) -> bool:
     return ST.dac_reads(step.get("meas"), {"dac": dict(settings.get("dac") or {}, **own)})
 
 
-def always_with_dac(steps: Any, i: int, settings: dict) -> bool:
-    """Whether step `i` of a sequence runs with a DAC whatever its other steps do: its own Signal source is a DAC's, or it
-    takes the project's (`settings`), that is one, and no step of the sequence sets Signal source. A source that a step sets
-    stays in force for the steps after it, in every round, but only where that step runs: turned off, skipped by its switch or
-    couldn't run, it sets nothing (Controller._recipe_step_setup). So a step after it may play the analyzer's generator."""
+def goes_round(recipe: Any) -> bool:
+    """Whether a run of a sequence may take its steps more than once: at every entry of a level, or once for each format."""
+    levels = recipe.get("levels") if isinstance(recipe, dict) else None
+    return isinstance(recipe, dict) and bool(recipe.get("everyFormat") or LV.steppable(levels if isinstance(levels, dict) else {}))
+
+
+def sources(steps: Any, i: int, settings: dict, rounds: bool = True) -> List[Any]:
+    """Every Signal source that step `i` of a sequence may run with, over every choice of which other steps run: its own, or
+    that of a step before it, or the project's (`settings`). A source that a step sets stays in force for the steps after it,
+    and in a run of more than one round (`rounds`: goes_round) for those before it too, but only where that step runs: turned
+    off or skipped by its switch, it sets nothing (Controller._recipe_step_setup). One whose result step `i` uses runs
+    whenever `i` does (needed_by), so nothing from before it reaches `i`."""
     def states(st: Any) -> Any:
         s = st.get("settings") if isinstance(st, dict) else None
         return _plain(s.get("dac")).get("source") if isinstance(s, dict) else None
-    own = [states(st) for st in steps]
-    if own[i] is None and any(x is not None for x in own):
-        return False
-    return ST.dac_reads(steps[i].get("meas"), {"dac": {"source": own[i] if own[i] is not None else (settings.get("dac") or {}).get("source")}})
+    own, page = [states(st) for st in steps], (settings.get("dac") or {}).get("source")
+    if own[i] is not None:
+        return [own[i]]
+    if rounds:
+        return list(dict.fromkeys([page] + [x for x in own if x is not None]))
+    out, sure = [], set(needed_by(steps, [i]))
+    for k in range(i - 1, -1, -1):
+        if own[k] is not None:
+            out.append(own[k])
+            if k in sure:
+                return list(dict.fromkeys(out))
+    return list(dict.fromkeys(out + [page]))
 
 
-def not_used(steps: Any, i: int, settings: Optional[dict], g: str, k: str) -> bool:
+def may_play(steps: Any, i: int, settings: dict, rounds: bool = True) -> Tuple[bool, bool]:
+    """Whether step `i` may play the analyzer's generator, and whether it may play through a DAC, over every choice of which
+    other steps run (sources). The sequence editor shows the settings of each that it may (creator.js, C.mayPlay: the same rule)."""
+    with_dac = {ST.dac_reads(steps[i].get("meas"), {"dac": {"source": x}}) for x in sources(steps, i, settings, rounds)}
+    return False in with_dac, True in with_dac
+
+
+def not_used(steps: Any, i: int, settings: Optional[dict], g: str, k: str, rounds: bool = True) -> bool:
     """Whether a setting that step `i` states does nothing there whatever the other steps do, so that the sequence editor
     does not show it, list it or reset it (it stays in the file as it came): the measurement's own Generator level, in dBV, of a
-    step that always runs with a DAC, for which the analyzer's outputs play nothing (engine.needs_tone)."""
+    step that never plays the analyzer's generator (may_play), for which the analyzer's outputs play nothing (engine.needs_tone)."""
     m = steps[i].get("meas")
-    return settings is not None and k == "level" and g == m and m != "dac" and always_with_dac(steps, i, settings)
+    return settings is not None and k == "level" and g == m and m != "dac" and not may_play(steps, i, settings, rounds)[0]
 
 
 def _preset_group(meas: str, kept: Any) -> dict:
@@ -1787,7 +1809,7 @@ def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict
             leaves = dict(D[g], **{k: v for k, v in kv.items() if k in D[g] and not isinstance(v, dict)})
             for k, v in kv.items():
                 f = ST.SCHEMA[g].get(k)
-                if f is None or not_used(all_steps, i, project, g, k):
+                if f is None or not_used(all_steps, i, project, g, k, goes_round(draft)):
                     continue
                 shared = g == "path" or k in PROJECT_OWN.get(g, ())
                 default, words = beside(g, k, f.unit) if shared else (ST.default_in(g, k, leaves), "")

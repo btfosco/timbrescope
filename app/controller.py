@@ -4813,7 +4813,8 @@ class Controller:
                         continue
                     bv = ((bst.get("settings") or {}).get(g) or {}).get(k, v) if bst else v
                     try:
-                        entry["preview"].setdefault(g, {})[k] = RC.resolve(bv, s, None, unit, RC.setting_label(g, k))
+                        prior, at = self._known_before(work, i, v, setups[i], s)
+                        entry["preview"].setdefault(g, {})[k] = RC.resolve(bv, at, prior, unit, RC.setting_label(g, k))
                     except Exception as e:               # noqa: BLE001
                         entry["preview"].setdefault(g, {})[k] = None
                         entry["why"].setdefault(g, {})[k] = str(e)
@@ -4832,13 +4833,47 @@ class Controller:
                            "steps": [{"name": (st or {}).get("name") or "", "ask": (st or {}).get("ask") or ""} for st in bound.get("steps") or []]}
         return out
 
+    def _known_before(self, work: dict, i: int, v: dict, setup: Optional[dict], s: dict) -> Tuple[Optional[dict], dict]:
+        """What a value of step `i` that stands on a measurement (`v`: fromL1, fromGain) can be worked out from before the run:
+        the `prior` and the settings that RC.resolve takes. RecipeError, saying why, where the run may play another figure: a step
+        of the sequence measures it, the format or the device hangs on which steps run, or no DAC check has found L1. (With no
+        Level & distortion step before it, fromGain is its other value for certain.)"""
+        steps, rounds = work["steps"], RC.goes_round(work)
+        before = [(k, st) for k, st in enumerate(steps) if isinstance(st, dict) and k != i and (rounds or k < i)]
+        if "fromGain" in v:
+            thd = [k for k, st in before if st.get("meas") == "thd"]
+            if thd:
+                raise RC.RecipeError(f"step {thd[-1] + 1} measures the gain when the sequence runs")
+        dac = ((setup or {}).get("settings") or {}).get("dac")
+        if "fromL1" not in v or dac is None:
+            return None, s
+        at, here = dict(s, dac=dac, path=setup["settings"]["path"]), ((steps[i].get("settings") or {}).get("dac") or {})
+        moved = {k for _, st in before for g in ("dac", "path") for k in ((st.get("settings") or {}).get(g) or {}) if g == "path" or k in RC.PROJECT_OWN["dac"]}
+        if work.get("everyFormat"):
+            moved |= {"format", "rate", "bits", "dsdRate"}
+        moved -= set() if work.get("everyFormat") else set(here)
+        if dac["format"] == "DSD" and "format" not in moved:
+            return None, at                                # (re 0 dB SA-CD: no L1 in it)
+        check = [k for k, st in before if st.get("meas") == "dac"]
+        if check:
+            raise RC.RecipeError(f"step {check[-1] + 1} measures the DAC's maximum input level when the sequence runs")
+        if moved:
+            raise RC.RecipeError("the DAC's maximum input level depends on its format and connection, and these on which steps run")
+        l1 = self._l1_of(at)
+        if l1 is None:
+            raise RC.RecipeError("no DAC check in the project has found the DAC's maximum input level for this device and format")
+        return {"l1Dbfs": l1}, at
+
     def _setups(self, work: dict, bound: Optional[dict], settings: dict) -> List[Optional[dict]]:
         """What each step of a draft runs with, from the project as it stands: set up one after the other by the function
         that sets a step up for a run (RC.set_up). [{settings: {the measurement's group, path, and dac for a step that
-        runs with a DAC}, setBy: {"group.key": {step, name}} (the settings of the project, RC.PROJECT_OWN, that an earlier
-        step of the sequence sets), dac: whether it runs with a DAC}, or None for a step that can't be read]. What can't be
-        worked out now (a value that needs the load) is left at the default."""
+        may run with a DAC, with the source in force where every step runs}, setBy: {"group.key": {step, name}} (the settings of
+        the project, RC.PROJECT_OWN, that an earlier step of the sequence sets), dac: whether it runs with a DAC where every step
+        runs, may: {generator, dac}: whether it may play the analyzer's generator, and through a DAC, whichever steps run
+        (RC.may_play)}, or None for a step that can't be read]. What can't be worked out now (a value that needs the load) is
+        left at the default."""
         out: List[Optional[dict]] = []
+        rounds = RC.goes_round(work)
         by: Dict[str, dict] = {}
         s = settings
         steps = work.get("steps") if isinstance(work.get("steps"), list) else []
@@ -4855,21 +4890,28 @@ class Controller:
                     s = LV.with_load(s, float(st["load"]))
                 elif bound and bound["steps"][i].get("noLoad"):
                     s = dict(s, session=dict(s["session"], load=0.0, loadWatts=0.0))
-                x = None
-                for tried in (step, dict(step, settings={g: {k: v for k, v in kv.items() if not isinstance(v, dict)} for g, kv in own.items()}),
-                              dict(step, settings={}, limit=None)):
-                    try:
-                        x, _ = RC.set_up(tried, s, self._vp, {"l1Dbfs": self._l1_of}, None, _held_to_ceiling)
-                        break
-                    except (ST.SettingsError, RC.RecipeError):
-                        continue
+
+                def made(on: dict, step: dict = step, own: dict = own) -> Optional[dict]:
+                    for tried in (step, dict(step, settings={g: {k: v for k, v in kv.items() if not isinstance(v, dict)} for g, kv in own.items()}),
+                                  dict(step, settings={}, limit=None)):
+                        try:
+                            return RC.set_up(tried, on, self._vp, {"l1Dbfs": self._l1_of}, None, _held_to_ceiling)[0]
+                        except (ST.SettingsError, RC.RecipeError):
+                            continue
+                    return None
+                x = made(s)
                 if x is None:
                     out.append(None)
                     continue
                 stated = {f"{g}.{k}" for g, kv in own.items() for k in kv if k in RC.PROJECT_OWN.get(g, ())}
-                dac = RC.runs_with_dac(step, s)
-                out.append({"settings": {g: copy.deepcopy(x[g]) for g in dict.fromkeys((m, "path") + (("dac",) if dac else ()))},
-                            "setBy": {k: dict(v) for k, v in by.items() if k not in stated}, "dac": dac})
+                dac, (gen, digital) = RC.runs_with_dac(step, s), RC.may_play(steps, i, settings, rounds)
+                shown = {g: copy.deepcopy(x[g]) for g in dict.fromkeys((m, "path") + (("dac",) if dac else ()))}
+                if digital and not dac:                    # (it may with another choice of steps: as it is set up then)
+                    y = made(dict(s, dac=dict(s["dac"], source=next(z for z in RC.sources(steps, i, settings, rounds) if z in ST.DAC_DIGITAL))))
+                    if y is not None:
+                        shown["dac"] = dict(copy.deepcopy(y["dac"]), source=x["dac"]["source"])
+                out.append({"settings": shown, "setBy": {k: dict(v) for k, v in by.items() if k not in stated}, "dac": dac,
+                            "may": {"generator": gen, "dac": digital}})
                 by.update({k: {"step": i, "name": str(st.get("name") or ST.TITLES[m])} for k in stated})
                 s = x
             except Exception:                            # noqa: BLE001  (a draft of any shape: the problem says what is wrong)

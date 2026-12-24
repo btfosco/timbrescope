@@ -2746,7 +2746,7 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
    "clash": {"id": "my-line-stage", "name": "My line stage", "file": "my-line-stage.json", "builtin": false, "by": "id"},
    "changes": {"fromDefaults": [...], "fromOriginal": {"recipe": [...], "steps": [...]}, "counts": {"fromDefaults": 4, "fromOriginal": 1}},
    "steps": [{"tokens": {"thd": {"outV": "measurement level, in volts"}}, "preview": {"thd": {"outV": 1.0}}, "why": {},
-              "setup": {"settings": {"thd": {"freq": 1000.0, "…": "…"}, "path": {"…": "…"}}, "setBy": {}, "dac": false}}],
+              "setup": {"settings": {"thd": {"freq": 1000.0, "…": "…"}, "path": {"…": "…"}}, "setBy": {}, "dac": false, "may": {"generator": true, "dac": false}}}],
    "picks": {"level": "1v"}, "levelText": {"level": "1 V"}, "worked": {"level": {"third": "3.33 W"}},
    "text": {"about": "…", "needs": "…", "steps": [{"name": "Gain and distortion at 1 V", "ask": "…"}]},
    "older": null}
@@ -2773,13 +2773,16 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   that an earlier step sets (`"PCM sample rate: 48 kHz (Project: 96 kHz)"`, `"(Step 1: 96 kHz)"`; `null` and `"Default: project
   setting"` with no project open), and the setting is listed whatever its value; for a limit `null` and `"Default: project limit"`, and
   a limit of the step's own is always listed; for a setting whose default hangs on another setting (`defaultWhen` of the schema) the
-  default that goes with it. The generator level in dBV of a step that runs with a DAC whatever the other steps do is not listed. `steps` gives each step's level and relative
+  default that goes with it. The generator level in dBV of a step that runs with a DAC whichever other steps run is not listed. `steps` gives each step's level and relative
   values in words, with what they work out at now (`preview`, against the open project, or the app's settings with
-  none open; `null` with the reason in `why` when it can't be), `worked` what the draft's entries worked out from the
+  none open; `null` with the reason in `why` when it can't be, and, since 0.59.0, where the run may play another figure: a
+  `fromL1` or `fromGain` whose L1 or gain a step of the sequence measures, or an L1 that no DAC check has found or that depends on which steps run), `worked` what the draft's entries worked out from the
   project come to as it stands (as the levels answers below give it), and `text` the sequence's words at `levels`.
   Since 0.57.0:
   - each step's `setup` is what it runs with as the project stands, from the function that sets a step up for a run:
-    `settings` (its measurement's group and `path`, and `dac` for a step that runs with a DAC), `dac` (whether it does) and
+    `settings` (its measurement's group and `path`, and `dac` for a step that may run with a DAC), `dac` (whether it does where every
+    step runs), `may` (since 0.59.0: `{generator, dac}`, whether it may play the analyzer's generator and whether it may run with a DAC:
+    a step that is turned off sets no Signal source for the others, so both can be true) and
     `setBy` (`{"dac.rate": {"step": 0, "name": "DAC check"}}`: the settings of `steps.projectOwn` that an earlier step of the
     sequence sets, `step` from 0). `null` for a step that can't be read.
   - `projectLimit` (since 0.59.0), for a step with no `limit` of its own while a project is open: `{on, unit, value, applies}`.

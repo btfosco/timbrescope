@@ -301,11 +301,14 @@
     : [R.inp(g, 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp(g, 'stop', 'Stop frequency', 'Hz', 'fr_range')]);
   // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
   // shown as it works out now, not typed; Make it a plain value puts a number in its place
+  // (Make it a plain value where its figure is not known before the sequence runs: the field open, empty, for the person's own)
+  QA.crShown = (x) => +(+x).toPrecision(4);
   const crToken = (g, k, lbl, unit, topic, tk, fmt) => {
-    const shown = tk.preview === null || tk.preview === undefined || !isFinite(tk.preview) ? '—' : String(+(+tk.preview).toPrecision(4));
-    const words = cap(tk.words) + '.' + (shown === '—' && tk.why ? ' ' + cap(tk.why) + '.' : shown !== '—' ? ' As the project stands now.' : ''), own = ownOf(g, k), U = under(g, k, { fact: words });
-    return `<div class="row${own ? ' away' : ''}" data-cr-key="${g}.${k}"${fitAttr(1)}>${crLabel(lbl, topic, g, k)}<div class="field tok numeric"><input class="num" value="${esc(shown)}" readonly aria-readonly="true" aria-label="${esc(lbl)}" tabindex="-1">${unit ? `<span>${esc(unit)}</span>` : ''}</div>${ownLine(g, k, lbl, own, fieldWords(g, k, own && own.def, unit, null, fmt))}${U.html}`
-      + `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`;
+    const shown = tk.preview === null || tk.preview === undefined || !isFinite(tk.preview) ? '—' : String(QA.crShown(tk.preview)), fe = tk.typing ? cr.err(g, k) : null;
+    const words = cap(tk.words) + '.' + (shown === '—' && tk.why ? ' ' + cap(tk.why) + '.' : shown !== '—' ? ' As the project stands now.' : ''), own = ownOf(g, k), U = under(g, k, { fact: words, bad: fe && fe.text });
+    return `<div class="row${own ? ' away' : ''}" data-cr-key="${g}.${k}"${fitAttr(1)}>${crLabel(lbl, topic, g, k)}<div class="field ${tk.typing ? (fe ? 'bad ' : '') : 'tok '}numeric">${tk.typing ? `<input data-set="${g}.${k}" data-unit="${esc(unit || '')}" class="num" value="${esc(fe && fe.typed !== undefined ? fe.typed : '')}" placeholder="Type a value" aria-label="${esc(lbl)}"${told(g, k, '', U, own)} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>`
+      : `<input class="num" value="${esc(shown)}" readonly aria-readonly="true" aria-label="${esc(lbl)}" tabindex="-1">`}${unit ? `<span>${esc(unit)}</span>` : ''}</div>${ownLine(g, k, lbl, own, fieldWords(g, k, own && own.def, unit, null, fmt))}${U.html}`
+      + (tk.typing ? '</div>' : `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`);
   };
   // A setting that a step can't set (the project's alone) has no row: it is a line of the block From project (crFacts)
   const crFixed = (g, k, lbl, unit, options) => {
@@ -598,7 +601,8 @@
     if (cr) {
       const keep = rows.filter(crOwn);
       if (!keep.length) return '';
-      const ck = 'creator:' + page + ':' + title, cshut = !!QA.S.ui.folded[ck];
+      if (cr.either) keep.unshift(partOf('fact', routeOf(keep), '').replace('class="hint fact"', 'class="hint fact cr-route"'));
+      const ck = 'creator:' + page + ':' + title + (cr.rest ? ':dac' : ''), cshut = !!QA.S.ui.folded[ck];
       return panelHtml(title, topic, cshut ? [] : keep, chip, ck, cshut);
     }
     const key = page + ':' + title, shut = !!QA.S.ui.folded[key];
@@ -607,12 +611,21 @@
     if (chg) rows.join('').replace(/data-chg="([^"]+)"/g, (all, id) => { if (mine.indexOf(id) < 0) mine.push(id); return all; });
     return panelHtml(title, topic, shut ? [] : rows, chip, key, shut, mine);
   };
+  // A step that may play the analyzer's outputs or through a DAC, by which other steps run (creator.js, C.mayPlay): which of the two
+  // reads a card, and what of the measurement's own card a DAC run takes as well (dacTakes)
+  const routeOf = (rows) => {
+    const names = [];
+    if (cr.dacRows || cr.rest) return 'Used when this step runs through the DAC.';
+    rows.join('').replace(/data-(?:set|cr-key)="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { const n = (((QA.S.schema || {}).groups || {})[g] || {})[k]; if (n && dacTakes(k) && names.indexOf(n.label) < 0) names.push(n.label); return all; });
+    return 'Used when this step runs from the analyzer’s outputs.' + (names.length ? ' The DAC run also takes ' + names.slice(0, -1).join(', ') + (names.length > 1 ? ' and ' : '') + names[names.length - 1] + '.' : '');
+  };
   // In the creator a panel keeps a row only if it sets one of the measurement's own run or analysis settings, or, on a step
   // that runs with a DAC, one of the DAC page's (wiring, buttons, curves and readings are the page's, not a recipe's); the
   // settings shown are noted for Other settings.
   const crOwn = (row) => {
     let own = false;
     String(row).replace(/data-(?:set|cr-key)="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => {
+      if (cr.rest && cr.rest[g + '.' + k]) return all;       // (drawn for the analyzer's outputs already)
       const f = ((QA.S.schema && QA.S.schema.groups[g]) || {})[k];
       if ((g === page || (g === 'dac' && cr.dac && cr.dacRows)) && f && (f.kind === 'run' || f.kind === 'analysis')) { own = true; cr.drawn[g + '.' + k] = true; if (g === page) cr.shown[k] = true; }
       return all;
@@ -988,6 +1001,14 @@
   // (fix 2, item 9) a sweep's: what the selected points take, as the DAC plan takes them (Start and Stop only for the
   // per-octave choices of PCM; your list for Custom; nothing more for the ISO choices or DSD)
   const sweepReads = (g) => (S.dac.format === 'DSD' && g === 'tvf' ? 'Sweep points' : S[g].pts === 'Custom' ? 'Sweep points and your list' : S[g].pts === 'ISO' || S[g].pts === 'ISO3' ? 'Sweep points' : 'Sweep points, Start frequency and Stop frequency');
+  // (by key, for a step that may play either way: app/settings.py dac_own_reads, and what the DAC run's spectrum is drawn with)
+  const dacTakes = (k) => {
+    if (page === 'thd') return k === 'fft' || k === 'win';
+    if (page === 'trend') return k === 'duration' || k === 'every';
+    if (page !== 'tvf' && page !== 'xtalk') return false;
+    const p = S[page].pts, set = cr.SD.dac.format === 'DSD' && page === 'tvf' ? [] : p === 'Custom' ? ['list'] : p === 'ISO' || p === 'ISO3' ? [] : ['start', 'stop'].concat(page === 'xtalk' ? [] : ['spacing'], p === 'PPO' ? ['perOct'] : p === 'N' ? ['count'] : []);
+    return k === 'pts' || set.indexOf(k) >= 0;
+  };
   const OWN_READS = { thd: 'FFT size and Window', tvf: () => sweepReads('tvf'), xtalk: () => sweepReads('xtalk'), trend: 'Measurement duration and Logging interval', noise: 'Mains frequency',
     // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
     nmod: 'Test', oob: 'Test', lowlevel: 'Test, its offsets and the tone’s frequency', jtest: 'Word length' };
@@ -2275,6 +2296,9 @@
     try {
       if (!pages[pg] || !S[pg]) return '';
       const out = [].concat(pages[pg](common()));
+      // (a step that may run either way: drawn once more as its DAC run has it, for what only that one reads of the measurement's own)
+      const by = (S1) => { S = S1; QA.settings = () => S1; };
+      if (cr.either) { cr.rest = Object.assign({}, cr.drawn); by(c.SD); out.push(...[].concat(pages[pg](common()))); cr.rest = null; by(c.S); }
       const sch = (QA.S.schema && QA.S.schema.groups[pg]) || {}, own = ((c.own || {})[pg]) || {};
       const rest = Object.keys(sch).filter((k) => (sch[k].kind === 'run' || sch[k].kind === 'analysis') && !cr.shown[k] && !(cr.unused && cr.unused(pg, k)) && (!sch[k].conditional || Object.prototype.hasOwnProperty.call(own, k)));
       const row = (k) => {
@@ -2286,6 +2310,7 @@
       if (rest.length) out.push(panel('Other settings', 'recipe_other', rest.map(row)));
       if (cr.dac) {                                    // (a step that runs with a DAC reads the DAC page's settings: the same rows as there)
         cr.dacRows = true;
+        by(c.SD || c.S);
         out.push(panel('Format', 'dac_format', formatRows()), panel('Acquisition', 'dac_capture', captureRows(true).concat(analysisRows())));
       }
       return factsBlock() + stacksOf(out);

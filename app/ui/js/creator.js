@@ -58,16 +58,33 @@
     const row = (((QA.S.schema || {}).defaultWhen || {})[g + '.' + k] || []).find((r) => Object.keys(r.when).every((x) => is(x) === r.when[x]));
     return row ? row.default : f.default;
   };
-  // Whether step i runs with a DAC whatever the other steps do (recipes.always_with_dac): its own Signal source is a DAC's, or it
-  // takes the project's, that is one, and no step sets Signal source. A source that a step sets holds for the steps after it only
-  // where that step runs: turned off or skipped, it sets nothing
+  // What step i may play, over every choice of which other steps run (recipes.may_play, sources: one rule, and one test holds both to
+  // it): {generator, dac, source: the DAC's source it may have, by: the other steps that set one}. Its own Signal source, else that of
+  // a step before it, or the project's: a step that is turned off or skipped sets nothing. In a run of more than one round a step after
+  // it counts too; and one whose result it uses runs whenever it does, so nothing from before that one reaches it
   const sourceOf = (st) => { const v = ((st.settings || {}).dac || {}).source; return v === undefined || isTok(v) ? null : v; };
   const digital = (v) => QA.DAC_DIGITAL.indexOf(v) >= 0;
-  C.alwaysDac = (c, i) => {
-    const steps = c.draft.steps, m = steps[i].meas, own = sourceOf(steps[i]);
-    if (QA.DAC_ONLY.indexOf(m) >= 0) return true;
-    if (QA.DAC_CAPABLE.indexOf(m) < 0 || (own === null && steps.some((st) => sourceOf(st) !== null))) return false;
-    return digital(own !== null ? own : QA.S.server.project ? ((QA.S.server.settings || {}).dac || {}).source : '');
+  const uses = (steps, i) => {                              // (recipes.depends_on, needed_by)
+    const out = [], todo = [i], before = (k, is) => { for (let j = k - 1; j >= 0; j--) if (steps[j].meas !== 'rest' && is(steps[j].meas)) return [j]; return []; };
+    while (todo.length) {
+      const k = todo.pop(), st = steps[k];
+      before(k, (m) => m === 'thd' && /"fromGain"/.test(JSON.stringify(st.settings || {}))).concat(before(k, (m) => m === 'dac' && st.meas !== 'dac'), before(k, () => st.usesPrevious === true))
+        .forEach((j) => { if (out.indexOf(j) < 0) { out.push(j); todo.push(j); } });
+    }
+    return out;
+  };
+  C.mayPlay = (c, i) => {
+    const d = c.draft, steps = d.steps, m = steps[i].meas, own = sourceOf(steps[i]), page = QA.S.server.project ? ((QA.S.server.settings || {}).dac || {}).source : '';
+    if (QA.DAC_ONLY.indexOf(m) >= 0) return { generator: false, dac: true, source: null, by: [] };
+    if (QA.DAC_CAPABLE.indexOf(m) < 0) return { generator: true, dac: false, source: null, by: [] };
+    const rounds = !!d.everyFormat || Object.keys(d.levels || {}).some((n) => !d.levels[n].switch && (d.levels[n].choices || []).length > 1), sure = uses(steps, i), by = [];
+    let all = own !== null ? [own] : [];
+    if (own === null) {
+      let k = rounds ? steps.length : i;
+      while (--k >= 0) if (k !== i && sourceOf(steps[k]) !== null) { by.unshift(k); all.push(sourceOf(steps[k])); if (!rounds && sure.indexOf(k) >= 0) break; }
+      if (k < 0) all = all.concat([page]);
+    }
+    return { generator: all.some((x) => !digital(x)), dac: all.some(digital), source: all.find(digital) || null, by };
   };
   const runs = (f) => !!f && (f.kind === 'run' || f.kind === 'analysis');
   const sentence = (t) => { const s = String(t || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?…]$/.test(s) ? '' : '.') : ''; };
@@ -322,7 +339,7 @@
     const key = JSON.stringify([st.project ? st.project.path : null, st.settings]), moved = c.projectKey !== undefined && c.projectKey !== key;
     c.seen = st.settings;
     c.projectKey = key;
-    if (moved) { c.rev += 1; schedule(c, 100); }
+    if (moved) { c.rev += 1; schedule(c, 100); }             // (Reset all, armed: runCheck looks at what it would take out now)
   };
   // What the project's limit comes to for a step that has none of its own, from the app's last answer (projectLimit of the check);
   // null while that is of another draft or another project
@@ -339,6 +356,7 @@
       if (cur() === c && c.rev === rev) {
         c.check = r;
         c.checkRev = rev;
+        if (c.resetArm && c.resetArm.of !== resetOf(c)) c.resetArm = false;
         c.checkErr = null;
         c.limitsOf = gradedBy(c);
         c.draft.steps.forEach((st, i) => { const x = ((r.steps || [])[i] || {}).setup; if (x) c.setups.set(st, { meas: st.meas, setup: x, own: clone(st.settings || {}) }); else c.setups.delete(st); });
@@ -393,10 +411,12 @@
       } else if (load === 0) { S.session.load = 0; S.session.loadWatts = 0; }
     }
     const own = step.settings || {}, last = c.setups ? c.setups.get(step) : null, kept = last && last.meas === m ? last : null;
+    // (what the answer does not have, all of it before the first one, and the DAC's settings where the step only now may play through one)
+    (kept ? [] : [m]).concat(m !== 'dac' && S.dac && !(kept && kept.setup.settings.dac) && C.mayPlay(c, i).dac ? ['dac'] : []).forEach((g) => { Object.keys(sch(g)).forEach((k) => { if (runs(sch(g)[k]) && !projectOwn(g, k)) S[g][k] = clone(sch(g)[k].default); }); });
     if (kept) {
       Object.keys(kept.setup.settings).forEach((g) => { S[g] = Object.assign({}, S[g], clone(kept.setup.settings[g])); });
       Object.keys(kept.own).forEach((g) => { Object.keys(kept.own[g]).forEach((k) => { if (!has(own[g], k) && sch(g)[k] && S[g]) S[g][k] = clone(projectOwn(g, k) || g === 'path' ? QA.S.server.settings[g][k] : sch(g)[k].default); }); });
-    } else [m].concat(m !== 'dac' && S.dac && C.alwaysDac(c, i) ? ['dac'] : []).forEach((g) => { Object.keys(sch(g)).forEach((k) => { if (runs(sch(g)[k]) && !projectOwn(g, k)) S[g][k] = clone(sch(g)[k].default); }); });
+    }
     Object.keys(own).forEach((g) => {
       if (!S[g] || !isTok(own[g])) return;
       Object.keys(own[g]).forEach((k) => {
@@ -447,17 +467,18 @@
     const stated = (g, k) => has(own[g], k);
     // the DAC page's settings that a step running with a DAC reads (the app says whether it does), and which earlier step
     // set one of the project's
-    // (sure: it runs with one whatever the other steps do. Where that hangs on them, what the analyzer's own run uses is shown as well)
-    const last = c.setups.get(step), kept = last && last.meas === m ? last.setup : null, src = sourceOf(step), sure = C.alwaysDac(c, i);
-    const dac = m === 'dac' || sure || (src === null && !!(kept && kept.dac));
+    // (sure: it runs with one whatever the other steps do. Where that hangs on them, `either`: the settings of both are shown)
+    const last = c.setups.get(step), kept = last && last.meas === m ? last.setup : null, may = C.mayPlay(c, i), dac = may.dac, sure = !may.generator, either = may.generator && dac;
     const mineOf = (g, k) => projectOwn(g, k) && (g === m || (g === 'dac' && dac));
     const setBy = (g, k) => (kept && !stated(g, k) ? kept.setBy[g + '.' + k] || null : earlier(c, i, g, k));
     const P = QA.S.server.settings, none = !QA.S.server.project, SS = C.merged(c, i);
+    // (as it plays the one way and the other: what a card works out from the Signal source)
+    const as = (source) => (either ? Object.assign({}, SS, { dac: Object.assign({}, SS.dac, { source }) }) : SS), SG = as('Analyzer outputs'), SD = as(may.source);
     const lvName = c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0]);
     const defNow = (g, k) => defaultIn(g, k, SS[g]);
     const lvPick = lvName ? (((c.draft.levels || {})[lvName] || {}).choices || []).find((x) => x.id === picksNow(c)[lvName]) : null;
     return {
-      step: i, own, S: SS, levelWords: lvPick ? lvPick.label : '', dac: dac && m !== 'dac',
+      step: i, own, S: SG, SD, either, levelWords: lvPick ? lvPick.label : '', dac: dac && m !== 'dac',
       noProject: none,
       // a setting that only the project states: a line of the block From project, never a control
       fixed(g, k) { return neverSet(g, k); },
@@ -489,11 +510,11 @@
       // where the signal comes from
       projectFacts() {
         const out = [], add = (g, k, value) => { if (!stated(g, k)) { const by = setBy(g, k) || (g === 'path' ? earlier(c, i, g, k) : null); out.push({ key: g + '.' + k, label: (sch(g)[k] || {}).label || k, value: none ? 'Set in the project' : value + (by ? ' (set by step ' + (by.step + 1) + ')' : '') }); } };
-        const w = QA.wiring(SS.path), s = P.session, d = SS.dac || {};
+        const w = QA.wiring(SS.path), s = P.session, d = SS.dac || {}, e = SD.dac || {};
         // (the Stepped frequency sweep's own source has a row in the step while the project's is the analyzer)
         if (m !== 'dac' && (QA.DAC_ONLY.indexOf(m) >= 0 || (QA.DAC_CAPABLE.indexOf(m) >= 0 && (dac || m !== 'tvf')))) add('dac', 'source', QA.termChoice('dac', 'source', d.source));
-        if (dac && m !== 'dac' && d.source === 'Test files') add('dac', 'player', QA.termChoice('dac', 'player', d.player));
-        if (dac && QA.isDigital(SS) && QA.playbackNow(SS)) add('dac', 'device', QA.playbackNow(SS));
+        if (dac && m !== 'dac' && e.source === 'Test files') add('dac', 'player', QA.termChoice('dac', 'player', e.player));
+        if (dac && QA.isDigital(SD) && QA.playbackNow(SD)) add('dac', 'device', QA.playbackNow(SD));
         if (dac) add('dac', 'formats', d.formats || 'None');
         add('path', 'mode', SS.path.mode === 'Mixed' ? 'Mixed: outputs ' + w.out + ', inputs ' + w.in : QA.termChoice('path', 'mode', SS.path.mode));
         if (!sure && ['noise', 'pop'].indexOf(m) < 0) add('path', 'chan', QA.termChoice('path', 'chan', SS.path.chan));
@@ -517,7 +538,7 @@
         const pv = cs && cs.preview && cs.preview[g] ? cs.preview[g][k] : null;
         const why = unbound ? (prob ? 'not worked out until the sequence’s problem is put right: ' + String(prob.message).replace(/[.\s]+$/, '') : 'not worked out until the sequence’s problem is put right')
           : cs && cs.why && cs.why[g] ? cs.why[g][k] : '';
-        return { words: w || (isLevelTok(v) ? 'the measurement level, in ' + v.level : 'worked out when the step runs'), preview: typeof pv === 'number' ? pv : null, why: why || '' };
+        return { typing: !!c.typing[i + ':' + g + '.' + k], words: w || (isLevelTok(v) ? 'the measurement level, in ' + v.level : 'worked out when the step runs'), preview: typeof pv === 'number' ? pv : null, why: why || '' };
       },
       err(g, k) {
         const fe = c.fieldErr[i + ':' + g + '.' + k];
@@ -565,8 +586,10 @@
     const chosen = !!el && el.tagName === 'SELECT';
     if (chosen && raw === QA.CR_PROJECT) { delete c.fieldErr[key]; delete c.typing[key]; if (unsetOne(c, step, g, k)) C.changed(); else QA.render(); return; }
     if (chosen && raw === QA.CR_OTHER) { c.typing[key] = true; QA.render(); focus('#creator input[data-set="' + g + '.' + k + '"]'); return; }
-    // (that field left empty: the step takes the project's value still, and the pulldown says so)
-    if (!chosen && (f.type === 'number' || f.type === 'text') && String(raw).trim() === '' && projectOwn(g, k) && !has((step.settings || {})[g], k)) { delete c.fieldErr[key]; delete c.typing[key]; QA.render(); return; }
+    // (that field left empty: the step takes the project's value still, and the pulldown says so; the field that Make it a plain value
+    // opened: the value is still worked out when the step runs)
+    const was = ((step.settings || {})[g] || {})[k];
+    if (!chosen && (f.type === 'number' || f.type === 'text') && String(raw).trim() === '' && ((projectOwn(g, k) && was === undefined) || (c.typing[key] && isTok(was)))) { delete c.fieldErr[key]; delete c.typing[key]; QA.render(); return; }
     let v;
     if (f.type === 'bool') v = raw === true || raw === 'true' || raw === 'on';
     else if (f.type === 'enum') {
@@ -593,8 +616,8 @@
     tidy(own, g);
     C.changed();
   };
-  // The field that Other value opened, left with nothing in it: back to Project (main.js, as the keyboard leaves it)
-  C.leave = (i, g, k, raw) => { const c = cur(); if (c && c.typing[i + ':' + g + '.' + k] && String(raw).trim() === '' && !has(((stepOf(i) || {}).settings || {})[g], k)) { delete c.typing[i + ':' + g + '.' + k]; QA.render(); } };
+  // The field that Other value or Make it a plain value opened, left with nothing in it: as it was (main.js, as the keyboard leaves it)
+  C.leave = (i, g, k, raw) => { const c = cur(), v = (((stepOf(i) || {}).settings || {})[g] || {})[k]; if (c && c.typing[i + ':' + g + '.' + k] && String(raw).trim() === '' && (v === undefined || isTok(v))) { delete c.fieldErr[i + ':' + g + '.' + k]; delete c.typing[i + ':' + g + '.' + k]; QA.render(); } };
   // whether the step itself states this value of a setting (one it takes from the project or from the app's defaults, it only shows)
   C.states = (i, gk, v) => { const [g, k] = gk.split('.'), st = stepOf(i), own = st && (st.settings || {})[g]; return has(own, k) && !isTok(own[k]) && String(own[k]) === String(v); };
   // A field of the step itself: its name, measurement, load, what it asks and notes down, its limit
@@ -762,9 +785,10 @@
   // What a value worked out at run time becomes as a plain value: what it works out to now (the app's preview, at the level
   // shown), or, when that can't be worked out as the project stands, the value the step has without it. The second is
   // returned in words, so the caller can say so instead of putting a default in silently.
+  // (never above the figure that its row shows, which is rounded)
   const plainOf = (c, i, g, k) => {
     const p = C.checked() ? preview(c, i, g, k) : undefined;
-    if (typeof p === 'number' && isFinite(p)) return { v: p, missed: '' };
+    if (typeof p === 'number' && isFinite(p)) return { v: Math.min(p, QA.crShown(p)), missed: '' };
     const st = c.draft.steps[i], f = sch(g)[k], S = C.merged(c, i);
     const v = S[g] && S[g][k] !== undefined && !isTok(S[g][k]) ? clone(S[g][k]) : f ? clone(f.default) : 0;
     return { v, missed: 'Step ' + (i + 1) + ', ' + ((f && f.label) || k) + ', couldn’t be worked out from the project’s settings. It is now ' + show(v) + (f && f.unit ? ' ' + f.unit : '') + ', the app’s default' };
@@ -962,18 +986,20 @@
   C.unset = (i, g, k) => { const c = cur(); dropTyped((gk) => gk === g + '.' + k); if (!unsetOne(c, stepOf(i), g, k)) return; delete c.fieldErr[i + ':' + g + '.' + k]; delete c.typing[i + ':' + g + '.' + k]; C.changed(); };
   // Reset all: every setting that Modified settings lists, in every step, and nothing that it does not list (an entry that
   // wasn't taken goes with its own setting alone). The editor has
-  // no Undo, so a first click arms it and a second one does it; anything changed meanwhile disarms it (C.changed).
+  // no Undo, so a first click arms it and a second one does it; anything changed meanwhile disarms it (C.changed), and so does an
+  // answer of the app that lists something else, as after a change of the project (runCheck).
+  const resetOf = (c) => JSON.stringify((((c.check || {}).changes || {}).fromDefaults || []).map((e) => [e.step, e.group, e.key, e.main]));
   C.resetAll = () => {
     const c = cur();
     if (!c) return null;
+    follow(c);
     return withAnswer(c, () => {
       const list = ((c.check || {}).changes || {}).fromDefaults || [];
       if (!list.length) return;
       if (!c.resetArm) {
-        const rev = c.rev;
-        c.resetArm = true;
+        const mine = c.resetArm = { of: resetOf(c) };
         QA.render();
-        setTimeout(() => { if (cur() === c && c.resetArm && c.rev === rev) { c.resetArm = false; QA.render(); } }, 6000);
+        setTimeout(() => { if (cur() === c && c.resetArm === mine) { c.resetArm = false; QA.render(); } }, 6000);
         return;
       }
       const steps = c.draft.steps;
@@ -1002,17 +1028,17 @@
     if (sch(g).drive) own[g].drive = driveFor(sd, unit);           // the step plays by the level's side: generator, volts out or watts out
     C.changed();
   };
-  // Make it a plain value: the number it works out to now in its place, or, when it can't be worked out as the project
-  // stands, the value the step has without it, said in a toast
+  // Make it a plain value: the number it works out to now, the one its row shows, in its place; where that is not known before the
+  // sequence runs, its field opens for the person's own, and nothing changes until one is typed
   C.plain = (i, g, k) => {
     const c = cur(), st = stepOf(i);
     if (!c || !st || !has((st.settings || {})[g], k)) return null;
     return withAnswer(c, () => {
       if (stepOf(i) !== st || !has((st.settings || {})[g], k)) return;
       const x = plainOf(c, +i, g, k);
+      if (x.missed) { c.typing[i + ':' + g + '.' + k] = true; QA.render(); focus('#creator input[data-set="' + g + '.' + k + '"]'); return; }
       st.settings[g][k] = x.v;
       C.changed();
-      if (x.missed) QA.toast(x.missed + '.', 9000);
     });
   };
   C.summary = (v) => { const c = cur(); if (c) { c.summary = v === 'original' ? 'original' : 'defaults'; QA.render(); } };
@@ -1367,7 +1393,9 @@
       + `<div class="cr-presets"><label for="crPreset">${esc(loads)}</label><select data-cs="preset" id="crPreset" data-i="${i}" aria-label="${esc(loads)}" aria-describedby="crPresetSays" ${presets.length ? '' : 'disabled'}>${opt('', presets.length ? 'Choose a preset' : 'No presets saved', true)}${presets.map((p) => opt(p, p, false)).join('')}</select>${why ? `<span class="hint fact" id="crPresetSays">${esc(why)}</span>` : ''}`
       + (s.preset ? `<button type="button" class="tool" data-act="creator-preset-drop" data-i="${i}">Continue without the preset</button><div class="hint bad" role="status">${esc(QA.signed('bad', 'The preset “' + s.preset + '” no longer exists. Load another preset, or choose Continue without the preset.'))}</div>`
         : said ? `<div class="hint fact" role="status">${esc(said.text)}</div>` : '') + '</div>';
+    const by = ctx.either ? C.mayPlay(c, i).by.map((x) => x + 1) : [], n = by.length;
     return `<div class="cr-main">${stepHeadRow(c, i)}`
+      + (n ? `<p class="cr-note cr-either">This step runs through the DAC or from the analyzer’s outputs, depending on which steps run: ${n > 1 ? 'steps ' + by.slice(0, -1).join(', ') + ' and ' + by[n - 1] + ' set' : 'step ' + by[0] + ' sets'} Signal source.</p>` : '')
       + (words && words.name && words.name !== s.name ? `<p class="cr-note">Named “${esc(words.name)}” in a run${Object.keys(d.levels || {}).length ? ', at the level shown' : ''}.</p>` : '')
       + beforeHtml(c, i) + head + limitHtml(c, i, S)
       + (f && Object.keys(f).length ? `<div class="cr-panels" data-creator-step="${i}">${panels}</div>` : '') + '</div>';

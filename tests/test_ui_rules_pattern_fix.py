@@ -101,11 +101,11 @@ def test_the_level_in_dbv_is_hidden_only_where_no_other_step_can_bring_it_into_p
         dac(ctl, source=project)
         mine = [(o, x) for o, x, p in CASES if p == project]
         steps = [[{"meas": "noise", "name": "", "settings": {"dac": {"source": x}} if x else {}}, {"meas": "thd", "name": "", "settings": dict({"thd": {"level": -20}}, **({"dac": {"source": o}} if o else {}))}] for o, x in mine]
-        got = drive("const out = []; for (const steps of %s) { await open({ name: 'a', steps }, 1); out.push([!$$('#creator .cr-panels [data-set=\"thd.level\"]').length, C.alwaysDac(QA.S.ui.creator, 1), !$('#creator [data-fact=\"path.chan\"]'), !$('#creator [data-fact=\"analyzer.rate\"]'), $$('#creator .cr-chg li').some((e) => /−20 dBV/.test(e.innerText))]); } C.close(true); return out;" % json.dumps(steps))
+        got = drive("const out = []; for (const steps of %s) { await open({ name: 'a', steps }, 1); out.push([!$$('#creator .cr-panels [data-set=\"thd.level\"]').length, !C.mayPlay(QA.S.ui.creator, 1).generator, !$('#creator [data-fact=\"path.chan\"]'), !$('#creator [data-fact=\"analyzer.rate\"]'), $$('#creator .cr-chg li').some((e) => /−20 dBV/.test(e.innerText))]); } C.close(true); return out;" % json.dumps(steps))
         for (o, x), s, g in zip(mine, steps, got):
-            want = o == "Test files" or (o is None and x is None and project == "Test files")
+            want = o == "Test files" or (o is None and project == "Test files" and x != "Analyzer outputs")
             assert g == [want, want, want, want, not want], (o, x, project, g)
-            assert RC.always_with_dac(s, 1, ctl.settings) is want
+            assert RC.may_play(s, 1, ctl.settings, False)[0] is not want
 
 
 @need_browser
@@ -223,8 +223,9 @@ def test_the_note_names_the_limit_as_the_program_does(an):
 
 # -- 8. the default that a row names --------------------------------------------------------------------------------------------------------
 # Every setting whose default hangs on another setting, on the kind of device or on the unit, and where the program works it out:
-HANGS = {("tvf", "win"): "an outside source read through the window as it is (settings.DEFAULT_WHEN)",
-         ("tvl", "list"): "the unit that the level is set in: dBV, volts, watts (settings.DEFAULT_WHEN)"}
+# (settings.DEFAULT_WHEN): the settings it hangs on, and the default that goes with their values, written out here
+HANGS = {("tvf", "win"): (("source", "fit"), {("Outside source", "Window"): "Kaiser 14"}),                        # an outside source read through the window as it is
+         ("tvl", "list"): (("plan", "drive"), {("Custom", "Output volts"): "0.01, 0.03, 0.1, 0.3, 1", ("Custom", "Output watts"): "0.01, 0.03, 0.1, 0.3, 1, 3, 10"})}      # the unit that the level is set in
 
 
 def test_no_other_default_hangs_on_another_setting():
@@ -244,7 +245,8 @@ def test_no_other_default_hangs_on_another_setting():
                 continue
             for k, f in ST.SCHEMA[m].items():
                 if f.kind in ("run", "analysis") and k not in own and k not in RC.PROJECT_OWN.get(m, ()):
-                    want = ST.default_in(m, k, dict(x[m], **own))
+                    on, values = HANGS.get((m, k), ((), {}))
+                    want = values.get(tuple(own.get(z, ST.SCHEMA[m][z].default) for z in on), f.default)
                     assert x[m][k] == want, (m, own, k, x[m][k], want)
                     if want != f.default:
                         met.add((m, k))
@@ -464,3 +466,194 @@ def test_the_entries_of_the_pulldowns_write_what_they_say(an):
     assert got[6:9] == [{"gen": {"signal": "File", "file": "/x/tone.wav"}}, "Other value", {"gen": {"signal": "File"}}] and got[9:12] == [False, {"thd": {"level": -20}}, False]
     saved = json.loads((Path(ctl.recipe_folder()) / f"{got[12]}.json").read_text(encoding="utf-8"))["steps"]
     assert [s["settings"] for s in saved] == [{"dac": {"rate": 96000, "inputBits": 0}}, {"gen": {"signal": "File"}}, {"thd": {"level": -20.0}}] and saved[2]["limit"] is False
+
+
+# == the closing read of the arrangement ======================================================================================================
+# -- a step that may run either way ---------------------------------------------------------------------------------------------------------------
+G, D = "Used when this step runs from the analyzer’s outputs.", "Used when this step runs through the DAC."
+# each card of the open step with its note and the settings in it, and the line at the top
+CARDS = ROW + """const cards = () => { QA.renderNow(); return $$('#creator .cr-stack > .panel').map((p) => [clean(p.querySelector('.panel-fold b').textContent), text(p.querySelector('.cr-route')), Array.from(p.querySelectorAll('[data-set], [data-cr-key]')).map((e) => e.dataset.set || e.dataset.crKey).filter((k, i, a) => a.indexOf(k) === i)]); };
+const both = () => ({ top: text('#creator .cr-either'), cards: cards(), facts: $$('#creator [data-fact]').map((e) => e.dataset.fact) }), has = (x, gk) => x.cards.filter((c) => c[2].indexOf(gk) >= 0).map((c) => c[1]);
+"""
+LEVELS2 = {"level": {"label": "Level", "side": "output", "default": "a", "choices": [{"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}, {"id": "b", "label": "2 V", "short": "2 V", "volts": 2.0}]}}
+AO, AD, TF = "Analyzer outputs", "Audio device", "Test files"
+
+
+def src(v=None, meas="noise", **more):
+    return dict({"meas": meas, "name": "", "settings": {"dac": {"source": v}} if v else {}}, **more)
+
+
+# (the project's source, the steps, the step asked about, the levels: whether it may play the generator, and through a DAC)
+MAY = [(AO, [src(AD), src(meas="tvl")], 1, None, (True, True)), (TF, [src(AO), src(meas="imd")], 1, None, (True, True)), (AO, [src(), src(meas="thd")], 1, None, (True, False)),
+       (TF, [src(), src(meas="thd")], 1, None, (False, True)), (TF, [src(AD), src(meas="thd")], 1, None, (False, True)), (AO, [src(AO), src(meas="thd")], 1, None, (True, False)),
+       (AO, [src(AD), src(AO, "thd")], 1, None, (True, False)), (TF, [src(AO), src(TF, "thd")], 1, None, (False, True)),
+       # a step after it matters in a second round alone; one between them that sets the other source stands for some choices only
+       (AO, [src(meas="thd"), src(AD)], 0, None, (True, False)), (AO, [src(meas="thd"), src(AD)], 0, LEVELS2, (True, True)), (TF, [src(AO), src(AD), src(meas="thd")], 2, None, (True, True)),
+       # one whose result it uses runs whenever it runs: a DAC check before it, and the step before where it says so
+       (AO, [src(TF, "dac"), src(meas="thd")], 1, None, (False, True)), (AO, [src(TF), src(meas="thd", usesPrevious=True)], 1, None, (False, True)), (AO, [src(AD), src(TF, "dac"), src(AO), src(meas="thd")], 3, None, (True, True)),
+       # a measurement of one route alone
+       (TF, [src(AO), src(meas="nmod")], 1, None, (False, True)), (AO, [src(AD), src(meas="fr")], 1, None, (True, False))]
+
+
+@need_browser
+def test_which_outputs_a_step_may_play_is_worked_out_over_every_choice_of_the_other_steps(an):
+    """The program's rule and the window's are one, over the table; and the program's, against the run's own check before it with
+    every choice of the steps that are turned off."""
+    from itertools import combinations
+    ctl, drive = an
+    for project, steps, i, levels, want in MAY:
+        dac(ctl, source=project)
+        raw = {"name": "x", "steps": steps, **({"levels": levels} if levels else {})}
+        assert RC.may_play(steps, i, ctl.settings, RC.goes_round(raw)) == want, (project, steps, i)
+        got = drive("const c = await open(%s, %d), m = C.mayPlay(c, %d), x = [m.generator, m.dac], a = c.check.steps[%d].setup.may; C.close(true); return [x, [a.generator, a.dac]];" % (json.dumps(raw), i, i, i))
+        assert got == [list(want)] * 2, (project, steps, i, got)
+        met = set()
+        for n in range(len(steps)):
+            for off in combinations([k for k in range(len(steps)) if k != i], n):
+                for every in ((None, "level") if levels else (None,)):
+                    clean = dict(RC.check(raw), id="x", kind="user")
+                    passes = [LV.apply(clean, {"level": e} if e else None) for e in (("a", "b") if every else (None,))]
+                    for p in passes:
+                        ctl._mark_off(p, [], list(off), "you", clean["steps"])
+                    passes, plan, *_ = ctl._plan_rounds(passes, every)
+                    dacs: list = []
+                    ctl._recipe_unfit(clean, passes, plan, ctl.settings, dac_runs=dacs)
+                    met |= {x in [y[:2] for y in dacs] for x in plan if x[1] == i}
+        assert (steps[i]["meas"] == "nmod" or (False in met) <= want[0]) and (True in met) <= want[1], (project, steps, i, met, want)
+        if not levels and steps[i]["meas"] not in ("nmod", "fr"):
+            assert met == ({False} if want[0] else set()) | ({True} if want[1] else set()), (project, steps, i, met, want)
+
+
+@need_browser
+def test_a_step_that_may_run_either_way_shows_the_settings_of_both(an):
+    """(a) In an analyzer project, a level sweep after a step that sets a DAC's source: with that step turned off it plays the
+    analyzer's outputs through a list that it doesn't state. (b) In a DAC project, a step after one that sets the analyzer's outputs:
+    with that one turned off it plays through the DAC at the app's level. Each set under its note, the reason at the top."""
+    ctl, drive = an
+    ctl.patch_settings({"session": {"dut": "device", "load": 8}})
+    dac(ctl, source=AO)
+    a = drive(CARDS + """const c = await open({ name: 'a', steps: [{ meas: 'noise', settings: { dac: { source: 'Audio device' } } }, { meas: 'tvl', settings: { tvl: { plan: 'Custom', drive: 'Output watts', stopAt: 3 }, dac: { level: -3 } } }] }, 1); const x = both(); x.list = read('tvl.list') || { field: ($('#creator [data-set="tvl.list"]') || {}).value }; x.level = read('dac.level').field; x.said = said();
+      $('#creator [data-act="creator-step-defaults"]').click(); await still(); x.step = own(1); C.close(true); return x;""")
+    assert a["top"] == "This step runs through the DAC or from the analyzer’s outputs, depending on which steps run: step 1 sets Signal source.", a["top"]
+    has = lambda x, gk: [c[1] for c in x["cards"] if gk in c[2]]      # noqa: E731
+    for k in ("freq", "drive", "plan", "list", "stopAt", "nest", "range", "dwell", "settle", "floor", "fft", "avg", "win", "band"):
+        assert has(a, f"tvl.{k}") == [G], (k, a["cards"])
+    for k in ("format", "rate", "bits", "dither", "seed", "level", "capture", "acquisitionS"):
+        assert has(a, f"dac.{k}") == [D], (k, a["cards"])
+    assert a["list"]["field"] == "0.01, 0.03, 0.1, 0.3, 1, 3, 10" and a["level"] == "-3" and {"path.chan", "analyzer.rate", "dac.source"} <= set(a["facts"])
+    assert a["said"] == ["Signal source: Audio device (Project: Generator)", "Sweep levels: Custom list (Default: Uniform steps)", "Level control: DUT output power (Default: Generator)", "THD+N stop threshold: 3 % (Default: Off)", "Generator level: −3 dBFS (Default: −1 dBFS)"] and a["step"] == {}, (a["said"], a["step"])
+    dac(ctl, level=-20.0)
+    b = drive(CARDS + "await open({ name: 'a', steps: [{ meas: 'noise', settings: { dac: { source: 'Analyzer outputs' } } }, { meas: 'imd', settings: {} }] }, 1); const x = both(); x.level = read('dac.level').field; x.own = read('imd.level').field; C.stepOpen(0); await still(); x.first = both(); C.write(0, 'dac', 'source', 'Test files'); await still(); C.stepOpen(1); await still(); x.only = both().top; C.write(0, 'dac', 'source', 'Analyzer outputs'); QA.renderNow(); x.soon = [read('dac.level').field, C.checked()]; C.close(true); return x;")
+    assert b["top"] and has(b, "dac.level") == [D] and has(b, "imd.level") == [G] and has(b, "imd.lowTone") == [G] and b["level"] == "-1" and b["own"].replace("−", "-") == "-6.0" and "dac.player" in b["facts"], b
+    assert b["first"]["top"] is None and all(c[1] is None for c in b["first"]["cards"]) and not has(b["first"], "dac.level") and b["only"] is None and b["soon"] == ["-1", False]      # (its own source: one way, no note)
+
+
+@need_browser
+def test_what_a_dac_run_takes_of_the_measurement_s_own_cards_is_said_and_never_missing(an):
+    """A card that both use says which of its settings the DAC run takes; the settings that only a DAC run would read (Sweep points
+    beside a log sweep, the duration of a log made by hand) have a card of their own; the cards stand as ever at both widths."""
+    ctl, drive = an
+    dac(ctl)
+    steps = {"thd": {}, "tvf": {"pts": "3"}, "tvl": {}, "noise": {}, "imd": {}, "xtalk": {"method": "Sweep", "pts": "3"}, "trend": {"by": "By hand"}}
+    run = PT.STACKS + CARDS.replace("const read =", "const rowRead =") + """const out = {}; for (const [m, x] of Object.entries(%s)) { await open({ name: 'a', steps: [{ meas: 'noise', settings: { dac: { source: 'Analyzer outputs' } } }, { meas: m, settings: { [m]: x } }] }, 1); out[m] = [cards(), read()]; } C.close(true); return out;""" % json.dumps(steps)
+    for W in (1440, 1280):
+        got = drive(run, W)
+        for m, (cards, x) in got.items():
+            assert all(c[1] for c in cards), (m, cards)
+            assert not x["empty"] and x["narrow"] == 0 and not x["holes"] and not x["overlaps"] and x["right"] and x["level"], (W, m, x)
+            every = [k for c in cards for k in c[2]]
+            assert len(every) == len(set(every)), (m, every)
+            for k in ST.dac_own_reads(m):
+                if (m, k) not in (("noise", "mains"), ("tvf", "perOct"), ("tvf", "count"), ("tvf", "list")):          # (the project's; and those of another choice of Sweep points)
+                    assert f"{m}.{k}" in every, (m, k)
+        note = lambda m, k: next(c[1] for c in got[m][0] if f"{m}.{k}" in c[2])      # noqa: E731
+        assert note("tvf", "start") == G + " The DAC run also takes Start frequency, Stop frequency, Sweep points and Spacing.", note("tvf", "start")
+        assert note("thd", "fft") == G + " The DAC run also takes FFT size and Window." and note("thd", "level") == G
+        assert note("xtalk", "pts") == D and note("xtalk", "len") == G + " The DAC run also takes Start frequency and Stop frequency."
+        assert note("trend", "duration") == note("trend", "every") == D and note("trend", "what") == G
+
+
+# -- a level worked out from one that is measured --------------------------------------------------------------------------------------------------
+L1 = {"meas": "thd", "name": "Tone", "settings": {"dac": {"level": {"fromL1": -20}}}}
+
+
+@need_browser
+def test_a_level_under_a_measured_one_is_never_shown_or_saved_as_a_figure_that_the_run_does_not_play(an, monkeypatch):
+    ctl, drive = an
+    dac(ctl)
+    look = ROW + """const tok = (gk) => { QA.renderNow(); const r = $('#creator [data-cr-key="' + gk + '"]'); return r && [r.querySelector('input').value, clean(r.querySelector('.hint.fact:not(.own-line)').innerText), r.querySelector('input').readOnly]; }, plainly = async () => { QA.renderNow(); $('#creator [data-act="creator-plain"]').click(); await still(); await new Promise((r) => setTimeout(r, 150)); QA.renderNow(); };
+      const L1 = %s, out = {};""" % json.dumps(L1)
+    # known: L1 of the project's last check for this device and format, −6.126 dBFS; the figure that is saved is the one shown, never above it
+    monkeypatch.setattr(ctl, "_l1_of", lambda s: -6.126 if s["dac"]["format"] == "PCM" else None)
+    k = drive(look + "await open({ name: 'a', steps: [L1] }); out.row = tok('dac.level'); await plainly(); out.own = own(); await open({ name: 'a', steps: [Object.assign({}, L1, { settings: { dac: { level: { fromL1: -20 }, format: 'DSD' } } })] }); out.dsd = tok('dac.level'); C.close(true); return out;")
+    assert k["row"][0] == "-26.13" and k["row"][1].startswith("20 dB under L1") and k["own"] == {"dac": {"level": -26.13}}, k
+    assert k["dsd"][0] == "-20", k                                                              # (re 0 dB SA-CD: no L1 in it)
+    # not known: a DAC check of the sequence measures it, the format hangs on another step, or no check has found it
+    u = drive(look + """for (const [k, steps] of [['measured', [{ meas: 'dac', name: 'Check' }, L1]], ['hangs', [{ meas: 'noise', settings: { dac: { rate: 44100 } } }, L1]]]) { await open({ name: 'a', steps }, 1); out[k] = tok('dac.level'); }
+      await plainly(); const fld = () => $('#creator input[data-set="dac.level"]'); out.open = [fld() && fld().value, own(1).dac.level, document.activeElement === fld()]; await type('dac.level', ''); await still(); out.empty = [tok('dac.level'), own(1).dac.level]; await plainly(); await type('dac.level', 'loud'); out.bad = [read('dac.level').bad, own(1).dac.level]; await type('dac.level', '-31'); await still(); out.typed = [own(1).dac.level, read('dac.level').field]; C.close(true); return out;""")
+    assert u["measured"][0] == "—" and u["measured"][1].startswith("20 dB under L1") and "Step 1 measures the DAC's maximum input level when the sequence runs." in u["measured"][1], u
+    assert u["hangs"][0] == "—" and u["hangs"][1].endswith("The DAC's maximum input level depends on its format and connection, and these on which steps run."), u
+    assert u["open"] == ["", {"fromL1": -20}, True] and u["empty"] == [u["hangs"], {"fromL1": -20}] and "isn’t a value in dBFS" in u["bad"][0][0] and u["bad"][1] == {"fromL1": -20} and u["typed"] == [-31, "-31"], u
+    monkeypatch.setattr(ctl, "_l1_of", lambda s: None)
+    n = ctl.check_recipe({"name": "x", "steps": [L1]})["steps"][0]
+    assert n["preview"]["dac"]["level"] is None and "no DAC check in the project has found the DAC's maximum input level" in n["why"]["dac"]["level"]
+
+
+def test_a_level_from_a_gain_that_a_step_measures_has_no_figure_before_the_run(ctl):
+    """The same of the other value that hangs on a step before: the output for so many millivolts in, from the gain it measures."""
+    snr = {"meas": "noise", "name": "SNR", "settings": {"noise": {"snrRef": {"fromGain": {"mv": 5, "else": -6.0}}}}}
+    ask = lambda *steps: ctl.check_recipe({"name": "x", "steps": list(steps)})["steps"][-1]      # noqa: E731
+    assert ask(snr)["preview"]["noise"]["snrRef"] == -6.0                                           # (none before it: a run takes the other value)
+    got = ask({"meas": "thd"}, snr)
+    assert got["preview"]["noise"]["snrRef"] is None and got["why"]["noise"]["snrRef"] == "step 1 measures the gain when the sequence runs"
+
+
+# -- Reset all between its two clicks ----------------------------------------------------------------------------------------------------------------
+@need_browser
+def test_reset_all_never_takes_out_more_than_its_first_click_showed(an):
+    """The project's Signal source changed between the two clicks, so that a level that was hidden is listed: the second click is a
+    first one again. A change that alters nothing of the list leaves it armed, and the wait still ends it."""
+    ctl, drive = an
+    dac(ctl)
+    got = drive(ROW + """const c = await open({ name: 'a', steps: [{ meas: 'thd', settings: { thd: { level: -40, win: 'Flat top' } } }] }), btn = () => { QA.renderNow(); return $('#creator [data-act="creator-reset-all"]'); }, out = {};
+      btn().click(); await until(() => c.resetArm); out.list = said(); out.armed = text(btn()); await QA.patch('/api/v1/settings', { dac: { source: 'Analyzer outputs' } }); await until(() => QA.S.server.settings.dac.source === 'Analyzer outputs'); btn().click(); await still(); await new Promise((r) => setTimeout(r, 60)); out.second = [own(), said(), text(btn())];
+      btn().click(); await until(() => !own().thd); out.third = own();
+      await open({ name: 'a', steps: [{ meas: 'thd', settings: { thd: { win: 'Flat top' } } }] }); btn().click(); await until(() => QA.S.ui.creator.resetArm); await QA.patch('/api/v1/settings', { session: { device: 'Another' } }); await until(() => QA.S.server.settings.session.device === 'Another'); QA.render(); QA.renderNow(); await still(); out.same = text(btn()); await new Promise((r) => setTimeout(r, 6300)); out.later = text(btn()); C.close(true); return out;""")
+    assert got["list"] == ["Window: Flat top (Default: Hann)"] and got["armed"] == "Click again to reset all"
+    assert got["second"] == [{"thd": {"level": -40, "win": "Flat top"}}, ["Generator level: −40 dBV (Default: 0 dBV)", "Window: Flat top (Default: Hann)"], "Click again to reset all"], got["second"]
+    assert got["third"] == {} and got["same"] == "Click again to reset all" and got["later"] == "Reset all"
+
+
+# -- the settings writes of the window, one at a time -------------------------------------------------------------------------------------------------
+@need_browser
+def test_the_writes_of_the_settings_go_out_one_at_a_time_in_the_order_made(an):
+    """A Reset of the level, its request slow, and −40 dBV typed at once: the server ends at −40. The next write is sent once the one
+    before is answered or has failed, also with the sequence editor open; one that is never answered holds the others for a while
+    alone; a Run goes after the writes made before it, and a Stop waits for nothing."""
+    ctl, drive = an
+    ctl.patch_settings({"thd": {"level": -20.0}})
+    wire = """const real = window.fetch, log = [], held = []; let mode = 'hold'; window.fetch = (u, o) => { const w = o && o.method !== 'GET' && !/\/(view|window|recipes\/check)$/.test(u); if (!w) return real(u, o); log.push(o.method + ' ' + u.replace('/api/v1/', '') + ' ' + o.body); if (!/settings/.test(u)) return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })); return mode === 'pass' ? real(u, o) : new Promise((a, z) => held.push({ go: () => real(u, o).then(a, z), fail: () => z(new Error('no line')) })); };
+      const tick = (ms) => new Promise((r) => setTimeout(r, ms === undefined ? 40 : ms)), out = {};
+"""
+    got = drive("await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.S.ui.folded = {}; QA.renderNow();" + wire + """try {
+        $('#panels [data-act="setting-reset"][data-k="level"]').click(); await tick(0); QA.set('thd', 'level', -40); await tick(); out.one = log.slice(); held.reverse(); while (held.length) { held.shift().go(); await tick(250); } await QA.settled(); out.sent = log.slice(); out.level = QA.settings().thd.level;
+        log.length = 0; await C.open({}); QA.set('thd', 'avg', 2); QA.set('thd', 'avg', 4); QA.actions['settings-undo'](); QA.post('/api/v1/run', { measurement: 'thd' }).catch(() => 0); QA.post('/api/v1/outputs/off', {}); await tick(); out.stop = log.slice(); C.close(true);
+        held.shift().fail(); await tick(); out.failed = log.slice(); mode = 'pass'; held.shift().go(); await QA.settled(); await until(() => log.length === 5); out.all = log.slice();
+        log.length = 0; mode = 'hold'; QA.TURN_MS = 200; QA.set('thd', 'avg', 8); QA.set('thd', 'avg', 1); await tick(); out.silent = log.length; await tick(400); out.on = log.slice(); held.forEach((h) => h.fail()); await QA.settled();
+      } finally { window.fetch = real; QA.TURN_MS = 30000; QA.S.ui.fieldErr = {}; } return out;""")
+    reset, level = 'POST settings/defaults {"keys":["thd.level"]}', 'PATCH settings {"thd":{"level":-40}}'
+    assert got["one"] == [reset] and got["sent"] == [reset, level] and got["level"] == -40 and ctl.settings["thd"]["level"] == -40.0, got
+    avg = 'PATCH settings {"thd":{"avg":%d}}'
+    assert got["stop"] == [avg % 2, "POST outputs/off {}"] and got["failed"] == got["stop"] + [avg % 4], got
+    assert got["all"] == got["failed"] + ["POST settings/undo {}", 'POST run {"measurement":"thd"}'], got["all"]
+    assert got["silent"] == 1 and got["on"] == [avg % 8, avg % 1], got
+
+
+@need_browser
+def test_a_value_worked_out_never_keeps_the_editor_from_being_drawn_again(an):
+    """The field of such a value takes no typing, so with the keyboard on the sequence's name, where it is as the editor opens, the
+    answer of the check is drawn: the list of changes and Save, not only the row's own line."""
+    ctl, drive = an
+    dac(ctl)
+    got = drive("const c = await open({ name: 'a', steps: [{ meas: 'dac' }, %s] }, 1), out = []; for (const w of ['Flat top', 'Hann']) { $('#crName').focus(); C.write(1, 'thd', 'win', w); await until(() => C.checked()); QA.renderNow(); out.push([document.activeElement.id, text('#creator .cr-sumbtn.on')]); } C.close(true); return out;" % json.dumps(L1))
+    assert got == [["crName", "Modified settings (2)"], ["crName", "Modified settings (1)"]], got

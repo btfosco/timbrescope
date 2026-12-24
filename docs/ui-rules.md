@@ -168,11 +168,18 @@ but for those that only say how a result is shown (kind `view`): the ones that i
   the device and the analyzer's sample rate (`projectFacts` in `creator.js`). `crFixed()` in `panels.js` takes the row out of its
   card.
 - **The values follow the project** while the editor is open (`follow()` in `creator.js`), and nothing of them is saved in the step.
-- **A setting that does nothing in a step is hidden only where that holds whatever the other steps do.** The generator level in dBV is
-  hidden in a step whose Signal source is a DAC's by itself, or comes from the project while no step of the sequence sets one
-  (`always_with_dac` in `app/recipes.py`, `C.alwaysDac` in `creator.js`): a step that is turned off sets nothing for the steps after
-  it, which may then play the generator. What is hidden stays in the file through every reset, is not under Modified settings, and
-  no figure is worked out from it.
+- **What a run may play is always in the step's cards.** A step takes its Signal source from itself, a step before it or the project,
+  and in a run of several rounds from a step after it too; a step that is turned off sets nothing. `may_play` in `app/recipes.py` and
+  `C.mayPlay` in `creator.js` work out from every choice of steps whether a step may play the analyzer's generator and whether it may
+  play through a DAC; one test holds both to one table. Where only one is possible, only that one's settings are shown. Where both
+  are, both are shown: a line at the top of the step gives the reason, and each card starts with a fact that says when it is used
+  (`routeOf()` in `panels.js`). If you add a setting that a DAC run reads from the measurement's own page, add it to `dacTakes()` too.
+- **A setting that does nothing in a step is hidden only where that holds whichever steps run**: the generator level in dBV, where the
+  step always runs with a DAC. What is hidden stays in the file through every reset, is not under Modified settings, and no figure is
+  worked out from it.
+- **A value worked out when the step runs shows a figure only if the run is sure to play it.** Otherwise the field has a dash and the
+  line under it the reason (`_known_before` in `app/controller.py`), and Make it a plain value opens the field for a typed figure. The
+  figure that it saves is never above the one shown.
 
 *Checked by `test_ui_rules_pattern.py` and `test_ui_rules_pattern_fix.py`.*
 
@@ -189,7 +196,11 @@ but for those that only say how a result is shown (kind `view`): the ones that i
   at the right of the header of the step's settings; "Reset all" beside Modified settings, for everything that the list names. Each
   is a link, never a filled button. Reset step resets every setting that the step's cards show, the DAC's included, and leaves
   the limit, the load and the instruction. On a page a Reset has its turn among the other writes (`QA.resetKeys`). Undo is another
-  thing: it goes back to what the run had.
+  thing: it goes back to what the run had. Reset all needs two clicks, and removes only what the first one showed: any change to the
+  list in between makes the second click a first one.
+- **The window sends one change of the settings at a time**, in the order they were made (`inTurn()` in `core.js`), as the app answers in
+  threads. A run, a preset that is saved and the opening of a project go after the changes made before them; a Stop never waits. A new
+  request that changes the settings has to be added to `CHANGES` there.
 - **One filled button** in a window: the main action, here Save the sequence.
 
 *Checked by `test_ui_rules_pattern.py`.*
