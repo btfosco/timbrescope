@@ -2049,7 +2049,7 @@
       panel('Sweep', 'st_outside', srcRow.concat([
         R.inp('tvf', 'listen', 'Acquisition timeout', 's', 'st_outside'),
         R.inp('tvf', 'quiet', 'Silence timeout', 's', 'st_outside'),
-        R.inp('tvf', 'silence', 'Silence threshold', 'dBV', 'st_outside'),
+        R.inp('tvf', 'silence', 'Silence threshold', 'dBV', 'st_outside', {}, (v) => String(v).replace(/^-/, '−')),
         R.inp('tvf', 'ref', 'Reference frequency', 'Hz', 'st_outside'),
         R.txt('Minimum tone duration', m(need, 1) + ' s or more: shorter ones are passed over, and one that ends is cut where it ended (the next tone, or silence, is never read into it). A smaller FFT size or fewer averages need less.', 'var(--text-2)', 'st_outside')]),
         ['up to ' + QA.secs(+F.listen)]),
@@ -2065,7 +2065,7 @@
         R.pick('tvf', 'fileBits', 'Test file: word length', [{ v: 16, label: '16' }, { v: 24, label: '24' }], 'st_testfile'),
         R.inp('tvf', 'fileTone', 'Tone duration', 's', 'st_testfile', short ? { bad: 'Shorter than the ' + m(need, 1) + ' s this sweep needs to record a tone.' } : { fact: 'This sweep needs ' + m(need, 1) + ' s' }),
         R.inp('tvf', 'fileGap', 'Inter-tone interval', 's', 'st_testfile'),
-        R.inp('tvf', 'fileLevel', 'Test file: level', 'dBFS', 'st_testfile'),
+        R.inp('tvf', 'fileLevel', 'Test file: level', 'dBFS', 'st_testfile', {}, (v) => String(v).replace(/^-/, '−')),
         `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make the test file', 'tvf-testfile', 'title="A WAV file of these tones, to play through a DAC or burn to a CD"' + (n ? '' : ' disabled'))}</div></div>`]),
         [n + ' tones · ' + QA.clock(1 + n * (+F.fileTone + +F.fileGap))]),
     ];
