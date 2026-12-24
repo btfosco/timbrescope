@@ -638,7 +638,7 @@ def test_the_writes_of_the_settings_go_out_one_at_a_time_in_the_order_made(an):
     got = drive("await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.S.ui.folded = {}; QA.renderNow();" + wire + """try {
         $('#panels [data-act="setting-reset"][data-k="level"]').click(); await tick(0); QA.set('thd', 'level', -40); await tick(); out.one = log.slice(); held.reverse(); while (held.length) { held.shift().go(); await tick(250); } await QA.settled(); out.sent = log.slice(); out.level = QA.settings().thd.level;
         log.length = 0; await C.open({}); QA.set('thd', 'avg', 2); QA.set('thd', 'avg', 4); QA.actions['settings-undo'](); QA.post('/api/v1/run', { measurement: 'thd' }).catch(() => 0); QA.post('/api/v1/outputs/off', {}); await tick(); out.stop = log.slice(); C.close(true);
-        held.shift().fail(); await tick(); out.failed = log.slice(); mode = 'pass'; held.shift().go(); await QA.settled(); await until(() => log.length === 4); await tick(100); out.all = log.slice();
+        held.shift().fail(); await tick(); out.failed = log.slice(); mode = 'pass'; held.shift().go(); await QA.settled(); await until(() => log.length === 4 && !QA.moving); await tick(100); out.all = log.slice();
         log.length = 0; mode = 'hold'; QA.TURN_MS = 200; QA.set('thd', 'avg', 8); QA.set('thd', 'avg', 1); await tick(); out.silent = log.length; await tick(400); out.on = log.slice(); held.forEach((h) => h.fail()); await QA.settled();
       } finally { window.fetch = real; QA.TURN_MS = 30000; QA.S.ui.fieldErr = {}; } return out;""")
     reset, level = 'POST settings/defaults {"keys":["thd.level"]}', 'PATCH settings {"thd":{"level":-40}}'

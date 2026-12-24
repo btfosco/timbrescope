@@ -1664,7 +1664,7 @@ def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_
               " QA.creator.levelField('level', 'side', 'output'); return { body: body, view: view, toast: toast, back: QA.creator.body(cr) };")
     lv = ans["body"]["levels"]["level"]
     assert lv["side"] == "input" and [x["id"] for x in lv["choices"]] == ["1v", "0.5v", "2v"] and lv["default"] == "1v"
-    assert "Set Level location to Device output to use a level from its rating." in ans["view"]
+    assert "To use a level from the device’s rating, set Level location to Device output." in ans["view"]
     assert "Set aside while it is the input, and back when it is the output again: “3 dB under the rated output (Project page)”." in ans["view"]
     assert 'value="rated-3"' not in ans["view"] and "set aside" in ans["toast"]
     assert c.check_recipe(ans["body"])["problem"] is None                              # what is sent is what an input level takes
