@@ -1,16 +1,19 @@
 """What versions after 0.59.0 changed on purpose in AES17's figures and in how the analyzer's own is read, put back as
 0.59.0 had it: the runs stored before (tests/char_golden.py, tests/peak_golden.py) are then still compared figure for
 figure and word for word, so nothing else in them has moved. Each change has tests of its own, named here."""
+import math
 import re
 
 
 def put_back(monkeypatch):
     """monkeypatch: pytest's, or its MonkeyPatch in a script."""
     from app import characterise as CH
+    from app import dacanalyse as DA
     from dac import capture as C
     from dac import pathcheck as PC
     from dac.clock import blocks as BK
     from dac.meas import aes17 as A
+    from dac.meas import aes17more as MM
     from dac.meas import checks as K
 
     # a loopback figure between two distances read off the line between them, now the larger of the two
@@ -65,6 +68,36 @@ def put_back(monkeypatch):
         return v, [n for n in notes if n != A.L2_RANGE_NOT_SAVED]
     monkeypatch.setattr(A, "l2_on_range", l2_on_range)
     monkeypatch.setattr(A, "_l2_of_run", l2_of_run)
+
+    # nothing said of where the DAC check read its gain, and a run's own ladder held against the earlier check's levels with
+    # no word of the ranges the two were read on, which the stand-ins for a DAC check here do not save
+    # (tests/test_dacfix_levels_ranges.py)
+    max_levels = A.max_levels
+
+    def levels(inp):
+        res = max_levels(inp)
+        for k in (A.GAIN_SOURCE_RECORD, A.GAIN_BASIS_RECORD):
+            res.record.pop(k, None)
+        return res
+    monkeypatch.setattr(A, "max_levels", levels)
+    base_record = DA._base_record
+
+    def record(*args, **kw):
+        rec = base_record(*args, **kw)
+        for k in ("l2BasisRange", A.GAIN_SOURCE_RECORD, A.GAIN_BASIS_RECORD):
+            (rec.get("dacLevels") or {}).pop(k, None)
+        return rec
+    monkeypatch.setattr(DA, "_base_record", record)
+    monkeypatch.setattr(PC, "_on_earlier", lambda inp, vals, now, earlier: (dict(vals), {}))
+
+    # mains hum, out-of-band noise and the overload's shortfall re L2 taken against L2 as it was read, whatever ranges the two
+    # were read on, with no word of it (tests/test_dacfix_ra_level_ranges.py, tests/test_dacfix_levels_ranges.py)
+    def l2_here(inp, part, say=""):
+        if inp.l2_v is None or not inp.l2_v > 0:
+            return None, "", []
+        v, dbv = MM._W.num(inp.l2_v, "V"), 20.0 * math.log10(float(inp.l2_v))
+        return dbv, say.format(l2=v) if say else f"dB re L2, {v} ({MM._W.db(dbv, 'dBV')})", []
+    monkeypatch.setattr(MM, "_l2_here", l2_here)
 
     # the ladder's levels compared on the 0 dBV range's basis whatever ranges they were read on, now on the basis the most
     # of them can be put on (tests/test_dacfix_ae_range_pairs.py)
