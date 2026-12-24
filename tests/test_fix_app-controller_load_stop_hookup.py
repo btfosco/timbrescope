@@ -1,10 +1,12 @@
 """A recipe's stop for a load (connect one, or take it off) carries the confirmed hookup across that one change only:
 Continue is the person's word that the load is as asked, never a confirmation of anything else changed meanwhile (the
-attenuator after the outputs changed at the stop, say), and never a confirmation where none was held. docs/api.md: a
+device named otherwise at the stop: of what the hookup covers, the one thing that can be changed while a sequence runs), and never a confirmation where none was held. docs/api.md: a
 confirmation lapses when the hookup changes, and only a new confirmation brings it back (the program's own way).
 
 A demo Controller over the simulated analyzer, with a Store in the test's own temporary folder."""
-from app.controller import Controller
+import pytest
+
+from app.controller import ApiError, Controller
 from app.store import Store
 from qa403.fake import FakeAnalyzer
 
@@ -53,7 +55,7 @@ def _through(c, job, at_stop):
     raise AssertionError("the sequence never ended")
 
 
-def test_a_pad_changed_at_a_load_swap_is_not_confirmed_by_its_continue(tmp_path):
+def test_another_device_named_at_a_load_swap_is_not_confirmed_by_its_continue(tmp_path):
     c = _controller(tmp_path, 8.0)
     try:
         rid = c.save_recipe({"name": "Listen, then play into 4", "session": {"dut": "device"}, "steps": [
@@ -65,7 +67,9 @@ def test_a_pad_changed_at_a_load_swap_is_not_confirmed_by_its_continue(tmp_path)
 
         def at_stop(prompt):
             if prompt.get("step") == "load":
-                c.patch_settings({"path": {"pad": 20.0}})         # an attenuator after the outputs, said while it waits
+                with pytest.raises(ApiError):                     # (an attenuator fitted while it waits: refused)
+                    c.patch_settings({"path": {"pad": 20.0}})
+                c.patch_settings({"session": {"device": "Another amplifier"}})
                 after_stop.append(len(armed))
         j, seen = _through(c, c.run_recipe(rid, show=False), at_stop)
         assert [p.get("step") for p in seen] == ["load"], seen
@@ -76,7 +80,7 @@ def test_a_pad_changed_at_a_load_swap_is_not_confirmed_by_its_continue(tmp_path)
         c.shutdown()
 
 
-def test_a_pad_changed_at_a_load_off_stop_is_not_confirmed_by_its_continue(tmp_path):
+def test_another_device_named_at_a_load_off_stop_is_not_confirmed_by_its_continue(tmp_path):
     c = _controller(tmp_path, 0.0)
     try:
         levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
@@ -92,8 +96,7 @@ def test_a_pad_changed_at_a_load_off_stop_is_not_confirmed_by_its_continue(tmp_p
 
         def at_stop(prompt):
             if prompt.get("step") == "restore" and prompt.get("restore") == "load" and not after_stop:
-                # the attenuator fitted, and the page put to listen only, while it waits
-                c.patch_settings({"path": {"pad": 20.0}, "thd": {"wave": "Off: listen only"}})
+                c.patch_settings({"session": {"device": "Another amplifier"}})
                 after_stop.append(len(armed))
         j, seen = _through(c, c.run_recipe(rid, show=False, every="level"), at_stop)
         assert after_stop, [(p.get("step"), p.get("restore")) for p in seen]
