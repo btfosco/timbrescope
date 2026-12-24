@@ -112,11 +112,12 @@ SENT_LEVEL_DB = 6.0               # such a peak is the signal's line after all w
                                   # 8.3]; the program's own choice
 USB_CLOCK_PPM = 100.0             # a USB frame rate is on the host's clock, so its line may lie this far off its
                                   # nominal place on the analyzer's (two ordinary crystals of 50 ppm each; the same
-                                  # figure as dac.pathcheck's): a peak further than AMBIGUOUS_BINS from it but inside
-                                  # this may still be that line, where another line beside it could be the signal's.
-                                  # The program's own figure, not a USB tolerance
-USB_BESIDE_DB = 20.0              # ... such another line counts when it is at most this far under the peak: a DAC's
-                                  # own sidebands lie further under its tone. The program's own choice
+                                  # figure as dac.pathcheck's): a peak inside this, or within AMBIGUOUS_BINS of it,
+                                  # may be that line. A signal's own line lies as near where it was sent on a DAC of
+                                  # ordinary crystals. The program's own figure, not a USB tolerance
+USB_FOUND_BINS = 0.05             # a USB line found further than this many bins of the record from its nominal place is
+                                  # fitted alongside where it was found: nearer, the slope _hum_columns gives each line
+                                  # takes it in. The program's own choice
 SKIRT_MARGIN = 4.0                # a peak beside one passed over so is a line of its own, and looked at, only when it
                                   # stands this many times (12 dB) over the skirt the line passed over puts there; the
                                   # program's own choice
@@ -148,7 +149,8 @@ class FitReport:
     lines repeat every period / gcd of their cycles; one cycle of the reference line for a single tone); NaN for the
     pilots, which leave a0 at 0 for align() to place. reference_hz: the line that times the clock (the highest-frequency
     strong one). timed_hz: every line that moved the ratio. interference_hz: the mains multiples and USB frame rates
-    fitted alongside, Hz on the analyzer's clock. unresolved_hz: those within the fit's resolution of a line that timed
+    fitted alongside on the reference line's channel, Hz on the analyzer's clock (a USB line where it was found).
+    unresolved_hz: those within the fit's resolution of a line that timed
     the clock, so not fitted alongside: that line "may include mains" [design 8.3] and its timing may carry them. note:
     a sentence for the record (for the pilots, how far the ratio moved between them; for a line that set the ratio
     though it lies on a USB frame rate or mains multiple, that it may include it). timed_lines: each line that
@@ -590,10 +592,45 @@ def _not_an_image(ch: _Channel, got: Tuple[float, float], f: float, images: Sequ
     return got
 
 
-def _off_usb(f: float, h: float, bin_hz: float) -> bool:
-    """Whether a line read at f may be the USB frame rate h as the host's clock puts it (USB_CLOCK_PPM, and
-    AMBIGUOUS_BINS of the record's bins for where a line beside another reads)."""
-    return abs(f - h) <= USB_CLOCK_PPM * 1e-6 * h + AMBIGUOUS_BINS * bin_hz
+def _may_be_usb(f: float, h: float, bin_hz: float) -> bool:
+    """Whether a line read at f may be the USB frame rate h as the host's clock puts it (USB_CLOCK_PPM), or lies on it
+    as nearly as the record can place it (AMBIGUOUS_BINS)."""
+    return abs(f - h) <= max(USB_CLOCK_PPM * 1e-6 * h, AMBIGUOUS_BINS * bin_hz)
+
+
+def _as_found(ch: _Channel, hum: Sequence[float], lines: Sequence[Tuple[float, float]], near: Sequence[float]
+              ) -> List[float]:
+    """hum (lines on other clocks, Hz) with each USB frame rate where this channel holds it: on a host's clock some
+    ppm off, a line fitted at its nominal place is not taken out whole and moves the ratio of a tone beside it by a few
+    ppm. Moved only for a line of its own, over the noise and over the skirts of the signal's lines (Hz, RMS volts; the
+    record's own Hann spectrum) by SKIRT_MARGIN, and further off than USB_FOUND_BINS. The program's own rule."""
+    b = ch.hann().bin_hz
+    out = []
+    for h in hum:
+        if h in _T.USB_FRAME_HZ:
+            w = USB_CLOCK_PPM * 1e-6 * h
+            p = _peak(ch, h - w, h + w, [f for f, _ in lines], INTERFERENCE_MIN_SEP_BINS)
+            if p is not None and USB_FOUND_BINS * b < abs(p[0] - h) <= w:
+                noise = _density_at(ch, p[0], near) * math.sqrt(1.5 * b)       # in a bin: Hann's noise bandwidth
+                if p[1] > SKIRT_MARGIN * (noise + sum(v * _hann_skirt((p[0] - f) / b) for f, v in lines)):
+                    h = p[0]
+        out.append(h)
+    return out
+
+
+def _timing_peaks(ch: _Channel, f: float, sent: Sequence[float], near: Sequence[float], block_s: float
+                  ) -> List[Tuple[float, float]]:
+    """Every line strong enough to time where the signal's line at f is looked for, the strongest first: (Hz, RMS
+    volts). The signal's other lines (sent), where each one's ratio would put them, are left out."""
+    pad = OFFSET_SEARCH_PPM * 1e-6 * f
+    out: List[Tuple[float, float]] = []
+    avoid: List[float] = []
+    while True:
+        p = _peak(ch, f - pad, f + pad, avoid, AMBIGUOUS_BINS)
+        if p is None or _scatter_s(p[1], _density_at(ch, p[0], near), block_s, f) > _T.WEAK_TONE_SCATTER_S:
+            return out
+        out.append(p)
+        avoid += [p[0]] + [p[0] / f * g for g in sent]
 
 
 def _other_clock(h: float) -> str:
@@ -630,16 +667,17 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
     Other lines can stand where a line is looked for, and taken for it would give the clock that far off. A mains
     multiple or USB frame rate [design 8.3], on a clock of its own (8000 Hz is 876 ppm above 7993 Hz): the whole
     offset range is searched [design 8.1, T3], and a peak within AMBIGUOUS_BINS of such a line could be that line
-    alone, so it does not set the ratio unless its level is within SENT_LEVEL_DB of the level the line was sent at
-    (_expected_rms; full_scale_v the DAC's RMS volts of a full-scale sine, one figure or one per channel): then it is
-    the line, which may include the other [design 8.3], and the note says so. Else the next peak resolved from it is
-    looked at instead (_peak's avoid: a
-    weaker signal line beside a stronger USB line). A USB line is on the host's clock, so one USB_CLOCK_PPM or less off
-    its nominal place is looked out for too: where the strongest peak lies there, not at the level sent, and another
-    line within USB_BESIDE_DB of it is strong enough to time, that other line is taken when it lies outside what the USB
-    clock allows, and neither is when both lie inside it. A line passed over so is still timed when another line of the
-    signal sets the ratio and it is found there, and is then the reference when it is the highest strong line
-    [design 8.1]. An
+    alone; and a USB line is on the host's clock, so one up to USB_CLOCK_PPM off its nominal place could be too. Where
+    the strongest peak is such a one, every line strong enough to time there is looked at (_timing_peaks), and one of
+    them times the clock only where what was sent singles it out:
+    - the level sent is known (_expected_rms; full_scale_v the DAC's RMS volts of a full-scale sine, one figure or one
+      per channel): the one line within SENT_LEVEL_DB of it. On the other clock's own place (AMBIGUOUS_BINS) it may
+      include that line [design 8.3], and the note says so. None at that level: none is taken.
+    - no level is known, or more than one line is at it: those on another clock's own place are passed over, and of
+      what is left there must be one line alone, either clear of what a USB clock allows (a weaker tone beside a
+      stronger USB line) or no further from where it was sent than two ordinary crystals put it.
+    Else none is taken for it. A line passed over so is still timed when another line of the signal sets the ratio and
+    it is found there, and is then the reference when it is the highest strong line [design 8.1]. An
     image of a sent line, k rate +- f, when `rate` is given (the rate-check tone's image is
     1234 ppm above it at 176.4 kHz [design 6.2]): it moves with the DAC's clock as the line does, so where it stands
     says nothing; the two are told apart by each other (_not_an_image). A line not found so is not the reference, and
@@ -662,10 +700,9 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
                 images += [c for c in (k * rate - fj, k * rate + fj) if 0.0 < c < fs / 2.0]
     r0 = f_ref = None
     doubtful = set()                          # lines whose peak could be a mains multiple or USB frame rate alone
-    on_other = None                           # (line, other clock's line, dB against the level sent or None) of the
-                                              # first such peak strong enough to time
+    on_other = None                           # (line, other clock's line, the strongest peak there, dB against the
+                                              # level sent or None, how many lines) of the first such line not told
     note = ""
-    two = None                                # (line, USB frame rate) of the first such pair neither of which was taken
     for f in sorted(by_f, reverse=True):
         pad = OFFSET_SEARCH_PPM * 1e-6 * f
         for ln in by_f[f]:
@@ -673,42 +710,33 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
             b = ch.hann().bin_hz
             sep = INTERFERENCE_MIN_SEP_BINS * b
             apart = [h for h in hum if abs(h - f) >= sep]
+
+            def on(x: float) -> Optional[float]:
+                """The other clock's line a peak at x lies on, or None."""
+                return next((h for h in apart if abs(x - h) <= AMBIGUOUS_BINS * b), None)
+
+            def usb(x: float) -> Optional[float]:
+                return next((h for h in apart if h in _T.USB_FRAME_HZ and _may_be_usb(x, h, b)), None)
+
             got = _peak(ch, f - pad, f + pad)
             coincide = None                   # the other clock's line the peak lies on, when it is the line as sent
-            if got is not None and any(abs(got[0] - h) <= AMBIGUOUS_BINS * b for h in apart):
-                h_on = min(apart, key=lambda h: abs(got[0] - h))
-                is_strong = _scatter_s(got[1], _density_at(ch, got[0], near), block_s, f) <= _T.WEAK_TONE_SCATTER_S
+            if got is not None and (on(got[0]) or usb(got[0])):
+                strongest, h_on, got = got, on(got[0]) or usb(got[0]), None
+                found = _timing_peaks(ch, f, sent, near, block_s)
                 level = full_scale_v.get(ln.channel) if isinstance(full_scale_v, Mapping) else full_scale_v
                 want = _expected_rms(ln, lines, chans, apart, level)
-                if is_strong and want and abs(20.0 * math.log10(got[1] / want)) <= SENT_LEVEL_DB:
-                    coincide = h_on           # the level sent: the line itself, which the other may add to
+                as_sent = [p for p in found if not want or abs(20.0 * math.log10(p[1] / want)) <= SENT_LEVEL_DB]
+                clear = [p for p in as_sent if on(p[0]) is None]
+                if want and len(as_sent) == 1:
+                    got, coincide = as_sent[0], on(as_sent[0][0])
+                elif len(clear) == 1 and (usb(clear[0][0]) is None
+                                          or abs(clear[0][0] / f - 1.0) <= USB_CLOCK_PPM * 1e-6):
+                    got = clear[0]
                 else:
                     doubtful.add(f)
-                    if on_other is None and is_strong:
-                        on_other = (f, h_on, None if not want else 20.0 * math.log10(got[1] / want))
-                    # a weaker peak resolved from that line may be the signal's own [design 8.1]
-                    got = _peak(ch, f - pad, f + pad, apart, AMBIGUOUS_BINS)
-            if got is not None:
-                usb = next((h for h in apart if h in _T.USB_FRAME_HZ and _off_usb(got[0], h, b)), None)
-                # (the signal's other lines, where the peak's ratio would put them, are no such line)
-                mine = [got[0] / f * g for g in sent]
-                beside = _peak(ch, f - pad, f + pad, apart + mine, AMBIGUOUS_BINS) if usb is not None else None
-                if (beside is not None and beside[1] >= got[1] * 10.0 ** (-USB_BESIDE_DB / 20.0)
-                        and _scatter_s(beside[1], _density_at(ch, beside[0], near), block_s, f)
-                        <= _T.WEAK_TONE_SCATTER_S):
-                    strongest = got
-                    want = _expected_rms(ln, lines, chans, apart, full_scale_v.get(ln.channel)
-                                         if isinstance(full_scale_v, Mapping) else full_scale_v)
-                    as_sent = [p for p in (got, beside)
-                               if want and abs(20.0 * math.log10(p[1] / want)) <= SENT_LEVEL_DB]
-                    if len(as_sent) == 1:
-                        got = as_sent[0]
-                    elif not _off_usb(beside[0], usb, b):
-                        got = beside
-                    else:
-                        doubtful.add(f)
-                        two, got = two or (f, usb), None
-                    coincide = coincide if got is strongest else None
+                    if on_other is None and found:
+                        on_other = (f, h_on, strongest, None if not want else 20.0 * math.log10(strongest[1] / want),
+                                    len(found))
             if got is not None:
                 got = _not_an_image(ch, got, f, [c for c in images if abs(c - f) >= sep], near, block_s)
             if got is None:
@@ -720,29 +748,32 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
                     what = _other_clock(coincide)
                     note = (f"The line at {_hz(f)} lies on the {what} at {_hz(coincide)}, within a quarter of the "
                             f"record's resolution, at the level it was sent at (within {SENT_LEVEL_DB:g} dB): it "
-                            f"times the DAC's clock, and the {what} may add to it (8.3).")
+                            f"times the DAC's clock, and the {what} may add to it.")
                 break
         if r0 is not None:
             break
     if r0 is None and on_other is not None:
-        # a strong peak set aside: it lies on a line of another clock [design 8.3], and one peak can't say which it is
-        f, h, off_db = on_other
+        # a strong peak set aside: it may be a line of another clock [design 8.3], and nothing says which it is
+        f, h, (at, _), off_db, many = on_other
         what = _other_clock(h)
+        b = next(iter(chans.values())).hann().bin_hz
+        where = (f"on the {what} at {_hz(h)}, within a quarter of the record's resolution"
+                 if abs(at - h) <= AMBIGUOUS_BINS * b else
+                 f"{_text.num(abs(at / h - 1.0) * 1e6, 'ppm')} from the {what} at {_hz(h)}, as near as a USB clock may "
+                 f"be")
         level = ("with no level known to compare it with" if off_db is None else
                  f"{_text.num(off_db, 'dB', signed=True, n=2)} from the level the line was sent at")
-        raise Refused("no_strong_line", f"The peak found for the signal's line at {_hz(f)} lies on the {what} "
-                                        f"at {_hz(h)}, within a quarter of the record's resolution, {level}: it could "
-                                        f"be that line alone, so it does not time the DAC's clock; the ratio is taken "
-                                        f"from the pilots, or from a stronger part of the session, instead (8.5).")
-    if r0 is None and two is not None:
-        f, h = two
-        raise Refused("no_strong_line", f"Two lines stand where the signal's line at {_hz(f)} is looked for, both as "
-                                        f"near the USB frame rate at {_hz(h)} as a USB clock may lie, and either could "
-                                        f"be the USB line, so neither times the DAC's clock; the ratio is taken from "
-                                        f"the pilots, or from a stronger part of the session, instead (8.5).")
+        if many == 1:
+            why = "it could be that line alone, so it does not time the DAC's clock"
+        else:
+            why = (f"{many} lines stand where the signal's is looked for, and nothing says which of them is the DAC's, "
+                   f"so none times its clock")
+        raise Refused("no_strong_line", f"The peak found for the signal's line at {_hz(f)} lies {where}, {level}: "
+                                        f"{why}; the ratio is taken from the pilots, or from a stronger part of the "
+                                        f"session, instead.")
     if r0 is None:
         raise Refused("no_strong_line", "No line of the signal stands far enough over the noise to time the DAC's "
-                                        "clock; the pilots give the ratio instead (8.5).")
+                                        "clock; the pilots give the ratio instead.")
     strong = []
     placed = None                             # a doubtful line above the reference, found where the ratio puts it
     for ln in lines:
@@ -797,7 +828,7 @@ def fit_report(left: np.ndarray, right: Optional[np.ndarray], fs: int, rate: int
     lines = list(lines)
     if not lines:
         raise Refused("no_strong_line", "The signal has no line to time the DAC's clock by; the pilots give the "
-                                        "ratio instead (8.5).")
+                                        "ratio instead.")
     xl = np.asarray(left, dtype=float)
     if xl.ndim != 1:
         raise ValueError("left must be one channel: a 1-D array")
@@ -816,12 +847,15 @@ def fit_report(left: np.ndarray, right: Optional[np.ndarray], fs: int, rate: int
     r0, f_ref, strong, note = _find_strong(use, chans, block_s, rate, full_scale_v)
     timed_f = {ln.freq for ln, _ in strong} if joint else {f_ref}
     # the lines on other clocks, kept clear of every line the signal sent (fitted or not) where they land
-    hum = interference_hz(fs, n, [ln.freq * r0 for ln in use])
+    apart = interference_hz(fs, n, [ln.freq * r0 for ln in use])
+    every = [ln.freq * r0 for ln in use] + interference_hz(fs, 1, [])
+    hums = {}                                 # by channel, each USB frame rate where that channel holds it
     models = []
     for name, ch in chans.items():
         mine = [ln for ln, _ in strong if ln.channel == name]
         if mine:
-            models.append(_Model(ch.x, mine, [ln.freq in timed_f for ln in mine], hum))
+            hums[name] = _as_found(ch, apart, [(ln.freq * r0, v) for ln, v in strong if ln.channel == name], every)
+            models.append(_Model(ch.x, mine, [ln.freq in timed_f for ln in mine], hums[name]))
     kc = (n - 1) / 2.0
     b1, b2, coefs = _gauss_newton(models, fs, kc, n, r0, drift)
 
@@ -840,12 +874,13 @@ def fit_report(left: np.ndarray, right: Optional[np.ndarray], fs: int, rate: int
     source = "joint" if joint and several else f"tone {_hz(f_ref)}"
     out = _M.ClockFit(fs, rate, (a0, a1, b2), 0.0, source)
     others = [ln.freq for ln, _ in strong if ln.channel == ref[0].channel and ln.freq != f_ref]
+    hum = hums[ref[0].channel]
     # sigma_s needs two blocks at least: with fewer it is not a number (a dash), never a perfect 0
     bp = block_phases(chans[ref[0].channel].x, fs, f_ref, out, block_s, others=others, interference=hum) \
         if n >= 2 * round(block_s * fs) else None
     sigma = float(np.sqrt(np.mean(bp["time_s"] ** 2))) if bp is not None and len(bp["time_s"]) >= 2 else math.nan
     sep = INTERFERENCE_MIN_SEP_BINS * fs / n
-    unresolved = tuple(h for h in interference_hz(fs, n, []) if h not in hum
+    unresolved = tuple(h for h in interference_hz(fs, n, []) if h not in apart
                        and min(abs(f * a1 - h) for f in timed_f) < sep)
     timed_lines = tuple((float(ln.freq), str(ln.channel), float(abs(z))) for ln, z in fitted if ln.freq in timed_f)
     return FitReport(_M.ClockFit(fs, rate, (a0, a1, b2), sigma, source), float(span), float(f_ref),
@@ -1026,18 +1061,24 @@ def pilots_report(x: np.ndarray, fs: int, rate: int, spans: Tuple[Tuple[int, int
             raise Refused("pilot_missing", f"The capture holds no pilot strong enough to time between frames {a} "
                                            f"and {b}.", start=a, stop=b) from None
         m = b - a
-        hum = interference_hz(fs, m, [float(pilot_hz) * r0])
-        fitted_hum += hum
-        near_hum += [h for h in interference_hz(fs, m, []) if h not in hum]
-        models = [_Model(chans[nm].x, [ln for ln, _ in strong if ln.channel == nm],
-                         [True] * sum(1 for ln, _ in strong if ln.channel == nm), hum) for nm in names
-                  if any(ln.channel == nm for ln, _ in strong)]
+        apart = interference_hz(fs, m, [float(pilot_hz) * r0])
+        near_hum += [h for h in interference_hz(fs, m, []) if h not in apart]
+        every = [float(pilot_hz) * r0] + interference_hz(fs, 1, [])
+        models = []
+        for nm in names:
+            mine = [(ln, v) for ln, v in strong if ln.channel == nm]
+            if mine:
+                hum = _as_found(chans[nm], apart, [(ln.freq * r0, v) for ln, v in mine], every)
+                models.append(_Model(chans[nm].x, [ln for ln, _ in mine], [True] * len(mine), hum))
         b1, _, _ = _gauss_newton(models, fs, (m - 1) / 2.0, m, r0, False)
         ratios.append(b1)
         centres.append((a + (m - 1) / 2.0) / fs)
         local = _M.ClockFit(fs, rate, (0.0, b1, 0.0))
         best = max(models, key=lambda md: float(np.std(md.x)))
-        bp = block_phases(best.x, fs, float(pilot_hz), local, _pilot_block(m, fs), interference=hum)
+        fitted_hum += [float(h) for h in best.hum]
+        # (the pilots' check holds their phases, read with those lines at their nominal places, against this scatter
+        # [design 7.3; dac.pathcheck.pilot_phases]: so it is read with them there too)
+        bp = block_phases(best.x, fs, float(pilot_hz), local, _pilot_block(m, fs), interference=apart)
         sigmas.append(float(np.sqrt(np.mean(bp["time_s"] ** 2))))
     (r1, r2), (s1, s2) = ratios, centres
     g = (r2 - r1) / (s2 - s1)

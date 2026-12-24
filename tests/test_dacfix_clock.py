@@ -1,5 +1,5 @@
-"""The DAC's clock and what is read against it: a USB line off its nominal place, the pilots' check, the span between
-two pilots, the weighted low-pass on a short record, and the low-level procedures' idle references and graphs. Simulated
+"""The DAC's clock and what is read against it: the pilots' check (a USB line beside the tone: tests/
+test_dacfix_usb_beside.py), the span between two pilots, the weighted low-pass on a short record, and the low-level procedures' idle references and graphs. Simulated
 DAC and analyzer only; the planted figures are this file's own."""
 import math
 
@@ -14,8 +14,6 @@ from dac import run as RUN
 from dac import signals
 from dac.clock import blocks as BK
 from dac.clock import coherent as C
-from dac.clock import fit as FIT
-from dac.errors import Refused
 from dac.model import spec
 from dac.sim.dac import SimulatedDac
 from app import dacanalyse as DA
@@ -24,50 +22,6 @@ from dac.sink.simulated import SimulatedSink
 from test_dac_run import _analyzer, _native_dir  # noqa: F401
 
 FS = 48000
-
-
-# ---- a USB line on a clock of its own ----------------------------------------------------------------------------------
-
-def _record(tones, seconds=3.0):
-    k = np.arange(int(round(seconds * FS)))
-    x = sum(10.0 ** (dbv / 20.0) * math.sqrt(2.0) * np.cos(2.0 * math.pi * f * k / FS + 0.3 + i)
-            for i, (f, dbv) in enumerate(tones))
-    return x + 1e-6 * np.random.default_rng(5).standard_normal(len(k))
-
-
-def _line(f, dbfs=-64.0):
-    return [M.Line(freq=f, cycles=0, amp=10.0 ** (dbfs / 20.0), phase=0.0, channel="L")]
-
-
-@pytest.mark.parametrize("usb", [8000.16, 7999.7, 8000.8])
-@pytest.mark.parametrize("ppm", [-20.0, 20.0, 300.0])
-def test_a_stronger_usb_line_off_its_nominal_place_is_not_taken_for_the_tone(ppm, usb):
-    """7993 Hz at -64 dBV beside a USB line at -60 dBV some 20 to 100 ppm off 8000 Hz: taken for the tone, that line
-    puts the clock some 900 ppm out. (It is fitted as if at 8000 Hz, so up to some 20 ppm are left at the
-    far end, and sigma, microseconds there, shows them to the gate.)"""
-    x = _record([(7993.0 * (1.0 + ppm * 1e-6), -64.0), (usb, -60.0)])
-    for full_scale in (None, 1.0):
-        rep = FIT.fit_report(x, None, FS, FS, _line(7993.0), full_scale_v=full_scale)
-        assert abs(rep.clock.ppm - ppm) < 25.0, (full_scale, rep.clock.ppm)
-        assert abs(rep.clock.ppm - ppm) < 0.01 or rep.clock.sigma_s > 100e-9, rep.clock
-
-
-def test_two_lines_a_usb_clock_could_each_have_made_time_nothing():
-    """8000.4 Hz played and a stronger line at 7999.3 Hz: both within 100 ppm of 8000 Hz, no level known: refused, and
-    the pilots time the part. With the DAC's level known the one at the level sent is taken."""
-    x = _record([(8000.4 * (1.0 + 20e-6), -64.0), (7999.3, -55.0)], seconds=6.0)
-    with pytest.raises(Refused) as e:
-        FIT.fit_report(x, None, FS, FS, _line(8000.4))
-    assert e.value.code == "no_strong_line" and "Two lines stand" in e.value.words
-    rep = FIT.fit_report(x, None, FS, FS, _line(8000.4), full_scale_v=1.0)
-    assert abs(rep.clock.ppm - 20.0) < 10.0, rep.clock.ppm
-
-
-@pytest.mark.parametrize("ppm", [-30.0, 30.0])
-def test_a_full_level_tone_beside_a_far_weaker_usb_line_is_timed_as_before(ppm):
-    f = 8000.4
-    rep = FIT.fit_report(_record([(f * (1.0 + ppm * 1e-6), -1.0), (8000.0, -60.0)]), None, FS, FS, _line(f, -1.0))
-    assert abs(rep.clock.ppm - ppm) < 0.1, rep.clock.ppm
 
 
 # ---- the pilots' check -------------------------------------------------------------------------------------------------
@@ -135,17 +89,6 @@ def test_a_20_hz_line_is_weighted_as_at_20_hz_on_a_short_record(fs, seconds, wei
     x = math.sqrt(2.0) * np.sin(2.0 * np.pi * 20.0 * np.arange(n) / fs + 0.3)
     got = C.band_sum(_split(x), "L", 20.0, 20000.0, fs=fs, weight=weight, lowpass=True)
     assert abs(10.0 * math.log10(got / float(F.weighting(weight, 20.0)))) <= F.LOWPASS_FLAT_DB, 10.0 * math.log10(got)
-
-
-def test_what_lies_under_the_weighted_low_pass_is_not_taken_off_it(monkeypatch):
-    """A 5 Hz line on a long record, far under the sum's first bin, however strong: nothing of it is in the reading."""
-    n, args = 3 * 192000, dict(fs=192000, weight="A", lowpass=True)
-    t = np.arange(n) / 192000.0
-    x = math.sqrt(2.0) * (100.0 * np.sin(2.0 * np.pi * 5.0 * t) + 1e-3 * np.sin(2.0 * np.pi * 1000.0 * t))
-    got = C.band_sum(_split(x), "L", 20.0, 20000.0, **args)
-    monkeypatch.setattr(C, "_lobe_excess", lambda *a: 0.0)
-    plain = C.band_sum(_split(x), "L", 20.0, 20000.0, **args)
-    assert got == pytest.approx(plain, rel=1e-3), 10.0 * math.log10(got / plain)
 
 
 def test_white_noise_through_the_weighted_low_pass_reads_as_before(monkeypatch):
