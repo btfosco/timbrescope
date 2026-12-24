@@ -918,7 +918,7 @@ class LiveBench:
         self.underruns = 0                             # underruns seen: a new one restarts the average
         self.glitch_log: List[dict] = []               # the last 20 glitches caught (see engine.glitches)
         self._glitch_seen: Deque = collections.deque(maxlen=400)   # where glitches were: overlapping blocks see each again
-        self.rec: Optional[dict] = None                # the stream recorder: {path, file, frames, until, done}
+        self.rec: Optional[dict] = None                # the stream recorder: {path, file, frames, want, done, pieces, why, ...}
         self.peak: Optional[dict] = None               # peak hold since live started: {cols, L, R}
         self.peak_blocks = 0
         self.latest: Optional[dict] = None
@@ -1090,6 +1090,7 @@ class LiveBench:
                         over = getattr(self.qa, "input_over", None)
                         self.error = (self.ctl._input_limit_hit(self.qa, f"{ST.TITLES[self.meas]} in continuous mode")
                                       if over is not None and over is not self._over_before else None) or str(e)
+                        self.stop_recording(self.error)          # nothing more comes: the recorder's file closed
                         if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
                             self.ctl._lost(self.qa)
                         self.ctl._bump()
@@ -1110,6 +1111,7 @@ class LiveBench:
                         except Exception:
                             pass
                         self.error = self.ctl._input_limit_hit(self.qa, f"{ST.TITLES[self.meas]} in continuous mode")
+                        self.stop_recording(self.error)
                         self.ctl._bump()
                 finally:
                     self.ctl.lock.release()
@@ -1274,15 +1276,32 @@ class LiveBench:
         path.parent.mkdir(parents=True, exist_ok=True)
         f = open(path, "wb")
         f.write(_wav_header(self.qa.sample_rate, 0))
-        self.rec = {"path": str(path), "file": f, "frames": 0, "want": int(seconds * self.qa.sample_rate), "done": False,
-                    "seconds": float(seconds), "next": None}
+        self.rec = rec = {"path": str(path), "file": f, "frames": 0, "want": int(seconds * self.qa.sample_rate), "done": False,
+                          "seconds": float(seconds), "next": None, "pieces": 0, "why": None}
+        limit = self.RECORD_TIMES * float(seconds) + self.RECORD_EXTRA_S
+        rec["timer"] = timer = threading.Timer(limit, self._record_limit, args=(rec, limit))
+        timer.daemon = True
+        timer.start()
         return self.recording()
+
+    # Only blocks that are analysed are recorded, so a recording fills slower than the time it is asked for, and where few
+    # blocks are (or none: the range hunting, the clock settling) it could go on for minutes: it ends once this many times
+    # the seconds asked, and this many seconds more, have passed, with what it has
+    RECORD_TIMES, RECORD_EXTRA_S = 2.0, 10.0
+
+    def _record_limit(self, rec: dict, limit: float) -> None:
+        with self.ctl.lock:
+            if self.rec is rec and not rec["done"]:
+                self.stop_recording(f"after {limit:g} s it still had only {rec['frames'] / self.qa.sample_rate:.1f} s: it holds "
+                                    "only the blocks that continuous mode analysed, and too few of them were analysed")
+                self.ctl._bump()
 
     def recording(self) -> Optional[dict]:
         r = self.rec
         if r is None:
             return None
-        return {"path": r["path"], "seconds": round(r["frames"] / self.qa.sample_rate, 2), "of": r["seconds"], "done": r["done"]}
+        return {"path": r["path"], "seconds": round(r["frames"] / self.qa.sample_rate, 2), "of": r["seconds"], "done": r["done"],
+                "pieces": r["pieces"], "why": r["why"]}
 
     def _record(self, blk) -> None:
         """Append the block's frames not yet written (overlapping blocks repeat most of the last); a new segment (after
@@ -1299,6 +1318,8 @@ class LiveBench:
         n = len(blk.left)
         if first >= n:
             return
+        if nxt is None or nxt[0] != blk.segment or blk.frame_start > nxt[1]:
+            r["pieces"] += 1                           # it doesn't follow on from what is written: a new stretch
         take = min(n - first, r["want"] - r["frames"])
         data = np.empty((take, 2), dtype="<f4")
         data[:, 0], data[:, 1] = blk.left[first:first + take], blk.right[first:first + take]
@@ -1309,16 +1330,20 @@ class LiveBench:
             self.stop_recording()
         del key
 
-    def stop_recording(self) -> Optional[dict]:
+    def stop_recording(self, why: Optional[str] = None) -> Optional[dict]:
+        """(the controller's lock held) The file closed with what it has. `why`: what ended it before it was full."""
         r = self.rec
         if r is None or r["done"]:
             return self.recording()
+        r["timer"].cancel()
+        r["why"] = None if r["frames"] >= r["want"] else why
         f = r["file"]
         f.seek(0)
         f.write(_wav_header(self.qa.sample_rate, r["frames"]))
         f.close()
         r["done"] = True
-        self.ctl._log("live", f"Recorded {r['frames'] / self.qa.sample_rate:.1f} s of the inputs to {r['path']}")
+        self.ctl._log("live", f"Recorded {r['frames'] / self.qa.sample_rate:.1f} s of the inputs to {r['path']}"
+                       + (f" (of {r['seconds']:g} s: {r['why']})" if r["why"] else ""))
         return self.recording()
 
     def reset_peak(self) -> None:
@@ -1423,7 +1448,7 @@ class LiveBench:
         the reader that would have said it leaves it to the stopper."""
         try:
             if self.rec is not None and not self.rec["done"]:
-                self.stop_recording()
+                self.stop_recording("continuous mode was stopped, or started again by a change of setting")
         finally:
             self._cancel.set()
             s, self.session = self.session, None
