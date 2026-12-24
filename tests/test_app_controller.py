@@ -4155,7 +4155,7 @@ def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
     su = ctl.setup()
     su["moreLimits"] = {"rules": [bad], "curves": {}}
     r = ctl.apply_setup(su)
-    assert any("Limit 1" in x for x in r["ignored"]) and any("in force stay" in x for x in r["ignored"])
+    assert any("Limit 1" in x for x in r["ignored"]) and any("The current limits are unchanged." in x for x in r["ignored"])
     ml = ctl.settings["moreLimits"]
     assert [(x["min"], x["max"]) for x in ml["rules"]] == [(None, -200.0), (-400.0, None)]
     assert ml["curves"] == {}                          # the setup says no curve, and that one is applied
