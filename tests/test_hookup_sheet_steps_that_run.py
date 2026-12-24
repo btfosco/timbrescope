@@ -1183,6 +1183,16 @@ def test_the_same_where_the_step_takes_no_dac_and_where_the_one_held_up_plays_ot
         "so step 1 can’t play in round 2. Turn off step 2, or set Signal source to Audio device in it.")}
 
 
+def test_run_opens_the_sheet_with_the_words_that_the_description_carries(app):  # noqa: F811
+    """The words for before it starts, as the window has them when Run opens the sheet and as the description brings them: the same for
+    every built-in sequence, so Done is never cleared where nothing about them changed."""
+    c, ctl, _ = app
+    c.new_project("Words", dut="device", device="Amp", load=8, rated=50)
+    has = {r["id"]: r.get("before") or "" for r in ctl.state()["recipes"] if r["kind"] == "builtin"}
+    assert len(has) == len(BUILT_IN) and sum(map(bool, has.values())) >= 10
+    assert {rid: read(c, rid)["recipe"]["before"] for rid in has} == has
+
+
 # -- the Python client and the command line -----------------------------------------------------------------------------------
 def test_the_client_and_the_command_line_read_the_description(app, capsys, monkeypatch):  # noqa: F811
     c, ctl, tmp = app

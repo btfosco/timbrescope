@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_dac_window import window_js, app     # noqa: E402,F401  (app: the fixture)
 from test_window_js import with_plan     # noqa: E402
 
-BEFORE = "Switch the DAC on and let it warm up as its maker says, or 5 minutes, as AES17 asks."
 SHEET = """var hk = QA.S.server.hookup; QA.S.ui.pendingRecipe = %r;
   QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: hk.checks.map(function () { return false; }), why: false, key: hk.key,
                     before: %r, beforeOk: false%s };
@@ -24,9 +23,17 @@ def _plan(ctl, recipe):
     return with_plan(ctl.hookup_for(recipe)["recipe"], "") if recipe.startswith("dac-") else ""
 
 
-def _sheet(c, ctl, tmp, recipe="dac-aes17", held=False):
-    body = _plan(ctl, recipe) + SHEET % (recipe, BEFORE, ", hookupHeld: true" if held else "")
-    return html.unescape(window_js(tmp, body.replace("%r", "'%s'"), ctl.state(), c.schema()))
+def _sheet(c, ctl, tmp, recipe="dac-aes17", held=False, ticked=False):
+    """The sheet as Run opens it, with the sequence's own words for before it starts (others would be replaced by them, and Done
+    asked again), and, `ticked`, with Done and every check ticked."""
+    before = ctl.hookup_for(recipe)["recipe"]["before"]
+    assert before
+    body = _plan(ctl, recipe) + SHEET % (recipe, before, ", hookupHeld: true" if held else "")
+    if ticked:
+        body = body.replace("return QA.pages.sheet();", "QA.S.ui.sheet.beforeOk = true; QA.S.ui.sheet.checks = hk.checks.map(function () { return true; }); return QA.pages.sheet();")
+    page = html.unescape(window_js(tmp, body, ctl.state(), c.schema()))
+    assert before in page
+    return page
 
 
 def test_the_dac_sequences_ask_the_warm_up_beside_the_done_tick_while_it_is_not_entered(app):
@@ -48,9 +55,7 @@ def test_the_dac_sequences_ask_the_warm_up_beside_the_done_tick_while_it_is_not_
             # asked once on the sheet: never again under Test conditions
             assert sheet.count('data-set="dac.warmupMin"') == 1, (recipe, held)
             # optional: Run or Confirm waits on the ticks alone, never on the box
-            ticked = html.unescape(window_js(tmp, _plan(ctl, recipe) + (SHEET % (recipe, BEFORE, ", hookupHeld: true" if held else "")).replace("%r", "'%s'").replace(
-                "return QA.pages.sheet();", "QA.S.ui.sheet.beforeOk = true; QA.S.ui.sheet.checks = hk.checks.map(function () { return true; }); return QA.pages.sheet();"),
-                ctl.state(), c.schema()))
+            ticked = _sheet(c, ctl, tmp, recipe, held, ticked=True)
             assert not re.search(r'data-act="hookup-confirm"[^>]*disabled', ticked), (recipe, held)
         c.revoke_hookup()
     # the conditions part keeps the other three, and says where the warm-up is asked
