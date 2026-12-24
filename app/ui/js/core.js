@@ -896,18 +896,28 @@ window.QA = (() => {
     const lead = 2048 * Math.max(1, Math.floor(rate / 48000)), ahead = Math.max(5, Math.ceil(0.2 * rate / 2048)) * 2048;
     return { s: (lead + ahead) / rate + settle + 0.01 + blocks * blockS, blocks, blockS };
   };
+  // A half goes to the even number, as Python's round in qa403/signals.py
+  const evenRound = (x) => { const fl = Math.floor(x), fr = x - fl; return fr > 0.5 || (fr === 0.5 && fl % 2 !== 0) ? fl + 1 : fl; };
   QA.binCentred = (f, rate, n) => {
     const step = rate / n, gcd = (a, b) => (b ? gcd(b, a % b) : a), period = (kk) => n / gcd(n, kk);
-    // (a half-bin tie to the even bin, as Python's round in qa403/signals.py: 1054.6875 Hz at 48 kHz on 1024 points plays
-    // 1031.25 Hz, bin 22)
-    const x = f / step, fl = Math.floor(x), fr = x - fl;
-    let k = Math.max(1, fr > 0.5 ? fl + 1 : fr < 0.5 ? fl : (fl % 2 === 0 ? fl : fl + 1));
+    // (1054.6875 Hz at 48 kHz on 1024 points plays 1031.25 Hz, bin 22)
+    let k = Math.max(1, evenRound(f / step));
     if (period(k) < Math.min(256, n)) {
       const near = [k - 1, k + 1].filter((kk) => kk >= 1);
       near.sort((a, b) => period(b) - period(a) || Math.abs(a * step - f) - Math.abs(b * step - f));
       k = near[0];
     }
     return k * step;
+  };
+  // What Signal generator plays of the settings G (qa403/signals.py loop_wave, app/gen.py build; tests/test_ui_rules_phase3_c.py holds
+  // the two together): hz, the signal's own frequency, on a bin of the FFT block, or for a burst with a whole number of samples in
+  // each cycle; silent: a square, triangle or sawtooth is its harmonics below 0.45 of the rate, and has none there; on, period: a
+  // burst's cycles, cut to whole ones, onS and periodS their times; f2, the second tone, and f2Folded, whether it is one that
+  // half the rate has folded back
+  QA.genPlayed = (G, rate) => {
+    const cycle = Math.max(4, evenRound(rate / G.freq)), hz = G.signal === 'Burst' ? rate / cycle : QA.binCentred(G.freq, rate, G.fft);
+    const on = Math.trunc(G.on), period = Math.trunc(G.period), f2 = QA.binCentred(G.f2, rate, G.fft), heard = Math.abs(f2 - rate * Math.round(f2 / rate));
+    return { hz, silent: ['Square', 'Triangle', 'Sawtooth'].indexOf(G.signal) >= 0 && hz >= 0.45 * rate, on, period, onS: on * cycle / rate, periodS: period * cycle / rate, f2: heard, f2Folded: f2 > rate / 2 };
   };
   QA.rate = () => { const s = QA.S.server; return (s && s.analyzer.rate) || (s && s.settings.analyzer.rate) || 48000; };
   QA.wiring = (path) => {

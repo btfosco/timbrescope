@@ -1573,18 +1573,25 @@
     gen(c) {
       const G = S.gen, k = G.signal, tonal = ['White noise', 'Pink noise', 'File'].indexOf(k) < 0, lh = c.levelHint(G.level, true);
       // a tone moved onto a bin of the FFT block: as it plays, and a warning where that is more than 1 % off
-      const asPlayed = (f, why, dp) => { const p = QA.binCentred(f, c.rate, G.fft), t = 'Plays ' + m(p, dp ? dp(p) : p < 10 ? 3 : 1); return Math.abs(p / f - 1) > 0.01 ? { warn: t + why + m(c.rate / G.fft, 3) + ' Hz); a larger FFT size brings it nearer.' } : { fact: t + ' Hz' }; };
-      // (the signal's own frequency as it plays, qa403/signals.py loop_wave: on a bin; a burst's cycle a whole number of samples)
-      const cycle = Math.max(4, Math.round(c.rate / G.freq)), fPlayed = k === 'Burst' ? c.rate / cycle : QA.binCentred(G.freq, c.rate, G.fft);
-      const sig = [R.pick('gen', 'signal', 'Waveform', ['Sine', 'Square', 'Triangle', 'Sawtooth', 'Two tones', 'White noise', 'Pink noise', { v: 'Burst', label: 'Tone burst' }, { v: 'AM', label: 'Amplitude modulation' }, { v: 'FM', label: 'Frequency modulation' }, { v: 'File', label: 'A WAVE file' }], 'sig_gen')]
-        .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Generator frequency', 'Hz', 'sig_gen', G.freq > 0 ? { fact: 'Plays ' + m(fPlayed, fPlayed < 10 ? 3 : 1) + ' Hz' } : {})] : [],
-          k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone frequency', 'Hz', 'sig_gen', asPlayed(G.f2, ' Hz: on a bin of the FFT block, as the first (steps of ', (p) => (p < 100 ? 2 : 1))), R.inp('gen', 'ratio', 'Amplitude ratio', ':1', 'sig_gen')] : [],
-          k === 'Burst' ? [R.inp('gen', 'on', 'Burst length', 'cycles', 'sig_gen'), R.inp('gen', 'period', 'Burst period', 'cycles', 'sig_gen', G.on < G.period ? { fact: m(G.on * cycle / c.rate * 1000, 2) + ' ms on in every ' + m(G.period * cycle / c.rate * 1000, 1) + ' ms' } : { bad: 'More than the cycles on.' }),
+      const steps = m(c.rate / G.fft, 3) + ' Hz';
+      const asPlayed = (f, why, dp) => { const p = QA.binCentred(f, c.rate, G.fft), t = 'Plays ' + m(p, dp ? dp(p) : p < 10 ? 3 : 1) + ' Hz'; return Math.abs(p / f - 1) > 0.01 ? { warn: t + why + ' A larger FFT size brings it nearer.' } : { fact: t }; };
+      // what plays of the signal, and where that is not what the settings say: a tone past the top plays nothing, or folds back
+      const pl = QA.genPlayed(G, c.rate), cut = pl.on !== +G.on || pl.period !== +G.period, limit = (x) => String(+(x).toFixed(1)) + ' Hz';
+      const tonePlays = !(G.freq > 0) ? {} : pl.silent ? { warn: 'Plays nothing. A ' + k.toLowerCase() + ' wave is made only of frequencies below ' + limit(0.45 * c.rate) + ', and the nearest frequency that fits the FFT block is ' + m(pl.hz, 1) + ' Hz. Enter a lower frequency.' } : { fact: 'Plays ' + m(pl.hz, pl.hz < 10 ? 3 : 1) + ' Hz' };
+      const secondPlays = pl.f2Folded ? { warn: 'Plays ' + m(pl.f2, pl.f2 < 10 ? 3 : 1) + ' Hz. The frequency entered is above half the sample rate, ' + limit(c.rate / 2) + ', so the tone folds back below it. Enter a lower frequency.' }
+        : asPlayed(G.f2, ', because a tone plays on a bin of the FFT block, and the bins are ' + steps + ' apart.', (p) => (p < 100 ? 2 : 1));
+      const burstPlays = !(G.on < G.period) ? { bad: 'Not longer than Burst length, so there is no pause between the bursts. Enter more cycles.' }
+        : pl.on >= pl.period ? { warn: 'Plays without a pause, because only whole cycles play: ' + pl.on + ' in every ' + pl.period + '. Enter a longer period.' }
+        : { fact: (cut ? 'Plays ' + pl.on + ' cycle' + (pl.on === 1 ? '' : 's') + ' in ' + pl.period + ': ' : '') + m(pl.onS * 1000, 2) + ' ms on in every ' + m(pl.periodS * 1000, 1) + ' ms' };
+      const sig = [R.pick('gen', 'signal', 'Waveform', ['Sine', 'Square', 'Triangle', 'Sawtooth', 'Two tones', 'White noise', 'Pink noise', { v: 'Burst', label: 'Tone burst' }, { v: 'AM', label: 'Amplitude modulation' }, { v: 'FM', label: 'Frequency modulation' }, { v: 'File', label: 'A WAV file' }], 'sig_gen')]
+        .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Generator frequency', 'Hz', 'sig_gen', tonePlays)] : [],
+          k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone frequency', 'Hz', 'sig_gen', secondPlays), R.inp('gen', 'ratio', 'Amplitude ratio', ':1', 'sig_gen')] : [],
+          k === 'Burst' ? [R.inp('gen', 'on', 'Burst length', 'cycles', 'sig_gen'), R.inp('gen', 'period', 'Burst period', 'cycles', 'sig_gen', burstPlays),
             R.pick('gen', 'down', 'Interburst attenuation', [{ v: 'Silent', label: 'Silent' }, { v: 10, label: '10 dB down' }, { v: 20, label: '20 dB down' }, { v: 35, label: '35 dB down' }, { v: 40, label: '40 dB down' }], 'sig_gen')]
             .concat(G.down !== 'Silent' ? [R.pick('gen', 'timing', 'Attack and release timing criterion', ['Within 1 dB', 'ANSI S3.22', 'Time constant'], 'dynamics')] : []) : [],
-          k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulation frequency', 'Hz', 'sig_gen', asPlayed(G.modHz, ' Hz: a whole number of cycles in the FFT block (steps of ')), k === 'AM' ? R.inp('gen', 'depth', 'Amplitude modulation (AM) depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Frequency modulation (FM) deviation', 'Hz', 'sig_gen')] : [],
-          k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? { fact: 'Looped · two minutes at most · must be at ' + (c.rate / 1000) + ' kHz' } : { warn: 'Choose a WAVE file, or type its path.' }),
-            `<div class="row"><div style="display: flex; gap: 8px">${R.button('Choose a file', 'gen-file', 'title="A WAVE file: PCM 16, 24 or 32 bits, or 32-bit float"')}</div></div>`] : [],
+          k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulation frequency', 'Hz', 'sig_gen', asPlayed(G.modHz, ', because the modulation makes a whole number of cycles in the FFT block, in steps of ' + steps + '.')), k === 'AM' ? R.inp('gen', 'depth', 'Amplitude modulation (AM) depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Frequency modulation (FM) deviation', 'Hz', 'sig_gen')] : [],
+          k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? { fact: 'Looped · two minutes at most · must be at ' + (c.rate / 1000) + ' kHz' } : { warn: 'Choose a WAV file, or type its path.' }),
+            `<div class="row"><div style="display: flex; gap: 8px">${R.button('Choose a file', 'gen-file', 'title="A WAV file: PCM 16, 24 or 32 bits, or 32-bit float"')}</div></div>`] : [],
           [R.inp('gen', 'level', 'Generator level (equivalent sine)', 'dBV', 'sig_gen_level', c.quiet('gen', lh), (v) => m(v, 1)),
             R.inp('gen', 'duration', 'Generator duration', 's', 'sig_gen_duration', { fact: 'Plays for about ' + QA.secs(QA.genPlays(G, c.rate).s) })]);
       return [
