@@ -31,7 +31,7 @@ from test_window_js import app, window_js  # noqa: F401  (skips off macOS)
 BEFORE = json.loads((Path(__file__).parent / "data" / "shared_input_noise_before.json").read_text(encoding="utf-8"))
 RATES = (48000, 96000, 192000)
 OPEN = {"IN L": None, "IN R": None}
-OLD = "Not measured: this characterisation was made before version 0.6x. Run it again."
+OLD = "Not measured: this characterisation was made with a version before 0.6x. Characterise again."
 
 
 def _unit(rate, seed=7, wiring=OPEN, **kw):
@@ -560,10 +560,10 @@ def _spoilt(monkeypatch, how):
     ("overloaded", lambda r: dataclasses.replace(r, overloaded=True),
      "an input overloaded with the inputs shorted. Check the shorting caps, then characterise again."),
     ("gap", lambda r: dataclasses.replace(r, right=np.where(np.arange(len(r.right)) // 2048 == 9, 0.0, r.right)),
-     "IN R returned the same value many times in a row, so part of the recording is missing."),
+     "IN R returned the same value many times in a row, so part of the recording is missing. Characterise again."),
     ("notFinite", lambda r: dataclasses.replace(r, left=np.where(np.arange(len(r.left)) == 100, np.nan, r.left)),
-     "IN L returned values that are not numbers."),
-    ("short", lambda r: dataclasses.replace(r, left=r.left[:40000], right=r.right[:40000]), "the recording was too short.")])
+     "IN L returned invalid data (values that are not numbers). Characterise again."),
+    ("short", lambda r: dataclasses.replace(r, left=r.left[:40000], right=r.right[:40000]), "the recording was too short. Characterise again.")])
 def test_a_broken_or_overloaded_record_reads_not_measured_with_its_cause(monkeypatch, why, how, words):
     _spoilt(monkeypatch, how)
     fake, qa, make = _unit(48000)
@@ -580,7 +580,7 @@ def test_a_broken_or_overloaded_record_reads_not_measured_with_its_cause(monkeyp
         assert "6|48000" not in fig["noiseDbv"]
         assert CH.shared_line(fig, 48000)["words"].startswith("< ")
     line = CH.shared_line(fig, 48000)
-    assert ([line["words"]] if why != "overloaded" else line["notes"]) == [f"Not measured{' (+6 dBV)' if why == 'overloaded' else ''}: {words}"], line
+    assert ([line["words"]] if why != "overloaded" else line["notes"]) == [f"Not measured{' (+6 dBV range)' if why == 'overloaded' else ''}: {words}"], line
     row = next(x for x in CH.shared_table(fig, [48000])["byRate"]["48000"]["rows"] if x["range"] == 6)
     assert row["noise"] is None and row["why"] + "." == words
 
@@ -700,10 +700,10 @@ def _record(entries, rate=48000):
     ([0.0] * 8, "under", "< 1.8 % (all ranges)"),
     ([0.0, 0.0291] + [0.0] * 6, "under", "< 4.8 % (all ranges)"),
     ([0.05] * 8, "measured", "+5.0 % (all ranges)"),
-    ([-0.041] + [0.0] * 7, "measured", "−4.1 ± 0.6 % (0 dBV) · < 1.8 % (other ranges)"),
-    ([-0.04, 0.036 / 2, -0.031, 0.0, 0.0, 0.0, -0.035, 0.0], "measured", "−4.0 to −3.1 % (0, +12, +36 dBV) · < 3.6 % (other ranges)"),
-    ([-0.041, -0.052, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0], "measured", "+8.0 ± 0.6 % (+12 dBV) · −5.2 to −4.1 % (0, +6 dBV) · < 1.8 % (other ranges)"),
-    ([0.05] * 7 + [0.0], "measured", "+5.0 % (0, +6, +12, +18, +24, +30, +36 dBV) · < 1.8 % (+42 dBV)")])
+    ([-0.041] + [0.0] * 7, "measured", "−4.1 ± 0.6 % (0 dBV range) · < 1.8 % (other ranges)"),
+    ([-0.04, 0.036 / 2, -0.031, 0.0, 0.0, 0.0, -0.035, 0.0], "measured", "−4.0 to −3.1 % (0, +12 and +36 dBV ranges) · < 3.6 % (other ranges)"),
+    ([-0.041, -0.052, 0.08, 0.0, 0.0, 0.0, 0.0, 0.0], "measured", "+8.0 ± 0.6 % (+12 dBV range) · −5.2 to −4.1 % (0 and +6 dBV ranges) · < 1.8 % (other ranges)"),
+    ([0.05] * 7 + [0.0], "measured", "+5.0 % (0, +6, +12, +18, +24, +30 and +36 dBV ranges) · < 1.8 % (+42 dBV range)")])
 def test_the_line_gives_the_figures_signed_and_bounds_the_rest(shares, state, words):
     assert CH.shared_line(_record(shares), 48000) == {"state": state, "words": words, "notes": []}
 
@@ -717,19 +717,19 @@ def test_the_notes_name_what_was_left_out_what_is_out_of_phase_and_what_was_not_
     got = CH.shared_line(_record([_entry(lines=[usb], late=-0.61), _entry(lines=[_line(8000.9, -118.0), _line(1000.0, -140.0, named=False)], late=0.3),
                                   settling, settling, _entry(-0.05, lines=[_line(50.0, -100.0, common=False)]),
                                   _entry(lines=[_line(1000.0, -121.0), _line(2000.0, -125.0)]), 0.0, 0.0]), 48000)
-    assert got["words"] == "−5.0 ± 0.6 % (+24 dBV) · < 1.8 % (0, +6, +30, +36, +42 dBV)"
+    assert got["words"] == "−5.0 ± 0.6 % (+24 dBV range) · < 1.8 % (0, +6, +30, +36 and +42 dBV ranges)"
     assert got["notes"] == [
-        "Not measured (+12, +18 dBV): noise or drift below 20 Hz on both inputs was too strong to exclude from the 20 Hz to 20 kHz band. Characterise again.",
-        "Excluded: a line at 8.00 kHz common to both inputs, −123 to −118 dBV (0, +6 dBV)",
-        "Excluded: 2 lines common to both inputs, the largest at 1.00 kHz, −121 dBV (+30 dBV)",
-        "Excluded: a line at 50.0 Hz on IN L, −100 dBV (+24 dBV)",
-        "Not in phase: 30.0 to 61.0 %, a quarter cycle apart (0, +6 dBV)"]
+        "Not measured (+12 and +18 dBV ranges): noise or drift below 20 Hz on both inputs was too strong to exclude from the 20 Hz to 20 kHz band. Characterise again.",
+        "Excluded: a line at 8.00 kHz common to both inputs, −123 to −118 dBV (0 and +6 dBV ranges)",
+        "Excluded: 2 lines common to both inputs, the largest −121 dBV at 1.00 kHz (+30 dBV range)",
+        "Excluded: a line at 50.0 Hz on IN L, −100 dBV (+24 dBV range)",
+        "In quadrature (90° apart): 30.0 to 61.0 % (0 and +6 dBV ranges)"]
     # none on any range: one cause is the line itself, several are its notes
     got = CH.shared_line(_record([settling] * 8), 48000)
     assert got["words"].startswith("Not measured: noise or drift below 20 Hz on both inputs") and got["notes"] == []
     got = CH.shared_line(_record([settling] * 7 + [{"notMeasured": "line", "channel": "R", "hz": 8000.3}]), 48000)
     assert got["state"] == "notMeasured" and got["words"] == "Not measured on any range." and len(got["notes"]) == 2
-    assert got["notes"][1].startswith("Not measured (+42 dBV): a line at 8.00 kHz on IN R was more than 15 dB above the noise")
+    assert got["notes"][1].startswith("Not measured (+42 dBV range): a line at 8.00 kHz on IN R was more than 15 dB above the noise")
     for why, words in CH.SHARED_WHY.items():
         assert not set("{}") & set(CH._shared_why({"notMeasured": why, "channel": "L", "hz": 50.0})), why
 
@@ -802,8 +802,8 @@ def test_the_card_shows_each_rate_s_line_and_the_results_each_range(app, runs): 
         assert len(rows) == 1
         t = _text(rows[0])
         assert t.startswith("Correlated input noise") and 'data-topic="char_shared"' in rows[0]
-        assert "The part of the two inputs’ noise that is the same on both, in percent of their noise power" in t
-        assert t.count("cross-correlation".capitalize() + " cannot remove it.") == 1
+        assert "In percent of their noise power (+: same polarity, −: opposite polarity)." in t
+        assert t.count("Noise common to both inputs, so cross-correlation cannot remove it.") == 1
         for r in RATES:
             assert f"{r // 1000} kHz {by[str(r)]['words']}" in t.replace(" ", " "), t
         assert "noise power" not in " ".join(x["words"] for x in by.values())          # (figures, not prose: said once, above them)
@@ -812,7 +812,7 @@ def test_the_card_shows_each_rate_s_line_and_the_results_each_range(app, runs): 
     assert serial not in got["page"] and serial not in got["results"]
     # the results: a row per range, the figure signed, its level, the mains lines apart
     table = re.search(r'data-name="Correlated input noise">(.*?)</div></div>', got["results"], re.S).group(1)
-    assert "Range Correlated Below the noise Level Mains lines Mains lines’ level" in _text(table)
+    assert "Range Correlated Below the noise Level Mains lines Mains level" in _text(table)
     cells = char["readouts"]["96000"]["sharedNoise"]["byRate"]["96000"]["rows"]
     assert [x["range"] for x in cells] == list(C.RANGES_DBV)
     for x in cells:
@@ -862,7 +862,7 @@ def test_the_help_says_what_it_is_why_it_matters_and_what_it_does_not_cover():
     text = " ".join(t["paras"])
     assert t["title"] == CH.SHARED_NAME == "Correlated input noise"
     for part in ("geometric mean of the two inputs’ noise powers", "removes only the noise that is not correlated", "opposite polarity is subtracted",
-                 "opposite signs at different frequencies cancels", "one standard deviation", "at least 99 of 100 simulated recordings", "“Excluded”", "“Not in phase”",
+                 "polarity differs from one frequency to another, the two parts cancel", "one standard deviation", "at least 99 of 100 simulated recordings", "“Excluded”", "“In quadrature”",
                  "no limit", "current noise", "hum picked up by the cables"):
         assert part in text, part
     assert "the most it can be" not in text and "99.8" not in text and "99.7" not in text

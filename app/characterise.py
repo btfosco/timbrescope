@@ -751,16 +751,16 @@ SHARED_SINCE = "0.6x"
 SHARED_NAME = "Correlated input noise"
 # Why a range has no figure, in words that follow "Not measured" and its range
 SHARED_WHY = {"overloaded": "an input overloaded with the inputs shorted. Check the shorting caps, then characterise again",
-              "hum": "mains hum on {c} was more than 15 dB above the noise, so the noise could not be measured beside it. Check the "
+              "hum": "mains hum on {c} was more than 15 dB above the noise, which is too high for the noise to be measured. Check the "
                      "shorting caps, then characterise again",
-              "line": "a line at {hz} on {c} was more than 15 dB above the noise, so the noise could not be measured beside it. "
-                      "Switch off what causes it, then characterise again",
+              "line": "a line at {hz} on {c} was more than 15 dB above the noise, which is too high for the noise to be measured. "
+                      "Switch off its source, then characterise again",
               "belowBand": "noise or drift below 20 Hz on {c} was too strong to exclude from the 20 Hz to 20 kHz band. Characterise again",
               "step": "the DC offset on {c} jumped during the recording, and part of the jump would count as noise. Characterise again",
-              "unsteady": "the noise changed during the recording, as a click or a burst would change it. Characterise again",
-              "short": "the recording was too short",
-              "notFinite": "{c} returned values that are not numbers",
-              "gap": "{c} returned the same value many times in a row, so part of the recording is missing"}
+              "unsteady": "the noise changed during the recording, for example because of a click or a burst. Characterise again",
+              "short": "the recording was too short. Characterise again",
+              "notFinite": "{c} returned invalid data (values that are not numbers). Characterise again",
+              "gap": "{c} returned the same value many times in a row, so part of the recording is missing. Characterise again"}
 SHARED_SAME_LINE_HZ = 3.0        # lines of two ranges this near each other are said as one (a bin of the blocks)
 
 
@@ -824,13 +824,14 @@ def _shared_why(e: Dict[str, Any]) -> str:
 
 
 def _on_ranges(rs: Sequence[int], n: int, others: bool = False) -> str:
-    """The input ranges a figure is of, in brackets: "(all ranges)", "(0, +12 dBV)"; others: the figures before it named
+    """The input ranges a figure is of, in brackets: "(all ranges)", "(0 and +12 dBV ranges)"; others: the figures before it named
     the rest."""
     if len(rs) == n:
         return "(all ranges)"
     if others and len(rs) > 1:
         return "(other ranges)"
-    return "(" + ", ".join(_W.num(r, "", signed=True) if r else "0" for r in rs) + " dBV)"
+    said = [_W.num(r, "", signed=True) if r else "0" for r in rs]
+    return "(" + (", ".join(said[:-1]) + " and " if len(said) > 1 else "") + said[-1] + f" dBV range{'s' if len(said) > 1 else ''})"
 
 
 def _sizes(figs: Sequence[Dict[str, Any]], signed: bool = True) -> str:
@@ -865,8 +866,9 @@ def _line_notes(at: Dict[int, Dict[str, Any]], n: int) -> List[str]:
             lo, hi = min(v for _, v in rs), max(v for _, v in rs)
             size = f"{hi:.0f} dBV" if f"{lo:.0f}" == f"{hi:.0f}" else f"{lo:.0f} to {hi:.0f} dBV"
             where = "common to both inputs" if common else "on IN " + max(g[0]["dbv"], key=lambda c: -999.0 if g[0]["dbv"][c] is None else g[0]["dbv"][c])
-            what = f"a line at {_line_hz(g[0]['hz'])} {where}, " if len(g) == 1 else f"{len(g)} lines {where}, the largest at {_line_hz(g[0]['hz'])}, "
-            out.append(f"Excluded: {what}{_W.minus(size)} {_on_ranges([r for r, _ in rs], n)}")
+            hz, size = _line_hz(g[0]["hz"]), _W.minus(size)
+            what = f"a line at {hz} {where}, {size}" if len(g) == 1 else f"{len(g)} lines {where}, the largest {size} at {hz}"
+            out.append(f"Excluded: {what} {_on_ranges([r for r, _ in rs], n)}")
     return out
 
 
@@ -878,8 +880,8 @@ def shared_line(fig: Optional[Dict[str, Any]], rate: int) -> Optional[Dict[str, 
     if not fig or "shorted" not in (fig.get("stepsRun") or []):
         return None
     if not fig.get("sharedNoise"):
-        return {"state": "notMeasured", "words": f"Not measured: this characterisation was made before version {SHARED_SINCE}. "
-                                                 "Run it again.", "notes": []}
+        return {"state": "notMeasured", "words": f"Not measured: this characterisation was made with a version before {SHARED_SINCE}. "
+                                                 "Characterise again.", "notes": []}
     at = {int(k.split("|")[0]): v for k, v in fig["sharedNoise"].items() if int(k.split("|")[1]) == int(rate)}
     if not at:
         return {"state": "notMeasured", "words": "Not measured: the shorted inputs were not measured at this sample rate.", "notes": []}
@@ -906,7 +908,7 @@ def shared_line(fig: Optional[Dict[str, Any]], rate: int) -> Optional[Dict[str, 
     notes += _line_notes({r: at[r] for r in figs}, n)
     late = [r for r, f in figs.items() if (f.get("quadrature") or {}).get("measured")]
     if late:
-        notes.append(f"Not in phase: {_sizes([figs[r]['quadrature'] for r in late], signed=False)}, a quarter cycle apart {_on_ranges(late, n)}")
+        notes.append(f"In quadrature (90° apart): {_sizes([figs[r]['quadrature'] for r in late], signed=False)} {_on_ranges(late, n)}")
     return {"state": "measured" if any(f["measured"] for f in figs.values()) else "under", "words": words, "notes": notes}
 
 

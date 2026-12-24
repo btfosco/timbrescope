@@ -24211,7 +24211,7 @@
   {
    "name": "Correlated input noise",
    "kind": "name",
-   "hint": "Common to both inputs: cross-correlation cannot remove it.",
+   "hint": "Noise common to both inputs, so cross-correlation cannot remove it.",
    "basis": "correlated (or anti-correlated) noise: the term of the cross-spectrum literature and of the makers of such instruments",
    "was": [],
    "status": "not yet decided",
@@ -26666,7 +26666,7 @@
   "follow": "Whether the window follows runs that a script starts.",
   "theme": "Light, dark, or the same as the Mac.",
   "dates": "How dates are written.",
-  "charShared": "The part of the two inputs’ noise that is the same on both, in percent of their noise power (−: opposite polarity). Cross-correlation cannot remove it.",
+  "charShared": "Noise common to both inputs, so cross-correlation cannot remove it. In percent of their noise power (+: same polarity, −: opposite polarity).",
   "check384_quiet": "Inputs shorted: noise, largest line, lost blocks, true rate.",
   "check384_dac": "A DAC’s tone read at 192 and 384 kHz: they must agree.",
   "stepLoad": "The sequence asks you to connect it before the step.",

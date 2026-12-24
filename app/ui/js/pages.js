@@ -2893,7 +2893,7 @@
     + x.lines.map((l) => `<div class="char-item-sub">${esc(l)}</div>`).join('') + (readOnly ? '' : extra || '') + '</li>';
   // the noise correlated between the two inputs, for DAC measurements of one wiring: its name with its (i), what it is in a
   // line, and a line of figures per rate from that rate's own record, or why there is none, with its notes under it (a
-  // range with no figure, a line left out, a part not in phase); no verdict. What is the same at every rate is said once
+  // range with no figure, a line left out, a part in quadrature); no verdict. What is the same at every rate is said once
   const chShared = (C, w) => {
     const by = (C.sharedNoise || {})[w] || {}, rs = Object.keys(by).map(Number).filter((r) => by[r]).sort((a, b) => a - b);
     if (!rs.length) return '';
@@ -3200,10 +3200,14 @@
     const sg3 = 'grid-template-columns: minmax(64px, 0.6fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(104px, 1fr)';
     const shCells = (x) => [(x.noise || {}).share, (x.noise || {}).below, (x.noise || {}).level, (x.mains || {}).share, (x.mains || {}).level];
     const shared = !shAt || !shAt.line ? '' : `<div class="card-head" style="margin-top: 10px"><b>Correlated input noise</b>${QA.infoBtn('char_shared', 'About the correlated input noise')}<span class="muted num" style="font-size: 12px">${chKhz(shRate)}, 20 Hz to 20 kHz, inputs shorted</span></div>`
-      + (!shAt.rows.length ? `<p class="muted">${esc(shAt.line.words)}</p>` : `<div class="table-scroll" data-name="Correlated input noise"><div class="table-head num" style="${sg3}"><span>Range</span><span>Correlated</span><span>Below the noise</span><span>Level</span><span>Mains lines</span><span>Mains lines’ level</span></div>`
+      + (!shAt.rows.length ? `<p class="muted">${esc(shAt.line.words)}</p>` : `<div class="table-scroll" data-name="Correlated input noise"><div class="table-head num" style="${sg3}"><span>Range</span><span>Correlated</span><span>Below the noise</span><span>Level</span><span>Mains lines</span><span>Mains level</span></div>`
         + shAt.rows.map((x) => `<div class="table-row num" style="${sg3}"><span>${esc(rng(x.range))}</span>${x.why ? `<span style="grid-column: span 5">Not measured: ${QA.keepUnits(esc(x.why))}.</span>` : shCells(x).map((v) => `<span>${esc(v || '—')}</span>`).join('')}</div>`).join('') + `</div>`
         + ((shAt.line.notes || []).filter((x) => !/^Not measured/.test(x)).map((x) => `<div class="hint char-ro-note">${QA.keepUnits(esc(x))}</div>`).join(''))
-        + `<div class="hint char-ro-note">Correlated: in percent of the inputs’ noise power (−: in opposite polarity), ± one standard deviation. &lt;: a bound, where the figure is too small to measure; the true value is below it in at least 99 % of cases. Below the noise: the same figure in dB, the most that cross-correlation can lower the noise on this analyzer. Level: the correlated part, without the lines that stand above the noise. ${shAt.mainsHz ? `Mains lines: the multiples of ${shAt.mainsHz} Hz that stand above the noise; — where none does.` : 'Mains lines: — because none stands above the noise.'}</div>`);
+        + ['Correlated: noise common to both inputs, in percent of their noise power (−: opposite polarity). “±” is one standard deviation.',
+          '“&lt;” is a bound: the correlation is too small to measure. In at least 99 of 100 simulated recordings, the true value was below it.',
+          'Below the noise: the same figure in dB: the most that cross-correlation can lower the analyzer’s own noise. With “&gt;”, that limit is at least the figure shown.',
+          'Level: the level of the correlated noise. Lines that stand above the noise are excluded from the first three columns.',
+          shAt.mainsHz ? `Mains lines: the correlated part of the multiples of ${shAt.mainsHz} Hz that stand above the noise, in percent of the inputs’ power at those lines, and its level. “—”: none stands above the noise.` : 'Mains lines: none stands above the noise (“—”).'].map((x) => `<div class="hint char-ro-note">${x}</div>`).join(''));
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';
     const ranges = `<div class="card-head" style="margin-top: 10px"><b>Distortion, clip points and range steps</b><span class="muted num" style="font-size: 12px">clip points in dBV</span></div>`
       + `<div class="table-scroll" data-name="Distortion, clip points and range steps"><div class="table-head num" style="${rg}"><span>Range</span><span style="${cl}">THD L, dBc</span><span style="${cr}">THD R, dBc</span><span>Below the range’s top</span><span style="${cl}">Clip L</span><span style="${cr}">Clip R</span><span>Gain step to the next range</span></div>`
