@@ -188,24 +188,18 @@ def own_settings(record: Optional[dict]) -> Tuple[dict, List[dict]]:
     return settings, assumed
 
 
-def _as_saved(settings: dict, record: dict, changed: List[dict]) -> dict:
-    """The settings of a recalculation as it is saved as a run: a field that the run's own record does not hold, and that nobody
-    changed, is left out as it was there, for own_settings filled it with the program's default: what the run did not save
-    stays not saved, and a recalculation of the copy gives what one of the first run would."""
-    have = ST.without_retired(ST.renamed_keys(record.get("settings") or {}))
-    asked = {c["setting"] for c in changed}
-    filled = own_settings(record)[0]
-    out = {}
-    for g, kv in settings.items():
-        if g not in ST.SCHEMA or not isinstance(kv, dict):
-            out[g] = kv
-            continue
-        mine = have.get(g) if isinstance(have.get(g), dict) else {}
-        # (one moved from what was filled in, by the rules that tie it to a change: how the copy was read)
-        out[g] = {k: v for k, v in kv.items() if k not in ST.SCHEMA[g] or k in mine or _where(g, k) in asked or filled[g].get(k) != v}
-        if not out[g] and g not in have:
-            del out[g]
-    return out
+_NOT_FILLED = object()
+
+
+def _as_saved(settings: dict, assumed: List[dict]) -> dict:
+    """The settings of a recalculation as it is saved as a run: a field that the run's own record does not hold, which
+    own_settings filled in (`assumed` lists each), is left out as it was there: what the run did not save stays not saved, and a
+    recalculation of the copy gives what one of the first run would. One moved since from what was filled in, by the rules
+    that tie it to a change, is how the copy was read, and stays."""
+    filled = {a["setting"]: a["value"] for a in assumed}
+    out = {g: ({k: v for k, v in kv.items() if filled.get(_where(g, k), _NOT_FILLED) != v} if g in ST.SCHEMA and isinstance(kv, dict) else kv)
+           for g, kv in settings.items()}
+    return {g: kv for g, kv in out.items() if kv or not settings[g]}
 
 
 def _kept_answers(results: Any, assumed: List[dict]) -> None:
@@ -595,7 +589,7 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
     out = analyse_capture(raw, record, changes=changes, rid=rid)
     out["keptAs"] = None
     if keep:
-        settings = _as_saved(out["settings"], record, out["changed"])
+        settings = _as_saved(out["settings"], out["assumed"])
         # the mass on the cone the recording was made with, a setting this version took out: how it was made, not how it
         # is read, so kept with the copy's own settings as the original kept it (measured_under says it; nothing reads it)
         made = condition_values(m, record.get("settings"), record.get("results")).get("massG")
