@@ -476,6 +476,24 @@ def _own_mains(inp: MeasInput, part: Part, ch: str, mains: float) -> Tuple[Optio
     return None, (POWER_LINE_OWN_OLDER if older else POWER_LINE_OWN_UNKNOWN)
 
 
+def _own_high_noise(inp: MeasInput, part: Part, ch: str, lo: float, hi: float) -> Tuple[Optional[float], Optional[str]]:
+    """The analyzer's own noise from lo to hi hertz, above the audio band, for [AES17 6.4.3], to judge by [AES17 5.2.11]
+    (read by the characterisation from its shorted-input records, an addition of the program's own to the table of
+    [design 7.6]): (dBV, None), or (None, the [AES17 5.2.11] departure saying why it is not known, as _own_mains's)."""
+    cz = _characterisation(inp)
+    rng, fs = part.capture.input_range, part.capture.fs
+    own = None if cz is None else cz.own_high_noise(rng, fs, ch, lo, hi)
+    if own is not None:
+        return own, None
+    words = (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
+             f"{_W.num(hi / 1000.0, 'kHz')} is not known, so it may supply all of this figure: ")
+    if cz is not None and not cz.high_noise_dbv and cz.own_noise(rng, fs, ch) is not None:
+        return None, words + ("its characterisation was made before that figure was read, and a new characterisation "
+                              "(inputs shorted, 7.6) would supply it")
+    return None, words + ("no characterisation holds it for this input range and capture rate (characterising the "
+                          "analyzer reads it from its shorted inputs, 7.6)")
+
+
 def _re_l2(inp: MeasInput, key: str, label: str, dbv: Optional[float], ch: str, notes: Sequence[str]) -> Reading:
     """The same level in dB re L2 (the maximum output level, [design 9.1]), or a dash when L2 is not known."""
     if inp.l2_v is None or not inp.l2_v > 0:
@@ -1791,7 +1809,9 @@ def oob_noise(inp: MeasInput) -> Result:
     band-edge, [AES17 5.2.6]) to the capture's reach (86.4 kHz at 192 kHz capture, 172.8 kHz at 384), never under the
     standard's name: [AES17 5.2.6] asks for 200 kHz [design 10.1, the row for 5.2.6]. The start is
     dac.filters.highpass_lo, 1.3 times the band-edge below 20 kHz too (19.5 kHz for a 15 kHz band-edge)
-    [AES17 5.2.6; design errata E10]."""
+    [AES17 5.2.6; design errata E10]. Judged by the three-times rule [AES17 5.2.11] against the analyzer's own noise in
+    the same band (the characterisation's high_noise_dbv, the program's own addition to [design 7.6]); "not judged"
+    without it."""
     res = Result("aes17more.oob_noise")
     key, label = "oobNoise", "Out-of-band noise"
     if not inp.has("zero"):
@@ -1812,19 +1832,24 @@ def oob_noise(inp: MeasInput) -> Result:
     notes = (f"high-pass as a sum of bins from {_W.num(lo / 1000.0, 'kHz')} to {_W.num(top / 1000.0, 'kHz')}",
              "digital zero (dither alone)" if _A17.dithered_zero(part.spec) else "not digital zero (dither alone)",
              "RMS")
-    # [AES17 5.2.11]: the analyzer's own noise in this band has no baseline (its characterisation is of the audio
-    # band), so it may supply all of the figure: not judged, on the level and on the level re L2 alike
-    unknown = (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
-               f"{_W.num(top / 1000.0, 'kHz')} is not known, so it may supply all of this figure")
+    record: Dict[str, Any] = {"fromHz": lo, "toHz": top, "bandEdgeHz": edge, "ownDbv": {}}
     for ch in _channels(part):
         v = _db10(_band(part, ch, lo, top))
-        r = _value(key, label, v, UNIT_DBV, ch, reason="nothing measurable in the band", notes=notes)
-        res.readings.append(_finish(r, "6.4.3", base, in_part=True, own_db=None, kind="noise",
+        # [AES17 5.2.11] against the analyzer's own noise in the same band, on the level and on the level re L2 alike;
+        # without that figure it may supply all of the reading: not judged
+        own, unknown = _own_high_noise(inp, part, ch, lo, top)
+        record["ownDbv"][ch] = own
+        own_note = () if own is None else (f"the analyzer's own noise in this band, {_W.db(own, 'dBV')}, read with its "
+                                           "inputs shorted on this input range at this capture rate (7.6)",)
+        r = _value(key, label, v, UNIT_DBV, ch, reason="nothing measurable in the band", notes=notes + own_note)
+        res.readings.append(_finish(r, "6.4.3", base, in_part=True, own_db=own, kind="noise",
                                     margin_words=unknown))
+        own_l2 = (None if own is None or inp.l2_v is None or not inp.l2_v > 0
+                  else own - 20.0 * math.log10(float(inp.l2_v)))
         res.readings.append(_finish(_re_l2(inp, "oobNoiseReL2", "Out-of-band noise re L2", v,
-                                           ch, notes), "6.4.3", base, in_part=True, own_db=None, kind="noise",
+                                           ch, notes), "6.4.3", base, in_part=True, own_db=own_l2, kind="noise",
                                     margin_words=unknown))
-    res.record = {"oobNoise": {"fromHz": lo, "toHz": top, "bandEdgeHz": edge}}
+    res.record = {"oobNoise": record}
     res.summary = _summary(res, key, "Out-of-band noise")
     return _with_notes(res)
 

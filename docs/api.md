@@ -3824,7 +3824,10 @@ procedure that sweeps (response, phase between channels, THD+N vs frequency, cro
 images) saves its sweeps in its own record's `sweepCoverage`, one entry for each channel, level and driven direction
 (`{clause, channel, keys, step, edge, rate, refHz, fixed, mostDb, slackDb, also}`, `keys` each point's reading and
 its point, in Hz or, for a level sweep, dB re L1); the clause's coverage is judged on the points whose readings stand as figures, at the procedure's
-end and again after the clock's gate, and a reading that falls short of it departs and is named by the method.
+end and again after the clock's gate, and a reading that falls short of it departs and is named by the method. A sweep
+reaches its ends within 0.05 %, AES17's accuracy for a generator's frequency; a level its clause sets (the steps of a
+THD+N level sweep, the −60 dB tone of dynamic range, the −5 dBFS tone of signal modulation noise) is met within 0.01 dB,
+AES17's accuracy for a digital generator's level, and a tone whose level is not stated does not meet it.
 
 **Standings.** A headline figure carries a `standing` `{word, marginDb, ownDb, text}`, `word` one of `verified` (three
 times, 9.54 dB, or more clear of the analyzer's own figure), `interval` (a harmonic nearer the analyzer's own: the
@@ -3849,10 +3852,12 @@ its characterisation. The analyzer's own THD+N holds every one of its harmonics 
 characterisation reads, 2 to 20 of 997 Hz (beyond the tenth too): where any of them has no loopback figure, a THD+N
 (and the residual's level in dBV beside it) is never `verified`; 9.54 dB or more clear of the noise and the harmonics
 known it is `not judged`, nearer them `limited by the analyzer` with no bound, as the harmonics not known add as
-vectors and may cancel the DAC's. On the lowest input range (0 dBV) only, a tone further under the range than the
-furthest distance the loopback harmonics were read at holds each harmonic from that furthest point at the same level
+vectors and may cancel the DAC's. Between two distances under the range the
+loopback was read at, the larger of the two figures is taken (never one read off a line between them), and a harmonic's
+note says so. On the lowest input range (0 dBV) only, a tone further under the range than the
+furthest distance any loopback harmonic was read at holds each harmonic from its own furthest point at the same level
 in volts (its dBc rising as the tone falls, the larger side), a note on the reading saying so, and is judged with
-them. Orders above the 20th in the band have no figure by design and are taken as far
+them; an order missing at a distance other orders were read at is not known there. Orders above the 20th in the band have no figure by design and are taken as far
 under the band's noise; a note on the reading says so. SINAD and ENOB taken from it are judged against the same
 harmonics, and by the same rule: where any of them has no loopback figure they have no bound, `limited by the
 analyzer` within 9.54 dB of what is known, `not judged` clear of it. A loopback harmonic held from a quieter tone (none
@@ -4169,7 +4174,11 @@ across a change of capture rate inside the job too. It stops at each step for th
 `{text, n, step, ...}`: `shorted` (shorting caps on both inputs: the noise of every input range at each capture rate,
 and from the same records its own power-line figure, `figures.mainsDbv` {`"<range>|<rate>"`: {`"50"`|`"60"`: {`L`, `R`:
 the five bands of AES17 6.5.1, dBV}}}, which a DAC's power-line products are judged against; a characterisation saved
-before it was read has none, and those products are marked "not judged" until the step is run again; and, since 0.61.0,
+before it was read has none, and those products are marked "not judged" until the step is run again; its own noise
+above the audio band, `figures.highNoiseDbv` {`"<range>|<rate>"`: {`L`, `R`: dBV in bands 2 kHz wide from 12 kHz to 0.45
+of the capture rate, the last band ending there}}, which a DAC's out-of-band noise, AES17 6.4.3, is judged against,
+summed over the band the reading covers; a characterisation saved before it was read has none and stays current: the
+out-of-band noise alone is then "not judged", its departure saying why, until the step is run again; and, since 0.61.0,
 the correlated input noise, `figures.sharedNoise`, described below),
 `loopback` (loopback cables, unbalanced: its own harmonics of 997 Hz, H2 to H20, every one to the 20 kHz edge of the
 band its figures are read in (against a characterisation saved with H2 to H10 only, its own THD+N at 997 Hz is only partly known, so a 997 Hz

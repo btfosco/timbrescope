@@ -22,6 +22,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from dac import filters as _F
 from dac import text as _W
 from dac import thresholds as _T
 from dac.errors import Refused
@@ -540,6 +541,23 @@ def rate_from_arrivals(arrival_s: Sequence[float], frames: Sequence[int],
 
 # --- The analyzer's own figures [design 7.6] ---------------------------------------------------------------------------
 
+# The analyzer's own noise above the audio band [AES17 6.4.3, 5.2.11], from the shorted-input records its noise in the
+# band is read from: levels in bands this wide, from this frequency up to the capture's reach (dac.filters.highpass_top;
+# the last band ends there). Bands, not one sum, since where the reading starts follows the band-edge set (1.3 times it
+# [AES17 5.2.6], 13 kHz for the lowest the settings take). Both figures are the program's own.
+HIGH_NOISE_FROM_HZ = 12000.0
+HIGH_NOISE_BAND_HZ = 2000.0
+
+
+def high_noise_bands(rate: float) -> List[Tuple[float, float]]:
+    """The bands (Hz) the analyzer's noise above the audio band is read in at a capture rate; none where its reach is no
+    higher than HIGH_NOISE_FROM_HZ."""
+    top = _F.highpass_top(float(rate))
+    n = max(0, math.ceil((top - HIGH_NOISE_FROM_HZ) / HIGH_NOISE_BAND_HZ - 1e-9))
+    edges = [HIGH_NOISE_FROM_HZ + HIGH_NOISE_BAND_HZ * k for k in range(n)] + [top]
+    return list(zip(edges, edges[1:]))
+
+
 def _num_key(x) -> str:
     """A number as a key: whole numbers without a decimal point ("8", "192000"), others to a thousandth ("8.5")."""
     v = _finite(x, "a key's number")
@@ -643,7 +661,10 @@ class Characterisation:
     mains_dbv:       "<range>|<rate>" -> {"<mains Hz>": {"L"|"R": [dBV at M = 1 to 5]}}: the analyzer's own power-line
                      figure (the bands of [AES17 6.5.1], at most half the mains frequency wide, at M times it), read
                      from the same shorted-input record as noise_dbv, for each mains frequency. A characterisation made
-                     before it was read has none; its JSON key is written only when held."""
+                     before it was read has none; its JSON key is written only when held.
+    high_noise_dbv:  "<range>|<rate>" -> {"L"|"R": [dBV in each band of high_noise_bands(rate)]}: the input's noise above
+                     the audio band [AES17 6.4.3], read from the same shorted-input record as noise_dbv. A
+                     characterisation made before it was read has none; its JSON key is written only when held."""
     noise_dbv: Dict[str, Dict[str, float]] = field(default_factory=dict)
     harmonics: Dict[str, Dict[str, Dict[str, float]]] = field(default_factory=dict)
     harmonics_generator: Dict[str, Dict[str, List[Dict[str, Optional[float]]]]] = field(default_factory=dict)
@@ -658,6 +679,7 @@ class Characterisation:
     clip_dbv: Dict[str, float] = field(default_factory=dict)
     loopback_tol_db: Dict[str, float] = field(default_factory=dict)
     mains_dbv: Dict[str, Dict[str, Dict[str, List[float]]]] = field(default_factory=dict)
+    high_noise_dbv: Dict[str, Dict[str, List[float]]] = field(default_factory=dict)
 
     # -- lookups --
     def own_noise(self, rng, rate, ch) -> Optional[float]:
@@ -672,6 +694,19 @@ class Characterisation:
         row = (self.mains_dbv.get(f"{_range(rng)}|{_num_key(rate)}") or {}).get(_num_key(mains_hz)) or {}
         v = row.get(_channel(ch))
         return None if v is None else [float(x) for x in v]
+
+    def own_high_noise(self, rng, rate, ch, lo, hi) -> Optional[float]:
+        """The input's own noise from lo to hi hertz, above the audio band, on a range at a capture rate for one channel,
+        dBV: its bands (high_noise_bands) summed as powers, one partly inside by its share of the width. None when not
+        measured, or when they do not span lo to hi."""
+        v = (self.high_noise_dbv.get(f"{_range(rng)}|{_num_key(rate)}") or {}).get(_channel(ch))
+        bands = high_noise_bands(rate)
+        if v is None or len(v) != len(bands) or not bands or not hi > lo:
+            return None
+        if lo < bands[0][0] - 1e-6 or hi > bands[-1][1] + 1e-6:
+            return None
+        p = sum(10.0 ** (float(x) / 10.0) * max(0.0, min(b, hi) - max(a, lo)) / (b - a) for x, (a, b) in zip(v, bands))
+        return 10.0 * math.log10(p) if p > 0 and math.isfinite(p) else None
 
     def has_harmonics(self, rng) -> bool:
         """Whether the loopback harmonics of a range were characterised at all [design 7.2 item 5]."""
@@ -850,6 +885,7 @@ class Characterisation:
             "loopbackTolDb": {k: float(v) for k, v in self.loopback_tol_db.items()},
             # written only when held, so a characterisation without it reads as it always did
             **({"mainsDbv": _plain(self.mains_dbv)} if self.mains_dbv else {}),
+            **({"highNoiseDbv": _plain(self.high_noise_dbv)} if self.high_noise_dbv else {}),
         }
 
     @staticmethod
@@ -868,6 +904,8 @@ class Characterisation:
             loopback_tol_db={k: float(v) for k, v in (d.get("loopbackTolDb") or {}).items()},
             mains_dbv={k: {m: {c: [float(x) for x in v] for c, v in by.items()} for m, by in row.items()}
                        for k, row in (d.get("mainsDbv") or {}).items()},
+            high_noise_dbv={k: {c: [float(x) for x in v] for c, v in row.items()}
+                            for k, row in (d.get("highNoiseDbv") or {}).items()},
         )
 
 
@@ -945,6 +983,8 @@ def characterisation_from(readings: Dict[str, Any]) -> Characterisation:
       "clip": [{"range": 0, "L": 0.46, "R": 0.48}, ...],    where each range clipped, dBV of a sine
       "mains": [{"range": 0, "rate": 192000, "mainsHz": 50, "L": [-139.0, ...], "R": [...]}, ...],
                     the five bands of [AES17 6.5.1] (M = 1 to 5) read from the shorted-input record, dBV
+      "highNoise": [{"range": 0, "rate": 192000, "L": [-126.0, ...], "R": [...]}, ...],
+                    the bands of high_noise_bands(rate) read from the shorted-input record, dBV
       "polarityKnown": false,
       "channelDiff": {"levelDb": 0.003, "phaseDeg": {"1000": 0.02, "20000": 0.4}}   the swap of [design 7.5]
     }
@@ -1054,4 +1094,13 @@ def characterisation_from(readings: Dict[str, Any]) -> Characterisation:
                 if old is not None and len(old) != len(vals):
                     raise ValueError("a power-line figure read twice must have the same bands")
                 dst[c] = vals if old is None else [_louder(a, b) for a, b in zip(old, vals)]
+
+    for row in readings.get("highNoise") or []:
+        dst = ch.high_noise_dbv.setdefault(f"{_range(row['range'])}|{_num_key(row['rate'])}", {})
+        for c in CHANNELS:
+            if row.get(c) is not None:
+                vals = [_finite(v, "a noise band") for v in row[c]]
+                if len(vals) != len(high_noise_bands(row["rate"])):
+                    raise ValueError("the noise above the band is read in the bands of high_noise_bands")
+                dst[c] = vals if c not in dst else [_louder(a, b) for a, b in zip(dst[c], vals)]
     return ch

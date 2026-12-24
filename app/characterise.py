@@ -12,8 +12,9 @@ What it reads, with nothing beyond the loopback cables and shorting caps (and, f
 - the noise of each input range at each capture rate, 20 Hz to 20 kHz per channel [AES17 3.4, 4.3], with the inputs
   shorted [design 7.6; for a DAC the analyzer's own noise is the input's alone, without the generator's: design 12.1,
   7.5]; and from the same records, with no capture of their own, the analyzer's own power-line figure in the five
-  bands of [AES17 6.5.1] at 50 and at 60 Hz, so that a DAC's power-line products can be judged by the three-times
-  rule [AES17 5.2.11] (a figure the table of [design 7.6] does not list: the program's own addition); and, from the same
+  bands of [AES17 6.5.1] at 50 and at 60 Hz, and its own noise above the band to the capture's reach, so that a DAC's
+  power-line products and its out-of-band noise [AES17 6.4.3] can be judged by the three-times rule [AES17 5.2.11]
+  (figures the table of [design 7.6] does not list: the program's own addition); and, from the same
   records again, the noise correlated between the two inputs, and in which polarity (app.xcorr.shared_noise: what
   cross-correlation averaging cannot remove);
 - in loopback, the input's harmonics of the 997 Hz tone to the band's edge (2 to 20) by range and by distance under
@@ -294,14 +295,14 @@ def steps_for(wiring: str = "unbalanced") -> List[Dict[str, Any]]:
     return out
 
 # The figures (Characterisation JSON keys) each step makes: kept from an earlier record when a run leaves the step out.
-STEP_FIGURES = {"shorted": ("noiseDbv", "mainsDbv", "sharedNoise"),
+STEP_FIGURES = {"shorted": ("noiseDbv", "mainsDbv", "highNoiseDbv", "sharedNoise"),
                 "loopback": ("harmonics", "harmonicsGenerator", "lowFreq", "imdBaseline", "rangeStepsDb",
                              "rangeStepRepeatDb", "closeInSRtHz", "clipDbv", "clipByInputDbv", "loopbackTolDb"),
                 "rate-wait": ("waitsS", "rateWaits"),
                 "swap": ("channelDiff",),
                 "polarity": ("polarityKnown", "polarity")}
 # Figures merged key by key with an earlier record (a run at one rate leaves the other rates' figures as they were).
-MERGED_BY_KEY = ("noiseDbv", "mainsDbv", "sharedNoise", "waitsS", "rateWaits")
+MERGED_BY_KEY = ("noiseDbv", "mainsDbv", "highNoiseDbv", "sharedNoise", "waitsS", "rateWaits")
 # The figures that belong to a capture rate (keyed by it): keep() writes them into each rate's record they cover.
 RATE_FIGURES = {"shorted": "noiseDbv", "rate-wait": "waitsS"}
 # Each part as the ending and the readout name it.
@@ -405,7 +406,8 @@ class _Job:
         # progress is counted on the run's
         self.parent = parent
         self.readings: Dict[str, Any] = {"noise": [], "harmonics": [], "lowFreq": [], "imdBaseline": [],
-                                         "rangeSteps": [], "closeIn": [], "waits": [], "clip": [], "mains": []}
+                                         "rangeSteps": [], "closeIn": [], "waits": [], "clip": [], "mains": [],
+                                         "highNoise": []}
         # figures kept beside the Characterisation's own (it has no field for them): the range steps' repeatability,
         # each rate's last step, each input's own clip point
         # (and the noise correlated between the two inputs, from the shorted inputs)
@@ -744,6 +746,16 @@ def mains_bands_dbv(x: np.ndarray, fs: int, mains_hz: float) -> Optional[List[fl
     return out
 
 
+def high_noise_dbv(x: np.ndarray, fs: int) -> Optional[List[float]]:
+    """The analyzer's own noise above the audio band [AES17 6.4.3], from one shorted-input record: the level in dBV in
+    each of dac.capture.high_noise_bands(fs), through the same Hann blocks as the noise in the band (_noise_dbv). None
+    where a band gives nothing."""
+    x = np.asarray(x, dtype=float)
+    sp = _S.power_average(x, fs, min(_pow2_at_least(fs * NOISE_BLOCK_S), len(x)), "hann")
+    ps = [_S.band_power(sp, lo, hi) for lo, hi in _C.high_noise_bands(fs)]
+    return [10.0 * math.log10(p) for p in ps] if ps and all(p > 0 for p in ps) else None
+
+
 # --- The noise correlated between the two inputs (from the shorted inputs' records) ------------------------------------
 
 # The version that first measured it, as a record from before it is told (the window's words)
@@ -969,7 +981,15 @@ def _noise(job: _Job, back: bool = True, on_rate: Optional[Callable[[int], Any]]
                 job.failed("noise", f"{_W.num(rng, 'dBV', signed=True)} at {_W.num(fs / 1000, 'kHz')}")
                 continue
             job.readings["noise"].append(row)
-            # the analyzer's own power-line figure from the same record [AES17 6.5.1]: no capture of its own
+            # the analyzer's own noise above the band [AES17 6.4.3] and its own power-line figure [AES17 6.5.1] from the
+            # same record: no capture of their own
+            hrow: Dict[str, Any] = {"range": rng, "rate": fs}
+            for c, x in zip(CHANNELS, (rec.left, rec.right)):
+                bands = high_noise_dbv(x, fs)
+                if bands is not None:
+                    hrow[c] = bands
+            if any(c in hrow for c in CHANNELS):
+                job.readings["highNoise"].append(hrow)
             for m in MAINS_HZ:
                 mrow: Dict[str, Any] = {"range": rng, "rate": fs, "mainsHz": m}
                 for c, x in zip(CHANNELS, (rec.left, rec.right)):
@@ -1781,7 +1801,7 @@ def _compose(main: "_Job", own: "_Job", rate: Optional[int] = None) -> "_Job":
     # a rate's unfinished map into any record), and the part in this rate's record only where its own reading completed
     noise_done = [int(r) for r in main.read_rates]
     waits_done = [int(k) for k in main.extra["rateWaits"]]
-    ok = {"noise": noise_done, "mains": noise_done, "waits": waits_done}
+    ok = {"noise": noise_done, "mains": noise_done, "highNoise": noise_done, "waits": waits_done}
     v.readings = {k: ([x for x in main.readings.get(k) or [] if int(x.get("rate", 0)) in ok[k]] if k in ok
                       else list(own.readings.get(k) or [])) for k in main.readings}
     v.extra = {"rangeStepRepeatDb": copy.deepcopy(own.extra["rangeStepRepeatDb"]),
@@ -1818,7 +1838,8 @@ def _compose(main: "_Job", own: "_Job", rate: Optional[int] = None) -> "_Job":
 def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     """The guided procedure of [design 7.6] as a job body: asks the person through ctx.pause, measures with ctx.qa,
     and returns the figures as Characterisation JSON (dac.capture.Characterisation.to_json; "mainsDbv", the analyzer's own
-    power-line figure, from the shorted step's records) with, beside them:
+    power-line figure, and "highNoiseDbv", its noise above the audio band, from the shorted step's records) with, beside
+    them:
     "rate" and "wiring" (what the run was made at, for keep()), "stepsRun" (the steps that measured), "ratesRead" and
     "missingRates" (the capture rates whose noise was and was not read), "polarity" ({"L", "R"}: "non-inverting",
     "inverting" or None, when checked), "notes" (sentences for the person), and the figures the Characterisation has no
@@ -2370,7 +2391,9 @@ def kept(store_or_path, rate, wiring, *, unit: str = "") -> Optional[dict]:
 WIRINGS = ("unbalanced", "balanced")
 BUILT_WIRINGS = ("unbalanced", "balanced")
 # What a characterisation made now holds that one kept by an earlier version may not: each with what is not judged
-# until it is made again. Read from the figures themselves, so a record kept before a figure existed says so.
+# until it is made again. Read from the figures themselves, so a record kept before a figure existed says so. (The noise
+# above the audio band, "highNoiseDbv", is not among them: a record without it stays current, everything else is judged
+# against it as before, and the out-of-band noise alone says that it is not.)
 CURRENT_FIGURES = (
     ("mainsDbv", "the analyzer's own power-line figure", "a DAC's power-line products are not judged"),
     ("clipByInputDbv", "each input's own clip point", "a tone near a range's top is judged against the lower input's"),

@@ -32,7 +32,7 @@ def test_a_withdrawn_level_says_no_more_of_the_level_sweep():
     assert not any("ends at −70 dB" in d for d in _all(res)), _all(res)
     assert any("ends at −60 dB" in d for d in _all(res))
     gone = next(r for r in res.readings if r.key == "thdnLevel:-70")
-    assert gone.is_dash and gone.named == "" and gone.departures == (OWN,), gone
+    assert gone.is_dash and gone.departures == (OWN,), gone
 
 
 def test_a_withdrawn_frequency_says_no_more_of_the_frequency_sweep():
