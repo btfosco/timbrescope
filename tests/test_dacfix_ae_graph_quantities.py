@@ -22,9 +22,8 @@ def test_the_ladders_thdn_and_shortfall_are_graphs_of_their_own():
     res = meas.run("aes17.max_levels", TA._inp(parts))
     at, views = _view_of(res)
     for ch in "LR":
-        assert at[f"ladderThdn:{ch}"] != at[f"ladderShortfall:{ch}"], at
-    assert views[at["ladderShortfall:L"]]["y"]["unit"] == "dB short of the gain"
-    assert at["ladderThdn:L"] == "levels" and views["levels"]["y"]["unit"] == "dB"
+        assert at[f"ladderThdn:{ch}"] == "levels" and at[f"ladderShortfall:{ch}"] == "compression", at
+    assert views["levels"]["y"]["unit"] == "dB" and views["compression"]["y"]["unit"] == "dB short of the gain"
 
 
 def test_the_marks_of_an_image_lie_on_the_curve_they_mark():

@@ -32,7 +32,9 @@ def test_each_fixture_s_claims_are_frozen_with_it(name):
     assert claims(load(name)) == frozen(name)
 
 
-def test_a_run_made_today_makes_the_claims_frozen_from_0_6_0(tmp_path):
+def test_a_run_made_today_makes_the_claims_frozen_from_0_6_0(tmp_path, monkeypatch):
+    import as_0_59
+    as_0_59.put_back(monkeypatch)              # (what later versions changed on purpose has tests of its own, named there)
     sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures" / "present"))
     import make_fixtures as MF
     made = MF.make(tmp_path)

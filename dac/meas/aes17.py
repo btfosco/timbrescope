@@ -135,8 +135,8 @@ RESPONSE_LEVEL_DB = -20.0                   # [AES17 6.2.3, 6.2.7]: the response
 # edition had it [Dunn AN-5 pp. 95-96; the design cites p. 94]
 VOLUME_BACKOFF_THDN_PCT = 1.0
 _L_TOP_SLACK_DB = 0.01                      # [design 9.1]: a ladder step asked within this of 0 dBFS is full scale
-UNIT_SHORT_OF_GAIN = "dB short of the gain"  # the ladder's shortfall [AES17 6.2.1 b] on its graph: another quantity than
-                                            # THD+N's dB beside it, so a graph of its own [design errata E1]
+SHORTFALL_GRAPH = ("compression", "dB short of the gain")   # the view and unit of the ladder's shortfall [AES17 6.2.1 b]:
+                                            # another quantity than its THD+N's dB, so a graph of its own [design errata E1]
 DBU_REF_V = math.sqrt(0.6)                  # [design 9.1; AES17 5.5.2 Table 4]: 0 dBu is the voltage of 1 mW in
                                             # 600 ohms, 0.7746 V
 LEVEL_TOL_DB = 0.01                         # [AES17 5.1.4]: a digital generator sets its level within ±0.01 dB (and half
@@ -3009,8 +3009,8 @@ def max_levels(inp: MeasInput) -> Result:
                                             x=[r[0] for r in rows], y=[r[1] for r in rows], x_unit="dBFS",
                                             y_unit="dB", channel=ch), [None] * len(rows)))
             res.series.append(linked(Series(key=f"ladderShortfall:{ch}", label="Shortfall from the gain",
-                                            view="levels", x=[r[0] for r in rows], y=[r[2] for r in rows],
-                                            x_unit="dBFS", y_unit=UNIT_SHORT_OF_GAIN, channel=ch),
+                                            view=SHORTFALL_GRAPH[0], x=[r[0] for r in rows], y=[r[2] for r in rows],
+                                            x_unit="dBFS", y_unit=SHORTFALL_GRAPH[1], channel=ch),
                                      [None] * len(rows)))
     if control == "At maximum" and overall is not None and overall < -_L_TOP_SLACK_DB:
         # kept apart too ("l1Words"), so the sentence goes with L1 where L1 is later shown as a dash [design 8.4]

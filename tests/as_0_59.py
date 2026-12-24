@@ -59,4 +59,4 @@ def put_back(monkeypatch):
     monkeypatch.setattr(A, "_common_basis", lambda ctx, ranges: 0)
 
     # the ladder's shortfall on the graph of its THD+N, now a graph of its own (tests/test_dacfix_ae_graph_quantities.py)
-    monkeypatch.setattr(A, "UNIT_SHORT_OF_GAIN", "dB")
+    monkeypatch.setattr(A, "SHORTFALL_GRAPH", ("levels", "dB"))

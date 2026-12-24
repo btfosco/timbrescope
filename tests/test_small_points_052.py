@@ -16,6 +16,7 @@ from qa403.analyzer import QA403
 
 from test_characterise_balanced import LOOP, _Cabled, _Crossing, _with_rates
 
+import as_0_59
 import char_golden as G
 
 
@@ -139,9 +140,11 @@ def test_c2_a_gain_stage_left_in_the_loopback_fails_the_check(wiring):
     assert saved == []
 
 
-def test_c1_the_stored_unbalanced_record_is_unchanged_with_the_check_s_records_not_taken():
+def test_c1_the_stored_unbalanced_record_is_unchanged_with_the_check_s_records_not_taken(monkeypatch):
     """The stored record of 0.50.0 (tests/data/char_golden_unbalanced.json), read again with the check left out (the
-    switch for tests): the procedure's own figures did not change, figure for figure."""
+    switch for tests): the procedure's own figures did not change, figure for figure (the noise above the audio band,
+    saved since, left out: tests/as_0_59.py)."""
+    as_0_59.put_back(monkeypatch)
     want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))
     rec, _ = G.unbalanced_record(check=False)
     assert json.loads(json.dumps(G.normal(rec), sort_keys=True, ensure_ascii=False)) == want["record"]
@@ -165,7 +168,7 @@ def _noise_of(readings):
     return 10 * math.log10(sum(10 ** (x / 10) for x in low) / len(low))
 
 
-def test_c1_a_correct_unbalanced_cabling_passes_and_every_figure_is_within_the_noise_of_the_stored_one():
+def test_c1_a_correct_unbalanced_cabling_passes_and_every_figure_is_within_the_noise_of_the_stored_one(monkeypatch):
     """With the check made first (its four records before the loopback's own move every later record's noise draw): a
     correct cabling passes, nothing is asked again, and the record has every key the stored one has; each harmonic and IMD
     product that stands 20 dB or more over its block's median (the noise) is within the noise's reach of the stored
@@ -174,6 +177,7 @@ def test_c1_a_correct_unbalanced_cabling_passes_and_every_figure_is_within_the_n
     largest); the readings at the noise are the noise drawn again (their block medians within 6 dB)."""
     import statistics
     want = json.loads(G.GOLDEN.read_text(encoding="utf-8"))["record"]
+    as_0_59.put_back(monkeypatch)                       # (the noise above the audio band, saved since, left out)
     ctx, _ = _unbalanced_run()
     assert _again(ctx) == []
     rec, _ = G.unbalanced_record(check=True)
