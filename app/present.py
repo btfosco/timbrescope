@@ -143,8 +143,9 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
         # analyzer read it: the rule says so)
         out["grade"]["rule"] += ", at the analyzer's inputs"
     if dac and (((res.get("dac") or {}).get("record") or {}).get("playback") or {}).get("conversion"):
-        from .dacanalyse import CONVERTED_RUN_WORDS    # (a player stated as converting the files: said over the cards)
+        from .dacanalyse import CONVERTED_RUN_WORDS, said_of_files    # (a player stated as converting the files: said over the cards)
         out["pageNote"] = " ".join(x for x in (CONVERTED_RUN_WORDS, out.get("pageNote")) if x)
+        out = said_of_files(out)
     out["stopped"] = res.get("stopped") or None
     if m in TABLED and not dac:
         from . import present_pages as PP
@@ -2044,6 +2045,8 @@ def _fault(fam: Optional[str], reason: Optional[str], f: Dict[str, Any]) -> Opti
         return "Path resampled"
     if fam == "rate" and reason == "reference-missing":
         return "997 Hz reference missing"
+    if reason == "dsd-hiss":
+        return "Hiss, or no tone, from DSD"
     return PATH_FAULTS.get(fam)
 
 
@@ -2783,12 +2786,23 @@ _GLITCH_SAID = re.compile(r"holds the record of (.+?), where the block check fla
                           r"(?: \(7\.3\))?: kept, as it may be the device's")
 
 
+# ... and the note of a run through a converting player, whose own tones may be what was flagged
+_TONES_SAID = re.compile(r"holds the record of (.+?), where the block check flagged a glitch or a converting player's own "
+                         r"low-level tones \(7\.3\): kept, as the two can't be told apart")
+
+
+def _tones_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> str:
+    return _TONES_SAID.sub(lambda m: (
+        f"holds the record of {' and '.join(record_name(x.strip(), named, ranges) for x in m.group(1).split('; '))}, which "
+        f"the stream check flagged: kept, as what it found may be the player's own tones or the device's"), str(text))
+
+
 def _glitch_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> str:
     def one(m):
         recs = [record_name(x.strip(), named, ranges) for x in m.group(1).split("; ")]
         return (f"holds the record of {' and '.join(recs)}, which the stream check flagged: kept, as what it "
                 f"found may be the device's")
-    return _GLITCH_SAID.sub(one, str(text))
+    return _tones_said(_GLITCH_SAID.sub(one, str(text)), named, ranges)
 
 
 # "not judged" said one way wherever it appears (0.39.0): its one reason; the next step is the notice's button,

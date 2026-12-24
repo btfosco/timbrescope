@@ -91,6 +91,8 @@ S6_BAND_HZ = 2000.0                         # [design 10.3 S6]: the response is 
                                             # summed); this and the three below are the program's own
 S6_FROM_HZ = 2000.0                         # ... from here up to the capture's reach
 S6_OVER_FLOOR_DB = 10.0                     # ... where the output stands this far over the floor (DAC and analyzer)
+S6_CONVERTED_WORDS = ("the player converts the files, so the noise at the filter's input is the player's own modulator's, "
+                      "not known from the stream as sent")
 S6_POINTS_HZ = (20000.0, 30000.0, 40000.0, 50000.0, 60000.0, 70000.0, 80000.0)   # S6's readings, at the bands nearest
 S6_CUT_DB = -3.0                            # S6: where the DSD filter is 3 dB down
 POLARITY_DOUBT_DEG = 45.0                   # [design 10.3 S9]: f and 2f's phases tell the polarity to 180 degrees; a
@@ -1328,6 +1330,13 @@ def s6_filter(inp: MeasInput) -> Result:
         res.readings = _absent("dsdFilter", "DSD filter's response", "dB")
         res.summary = f"DSD filter: {NOT_MEASURED}."
         return res
+    if _PCK.converting((inp.settings or {}).get("dac")):
+        # what the filter was fed is no longer known: no response and no cutoff worked out from the stream as sent
+        res.readings = [_M.dash(k, lab, unit, S6_CONVERTED_WORDS, channel=ch) for ch in CHANNELS for k, lab, unit in
+                        (("dsdFilter", "DSD filter's response", "dB"), ("dsdFilterCut", "DSD filter's 3 dB point", "kHz"))]
+        res.record["streams"] = _streams_record(inp, ("dsd:zero", "dsd:silence"))
+        res.summary = f"DSD filter: withheld, as {S6_CONVERTED_WORDS}."
+        return res
     part = inp.part("dsd:zero")
     floor_part = inp.part("dsd:silence") if inp.has("dsd:silence") else None
     tone_name = _first_tone_part(inp)
@@ -1546,7 +1555,7 @@ def s7_response(inp: MeasInput) -> Result:
     s7_sweep_departures(res)
     res.summary = _W.minus(f"Response against 1 kHz at {len(pts)} frequencies from {_hz(pts[0][0])} to "
                            f"{_hz(pts[-1][0])}, -20 dB SA-CD" +
-                           ("; above, the DSD filter is S6's." if deps else "."))
+                           ("; above, the DSD filter is S6's." if deps and not _PCK.converting((inp.settings or {}).get("dac")) else "."))
     return res
 
 
@@ -1568,8 +1577,9 @@ def _s7_departures(inp: MeasInput, freqs: Sequence[float]) -> List[str]:
     if max(freqs) < reach * (1.0 - _G.AES17_SWEEP_SLACK):
         out.append(_W.minus(
             f"10.3 S7: the tones stop at {_hz(max(freqs))}, short of the capture's reach ({_hz(reach)}): the DSD "
-            f"renderer describes a signal on its PCM family's grid ({_hz(float(fam))}), under half that rate; the DSD "
-            f"filter above the band-edge is read by S6 from the modulator's own shaped noise"))
+            f"renderer describes a signal on its PCM family's grid ({_hz(float(fam))}), under half that rate"
+            + ("" if _PCK.converting((inp.settings or {}).get("dac")) else
+               "; the DSD filter above the band-edge is read by S6 from the modulator's own shaped noise")))
     return out + _s7_sweep_words(freqs, edge, fam)
 
 
@@ -1958,8 +1968,9 @@ def s11_lock(inp: MeasInput) -> Result:
                            else "; ".join(f"{ch}: {how_by[ch]}" for ch in shown))) if shown else ""
             tail = f" PCM full scale withheld: {'; '.join(f'{ch}, {how_by[ch]}' for ch in held)}." if held else ""
             pc = dataclasses.replace(pc, name="lock and switching", detail=f"{pc.detail} (on {part.name}{how}){tail}")
-            if _PC.converting((inp.settings or {}).get("dac")) and pc.word != "failed":
-                pc = _PC._not_judged(pc, _PC.CONVERTED_DOP_WORDS)        # (as path.dop)
+            if _PC.converting((inp.settings or {}).get("dac")):          # (as path.dop)
+                pc = _PC._dop_converted(pc)
+                pc = dataclasses.replace(pc, detail=pc.detail + tail)
             res.checks.append(pc)
             for ch, info in (pc.figures.get("channels") or {}).items():
                 res.readings.append(_rd("dopLock", "DoP lock: the decoded tone's THD+N", info.get("thdnDb"), "dB", ch,

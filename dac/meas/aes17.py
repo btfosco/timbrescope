@@ -533,7 +533,22 @@ def run_departures(inp: MeasInput, part: Optional[_M.Part] = None, *, lowpass: b
         q = float(dac.get("notchQ", _T.AES17_NOTCH_Q) or _T.AES17_NOTCH_Q)
         if not (_F.NOTCH_Q_RANGE[0] - 1e-9 <= q <= _F.NOTCH_Q_RANGE[1] + 1e-9):
             out.append(f"AES17 5.2.8: the notch's Q is {_W.sig(q)}, outside 1.2 to 3")
+    from dac.pathcheck import converting              # here: dac.pathcheck reads this module's names
+    if converting(dac):
+        out.append(CONVERTED_DEPARTURE)
     return out
+
+
+def converted(r: Reading) -> Reading:
+    """A reading of a run whose player is stated as converting the files (dac.pathcheck.converting): one named after a
+    clause carries CONVERTED_DEPARTURE, and so is by the clause's method, whatever procedure worded it (DSD's take no
+    run_departures); any other is as it was."""
+    form = claim_form(r.named)
+    if form == CLAIM_NONE or CONVERTED_DEPARTURE in r.departures:
+        return r
+    named = claim(r.named.removeprefix("AES17 "), CLAIM_METHOD) if form == CLAIM_FULL else r.named
+    return dataclasses.replace(r, departures=tuple(r.departures) + (CONVERTED_DEPARTURE,), named=named,
+                               label=labelled(r.label, named))
 
 
 def dithered_zero(sp: _M.SignalSpec) -> bool:
@@ -551,6 +566,8 @@ def zero_departures(clause: str, part: Optional[_M.Part]) -> List[str]:
 
 # [AES17 6.2.1]: every level of the clauses is relative to L1; without it the run plays and reads them against full
 # scale
+CONVERTED_DEPARTURE = ("the player converts the files before the DAC, so this is a reading of the player and the DAC "
+                       "together")
 L1_UNKNOWN_DEPARTURE = ("AES17 6.2.1: L1 is not known in this run, so each level was played and read against full "
                         "scale (0 dBFS)")
 

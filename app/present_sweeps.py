@@ -1418,7 +1418,7 @@ def _dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             rows += [[PR._by_name(str(x), named) for x in row] for row in got]
         if rows:
             rec.append({"title": PR._section_title(DV._procedure_title(proc)), "rows": rows, **({"once": once} if once else {}),
-                        "notes": [PR._by_name(str(x), named) for x in DV._notes_of(rs)]})
+                        "notes": [PR._by_name(PR._tones_said(str(x), named, record.get("ranges") or {}), named) for x in DV._notes_of(rs)]})
         if xt:
             # each reading is the channel that heard it: R's (L→R) first, then L's (R→L), as the cards and the table
             ways = [[PR._by_name(str(row[0]), named)] + ([row[2], row[1]] if len(row) == 3 and row[2] != "" else list(row[1:]))

@@ -1279,6 +1279,9 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
             # [design 11.1]: a result saved before the analysis left it out still holds the files' folder, a path
             # that names the person: never printed
             v = {x: y for x, y in v.items() if x != "folder"}
+        if k in ("broken", "glitches") and isinstance(v, list):
+            # (each flag's figures, kept for a program: its words beside them say them)
+            v = [{x: y for x, y in e.items() if x != "flags"} if isinstance(e, dict) else e for e in v]
         w = ((_header_words(v) if k == "header" and isinstance(v, dict) else _repeat_words(v) if k == "repeat" and isinstance(v, dict) else "")
              or _flat(v, k))
         if w:

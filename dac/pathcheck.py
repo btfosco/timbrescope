@@ -54,7 +54,8 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+import re
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -412,7 +413,17 @@ CONVERTS = "player-converts"                    # the reason's code (dac.names.R
 CONVERTED_WORD_WORDS = "The player converts the files, so these read the player's output, not the DAC's input word."
 CONVERTED_DOP_WORDS = ("The player converts the files, so this reads the player and the DAC together, not the DAC's "
                        "decoding of the stream as sent.")
-CONVERTED_BLOCK_WORDS = "A converting player's own low-level tones cannot be told from a disturbed block here."
+CONVERTED_BLOCK_WORDS = "so a converting player's own tones cannot be told from a disturbed block."      # (after why: player_tones)
+BLOCK_MOVE_TIMES = 2.0         # how many times what the other lines and the noise can do to one block a flag may be and
+                               # still be theirs (_block_moves). A block is read against others that they move too, at
+                               # most the other way, so twice; the seven flags a bench met with a converting player's
+                               # idle tones needed 1.8 at the most (its sub-LSB tone's step of 71 us)
+NEAR_BLOCKS = 2.0              # a line this many times 1 / T from the tone, T a block's length, or nearer counts in full:
+                               # the fit's main lobe and its first side lobe, the program's own
+NEAR_MOST = 12                 # lines looked for there, at most
+HUM_OFF_HZ = 0.3               # a line this near one on another clock is that one's, which the block check takes off
+SETTLING_LEVEL_DB = 1.0        # a level change no larger than this, with a step below one frame, in a record's first or last
+                               # block: a converting player's long filter still settling
 
 
 def converting(dac: Optional[Mapping[str, Any]]) -> bool:
@@ -422,11 +433,102 @@ def converting(dac: Optional[Mapping[str, Any]]) -> bool:
     return (d.get("source") == "Test files" and d.get("player") == "I play them" and d.get("conversion") == CONVERTED)
 
 
-def _not_judged(pc: PathCheck, said: str) -> PathCheck:
+def _not_judged(pc: PathCheck, said: str, read: Optional[str] = None) -> PathCheck:
     """A path check given and not judged, the player converting the files: its figures as read, `said` before what it
-    read, "not shown" with the reason CONVERTS whatever its word was."""
-    return PathCheck(pc.name, "not shown", f"{said} {pc.detail}".strip(), dict(pc.figures, converting=True),
-                     reason=CONVERTS)
+    read, "not shown" with the reason CONVERTS whatever its word was. read: what was observed (levels, lines, noise), in
+    place of the check's own words where those say what the DAC received (_toggle_read, _sublsb_read, _dither_read,
+    _dop_read)."""
+    return PathCheck(pc.name, "not shown", f"{said} {pc.detail if read is None else read}".strip(),
+                     dict(pc.figures, converting=True), reason=CONVERTS)
+
+
+def _by_channel(figs: Mapping[str, Any], read: Callable[[Mapping[str, Any]], str]) -> str:
+    """read() of each channel's figures as _each_channel keeps them: once where the channels agree, else each named."""
+    chans = figs.get("channels")
+    if not isinstance(chans, Mapping) or not chans:
+        return read(figs)
+    each = {ch: read(x) for ch, x in chans.items()}
+    return next(iter(each.values())) if len(set(each.values())) == 1 else " ".join(f"{ch}: {t}" for ch, t in each.items())
+
+
+def _toggle_read(figs: Mapping[str, Any]) -> str:
+    """What the toggles showed at the output, with nothing said of a word length: how far each fell from the one before,
+    the first that did not, and the noise of the last record read."""
+    def one(x: Mapping[str, Any]) -> str:
+        lv = {int(k): float(v) for k, v in (x.get("levelsDb") or {}).items() if v is not None}
+        last, noise = x.get("lastToggleSeen"), {int(k): float(v) for k, v in (x.get("noiseDbfs") or {}).items()}
+        if last is None or last not in lv:
+            why = str(x.get("why") or "no toggle of this set could be read")
+            return f"{why[:1].upper()}{why[1:]}." if not lv else f"The toggle of bit {min(lv)} does not stand over the noise."
+        falls = [lv[k - 1] - lv[k] for k in range(min(lv) + 1, last + 1)]
+        lo, hi = (_X.db(f(falls)) if falls else "" for f in (min, max))
+        out = (f"The toggle of bit {last} is seen" if not falls else
+               f"The toggles of bits {min(lv)} to {last} are seen, each {lo if lo == hi else f'{lo} to {hi}'} under the one before")
+        if last + 1 in lv:
+            out += f"; at bit {last + 1} the reading is {_X.db(lv[last] - lv[last + 1])} under bit {last}'s"
+        if noise:
+            out += f"; the noise of bit {max(noise)}'s record is {_X.db(noise[max(noise)], 'dBFS')} in 20 Hz to 20 kHz"
+        return out + "."
+    band = str(figs.get("band") or "").removeprefix("narrow band: ")
+    usb = str(figs.get("usbNote") or "")
+    return (_by_channel(figs, one) + (f" Read in {band}." if band else "") + (f" {usb[:1].upper()}{usb[1:]}." if usb else ""))
+
+
+def _sublsb_read(w: Mapping[str, Any]) -> str:
+    """What the sub-LSB tone came out as on one channel (_sub_way's figures): its level, its harmonics and the noise."""
+    sent, way = f"The sub-LSB tone sent at {_X.db(w['sentDbfs'], 'dBFS')}", w.get("way")
+    if way == "gone":
+        return f"{sent} is not seen, though at that level it would stand well over the noise."
+    if way == "under the noise":
+        return f"{sent} can't be seen over the noise" + (f": {w['why']}." if "why" in w else ".")
+    out = sent + (f" came out at {_X.db(w['toneDbfs'], 'dBFS')}" if "toneDbfs" in w else " came through")
+    if way == "square":
+        return f"{out}, its third harmonic {_X.db(-w['thirdDbc'])} lower."
+    each = ", ".join(f"{_ordinal(int(h))} {_X.db(v, 'dBc')}" for h, v in (w.get("harmonicsDbc") or {}).items())
+    out += f" with harmonics over the noise ({each})" if each else " with no harmonic over the noise"
+    return out + (f"; the noise is {_X.db(w['noiseDbfs'], 'dBFS')} in 20 Hz to 20 kHz." if "noiseDbfs" in w else ".")
+
+
+def _dither_read(figs: Mapping[str, Any]) -> str:
+    """What the low-level tones came out as on one channel (_dither_way_ch's figures), and no rule of rounding named."""
+    seen = dict(figs.get("seen") or {})
+    if seen.get("sublsb") == _SUB_DITHERED:
+        seen["sublsb"] = "present"
+    said = _dither_words(seen, dict(figs))
+    return f"{said[:1].upper()}{said[1:]}."
+
+
+def _dop_read(pc: PathCheck) -> str:
+    """What the DSD tones came out as (the figures of _dop, with _lock_elsewhere's): the tone, its THD+N and noise beside
+    the stream's own, and any hiss; nothing of a lock or of a decoding."""
+    f, parts = pc.figures, []
+    for ch, x in (f.get("channels") or {}).items():
+        if x.get("bursts"):
+            parts.append(f"{ch}: a burst of hiss {_time(x['bursts'][0])} into the record")
+            continue
+        if x.get("thdnDb") is None:
+            parts.append(f"{ch}: no tone at {_hz(x['toneHz'])}")
+            continue
+        level = (_X.db(x["toneDbfs"], "dBFS") if x.get("toneDbfs") is not None else
+                 _X.db(_db(x["toneV"] / math.sqrt(2.0)), "dBV"))
+        own = "; ".join(f"{n} {_X.db(x[k])}" for n, k in (("THD+N", "ownThdnDb"), ("noise", "ownNoiseDb")) if x.get(k) is not None)
+        parts.append(f"{ch}: the tone at {level}{' in a hiss' if x['thdnDb'] > DOP_UNLOCKED_THDN_DB else ''}, THD+N "
+                     f"{_X.db(x['thdnDb'])}, noise {_X.db(x['noiseDb'])}" + (f" (the stream as sent: {own})" if own else ""))
+    out = "; ".join(parts) + "."
+    if f.get("judgedOn"):
+        lost = [re.split(r": (?:the DAC lost lock|not locked)", str(t))[0] for t in f.get("lockLostElsewhere") or []]
+        looked = list(f.get("lockLookedAt") or [])
+        out += f" Read on {f['judgedOn']}" + (f"; hiss in {', '.join(looked)}: {'; '.join(lost) if lost else 'none'}" if looked else "") + "."
+    return out
+
+
+def _dop_converted(pc: PathCheck) -> PathCheck:
+    """The DoP check where the player is stated as converting the files: what was read (_dop_read), not judged; a tone
+    that is not there, or a hiss, still fails, as a reading of the player and the DAC."""
+    if pc.word != "failed":
+        return _not_judged(pc, CONVERTED_DOP_WORDS, _dop_read(pc))
+    return PathCheck(pc.name, "failed", f"{CONVERTED_DOP_WORDS} {_dop_read(pc)}", dict(pc.figures, converting=True),
+                     reason="dsd-hiss")
 
 
 def _hz(f: float) -> str:
@@ -543,7 +645,7 @@ def _ratecheck(ratecheck: Part, reference: Optional[Part], converts: bool = Fals
     reference does not drive it), joined as _each_channel does: a channel resampled, or with neither tone nor
     reference, is not hidden by the other, and "confirmed" needs both. converts: the player is stated as converting
     the files (converting), so what the rate-check tone shows is reported and not judged (_rate_converted)."""
-    pcs = [(ch, _ratecheck_ch(ratecheck, reference, ch)) for ch in _driven(ratecheck)]
+    pcs = [(ch, _ratecheck_ch(ratecheck, reference, ch, converts)) for ch in _driven(ratecheck)]
     if converts:
         pcs = [(ch, _rate_converted(pc)) for ch, pc in pcs]
     pc = _each_channel(pcs)
@@ -578,9 +680,10 @@ def _rate_converted(pc: PathCheck) -> PathCheck:
         out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: an image of the rate-check tone at "
                                           f"{_hz(at)}, where a converter at another rate puts it ({tone}).", f)
     else:
-        later = f" but one at {_hz(f['laterImageHz'])}" if f.get("laterImageHz") else ""
-        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: no image of the rate-check tone at "
-                                          f"{_hz(f['imageHz'])}{later} ({tone}).", f)
+        others = _image_words([(f["laterImageHz"], f["laterImageV"])] if f.get("laterImageHz") else [],
+                              [(d["hz"], d["overNoiseDb"]) for d in f.get("displaced") or []])
+        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: no image of the rate-check tone detected at "
+                                          f"{_hz(f['imageHz'])}{'; ' + others if others else ''} ({tone}).", f)
     return _not_judged(out, "")
 
 
@@ -716,9 +819,9 @@ def _image_place(f: float, rate: int, ft: float, guard: float) -> bool:
     return any(abs(f - (k * r + s * ft)) <= guard for r in set(PCM_RATES) | {rate} for k in range(1, 8) for s in (-1, 1))
 
 
-def _ratecheck_ch(ratecheck: Part, reference: Optional[Part], ch: str) -> PathCheck:
+def _ratecheck_ch(ratecheck: Part, reference: Optional[Part], ch: str, converts: bool = False) -> PathCheck:
     """_ratecheck_read, saying which places of a converter at another rate were left out as USB frame-rate lines."""
-    pc = _ratecheck_read(ratecheck, reference, ch)
+    pc = _ratecheck_read(ratecheck, reference, ch, converts)
     out = pc.figures.get("displacedLeftOut")
     if not out:
         return pc
@@ -730,7 +833,26 @@ def _ratecheck_ch(ratecheck: Part, reference: Optional[Part], ch: str) -> PathCh
                      f"taken for an image.", pc.figures, reason=pc.reason, reasons=pc.reasons)
 
 
-def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str) -> PathCheck:
+def _later_images(rec: "_Rec", rate: int, ft: float, top: float) -> List[Tuple[float, float]]:
+    """(Hz, peak volts) of each image of the tone ft round a multiple of the rate from the second on, k R - ft, that
+    stands well over the noise (LINE_GONE_DB) under `top`."""
+    return [(k * rate - ft, rec.amp(k * rate - ft)) for k in range(2, 8)
+            if k * rate - ft < top and rec.seen(k * rate - ft, LINE_GONE_DB)]
+
+
+def _image_words(later: Sequence[Tuple[float, float]], displaced: Sequence[Tuple[float, float]]) -> str:
+    """The lines that may be an image of the rate-check tone where its first image is not seen, in words: the strongest
+    of _later_images, and the strongest of _displaced under LINE_GONE_DB; "" with neither."""
+    out = []
+    if later:
+        out.append(f"one was detected at {_hz(max(later, key=lambda q: q[1])[0])}, round a multiple of the rate")
+    if displaced:
+        out.append(f"a line at {_hz(max(displaced, key=lambda q: q[1])[0])}, where a converter at another rate would put "
+                   f"one, stands just over the noise")
+    return "; ".join(out)
+
+
+def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str, converts: bool = False) -> PathCheck:
     # [design 6.2] rate, the program's own check: the rate-check tone 50 Hz under half the rate [design 5.3, its review
     # G] and its image 100 Hz above it when the DAC runs at the signal's rate; the tone's level against 997 Hz is a
     # reading of the filter
@@ -822,12 +944,23 @@ def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str) -> Path
                    if "toneDbRe997Under" in figs else f"the rate-check tone at {_hz(ft)}"))
     if displaced:
         figs["displaced"] = [{"hz": f, "overNoiseDb": db} for f, db in displaced]
+    if not tone_seen and ref_seen is False:
+        # (whatever else stands there: a muted DAC's spur, or the tone itself at another speed, is no image of it)
+        return PathCheck(name, "failed",
+                         f"Neither the rate-check tone at {_hz(ft)} nor the 997 Hz reference came through.", figs,
+                         reason="nothing-through" if elsewhere else None)
     at_place = elsewhere and _image_place(else_hz, rate, ft, guard)
     if elsewhere and not img_seen and not moved and not at_place:
-        # no image was seen, and the strongest other line is at no rate's image place for this tone: said as seen
+        # no image was seen, and the strongest other line is at no rate's image place for this tone: said as seen, with
+        # any line that may be an image (one round a multiple of the rate, one between the thresholds) before a cause
+        later = _later_images(rec, rate, ft, top) if tone_seen else []
+        if converts and later:                         # (for _rate_converted's words)
+            figs["laterImageHz"], figs["laterImageV"] = max(later, key=lambda q: q[1])
+        others = _image_words(later, displaced)
         return PathCheck(name, "failed",
-                         f"No image of the rate-check tone at {_hz(f_img)}: the path filtered or resampled the signal "
-                         f"(the tone at {_hz(ft)}"
+                         f"No image of the rate-check tone detected at {_hz(f_img)}"
+                         + (f"; {others}" if others else ": the path filtered or resampled the signal")
+                         + f" (the tone at {_hz(ft)}"
                          + (f" reads {_X.db(rel, signed=True)} against {ref_w}" if rel is not None else
                             " is under the noise" if not tone_seen else " came through")
                          + f"; the strongest other line, at {_hz(else_hz)}, "
@@ -886,9 +1019,6 @@ def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str) -> Path
                          f"image does not show the converter's own rate: samples repeated into a converter at a "
                          f"multiple of the rate leave the same image.", figs)
     if not tone_seen:
-        if ref_seen is False:
-            return PathCheck(name, "failed",
-                             f"Neither the rate-check tone at {_hz(ft)} nor the 997 Hz reference came through.", figs)
         return PathCheck(name, "cannot tell",
                          f"The tone is missing while the reference is present: {tone_words}. A filter in the path "
                          f"that stops at or below half the rate removes it, the DAC's or one before it, so where its "
@@ -898,8 +1028,7 @@ def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str) -> Path
     # [design 6.2]: the first image is missing but one round a multiple of the rate stands out: a DAC that oversamples
     # inside and removes the first image looks so, and so does a path that resampled to that multiple (48 kHz material
     # at 96 kHz puts the DAC's image at 96 - 24 kHz, which is also 2 x 48 - 24 kHz). The two can't be told apart.
-    later = [(k * rate - ft, rec.amp(k * rate - ft)) for k in range(2, 8)
-             if k * rate - ft < top and rec.seen(k * rate - ft, LINE_GONE_DB)]
+    later = _later_images(rec, rate, ft, top)
     if later:
         f2, a2 = max(later, key=lambda q: q[1])
         figs.update(laterImageHz=f2, laterImageV=a2)
@@ -2170,18 +2299,6 @@ def _pilots_check(part: Part) -> Optional[Dict[str, Any]]:
     return out
 
 
-def _pilots_said(part: Part) -> Optional[Dict[str, Any]]:
-    """The word of a record's pilots as _continuity_long takes it: pilots_check's, or "cannot tell" where they were
-    played and could not be timed; None for a record with none."""
-    got = _pilots_check(part)
-    if got is not None:
-        return got
-    meta = getattr(part.capture, "meta", None) or {}
-    if isinstance(meta.get("closingPilot"), Mapping) or (isinstance(meta.get("pilots"), Mapping) and meta["pilots"]):
-        return {"word": "cannot tell"}
-    return None
-
-
 def pilots_check(part: Part) -> Optional[Dict[str, Any]]:
     """The pilots' check of one record as the continuity check reads it (dac.clock.blocks.pilot_slip's dict, with the
     channel), or None when the record was not played between timed pilots [design 7.3, 8.5; design errata E19]."""
@@ -2250,18 +2367,155 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     return dataclasses.replace(pc, detail=detail).why(code, each)
 
 
-def player_tones(part: Part, pilots: Optional[Mapping[str, Any]] = None) -> bool:
-    """Whether a block the block check flags in this record may be a converting player's own low-level tones (its
-    modulator's idle tones, as strong as the tone itself), which nothing here tells from a disturbed block: the
-    record's own block check failed, and its pilots, played because its tone is too weak to time, cannot tell either.
-    A record with no pilots (a tone clear of the noise), or whose pilots show a slip, is judged as ever. Asked only
-    where the player is stated as converting the files (converting)."""
+def _block_moves(part: Part) -> Optional[Dict[str, Any]]:
+    """How far what else a record holds can move one block of its block check, read in the record itself: {"levelDb",
+    "stepS" (BLOCK_MOVE_TIMES of what one block may be off, a block being read against others that may be off the other
+    way), "ratio", and what they are worked out from, dB re 1 V RMS: "toneDbv", the lines close to the tone ("near", each
+    {"hz", "dbv"}), the strongest other line anywhere in 20 Hz to 20 kHz ("lineHz", "lineDbv"), "noiseDbv" (in one block),
+    "channel"}; None where it can't be read.
+
+    A block's tone is a sine fitted by least squares over the block, with no window (dac.clock.blocks). A line of
+    amplitude ratio a against the tone turns against it from block to block, and moves the block's level by up to 20 log10(1
+    + a) dB and its phase by up to asin(a), asin(a) / (2 pi f) in time. A line within NEAR_BLOCKS / T of the tone (T a
+    block's length) counts in full; one further off with what the fit lets through at most, 1 / (pi d T) at d Hz from it;
+    the noise with its scatter over one block, n / (S sqrt(2T)). The ratios are added. The lines are read in the blocks
+    the check did not flag (in all of them where it flagged more than half: no one event), the signal's own tones taken
+    off block by block, so neither a slip nor a dropout passes for a line; those on other clocks [design 8.3], which the
+    check takes off itself, are left out. The program's own."""
+    b, c = part.blocks or {}, part.capture
+    f, block_s, density, ts = (b.get(k) for k in ("freqHz", "blockS", "densityVRtHz", "tS"))
+    if c is None or not f or not block_s or not ts:
+        return None
+    f, T = float(f), float(block_s)
+    chans = [ch for ch in _driven(part) if any(abs(float(ln.freq) - f) < 1e-6 for ln in _tone_lines(part.sent, ch))]
+    ch = b.get("channel") if b.get("channel") in chans else chans[0] if chans else None
+    if ch is None:
+        return None
+    a, z = (getattr(c, "meta", None) or {}).get("signalSpan") or (0, len(c.left))
+    x = np.asarray(c.left if ch == "L" else c.right, dtype=np.float64)[int(a):int(z)]
+    fs, on_clock, n = float(c.fs), part.grid.fit.a[1] if part.grid is not None else 1.0, len(x)
+    ft, blk = f * on_clock, int(round(T * fs))
+    flagged = {int(fl["block"]) for fl in b.get("flagged") or () if isinstance(fl, Mapping) and fl.get("block") is not None}
+    flagged = flagged if 2 * len(flagged) <= len(ts) else set()
+    at = [int(round(float(t) * fs - (blk - 1) / 2.0)) for i, t in enumerate(ts) if i not in flagged]
+    at = [s for s in at if 0 <= s <= n - blk]
+    if not at:
+        return None
+    # the signal's own tones off each block, the block check's own fit
+    others = sorted({float(ln.freq) for ln in _tone_lines(part.sent, ch) if abs(float(ln.freq) - f) > 1e-6})
+    th = 2.0 * math.pi * np.outer(np.arange(blk) / fs, np.array([f] + others) * on_clock)
+    M = np.concatenate([np.cos(th), np.sin(th), np.ones((blk, 1))], axis=1)
+    got = np.stack([x[s:s + blk] for s in at], axis=1)
+    coef, *_ = np.linalg.lstsq(M, got, rcond=None)
+    rest = (got - M @ coef).T
+    hum = np.array(_FIT.interference_hz(fs, n, [ft]) or [-1e9])
+    # close to the tone: the remainder turned down to it, 2 ms at a time, and its lines found one by one, each as it comes
+    # through the same fit (less its own mean over a block), the strongest first
+    dec = max(1, int(round(0.002 * fs)))
+    m, dur = blk // dec, max(at) + blk - min(at)
+    turn = np.exp(-2j * math.pi * ft * np.arange(m * dec) / fs)
+    ph0 = np.exp(-2j * math.pi * ft * np.array(at) / fs)
+    y = 2.0 * (rest[:, :m * dec] * turn).reshape(len(at), m, dec).mean(axis=2) * ph0[:, None]
+    tt = (np.array(at)[:, None] + (np.arange(m) + 0.5) * dec - 0.5) / fs
+    res_hz, reach = fs / dur, NEAR_BLOCKS / T
+    off = np.arange(0.3 / T, reach, 0.1 * res_hz)
+    off = np.concatenate([-off[::-1], off])
+    raw = np.exp(2j * math.pi * off[:, None, None] * tt[None])
+    mean = raw.mean(axis=2)
+    E = (raw - mean[:, :, None]).reshape(len(off), -1)
+    y = (y - y.mean(axis=1, keepdims=True)).ravel()
+    size, left, picked, amps = np.sum(np.abs(E) ** 2, axis=1), y, [], np.zeros(0)
+    free = np.ones(len(off), dtype=bool)
+    while len(picked) < NEAR_MOST and np.any(free):
+        power = np.where(free, np.abs(E.conj() @ left) ** 2 / size, 0.0)
+        j = int(np.argmax(power))
+        if not power[j] > 10.0 ** (SEARCH_SEEN_DB / 10.0) * float(np.mean(np.abs(left) ** 2)):
+            break
+        picked.append(j)
+        free &= np.abs(off - off[j]) > res_hz
+        amps, *_ = np.linalg.lstsq(E[picked].T, y, rcond=None)
+        left = y - E[picked].T @ amps
+    tone_b = (coef[0] - 1j * coef[1 + len(others)]) * ph0 - (amps @ mean[picked] if picked else 0.0)
+    tone = float(np.median(np.abs(tone_b)))
+    if not tone > 0:
+        return None
+    near = [(ft + float(off[j]), float(abs(v))) for j, v in zip(picked, amps) if np.min(np.abs(hum - ft - off[j])) > HUM_OFF_HZ]
+    # further off: each line standing out of the remainder's spectrum
+    whole, kept = np.zeros(n), np.zeros(n)
+    for s, r in zip(at, rest):
+        whole[s:s + blk], kept[s:s + blk] = r, 1.0
+    w = _S.window("hann", n)
+    mag = 2.0 * np.abs(np.fft.rfft(whole * w)) / float(np.sum(kept * w))
+    hz = np.arange(len(mag)) * fs / n
+    ok = (hz >= 20.0) & (hz <= min(_T.UPPER_BAND_EDGE_HZ, 0.45 * fs))
+    floor = float(np.median(mag[ok])) if np.any(ok) else math.inf
+    ok[1:-1] &= (mag[1:-1] >= mag[:-2]) & (mag[1:-1] > mag[2:])
+    ok &= (mag > floor * 10.0 ** (SEARCH_SEEN_DB / 20.0)) & (np.abs(hz - ft) > reach)
+    sent = [float(ln.freq) * on_clock for ln in part.sent.lines if ln.channel == ch and float(ln.amp) > 0]
+    for g in sent + list(hum):
+        ok &= np.abs(hz - g) > HUM_OFF_HZ + 4.0 * fs / n
+    far = [(float(hz[k]), float(mag[k])) for k in np.flatnonzero(ok)]
+    noise = float(density or 0.0) / math.sqrt(T)                  # V RMS in one block
+    ratio = (sum(v for _, v in near) + sum(v / (math.pi * abs(h - ft) * T) for h, v in far)) / tone + noise / tone
+    dbv = lambda v: _db(v / math.sqrt(2.0))                       # noqa: E731
+    line = max(near + far, key=lambda q: q[1], default=(None, 0.0))
+    return {"levelDb": BLOCK_MOVE_TIMES * 20.0 * math.log10(1.0 + ratio),
+            "stepS": BLOCK_MOVE_TIMES * math.asin(min(ratio, 1.0)) / (2.0 * math.pi * f), "ratio": ratio, "channel": ch,
+            "toneDbv": dbv(tone), "lineHz": line[0], "lineDbv": dbv(line[1]) if line[1] > 0 else None,
+            "noiseDbv": _db(noise) if noise > 0 else None, "near": [{"hz": h, "dbv": dbv(v)} for h, v in near]}
+
+
+def _lasting_step(b: Mapping[str, Any], block: int) -> float:
+    """The lasting step in time (s) at a block of a block report, from every block's timing: a constant, a slope (a fit
+    made from the record takes part of a step into its ratio) and a step there, by least squares. 0 where fewer than two
+    blocks lie on either side."""
+    d = [_finite(v) for v in b.get("deviationsS") or ()]
+    i = np.arange(len(d), dtype=float)
+    if None in d or not 2 <= block <= len(d) - 3:
+        return 0.0
+    A = np.stack([np.ones(len(d)), i, np.where(i > block, 1.0, np.where(i == block, 0.5, 0.0))], axis=1)
+    return float(np.linalg.lstsq(A, np.array(d), rcond=None)[0][2])
+
+
+def player_tones(part: Part) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
+    """Where the player is stated as converting the files (converting) and the block check flags this record, whether
+    every flag may be the player's own doing, which nothing here tells from a disturbed block: (why, in words, or None: the
+    record is then judged as ever; what _block_moves read, or None). A flag may be where
+    - what else is in the record explains it: its level change and its time step are both within _block_moves'; or
+    - it is a level flag (a gap) in the record's first or last block, with a time step below one frame and a level change
+      within the same or SETTLING_LEVEL_DB: a player's long filter still settles there, and frames lost or played twice
+      are whole ones.
+    A level flag of the check's own compares a block with the few round it and gives no step of its own, so its level is
+    also taken against the whole record's, and its step as _lasting_step has it: a slip or a drop among blocks that the
+    lines move alike does not pass for one of them. One flag that is neither has the whole record judged as ever. A record with no tone is not asked: the block check
+    follows a tone, and runs on none."""
     b = part.blocks
     if not (isinstance(b, Mapping) and b.get("word") == "failed" and timed_as_sine(part)):
-        return False
-    if pilots is None:
-        pilots = _pilots_said(part)
-    return bool(pilots) and pilots.get("word") == "cannot tell"
+        return None, None
+    flags = [fl for fl in b.get("flagged") or () if isinstance(fl, Mapping) and fl.get("kind") in _BK.HARD_KINDS]
+    got = _block_moves(part)
+    if not flags or got is None:
+        return None, got
+    frame_s, last, moved, settling = _frame_of(part)[0], len(b.get("tS") or ()) - 1, False, []
+    for fl in flags:
+        n, levels = int(fl.get("block") or 0), b.get("levelDb") or ()
+        level = max(abs(float(fl.get("levelDb") or 0.0)), abs(_finite(levels[n]) or 0.0) if n < len(levels) else 0.0)
+        step = abs(float(fl["stepS"]) if fl.get("stepS") is not None else _lasting_step(b, n))
+        if level <= got["levelDb"] and step <= got["stepS"]:
+            moved = True
+        elif (fl["kind"] == "gap" and fl.get("block") in (0, last) and step < frame_s
+              and level <= max(got["levelDb"], SETTLING_LEVEL_DB)):
+            settling.append("start" if fl["block"] == 0 else "end")
+        else:
+            return None, got
+    said = []
+    if moved:
+        said.append(f"The other lines and the noise in this record can move a block by up to {_X.db(got['levelDb'])} and "
+                    f"{_time(got['stepS'])} against those round it, {CONVERTED_BLOCK_WORDS}")
+    if settling:
+        said.append(f"The player's filter is still settling at the record's {' and '.join(dict.fromkeys(settling))}, so a step "
+                    f"below one frame there is not judged.")
+    return " ".join(said), got
 
 
 def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False) -> PathCheck:
@@ -2289,7 +2543,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     pilot_departs: List[str] = []        # parts whose pilots depart by what is not whole frames: their own records,
                                          # read inside the pilots' span, can't clear it [design 7.3; design errata E19]
     not_timed: List[str] = []            # records with no smallest slip at all: nothing in them was checked
-    tones: List[str] = []                # records whose flagged block a converting player's own tones may be (player_tones)
+    tones: Dict[str, str] = {}           # records whose flagged block a converting player's own tones may be: why (player_tones)
     by_blocks: Dict[str, Tuple[str, bool]] = {}   # records whose slip quoted rests on their block check: what it tried,
                                          # and whether nothing else could show one frame [design 7.3]
     set_aside: Dict[str, str] = {}       # records the program itself does not time, no pilots played: why (_set_aside)
@@ -2372,7 +2626,9 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
                 info["pilots"] = {"word": "cannot tell", "text": f"Cannot tell: {words}."}
                 pilot_doubts.append(f"{label}: {words}")
                 info.setdefault("doubts", []).append(f"the pilots can't tell: {words}")
-        by_tones = converts and player_tones(part, info.get("pilots"))
+        by_tones, margin = player_tones(part) if converts else (None, None)
+        if margin is not None:
+            info["blockMoves"] = margin                # (why the flag was judged, or was not)
         if by_tones:
             # the player is stated as converting the files: the block flagged here can't be told from its own tones
             flags.pop(BLOCK_FLAG, None)
@@ -2380,8 +2636,8 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
                              if isinstance(fl, Mapping)).replace("; ", ", ")
             info["blocks"] = "cannot tell"
             info["playerTones"] = True
-            info["doubts"] = [f"{CONVERTED_BLOCK_WORDS} {seen[:1].upper()}{seen[1:]}".strip()] + info.get("doubts", [])
-            tones.append(label)
+            info["doubts"] = [f"{by_tones} {seen[:1].upper()}{seen[1:]}".strip()] + info.get("doubts", [])
+            tones[label] = by_tones
         sine = timed_as_sine(part)
         by_period = math.inf             # the smallest slip the period comparison could show on any channel
         for ch in _driven(part):
@@ -2468,7 +2724,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     figs["slipByBlocks"] = list(by_blocks)
     figs["setAside"] = list(set_aside)
     if tones:
-        figs["playerTones"] = tones
+        figs["playerTones"] = list(tones)
     # [design 7.3; DoP 1.1 §2]: which frame a DSD record was held to, said
     held = [lb for lb in dop_frames if lb not in set_aside]
     dop_w = ""
@@ -2491,7 +2747,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     blocks_w = "".join(f"; {lb} checked by its block check alone, which tried a slip at {w}" if alone else
                        f"; {lb}'s smallest slip is its block check's, which tried a slip at {w}"
                        for lb, (w, alone) in by_blocks.items())
-    tones_w = f" {CONVERTED_BLOCK_WORDS[:-1]}: {', '.join(tones)}." if tones else ""
+    tones_w = "".join(f" {lb}: {w[:1].lower()}{w[1:]}" for lb, w in tones.items())
     doubt_w = tones_w + ((f" The pilots can't tell for {'; '.join(pilot_doubts)}." if pilot_doubts else "")
                + (f" The block check can't tell for {'; '.join(block_doubts)}." if block_doubts else ""))
     plain = [lb for lb in not_timed if not any(d.startswith(lb + ": ") for d in pilot_doubts + block_doubts)]
@@ -3030,8 +3286,9 @@ def toggle(inp: MeasInput) -> Result:
     # the same check's toneless records, where a USB frame-rate line at the toggle's tone is read [design 8.3]
     pc = wordlength_toggle(parts, bits, [p for nm, p in inp.parts_like("zero").items() if nm in ("zero", "zero:codes")])
     converts = converting(_dac_settings(inp))
+    read = _toggle_read(pc.figures) if converts else ""
     if converts:
-        pc = _not_judged(pc, CONVERTED_WORD_WORDS)
+        pc = _not_judged(pc, CONVERTED_WORD_WORDS, read)
     # a count that is only a lower bound on some channel is no count: a dash that says how far it was shown
     # [AES17 6.7.3 b; design errata E8]
     n = pc.figures.get("bitsInUse")
@@ -3045,12 +3302,14 @@ def toggle(inp: MeasInput) -> Result:
     else:
         why = (f"at least {n} bits shown in use: {whys}" if whys else
                f"at least {n} bits shown in use, the count past that not found on every channel")
+    if converts:                                       # (what was read, and nothing of the word it was dithered to)
+        why = f"no one count on every channel: {read[:1].lower()}{read[1:].rstrip('.')}"
     # [design 6.2; AES17 6.7.3 b]: where the noise proves fewer bits kept than the clause's criterion counts, the
     # criterion's count, with the width the noise proves beside it (a path dithered to that width reads the same)
     c = pc.figures.get("bitsByCriterion")
     wider = (pc.figures.get("bitsByCriterionFound") and not pc.figures.get("bitsInUseFound") and c is not None
              and n is not None and c > n)
-    proven = ((f"the noise proves {n} bits kept: a path dithered to {n} bits would read the same",) if wider else ())
+    proven = ((f"the noise proves {n} bits kept: a path dithered to {n} bits would read the same",) if wider and not converts else ())
     rd = _fig_reading("bitsInUse", "Bits in use (toggle, narrow band)",
                       c if wider else (n if pc.figures.get("bitsInUseFound") else None), "bits", why,
                       departures=(pc.figures["departure"],), notes=(pc.figures["band"],) + proven
@@ -3068,7 +3327,7 @@ def _proc_sublsb(inp: MeasInput) -> Result:
     pc = _sublsb(inp.part("sublsb"), {ch: _scale_for(inp, ch) for ch in _driven(inp.part("sublsb"))})
     converts = converting(_dac_settings(inp))
     if converts:
-        pc = _not_judged(pc, CONVERTED_WORD_WORDS)
+        pc = _not_judged(pc, CONVERTED_WORD_WORDS, _by_channel(pc.figures, _sublsb_read))
     rd = _fig_reading("subLsbToneDbfs", "Sub-LSB tone as it came out", pc.figures.get("toneDbfs"), "dBFS",
                       "the tone is not seen, or the full-scale output is not known",
                       **({"notes": (CONVERTED_WORD_WORDS,)} if converts else {}))
@@ -3086,7 +3345,7 @@ def dither(inp: MeasInput) -> Result:
     bits = _dac_settings(inp).get("bits")
     pc = dither_way(*got, full_scale_v=_scale_for(inp), stream_bits=int(bits) if bits else None)
     if converting(_dac_settings(inp)):
-        pc = _not_judged(pc, CONVERTED_WORD_WORDS)
+        pc = _not_judged(pc, CONVERTED_WORD_WORDS, _by_channel(pc.figures, _dither_read))
     return _result(proc, pc)
 
 
@@ -3282,9 +3541,9 @@ def _proc_dop(inp: MeasInput) -> Result:
     if held:
         pc = PathCheck(pc.name, pc.word, f"{pc.detail} PCM full scale withheld: {'; '.join(held)}.", pc.figures,
                        reason=pc.reason, reasons=pc.reasons)
-    if converting(_dac_settings(inp)) and pc.word != "failed":
-        # (no tone, or a hiss, is still a fault: the stream does not reach the DAC as it should)
-        pc = _not_judged(pc, CONVERTED_DOP_WORDS)
+    if converting(_dac_settings(inp)):
+        pc = _dop_converted(pc)
+        pc = dataclasses.replace(pc, detail=pc.detail + (f" PCM full scale withheld: {'; '.join(held)}." if held else ""))
     rds = []
     for ch, info in pc.figures.get("channels", {}).items():
         rds.append(_fig_reading("dopThdnDb", "Decoded DSD tone's THD+N, 20 Hz to 20 kHz", info.get("thdnDb"), "dB",

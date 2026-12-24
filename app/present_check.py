@@ -515,6 +515,9 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
             return ""
         return (_chan_words(out) if "" not in out else out[""]) + (
             f", {_chan_words(diff)} on the maker's {W.volts(float(maker))}" if diff and _ok(maker) else "")
+    if fam == "wordlength" and f.get("converting"):    # (what was read, never a word length: the player converts the files)
+        last = {c: f"bit {int(x['lastToggleSeen'])}" for c, x in ch.items() if _ok(x.get("lastToggleSeen"))}
+        return f"toggles seen to {_chan_words(last)}" if last else ""
     if fam == "wordlength":
         n, of = f.get("bitsInUse"), f.get("bits")
         per = {c: int(x["bitsInUse"]) for c, x in ch.items() if _ok(x.get("bitsInUse"))}
@@ -532,6 +535,8 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
             return ""
         return f"sent at {T.num(float(sent), 'dBFS')}, out at {_chan_words(out) if '' not in out else out['']}" if _ok(sent) else \
             f"out at {_chan_words(out) if '' not in out else out['']}"
+    if fam == "dither" and f.get("converting"):
+        return ""
     if fam == "dither":
         from dac import dither as _D
         if f.get("rule"):
@@ -566,7 +571,7 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
     if fam == "dop":
         th = {c: T.num(float(x["thdnDb"]), "dB") for c, x in ch.items() if _ok(x.get("thdnDb"))}
         own = {c: T.num(float(x["ownThdnDb"]), "dB") for c, x in ch.items() if _ok(x.get("ownThdnDb"))}
-        return (f"decoded THD+N {_chan_words(th)}" + (f"; the stream's own {_chan_words(own)}" if own else "")) if th else ""
+        return (f"{'' if f.get('converting') else 'decoded '}THD+N {_chan_words(th)}" + (f"; the stream's own {_chan_words(own)}" if own else "")) if th else ""
     if fam == "dsdlock":
         if not ch:
             return ""
@@ -576,6 +581,9 @@ def found(row: Dict[str, Any], checks: List[Dict[str, Any]], res: Dict[str, Any]
         times = sorted(float(t) for x in ch.values() for t in (x.get("bursts") or []) if _ok(t))
         moments = [t for i, t in enumerate(times) if i == 0 or t - times[i - 1] > 0.05]
         lost = len(moments) + len(f.get("lockLostElsewhere") or [])
+        if f.get("converting"):                        # (what came out, never a lock: the player converts the files)
+            return (f"hiss {lost} time{'s' if lost != 1 else ''} {on}" if lost else f"no burst of hiss {on}" if row.get("label") != "failed" else
+                    f"the tone sits in a hiss {on}" if any(_ok(x.get("thdnDb")) for x in ch.values()) else f"no tone {on}")
         if lost:
             return f"out of lock {lost} time{'s' if lost != 1 else ''} {on}"
         if row.get("label") == "failed":
