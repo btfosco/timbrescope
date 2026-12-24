@@ -1471,16 +1471,19 @@
     if (!sheetReady(sh) || sh.committing) return;
     const plan = sh.action === 'recipe' && !sh.hookupHeld ? QA.sequenceReady().plan : null;      // (as it stood on the sheet when pressed)
     // (stopped since it was pressed: the sheet closes and nothing starts. A settings change that was under way and was not made:
-    // nothing is confirmed or started, and the reason is said, on a sequence's sheet too, where Retry reads its description again)
+    // nothing is confirmed or started, and the sheet says why: a sequence's in place of its description, with Retry to read that
+    // again; any other over its ticks, its own button there to press again)
     const at = QA.pressed(), overtaken = () => {
-      const over = sh.action === 'check' ? null : QA.overtaken(at, startOf(sh.action));
+      const over = QA.overtaken(at, startOf(sh.action));
       if (!over) return false;
       QA.fail(over);
       if (QA.S.ui.sheet === sh && over.quiet) QA.closeSheet();
-      else if (QA.S.ui.sheet === sh && sh.action === 'recipe') QA.sequenceNotStarted(over.message);
+      else if (QA.S.ui.sheet === sh && sh.action === 'recipe' && !sh.hookupHeld) QA.sequenceNotStarted(over.message);
+      else sh.notDone = over.message;
       QA.render();
       return true;
     };
+    sh.notDone = null;
     if (!(await QA.condsSettled(sh, at))) { if (QA.S.ui.sheet === sh) QA.render(); return; }
     if (overtaken()) return;
     // (after the wait every prerequisite again: the same sheet still open, every tick, the sequence's Done)
@@ -1505,7 +1508,7 @@
     if (QA.S.ui.cancelHeld && QA.S.ui.sheet === sh) await new Promise((res) => { (QA.S.ui.cancelWaits || (QA.S.ui.cancelWaits = [])).push(res); });
     // (dismissed while the confirmation was sent, Cancel or Escape: the hookup stands confirmed, and nothing starts)
     if (QA.S.ui.sheet !== sh || !sheetReady(sh)) { QA.render(); return; }
-    if (overtaken()) return;
+    if (sh.action !== 'check' && overtaken()) return;            // (nothing follows a sheet opened with Check hookup: it is confirmed)
     QA.closeSheet();
     QA.render();
     if (sh.action === 'check') { QA.toast('Hookup confirmed. Run goes straight ahead until the bench changes.'); return; }

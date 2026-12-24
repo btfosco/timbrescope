@@ -19,6 +19,7 @@ window.QA = (() => {
   const STOPS = /^POST \/api\/v1\/(jobs\/[^/]+\/cancel|live\/stop|outputs\/off|hookup\/revoke|dac\/release|disconnect|analyzer\/characterise\/prepare)$/;
   // (the rest of what takes a turn, with how the line starts that says it was not sent)
   const AFTER = [[/^POST \/api\/v1\/(run|repeat)$/, 'The run was not started'], [/^POST \/api\/v1\/live\/start$/, 'Continuous mode was not started'],
+    [/^POST \/api\/v1\/check$/, 'The hookup was not confirmed'],      // (no request: a sheet opened with Check hookup, QA.overtaken)
     [/^POST \/api\/v1\/recipes\/[^/]+\/run$/, 'The sequence was not started'], [/^PUT \/api\/v1\/presets\/[^/]+$/, 'The preset was not saved'],
     [/^POST \/api\/v1\/setup\/export$/, 'The project settings were not exported'], [/^POST \/api\/v1\/project\/export$/, 'The project was not exported'],
     [/^POST \/api\/v1\/project\/save-as$/, 'The copy of the project was not saved'], [/^POST \/api\/v1\/project\/close$/, 'The project was not closed'],

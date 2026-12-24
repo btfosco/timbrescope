@@ -1322,8 +1322,52 @@ def test_a_measurement_s_own_sheet_starts_nothing_behind_a_change_that_failed(wi
     got = drive("""
       await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.actions.single(); await ready(); hold = /^PATCH settings/; rate(96000); confirm(); await tick();
       held.shift().no('analyzer.rate: not now'); await tick(300); hold = /^$/; out.refused = [log.slice(), S(), said().pop()]; log.length = 0; confirm(); await ends(); out.sent = log.slice();""")
-    assert got["refused"] == [[CHANGE], {"line": "", "off": False, "ticks": True}, "The run was not started because an earlier settings change failed. Analyzer sample rate: not now."], got
+    why = "The run was not started because an earlier settings change failed. Analyzer sample rate: not now."
+    assert got["refused"] == [[CHANGE], {"line": why, "off": False, "ticks": True}, why], got
     assert got["sent"] == [CONFIRM, "POST run"], got
+
+
+@need_browser
+def test_the_sheet_that_asks_only_what_comes_first_says_why_it_did_not_start(window):
+    """The hookup confirmed already, a sequence with words for before it starts: its sheet has no description to give way, and says why
+    over its button."""
+    ctl, _, drive = window
+    rid = ctl.save_recipe({"name": "Warm", "session": {"dut": "device"}, "before": "Warm the amplifier up.", "steps": [step("thd", "One", level=-20.0)]})["id"]
+    hk = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(hk["checks"]), BY, hk["key"])
+    got = drive("""
+      await until(() => QA.S.server.hookup.confirmed); QA.actions['recipe-run']({ dataset: { id: 'WARM' } }); await until(S); press('#sheet [data-act=before-check]'); await until(() => !S().off); log.length = 0; said();
+      hold = /^PATCH settings/; rate(96000); confirm(); await tick(); held.shift().no('analyzer.rate: not now'); await tick(300); hold = /^$/; out.refused = [log.slice(), S(), said().pop()]; log.length = 0; confirm(); await ends(); out.sent = log.slice();""".replace("WARM", rid))
+    why = NOT_STARTED + "an earlier settings change failed. Analyzer sample rate: not now."
+    assert got["refused"] == [[CHANGE], {"line": why, "off": False, "ticks": True}, why], got
+    assert got["sent"] == [RUN], got
+
+
+@need_browser
+def test_check_hookup_s_own_confirm_confirms_nothing_behind_a_change_that_was_not_made(window):
+    """The sheet opened with Check hookup, two changes under way as Confirm is pressed: the first is not answered in the queue's time, or
+    refused, while the second is still on its way. Nothing is confirmed, the sheet stays with its ticks and says why, and Confirm
+    pressed again, with nothing more under way, confirms."""
+    ctl, rid, drive = window
+    got = drive("""
+      const check = async () => { if (S()) press('#sheet [data-act=hookup-cancel]'); await until(() => !S()); await QA.post('/api/v1/hookup/revoke', {}); await until(() => !QA.S.server.hookup.confirmed); QA.actions.check(); await ready(); }, asked = () => log.filter((l) => l !== 'GET hookup?');
+      const held2 = async () => { hold = /^PATCH settings/; rate(96000); QA.set('thd', 'level', -30); confirm(); };
+      try {
+        await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd');
+        await check(); QA.TURN_MS = 400; await held2(); await tick(200); out.waits = [asked(), S().off]; await until(() => held.length === 2); await tick(100);
+        out.silent = [asked(), S(), said().pop(), QA.S.server.hookup.confirmed]; hold = /^$/; held.splice(0).forEach((h) => h.go()); await tick(300); await QA.settled(); QA.TURN_MS = 30000;
+        await check(); await held2(); await tick(); held.shift().no('analyzer.rate: not now'); await until(() => held.length === 1); await tick(100);
+        out.refused = [asked(), S(), said().pop(), QA.S.server.hookup.confirmed]; hold = /^$/; held.shift().go(); await QA.settled(); if (!S()) return out;
+        await ready(); confirm(); await until(() => !S()); out.again = [asked(), said().pop(), QA.S.server.hookup.confirmed];
+      } finally { QA.TURN_MS = 30000; }""")
+    cause = "The hookup was not confirmed because "
+    silent = cause + "the app did not answer an earlier settings change within 0.4 s. Check the settings, then try again."
+    refused = cause + "an earlier settings change failed. Analyzer sample rate: not now."
+    assert got["waits"] == [[CHANGE], True], got
+    assert got["silent"] == [[CHANGE, CHANGE], {"line": silent, "off": False, "ticks": True}, silent, False], got["silent"]
+    assert got["refused"] == [[CHANGE, CHANGE], {"line": refused, "off": False, "ticks": True}, refused, False], got["refused"]
+    assert got["again"] == [[CONFIRM], "Hookup confirmed. Run goes straight ahead until the bench changes.", True], got["again"]
+    assert not ctl.jobs
 
 
 # -- the Python client and the command line -----------------------------------------------------------------------------------

@@ -1898,6 +1898,8 @@
       + `<p class="muted cond-lead">Optional. Type how long the DAC has been on, in minutes: it is saved as you enter it and recorded with the results. Left empty, the results carry a note that they depart from AES17 there.</p></div>`;
     return sh.committing ? '<div inert aria-busy="true">' + part + '</div>' : part;
   }
+  // (Confirm pressed behind a settings change that was not made: why nothing was confirmed or started, until it is pressed again)
+  const notDone = (sh) => (sh.notDone ? `<p class="hint warn seq-line" role="status">${esc(sh.notDone)}</p>` : '');
   function sheet() {
     const qa = QA.S.server && QA.S.server.quitAsk;
     if (qa) return quitSheet(qa);
@@ -1916,6 +1918,7 @@
       const T0 = QA.recipeOf(QA.S.ui.pendingRecipe);
       return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Before it starts"><h2>Before it starts</h2><p>${esc((T0 ? T0.name + ': ' : '') + 'the hookup is confirmed as it stands.')}</p>`
         + `<div class="before-box"><p>${esc(sh.before)}</p><label class="check"><input type="checkbox" data-act="before-check"${sh.beforeOk ? ' checked' : ''}${sh.committing ? ' disabled' : ''}><span>Done: set as it says. The run stops after this only where the bench must change.</span></label>${warmPart(sh)}</div>`
+        + notDone(sh)
         + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${sh.beforeOk && !sh.committing ? '' : 'disabled'}>Run</button></div></div>`;
     }
     if (sh.hookupHeld) { sh.hookupHeld = false; }               // the hookup lapsed meanwhile: asked again, below
@@ -1948,7 +1951,7 @@
       + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing, true)
       + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own, true)}` : '')
       + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring</button></p>`
-      + (sh.action === 'recipe' ? sequenceLine(QA.recipeOf(QA.S.ui.pendingRecipe)) : '')
+      + (sh.action === 'recipe' ? sequenceLine(QA.recipeOf(QA.S.ui.pendingRecipe)) : notDone(sh))
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}${sh.committing ? ' disabled' : ''}><span>${esc(c)}</span></label>`).join('')
       // (while Confirm waits for the conditions' writes the sheet takes no input: fix 2, item 2)
       + (dacHk ? (sh.committing ? '<div inert aria-busy="true">' + condPart(sh) + '</div>' : condPart(sh)) : '')
