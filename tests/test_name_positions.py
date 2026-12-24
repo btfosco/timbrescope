@@ -24,7 +24,11 @@ twenty-six titles of the Guide changed, by the owner's rules for the window's te
 the setting's own name, so "Input range" is now "Analyzer input range", "Audio device" "Playback device", "From and to"
 "Start and Stop frequency"; each new title holds its place in the table. One name left
 it, a screen reader's for the sequence editor's Load to connect, "The load this step needs, ohms": the field is now heard with
-its unit after it, as every other, and the name with a unit in it would say it twice.)"""
+its unit after it, as every other, and the name with a unit in it would say it twice.) (0.60.0: six names left the table,
+a screen reader's for six pulldowns of the sequence editor, by the owner's rule of 22 December 2026 that a label is a short
+noun phrase: each control is now heard by the label it shows, "Level location", "Instruction drawing", "Instruction shown",
+"Position in a run at all levels", "Limit check" and "On failure". And the Guide's "Undo, Redo and Defaults" is "Undo, Redo
+and Reset", as the button Defaults became Reset; the new title and its (i) hold their places in the table.)"""
 from __future__ import annotations
 
 import json
