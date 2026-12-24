@@ -87,7 +87,8 @@ def test_the_dac_hookup_key_follows_route_device_format_and_output_and_lapses_wh
     assert not ctl.hookup_info()["key"].startswith("dac|")           # the analyzer's outputs: the analogue hookup
     digital(ctl)
     info = ctl.hookup_info()
-    assert info["key"] == f"dac|Audio device|{SHARP}|PCM|Unbalanced|in balanced|demo" and info["dac"]
+    # (last in the key, the project that is open: tests/test_hookup_per_project.py)
+    assert info["key"].rsplit("|project ", 1)[0] == f"dac|Audio device|{SHARP}|PCM|Unbalanced|in balanced|demo" and info["dac"]
     checks = info["checks"]
     assert len(checks) == 5                                           # [design 12.3]'s five
     assert "nothing is connected to the analyzer's outputs" in checks[0]
@@ -106,7 +107,7 @@ def test_the_dac_hookup_key_follows_route_device_format_and_output_and_lapses_wh
         assert not info["confirmed"] and info["key"] not in keys     # another key: the confirmation is withdrawn
         keys.append(info["key"])
         assert words in ctl.log()[-1]["text"]                        # and the log names what changed
-    assert keys[-1] == "dac|Test files|test-files|DSD|Balanced|in balanced|player This computer|demo"
+    assert keys[-1].rsplit("|project ", 1)[0] == "dac|Test files|test-files|DSD|Balanced|in balanced|player This computer|demo"
     assert "player" in ctl.hookup_info()["checks"][4]
     # a confirmation sent with the key of checks read before a change is refused, naming the part that changed
     stale = ctl.hookup_info()["key"]

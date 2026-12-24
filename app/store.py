@@ -807,6 +807,15 @@ def identity(data: dict, folder: os.stat_result) -> str:
     return hashlib.sha256(json.dumps(who, default=str).encode()).hexdigest()[:24]
 
 
+def hookup_mark(data: dict, folder: os.stat_result) -> str:
+    """Which project a hookup confirmation is for, as the hookup's key names it (Controller.hookup_key_of): as identity(),
+    but without the volume's number, which can be another after a restart, so that a project closed and opened again keeps
+    its key. A folder copied by hand is another folder, and so another project; one moved or renamed on its volume is the
+    same. A digest of the two times and the folder's number alone: nothing in it is a path, a name or a serial number."""
+    who = ["hookup", data.get("created"), data.get("createdUtc"), folder.st_ino]
+    return hashlib.sha256(json.dumps(who, default=str).encode()).hexdigest()[:16]
+
+
 def _held_key(path) -> str:
     return os.path.realpath(str(path))
 
@@ -859,6 +868,7 @@ class Session:
         self.log_later: Optional[Callable[[], None]] = None
         self.dirty = False
         self._in_use: Optional[str] = None             # the folder's key in _HELD while this session holds it, or None
+        self._hookup_mark: Optional[str] = None        # hookup_mark, worked out once: the same for as long as it is open
 
     def hold(self) -> bool:
         """Mark the project in use by this process (project_in_use tells another process so), for as long as this
@@ -896,6 +906,7 @@ class Session:
         before it let go are in the index before this one keeps any."""
         fresh = read_project(self.path)
         self.data, self.file = fresh.data, fresh.file
+        self._hookup_mark = None
         with self._raw_lock:
             self._raw_cache.clear()
 
@@ -938,6 +949,17 @@ class Session:
             return identity(self.data, self.path.stat())
         except OSError:
             return None
+
+    @property
+    def hookup_mark(self) -> str:
+        """The project as the hookup's key names it (hookup_mark()). Where its folder can't be looked at, a mark of this
+        session's own: never one that another project could have."""
+        if self._hookup_mark is None:
+            try:
+                self._hookup_mark = hookup_mark(self.data, self.path.stat())
+            except OSError:
+                self._hookup_mark = os.urandom(8).hex()
+        return self._hookup_mark
 
     @property
     def runs(self) -> List[dict]:

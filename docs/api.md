@@ -1973,9 +1973,11 @@ All three are kind `run`.
   has five, whatever else is set, since its ceiling is never raised and it takes no attenuator: send one per entry
   rather than counting). `key` is the `key` `GET /hookup` gave
   with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
-  changed the wiring, channels, device, load, the load's rating, attenuator or ceiling), the confirmation is refused, 409
-  `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
-  those. Over HTTP `key` is required (400 `bad_request` without one). A block past the analyzer's inputs' limit latched
+  changed the wiring, channels, device, load, the load's rating, attenuator or ceiling, or opened another project), the
+  confirmation is refused, 409
+  `hookup_changed`, its message saying what differs ("another project is open"), and nothing is recorded: read the checks
+  out again and confirm those. A script that opens, makes, copies or imports a project reads `GET /hookup` again in it and
+  has its checks confirmed there, even where its wiring is the last project's. Over HTTP `key` is required (400 `bad_request` without one). A block past the analyzer's inputs' limit latched
   and not yet said (continuous mode or the tone between runs had just read it) is said first and the confirmation refused, 409
   `input_limit`, nothing recorded: confirm again. The Python client's `confirm_hookup(by, checks,
   key)` sends, when `key` is left out, the key of that client's own last `hookup()` read (the checks it was given to
@@ -1996,7 +1998,13 @@ All three are kind `run`.
 The confirmation belongs to a `key` made of the wiring out and in, the channels that play, what's connected, the device,
 its load and the load's rating (`session.loadWatts`, which the load's check states), the jig's resistor, any gain before
 the inputs, a raised ceiling, the attenuator after the outputs and demo mode: everything the checks say, so checks that
-read otherwise have another key. Changing any of them makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
+read otherwise have another key. Changing any of them makes it lapse. With a project open it ends in `|project <mark>`,
+16 hexadecimal digits that say which project it is and nothing about it: a digest of when the project was made and of its
+folder's number on the disk, never a path, a name or a serial number. A confirmation therefore counts only for the project
+whose checks were read. A project closed and opened again, or its folder moved or renamed on the same disk, keeps its
+mark; a copy, a project made from a template, an archive unpacked, and a folder copied in the Finder or moved to another
+disk are other projects. Nothing is saved for it in the project's file. A key read with no project open, or saved from a version whose keys
+ended without it, is refused once a project is open. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
 Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need no confirmation.
 
 ## Runs and jobs
@@ -3413,7 +3421,8 @@ DAC's readings are scaled for it, as an analogue run's are, and a check says it)
 (`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`:
 `dac|Test files|test-files|PCM|Unbalanced|in balanced|player This computer`): changing the source, the device, the
 format family, `dac.output`, the analyzer's input wiring (the Signal path's), who plays the test files, the gain or
-divider before the inputs or `dac.fullScaleV` makes the confirmation lapse, as each is stated in the checks. A DAC check counts for later runs only
+divider before the inputs or `dac.fullScaleV` makes the confirmation lapse, as each is stated in the checks. Like every
+hookup's key it ends in `|project <mark>` with a project open ([The hookup check](#the-hookup-check)). A DAC check counts for later runs only
 with the same `dac.player` (one saved from before the setting counts as `"I play them"`) and the same `dac.conversion`
 (one saved from before the setting counts as `"None"`). It is confirmed as any hookup is
 (`POST /hookup/confirm` with the checks, the key read and `by`), and nothing plays to a DAC without it: 409
@@ -7458,7 +7467,7 @@ shown to a person.
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
 | 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that isn't the one up: one answered already, so the job asks something else now, or a number the job never showed (the message says which, and quotes the prompt up); nothing was carried on |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
-| 409 | `hookup_changed` | the hookup confirmation's `key` isn't the hookup's now: it changed since its checks were read (the message says what differs); nothing is recorded |
+| 409 | `hookup_changed` | the hookup confirmation's `key` isn't the hookup's now: it changed since its checks were read, or another project is open (the message says which); nothing is recorded |
 | 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` or without its `key` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user); or a job's Continue without the `prompt` it answers |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_measurement`, `wrong_measurement`, `not_live` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |

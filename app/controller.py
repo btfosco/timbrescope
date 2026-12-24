@@ -3376,6 +3376,24 @@ class Controller:
 
     @_either
     def hookup_key_of(cls, settings: dict) -> str:
+        """The hookup a set of settings needs confirmed (_wiring_key_of), in the project that is open: a
+        confirmation counts only for the project whose checks were read (the owner's decision of 23 December 2026), so
+        two projects wired alike never have one key. The project by its mark alone (store.hookup_mark), last in the key;
+        none with no project open, or where the class is asked."""
+        sess = getattr(cls, "session", None)
+        return cls._wiring_key_of(settings) + (f"{cls._KEY_PROJECT}{sess.hookup_mark}" if sess is not None else "")
+
+    _KEY_PROJECT = "|project "
+
+    @classmethod
+    def _key_project(cls, key: str) -> Tuple[str, Optional[str]]:
+        """A hookup's key as (the key without its project, the project's mark), None for one that names no project (read
+        with none open, or by a version whose keys named none)."""
+        m = re.fullmatch(r"(.*)" + re.escape(cls._KEY_PROJECT) + r"([0-9a-f]{16})", key, re.S)
+        return (m[1], m[2]) if m else (key, None)
+
+    @_either
+    def _wiring_key_of(cls, settings: dict) -> str:
         """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load and the load's
         rating, and what sits
         around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs), and whether it is the
@@ -3936,7 +3954,11 @@ class Controller:
     @_either
     def _hookup_key_change_words(cls, was: str, now: str) -> str:
         """What differs between the hookup a key was read for and the one now needed, in words ("the attenuator after the
-        outputs, from 20 dB to 40 dB"), or both keys as given when one can't be read as a key."""
+        outputs, from 20 dB to 40 dB"), or both keys as given when one can't be read as a key. A key read in another project
+        differs by that: what else differs is between two projects, and is not said."""
+        (was, project), (now, here) = cls._key_project(was), cls._key_project(now)
+        if project != here:
+            return "no project is open" if here is None else "a project has been opened" if project is None else "another project is open"
         if was.startswith("dac|") or now.startswith("dac|"):
             da, db = cls._dac_key_parts(was), cls._dac_key_parts(now)
             if da is None or db is None:               # one a DAC's hookup, the other the analyzer's own
