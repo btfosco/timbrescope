@@ -618,28 +618,32 @@
     const l2By = {};
     Object.keys(by).forEach((c) => { const v = dacNum(by[c]); if (v !== null && v > 0) l2By[c] = v; });
     const full = (c) => {
-      // the channel's own gain, else the left's, else the right's, else one for both (dacviews' _Levels._gain)
-      const g = c in gains ? gains[c] : ['L', 'R', ''].map((k) => gains[k]).find((x) => x !== undefined);
+      // the channel's own gain; a channel with none beside the other's is not given that one. No channel named, or one gain
+      // for both: the left's, else the right's, else that one (dacviews' _Levels._gain); L2 alike (_from_l2)
+      const g = c in gains ? gains[c] : c && ('L' in gains || 'R' in gains) ? undefined : ['L', 'R', ''].map((k) => gains[k]).find((x) => x !== undefined);
       if (g !== undefined) return Math.pow(10, g / 20);
-      let v = c in l2By ? l2By[c] : l2;
-      if (v === null && Object.keys(l2By).length) v = Math.min.apply(null, Object.values(l2By));
+      const each = Object.values(l2By);
+      let v = c && each.length ? (c in l2By ? l2By[c] : null) : l2;
+      if (v === null && each.length && !c) v = Math.min.apply(null, each);
       return v === null || !(v > 0) || l1 === null ? null : v * Math.pow(10, -l1 / 20);
     };
     let sacd = dacNum(dacFirst(d.sacdV, rec.sacdV));
     const off = dacNum(dacFirst(d.dsdOffsetDb, rec.dsdOffsetDb));
     if (sacd === null && off !== null && full('') !== null) sacd = full('') * Math.pow(10, off / 20);
-    const sacdBy = {};
+    const sacdBy = {}, sacdOwn = rec.sacdVByChannel || {};                    // (each channel's own as the run read it, first)
+    Object.keys(sacdOwn).forEach((c) => { const v = dacNum(sacdOwn[c]); if (v !== null && v > 0) sacdBy[c] = v; });
     (d.paths || []).concat(...(d.results || []).map((r) => r.checks || [])).filter((p) => p && p.name === 'dop').forEach((p) => {
       const f = p.figures || {}, fs = dacNum(f.fullScaleV);
       Object.keys(f.channels || {}).forEach((c) => {
-        const o = dacNum((f.channels[c] || {}).offsetDb), base = fs !== null && fs > 0 ? fs : full(c);
+        const x = f.channels[c] || {}, o = dacNum(x.offsetDb), own = 'fullScaleV' in x ? dacNum(x.fullScaleV) : fs;
+        const base = own !== null && own > 0 ? own : full(c);
         if (o !== null && base !== null && !(c in sacdBy)) sacdBy[c] = base * Math.pow(10, o / 20);
       });
     });
     if ((sacd === null || !(sacd > 0)) && Object.keys(sacdBy).length) sacd = Math.min.apply(null, Object.values(sacdBy));
     // toward: beside a bound, the volts rounded outward to three figures first (dac.text.round_sig)
     return (v, unit, c, toward) => {
-      const ref = unit === 'dBFS' ? full(c) : unit === 'dB SA-CD' ? (c in sacdBy ? sacdBy[c] : sacd) : null;
+      const ref = unit === 'dBFS' ? full(c) : unit === 'dB SA-CD' ? (c && Object.keys(sacdBy).length ? (c in sacdBy ? sacdBy[c] : null) : sacd) : null;
       if (ref === null || !(ref > 0)) return null;
       const x = ref * Math.pow(10, v / 20);
       return QA.si(toward ? dacRoundSig(x, toward) : x, 'V');

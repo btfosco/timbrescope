@@ -2074,6 +2074,21 @@ def _without_lines(x: np.ndarray, fs: float, freqs: Sequence[float]) -> np.ndarr
     return x - A @ coef
 
 
+def _least_shift(caught, start: float, most: float) -> Optional[float]:
+    """The least shift, in frames, that `caught` answers for, looked for from `start` (under which none can be) in steps of
+    SLIP_STEP, so over by a step at most and never under; None where none up to `most` is."""
+    s = start
+    while s <= most:
+        if caught(s):
+            return s
+        s *= SLIP_STEP
+    return None
+
+
+SLIP_STEP = 1.05                # the program's own ...
+SLIP_AT = (0.25, 0.5, 0.75)     # ... as are the places in a period (shares of it) a slip is tried at
+
+
 def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
     """[design 6.2]: each period against the others. Successive periods are differenced, so a one-off change (a dropout,
     a repeat, a splice, and the shift they leave after them) stands in one or two differences only; each block of a
@@ -2111,9 +2126,13 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
     judged[:BURST_EDGE_BLOCKS] = False
     judged[rows * k - BURST_EDGE_BLOCKS:] = False
     judged = judged.reshape(rows, k)
-    base = float(np.median(p[judged]))
-    here = np.median(p, axis=0) if rows >= PERIOD_SAME_PLACE_MIN else np.zeros(k)
-    ref = np.broadcast_to(np.maximum(base, here)[None, :], p.shape)
+
+    def held_against(p: np.ndarray) -> Tuple[float, np.ndarray]:
+        """(the median block, what each block is held against)."""
+        base = float(np.median(p[judged]))
+        here = np.median(p, axis=0) if rows >= PERIOD_SAME_PLACE_MIN else np.zeros(k)
+        return base, np.broadcast_to(np.maximum(base, here)[None, :], p.shape)
+    base, ref = held_against(p)
     if base <= 0:
         hits = np.argwhere(judged & (p > ref))
     else:
@@ -2129,21 +2148,25 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
     # The smallest slip the comparison could show (the figure of [design 7.3], for a record no tone fit judges). A slip
     # of s frames shifts what follows it by s, so the difference of the periods either side of it holds, at each place,
     # the mean period less itself shifted by s; with every place shown in one of the two differences, the place where
-    # that stands highest over its reference decides. Shifted exactly, the mean period being periodic; at one frame of
-    # the DAC's rate, and in proportion for less (the difference grows with the shift while it is small)
+    # that stands highest over its reference decides. Shifted exactly, the mean period being periodic, by one frame of the
+    # DAC's rate; the difference grows no faster than the square of the shift, so where one frame does not show, none under
+    # 1 / sqrt(that) does. The least that does is looked for from there (_least_shift), the slip's own blocks among what each
+    # is held against: in a record of three periods they are half of them and hide a small one
     rate = float(getattr(part.spec, "rate", 0) or 0)
     if rate > 0 and np.any(judged):
         y = x[:P * L].reshape(P, L).mean(axis=0)
         kk = np.fft.rfftfreq(L) * L
         place = np.maximum(np.max(np.where(judged, ref, 0.0), axis=0), max(base, 1e-30) * 1e-6)
 
-        def times_for(frames: int) -> float:
+        def moved_by(frames: float) -> np.ndarray:
             moved = np.fft.irfft(np.fft.rfft(y) * np.exp(-2j * math.pi * kk * frames * (fs / rate) / L), n=L)
             one = np.bincount(pos, weights=(y - moved) ** 2, minlength=k) / np.bincount(pos, minlength=k)
-            if many > 1:
-                # a slip's shift over one period's worth of places, split at worst evenly between two groups
-                one = one / (2.0 * float(np.max(size)))
-            times = one / (BURST_TIMES * place)
+            # (periods shorter than a block: a slip's shift over one period's worth of places, split at worst evenly
+            # between two groups)
+            return one if many == 1 else one / (2.0 * float(np.max(size)))
+
+        def times_for(frames: float) -> float:
+            times = moved_by(frames) / (BURST_TIMES * place)
             times[~np.any(judged, axis=0)] = 0.0
             return float(np.max(times))
         best = out["oneFrameTimes"] = times_for(1)
@@ -2152,7 +2175,27 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
             # a DSD record is held to one DoP carrier frame [DoP 1.1 §2]: the figure is for that, the one for a DSD
             # sample (from which the smallest slip is worked out) beside it under its own name
             out.update(oneDsdSampleTimes=best, oneFrameTimes=times_for(frame_dsd), frameDsdSamples=frame_dsd)
-        out["smallestSlipS"] = (1.0 / rate) / math.sqrt(best) if best > 0 else None
+
+        def caught(frames: float) -> bool:
+            """Whether a slip of that many frames stands out by itself, no help from the noise it adds to, wherever in a
+            period in the middle of the record it falls."""
+            if many > 1:
+                return times_for(frames) >= 1.0 - 1e-9
+            one, i = moved_by(frames), (rows - 1) // 2
+            for q in SLIP_AT:
+                after, slip = np.arange(k) >= q * k, np.zeros(p.shape)
+                slip[i] = one * after                   # the period it falls in against the one before
+                if rows > 1:
+                    slip[i + 1] = one * ~after          # and the one after against it
+                b, r = held_against(p + slip)
+                if not np.any(judged & (slip > (BURST_TIMES * r if b > 0 else 0.0))):
+                    return False
+            return True
+        if best >= 1.0 and rows >= PERIOD_SAME_PLACE_MIN:
+            least = 1.0 / math.sqrt(best)       # (so many differences: its own blocks are a small part of the rest)
+        else:
+            least = _least_shift(caught, 1.0 / math.sqrt(best), 0.5 * L * rate / fs) if best > 0 else None
+        out["smallestSlipS"] = None if least is None else least / rate
     return out
 
 
