@@ -1800,7 +1800,8 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   sets is no step: Undo never steps back through it (a step from before that touched those settings keeps only its
   others), and while a sequence runs neither is offered (`history.recipe` true, both null) and both answer 409 `busy`.
 - `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` puts those settings back to a new project's
-  values, as one step; a limit (`limits.thd`) to its default for the project's Test sequence (since 0.27.0). The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
+  values, as one step; a setting whose default depends on others (`defaultWhen` of `GET /schema`: a list of levels in volts or watts) gets the
+  one that goes with them, as the call leaves them; a limit (`limits.thd`) to its default for the project's Test sequence (since 0.27.0). The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
 
 ### The bench's parts and their ratings
 

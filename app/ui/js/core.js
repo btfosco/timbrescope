@@ -1486,15 +1486,24 @@ window.QA = (() => {
   // settings, and has its turn among the writes: a reply that comes after a later change's is not drawn over it, a setting's
   // refusal goes only where nothing newer was done to it, a refusal of another setting stays, and continuous mode stopped by
   // it is said. A refusal of the whole is said at the foot
+  // The default of a setting where the rest of its group is G: the schema's, but for one that hangs on another setting (the app's
+  // table, GET /schema, defaultWhen: the window with an external source, a list of levels in volts). What Reset puts in
+  QA.defaultIn = (g, k, G) => {
+    const S = ((QA.S.schema || {}).groups || {})[g] || {}, is = (x) => (G && G[x] !== undefined ? G[x] : (S[x] || {}).default);
+    const row = (((QA.S.schema || {}).defaultWhen || {})[g + '.' + k] || []).find((r) => Object.keys(r.when).every((x) => is(x) === r.when[x]));
+    return row ? row.default : (S[k] || {}).default;
+  };
   const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
   const written = (send) => { inQueue = false; const p = send(); return inQueue ? p : counted(p); };      // (one in the queue is counted there)
   QA.resetKeys = (keys) => written(() => resetNow(keys));
   const resetNow = async (keys) => {
-    const mine = (QA._setSeq = (QA._setSeq || 0) + 1), S = QA.S.schema ? QA.S.schema.groups : {}, revs = {};
+    const mine = (QA._setSeq = (QA._setSeq || 0) + 1), S = QA.S.schema ? QA.S.schema.groups : {}, revs = {}, left = {};
+    // (each group as the reset leaves it: what a default that hangs on another setting goes by)
+    keys.forEach((gk) => { const [g, k] = gk.split('.'); (left[g] = left[g] || Object.assign({}, (QA.settings() || {})[g]))[k] = ((S[g] || {})[k] || {}).default; });
     keys.forEach((gk) => {
       const [g, k] = gk.split('.'), f = (S[g] || {})[k];
       revs[gk] = QA.bumpRev(gk);
-      if (f && g !== 'limits') QA.S.asked[gk] = { v: f.default, by: mine };      // (a limit's default hangs on the project: the app says it)
+      if (f && g !== 'limits') QA.S.asked[gk] = { v: QA.defaultIn(g, k, left[g]), by: mine };      // (a limit's default hangs on the project: the app says it)
     });
     const asked = (fn) => keys.forEach((gk) => { const a = QA.S.asked[gk]; if (a && a.by === mine) fn(gk, a); });
     try {
