@@ -958,7 +958,9 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .char-shared:has(+ .char-view-row), .char-shared:last-child { border-bottom: 0; padding-bottom: 0; }
 .char-shared .card-say { margin: 0; }
 .char-shared-line { display: grid; grid-template-columns: minmax(52px, max-content) 1fr; gap: 0 10px; margin-top: 3px; }
-.char-shared-line .num { color: var(--text-2); }
+.char-shared-line > .num { color: var(--text-2); }
+.char-shared-fig, .char-shared-note { display: block; }
+.char-shared-note { color: var(--text-2); }
 .char-kind { display: flex; flex-direction: column; gap: 3px; }
 .char-kind-head { font-weight: 600; color: var(--text-2); }
 .char-kind-head .info { vertical-align: -3px; margin-left: 3px; }

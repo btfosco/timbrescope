@@ -3927,7 +3927,7 @@ across a change of capture rate inside the job too. It stops at each step for th
 and from the same records its own power-line figure, `figures.mainsDbv` {`"<range>|<rate>"`: {`"50"`|`"60"`: {`L`, `R`:
 the five bands of AES17 6.5.1, dBV}}}, which a DAC's power-line products are judged against; a characterisation saved
 before it was read has none, and those products are marked "not judged" until the step is run again; and, since 0.6x,
-the noise that the two inputs share, `figures.sharedNoise`, below),
+the noise correlated between the two inputs, `figures.sharedNoise`, below),
 `loopback` (loopback cables, unbalanced: its own harmonics of 997 Hz, H2 to H20, every one to the 20 kHz edge of the
 band its figures are read in (against a characterisation saved with H2 to H10 only, its own THD+N at 997 Hz is only partly known, so a 997 Hz
 THD+N is never verified or given a bound until it is run again: not judged where it is 9.54 dB or more clear of what
@@ -3946,27 +3946,39 @@ cell: `needs` `choice`, Continue with `choice` `check` to check it now, `skip` t
 when it ends. Each prompt carries its cabling as `steps` (each thing to do, in order) and `reads` (what is read next);
 the first takes the loopback cables off IN L+ and IN R+ before the shorting caps go on.
 
-**The noise that the two inputs share** (since 0.6x), `figures.sharedNoise` {`"<range>|<rate>"`: entry}, comes from the
-same shorted-input records as the noise of each range, which hold both inputs sample for sample. No capture is longer
-and no other figure changes. It is what cross-correlation averaging cannot remove. In opposite polarity it even
-subtracts from the device's own noise, so a cross-correlated figure can read too low. An entry:
+**Correlated input noise** (since 0.6x), `figures.sharedNoise` {`"<range>|<rate>"`: entry}, is the noise that the two
+inputs have in common. It comes from the same shorted-input records as the noise of each range, which hold both inputs
+sample for sample. No capture is longer and no other figure changes. It is what cross-correlation averaging cannot remove.
+In opposite polarity it even subtracts from the device's own noise, so a cross-correlated figure can read too low. An entry:
 
 | Field | What it holds |
 |---|---|
-| `blocks`, `blockLen`, `band` | the disjoint Hann blocks averaged (4), the samples in each (0.34 s), and the band in Hz, `[20, 20000]` |
-| `noise` | `{none, A, CCIR-RMS}`: a figure per weighting, without the multiples of 50 and 60 Hz up to the 40th |
-| `mains` | `{"50", "60"}`: a figure over the multiples of that mains frequency alone, unweighted |
-| `spectrum` | `[[from Hz, to Hz, share, standard deviation], ...]` by third octaves, unweighted, without the mains multiples; the lowest bands are joined. Mains lines far above the noise also raise the bands next to them |
-| `notMeasured`, `channel` | in place of all these, why there is no figure: `overloaded`, `hum` (mains lines more than 15 dB above the noise), `short`, `notFinite` or `gap` (the same value many times in a row), and the input, `L`, `R` or null |
+| `blocks`, `blockLen`, `band` | the half-overlapped Hann blocks averaged (7), each with its straight line taken off, the samples in each (0.34 s), and the band in Hz, `[20, 20000]` |
+| `kept` | the part of the band's width that `noise` is read over: 1 less the lines left out |
+| `noise` | `{none, A, CCIR-RMS}`: a figure per weighting, without the lines in `mains` and `lines` |
+| `mains` | `{"50", "60"}`: a figure over the multiples of that mains frequency alone, unweighted, with `hz` (the mains frequency found in the record, within 1 % of 50 or 60 Hz) and `orders` (the multiples that stand above the noise, up to the 40th, the only ones left out); null where none stands out |
+| `lines` | the other lines that stand out, all left out of `noise`: `[{hz, dbv {L, R}, cross, crossDbv, polarity, common, part, named}]`. `cross` is the line's signed part of the cross-spectrum in V², `common` whether it is on both inputs, `part` its power over that input's noise, on the input where that is more. `named`: the window names it. Lines common to both are named if together they carry at least a tenth of the cross power and at least one standard deviation of it, and a line on one input if it has at least a tenth of that input's noise power |
+| `spectrum` | `[[from Hz, to Hz, share, standard deviation, interval from, interval to, measured], ...]` by third octaves, unweighted, without the lines (`measured` by the share alone, below); the lowest bands are joined |
+| `notMeasured`, `channel`, `hz` | in place of all these, why there is no figure: `overloaded`; `hum` or `line` (mains lines, or another line at `hz`, more than 15 dB above the noise of the input in `channel`); `settling` (an offset still moving would add more than 0.2 % of the noise to the cross power, or 2 % to an input's own); `unsteady` (the blocks differ more than steady noise can: 5 times the variance); `short`; `notFinite`; `gap` (the same value many times in a row). `channel` is `L`, `R` or null |
 
-A figure is `{share, shareSd, power, powerSd, measured, polarity, under, dbv, ofDbv}`. `share` is the sum of the real part
-of the averaged cross-spectrum divided by the geometric mean of the two inputs' powers over the same bins: a fraction from
-−1 to 1, above zero in the same polarity and below zero in opposite polarity. `power` is the same sum in V². `shareSd` and
-`powerSd` are one standard deviation, from the scatter between the blocks. `measured` is true if `share` is at least 5
-standard deviations from zero. `polarity` is then `same` or `opposite`, and `dbv` is the level of the shared part. Otherwise
-`polarity` is null, `under` is the most that the share can be in either polarity (its size plus 3 standard deviations), and
-`dbv` is the level of that bound. `ofDbv` is the level of the noise that `share` is a fraction of. On the simulated
-analyzer, `shareSd` is about 0.006 unweighted, 0.0075 with A and 0.009 with CCIR-RMS, at every rate and on every range.
+A line stands out if its power in the whole record's spectrum is 40 times the median beside it on either input (15 times for
+a multiple of a mains frequency already found), or if it is 3.5 times the noise beside it in the averaged cross-spectrum.
+
+A figure is `{share, shareSd, interval, dof, power, powerSd, measured, polarity, under, dbv, ofDbv, quadrature}`. `share` is
+the sum of the real part of the averaged cross-spectrum divided by the geometric mean of the two inputs' powers over the same
+bins: a correlation coefficient from −1 to 1, above zero in the same polarity and below zero in opposite polarity. It is a
+part of an input's noise only if both inputs are equally noisy, and parts of opposite sign at different frequencies cancel.
+`power` is the same sum in V². `shareSd` and `powerSd` are one standard deviation: the larger of what the averaged spectra
+give for steady noise and of the scatter between the blocks. `dof` is the degrees of freedom of `shareSd`, null where they
+are unlimited, and the thresholds are Student's points for them. `interval` is the 99.7 % interval of `share`, given
+whether or not it is measured. `measured` is true if `share` is as far from zero as 5 standard deviations are for Gaussian
+noise, and `power` as far as 3 are (more than 5 and 3 of their own with few degrees of freedom). `polarity` is then `same` or `opposite`, and
+`dbv` is the level of the correlated part. Otherwise `polarity` is null, `under` is a bound on the size of `share` in either
+polarity at 99.8 % confidence (its size plus Student's point for 3 standard deviations), and `dbv` is the level of that
+bound. `ofDbv` is the level that `share` is relative to: the geometric mean of the two inputs' noise powers over the bins
+kept. `quadrature` `{share, shareSd, measured}` is the same for the imaginary part, noise that the inputs have in common a
+quarter cycle apart, which `share` does not include; null for `mains`. On the simulated analyzer, `shareSd` is about 0.0047
+unweighted, 0.0057 with A and 0.0071 with CCIR-RMS, at every rate and on every range.
 
 Each rate's figures are saved in that rate's record, with the other shorted-input figures, for each input wiring. The
 shorted inputs are measured in the same way for both wirings. A characterisation saved by an earlier version has no
@@ -3984,7 +3996,7 @@ characterised", or "Not supported in this version") and the sheet show:
 | `connected` | false: no analyzer connected (`words` says so); `others` is still listed |
 | `unit` | `{label}`: the unit's label (the one its exports carry), never the serial |
 | `wirings` | per wiring, unbalanced then balanced, at `cardRate`: `{wiring, state, made, rates, words, short, why, savedRates, action}`. `state`: `current`; `outOfDate` (made by an earlier version that read less, a capture rate's noise missing, or a part not run: `words` says which, and what is not judged until it is made again); `skipped` (made, with points left out: `short` is one line, "Points above 0 dBV not read (the level played to); polarity not checked.", the level that of the parts that left them out); `none`; `notBuilt` (a wiring this version cannot characterise, its DAC readings run and read `not judged`: balanced inputs before 0.51.0, none now). `why`: since 0.35.0, each reason an `outOfDate` one is out of date, apart (`[]` otherwise), as the card's cell says them; `words` stays the whole line, as a DAC run's note quotes it. `action`: `view`, `again`, `characterise` or null |
-| `readout` | what is saved for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record saved before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates, sharedNoise}` (`sharedNoise` since 0.6x: `{name, byRate {rate: {line, mainsHz, rows [{range, noise {share, level}, mains {share, level}, why}]}}}` in the window's words, `line` as in `sharedNoise` below, `mainsHz` the mains frequency whose multiples hold more of the noise; null where the shorted inputs were not measured); null with none saved. A figure not read is null (a dash in the window) |
+| `readout` | what is saved for unbalanced inputs, as tables: `{made, wiring, rates, noise: [{range, byRate {rate: {L, R}}}] (dBV, 20 Hz to 20 kHz), ranges: [{range, thd {L, R} (dB: H2 to H20 read nearest the range's top, power summed), thdUnderDb, clip {L, R} (dBV), clipShared (true: a record saved before each input's own clip point was read, one bound for both), stepDb, stepTo}], channelDiff {levelDb, phaseDeg, sense: "L less R"}, polarity, polarityKnown, stepsRun, notRead (the notes, each thing not read and why), notReadRows [{cause, what, fix}] (the same grouped by cause: the level each part played to, the generator's own limit, a real failure each its own row (an input overloaded, the polarity's cell not seen, a rate this run couldn't change to, a wait that couldn't be timed), and only then what was not asked for), higherCeiling {points, needsDbv, inForceDbv, what} (what a higher level would add), parts [{step, made, firmware, levelDbv}], waits, missingRates, sharedNoise}` (`sharedNoise` since 0.6x: `{name, byRate {rate: {line, mainsHz, rows [{range, noise {share, below, level}, mains {share, below, level}, why}]}}}` in the window's words, `below` the share in dB below the inputs' noise, `line` as in `sharedNoise` below, `mainsHz` the mains frequency whose multiples stand out with more power, null where none does; null where the shorted inputs were not measured); null with none saved. A figure not read is null (a dash in the window) |
 | `baseline`, `baselines` | the baseline at this rate for the page's input wiring, and for each wiring: `{state (current, flagged, none), at, rate, wiring, flags, savedRates, words}`; `savedRates` (since 0.35.0): `[{rate, at}]`, every sample rate a baseline for that wiring is saved at, so one saved at another rate only is said ("Balanced, 48 kHz: not characterised (characterised at 96 kHz).") |
 | `others` | the other units with figures saved, by label: `{label, wirings, baseline, baselines}` (`baselines` since 0.35.0, one per wiring) |
 | `charRates`, `chars` | since 0.37.0: the rates the card shows (48000, 96000, 192000), and per wiring and kind one state per rate, each from that rate's own record: `{wiring: {analogue: [{kind, wiring, rate, state (current, flagged, none), made, flags, why}], dac: [{kind, wiring, rate, state (current, skipped, outOfDate, partial, none, notBuilt), made, steps, why, short, words}]}}` (also in each of `others`) |
@@ -3992,7 +4004,7 @@ characterised", or "Not supported in this version") and the sheet show:
 | `dacJudged` | since 0.37.0: the DAC kind's state at `dacCapture.rate` for the input wiring in use (`notSupported` at 384 kHz), what the banner and a DAC result's notice say |
 | `readouts` | since 0.37.0: `{rate: readout}`, each rate's own record holding its loopback (unbalanced inputs) |
 | `readoutsByWiring` | since 0.51.0: `{unbalanced: {rate: readout}, balanced: {rate: readout}}`, each wiring's own records |
-| `sharedNoise` | since 0.6x: the card's row "Noise shared by the inputs", `{unbalanced: {rate: line}, balanced: {rate: line}}`, each line from that rate's own record: `{state, words}`, `state` `measured` (on at least one range), `under` (only bounds) or `notMeasured` (`words` gives the cause); null where the shorted inputs were not measured; `{}` with no analyzer connected |
+| `sharedNoise` | since 0.6x: the card's row "Correlated input noise", `{unbalanced: {rate: line}, balanced: {rate: line}}`, each line from that rate's own record: `{state, words, notes}`, `state` `measured` (on at least one range), `under` (only bounds) or `notMeasured` (`words` gives the cause); `notes` are the lines under it: a range with no figure and its cause, a line left out, a part not in phase; null where the shorted inputs were not measured; `{}` with no analyzer connected |
 | `projectChange` | since 0.54.0: the state's `projectChange` as these figures were read |
 | `stepsBalanced` | since 0.51.0: `steps` as the balanced procedure asks for them, each with its `prompt` id and drawing |
 | `hookup` | the characterisation's own hookup, for `confirm` |

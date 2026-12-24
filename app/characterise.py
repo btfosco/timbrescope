@@ -14,7 +14,7 @@ What it reads, with nothing beyond the loopback cables and shorting caps (and, f
   7.5]; and from the same records, with no capture of their own, the analyzer's own power-line figure in the five
   bands of [AES17 6.5.1] at 50 and at 60 Hz, so that a DAC's power-line products can be judged by the three-times
   rule [AES17 5.2.11] (a figure the table of [design 7.6] does not list: the program's own addition); and, from the same
-  records again, how much of the two inputs' noise is common to both, and in which polarity (app.xcorr.shared_noise: what
+  records again, the noise correlated between the two inputs, and in which polarity (app.xcorr.shared_noise: what
   cross-correlation averaging cannot remove);
 - in loopback, the input's harmonics of the 997 Hz tone to the band's edge (2 to 20) by range and by distance under
   the range, with the analyzer's generator held 8 to 18 dB under its output range's full scale, where it is cleanest
@@ -408,7 +408,7 @@ class _Job:
                                          "rangeSteps": [], "closeIn": [], "waits": [], "clip": [], "mains": []}
         # figures kept beside the Characterisation's own (it has no field for them): the range steps' repeatability,
         # each rate's last step, each input's own clip point
-        # (and what the two inputs' noise shares, from the shorted inputs)
+        # (and the noise correlated between the two inputs, from the shorted inputs)
         self.extra: Dict[str, Dict[str, Any]] = {"rangeStepRepeatDb": {}, "rateWaits": {}, "clipByInputDbv": {},
                                                  "sharedNoise": {}}
         self.notes: List[str] = []
@@ -744,36 +744,46 @@ def mains_bands_dbv(x: np.ndarray, fs: int, mains_hz: float) -> Optional[List[fl
     return out
 
 
-# --- The noise the two inputs share (from the shorted inputs' records) -----------------------------------------------
+# --- The noise correlated between the two inputs (from the shorted inputs' records) ------------------------------------
 
 # The version that first measured it, as a record from before it is told (the window's words)
 SHARED_SINCE = "0.6x"
-SHARED_NAME = "Noise shared by the inputs"
+SHARED_NAME = "Correlated input noise"
 # Why a range has no figure, in words that follow "Not measured" and its range
 SHARED_WHY = {"overloaded": "an input overloaded with the inputs shorted. Check the shorting caps, then characterise again",
-              "hum": "mains hum was more than 15 dB above the noise, so the noise could not be read beside it. Check the "
+              "hum": "mains hum on {c} was more than 15 dB above the noise, so the noise could not be measured beside it. Check the "
                      "shorting caps, then characterise again",
-              "short": "the record was too short",
+              "line": "a line at {hz} on {c} was more than 15 dB above the noise, so the noise could not be measured beside it. "
+                      "Switch off what causes it, then characterise again",
+              "settling": "{c} was still settling, and its moving offset reached into the noise. Characterise again",
+              "unsteady": "the noise changed during the recording, as a click or a burst would change it. Characterise again",
+              "short": "the recording was too short",
               "notFinite": "{c} returned values that are not numbers",
-              "gap": "{c} returned the same value many times in a row, so part of the record is missing"}
+              "gap": "{c} returned the same value many times in a row, so part of the recording is missing"}
+SHARED_SAME_LINE_HZ = 3.0        # lines of two ranges this near each other are said as one (a bin of the blocks)
 
 
 def shared_noise_of(rec: Any) -> Dict[str, Any]:
-    """What the two inputs' noise shares in one record of the shorted inputs, as "sharedNoise" holds it under
+    """What the two inputs' noise has in common in one record of the shorted inputs, as "sharedNoise" holds it under
     "<range>|<rate>": app.xcorr.shared_noise's figures over the band the noise is read in, or {"notMeasured": a key of
-    SHARED_WHY, "channel"} for a record that will not do. Both inputs come in the same frames of one recording
-    (qa403.protocol.deinterleave_in), so they are of one moment. A figure beside the others: it changes none."""
+    SHARED_WHY, "channel", and "hz" for a line's} for a record that will not do. Both inputs come in the same frames of one
+    recording (qa403.protocol.deinterleave_in), so they are of one moment. A figure beside the others: it changes none."""
     if rec.overloaded:
         return {"notMeasured": "overloaded", "channel": None}
     try:
         return XC.shared_noise(rec.left, rec.right, rec.fs, *NOISE_BAND_HZ)
     except XC.NotRead as e:
-        return {"notMeasured": e.why, "channel": e.channel}
+        return dict({"notMeasured": e.why, "channel": e.channel}, **({"hz": round(e.hz, 2)} if e.hz else {}))
 
 
 def _pct(share: float) -> str:
-    """A share of noise power with one decimal, a bound or a spread rounded up by the caller (_up)."""
-    return f"{100.0 * share:.1f}"
+    """A share of noise power in per cent with one decimal, signed with the minus sign, a bound or a spread rounded up by
+    the caller (_up)."""
+    return _W.minus(f"{100.0 * share:.1f}")
+
+
+def _signed(share: float) -> str:
+    return ("+" if share > 0 else "") + _pct(share)
 
 
 def _up(share: float) -> float:
@@ -781,92 +791,141 @@ def _up(share: float) -> float:
     return max(1.0, math.ceil(1000.0 * share - 1e-9)) / 1000.0
 
 
+def _dbv1(v: float, up: bool = False) -> str:
+    return _W.minus(f"{math.ceil(10.0 * v - 1e-9) / 10.0 if up else v:.1f}") + " dBV"
+
+
 def shared_words(f: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """One saved figure (app.xcorr.shared_figure) as the results table gives it: {"share": "+3.1 ± 0.6 %" (+: in the same
-    polarity on both inputs, −: opposite) or "under 1.9 %", "level": "−131.8 dBV" or "under −134.2 dBV"}."""
+    polarity on both inputs, −: opposite) or the bound "< 1.9 %", "below": the same in dB below the inputs' noise, "15.1 dB"
+    or "> 17.2 dB" (a bound rounded outward), "level": "−131.8 dBV" or "< −134.2 dBV"}."""
     if not f:
         return None
-    if f["measured"]:
-        share = f"{'+' if f['share'] > 0 else _W.MINUS}{_pct(abs(f['share']))} ± {_pct(_up(f['shareSd']))} %"
-        level = "" if f.get("dbv") is None else _W.minus(f"{f['dbv']:.1f}") + " dBV"
-    else:
-        share = f"under {_pct(_up(f['under']))} %"
-        level = "" if f.get("dbv") is None else "under " + _W.minus(f"{math.ceil(10.0 * f['dbv'] - 1e-9) / 10.0:.1f}") + " dBV"
-    return {"share": share, "level": level}
+    got, dbv = f["measured"], f.get("dbv")
+    size = abs(f["share"]) if got else f["under"]
+    below = -10.0 * math.log10(size) if size > 0 else None
+    return {"share": f"{_signed(f['share'])} ± {_pct(_up(f['shareSd']))} %" if got else f"< {_pct(_up(size))} %",
+            "below": "" if below is None else f"{abs(below):.1f} dB" if got else f"> {max(0.0, math.floor(10.0 * below + 1e-9) / 10.0):.1f} dB",
+            "level": "" if dbv is None else _dbv1(dbv) if got else "< " + _dbv1(dbv, up=True)}
+
+
+def _line_hz(hz: float) -> str:
+    return f"{hz / 1000.0:.2f} kHz" if hz >= 999.95 else f"{hz:.1f} Hz"
 
 
 def _shared_why(e: Dict[str, Any]) -> str:
-    return SHARED_WHY.get(e.get("notMeasured"), "the record could not be used").format(
-        c="IN " + str(e["channel"]) if e.get("channel") else "an input")
+    c = e.get("channel")
+    why = SHARED_WHY.get(e.get("notMeasured"), "the recording could not be used")
+    if e.get("notMeasured") == "line" and not e.get("hz"):
+        why = why.replace("a line at {hz} on {c} was", "interference was")
+    return why.format(c="IN " + str(c) if c else "each input" if e.get("notMeasured") == "settling" else "an input",
+                      hz=_line_hz(e["hz"]) if e.get("hz") else "")
 
 
 def _on_ranges(rs: Sequence[int], n: int, others: bool = False) -> str:
+    """The input ranges a figure is of, in brackets: "(all ranges)", "(0, +12 dBV)"; others: the figures before it named
+    the rest."""
     if len(rs) == n:
-        return "on every input range"
-    if others:
-        return "on the other input range" + ("s" if len(rs) > 1 else "")
-    return "on the " + list_words([_W.num(r, "", signed=True) if r else "0" for r in rs]) + " dBV range" + ("s" if len(rs) > 1 else "")
+        return "(all ranges)"
+    if others and len(rs) > 1:
+        return "(other ranges)"
+    return "(" + ", ".join(_W.num(r, "", signed=True) if r else "0" for r in rs) + " dBV)"
+
+
+def _sizes(figs: Sequence[Dict[str, Any]], signed: bool = True) -> str:
+    """Measured shares together: "−4.1 ± 0.6 %" for one, "−4.0 to −2.7 %" for more, "+5.0 %" where they read the same."""
+    say = _signed if signed else lambda v: _pct(abs(v))
+    if len(figs) == 1:
+        return f"{say(figs[0]['share'])} ± {_pct(_up(figs[0]['shareSd']))} %"
+    v = sorted((f["share"] if signed else abs(f["share"])) for f in figs)
+    return f"{say(v[-1])} %" if say(v[0]) == say(v[-1]) else f"{say(v[0])} to {say(v[-1])} %"
+
+
+def _line_notes(at: Dict[int, Dict[str, Any]], n: int) -> List[str]:
+    """The lines left out of the figure that carry a large part of what they were found in (app.xcorr: "named"), said once
+    for the ranges that have the same: "Left out: a line at 8.00 kHz common to both inputs, −123 dBV (all ranges)"."""
+    out = []
+    for common in (True, False):
+        groups: List[Tuple[List[Dict[str, Any]], List[Tuple[int, float]]]] = []       # (the range's lines, largest first; its ranges)
+        for r, e in at.items():
+            mine = [x for x in e.get("lines") or [] if x.get("named") and bool(x["common"]) == common]
+            if not mine:
+                continue
+            level = (lambda x: x["crossDbv"]) if common else lambda x: max(v for v in x["dbv"].values() if v is not None)   # noqa: E731
+            mine.sort(key=level, reverse=True)
+            ins = lambda x: max(x["dbv"], key=lambda c: -999.0 if x["dbv"][c] is None else x["dbv"][c])    # noqa: E731
+            for g, rs in groups:
+                if len(g) == len(mine) and abs(g[0]["hz"] - mine[0]["hz"]) <= SHARED_SAME_LINE_HZ and (common or ins(g[0]) == ins(mine[0])):
+                    rs.append((r, level(mine[0])))
+                    break
+            else:
+                groups.append((mine, [(r, level(mine[0]))]))
+        for g, rs in groups:
+            lo, hi = min(v for _, v in rs), max(v for _, v in rs)
+            size = f"{hi:.0f} dBV" if f"{lo:.0f}" == f"{hi:.0f}" else f"{lo:.0f} to {hi:.0f} dBV"
+            where = "common to both inputs" if common else "on IN " + max(g[0]["dbv"], key=lambda c: -999.0 if g[0]["dbv"][c] is None else g[0]["dbv"][c])
+            what = f"a line at {_line_hz(g[0]['hz'])} {where}, " if len(g) == 1 else f"{len(g)} lines {where}, the largest at {_line_hz(g[0]['hz'])}, "
+            out.append(f"Left out: {what}{_W.minus(size)} {_on_ranges([r for r, _ in rs], n)}")
+    return out
 
 
 def shared_line(fig: Optional[Dict[str, Any]], rate: int) -> Optional[Dict[str, Any]]:
-    """What a record says, at one sample rate, of the noise the two inputs share, in one line of plain words: {"state"
-    ("measured", somewhere; "under", bounds alone; "notMeasured"), "words"}, over the band 20 Hz to 20 kHz without the
-    mains multiples; None for a record whose shorted inputs were not measured. No verdict: it is the unit's property."""
+    """What a record says, at one sample rate, of the noise its two inputs have in common: {"state" ("measured", somewhere;
+    "under", bounds alone; "notMeasured"), "words" (the figures, or why there is none), "notes" (a line each: a range with
+    none and its cause, the lines left out, what is in common out of phase)}, over the band 20 Hz to 20 kHz without the
+    lines; None for a record whose shorted inputs were not measured. No verdict: it is the unit's property."""
     if not fig or "shorted" not in (fig.get("stepsRun") or []):
         return None
     if not fig.get("sharedNoise"):
         return {"state": "notMeasured", "words": f"Not measured: this characterisation was made before version {SHARED_SINCE}. "
-                                                 "Run it again."}
+                                                 "Run it again.", "notes": []}
     at = {int(k.split("|")[0]): v for k, v in fig["sharedNoise"].items() if int(k.split("|")[1]) == int(rate)}
     if not at:
-        return {"state": "notMeasured", "words": "Not measured: the shorted inputs were not measured at this sample rate."}
-    n, of = len(at), "of an input’s noise power"
-    figs = {r: e["noise"]["none"] for r, e in sorted(at.items()) if not e.get("notMeasured") and e["noise"].get("none")}
+        return {"state": "notMeasured", "words": "Not measured: the shorted inputs were not measured at this sample rate.", "notes": []}
+    n = len(at)
+    at = dict(sorted(at.items()))
+    figs = {r: e["noise"]["none"] for r, e in at.items() if not e.get("notMeasured") and e["noise"].get("none")}
     groups = []
-    for pol, how in (("same", "in the same polarity"), ("opposite", "in opposite polarity")):
+    for pol in ("same", "opposite"):
         rs = [r for r, f in figs.items() if f["measured"] and f["polarity"] == pol]
-        if not rs:
-            continue
-        sizes = sorted(rs, key=lambda r: abs(figs[r]["share"]))
-        lo, hi = figs[sizes[0]], figs[sizes[-1]]
-        size = (f"{_pct(abs(hi['share']))} ± {_pct(_up(hi['shareSd']))} %" if len(rs) == 1 else
-                f"{_pct(abs(hi['share']))} %" if _pct(abs(lo["share"])) == _pct(abs(hi["share"])) else
-                f"{_pct(abs(lo['share']))} to {_pct(abs(hi['share']))} %")
-        groups.append((rs, f"{size}{{of}}, {how}, "))
+        if rs:
+            groups.append((rs, _sizes([figs[r] for r in rs])))
     bound = [r for r, f in figs.items() if not f["measured"]]
     if bound:
-        groups.append((bound, f"under {_pct(_up(max(figs[r]['under'] for r in bound)))} %{{of}} "))
-    whole, said = sum(len(rs) for rs, _ in groups), []
-    for i, (rs, text) in enumerate(groups):
-        said.append(text.format(of=" " + of if i == 0 else "")
-                    + _on_ranges(rs, n, others=i > 0 and i == len(groups) - 1 and whole == n))
-    words = "; ".join(said)
-    words = words[:1].upper() + words[1:] + "." if words else ""
+        groups.append((bound, f"< {_pct(_up(max(figs[r]['under'] for r in bound)))} %"))
+    words = " · ".join(f"{size} {_on_ranges(rs, n, others=0 < i == len(groups) - 1 and len(figs) == n)}" for i, (rs, size) in enumerate(groups))
     why: Dict[str, List[int]] = {}
-    for r, e in sorted(at.items()):
+    for r, e in at.items():
         if r not in figs:
             why.setdefault(_shared_why(e), []).append(r)
-    for w, rs in why.items():
-        words += (" " if words else "") + f"Not measured {_on_ranges(rs, n)}: {w}."
-    state = "measured" if any(f["measured"] for f in figs.values()) else "under" if figs else "notMeasured"
-    return {"state": state, "words": words}
+    notes = [f"Not measured {_on_ranges(rs, n)}: {w}." for w, rs in why.items()]
+    if not figs:
+        return {"state": "notMeasured", "words": f"Not measured: {next(iter(why))}." if len(why) == 1 else "Not measured on any range.",
+                "notes": [] if len(why) == 1 else notes}
+    notes += _line_notes({r: at[r] for r in figs}, n)
+    late = [r for r, f in figs.items() if (f.get("quadrature") or {}).get("measured")]
+    if late:
+        notes.append(f"Not in phase: {_sizes([figs[r]['quadrature'] for r in late], signed=False)}, a quarter cycle apart {_on_ranges(late, n)}")
+    return {"state": "measured" if any(f["measured"] for f in figs.values()) else "under", "words": words, "notes": notes}
 
 
 def shared_table(fig: Optional[Dict[str, Any]], rates: Sequence[int]) -> Optional[Dict[str, Any]]:
-    """The same, a row per input range, for the results: {"name", "byRate" {rate: {"line" (shared_line), "mainsHz" (the
-    mains frequency whose multiples hold more of the noise, over all the ranges: 50 or 60), "rows": [{"range", "noise" and
-    "mains" (shared_words, or None), "why" (why there is none, or None)}]}}}; None for a record whose shorted inputs were
-    not measured."""
-    lines = {str(int(r)): shared_line(fig, int(r)) for r in rates}
+    """The same, a row per input range, for the results: {"name", "byRate" {rate: {"line" (shared_line), "mainsHz" (50 or 60:
+    the mains frequency whose multiples stand out with more power, over all the ranges; None where none does), "rows":
+    [{"range", "noise" and "mains" (shared_words, or None), "why" (why there is no figure, or None)}]}}}, for `rates` and every
+    rate the record holds such figures of; None for a record whose shorted inputs were not measured."""
+    held = (fig or {}).get("sharedNoise") or {}
+    lines = {str(r): shared_line(fig, r) for r in sorted({int(r) for r in rates} | {int(k.split("|")[1]) for k in held})}
     if not any(lines.values()):
         return None
     out: Dict[str, Any] = {"name": SHARED_NAME, "byRate": {}}
     for r, line in lines.items():
-        at = sorted((int(k.split("|")[0]), e) for k, e in ((fig or {}).get("sharedNoise") or {}).items() if k.split("|")[1] == r)
+        at = sorted((int(k.split("|")[0]), e) for k, e in held.items() if k.split("|")[1] == r)
         over: Dict[str, float] = {}
         for _, e in at:
             for hz, f in (e.get("mains") or {}).items():
-                over[hz] = over.get(hz, 0.0) + (f["ofDbv"] if f else 0.0)
+                if f:
+                    over[hz] = over.get(hz, 0.0) + 10.0 ** (f["ofDbv"] / 10.0)
         hz = max(over, key=lambda h: over[h]) if over else None
         out["byRate"][r] = {"line": line, "mainsHz": int(hz) if hz else None, "rows": [
             {"range": rng, "noise": None, "mains": None, "why": _shared_why(e)} if e.get("notMeasured") else
@@ -2404,7 +2463,7 @@ def readout(fig: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             "stepsRun": list(fig.get("stepsRun") or []), "notRead": [str(n) for n in fig.get("notes") or []],
             "higherCeiling": higher, "waits": dict(fig.get("waitsS") or {}),
             "missingRates": list(fig.get("missingRates") or []),
-            "sharedNoise": shared_table(fig, rates),
+            "sharedNoise": shared_table(fig, [*rates, *([int(fig["rate"])] if fig.get("rate") else [])]),
             "parts": [{"step": k, "made": (fig.get("parts") or {})[k].get("made"),
                        "firmware": (fig.get("parts") or {})[k].get("firmware"),
                        "levelDbv": (fig.get("parts") or {})[k].get("ceilingDbv")}

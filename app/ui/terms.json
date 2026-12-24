@@ -24209,10 +24209,10 @@
    ]
   },
   {
-   "name": "Noise shared by the inputs",
+   "name": "Correlated input noise",
    "kind": "name",
    "hint": "Common to both inputs: cross-correlation cannot remove it.",
-   "basis": "the owner's brief, 23 December 2026; the cross-spectrum literature calls it correlated (or anti-correlated) noise",
+   "basis": "correlated (or anti-correlated) noise: the term of the cross-spectrum literature and of the makers of such instruments",
    "was": [],
    "status": "not yet decided",
    "built": true,
@@ -26666,7 +26666,7 @@
   "follow": "Whether the window follows runs that a script starts.",
   "theme": "Light, dark, or the same as the Mac.",
   "dates": "How dates are written.",
-  "charShared": "Common to both inputs: cross-correlation cannot remove it.",
+  "charShared": "The part of the two inputs’ noise that is the same on both, in percent of their noise power (−: opposite polarity). Cross-correlation cannot remove it.",
   "check384_quiet": "Inputs shorted: noise, largest line, lost blocks, true rate.",
   "check384_dac": "A DAC’s tone read at 192 and 384 kHz: they must agree.",
   "stepLoad": "The sequence asks you to connect it before the step.",

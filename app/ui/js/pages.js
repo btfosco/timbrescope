@@ -2891,15 +2891,15 @@
   const chLine = (x, key, label, readOnly, extra) => `<li class="char-item char-${esc(x.cls)}" data-item="${esc(key)}"><div class="char-item-row"><span class="char-item-name num">${esc(label)}${x.topic && !readOnly ? QA.infoBtn(x.topic, 'About ' + label, { name: label }) : ''}</span>`
     + `<span class="char-item-state">${esc(x.state)}${x.info && !readOnly ? QA.infoBtn('char_balanced', 'Why these DAC results are not judged') : ''}</span></div>`
     + x.lines.map((l) => `<div class="char-item-sub">${esc(l)}</div>`).join('') + (readOnly ? '' : extra || '') + '</li>';
-  // the noise the two inputs share, for DAC measurements of one wiring: its name with its (i), what it is in a line, and a
-  // line per rate from that rate's own record (the app's words: a figure, a bound, or why there is none); no verdict. A
-  // line the same at every rate is said once
+  // the noise correlated between the two inputs, for DAC measurements of one wiring: its name with its (i), what it is in a
+  // line, and a line of figures per rate from that rate's own record, or why there is none, with its notes under it (a
+  // range with no figure, a line left out, a part not in phase); no verdict. What is the same at every rate is said once
   const chShared = (C, w) => {
     const by = (C.sharedNoise || {})[w] || {}, rs = Object.keys(by).map(Number).filter((r) => by[r]).sort((a, b) => a - b);
     if (!rs.length) return '';
-    const same = rs.length > 1 && rs.every((r) => by[r].words === by[rs[0]].words);
-    const line = (label, r) => `<div class="char-shared-line"><span class="num">${esc(label)}</span><span>${QA.keepUnits(esc(by[r].words))}</span></div>`;
-    return `<li class="char-shared"><div class="char-item-name"><span data-term="name">Noise shared by the inputs</span>${QA.infoBtn('char_shared', 'About the noise shared by the inputs')}</div>`
+    const all = (r) => [by[r].words].concat(by[r].notes || []), same = rs.length > 1 && rs.every((r) => all(r).join('\n') === all(rs[0]).join('\n'));
+    const line = (label, r) => `<div class="char-shared-line"><span class="num">${esc(label)}</span><span>${all(r).map((x, i) => `<span class="char-shared-${i ? 'note' : 'fig num'}">${QA.keepUnits(esc(x))}</span>`).join('')}</span></div>`;
+    return `<li class="char-shared"><div class="char-item-name"><span data-term="name">Correlated input noise</span>${QA.infoBtn('char_shared', 'About the correlated input noise')}</div>`
       + QA.sayLine((QA.terms.rows || {}).charShared) + (same ? line(chRates(rs), rs[0]) : rs.map((r) => line(chKhz(r), r)).join('')) + '</li>';
   };
   // one kind of one wiring: its name (with its (i)) and a line per rate
@@ -3194,14 +3194,16 @@
     const noise = `<div class="card-head"><h2 class="hd"><b>Each input range’s own noise</b></h2><span class="muted num" style="font-size: 12px">dBV, 20 Hz to 20 kHz, inputs shorted${carried.length ? esc(' · noise at ' + chRates(carried) + ' saved with this record') : ''}</span></div>`
       + `<div class="table-scroll" data-name="Each input range’s own noise"><div class="table-head num" style="${ng}"><span>Range</span>${rates.map((r) => `<span style="${cl}">L, ${r / 1000} kHz</span><span style="${cr}">R, ${r / 1000} kHz</span>`).join('')}</div>`
       + (ro.noise || []).map((n) => `<div class="table-row num" style="${ng}"><span>${esc(rng(n.range))}</span>${rates.map((r) => { const x = n.byRate[String(r)] || {}; return `<span style="${cl}">${dbv(x.L)}</span><span style="${cr}">${dbv(x.R)}</span>`; }).join('')}</div>`).join('') + `</div>`;
-    // the noise the two inputs share, a row per range at the rate chosen: the figure, its level and the mains lines' own
-    // part; a range with none says why across the row
-    const sh = ro.sharedNoise, shRate = rate && sh && sh.byRate[String(rate)] ? rate : (ro.rates || [])[0], shAt = sh ? sh.byRate[String(shRate)] : null;
-    const sg3 = 'grid-template-columns: minmax(64px, 0.6fr) minmax(110px, 1fr) minmax(130px, 1fr) minmax(110px, 1fr) minmax(130px, 1fr)';
-    const shared = !shAt || !shAt.line ? '' : `<div class="card-head" style="margin-top: 10px"><b>Noise shared by the inputs</b>${QA.infoBtn('char_shared', 'About the noise shared by the inputs')}<span class="muted num" style="font-size: 12px">${chKhz(shRate)}, 20 Hz to 20 kHz, inputs shorted</span></div>`
-      + (!shAt.rows.length ? `<p class="muted">${esc(shAt.line.words)}</p>` : `<div class="table-scroll" data-name="Noise shared by the inputs"><div class="table-head num" style="${sg3}"><span>Range</span><span>Share of the noise</span><span>Level</span><span>Share at mains lines</span><span>Level at mains lines</span></div>`
-        + shAt.rows.map((x) => `<div class="table-row num" style="${sg3}"><span>${esc(rng(x.range))}</span>${x.why ? `<span style="grid-column: span 4">Not measured: ${esc(x.why)}.</span>` : [(x.noise || {}).share, (x.noise || {}).level, (x.mains || {}).share, (x.mains || {}).level].map((v) => `<span>${esc(v || '—')}</span>`).join('')}</div>`).join('') + `</div>`
-        + `<div class="hint char-ro-note">Share: how much of an input’s noise power is common to both inputs, + in the same polarity, − in opposite polarity. ±: one standard deviation. “Under”: too small to measure, so its polarity is not known. The first two columns leave out the multiples of 50 and 60 Hz up to the 40th.${shAt.mainsHz ? ` Mains lines: the multiples of ${shAt.mainsHz} Hz alone.` : ''}</div>`);
+    // the noise correlated between the two inputs, a row per range at the rate chosen (never another rate's): the figure, the
+    // same in dB below the inputs' noise, its level, and the mains lines' own part; a range with none says why across the row
+    const sh = ro.sharedNoise, shRate = rate || Number(Object.keys((sh || {}).byRate || {})[0]), shAt = sh ? sh.byRate[String(shRate)] : null;
+    const sg3 = 'grid-template-columns: minmax(64px, 0.6fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(104px, 1fr) minmax(104px, 1fr)';
+    const shCells = (x) => [(x.noise || {}).share, (x.noise || {}).below, (x.noise || {}).level, (x.mains || {}).share, (x.mains || {}).level];
+    const shared = !shAt || !shAt.line ? '' : `<div class="card-head" style="margin-top: 10px"><b>Correlated input noise</b>${QA.infoBtn('char_shared', 'About the correlated input noise')}<span class="muted num" style="font-size: 12px">${chKhz(shRate)}, 20 Hz to 20 kHz, inputs shorted</span></div>`
+      + (!shAt.rows.length ? `<p class="muted">${esc(shAt.line.words)}</p>` : `<div class="table-scroll" data-name="Correlated input noise"><div class="table-head num" style="${sg3}"><span>Range</span><span>Correlated</span><span>Below the noise</span><span>Level</span><span>Mains lines</span><span>Mains lines’ level</span></div>`
+        + shAt.rows.map((x) => `<div class="table-row num" style="${sg3}"><span>${esc(rng(x.range))}</span>${x.why ? `<span style="grid-column: span 5">Not measured: ${QA.keepUnits(esc(x.why))}.</span>` : shCells(x).map((v) => `<span>${esc(v || '—')}</span>`).join('')}</div>`).join('') + `</div>`
+        + ((shAt.line.notes || []).filter((x) => !/^Not measured/.test(x)).map((x) => `<div class="hint char-ro-note">${QA.keepUnits(esc(x))}</div>`).join(''))
+        + `<div class="hint char-ro-note">Correlated: in percent of the inputs’ noise power (−: in opposite polarity), ± one standard deviation. &lt;: a bound, at 99.8 % confidence. Below the noise: the same figure in dB, the most that cross-correlation can lower the noise on this analyzer. Level: the correlated part, without the lines that stand above the noise. ${shAt.mainsHz ? `Mains lines: the multiples of ${shAt.mainsHz} Hz that stand above the noise; — where none does.` : 'Mains lines: — because none stands above the noise.'}</div>`);
     const rg = 'grid-template-columns: minmax(64px, 0.7fr) minmax(60px, 0.8fr) minmax(60px, 0.8fr) minmax(104px, 1fr) minmax(56px, 0.7fr) minmax(56px, 0.7fr) minmax(150px, 1.4fr)';
     const ranges = `<div class="card-head" style="margin-top: 10px"><b>Distortion, clip points and range steps</b><span class="muted num" style="font-size: 12px">clip points in dBV</span></div>`
       + `<div class="table-scroll" data-name="Distortion, clip points and range steps"><div class="table-head num" style="${rg}"><span>Range</span><span style="${cl}">THD L, dBc</span><span style="${cr}">THD R, dBc</span><span>Below the range’s top</span><span style="${cl}">Clip L</span><span style="${cr}">Clip R</span><span>Gain step to the next range</span></div>`
