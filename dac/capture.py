@@ -696,15 +696,16 @@ class Characterisation:
 
     def own_high_noise(self, rng, rate, ch, lo, hi) -> Optional[float]:
         """The input's own noise from lo to hi hertz, above the audio band, on a range at a capture rate for one channel,
-        dBV: its bands (high_noise_bands) summed as powers, one partly inside by its share of the width. None when not
-        measured, or when they do not span lo to hi."""
+        dBV: its bands (high_noise_bands) summed as powers, one that lo or hi cuts counted whole: where in it its noise
+        lies was not saved, and a line of the analyzer's own may lie in the part inside. None when not measured, or when
+        they do not span lo to hi."""
         v = (self.high_noise_dbv.get(f"{_range(rng)}|{_num_key(rate)}") or {}).get(_channel(ch))
         bands = high_noise_bands(rate)
         if v is None or len(v) != len(bands) or not bands or not hi > lo:
             return None
         if lo < bands[0][0] - 1e-6 or hi > bands[-1][1] + 1e-6:
             return None
-        p = sum(10.0 ** (float(x) / 10.0) * max(0.0, min(b, hi) - max(a, lo)) / (b - a) for x, (a, b) in zip(v, bands))
+        p = sum(10.0 ** (float(x) / 10.0) for x, (a, b) in zip(v, bands) if min(b, hi) - max(a, lo) > 1e-6)
         return 10.0 * math.log10(p) if p > 0 and math.isfinite(p) else None
 
     def has_harmonics(self, rng) -> bool:

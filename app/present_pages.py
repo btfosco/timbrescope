@@ -2579,6 +2579,8 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
                                      "so there is nothing to set beside it.")
             if any(isinstance(x, dict) and x.get("standing") == "not judged" for x in per.values()):
                 f["why"] = NEVER_JUDGED_WHY
+        if f["id"] in ("oobNoise", "oobNoiseReL2"):
+            _own_noise_said(f, rs)
         if re.fullmatch(r"h[23]:-?\d+", f["id"]) and "h2" in by_id:
             # (a DSD low-level harmonic at one level: its row of that harmonic's table)
             lv = NM.level_name(float(f["id"].split(":")[1]), "dsd")
@@ -2639,8 +2641,23 @@ def _against(r: Dict[str, Any]) -> str:
 
 
 # the figures a DAC-only page never judges against the analyzer's own: its characterisation holds no figure for them
-NEVER_JUDGED = ("sigModNoise", "oobNoise", "oobNoiseReL2")
+NEVER_JUDGED = ("sigModNoise",)
 NEVER_JUDGED_WHY = PR.NOT_JUDGED_WHY_ONE                # (0.39.0: "not judged" said one way)
+# out-of-band noise not judged says why, from its reading's own departure: (what it says, the same in a card's few words)
+OWN_NOISE_CAUSE = re.compile(r"^AES17 5\.2\.11: (the analyzer's own noise from .+? to .+? is .+)$")
+OWN_NOISE_WHY = (("made before that figure was read", "an older characterisation, made before this noise was read"),
+                 ("did not save whether a gain", "gain before the inputs not saved with this run"),
+                 ("no characterisation holds it", NEVER_JUDGED_WHY))
+
+
+def _own_noise_said(f: Dict[str, Any], rs: Dict[str, Dict[str, Any]]) -> None:
+    """Each cell of an out-of-band noise figure that is not judged given its reading's own cause, whole and short."""
+    for c, x in (f.get("per") or {}).items():
+        r = rs.get(c) or rs.get("LR") or (rs.get("L") if c == "LR" else None) or {}
+        m = next((m for d in r.get("departures") or [] for m in [OWN_NOISE_CAUSE.match(str(d))] if m), None)
+        if m and isinstance(x, dict) and x.get("standing") == "not judged":
+            x["whyWhole"] = f"Not judged: {m.group(1)}."
+            x["why"] = f["why"] = next((w for k, w in OWN_NOISE_WHY if k in m.group(1)), NEVER_JUDGED_WHY)
 
 
 def _card_where(fid: str, r: Dict[str, Any], rs: Dict[str, Dict[str, Any]], res: Dict[str, Any], c: str) -> str:

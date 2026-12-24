@@ -476,33 +476,67 @@ def _own_mains(inp: MeasInput, part: Part, ch: str, mains: float) -> Tuple[Optio
     return None, (POWER_LINE_OWN_OLDER if older else POWER_LINE_OWN_UNKNOWN)
 
 
+def _before_input_db(inp: MeasInput, ch: str) -> Optional[float]:
+    """The gain set between the device and channel ch's input, dB (settings path.extL, path.extR: under 0 for an attenuator
+    or a divider), which the driver takes off every sample, so that the run's levels are the device's. None where the
+    run's settings do not hold it."""
+    path = (inp.settings or {}).get("path")
+    v = path.get("ext" + ch) if isinstance(path, dict) else None
+    return float(v) if isinstance(v, (int, float)) and math.isfinite(v) else None
+
+
 def _own_high_noise(inp: MeasInput, part: Part, ch: str, lo: float, hi: float) -> Tuple[Optional[float], Optional[str]]:
     """The analyzer's own noise from lo to hi hertz, above the audio band, for [AES17 6.4.3], to judge by [AES17 5.2.11]
     (read by the characterisation from its shorted-input records, an addition of the program's own to the table of
-    [design 7.6]): (dBV, None), or (None, the [AES17 5.2.11] departure saying why it is not known, as _own_mains's)."""
+    [design 7.6]), put where the run's levels are, at the device: the figure saved is at the input, and the gain before
+    that input (_before_input_db) is taken off it as off the samples. (dBV, None), or (None, the [AES17 5.2.11] departure
+    saying why it is not known, as _own_mains's)."""
     cz = _characterisation(inp)
     rng, fs = part.capture.input_range, part.capture.fs
     own = None if cz is None else cz.own_high_noise(rng, fs, ch, lo, hi)
+    before = _before_input_db(inp, ch)
+    if own is not None and before is not None:
+        return own - before, None
     if own is not None:
-        return own, None
+        return None, (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
+                      f"{_W.num(hi / 1000.0, 'kHz')} is known at its inputs only, so it may supply all of this figure: "
+                      f"this run did not save whether a gain or an attenuator stood before the inputs")
     words = (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
              f"{_W.num(hi / 1000.0, 'kHz')} is not known, so it may supply all of this figure: ")
     if cz is not None and not cz.high_noise_dbv and cz.own_noise(rng, fs, ch) is not None:
         return None, words + ("its characterisation was made before that figure was read, and a new characterisation "
-                              "(inputs shorted, 7.6) would supply it")
+                              "(inputs shorted) would supply it")
     return None, words + ("no characterisation holds it for this input range and capture rate (characterising the "
-                          "analyzer reads it from its shorted inputs, 7.6)")
+                          "analyzer reads it from its shorted inputs)")
 
 
-def _re_l2(inp: MeasInput, key: str, label: str, dbv: Optional[float], ch: str, notes: Sequence[str]) -> Reading:
-    """The same level in dB re L2 (the maximum output level, [design 9.1]), or a dash when L2 is not known."""
+def _l2_here(inp: MeasInput, part: Part) -> Tuple[Optional[float], str, List[str]]:
+    """L2 (the maximum output level, [design 9.1]) in dBV, put on the input range this part was read on by the
+    characterised steps between that and the range L2 is on (aes17.l2_on_range), its note, and the [AES17 5.2.11]
+    departure where a step is not characterised and the two are compared as read. (None, "", []): L2 is not known."""
     if inp.l2_v is None or not inp.l2_v > 0:
+        return None, "", []
+    cz, rng, l2 = _characterisation(inp), int(part.capture.input_range), float(inp.l2_v)
+    v, words = _A17.l2_on_range(inp, cz, part, "", l2,
+                                f"dB re L2, {_W.num(l2, 'V')} ({_W.db(20.0 * math.log10(l2), 'dBV')})")
+    deps: List[str] = []
+    if _A17.l2_step_db(inp.record, cz, rng, "") is None:
+        by = (inp.record or {}).get(_A17.L2_BASIS_RECORD)
+        basis = by.get("") if isinstance(by, dict) and "" in by else _T.RANGES_DBV[0]
+        deps = [_A17.L2_AS_READ] if basis is None else _A17._as_read_departures([basis, rng], [rng], int(basis))
+    return 20.0 * math.log10(v), words, deps
+
+
+def _re_l2(l2: Tuple[Optional[float], str, List[str]], key: str, label: str, dbv: Optional[float], ch: str,
+           notes: Sequence[str]) -> Reading:
+    """The same level in dB re L2 (l2: _l2_here's, for the part it was read on), or a dash when L2 is not known."""
+    l2_dbv, words, deps = l2
+    if l2_dbv is None:
         return dash(key, label, UNIT_DB, "L2, the maximum output level, is not known", channel=ch)
     if dbv is None:
         return dash(key, label, UNIT_DB, "nothing measurable in the band", channel=ch)
-    l2_dbv = 20.0 * math.log10(float(inp.l2_v))
     return Reading(key=key, label=label, value=dbv - l2_dbv, unit=UNIT_DB, channel=ch,
-                   notes=tuple(notes) + (f"dB re L2, {_W.num(inp.l2_v, 'V')} ({_W.db(l2_dbv, 'dBV')})",))
+                   notes=tuple(notes) + (words,), departures=tuple(deps))
 
 
 def _level_ref_note(inp: MeasInput) -> str:
@@ -1566,9 +1600,9 @@ def power_line(inp: MeasInput) -> Result:
         v = _db10(total)
         r = _value(key, label, v, UNIT_DBV, ch, reason="nothing measurable in the bands", notes=notes + own_note)
         res.readings.append(_finish(r, "6.5.1", base, own_db=own_total, kind="harmonic", margin_words=unknown))
-        own_l2 = (None if own_total is None or inp.l2_v is None or not inp.l2_v > 0
-                  else own_total - 20.0 * math.log10(float(inp.l2_v)))
-        res.readings.append(_finish(_re_l2(inp, "powerLineReL2", "Power-line products re L2", v, ch,
+        l2 = _l2_here(inp, part)
+        own_l2 = None if own_total is None or l2[0] is None else own_total - l2[0]
+        res.readings.append(_finish(_re_l2(l2, "powerLineReL2", "Power-line products re L2", v, ch,
                                            notes), "6.5.1", base, own_db=own_l2, kind="harmonic",
                                     margin_words=unknown))
         res.series.append(_A17.linked(Series(key=f"{key}:{ch}", label=f"Power-line products ({ch})",
@@ -1810,8 +1844,8 @@ def oob_noise(inp: MeasInput) -> Result:
     standard's name: [AES17 5.2.6] asks for 200 kHz [design 10.1, the row for 5.2.6]. The start is
     dac.filters.highpass_lo, 1.3 times the band-edge below 20 kHz too (19.5 kHz for a 15 kHz band-edge)
     [AES17 5.2.6; design errata E10]. Judged by the three-times rule [AES17 5.2.11] against the analyzer's own noise in
-    the same band (the characterisation's high_noise_dbv, the program's own addition to [design 7.6]); "not judged"
-    without it."""
+    the same band (the characterisation's high_noise_dbv, the program's own addition to [design 7.6]), put at the device as
+    the reading is (_own_high_noise); "not judged" without it."""
     res = Result("aes17more.oob_noise")
     key, label = "oobNoise", "Out-of-band noise"
     if not inp.has("zero"):
@@ -1839,14 +1873,17 @@ def oob_noise(inp: MeasInput) -> Result:
         # without that figure it may supply all of the reading: not judged
         own, unknown = _own_high_noise(inp, part, ch, lo, top)
         record["ownDbv"][ch] = own
-        own_note = () if own is None else (f"the analyzer's own noise in this band, {_W.db(own, 'dBV')}, read with its "
-                                           "inputs shorted on this input range at this capture rate (7.6)",)
+        before = _before_input_db(inp, ch)
+        own_note = () if own is None else (_W.minus(
+            f"the analyzer's own noise in this band, {_W.db(own, 'dBV')}, read with its inputs shorted on this input range "
+            f"at this capture rate" + (f" and put at the device through the {_W.db(before, signed=True)} set before this "
+                                       f"input" if before else "")),)
         r = _value(key, label, v, UNIT_DBV, ch, reason="nothing measurable in the band", notes=notes + own_note)
         res.readings.append(_finish(r, "6.4.3", base, in_part=True, own_db=own, kind="noise",
                                     margin_words=unknown))
-        own_l2 = (None if own is None or inp.l2_v is None or not inp.l2_v > 0
-                  else own - 20.0 * math.log10(float(inp.l2_v)))
-        res.readings.append(_finish(_re_l2(inp, "oobNoiseReL2", "Out-of-band noise re L2", v,
+        l2 = _l2_here(inp, part)
+        own_l2 = None if own is None or l2[0] is None else own - l2[0]
+        res.readings.append(_finish(_re_l2(l2, "oobNoiseReL2", "Out-of-band noise re L2", v,
                                            ch, notes), "6.4.3", base, in_part=True, own_db=own_l2, kind="noise",
                                     margin_words=unknown))
     res.record = {"oobNoise": record}

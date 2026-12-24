@@ -37,8 +37,10 @@ def _char(density=WHITE, rng=0):
 def test_a_shorted_record_gives_the_noise_above_the_band_for_any_band_edge():
     ch = Characterisation.from_json(json.loads(json.dumps(_char().to_json())))
     assert ch == _char()
-    for lo, hi in ((26000.0, 86400.0), (13000.0, 86400.0), (31200.0, 80000.0), (27300.0, 28100.0)):
-        assert ch.own_high_noise(0, FS, "L", lo, hi) == pytest.approx(_level(lo, hi), abs=0.3), (lo, hi)
+    # a band that the range asked for cuts counts whole: 13 kHz is inside 12 to 14, 27.3 to 28.1 inside 26 to 30
+    for lo, hi, whole in ((26000.0, 86400.0, (26000.0, 86400.0)), (13000.0, 86400.0, (12000.0, 86400.0)),
+                          (31200.0, 80000.0, (30000.0, 80000.0)), (27300.0, 28100.0, (26000.0, 30000.0))):
+        assert ch.own_high_noise(0, FS, "L", lo, hi) == pytest.approx(_level(*whole), abs=0.3), (lo, hi)
     # nothing outside what was read, and nothing for another range or rate
     assert ch.own_high_noise(0, FS, "L", 26000.0, 90000.0) is None
     assert ch.own_high_noise(0, FS, "L", 5000.0, 86400.0) is None
@@ -54,7 +56,7 @@ def test_the_shorted_step_reads_it_from_the_noise_records_it_makes():
     assert set(out["highNoiseDbv"]) == set(out["noiseDbv"])
     ch = Characterisation.from_json(json.loads(json.dumps(out)))
     for rng in (0, 6):
-        want = FLOOR_DBV[rng] + 10.0 * math.log10(2100.0 / 19980.0)
+        want = FLOOR_DBV[rng] + 10.0 * math.log10(3600.0 / 19980.0)       # 18 to 21.6 kHz: the band 19.5 cuts whole
         assert ch.own_high_noise(rng, 48000, "L", 19500.0, 21600.0) == pytest.approx(want, abs=0.6), rng
 
 
@@ -67,8 +69,11 @@ def zero():
     return p
 
 
-def _read(zero, char, **dac):
+def _read(zero, char, path=(0.0, 0.0), **dac):
+    """path: the gain set before each input, dB; None: a run that did not save it."""
     settings = {**SETTINGS, "dac": {**SETTINGS["dac"], **dac}}
+    if path is not None:
+        settings["path"] = {"extL": path[0], "extR": path[1]}
     res = M.oob_noise(_inp({"zero": zero}, settings=settings, analyzer=None if char is None else char.to_json(),
                            l2_v=2.0))
     _readable(res)
@@ -85,6 +90,75 @@ def test_noise_three_times_over_the_analyzers_own_is_verified(zero):
             assert r.named == "by the method of AES17 6.4.3, in part"
     v = _get(_read(zero, _char()), "oobNoise", "L")
     assert v.standing.margin_db == pytest.approx(v.value - _level(26000.0, 86400.0), abs=0.3)
+
+
+def _planted(level_dbv, in_band):
+    """A characterisation with level_dbv in the 2 kHz band that starts at in_band and next to nothing in the others, on
+    both channels."""
+    n = 38                                     # 12 kHz to 86.4 kHz, 2 kHz at a time
+    bands = [-250.0] * n
+    bands[int((in_band - 12000.0) / 2000.0)] = level_dbv
+    return characterisation_from({"noise": [{"range": 0, "rate": FS, "L": -116.0, "R": -116.0}],
+                                  "highNoise": [{"range": 0, "rate": FS, "L": bands, "R": bands}]})
+
+
+def test_a_line_of_the_analyzers_in_a_band_the_range_cuts_counts_whole():
+    """For a band edge of 15 kHz the reading starts at 19.5 kHz. A line of the analyzer's at 19.8 kHz, -100 dBV, lies in
+    its band from 18 to 20 kHz: all of it is in the reading, not the quarter of the band that is."""
+    own = _planted(-100.0, 18000.0).own_high_noise(0, FS, "L", 19500.0, 86400.0)
+    assert own == pytest.approx(-100.0, abs=1e-6)
+    # a band that only touches the range is no part of it
+    assert _planted(-100.0, 18000.0).own_high_noise(0, FS, "L", 20000.0, 86400.0) < -200.0
+
+
+@pytest.mark.parametrize("under_db, word", ((4.0, "limited by the analyzer"), (9.5, "limited by the analyzer"),
+                                             (9.6, "verified")))
+def test_the_margin_is_held_to_9_54_db_with_the_analyzers_line_near_the_edge(zero, under_db, word):
+    v = _get(_read(zero, None, bandEdge=15000.0), "oobNoise", "L").value
+    res = _read(zero, _planted(v - under_db, 18000.0), bandEdge=15000.0)
+    for key in ("oobNoise", "oobNoiseReL2"):
+        r = _get(res, key, "L")
+        assert r.standing.word == word, (key, r.standing)
+        assert r.standing.margin_db == pytest.approx(under_db, abs=0.01), r.standing
+
+
+def test_the_analyzers_noise_is_put_at_the_device_through_what_stands_before_each_input(zero):
+    """The run's levels are the device's: behind a 20 dB attenuator the analyzer's own noise reads 20 dB higher there."""
+    v = {c: _get(_read(zero, None), "oobNoise", c).value for c in "LR"}
+    at_input = _planted(v["L"] - 20.0, 40000.0)
+    res = _read(zero, at_input, path=(-20.0, 0.0))
+    left, right = _get(res, "oobNoise", "L"), _get(res, "oobNoise", "R")
+    assert left.standing.margin_db == pytest.approx(0.0, abs=0.01) and left.standing.word == "limited by the analyzer"
+    assert right.standing.word == "verified" and right.standing.margin_db == pytest.approx(20.0 + v["R"] - v["L"], abs=0.01)
+    assert res.record["oobNoise"]["ownDbv"]["L"] == pytest.approx(v["L"], abs=0.01)
+    assert _get(res, "oobNoiseReL2", "L").standing.word == "limited by the analyzer"
+    # a preamplifier the other way: 5 dB under at the input, 25 dB under at the device
+    r = _get(_read(zero, _planted(v["L"] - 5.0, 40000.0), path=(20.0, 0.0)), "oobNoise", "L")
+    assert r.standing.margin_db == pytest.approx(25.0, abs=0.01), r.standing
+
+
+def test_a_run_that_did_not_save_what_stood_before_the_inputs_is_not_judged(zero):
+    r = _get(_read(zero, _char(), path=None), "oobNoise", "L")
+    assert r.standing.word == "not judged"
+    assert any("did not save whether a gain or an attenuator stood before the inputs" in d for d in r.departures), r.departures
+
+
+def test_the_page_says_what_the_reading_says(zero):
+    from tests.test_present_dacpages import pres, rec
+    older = characterisation_from({"noise": [{"range": 0, "rate": FS, "L": -116.0, "R": -116.0}]})
+    for char, path, word, said in ((_char(), (0.0, 0.0), "verified", "clear of the analyzer's own"),
+                                   (_char(density=8e-9), (0.0, 0.0), "limited by the analyzer", ""),
+                                   (older, (0.0, 0.0), "not judged", "made before that figure was read"),
+                                   (_char(), None, "not judged", "did not save whether a gain or an attenuator")):
+        r = rec("dc_oob")
+        q = next(q for q in r["results"]["dac"]["results"] if q["procedure"] == "aes17more.oob_noise")
+        q["readings"] = [x.to_json() for x in _read(zero, char, path=path).readings]
+        p = pres("dc_oob", r)
+        for f in (f for f in p["figures"] if f["id"] in ("oobNoise", "oobNoiseReL2")):
+            for x in f["per"].values():
+                assert x["standing"] == word and said in x["whyWhole"], (word, f["id"], x)
+                assert "holds no figure of its own" not in x["whyWhole"], x
+        assert p["judgesOwn"] is True
 
 
 def test_noise_nearer_the_analyzers_own_is_a_bound(zero):
