@@ -1544,6 +1544,11 @@ def gate(sigma_s: float, predicted_s: float, blocks: int, freq_hz: float, *, fig
 
 # ------------------------------------------------------------------------------------------------------------ pilots
 
+# what two pilots can't show, said wherever a record is timed or checked by them (dac.pathcheck's continuity too)
+PILOTS_LIMIT_WORDS = ("The two pilots give the clock's rate at the start and at the end of the record. A change between "
+                      "them that came back is not seen, and the drift between them is taken as steady")
+
+
 def pilot_slip(phase1: float, phase2: float, predicted: float, freq_hz: float, rate: int, *,
                scatter_s: Optional[float] = None) -> Dict[str, Any]:
     """The pilots' check [design 7.3, 8.5; design errata E19] for a signal with no tone to time, the program's own: the
@@ -1606,8 +1611,7 @@ def pilot_slip(phase1: float, phase2: float, predicted: float, freq_hz: float, r
         word = "confirmed"
         text = (f"Confirmed: the second pilot lands {_t(dep_s, True)} from where the first predicts it, inside "
                 f"{_t(thr)}; the smallest slip the pilots could show is {_t(smallest)}, so a slip of one frame "
-                f"({_t(frame_s)}) would have shown, unless the DAC's rate changed between the pilots and came back, "
-                f"which the two pilots alone can't show.")
+                f"({_t(frame_s)}) would have shown. {PILOTS_LIMIT_WORDS}.")
     return {"departureS": dep_s, "frames": frames, "wholeFrames": whole, "whole": bool(near_whole),
             "cycleFrames": cycle, "thresholdS": thr, "smallestSlipS": smallest, "frameS": frame_s,
             "departs": bool(departs), "slip": bool(slip),

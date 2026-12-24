@@ -2178,7 +2178,7 @@ FILE_PILOTS_WORDS = ("its pilots, the file's header pilot and its closing pilot,
                      "separate records, the time between them not known on the test-file route, so their phases can't "
                      "show a slip, nor a clock that moved away and came back between them")
 # [design 8.5]: what two pilots round a record can't show, said where continuity names the records timed by them
-PILOTS_LIMIT_WORDS = ("they show a steady drift between them, not a clock that moved away and came back between them")
+PILOTS_LIMIT_WORDS = _BK.PILOTS_LIMIT_WORDS
 
 
 def timed_as_sine(part: Part) -> bool:

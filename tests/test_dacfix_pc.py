@@ -134,7 +134,7 @@ def test_continuity_says_what_the_pilots_round_a_record_cannot_show(_pilot_root)
     p = _pilot_part(_pilot_root, "zero")
     pc = PC.continuity([p], StreamStatus())
     assert pc.word == "confirmed" and "timed by the pilots around them: zero" in pc.detail, pc.detail
-    assert "moved away and came back between them" in pc.detail, pc.detail
+    assert "A change between them that came back is not seen" in pc.detail, pc.detail
     meta = {k: v for k, v in p.capture.meta.items() if k not in ("pilots", "pilotFit")}
     meta["closingPilot"] = {"movedPpm": 0.0}
     files = dataclasses.replace(p, capture=dataclasses.replace(p.capture, meta=meta))
