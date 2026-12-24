@@ -29,7 +29,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from . import protocol as P
-from .errors import AnalyzerBusy, AnalyzerNotFound, Silenced, Unplugged
+from .errors import AnalyzerBusy, AnalyzerNotFound, ShortRead, Silenced, TransferError, Unplugged
 from .transport import DeviceInfo, Stream, StreamStats, Transport
 from .sweep import LOOPBACK_DELAY_FRAMES
 
@@ -150,6 +150,12 @@ class FakeAnalyzer(Transport):
         self.spoil: list = []
         self._last_out: Optional[bytes] = None
         self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
+        # Frames lost on purpose in a continuous stream, for tests: [(input frame of the stream, frames, how)], none by
+        # default, when a stream is what it always was. how: "short", the transfer that frame is in comes back cut off
+        # there (`frames` is at most the rest of it); "dry", the stream's queue runs dry as that transfer is queued, and
+        # as many frames pass before it (counted in StreamStats.underruns, as the real transport sees it); "unseen", the
+        # same with nothing to show for it; "error", that transfer fails, and the stream with it. Each happens once.
+        self.lose: List[Tuple[int, int, str]] = []
         self.noise = noise
         # The part of each input's own noise power that the two inputs share (a common reference, supply or ground), as a
         # signed fraction from -1 to 1: under nought, in opposite polarity on IN R. Each input's noise keeps its level.
@@ -622,6 +628,8 @@ class _FakeStream(Stream):
         self.frames = 0
         self.closed = False
         self.source_t0 = fake.source_time_s     # an injected source's time at this stream's first frame
+        self.passed = 0                         # frames that went by unread (fake.lose): time runs on without them
+        self.failed: Optional[int] = None       # chunks still to hand over before the failed one (fake.lose, "error")
         with fake._io:
             fake.write_register(P.REG_STREAM, P.STREAM_START)
             fake.streaming = True
@@ -642,18 +650,38 @@ class _FakeStream(Stream):
             # Paced: the queue holds `depth` chunks; each further one waits for a chunk's worth of playing.
             f._pace(self.started, (self.frames - self.depth * P.CHUNK_FRAMES) / P.RATE_CODES[f.registers.get(P.REG_SAMPLE_RATE, 0)])
         fs = P.RATE_CODES[f.registers.get(P.REG_SAMPLE_RATE, 0)]
-        extra = {} if f.source is None else {"source_t0": self.source_t0 + self.frames / fs}
-        self.inputs.append(f._process(chunk, self.delay, self.started, self.frames, self.rng, **extra))
+        lost = [x for x in f.lose if self.frames <= x[0] < self.frames + P.CHUNK_FRAMES] if f.lose else []
+        for x in lost:
+            f.lose.remove(x)
+            if x[2] in ("dry", "unseen"):
+                self.passed += int(x[1])
+                self.stats.underruns += 1 if x[2] == "dry" else 0
+            elif x[2] == "error":
+                self.failed = len(self.inputs)
+        now = self.frames + self.passed
+        extra = {} if f.source is None else {"source_t0": self.source_t0 + now / fs}
+        data = f._process(chunk, self.delay, self.started, now, self.rng, **extra)
+        for x in lost:
+            if x[2] == "short":
+                data = data[:(x[0] - self.frames) * P.FRAME_BYTES]
+        self.inputs.append(data)
         self.frames += P.CHUNK_FRAMES
         if f.source is not None:            # the source's time base moves on chunk by chunk
-            f.source_time_s = self.source_t0 + self.frames / fs
+            f.source_time_s = self.source_t0 + (self.frames + self.passed) / fs
         self.stats.chunks += 1
 
     def get(self, timeout: float = 2.0) -> bytes:
         self.fake._check()
         if not self.inputs:
             raise RuntimeError("get() before put(): the simulated stream has nothing to return")
-        return self.inputs.pop(0)
+        if self.failed is not None:
+            if self.failed == 0:
+                raise TransferError("USB transfer errors during a live acquisition (simulated)")
+            self.failed -= 1
+        data = self.inputs.pop(0)
+        if len(data) != P.CHUNK_BYTES:
+            raise ShortRead(f"a live input chunk came back with {len(data)} bytes (simulated)", data)
+        return data
 
     def close(self) -> None:
         if self.closed:

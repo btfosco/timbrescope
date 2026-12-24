@@ -22,6 +22,15 @@ class TransferError(QA403Error):
     pass
 
 
+class ShortRead(TransferError):
+    """A transfer of a continuous stream that came back with fewer bytes than asked for: `data` is what it brought. The
+    stream itself goes on: the next get() has the next transfer."""
+
+    def __init__(self, message: str, data: bytes):
+        super().__init__(message)
+        self.data = data
+
+
 class NotConnected(QA403Error):
     pass
 

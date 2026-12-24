@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import protocol as P
-from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, Silenced, TransferError, Unplugged
+from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, ShortRead, Silenced, TransferError, Unplugged
 
 REGISTER_TIMEOUT_MS = 1000
 TRANSFER_TIMEOUT_MS = 1000
@@ -34,7 +34,7 @@ class StreamStats:
 
 class Stream:
     """A continuous acquisition: put() queues one output chunk (and the input read that goes with it), get() returns
-    the input chunks in order, close() lets the queued output play out and stops streaming. The analyzer streams for as
+    the input chunks in order (ShortRead, with what it brought, for one that came back short), close() lets the queued output play out and stops streaming. The analyzer streams for as
     long as output keeps coming; put() blocks while `depth` chunks are already queued."""
 
     stats: StreamStats
@@ -518,7 +518,7 @@ class _UsbStream(Stream):
             data = self.inputs.pop(self.next_get)
             self.next_get += 1
         if len(data) != P.CHUNK_BYTES:
-            raise TransferError(f"a live input chunk came back with {len(data)} bytes")
+            raise ShortRead(f"a live input chunk came back with {len(data)} bytes", data)
         return data
 
     def close(self) -> None:
