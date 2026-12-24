@@ -88,9 +88,9 @@ LSQ_CHUNK = 1 << 16
 # bands are fixed in hertz). 1.4 s at 192 kHz: 65536 samples, 2.93 Hz bins, 7 blocks at Hann's 50 % overlap.
 REMAINDER_MIN_BLOCKS = 4
 REMAINDER_FINEST_HZ = 0.5
-LOBE_EXCESS_SHARE = 2e-4   # what the window's lobe adds to a weighted low-pass sum's bottom end (_lobe_excess) is taken
-                           # off where it is more than this share of the sum (0.001 dB); under it, with noise alone
-                           # there, the reading is left as summed. The program's own choice
+LOBE_EXCESS_SHARE = 2e-4   # what the window's lobe adds to a weighted low-pass sum (_lobe_excess) is taken off where it
+                           # is more than this share of the sum (0.001 dB); under it, with noise alone there, the
+                           # reading is left as summed. The program's own choice
 
 
 def method_for(kind: Optional[str]) -> str:
@@ -722,23 +722,21 @@ def _lowpass_ends(lo: float, hi: float, d: float, bin_hz: float) -> Tuple[float,
     return min(lo, max(lo - d, 0.5 * bin_hz)), hi + d
 
 
-def _lobe_excess(sp: _S.Spec, lo: float, start: float, weight: str) -> float:
-    """How much more a weighted low-pass sum from start reads of the lines at the passband's bottom end, lo, than their own weight gives
-    them, V^2. The window spreads a line over the bins round it, each weighted at its own frequency, and on a short
-    record's wide bins a weighting that curves there gives the whole more than the line's: a 20 Hz line read 0.12 dB
-    high through CCIR-RMS and 1.5 dB through A in 5.9 Hz bins [AES17 5.2.5, flat within 0.1 dB]. A window whose power
-    has the variance v (in bins squared: the sum of its samples' squared differences over that of their squares, over
-    4 pi^2, times n^2) reads a gain G as G + D to second order, D = v / 2 times G's second difference, so the gain that
-    reads as G is G - D + v / 2 times D's own second difference, one step further. What that takes off is summed over
-    the bins of the sum a line at lo reaches, and as far again above. The program's own arithmetic."""
-    k = np.arange(max(1, int(math.ceil(start / sp.bin_hz + 0.5 - 1e-9))), min(len(sp.pwr) - 1, int(math.ceil(lo / sp.bin_hz)) + 2 * (_S.LOBE_BINS[sp.window_name] + 1)))
-    if not len(k):
-        return 0.0
+def _lobe_excess(sp: _S.Spec, lo: float, hi: float, weight: str, notch) -> float:
+    """How much more a weighted sum from lo to hi reads of the lines in it than their own weight gives them, V^2. The
+    window spreads a line over the bins round it, each weighted at its own frequency, and on a short record's wide bins
+    a weighting that curves there gives the whole more than the line's: a 20 Hz line read 0.12 dB high through CCIR-RMS
+    and 1.5 dB through A in 5.9 Hz bins [AES17 5.2.5, flat within 0.1 dB]. A window whose power has the variance v (in
+    bins squared: the sum of its samples' squared differences over that of their squares, over 4 pi^2, times n^2) reads
+    a gain G as G + D to second order, D = v / 2 times G's second difference, so the gain that reads as G is
+    G - D + v / 2 times D's own second difference, one step further. What that takes off is summed as the band itself
+    is, by the same share of each bin (its ends, the notch), so what the notch took out is not taken off again. The
+    program's own arithmetic."""
     w = _S.window(sp.window_name, sp.n)
     v = float(np.sum(np.diff(w, append=w[0]) ** 2) / np.sum(w ** 2)) * (sp.n / (2.0 * math.pi)) ** 2
-    # (the gain is the same either side of 0 Hz, so the bin below the DC cell is the first above it)
-    d = 0.5 * v * np.diff(_gain(np.abs(np.arange(-1, k[-1] + 3)) * sp.bin_hz, weight, None), 2)
-    return float(np.sum(sp.pwr[k] * (d[k] - 0.5 * v * np.diff(d, 2)[k - 1])))
+    # (the gain is the same either side of 0 Hz)
+    d = 0.5 * v * np.diff(_gain(np.abs(np.arange(-2, len(sp.pwr) + 2)) * sp.bin_hz, weight, None), 2)
+    return _S.band_power(replace(sp, pwr=sp.pwr * (d[1:-1] - 0.5 * v * np.diff(d, 2))), lo, hi, None, notch)
 
 
 def band_parts(split: Split, channel: str, lo: float, hi: float, *, fs: int, weight: str = "none",
@@ -778,9 +776,12 @@ def band_parts(split: Split, channel: str, lo: float, hi: float, *, fs: int, wei
         a, z = _lowpass_ends(lo, hi, (_S.LOBE_BINS[window] + 1) * sp.bin_hz, sp.bin_hz)
     rem = _S.band_power(sp, a, z, weight, notch)
     if lowpass and weight not in (None, "none"):
-        over = _lobe_excess(sp, lo, a, weight)
+        over = _lobe_excess(sp, a, z, weight, notch)
         if abs(over) > LOBE_EXCESS_SHARE * rem:
-            rem = max(rem - over, 0.0)
+            # (no more off what lies under the passband than it read: near 7 Hz, where the curve is too steep for this,
+            # a strong line would else be taken off the band itself)
+            low = _S.band_power(sp, a, lo, weight, notch) - _lobe_excess(sp, a, lo, weight, notch)
+            rem = rem - over + max(-low, 0.0)
     if lo <= 0.0 <= hi:
         # the record's mean was taken off for the windowed blocks (so it can't leak); a band from DC counts it here
         rem += float(np.mean(r)) ** 2 * float(_gain(0.0, weight, notch)[0])
