@@ -92,7 +92,7 @@ def test_on_a_short_record_such_a_line_leaves_the_check_unable_to_tell(f0):
     res, c = _check(_with_low_line(1, f0))
     assert c.word == "cannot tell", c.detail
     assert f"its strongest line at {f0:g} Hz" in c.detail and "too short for a filter" in c.detail, c.detail
-    assert c.reason == "not-comparable", c.reason
+    assert c.reason == "low-line-short-record", c.reason
     if f0 == 20.0:                                   # half its amplitude through the short filter: 6.02 dB
         assert res.reading("k5Chain:thdn:t1", "L").value == pytest.approx(-39.0 - 6.02, abs=0.02)
     assert "flat from 40 Hz up" in " ".join(res.reading("k5Chain:thdn:t1", "L").notes)

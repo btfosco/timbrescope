@@ -1330,6 +1330,9 @@ REASONS = {
                         "A figure was read with or without the low-pass, not both."),
     "not-comparable": _r("missing", "not comparable", "The two figures could not be put on the same footing.",
                          "The two figures could not be compared."),
+    "low-line-short-record": _r("inconclusive", "line under 40 Hz", "Only a line under 40 Hz sets the two methods apart.",
+                                "A line under 40 Hz alone sets the two methods apart, and the recording is too short to "
+                                "read it whole by both.", "Raise Acquisition length to 3 s or more, then measure again."),
     "few-phases": _r("missing", "too few phases", "Fewer than three phase steps of the added harmonic were read.",
                      "A circle needs three phases or more of the known harmonic."),
     "no-sent-level": _r("missing", "level sent unknown", "The level the added harmonic was sent at is not known.",

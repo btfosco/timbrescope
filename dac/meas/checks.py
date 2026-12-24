@@ -1687,7 +1687,7 @@ def k5_chain(inp: MeasInput) -> Result:
                     detail.append(_sentence(f"{ch}: {f['reason']}."))
                     continue
                 words.append("confirmed" if f["ok"] else "cannot tell" if f["apart"] else "failed")
-                members.append((ch, words[-1], None if f["ok"] else "not-comparable" if f["apart"] else "disagree"))
+                members.append((ch, words[-1], None if f["ok"] else "low-line-short-record" if f["apart"] else "disagree"))
                 detail.append(_sentence(f"{ch}: the chain {_db(f['chain'], f['unit'])}, the band sums "
                                         f"{_db(f['bands'], f['unit'])}, {_db(f['diff'], signed=True)}"
                                         f" ({'within' if f['ok'] else 'outside'} {_db(CHAIN_AGREE_DB)})"
