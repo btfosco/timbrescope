@@ -120,8 +120,10 @@ def reanalyse_refusals() -> list:
 
 # a code whose first message in the code is not the one a person usually meets: the example is the first message that
 # begins so (busy: the quitting check comes first in Controller._need_idle_analyzer, a running measurement is the usual;
-# project_changed: the wait for an archive being written comes first in the controller, a run analysed again is the usual)
-USUAL = {"busy": "A measurement is running", "project_changed": "The project was closed or opened again"}
+# project_changed: the wait for an archive being written comes first in the controller, a run analysed again is the usual;
+# dac_source_needed: a sequence's step comes first, its message put together from its name and the words the others give)
+USUAL = {"busy": "A measurement is running", "project_changed": "The project was closed or opened again",
+         "dac_source_needed": "… measures a DAC"}
 
 
 def errors() -> dict:
