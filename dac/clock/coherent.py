@@ -88,6 +88,9 @@ LSQ_CHUNK = 1 << 16
 # bands are fixed in hertz). 1.4 s at 192 kHz: 65536 samples, 2.93 Hz bins, 7 blocks at Hann's 50 % overlap.
 REMAINDER_MIN_BLOCKS = 4
 REMAINDER_FINEST_HZ = 0.5
+LOBE_EXCESS_SHARE = 2e-4   # what the window's lobe adds to a weighted low-pass sum's bottom end (_lobe_excess) is taken
+                           # off where it is more than this share of the sum (0.001 dB); under it, with noise alone
+                           # there, the reading is left as summed. The program's own choice
 
 
 def method_for(kind: Optional[str]) -> str:
@@ -775,7 +778,9 @@ def band_parts(split: Split, channel: str, lo: float, hi: float, *, fs: int, wei
         a, z = _lowpass_ends(lo, hi, (_S.LOBE_BINS[window] + 1) * sp.bin_hz, sp.bin_hz)
     rem = _S.band_power(sp, a, z, weight, notch)
     if lowpass and weight not in (None, "none"):
-        rem = max(rem - _lobe_excess(sp, lo, a, weight), 0.0)
+        over = _lobe_excess(sp, lo, a, weight)
+        if abs(over) > LOBE_EXCESS_SHARE * rem:
+            rem = max(rem - over, 0.0)
     if lo <= 0.0 <= hi:
         # the record's mean was taken off for the windowed blocks (so it can't leak); a band from DC counts it here
         rem += float(np.mean(r)) ** 2 * float(_gain(0.0, weight, notch)[0])

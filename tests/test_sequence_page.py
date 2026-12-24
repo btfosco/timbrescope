@@ -349,8 +349,13 @@ def _clean(v):
     return v
 
 
+# (since then: a confirmed pilots' check says what two pilots can't show)
+NOT_SHOWN = ", unless the DAC's rate changed between the pilots and came back, which the two pilots alone can't show"
+
+
 def _digest(v) -> str:
-    return hashlib.sha256(json.dumps(_clean(v), sort_keys=True, default=str).encode()).hexdigest()
+    text = json.dumps(_clean(v), sort_keys=True, default=str).replace(NOT_SHOWN, "")
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def _run_whole(tmp_path, rid):
