@@ -88,7 +88,7 @@ class FakeAnalyzer(Transport):
                  crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
                  dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None, dut_in=None,
                  source=None, source_time_s: float = 0.0, source_gap_s: float = SOURCE_GAP_S,
-                 coupling_follows_source: bool = False, range_settle_v: float = 0.0):
+                 coupling_follows_source: bool = False, range_settle_v: float = 0.0, shared_noise: float = 0.0):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -151,6 +151,13 @@ class FakeAnalyzer(Transport):
         self._last_out: Optional[bytes] = None
         self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
         self.noise = noise
+        # The part of each input's own noise power that the two inputs share (a common reference, supply or ground), as a
+        # signed fraction from -1 to 1: under nought, in opposite polarity on IN R. Each input's noise keeps its level.
+        # 0 (the default and the demo's): each input's noise is its own, drawn as it always was.
+        if not -1.0 <= float(shared_noise) <= 1.0:
+            raise ValueError("shared_noise is a fraction from -1 to 1")
+        self.shared_noise = float(shared_noise)
+        self._shared_draw: Optional[np.ndarray] = None       # IN L's draw of it, for IN R of the same buffer
         # An injected source on its own time base [design 12.9] (see the module's docstring): None, the inputs read the
         # outputs.
         self.source = source
@@ -450,7 +457,14 @@ class FakeAnalyzer(Transport):
             for hz, rms in self.hum:
                 v = v + rms * np.sqrt(2) * np.sin(2 * np.pi * hz * t + (0.7 if name == "IN R" else 0.0))
         if self.noise:
-            v = v + rng.normal(0.0, 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0), n)
+            sd = 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0)
+            own = rng.normal(0.0, sd, n)
+            if self.shared_noise:
+                if name == "IN L":
+                    self._shared_draw = rng.normal(0.0, sd, n)
+                sign = -1.0 if name == "IN R" and self.shared_noise < 0 else 1.0
+                own = math.sqrt(1.0 - abs(self.shared_noise)) * own + sign * math.sqrt(abs(self.shared_noise)) * self._shared_draw
+            v = v + own
         if self._risky_switch_at is not None:
             k = int((self._risky_switch_at + 1.0 - started) * fs) - frames_before   # about 1 s after the change
             if -2048 < k < n:
