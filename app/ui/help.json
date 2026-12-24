@@ -237,7 +237,7 @@
     "tvf.level": "0 dBV is 1 V RMS, and the highest level that this field takes. A line stage typically takes −20 to −10 dBV, a power amplifier 0 dBV or a little more for full output, and a phono stage −50 dBV or less. To go above 0 dBV, set Level control to DUT output voltage or DUT output power.",
     "xtalk.level": "Each output plays at this level in turn. A higher level shows weaker leakage above the noise. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power.",
     "cmrr.level": "Every pass plays at this level. A higher level lets you measure a higher rejection before the noise hides it. It can’t go above 0 dBV.",
-    "zout.level": "Both passes play at this level. Keep it low enough for the device to stay linear. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power."
+    "zout.level": "Both passes play at this level. Choose one at which the device is still linear. It can’t go above 0 dBV: to go higher, set Level control to DUT output voltage or DUT output power."
    },
    "risks": {
     "imp.level": "Before the level plays, a quiet first reading 40 dB lower predicts whether either input would get more than 40 V peak, and the run stops if one would.",
@@ -760,7 +760,7 @@
    ],
    "settings": {
     "tvl.stopAt": "The sweep ends at the first step above this figure, so that the device is not driven on into hard clipping. 3 % or 10 % suits a power amplifier. The first step may be above it, and so may a step whose THD+N is still falling, because noise reads high at a low level.",
-    "imd.stopAt": "Set it to keep an amplifier out of hard clipping. The first step may already be above the threshold, and so may a result that still falls as the level rises. For Multitone it applies to TD+N."
+    "imd.stopAt": "Use it so that an amplifier is not driven far into clipping. The first step may already be above the threshold, and so may a result that still falls as the level rises. For Multitone it applies to TD+N."
    }
   },
   "st_step": {
