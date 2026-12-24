@@ -27,6 +27,7 @@ window.QA = (() => {
   // (it answers once its file is written, which may take minutes, and changes nothing: it takes its turn, and holds up nothing)
   const LONG = /^POST \/api\/v1\/project\/export$/;
   QA.TURN_MS = 30000;
+  let inQueue = false;                                           // whether the settings change just asked for is in the queue (written)
   let queue = [], busy = null, stops = 0, lost = 0, cause = '', tellLost, whenLost;        // busy: the one that was sent and is not answered yet
   const lostAgain = () => { whenLost = new Promise((r) => { tellLost = r; }); };
   lostAgain();
@@ -47,7 +48,7 @@ window.QA = (() => {
       p.then(q.ok, q.no);
       if (LONG.test(q.what)) continue;
       busy = q;
-      const free = () => { busy = null; nextTurn(); };
+      const free = () => { busy = null; q.over(); nextTurn(); };
       let late = false;
       const t = setTimeout(() => { late = true; if (q.change) lose(null); free(); }, QA.TURN_MS);
       // (a change answered after its time: the state read again, as it may have been made after the ones sent since)
@@ -58,7 +59,12 @@ window.QA = (() => {
   const inTurn = (what, send) => {
     if (STOPS.test(what)) { stops += 1; takeOut((q) => STARTS.test(q.what), () => STOPPED); }
     if (!CHANGES.test(what) && !wordsOf(what)) return send();
-    return new Promise((ok, no) => { queue.push({ what, send, ok, no, change: CHANGES.test(what) }); nextTurn(); });
+    return new Promise((ok, no) => {
+      const q = { what, send, ok, no, change: CHANGES.test(what), over: () => {} };
+      if (q.change) { inQueue = true; counted(new Promise((r) => { q.over = r; })); }       // (under way until answered, or its time is up)
+      queue.push(q);
+      nextTurn();
+    });
   };
   // What is asked for before its request can be made (Run reads the hookup first, the close of a project waits for the changes under
   // way): `pressed` as it is pressed, and `overtaken` before the request, which gives why it is not to be sent any more, or null
@@ -1433,10 +1439,10 @@ window.QA = (() => {
   QA.S.asked = {};
   QA.askedDrawn = () => { Object.keys(QA.S.asked).forEach((gk) => { if (QA.S.asked[gk].answered) delete QA.S.asked[gk]; }); };
   QA.valueNow = (g, k) => (QA.S.asked[g + '.' + k] ? QA.S.asked[g + '.' + k].v : ((QA.settings() || {})[g] || {})[k]);
-  // every settings write under way (QA.settled waits for them all: the hookup sheet's Confirm before it confirms)
+  // every settings change under way, until it is answered or its time is up (QA.settled waits for them: the hookup sheet's Confirm does)
   QA._pending = new Set();
   QA.settled = async () => { while (QA._pending.size) await Promise.allSettled(Array.from(QA._pending)); };
-  QA.setMany = (body, group, key, value) => counted(setManyNow(body, group, key, value));
+  QA.setMany = (body, group, key, value) => written(() => setManyNow(body, group, key, value));
   const setManyNow = async (body, group, key, value) => {
     if (group === undefined) {
       group = Object.keys(body)[0]; key = Object.keys(body[group])[0]; value = body[group][key];
@@ -1480,7 +1486,8 @@ window.QA = (() => {
   // refusal goes only where nothing newer was done to it, a refusal of another setting stays, and continuous mode stopped by
   // it is said. A refusal of the whole is said at the foot
   const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
-  QA.resetKeys = (keys) => counted(resetNow(keys));
+  const written = (send) => { inQueue = false; const p = send(); return inQueue ? p : counted(p); };      // (one in the queue is counted there)
+  QA.resetKeys = (keys) => written(() => resetNow(keys));
   const resetNow = async (keys) => {
     const mine = (QA._setSeq = (QA._setSeq || 0) + 1), S = QA.S.schema ? QA.S.schema.groups : {}, revs = {};
     keys.forEach((gk) => {

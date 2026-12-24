@@ -1761,15 +1761,20 @@
     (QA.COND_KEYS || []).forEach((k) => { delete S.dac[k.replace('dac.', '')]; });
     return JSON.stringify([s.projectChange, r, QA.sequenceRun(r.id), of('recipeOff') || [], of('recipeLevels') || {}, of('recipeEvery'), S, s.presets, s.parts]);
   };
-  // (S.ui.seqPlan: {mark, data: the answer, err: why there is none, in words}; neither while it is on its way)
+  // (S.ui.seqPlan: {mark, data: the answer, err: why there is none, in words}; neither while it is on its way, and no answer
+  // within the time that a settings change has is said; one that comes after all is taken)
   QA.readSequence = (r) => {
     const ask = QA.sequenceRun(r.id), P = QA.S.ui.seqPlan = { mark: QA.sequenceMark(r), data: null, err: null }, q = { recipe: r.id };
     if (ask.levels) q.levels = ask.levels;
     if (ask.every !== undefined) q.every = String(ask.every);
     if (ask.only) q.only = ask.only.join(',');
-    const over = (data, err) => { P.data = data; P.err = data ? null : err || 'The app did not answer.'; if (QA.S.ui.seqPlan === P) QA.render(); };
+    const over = (data, err) => { clearTimeout(late); P.data = data; P.err = data ? null : err || 'The app did not answer.'; if (QA.S.ui.seqPlan === P) QA.render(); };
+    const late = setTimeout(() => over(null, 'The app did not answer within ' + QA.TURN_MS / 1000 + ' s.'), QA.TURN_MS);
     return (async () => QA.get('/api/v1/hookup', q))().then((x) => over((x && x.recipe) || null), (e) => over(null, String((e && e.message) || e)));
   };
+  // The sequence was not started as a settings change before it was not made: said in place of the description (`why`, a sentence),
+  // which Retry asks for again
+  QA.sequenceNotStarted = (why) => { const r = QA.recipeOf(QA.S.ui.pendingRecipe); if (r) QA.S.ui.seqPlan = { mark: QA.sequenceMark(r), data: null, err: why, whole: true }; };
   // (the words for before it starts are the answer's too: where they changed since the sheet was opened, it shows the new ones,
   // and Done is asked again)
   const sequencePlan = (r) => {
@@ -1788,7 +1793,7 @@
     if (!P || (P.data && !P.data.blocked)) return '';
     if (P.data) return `<p class="hint warn seq-line" role="status">${esc(P.data.blocked.words)}</p>`;
     if (!P.err) return '<p class="hint seq-line" role="status">Working out what this sequence plays. You can confirm the hookup when the description appears.</p>';
-    return `<p class="hint warn seq-line" role="status">${esc('Couldn’t work out what this sequence plays. ' + P.err)} <button type="button" class="linkish" data-act="sequence-again">Retry</button></p>`;
+    return `<p class="hint warn seq-line" role="status">${esc((P.whole ? '' : 'Couldn’t work out what this sequence plays. ') + P.err)} <button type="button" class="linkish" data-act="sequence-again">Retry</button></p>`;
   };
   // What a recipe will play, in words, for the hookup sheet before it runs, of the steps that will run alone: how they set
   // their level (a probe of the gain first where it is the device's output), what searches up to the ceiling, the loads it

@@ -1193,6 +1193,139 @@ def test_run_opens_the_sheet_with_the_words_that_the_description_carries(app):  
     assert {rid: read(c, rid)["recipe"]["before"] for rid in has} == has
 
 
+# -- the sheet and the window's queue of settings changes (QA.pressed, QA.settled) ------------------------------------------------
+# The window's requests as they go out, and held at the wire where `hold` says so, each let go or refused by hand
+WIRE = r"""const real = window.fetch, log = [], held = []; let hold = /^$/;
+  window.fetch = (u, o) => {
+    const line = ((o && o.method) || 'GET') + ' ' + u.replace('/api/v1/', '').replace(/\?.*/, '?');
+    if (/^(PATCH settings|GET hookup\?|POST (settings\/undo|hookup\/confirm|recipes\/.*\/run|run|outputs\/off))$/.test(line)) log.push(line.replace(/recipes\/.*\/run/, 'recipes/run'));
+    if (!hold.test(line)) return real(u, o);
+    return new Promise((a, z) => held.push({ go: () => real(u, o).then(a, z), no: (m) => a(new Response(JSON.stringify({ error: { code: 'refused', message: m } }), { status: 400, headers: { 'Content-Type': 'application/json' } })) }));
+  };
+  const tick = (ms) => new Promise((r) => setTimeout(r, ms || 60)), until = async (f) => { for (let i = 0; i < 200; i++) { if (f()) return; await tick(50); } throw new Error('waited for ' + f); };
+  const S = () => { const d = document.querySelector('#sheet:not(.hidden) .hookup-dialog'); return d ? { line: (d.querySelector('.seq-line') || {}).textContent || '', off: d.querySelector('[data-act=hookup-confirm]').disabled,
+    ticks: Array.from(d.querySelectorAll('[data-act=hookup-check]')).every((e) => e.checked) } : null; };
+  const press = (q) => document.querySelector(q).click(), run = () => press('[data-act=recipe-run][data-id="RID"]'), confirm = () => press('#sheet [data-act=hookup-confirm]');
+  const ready = async () => { await until(S); document.querySelectorAll('#sheet [data-act=hookup-check]').forEach((e) => { if (!e.checked) e.click(); }); await until(() => S().ticks && !S().off); log.length = 0; said(); };
+  const said = () => QA.toastLog.splice(0).map((x) => x.text || x), jobs = () => (QA.S.server.job ? QA.S.server.job.id + ' ' + QA.S.server.job.state : ''), ends = () => until(() => /done$/.test(jobs())), rate = (r) => { QA.set('analyzer', 'rate', r); }, plan = () => QA.S.ui.seqPlan && QA.S.ui.seqPlan.data && QA.S.ui.seqPlan.data.plan, out = {};
+  await QA.put('/api/v1/view', { page: 'recipes' }); await until(() => document.querySelector('[data-act=recipe-run][data-id="RID"]'));
+  """
+
+
+@pytest.fixture
+def window(tmp_path):
+    """A sequence of two tones on the simulated analyzer, in the window: (the controller, its id, drive(js) -> what it returned)."""
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "c", trash=tmp_path / "t"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=None).start()
+    try:
+        ctl.connect()
+        ctl.new_project("Queue", {"dut": "device", "device": "Amp", "load": 8})
+        rid = ctl.save_recipe({"name": "Queue", "session": {"dut": "device"}, "steps": [step("thd", "One", level=-13.0), step("thd", "Two", level=-20.0)]})["id"]
+        ctl.set_view({"page": "recipes"})
+        with Browser(tmp_path / "b") as b:
+            seen = "!!(window.QA && QA.S && QA.S.server && QA.S.help && document.querySelector('[data-act=recipe-run]'))"
+            yield ctl, rid, lambda js: b.run(f"http://127.0.0.1:{srv.port}/", 1280, 900, seen, [{"eval": "(async () => { " + WIRE.replace("RID", rid) + js + " return out; })()"}])[0]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+NOT_STARTED = "The sequence was not started because "
+CHANGE, UNDO, CONFIRM, RUN = "PATCH settings", "POST settings/undo", "POST hookup/confirm", "POST recipes/run"
+
+
+@need_browser
+def test_a_change_on_its_way_is_waited_for_and_the_sheet_then_describes_what_it_left(window):
+    """A setting changed and Confirm and run pressed before the app has answered: nothing is confirmed or sent until it has, the sheet
+    then reads the description for the settings as they now are, and that one is what is confirmed and run. An Undo the same."""
+    ctl, rid, drive = window
+    got = drive("""
+      run(); await ready(); out.was = plan();
+      for (const [k, change] of [['set', () => rate(96000)], ['undo', () => { QA.post('/api/v1/settings/undo', {}).then(QA.takeSettings); }]]) {
+        hold = /^(PATCH settings|POST settings)/; change(); confirm(); await tick(300); const x = { waits: log.slice(), off: S().off };
+        hold = /^$/; held.shift().go(); await until(() => log.indexOf('GET hookup?') >= 0); await tick(300);
+        x.after = log.filter((l) => l !== 'GET hookup?'); x.open = !!S(); x.rate = QA.settings().analyzer.rate; await ready(); x.plan = plan(); out[k] = x;
+      }
+      confirm(); await ends(); out.sent = log.slice();""")
+    here = {48000: ctl.hookup_for(rid)["recipe"]["plan"]}
+    assert got["set"] == {"waits": [CHANGE], "off": True, "after": [CHANGE], "open": True, "rate": 96000, "plan": got["set"]["plan"]} and got["set"]["plan"] != got["was"], got
+    assert got["undo"] == {"waits": [UNDO], "off": True, "after": [UNDO], "open": True, "rate": 48000, "plan": got["was"]} and got["was"] == here[48000], got
+    assert got["sent"] == [CONFIRM, RUN] and len(ctl.jobs) == 1, got
+
+
+@need_browser
+def test_a_change_that_fails_or_is_never_answered_starts_nothing_and_the_sheet_says_why(window):
+    """Refused, or not answered in the queue's time, with Confirm and run pressed behind it: nothing is confirmed and nothing sent, the
+    sheet stays with its ticks, says why and offers Retry, and after that it can be confirmed and run, also with the change still
+    unanswered."""
+    ctl, rid, drive = window
+    got = drive("""
+      try {
+        run(); await ready(); hold = /^PATCH settings/; rate(96000); confirm(); await tick(); held.shift().no('analyzer.rate: not now'); await tick(200);
+        out.refused = [log.slice(), S(), said().pop()]; press('#sheet [data-act=sequence-again]'); await until(() => !S().off); out.again = S();
+        log.length = 0; QA.TURN_MS = 300; rate(96000); confirm(); await tick(100); out.waits = [log.slice(), S().off]; await tick(500);
+        out.silent = [log.slice(), S(), said().pop()]; press('#sheet [data-act=sequence-again]'); await until(() => !S().off); log.length = 0; confirm(); await ends(); out.sent = log.slice(); out.held = held.length;
+      } finally { QA.TURN_MS = 30000; }""")
+    refused = NOT_STARTED + "an earlier settings change failed. Analyzer sample rate: not now."
+    silent = NOT_STARTED + "the app did not answer an earlier settings change within 0.3 s. Check the settings, then try again."
+    assert got["refused"] == [[CHANGE], {"line": refused + " Retry", "off": True, "ticks": True}, refused], got["refused"]
+    assert got["again"] == {"line": "", "off": False, "ticks": True}
+    assert got["waits"] == [[CHANGE], True] and got["silent"] == [[CHANGE], {"line": silent + " Retry", "off": True, "ticks": True}, silent], got["silent"]
+    assert got["sent"] == [CONFIRM, RUN] and got["held"] == 1 and len(ctl.jobs) == 1, got
+
+
+@need_browser
+def test_a_stop_while_the_sheet_s_run_waits_starts_nothing(window):
+    """Stop while Confirm and run waits for a change, while the confirmation is on its way, while the run itself waits its turn, and while
+    Run still reads the hookup: the run never goes, and nothing is said."""
+    ctl, rid, drive = window
+    got = drive("""
+      const stop = () => QA.actions['outputs-off'](), end = async (k) => { hold = /^$/; held.splice(0).forEach((h) => h.go()); await tick(400); out[k] = [log.filter((l) => l !== 'GET hookup?'), !!S(), said()]; if (S()) press('#sheet [data-act=hookup-cancel]'); await QA.post('/api/v1/hookup/revoke', {}); await until(() => !QA.S.server.hookup.confirmed && !S()); };
+      run(); await ready(); hold = /^PATCH settings/; rate(96000); confirm(); await tick(); stop(); await tick(); await end('change');
+      run(); await ready(); hold = /confirm$/; confirm(); await tick(); stop(); await tick(); await end('confirmation');
+      run(); await ready(); hold = /^(PATCH settings|POST hookup.confirm)/; confirm(); await tick(); rate(48000); await tick(); held.shift().go(); await tick(200); stop(); await tick(); await end('run');
+      log.length = 0; hold = /^GET hookup$/; run(); await tick(); stop(); await tick(); await end('reading');""")
+    off = "POST outputs/off"
+    assert got["change"] == [[CHANGE, off], False, []], got["change"]
+    assert got["confirmation"] == [[CONFIRM, off], False, []], got["confirmation"]
+    assert got["run"] == [[CONFIRM, CHANGE, off], False, []], got["run"]
+    assert got["reading"] == [[off], False, []], got["reading"]
+    assert not ctl.jobs
+
+
+@need_browser
+def test_a_description_that_is_not_answered_and_a_change_that_fails_while_run_reads(window):
+    """The request for the description takes no turn: with a change held it is still asked and answered. One that is never answered
+    leaves the sheet, after the queue's time, with why and Retry, and its answer is still taken if it comes. A change made before
+    Run that fails while Run reads the hookup: no sheet opens, and the line at the foot says why."""
+    ctl, rid, drive = window
+    got = drive("""
+      try {
+        hold = /^PATCH settings/; rate(96000); run(); await ready(); out.beside = [held.length, S()]; held.shift().go(); hold = /^$/; await tick(300); await ready();
+        press('#sheet [data-act=hookup-cancel]'); await until(() => !S());
+        QA.TURN_MS = 300; hold = /^GET hookup\\?/; run(); await until(S); await tick(100); out.asked = S().line; await tick(500); out.silent = S();
+        held.shift().go(); await until(() => !S().line); out.late = S().line; press('#sheet [data-act=hookup-cancel]'); await until(() => !S());
+        QA.S.ui.seqPlan = null; run(); await until(S); await tick(500); hold = /^$/; press('#sheet [data-act=sequence-again]'); await until(() => !S().line); out.retried = S().line; press('#sheet [data-act=hookup-cancel]'); await until(() => !S());
+        QA.TURN_MS = 30000; held.length = 0; hold = /^(PATCH settings|GET hookup$)/; rate(48000); run(); await tick(); said(); held[0].no('analyzer.rate: not now'); await tick(); held[1].go(); hold = /^$/; await tick(300); out.quick = [!!S(), said().pop()];
+      } finally { QA.TURN_MS = 30000; }""")
+    assert got["beside"] == [1, {"line": "", "off": False, "ticks": True}], got
+    assert got["asked"] == "Working out what this sequence plays. You can confirm the hookup when the description appears."
+    assert got["silent"]["line"] == "Couldn’t work out what this sequence plays. The app did not answer within 0.3 s. Retry" and got["silent"]["off"] is True, got
+    assert got["late"] == got["retried"] == "", got
+    assert got["quick"] == [False, NOT_STARTED + "an earlier settings change failed. Analyzer sample rate: not now."], got["quick"]
+    assert not ctl.jobs
+
+
+@need_browser
+def test_a_measurement_s_own_sheet_starts_nothing_behind_a_change_that_failed(window):
+    ctl, rid, drive = window
+    got = drive("""
+      await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.actions.single(); await ready(); hold = /^PATCH settings/; rate(96000); confirm(); await tick();
+      held.shift().no('analyzer.rate: not now'); await tick(300); hold = /^$/; out.refused = [log.slice(), S(), said().pop()]; log.length = 0; confirm(); await ends(); out.sent = log.slice();""")
+    assert got["refused"] == [[CHANGE], {"line": "", "off": False, "ticks": True}, "The run was not started because an earlier settings change failed. Analyzer sample rate: not now."], got
+    assert got["sent"] == [CONFIRM, "POST run"], got
+
+
 # -- the Python client and the command line -----------------------------------------------------------------------------------
 def test_the_client_and_the_command_line_read_the_description(app, capsys, monkeypatch):  # noqa: F811
     c, ctl, tmp = app

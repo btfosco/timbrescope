@@ -1264,12 +1264,13 @@
   // The changes under way made, before a project is closed (each saved in its project); one that fails, or is not answered in time: said,
   // and the project stays open
   const changesMade = async (what) => { const at = QA.pressed(); await Promise.race([QA.settled(), at.whenLost]); const over = QA.overtaken(at, what); if (over) QA.fail(over); return !over; };
+  const startOf = (action) => 'POST /api/v1/' + (action === 'recipe' ? 'recipes/x/run' : action === 'live' ? 'live/start' : action);
   async function start(action) {
     const at = QA.pressed();
     // the hookup's checks follow the latest settings: fetch them first, so the sheet asks the right questions
     const hk = await call(() => QA.get('/api/v1/hookup'));
     // (stopped meanwhile, or a change made before Run failed meanwhile: nothing starts, and no sheet opens for it)
-    const over = QA.overtaken(at, 'POST /api/v1/' + (action === 'recipe' ? 'recipes/x/run' : action === 'live' ? 'live/start' : action));
+    const over = QA.overtaken(at, startOf(action));
     if (over) { QA.fail(over); return; }
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     const page = QA.page(), S = QA.settings();
@@ -1455,11 +1456,12 @@
   // with its reason beside the box, the ticks as they were, nothing run
   QA.COND_KEYS = ['dac.supply', 'dac.warmupMin', 'dac.temperatureC', 'dac.emphasis'];
   // (fix 2, item 1: only the conditions edited in this sheet can hold its Confirm, and only while their error stands)
-  QA.condsSettled = async (sh) => {
+  // (`at`, QA.pressed as Confirm was pressed: a change that fails, or is not answered in time, ends the wait)
+  QA.condsSettled = async (sh, at) => {
     const box = document.activeElement;
     if (box && box.closest && box.closest('#sheet .conds') && /^(INPUT|SELECT|TEXTAREA)$/.test(box.tagName)) box.blur();     // (its change commits it)
     if (sh) { sh.committing = true; QA.render(); }            // (fix 2, item 2: while waiting the sheet takes no input)
-    try { await QA.settled(); } finally { if (sh) { sh.committing = false; } }
+    try { await Promise.race([QA.settled(), at.whenLost]); } finally { if (sh) { sh.committing = false; } }
     return !Object.keys((sh && sh.edited) || {}).some((k) => QA.S.ui.fieldErr[k]);
   };
   // (a sequence's, only with what it plays on the sheet: QA.sequenceReady; its hookup confirmed already, nothing is described)
@@ -1468,7 +1470,19 @@
     const sh = QA.S.ui.sheet;
     if (!sheetReady(sh) || sh.committing) return;
     const plan = sh.action === 'recipe' && !sh.hookupHeld ? QA.sequenceReady().plan : null;      // (as it stood on the sheet when pressed)
-    if (!(await QA.condsSettled(sh))) { if (QA.S.ui.sheet === sh) QA.render(); return; }
+    // (stopped since it was pressed: the sheet closes and nothing starts. A settings change that was under way and was not made:
+    // nothing is confirmed or started, and the reason is said, on a sequence's sheet too, where Retry reads its description again)
+    const at = QA.pressed(), overtaken = () => {
+      const over = sh.action === 'check' ? null : QA.overtaken(at, startOf(sh.action));
+      if (!over) return false;
+      QA.fail(over);
+      if (QA.S.ui.sheet === sh && over.quiet) QA.closeSheet();
+      else if (QA.S.ui.sheet === sh && sh.action === 'recipe') QA.sequenceNotStarted(over.message);
+      QA.render();
+      return true;
+    };
+    if (!(await QA.condsSettled(sh, at))) { if (QA.S.ui.sheet === sh) QA.render(); return; }
+    if (overtaken()) return;
     // (after the wait every prerequisite again: the same sheet still open, every tick, the sequence's Done)
     if (!sheetReady(sh)) { if (QA.S.ui.sheet === sh) QA.render(); return; }
     if (sh.hookupHeld) { QA.closeSheet(); QA.render(); go(sh.action, sh.meas); return; }
@@ -1491,6 +1505,7 @@
     if (QA.S.ui.cancelHeld && QA.S.ui.sheet === sh) await new Promise((res) => { (QA.S.ui.cancelWaits || (QA.S.ui.cancelWaits = [])).push(res); });
     // (dismissed while the confirmation was sent, Cancel or Escape: the hookup stands confirmed, and nothing starts)
     if (QA.S.ui.sheet !== sh || !sheetReady(sh)) { QA.render(); return; }
+    if (overtaken()) return;
     QA.closeSheet();
     QA.render();
     if (sh.action === 'check') { QA.toast('Hookup confirmed. Run goes straight ahead until the bench changes.'); return; }
@@ -1660,6 +1675,7 @@
   });
   // -- recipes ---------------------------------------------------------------------------------------------------------------
   QA.on('recipe-run', async (t) => {
+    const at = QA.pressed();
     await QA.tickWrites;                                           // the last tick written first: the run takes it
     const r = QA.recipeOf(t.dataset.id), ask = r ? QA.levelRun(r) : {};
     if (ask === null) { QA.toast('Type the level first: a number in its unit.'); return; }
@@ -1684,6 +1700,9 @@
       bound = await call(() => QA.get('/api/v1/recipes/' + r.id, { levels: q }));
       if (!bound) { QA.S.ui.pendingRecipe = null; QA.toast('The sequence’s words for these levels could not be read: nothing was started.'); return; }
     }
+    // (stopped meanwhile, or a change made before Run failed meanwhile: nothing starts, and no sheet opens for it)
+    const over = QA.overtaken(at, startOf('recipe'));
+    if (over) { QA.fail(over); return; }
     const before = (bound && bound.before) || '';
     if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key, before, beforeOk: false }; QA.render(); return; }
     // the hookup holds: the sheet asks only what is to be set first (its hookup isn't asked again, nor sent again)
