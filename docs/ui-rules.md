@@ -51,7 +51,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   measurement. A card is at least 350 px wide at 1440 and 1280; where two of that width do not fit (a CSS container
   named `step`), there is one stack.
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
-  *Checked by `test_ui_rules_pattern.py`.*
+  *Checked by `test_ui_rules_pattern.py`.* On a page it is a line of the card that it belongs to: the levels of a Stepped level
+  sweep that a DAC plays stand under Format, in Signal source.
 
 ## 2. Rows
 
@@ -154,9 +155,11 @@ row is marked, but keeps its line with its own Reset.
 
 The blue mark is on in the sequence editor and on the pages listed in `MARKS_DEFAULT` in `panels.js`. **To add a page**, put
 its id in that list, and add it to the pages of `test_the_mark_is_on_for_the_pages_listed_alone`. A page marks its own settings
-but for those that only say how a result is shown (kind `view`): the ones that its cards' Reset card puts back.
+but for those that only say how a result is shown (kind `view`): the ones that its cards' Reset card puts back. The default comes
+from `QA.defaultIn()` in `core.js`, and the app's own `default_in()` gives Reset the same one. If a Reset would put one end of a range past
+the other, the app refuses it with the cause, as it refuses a typed value.
 
-*Checked by `test_ui_rules_pattern.py`.*
+*Checked by `test_ui_rules_pattern.py`, and for the sweep pages by `test_ui_rules_phase3_sweeps.py`.*
 
 ## 7. What a step takes from the project
 
@@ -254,7 +257,6 @@ stands over it.*
 ## Decided, not built yet
 
 - **Two stacks of cards** on the Project, Signal path and Analyzer pages, as in the sequence editor (rule 1).
-- **The blue mark** of rule 6 on the measurement pages other than Level & distortion: each page is added to `MARKS_DEFAULT` with the
+- **The blue mark** of rule 6 on the measurement pages that `MARKS_DEFAULT` does not list yet: each page is added with the
   release that arranges it.
 - **One filled button** in every other window (rule 8).
-- Settling tolerance has short choices in the sequence editor ("Within 0.1 dB"); the sweep pages take them with their own release.

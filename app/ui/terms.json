@@ -2872,7 +2872,10 @@
    ],
    "labelOnlyWas": [
     "across the load"
-   ]
+   ],
+   "hintsByKey": {
+    "imp.rin": "The load that the analyzer’s input puts on the part."
+   }
   },
   {
    "name": "Shunt capacitance",
@@ -7249,7 +7252,10 @@
    ],
    "ids": [
     "n-087"
-   ]
+   ],
+   "hintsByKey": {
+    "tvl.dist": "Shows distortion in dB, in percent or in dBV."
+   }
   },
   {
    "name": "dB",

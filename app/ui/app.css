@@ -368,6 +368,8 @@ select.away { border-color: var(--accent); }
 .segs[data-form="two"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .segs:is([data-form="one"], [data-form="stack"]) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
 .segs[data-form="own"] { grid-auto-columns: auto; }
+/* (Settling tolerance on the sweep pages: two by two in a narrow card, so that no figure is parted from its unit) */
+@container card (max-width: 319.98px) { .segs:is([data-ck="tvf.settle"], [data-ck="tvl.settle"]) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container card (min-width: 320px) { .segs[data-form="stack"] { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; } }
 @container card (min-width: 185px) { [data-fit="1"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
 @container card (min-width: 210px) { [data-fit="2"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }

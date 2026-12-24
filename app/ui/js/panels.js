@@ -125,7 +125,7 @@
   // The pages whose rows are marked where their setting is away from the default: a tinted row with a blue bar at its left, and
   // under the control "Default 1.4 s · Reset". The sequence editor's are always marked; a page is added here with the release
   // that gives it its arrangement. (Amber is another mark: a setting changed since the run on show, `chg` below)
-  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd'];
+  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp'];
   // How a row's setting stands to its default, or null where nothing is marked:
   // {kind: 'default', def} away from the default, which Reset puts back; in the sequence editor also {kind: 'project'}, stated in
   // the step in place of the project's, which Use project takes; {kind: 'token', def}, worked out when the step runs
@@ -133,8 +133,8 @@
   const ownOf = (g, k) => {
     if (cr) return cr.mark ? cr.mark(g, k) : null;
     if (idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
-    const f = (((QA.S.schema || {}).groups || {})[g] || {})[k];
-    return f && f.kind !== 'view' && JSON.stringify(S[g][k]) !== JSON.stringify(f.default) ? { kind: 'default', def: f.default } : null;
+    const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]);
+    return f && f.kind !== 'view' && JSON.stringify(S[g][k]) !== JSON.stringify(def) ? { kind: 'default', def } : null;
   };
   // its line under the control. words: the default as the control writes it, with its unit
   const ownLine = (g, k, lbl, own, words) => {
@@ -213,7 +213,7 @@
     const sent = QA.sentinelWords(g, k, x);
     if (sent) return sent;
     if (x === null || x === undefined || x === '') return QA.valueWords(g, k, x);
-    const t = (rel !== null && rel !== undefined ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/^-/, '−');
+    const t = (rel !== null && rel !== undefined ? m(+x - rel, 1) : fmt ? fmt(x) : String(x)).replace(/(^|, ?)-(?=\d)/g, '$1−');
     return t + (unit ? ' ' + (rel !== null && rel !== undefined ? 'dBrG' : unit) : '');
   };
   const undoTip = (it, words) => (it.inferred ? 'Put back ' + words + ', as this run was made'
@@ -641,7 +641,7 @@
     // never a panel's Defaults)
     rows.join('').replace(/<!--source-row-->[\s\S]*?<!--\/source-row-->/g, '').replace(/data-set="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { if (g === page && sch[k] && sch[k].kind !== 'view' && keys.indexOf(k) < 0) keys.push(k); return all; });
     if (!keys.length) return null;
-    return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(sch[k].default)).length };
+    return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(QA.defaultIn(page, k, cur))).length };
   };
   // "2 changed" on a folded panel's head: how many settings in it changed since the run on show, so a change is never
   // out of sight
@@ -937,8 +937,7 @@
     const CROSS = { warn: 'One device output to both inputs by a splitter: shared figures added. Each run stops for the splitter first; put the inputs back for an ordinary run.' };
     const dwellOpts = [{ v: 0, label: 'None' }, { v: 0.1, label: '0.1 s' }, { v: 0.5, label: '0.5 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }];
     const dwellRow = (meas) => R.pick(meas, 'dwell', 'Dwell time', dwellOpts, 'dwell');
-    const settleRow = (meas) => R.pick(meas, 'settle', 'Settling tolerance', [{ v: null, label: 'Off' }].concat([0.1, 0.05, 0.01].map((v) => ({ v, label: (cr ? 'Within ' : 'Until two readings agree within ') + v + ' dB' }))), 'settling',      // (short in the sequence editor; the sweep pages take the short form with their own release)
-     
+    const settleRow = (meas) => R.pick(meas, 'settle', 'Settling tolerance', [{ v: null, label: 'Off' }].concat([0.1, 0.05, 0.01].map((v) => ({ v, label: 'Within ' + v + ' dB' }))), 'settling',
       S[meas].settle ? { fact: 'Up to five tries per step, at least twice the time' } : {});
     // Level control the generator, or at the device's output in volts or watts (a probe measures the gain first).
     const driveOpts = [{ v: 'Generator', label: 'Generator', tip: 'dBV at the DUT input: what the analyzer plays' },
@@ -1281,6 +1280,9 @@
   };
   const analysisRows = () => [R.pick('dac', 'notchQ', 'Notch Q', choicesOf('dac', 'notchQ').map((q) => ({ v: q, label: String(q) })), 'dac_notch'),
     R.inp('dac', 'gateExcessNs', 'Clock wander limit', 'ns', 'dac_gate'), R.inp('dac', 'gateMarginDb', 'Clock error margin', 'dB', 'dac_gate')];
+  // The levels of a stepped sweep that a DAC plays: in the Sweep card of the frequency sweep, and under Format on the level sweep,
+  // whose DAC run reads nothing else of its page
+  const dacLevels = () => R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped');
   // The compact form a DAC-capable page shows: the format in a line, set on the DAC page
   const formatLine = (pg) => {
     const d = S.dac;
@@ -1290,7 +1292,7 @@
         // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
         : S.dac.format === 'DSD' && pg === 'imd' ? { fact: 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD; the other pairs, the multitone and Three-tone are PCM only. It takes its format from the DAC page and nothing from this page.' }
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
-        : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page, the rest from the DAC page' : 'Takes all its settings from the DAC page' }),
+        : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page, the rest from the DAC page' : 'Takes all its settings from the DAC page' }), pg === 'tvl' ? dacLevels() : '',
     `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
   };
   const signalPanel = (pg) => {
@@ -1428,20 +1430,20 @@
         R.pick('fr', 'nfft', 'FFT size', [4096, 8192, 16384, 32768, 65536].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + m(c.rate / n, 1) + ' Hz steps' })), 'fr_noise'),
         R.pick('fr', 'periodic', 'Noise type', ['Periodic', 'Random'], 'fr_noise'),
         R.pick('fr', 'navg', 'Averages', [4, 8, 16, 32, 64, 128].map((n) => ({ v: n, label: String(n) })), 'fr_noise', { fact: QA.secs(nLen / c.rate) + ' of noise' }));
-      else gen.push(R.pick('fr', 'sweeps', 'Sweep averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: no averaging' : String(v) })), 'fr_sweeps', F.sweeps > 1 ? { fact: 'Noise is ' + m(10 * Math.log10(F.sweeps), 0) + ' dB lower' } : {}),
+      else gen.push(R.pick('fr', 'sweeps', 'Sweep averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? 'None' : String(v) })), 'fr_sweeps', F.sweeps > 1 ? { fact: 'Noise is ' + m(10 * Math.log10(F.sweeps), 0) + ' dB lower' } : {}),
         R.pick('fr', 'len', 'Sweep length', lenOpts, 'fr_len'),
         R.pick('fr', 'fade', 'Sweep fade', [{ v: 0, label: 'None' }, { v: 1, label: '1 ms' }, { v: 5, label: '5 ms' }, { v: 10, label: '10 ms' }], 'fr_fade', F.fade ? {} : { warn: 'Starts and stops abruptly: some energy splashes across the band.' }));
       return [
         panel('Generator', 'generator', gen.concat(c.outRows(dFr ? NaN : lv))),
         c.inputPanel('fr', c.driveSig('fr', lv)),
-        panel('Analysis', 'analysis', [R.pick('fr', 'ref', 'Reference signal', ['Generator', 'Right input'], 'fr_ref'),
+        panel('Analysis', 'fr_analysis', [R.pick('fr', 'ref', 'Reference signal', ['Generator', 'Right input'], 'fr_ref'),
           R.pick('fr', 'loop', 'Loop gain', ['Off', 'On'], 'fr_loop'),
           R.pick('fr', 'bwRef', 'Bandwidth reference', [{ v: 'Passband median', label: 'Passband median' }, { v: '1 kHz', label: QA.hzShort(+F.normHz || 1000) }], 'fr_corners', { fact: F.bwRef === '1 kHz' ? 'Relative to the gain at ' + QA.hzShort(+F.normHz || 1000) : 'Relative to the median gain from ' + QA.hzShort((+F.normHz || 1000) / Math.sqrt(10)) + ' to ' + QA.hzShort((+F.normHz || 1000) * Math.sqrt(10)) }),
           ...(() => {
             const fc = S.frCorrection || {}, cal = fc.cal, cv = fc.curve;
             return [R.pick('fr', 'cal', 'Path calibration', ['Off', 'On'], 'fr_cal', cal ? { fact: 'Stored from ' + cal.runId + ', ' + QA.fmtDay(cal.created) + ' ' + (cal.created || '').slice(11, 16) + ', at ' + (cal.rate / 1000) + ' kHz' + (F.cal === 'On' ? ' · taken out of every response' : '') }
                 : F.cal === 'On' ? { warn: 'Nothing stored yet: measure the path without the device, then store that run.' } : {}),
-              `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response shown becomes what later measurements are read against"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Forget it', 'fr-cal-clear') : ''}</div></div>`,
+              `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response shown becomes what later measurements are read against"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Remove the calibration', 'fr-cal-clear') : ''}</div></div>`,
               R.pick('fr', 'target', 'Target curve', [{ v: 'Flat', label: 'Flat' }, { v: 'RIAA', label: 'The RIAA curve' }, { v: 'RIAA + IEC 7950 µs', label: 'RIAA + IEC 7950 µs' }], 'fr_target'),
               R.pick('fr', 'corr', 'Correction curve', ['Off', 'On'], 'fr_curve', cv ? { fact: cv.name + ' · ' + cv.points.length + ' points, ' + c.span(cv.points) + (cv.points[0].length > 2 ? ', with phase' : '') + (F.corr === 'On' ? ' · taken out of every response' : '') } : F.corr === 'On' ? { warn: 'No curve yet: import one.' } : {}),
               ...(F.corr === 'On' ? [R.pick('fr', 'corrOn', 'Correction channels', ['Both inputs', 'IN L', 'IN R'], 'fr_curve', rel && F.corrOn !== 'IN L' && F.corrOn !== 'IN R' ? { warn: 'On both inputs it cancels in L over R: choose the input whose path it belongs to.' } : {})] : []),
@@ -1453,7 +1455,7 @@
         panel('LTspice', 'ltspice', [
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Import from LTspice', 'lt-import', 'title="The simulation’s .raw file, or File, Export data as text, with the AC analysis plot open"')}</div></div>`]
           .concat((QA.S.server.references || []).filter((r) => r.kind !== 'tran').map((r) => `<div class="row"><div class="trow2"><label class="rl" style="display: flex; gap: 6px; align-items: center"><input type="checkbox" data-act="lt-toggle" data-id="${esc(r.id)}" ${r.shown ? 'checked' : ''}> <b>${esc(r.name)}</b></label><small class="muted grow">${esc(r.traces.map((t) => t.name + (t.step ? ' ' + t.step : '')).slice(0, 4).join(', ') + (r.traces.length > 4 ? '…' : ''))}</small><button type="button" class="tool" data-act="lt-delete" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}" title="Delete it">✕</button></div></div>`))),
-        panel('Display', 'display', [R.pick('fr', 'view', 'Graph', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(noise || (F.method === 'Chirp' && F.sweeps > 1) ? ['Coherence'] : []), 'fr_view', F.method !== 'Chirp' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(F.view) >= 0 ? { warn: 'It needs the log sweep.' } : {})]
+        panel('Display', 'fr_view', [R.pick('fr', 'view', 'Graph', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Harmonics', 'Spectrogram', 'Nyquist', 'Nichols'].concat(noise || (F.method === 'Chirp' && F.sweeps > 1) ? ['Coherence'] : []), 'fr_view', F.method !== 'Chirp' && ['Impulse', 'Step', 'Harmonics', 'Spectrogram'].indexOf(F.view) >= 0 ? { warn: 'It needs the log sweep.' } : {})]
           .concat(F.view === 'Spectrogram' ? c.sgRows('fr') : [])
           .concat((F.loop === 'On' && ['Gain', 'Phase', 'Bode'].indexOf(F.view) >= 0) || F.view === 'Nyquist' || F.view === 'Nichols' ? [] : F.view === 'Gain' || F.view === 'Bode' ? [R.pick('fr', 'norm', 'Gain normalisation', [{ v: '1 kHz', label: 'Relative' }, { v: 'Absolute', label: 'Absolute' }], 'fr_norm'),
               R.inp('fr', 'normHz', 'Reference frequency', 'Hz', 'fr_norm'),
@@ -1547,12 +1549,12 @@
         panel('Impedance jig', 'imp', [R.txt('Jig series resistance', jig ? S.session.rs + ' Ω, from the Project page' : '✗ Choose Test configuration: Impedance jig on the Project page', jig ? 'var(--text)' : 'var(--danger)', 'imp_rs'),
           R.txt('DUT name', jig ? (S.session.device || 'not named') : '— (no jig chosen)', 'var(--text-2)', 'imp'),
           R.pick('path', 'mode', 'Signal path configuration', c.modeOpts, 'wiring', ub ? {} : { bad: 'The jig is wired unbalanced at both ends: choose Unbalanced.' }),
-          R.txt('Jig wiring', 'OUT L+ → resistor → node → part → ground. IN L+ at OUT L+, IN R+ at the node; IN L− and IN R− to ground', 'var(--text-2)', 'imp')], [jig ? 'Jig ' + S.session.rs + ' Ω' : 'No jig', jig ? 'var(--accent-weak)' : 'var(--danger-weak)', jig ? 'var(--accent)' : 'var(--danger)']),
+          R.txt('Jig wiring', 'OUT L+ → resistor → node → part → ground. IN L+ at OUT L+, IN R+ at the node; IN L− and IN R− to ground', 'var(--text-2)', 'imp')], jig ? null : ['No jig', 'var(--danger-weak)', 'var(--danger)']),      // (the resistor is in the first row)
         panel('Sweep', 'fr_method', [R.inp('imp', 'start', 'Start frequency', 'Hz', 'fr_range'), R.inp('imp', 'stop', 'Stop frequency', 'Hz', 'fr_range'),
           R.inp('imp', 'level', 'Generator level', 'dBV', 'gen_level', c.quiet('imp', jig && lh.fact ? { fact: QA.volts(I.level) + ' RMS at OUT L' + (S.session.rs > 0 ? ' · at most ' + QA.si(Math.pow(10, I.level / 20) / S.session.rs, 'A') + ' through the part' : '') } : lh), (v) => m(v, 1)),
           R.pick('imp', 'len', 'Sweep length', [65536, 131072, 262144, 524288, 1048576].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / c.rate) })), 'fr_len')]),
         c.inputPanel('imp', I.level),
-        panel('Display', 'display', [R.pick('imp', 'view', 'Graph', ['Impedance', 'Phase', 'R and X'], 'imp_view'),
+        panel('Display', 'imp_view', [R.pick('imp', 'view', 'Graph', ['Impedance', 'Phase', 'R and X'], 'imp_view'),
           R.pick('imp', 'smooth', 'Smoothing', [{ v: 'None', label: 'None' }, { v: '48', label: '1/48 octave' }, { v: '24', label: '1/24 octave' }, { v: '12', label: '1/12 octave' }, { v: '6', label: '1/6 octave' }, { v: '3', label: '1/3 octave' }], 'smooth'),
           R.pick('imp', 'rin', 'Analyzer input impedance', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin')]),
       ];
@@ -2015,8 +2017,7 @@
     const perStep = F.avg > 1 ? { fact: F.avg + ' blocks per step, ' + F.avg + ' × the time' } : {};
     if (QA.isDigital(S)) {
       // a DAC plays the sweep: of this panel it reads the frequencies alone (a level sweep, none); its levels are the test's
-      const levels = R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped');
-      return [panel('Sweep', 'stepped', (tvf ? planRows : []).concat([levels]), time ? [time] : null)].concat(
+      return (tvf ? [panel('Sweep', 'stepped', planRows.concat([dacLevels()]), time ? [time] : null)] : []).concat(
         [panel('Each step', 'stepped', [c.rangeRow(kind, sig), R.pick(kind, 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft')]),
           c.bandPanel(kind), panel('Display', 'st_show', [R.pick(kind, 'show', 'Graph', ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: QA.VIEW_WORDS[v] || v })), 'st_show')])]);
     }
@@ -2031,7 +2032,7 @@
         R.pick(kind, 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft'),
         ...(tvf ? [R.pick('tvf', 'fftMode', 'FFT size mode', ['Fixed', 'Adaptive'], 'st_adapt', F.fftMode !== 'Adaptive' ? {} : (() => { const big = plan.filter((f) => QA.adaptN(f, F.fft) > F.fft);
           return { fact: big.length ? big.length + ' low-frequency step' + (big.length > 1 ? 's use' : ' uses') + ' up to ' + QA.kpts(QA.adaptN(Math.min.apply(null, plan), F.fft)) : 'No step needs more than ' + QA.kpts(+F.fft) }; })())] : []),
-        R.pick(kind, 'avg', 'Averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', perStep),
+        R.pick(kind, 'avg', 'Averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? 'None' : String(v) })), 'st_avg', perStep),
         c.winRow(kind, {}, tvf && F.fftMode === 'Adaptive' ? Math.max(...plan.map((f) => QA.adaptN(f, F.fft))) : 0), R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')]),
       c.bandPanel(kind),
       panel('Display', 'st_show', [R.pick(kind, 'show', 'Graph', showOpts, 'st_show'),
@@ -2054,7 +2055,7 @@
         ['up to ' + QA.secs(+F.listen)]),
       panel('Each step', 'stepped', [c.rangeRow('tvf'),
         R.pick('tvf', 'fft', 'FFT size', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft'),
-        R.pick('tvf', 'avg', 'Averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', perStep),
+        R.pick('tvf', 'avg', 'Averages', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? 'None' : String(v) })), 'st_avg', perStep),
         R.pick('tvf', 'fit', 'Resample to FFT bin', [{ v: 'Resample', label: 'On' }, { v: 'Window', label: 'Off' }], 'fit_resample'),
         c.winRow('tvf', F.fit === 'Window' && leaky ? { warn: 'An outside source’s tones fall between the bins, and this window’s skirts read as noise: ' + (calm ? 'choose ' + calm + ', recommended' + (WIN_JOBS[calm] ? ' for ' + WIN_JOBS[calm] : '') + '.' : 'choose a window whose skirts fall further.') } : F.fit !== 'Window' && F.win === 'Rectangle' ? { warn: c.NO_WINDOW } : {}),
         R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures')]),
