@@ -137,7 +137,7 @@ def test_the_run_sheets_before_comes_from_the_picks_run_sends_and_a_failed_fetch
         asked.push([p, q || null]);
         if (p === '/api/v1/hookup') return new Promise(function (res) { gate = function () { res(JSON.parse(JSON.stringify(QA.S.server.hookup))); }; });
         if (fail) return Promise.reject(new Error('not reachable'));
-        return Promise.resolve(Object.assign({}, r, { before: 'words for ' + q['pick.level'] }));
+        return Promise.resolve(Object.assign({}, r, { before: 'words for ' + q.levels.level }));
       };
       QA.post = function () { return Promise.resolve({}); };
       var run = QA.actions['recipe-run']({ dataset: { id: 'amp-solid' } });

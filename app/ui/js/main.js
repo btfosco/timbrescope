@@ -1283,7 +1283,8 @@
     }
     go(action, page);
   }
-  async function go(action, page) {
+  // `plan`: of the description a sequence's sheet was confirmed on (its answer's `plan`)
+  async function go(action, page, plan) {
     QA.S.ui.refused = null;                       // (a refusal said on the page goes once Run is pressed again)
     try {
       // a sequence brings up the Test sequences page and stays there, or the window stays where it is, as the preference
@@ -1291,7 +1292,8 @@
       // (QA.sequenceRun is this body too, for the hookup sheet's words: one test holds the two together)
       if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({}, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {},
         ((QA.S.ui.recipeEvery || {})[QA.S.ui.pendingRecipe] !== undefined ? { every: QA.S.ui.recipeEvery[QA.S.ui.pendingRecipe] || false } : {}),
-        (QA.S.ui.pendingOnly ? { only: QA.S.ui.pendingOnly } : {})));     // (0.52.0) Run again what failed: those steps
+        (QA.S.ui.pendingOnly ? { only: QA.S.ui.pendingOnly } : {}),       // (0.52.0) Run again what failed: those steps
+        (plan ? { plan } : {})));
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
@@ -1300,6 +1302,13 @@
       if (e.code === 'dac_not_checked') { QA.S.ui.refused = { page, text: (e.detail && e.detail.say) || e.message, run: ((QA.S.server || {}).current || {})[page] || null }; QA.render(); return; }
       // (a run refused for what the Project page has not given it: the same, with the way to the Project page)
       if ((e.code === 'zout_setup' || e.code === 'imp_setup' || e.code === 'drive_unmet' || e.code === 'pad_in_the_way') && (page === 'zout' || page === 'imp')) { QA.S.ui.refused = { page, setup: true, to: (e.detail && e.detail.to) || '', text: e.message, project: QA.S.server.project ? QA.S.server.project.path : null, run: ((QA.S.server || {}).current || {})[page] || null }; QA.render(); return; }
+      // the sequence would now play otherwise than its sheet said: said, and the sheet opened again on what it plays now
+      if (e.code === 'plan_changed') {
+        QA.toast(e.message, 12000);
+        QA.S.ui.seqPlan = null;                       // (what changed may be nothing that this window has seen: asked for afresh)
+        await QA.actions['recipe-run']({ dataset: Object.assign({ id: QA.S.ui.pendingRecipe }, QA.S.ui.pendingOnly ? { steps: QA.S.ui.pendingOnly.join(',') } : {}) });
+        return;
+      }
       if (e.code !== 'hookup_not_confirmed' && e.code !== 'dac_hookup_not_confirmed') { QA.fail(e); return; }
       // the hookup as it now is: one that lapsed since it was read is asked again, the DAC's as the analyzer's [design 12.3]
       const hk = await call(() => QA.get('/api/v1/hookup'));
@@ -1416,6 +1425,8 @@
     QA.S.ui.sheet = null;
     if (QA.forget) QA.forget('sheet');
   };
+  // what the sequence plays could not be worked out: asked for again
+  QA.on('sequence-again', () => { const r = QA.recipeOf(QA.S.ui.pendingRecipe); if (r) { QA.readSequence(r); QA.render(); } });
   QA.on('refused-close', () => { QA.S.ui.refused = null; QA.render(); });
   QA.on('stopped-close', (t) => { QA.S.ui.stoppedSeen = t && t.dataset ? t.dataset.job : null; QA.render(); });
   // the sheet's Test conditions: Change turns that one line into its box, in place (nothing else on the sheet moves,
@@ -1451,10 +1462,12 @@
     try { await QA.settled(); } finally { if (sh) { sh.committing = false; } }
     return !Object.keys((sh && sh.edited) || {}).some((k) => QA.S.ui.fieldErr[k]);
   };
-  const sheetReady = (sh) => !!sh && QA.S.ui.sheet === sh && sh.checks.every(Boolean) && (!sh.before || sh.beforeOk);
+  // (a sequence's, only with what it plays on the sheet: QA.sequenceReady; its hookup confirmed already, nothing is described)
+  const sheetReady = (sh) => !!sh && QA.S.ui.sheet === sh && sh.checks.every(Boolean) && (!sh.before || sh.beforeOk) && (sh.action !== 'recipe' || sh.hookupHeld || !!QA.sequenceReady());
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
     if (!sheetReady(sh) || sh.committing) return;
+    const plan = sh.action === 'recipe' && !sh.hookupHeld ? QA.sequenceReady().plan : null;      // (as it stood on the sheet when pressed)
     if (!(await QA.condsSettled(sh))) { if (QA.S.ui.sheet === sh) QA.render(); return; }
     // (after the wait every prerequisite again: the same sheet still open, every tick, the sequence's Done)
     if (!sheetReady(sh)) { if (QA.S.ui.sheet === sh) QA.render(); return; }
@@ -1481,7 +1494,7 @@
     QA.closeSheet();
     QA.render();
     if (sh.action === 'check') { QA.toast('Hookup confirmed. Run goes straight ahead until the bench changes.'); return; }
-    go(sh.action, sh.meas);
+    go(sh.action, sh.meas, plan);
   });
   QA.on('hookup-revoke', () => call(() => QA.post('/api/v1/hookup/revoke', {})));
   // The question put before quitting while something plays: Quit (the app quits, the outputs silent, a job kept as
@@ -1661,14 +1674,14 @@
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     // what the person must know or set before it starts (a warm-up, the volume) is on this one sheet, confirmed once with
     // the hookup: the run then stops only where the bench must change (the owner, 26 November)
-    // the `before` of the level picked, as the app binds it (GET /recipes/{id}?pick.…), not the default level's
+    // the `before` of the level picked, as the app binds it (GET /recipes/{id}?levels=), not the default level's
     // (from the very picks Run sends, taken before anything was fetched, never the card read again; a fetch that fails
     // stops here, never the default level's words instead)
     let bound = r;
     const L = (r && r.levels) || {}, q = {};
-    Object.keys(ask || {}).forEach((n) => { if (!L[n] || ask[n] !== L[n].default) q['pick.' + n] = ask[n]; });
+    Object.keys(ask || {}).forEach((n) => { if (!L[n] || ask[n] !== L[n].default) q[n] = ask[n]; });
     if (r && Object.keys(q).length) {
-      bound = await call(() => QA.get('/api/v1/recipes/' + r.id, q));
+      bound = await call(() => QA.get('/api/v1/recipes/' + r.id, { levels: q }));
       if (!bound) { QA.S.ui.pendingRecipe = null; QA.toast('The sequence’s words for these levels could not be read: nothing was started.'); return; }
     }
     const before = (bound && bound.before) || '';

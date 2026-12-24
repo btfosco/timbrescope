@@ -406,9 +406,10 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     assert "It stops to ask for a second load of 16 Ω (twice the first, 8 Ω) at step 13." in plays[0]
     assert "It stops to ask for a second load of 4 Ω (half the first, 8 Ω) at step 12." in plays[1]
     assert "It stops to ask for a load of 330 Ω before step 1 and a load of 33 Ω before step 9." in plays[2]
-    c.set(session={"load": 0})
-    plays = recipe_plays(tmp, ctl, c.schema(), "amp-valve")
-    assert "It stops to ask for a second load, twice the load named on the Project page, at step 13." in plays
+    c.set(session={"load": 0})                                          # (the run is refused: so says the sheet, in its words)
+    asked = ctl.hookup_for("amp-valve")["recipe"]
+    assert asked["steps"] == [] and asked["blocked"]["code"] == "level_unmet" and asked["blocked"]["words"].startswith("Step 2, ")
+    assert recipe_plays(tmp, ctl, c.schema(), "amp-valve") == ""
     # the wiring a step sets, where its hookup is another than the one before it (the attenuator alone, then the left
     # channel; a step that sets what is already so stops for nothing)
     wired = {"name": "Wiring by step", "session": {"dut": "device"}, "steps": [
@@ -1546,14 +1547,18 @@ def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_bef
     opts = _options(_card(window_js(tmp, "return QA.pages.recipes();", s3, c.schema()), "amp-solid"), "level")
     assert opts[1] == "A third of rated power (same as 1 W into 8 Ω)"                 # its short words: the long ones don't fit at 1024
     # the hookup sheet before a run with the tick on says the series, not the one pick
-    plays = recipe_plays(tmp, ctl, c.schema(), "amp-solid", dict(st, recipeSeries={"amp-solid": pv}), every, every="level")
+    # (the app's own answer: the rounds this project makes of it, whatever preview the state carries)
+    plays = recipe_plays(tmp, ctl, c.schema(), "amp-solid", None, every, every="level")
     assert "(the sequence’s level: all 3 levels in “Measurement level” in turn)" in plays
     # every level comes to the same here: one round, said as one, and Run is a plain Run
     one = dict(st, recipeSeries={"amp-solid": {"level": "level", "rounds": 1, "skipped": [{"entry": "2.83 V", "same": "1 W"}]}})
     on = _card(window_js(tmp, "return QA.pages.recipes();", one, c.schema(), every), "amp-solid")
     assert "Run at all levels in “Measurement level”: one level here" in on and ">Run</button>" in on and "Run all" not in on
     assert "1 round (2.83 V is 1 W here): on this project they all come to the same level, so the sequence runs once, saved as a run of its own." in on
-    plays = recipe_plays(tmp, ctl, c.schema(), "amp-solid", one, every, every="level")
+    volt = {"label": "Level", "side": "output", "default": "a", "choices": [{"id": "a", "label": "1 W", "short": "1 W", "watts": 1.0},
+                                                                           {"id": "b", "label": "2.83 V", "short": "2.83 V", "volts": 8 ** 0.5}]}
+    same = c.save_recipe({"name": "One level here", "levels": {"level": volt}, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}}]})["id"]
+    plays = recipe_plays(tmp, ctl, c.schema(), same, None, {"recipeEvery": {same: "level"}}, every="level")
     assert "in turn" not in plays and "(the sequence’s level: 1 W)" in plays
     # the SBAF set's 33 Ω level: its hint counts rounds, never the bare rule words of its entries (S1)
     sbaf = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema()), "headphone-sbaf")

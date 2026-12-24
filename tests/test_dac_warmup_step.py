@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_dac_window import window_js, app     # noqa: E402,F401  (app: the fixture)
+from test_window_js import with_plan     # noqa: E402
 
 BEFORE = "Switch the DAC on and let it warm up as its maker says, or 5 minutes, as AES17 asks."
 SHEET = """var hk = QA.S.server.hookup; QA.S.ui.pendingRecipe = %r;
@@ -18,16 +19,22 @@ SHEET = """var hk = QA.S.server.hookup; QA.S.ui.pendingRecipe = %r;
   return QA.pages.sheet();"""
 
 
+def _plan(ctl, recipe):
+    """What the sequence plays, as the window has it once the app has answered: a sheet without it can't be confirmed."""
+    return with_plan(ctl.hookup_for(recipe)["recipe"], "") if recipe.startswith("dac-") else ""
+
+
 def _sheet(c, ctl, tmp, recipe="dac-aes17", held=False):
-    body = SHEET % (recipe, BEFORE, ", hookupHeld: true" if held else "")
+    body = _plan(ctl, recipe) + SHEET % (recipe, BEFORE, ", hookupHeld: true" if held else "")
     return html.unescape(window_js(tmp, body.replace("%r", "'%s'"), ctl.state(), c.schema()))
 
 
 def test_the_dac_sequences_ask_the_warm_up_beside_the_done_tick_while_it_is_not_entered(app):
     c, ctl, tmp = app
-    c.set(dac={"source": "Test files", "player": "This computer"})
+    c.set(session={"dut": "device", "device": "A DAC"}, dac={"source": "Test files", "player": "This computer"})
     assert ctl.get_settings()["dac"]["warmupMin"] == 0
     for recipe in ("dac-aes17", "dac-dsd"):
+        c.set(dac={"format": "DSD" if recipe == "dac-dsd" else "PCM"})     # (the hookup in the family that its steps play)
         for held in (False, True):
             if held:
                 hk = c.hookup()
@@ -41,7 +48,7 @@ def test_the_dac_sequences_ask_the_warm_up_beside_the_done_tick_while_it_is_not_
             # asked once on the sheet: never again under Test conditions
             assert sheet.count('data-set="dac.warmupMin"') == 1, (recipe, held)
             # optional: Run or Confirm waits on the ticks alone, never on the box
-            ticked = html.unescape(window_js(tmp, (SHEET % (recipe, BEFORE, ", hookupHeld: true" if held else "")).replace("%r", "'%s'").replace(
+            ticked = html.unescape(window_js(tmp, _plan(ctl, recipe) + (SHEET % (recipe, BEFORE, ", hookupHeld: true" if held else "")).replace("%r", "'%s'").replace(
                 "return QA.pages.sheet();", "QA.S.ui.sheet.beforeOk = true; QA.S.ui.sheet.checks = hk.checks.map(function () { return true; }); return QA.pages.sheet();"),
                 ctl.state(), c.schema()))
             assert not re.search(r'data-act="hookup-confirm"[^>]*disabled', ticked), (recipe, held)

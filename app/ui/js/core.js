@@ -104,7 +104,8 @@ window.QA = (() => {
     const older = have.filter((r) => !fresh[r.id] && (!latest.length || r.id < latest[0].id));
     return older.concat(latest);
   };
-  QA.get = (p, q) => QA.api('GET', p + (q ? '?' + new URLSearchParams(q).toString() : ''));
+  // (an object in the query, a sequence's levels, goes as JSON: a choice named "1" and a value of 1 stay two things)
+  QA.get = (p, q) => QA.api('GET', p + (q ? '?' + new URLSearchParams(Object.keys(q).map((k) => [k, q[k] && typeof q[k] === 'object' ? JSON.stringify(q[k]) : q[k]])).toString() : ''));
   // a file from the API as a blob (a WAV to play), with the gain header beside it
   QA.blob = async (path) => {
     let r;

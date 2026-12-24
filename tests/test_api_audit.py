@@ -238,6 +238,7 @@ ACTIONS = {
     "fr-cal-clear": "DELETE /fr/calibration", "fr-cal-store": "POST /fr/calibration", "fr-curve-clear": "PUT /fr/curve",
     "fr-curve-import": "POST /dialog; PUT /fr/curve", "gen-file": "POST /dialog; PATCH /settings", "genref-from-run": "POST /generator-reference",
     "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm",
+    "sequence-again": "GET /hookup",                 # the hookup sheet of a sequence: what it plays asked for again
     "cond-change": LOOKS,                            # the hookup sheet's Test conditions: one line opened into its box
     "temp-unit": LOOKS,                              # the unit the room temperature is typed in: the window's own
     "open-conditions": "PUT /view",                  # Next run's line: the DAC page, at Test conditions

@@ -297,6 +297,19 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise ApiError(400, "bad_query", f"{name} must be a whole number.")
 
+    def _levels(self) -> Optional[dict]:
+        """?levels=: the levels a sequence is asked for at, as JSON, the same object a run's body has, so that a choice named
+        "1" and a value of 1 stay two things; None when left out."""
+        if "levels" not in self.query:
+            return None
+        try:
+            out = jsonin.loads(self.query["levels"])
+        except (ValueError, RecursionError):
+            out = None
+        if not isinstance(out, dict):
+            raise ApiError(400, "bad_query", 'levels is a JSON object, as a run takes it: {"level": "2.83v"} or {"level": 1.5}.')
+        return out
+
     def _float(self, name: str, default: float) -> float:
         try:
             return float(self.query.get(name, default))
@@ -423,20 +436,20 @@ class Handler(BaseHTTPRequestHandler):
     def post_settings_defaults(self):
         self._json(200, self.ctl.set_defaults(self._body().get("keys")))
 
-    @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed. ?recipe=<id>: with what a run of that sequence would play, from the steps that will run: recipe: {id, name, rounds, steps: [{round, step, plays: dac | analyzer | nothing, neverAboveDbv, load, rewired, probe}], lead}; asked for as the run is: pick.<level>=<choice id or a number>, every=<a level's name, true or false>, only=<steps, from 0: 1,2>, and refused as the run is.")
+    @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed. ?recipe=<id>: with what a run of that sequence would play and stop for, from the steps that will run: recipe: {id, name, lead, plan, blocked: null or {step, code, words}, rounds, levels, rests, steps: [{round, step, plays: dac | analyzer | nothing, neverAboveDbv, search, probe, rewired, putBack, load, hookup, load2}]}; asked for as the run is: levels=<the run's levels, as JSON>, every=<a level's name, true or false>, only=<steps, from 0: 1,2>, and refused as the run is. blocked: why the run is certain to be refused or to stop before a step plays; plan: a digest to send with the run (POST /recipes/{id}/run).")
     def get_hookup(self):
         rid, q = self.query.get("recipe"), self.query
         if not rid:
             return self._json(200, self.ctl.hookup_info())
-        picks = {k[len("pick."):]: v for k, v in q.items() if k.startswith("pick.") and len(k) > len("pick.")}
         every = {"true": True, "false": False, "": None}.get(q.get("every", ""), q.get("every"))
         only = None
-        if q.get("only"):
+        asked = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True).get("only")
+        if asked:                                      # (sent empty, it names no step: refused, never taken for left out)
             try:
-                only = [int(x) for x in q["only"].split(",")]
+                only = [int(x) for x in asked[-1].split(",")]
             except ValueError:
                 raise ApiError(400, "bad_query", "only is a list of the steps to run, each from 0, with commas between them: 1,2.") from None
-        self._json(200, self.ctl.hookup_for(rid, picks or None, every, only))
+        self._json(200, self.ctl.hookup_for(rid, self._levels(), every, only))
 
     @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), key: GET /hookup's key, read with those checks (409 hookup_changed if the hookup has changed since), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
     def post_hookup_confirm(self):
@@ -650,11 +663,11 @@ class Handler(BaseHTTPRequestHandler):
     def post_dac_signal(self):
         self._json(200, self.ctl.dac_signal(self._body().get("spec")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One sequence, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written).")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One sequence, with its steps, at its default levels or ?levels=<as a run takes them, as JSON> ({\"level\": \"2v\"}), or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written).")
     def get_recipe(self, rid):
         raw = self.query.get("raw", "") not in ("", "0", "false", "no")
         picks = {k[len("pick."):]: v for k, v in self.query.items() if k.startswith("pick.") and len(k) > len("pick.")}
-        self._json(200, self.ctl.recipe(rid, raw=raw, levels=None if raw or not picks else picks))
+        self._json(200, self.ctl.recipe(rid, raw=raw, levels=None if raw else self._levels() or picks or None))
 
     @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own sequences: the sequence, as POST /recipes takes it but without ifExists ({name, about?, needs?, before?, device?, session?, levels?, every?, everyFormat?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, beforeAsks, levelText, aboutTpl, needsTpl, beforeTpl, older taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). older: for a sequence that names a preset, what saving it changed, as in the check.")
     def put_recipe(self, rid):
@@ -677,10 +690,10 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.set_recipe_levels(rid, b.get("levels"), **({"every": b["every"]} if "every" in b else {})))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true, only?: [steps, from 0]}: only (since 0.52.0) runs those steps alone, with the steps whose results they use, each in its place, through the same checks as a whole run (the window's Run again what failed); without it, the steps the project has saved as turned off (PUT /recipes/{id}/steps) don't run (every step off: 409 all_steps_off); a timed rest runs before the step after it; with every, the sequence runs at each entry of that level in turn, a round each, saved as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project saves it for the sequence: the window goes to the Test sequences page as it starts, and stays there, unless show is false; a level not given runs at the one the project saves for the sequence (PUT /recipes/{id}/levels), else at its default.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a sequence as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true, only?: [steps, from 0], plan?: recipe.plan of the GET /hookup?recipe= whose description was read: a run that would now be described otherwise is refused, 409 plan_changed, and the hookup's confirmation ends}: only (since 0.52.0) runs those steps alone, with the steps whose results they use, each in its place, through the same checks as a whole run (the window's Run again what failed); without it, the steps the project has saved as turned off (PUT /recipes/{id}/steps) don't run (every step off: 409 all_steps_off); a timed rest runs before the step after it; with every, the sequence runs at each entry of that level in turn, a round each, saved as a sequence run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project saves it for the sequence: the window goes to the Test sequences page as it starts, and stays there, unless show is false; a level not given runs at the one the project saves for the sequence (PUT /recipes/{id}/levels), else at its default.")
     def post_recipe_run(self, rid):
         b = self._body()
-        self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels"), b.get("every"), b.get("only")))
+        self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels"), b.get("every"), b.get("only"), b.get("plan")))
 
     @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/steps", "Which steps of a sequence the open project has saved as turned off (since 0.52.0): {id, off: [steps, from 0], added: [], dependsOn: [{step, uses, words}]} (dependsOn: a step that uses another step's result, and which).")
     def get_recipe_steps(self, rid):
@@ -1408,7 +1421,7 @@ BODY: Dict[str, tuple] = {
     "put_recipe": RECIPE_BODY,
     "post_recipe_copy": ("name",),
     "put_recipe_levels": ("levels", "every"),
-    "post_recipe_run": ("show", "levels", "every", "only"),
+    "post_recipe_run": ("show", "levels", "every", "only", "plan"),
     "put_recipe_steps": ("off",),
     "post_job_abort_step": ("step", "round"),
     "post_job_skip_rest": ("step", "round"),

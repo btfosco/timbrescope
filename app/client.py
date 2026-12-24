@@ -167,10 +167,11 @@ class Client:
         """The hookup checks for the current wiring, and whether they're confirmed. Its `key` is kept: confirm_hookup
         without one confirms the checks of this read. The key is of the open project alone: read again after another is
         opened. `recipe`: a sequence about to run, with levels, every and only as run_recipe takes them: the answer's
-        `recipe` then says what each step that will run plays, and how loud."""
+        `recipe` then says what each step that will run plays, how loud and what the run stops for, whether it is certain to
+        be refused or stopped (blocked), and its `plan`, for run_recipe."""
         q: Dict[str, Any] = {}
         if recipe is not None:
-            q = {"recipe": recipe, **{f"pick.{k}": v for k, v in (levels or {}).items()}}
+            q = dict({"recipe": recipe}, **({"levels": json.dumps(levels)} if levels else {}))
             if every is not None:
                 q["every"] = str(every).lower() if isinstance(every, bool) else every
             if only is not None:
@@ -272,7 +273,7 @@ class Client:
     def recipe(self, recipe_id: str, raw: bool = False, levels: Optional[dict] = None):
         """One recipe, with its steps: at its default levels, or at levels ({level: choice id or a number}); raw: as
         its file has it (levels, tokens and placeholders as written)."""
-        query: Dict[str, Any] = {"raw": 1} if raw else {f"pick.{k}": v for k, v in (levels or {}).items()}
+        query: Dict[str, Any] = {"raw": 1} if raw else {"levels": json.dumps(levels)} if levels else {}
         return self.request("GET", f"/api/v1/recipes/{recipe_id}", query=query or None)
 
     def save_recipe(self, recipe: dict, recipe_id: Optional[str] = None, if_exists: Optional[str] = None):
@@ -327,14 +328,17 @@ class Client:
         return self.request("DELETE", f"/api/v1/recipes/{recipe_id}")
 
     def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None,
-                   levels: Optional[dict] = None, every=None, only: Optional[list] = None):
+                   levels: Optional[dict] = None, every=None, only: Optional[list] = None, plan: Optional[str] = None):
         """Run a recipe, at levels ({level: choice id or a number}); a level not given runs at the one the project keeps
         for it (set_recipe_levels), else at its default. every: a level's name (or True for the first): the recipe runs
         once at each entry of that level in turn, each pass a recipe run of its own. It waits wherever a step asks
         something (state waiting): continue_job, once the person at the bench has done it. wait: until it ends or waits.
         only: the steps (from 0) to run again alone, with the steps whose results they use; left out, every step the
-        project keeps ticked (set_recipe_steps)."""
+        project keeps ticked (set_recipe_steps). plan: hookup(recipe=...)'s recipe.plan, where its description was read
+        out before the run: a run that would now play otherwise is refused (409 plan_changed)."""
         body = self._shown({}, show)
+        if plan is not None:
+            body["plan"] = plan
         if only is not None:
             body["only"] = list(only)
         if levels:

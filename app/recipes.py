@@ -1360,9 +1360,9 @@ def run_sources(passes: List[dict], plan: Iterable[Tuple[int, int]], settings: d
     """The Signal source that each step of a run runs with, {(round, step): source}, from the steps that run, in the order
     the run takes them (`plan`; `passes`: the sequence as each round has it): its own, or that of the last step before it in
     the run that sets one, a round before among them, or the project's (`settings`). A step that is not in the plan (turned
-    off, or skipped by its switch) sets nothing. The one rule for the sequence editor (sources, over every choice of steps),
-    the hookup sheet (Controller._sequence_plays) and the run, which puts each step's settings in force on those that the
-    step before left (set_up)."""
+    off, or skipped by its switch) sets nothing. For the sequence editor, over every choice of steps (sources), whose steps have
+    a preset's values as their own (with_preset_values); the run and the hookup sheet take the source that set_up leaves each step with
+    (Controller._recipe_unfit), and a test holds the two together."""
     now, out = (settings.get("dac") or {}).get("source"), {}
     for r, i in plan:
         own = _own_source(passes[r]["steps"][i])
