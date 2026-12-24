@@ -42,10 +42,13 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   by `test_ui_rules_text.py`; not for the others.*
 - The settings column of a measurement page is one stack of cards.
 - **The sequence editor's cards stand in two stacks**, each a column of its own, so that no card waits for a taller one beside
-  it: what is played and its format at the left; the input, the acquisition, the analysis and the display at the right. What
+  it: what is played and its format at the left; the acquisition, the analysis and the other cards at the right. What
   comes from the project stands over both. `stacksOf()` in `panels.js` places them by the card's title: the lists `LEFT` and
-  `RIGHT` give the side and the order, and a title that is in neither goes to the right. A card is at least 350 px wide at 1440
-  and 1280; where two of that width do not fit (a CSS container named `step`), there is one stack.
+  `RIGHT` give the side and the order, and a title that is in neither goes to the right. `BESIDE` names, for a measurement, the
+  cards that stand at the left as well (the input and the bandwidth of Level & distortion), so that the two stacks are near one
+  height as a step is opened. A card's stack hangs on the measurement and the title alone, never on which cards are there now: no
+  card changes its stack while the editor is open. A new card goes to the shorter stack of its measurement. A card is at least
+  350 px wide at 1440 and 1280; where two of that width do not fit (a CSS container named `step`), there is one stack.
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
   *Checked by `test_ui_rules_pattern.py`.*
 
@@ -77,11 +80,13 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   last write was refused. The builder compares a press with the last value requested, not with what is drawn. In the
   sequence editor a value that the step takes from the project or from the app's defaults is only shown, and a press
   writes it into the step. A pulldown whose stored value is not among its choices shows that value as an entry that
-  cannot be chosen, so that every choice offered is a change. Every choice is written by `QA.writeChoice` (`main.js`),
+  is chosen and can't be chosen again, so that every choice offered is a change, the entry Project (rule 7) included. A value of
+  the project's that is not among them has no such entry: the entry Project says it. Every choice is written by `QA.writeChoice` (`main.js`),
   or by the sequence editor's own writer. A choice that changes form keeps the keyboard, and an entry that is no longer
   offered is never sent: the window finds the choice again by `data-ck`, which `QA.choice` writes. *Checked by
   `test_ui_rules_protection.py`.*
-- **A number's field is at most 200 px wide** (`--num-most` in the style sheet), and its unit stands inside the box, after
+- **A number's field is at most 200 px wide** (`--num-most` in the style sheet; 150 px beside its label in a card under 430 px,
+  where the column is hardly wider than the field and the unit would stand far from the figure), and its unit stands inside the box, after
   the figure. The unit is not part of what is typed, and a screen reader hears it once: with the field's name where the name
   has it ("Generator level (Vpp)"), else after it. The sequence editor's own fields do the same by hand, in `creator.js`.
 - **Figures have digits of one width** (tabular numerals). The style sheet sets this once, on `#app`; the hookup sheet keeps
@@ -97,10 +102,12 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
 - **An explanation** never changes. It is at most 60 characters and is shown while Show descriptions is on. Never let it
   say more than the program does.
 - **A fact** is worked out for the present values ("Plays 1999.88 Hz"). It is always shown, the result first. It
-  wraps where it needs to and is never cut.
+  wraps where it needs to and is never cut. What cannot be done, with its cause, and what the program does by itself (a step that
+  it moves, a file that it replaces) are facts, never explanations.
 - **A warning or a refusal** is always shown whole, with its cause, and starts with ⚠ or ✗ as well as having a colour.
   A choice with `off` is greyed out, and `R.pick` writes the reason under the control, in both forms: as a fact while the choice
-  is only not to be had, as a warning once it is the one stored. (Where the entry's own name gives the cause, "20 Hz – 80 kHz
+  is only not to be had, as a warning once it is the one stored. Give `off` to the stored value too where a run would refuse it
+  (`avgOpts` does). (Where the entry's own name gives the cause, "20 Hz – 80 kHz
   (192 kHz)", nothing more is written.)
 
 What a setting can do to the device, to the analyzer or to a reading is not an explanation. It is a warning under the control
@@ -133,10 +140,15 @@ step's settings in the sequence editor. It hides the explanations and the cards'
 Two meanings, two colours, each with a bar at the left of the row and words under the control:
 
 - **Blue: the setting is not at its default.** The line under the control reads "Default 1.4 s · Reset", the default muted and
-  written as the control writes it. It is a fact, so it is always shown. `ownOf()` in `panels.js` says whether a row is marked,
+  written as the control writes it, and a value that would read the same as its default with every digit it has. It is a fact, so
+  it is always shown. The default named is the value that Reset puts in: where a default hangs on another setting (`DEFAULT_WHEN` in
+  `app/settings.py`: the window of a sweep from an outside source, a list of levels in volts), the one that goes with it. `ownOf()` in `panels.js` says whether a row is marked,
   `ownLine()` draws the line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
 - **Amber: the setting was changed since the run on show.** The row keeps its tag and its line with both values and Undo
   (`wasLine()`). A row that is both is amber and has both lines, the run's first.
+
+A row has one bar. A field inside another setting's row (`nest()`, the number of points of a sweep) has none of its own where that
+row is marked, but keeps its line with its own Reset.
 
 The blue mark is on in the sequence editor and on the pages listed in `MARKS_DEFAULT` in `panels.js`. **To add a page**, put
 its id in that list, and add it to the pages of `test_the_mark_is_on_for_the_pages_listed_alone`. A page marks its own settings
@@ -149,24 +161,35 @@ but for those that only say how a result is shown (kind `view`): the ones that i
 - **A setting that a step may change is a pulldown whose first entry takes the project's value**: "Project · 48 kHz", or "Step 1 ·
   48 kHz" where an earlier step of the sequence sets it. Any other entry states its value in the step, the one that equals the
   project's too. Then the line under the control reads "Set in this step · Use project". A typed setting has the entries Project
-  and Other value; the second opens its field. The list of these settings is the program's own (`PROJECT_OWN` in `app/recipes.py`,
+  and Other value; the second opens its field, and nothing is set until something is typed: left empty, the pulldown goes back to
+  Project. What is typed is never read as one of the entries. The list of these settings is the program's own (`PROJECT_OWN` in `app/recipes.py`,
   given to the window by `GET /schema`).
 - **A setting that a step can never change is a line of the card From project**: `NOT_IN_STEPS` in `app/recipes.py`, and the wiring,
   the device and the analyzer's sample rate (`projectFacts` in `creator.js`). `crFixed()` in `panels.js` takes the row out of its
   card.
+- **The values follow the project** while the editor is open (`follow()` in `creator.js`), and nothing of them is saved in the step.
+- **A setting that does nothing in a step is hidden only where that holds whatever the other steps do.** The generator level in dBV is
+  hidden in a step whose Signal source is a DAC's by itself, or comes from the project while no step of the sequence sets one
+  (`always_with_dac` in `app/recipes.py`, `C.alwaysDac` in `creator.js`): a step that is turned off sets nothing for the steps after
+  it, which may then play the generator. What is hidden stays in the file through every reset, is not under Modified settings, and
+  no figure is worked out from it.
 
-*Checked by `test_ui_rules_pattern.py`.*
+*Checked by `test_ui_rules_pattern.py` and `test_ui_rules_pattern_fix.py`.*
 
 ## 8. Headers and resets
 
 - The sequence editor's header has the title, the badge Draft or Unsaved, and no path. The step's header is one row.
 - **Before the step runs** is one line while it holds nothing. It opens by itself when it holds something, and stays open while
-  something in it is wrong (`beforeOpen()` in `creator.js`).
+  something in it is wrong (`beforeOpen()` in `creator.js`). A step whose file sets the wiring says so in the line.
 - **Pass or fail** is a note beside the heading of the step's settings until the step has a limit; then it is a bar
-  (`limitOpen()`).
-- **The names of resets**: "Reset" for one setting, "Reset card", "Reset step", and "Reset all" for everything under Modified
-  settings. Each is a link at the right of its header, never a filled button. Undo is another thing: it goes back to what the
-  run had.
+  (`limitOpen()`). The note tells three states apart: never graded; graded by the project's limit, or not while Limits is off; its own
+  figure (the bar). It gives the project's figure only where a run is sure to use it (`projectLimit` in the answer of
+  `POST /recipes/check`), in the limit's own unit. Opening the bar changes nothing.
+- **The names of resets**: "Reset" for one setting, under its control; "Reset card" at the right of the card's header; "Reset step"
+  at the right of the header of the step's settings; "Reset all" beside Modified settings, for everything that the list names. Each
+  is a link, never a filled button. Reset step resets every setting that the step's cards show, the DAC's included, and leaves
+  the limit, the load and the instruction. On a page a Reset has its turn among the other writes (`QA.resetKeys`). Undo is another
+  thing: it goes back to what the run had.
 - **One filled button** in a window: the main action, here Save the sequence.
 
 *Checked by `test_ui_rules_pattern.py`.*
@@ -174,7 +197,8 @@ but for those that only say how a result is shown (kind `view`): the ones that i
 ## 9. Lists of changes
 
 One form: "Generator frequency: 2000 Hz (Default: 1000 Hz)" under a heading for each step, the bracket muted. A row never
-repeats what its heading says. The words are the program's (`summary_row` in `app/recipes.py`). *Checked by
+repeats what its heading says. The bracket names what Reset all puts back: "(Project: 96 kHz)" or "(Step 1: 96 kHz)" for a setting that
+the step sets in place of the project's, which is listed whatever its value, and "(Default: project limit)" for a limit. The words are the program's (`summary_row` in `app/recipes.py`). *Checked by
 `test_ui_rules_pattern.py`.*
 
 ## 10. Files and folders

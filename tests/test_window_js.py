@@ -1798,8 +1798,8 @@ def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_u
               " QA.creator.stepField(4, 'series', 'first'); QA.creator.stepField(1, 'askAfterPrevious', 'no'); var off = QA.creator.body(cr);"
               " QA.creator.stepField(1, 'askAfterPrevious', 'yes'); QA.creator.stepField(4, 'series', ''); var on = QA.creator.body(cr);"
               " return { v1: v1, v0: v0, off: off, on: on };")
-    assert ">Instruction shown</label>" in ans["v1"] and re.search(r'data-cs="askAfterPrevious" data-i="1" data-v="yes" class="on"', ans["v1"])
-    assert ">Instruction shown</label>" not in ans["v0"]                       # the first step has none before it
+    assert ">Instruction shown</span>" in ans["v1"] and re.search(r'data-cs="askAfterPrevious" data-i="1" data-v="yes" class="on"', ans["v1"])
+    assert ">Instruction shown</span>" not in ans["v0"]                       # the first step has none before it
     assert "Position in a run at all levels" in ans["v0"] and "After the last round" in ans["v0"]
     assert ans["off"]["steps"][4]["series"] == "first" and "askAfterPrevious" not in ans["off"]["steps"][1]
     assert ans["on"]["steps"][1]["askAfterPrevious"] is True and "series" not in ans["on"]["steps"][4]

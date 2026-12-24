@@ -111,6 +111,9 @@ STACKS = """const read = () => { const P = $('#creator .cr-panels'), S = $$('#cr
     overlaps: rects.some((a, i) => rects.some((b, j) => j > i && over(a, b))) || top.some((a, i) => i && a.top < top[i - 1].bottom - 0.5), right: Math.max(...rects.map((r) => r.right)) <= box(m).right + 0.5, spans: !from || box(from).width > box(P).width - 1,
     facts: $$('#creator .cr-from .cr-fact').map((e) => [e.dataset.fact, clean(e.querySelector('dt').innerText), clean(e.querySelector('dd').innerText)]), pills: $$('#creator .cr-from .tag, #creator .cr-panels .tag').length }; };
 """
+# (the cards of a measurement that stand at the left with them, so that the two stacks are near one height: panels.js, BESIDE)
+BESIDE = {"thd": {"Analyzer input", "Bandwidth & weighting", "Other settings"}, "noise": {"Analyzer input", "Bandwidth & weighting", "Display"}, "tvf": {"Bandwidth & weighting"}, "tvl": {"Other settings"},
+          "trend": {"Bandwidth & weighting"}, "maxout": {"Bandwidth & weighting"}, "gen": {"Analyzer input", "Bandwidth & weighting"}, "pop": {"Acquisition"}}
 LEFT = {"Signal source", "Format", "Generator", "Generator outputs", "Sweep", "Search", "Loads", "Series resistor", "Test signal", "Test", "Offsets", "Offsets and the tone", "Tone frequency", "Test file"}
 
 
@@ -124,12 +127,13 @@ def test_the_cards_stand_in_two_stacks_and_none_is_empty(an, W, source):
     for m, x in got.items():
         assert 1 <= len(x["stacks"]) <= 2 and not x["empty"] and x["narrow"] == 0 and not x["holes"] and x["level"], (m, x)
         assert not x["overlaps"] and x["right"] and x["spans"] and x["pills"] == 0, (m, x)
-        # (played and its format at the left, the rest at the right; one card alone stands at the left whatever it is)
-        if len(x["stacks"]) == 2 and set(x["stacks"][0]) & LEFT:
-            assert set(x["stacks"][0]) <= LEFT and not set(x["stacks"][1]) & LEFT, (m, x["stacks"])
+        # (played and its format at the left, with the cards that keep them company; the rest at the right)
+        if len(x["stacks"]) == 2:
+            left = LEFT | BESIDE.get(m, set())
+            assert set(x["stacks"][0]) <= left and not set(x["stacks"][1]) & left, (m, x["stacks"])
         # (every control that stands beside its label starts at one line in its stack)
         assert all(len(s) <= 1 for s in x["starts"]), (m, x["starts"])
-    assert got["thd"]["stacks"][0][-1] == "Generator" and "Analysis" in got["thd"]["stacks"][1], got["thd"]
+    assert got["thd"]["stacks"][0][-4:] == ["Generator", "Analyzer input", "Bandwidth & weighting", "Other settings"] and "Analysis" in got["thd"]["stacks"][1], got["thd"]
 
 
 @BOTH
@@ -244,16 +248,16 @@ def test_a_step_with_no_limit_has_a_note_and_one_with_a_limit_a_bar(an, W):
       await click('#creator button[data-cs="graded"][data-v="no"]'); await still(); out.turned = read(); await click('#creator [data-act="creator-limit-add"]'); await still(); out.again = read(); C.close(true); return out;"""
     ctl.patch_settings({"limits": {"on": False}})
     got = drive(run, W)
-    add = "No pass/fail limit · Add a limit"
-    assert got["none"]["note"] == got["off"]["note"] == add and got["none"]["bar"] is None and got["never"]["note"] == "No pass/fail limit for this measurement"
+    add, never = "No pass/fail limit: Limits is off in the project · Add a limit", "Never graded · Add a limit"
+    assert got["none"]["note"] == add and got["off"]["note"] == never and got["none"]["bar"] is None and got["never"]["note"] == "No pass/fail limit for this measurement"
     for k in ("set", "zero", "stop", "opened", "typed", "cleared", "again"):
         assert got[k]["note"] is None and got[k]["bar"].startswith("Pass or fail Limit check") and got[k]["inside"] and got[k]["h"] < (100 if W == 1440 else 140), (k, got[k])
     assert "Limits is off in the project, so this step is not graded" in got["opened"]["bar"] and "Limits is off" not in got["set"]["bar"]
     assert got["opened"]["limit"] is None and got["at"] == "crLimit" and got["typed"]["limit"] == -90 and got["cleared"]["limit"] is None
-    assert got["turned"]["limit"] is False and got["turned"]["note"] == add and got["again"]["limit"] is None
+    assert got["turned"]["limit"] is False and got["turned"]["note"] == never and got["again"]["limit"] is False          # (opened, the bar changes nothing)
     ctl.patch_settings({"limits": {"on": True, "thd": -70.0}})
     on = drive(run, W)
-    assert on["none"]["note"] == "Project limit: −70 dB · Set a limit" and on["off"]["note"] == add and "The project’s limit is used: −70 dB" in on["opened"]["bar"]
+    assert on["none"]["note"] == "Project limit: −70 dB · Set a limit" and on["off"]["note"] == never and "The project’s limit is used: −70 dB" in on["opened"]["bar"]
 
 
 @BOTH
@@ -334,7 +338,7 @@ def test_the_names_of_the_resets_and_the_list_of_modified_settings(an):
       const out = { head: text('#creator .cr-sumrow'), right: box($('#creator .cr-sumrow')).right - box(all).right < 4, groups: Array.from(s.querySelectorAll('.cr-chg')).map((g) => [text(g.querySelector('.cr-chg-h'))].concat(Array.from(g.querySelectorAll('li')).map((e) => [text(e), getComputedStyle(e).listStyleType, text(e.querySelector('.muted'))]))), quiet: [bg(all), bg($('#creator [data-act="creator-step-defaults"]'))] }; C.close(true); return out;""")
     assert got["head"] == "Modified settings (4) Reset all" and got["right"] and got["quiet"] == ["rgba(0, 0, 0, 0)"] * 2
     assert got["groups"] == [["Step 1 · Level & distortion", ["Generator frequency: 2000 Hz (Default: 1000 Hz)", "disc", "(Default: 1000 Hz)"], ["Averages: 4 (Default: 1)", "disc", "(Default: 1)"]],
-                             ["Step 2 · Noise & hum", ["Averages: 8 (Default: 1)", "disc", "(Default: 1)"], ["Limit: −90 dBV (Default: −110 dBV)", "disc", "(Default: −110 dBV)"]]], got["groups"]
+                             ["Step 2 · Noise & hum", ["Averages: 8 (Default: 1)", "disc", "(Default: 1)"], ["Limit: −90 dBV (Default: project limit)", "disc", "(Default: project limit)"]]], got["groups"]
     js = "\n".join((Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / f).read_text(encoding="utf-8") for f in ("panels.js", "creator.js", "pages.js"))
     assert not re.search(r">(?:Back to defaults|Defaults|×)</button>.{0,40}(?:unset|defaults)|>Back to defaults<|>Defaults<|Not the default", js)
 
@@ -401,7 +405,14 @@ def edited(ctl, drive):
     return out
 
 
+def cured(step):
+    """What Reset step does since the correction round: the DAC's settings that the step shows go back too (0.58.0 left them)."""
+    kept = {k: v for k, v in step["settings"].get("dac", {}).items() if k not in ("level", "rate")}
+    return dict(step, settings={**{g: kv for g, kv in step["settings"].items() if g != "dac"}, **({"dac": kept} if kept else {})})
+
+
 def test_the_same_edits_make_the_same_sequence_as_in_0_58_0_after_every_click_and_in_the_file(an):
+    """But for Reset step on a step that runs with a DAC (cured)."""
     ctl, drive = an
     now = edited(ctl, drive)
     if os.environ.get("SEQUENCE_SAVED_OUT"):
@@ -410,7 +421,14 @@ def test_the_same_edits_make_the_same_sequence_as_in_0_58_0_after_every_click_an
     was = json.loads(FIXTURE.read_text(encoding="utf-8"))
     assert now.keys() == was.keys()
     for what in ("a device", "a DAC"):
-        for a, b in zip(was[what]["trace"], now[what]["trace"]):
+        names = [x[0] for x in was[what]["trace"]]
+        after = names.index("creator-step-defaults") if what == "a DAC" else len(names)
+        for n, (a, b) in enumerate(zip(was[what]["trace"], now[what]["trace"])):
+            if n >= after:
+                a = [a[0], dict(a[1], steps=[a[1]["steps"][0], cured(a[1]["steps"][1])])]
             assert a == b, (what, a[0], b[0])
-        assert len(was[what]["trace"]) == len(now[what]["trace"]) > 20 and was[what]["file"] == now[what]["file"], what
+        assert len(was[what]["trace"]) == len(now[what]["trace"]) > 20
+    assert was["a device"]["file"] == now["a device"]["file"]
+    old, new = json.loads(was["a DAC"]["file"]), json.loads(now["a DAC"]["file"])
+    assert dict(old, steps=[old["steps"][0], cured(old["steps"][1])]) == new and old != new
     assert now["reset all"] == was["reset all"] and now["cards"] == was["cards"]

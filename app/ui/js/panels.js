@@ -139,7 +139,8 @@
   // its line under the control. words: the default as the control writes it, with its unit
   const ownLine = (g, k, lbl, own, words) => {
     if (!own) return '';
-    const at = `data-g="${esc(g)}" data-k="${esc(k)}"`, name = QA.lowerFirst(lbl || 'this setting'), id = ` id="${tie('d', g, k)}"`;
+    // (a field with no label of its own, inside another's row, is named as the setting is)
+    const at = `data-g="${esc(g)}" data-k="${esc(k)}"`, name = QA.lowerFirst(lbl || ((((QA.S.schema || {}).groups || {})[g] || {})[k] || {}).label || 'this setting'), id = ` id="${tie('d', g, k)}"`;
     const link = (act, text, say) => `<button type="button" class="linkish" data-act="${act}"${cr ? ` data-i="${cr.step}"` : ''} ${at} data-ck="${esc(g + '.' + k)}" aria-label="${esc(say)}">${text}</button>`;      // (data-ck: once pressed it is gone, and the keyboard goes to the choice it was of)
     if (own.kind === 'project') return `<div class="hint fact own-line"${id}>Set in this step · ${link('creator-unset', 'Use project', 'Use project, ' + name)}</div>`;
     const def = `<span class="own-def">Default ${QA.keepUnits(esc(words))}</span>`;
@@ -318,7 +319,7 @@
   // The entry of a pulldown that takes the project's value: "Project · 48 kHz", or "Step 1 · DSD" where an earlier step of the
   // sequence sets it for the steps after it; the bare word where no project is open to have one
   const PROJECT = QA.CR_PROJECT = '*project', OTHER = QA.CR_OTHER = '*other';
-  const projectEntry = (pr, words) => ({ v: PROJECT, project: true, label: pr.by ? 'Step ' + (pr.by.step + 1) + ' · ' + words : pr.none ? 'Project' : 'Project · ' + words });
+  const projectEntry = (pr, words) => ({ v: PROJECT, project: true, on: pr.on !== undefined ? pr.on : !pr.stated, label: pr.by ? 'Step ' + (pr.by.step + 1) + ' · ' + words : pr.none ? 'Project' : 'Project · ' + words });
   const setBefore = (pr, h) => (pr && pr.by && !pr.stated ? Object.assign({}, h, { fact: ['Set by step ' + (pr.by.step + 1) + ', ' + pr.by.name].concat(texts((h || {}).fact)) }) : h);
   // Beside a level in volts, watts or dBV, in a recipe that has levels: make it follow the level instead
   const crFollow = (g, k) => { const u = cr.canFollow(g, k); if (!u) return ''; const sd = cr.sideOf ? cr.sideOf(g, k) : null; return `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays at the sequence’s measurement level${cr.levelWords ? ', now ' + esc(cr.levelWords) : ''}, as the device’s ${sd === 'input' ? 'input level (the generator)' : 'output level'} in ${esc(u)}: change the level and the step follows">Use the sequence’s level as the ${sd === 'input' ? 'generator level' : 'output level'}${cr.levelWords ? ': ' + esc(QA.lowerFirst(String(cr.levelWords).replace(/\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*$/, ''))) : ''}</button></div>`; };
@@ -527,15 +528,16 @@
       // (a pulldown drawn again while a choice of it is on its way shows that choice, as it did: choosing the one before it is
       // then a change; the page's own settings alone, never those of a step or of another page read for their words)
       let v = S[g][k];
-      if (QA.isPulldown(opts)) {
+      const pr = cr && cr.project ? cr.project(g, k) : null;
+      if (pr || QA.isPulldown(opts)) {
         if (!cr && idPre !== 'hk-' && S === (QA.S.server || {}).settings) v = QA.valueNow(g, k);
         // (a stored value that is not among the choices, as another setting has changed: said as chosen, by its own name, and not
-        // to be chosen, so that each entry offered is a change)
-        if (!opts.some((o) => String(o.v) === String(v))) opts.unshift({ v, label: QA.choiceAsWritten(g, k, QA.termChoice(g, k, v)), none: true, disabled: true });
+        // to be chosen, so that each entry offered is a change; one that is the project's, not the step's, its own entry says)
+        if (!(pr && !pr.stated) && !opts.some((o) => String(o.v) === String(v))) opts.unshift({ v, label: QA.choiceAsWritten(g, k, QA.termChoice(g, k, v)), none: true, disabled: true });
       }
       // (why a choice is greyed out: a fact while it is only not to be had, a warning once it is the one that is stored)
       const why = offSaid(opts), as = opts.some((o) => o.off && String(o.v) === String(S[g][k])) ? 'warn' : 'fact';
-      const own = ownOf(g, k), pr = cr && cr.project ? cr.project(g, k) : null;
+      const own = ownOf(g, k);
       if (pr) { opts.unshift(projectEntry(pr, choiceWords(g, k, options, pr.v))); if (!pr.stated) v = PROJECT; h = setBefore(pr, h); }
       const U = under(g, k, why.length ? Object.assign({}, h, { [as]: texts((h || {})[as]).concat(why) }) : h);
       const C = QA.choice({ attrs: `data-set="${g}.${k}"`, value: v, options: opts, cls: st || (own ? 'away' : ''), lines: linesOf(h), name: lbl, said: told(g, k, '', U, own), ck: idPre === 'hk-' ? '' : g + '.' + k, refused: !!(cr ? cr.err(g, k) : (QA.S.ui.fieldErr || {})[g + '.' + k]) });
@@ -558,17 +560,21 @@
       const U = under(g, k, h);
       // (a field of the person's that 0 stands empty for: an empty box with "not entered" in it, never a "0")
       const zero = !fe && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && !(+v);
-      const shown = fe && fe.typed !== undefined ? fe.typed : zero ? '' : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
+      // (a figure rounded to the words of the default beside it, −0.04 dBV to "0.0": both with every digit they have)
+      const written = (x) => (rel !== null ? m(x - rel, 1) : fmt ? fmt(x) : x === null || x === undefined ? '' : String(x));
+      const alike = !!own && own.kind === 'default' && typeof v === 'number' && typeof own.def === 'number' && v !== own.def && written(v) === written(own.def);
+      const every = (x) => String(+(+x - (rel || 0)).toPrecision(12)).replace(/^-/, '−');
+      const shown = fe && fe.typed !== undefined ? fe.typed : zero ? '' : alike ? every(v) : written(v);
       const it = chg && st && chg.items[g + '.' + k];
       // (a field's value as the field shows it, with its unit; the value kept, not one being typed or refused)
       const fw = (x, u) => fieldWords(g, k, x, u, rel, fmt);
       const was = it ? fw(it.was, QA.unitOf(g, k, runState()) || unit) : null, now = it ? fw(v, unit) : null;
       const said_ = told(g, k, idPre !== 'hk-' && unitIn(said || lbl, rel !== null ? 'dBrG' : unit) ? '' : unit, U, own);
       const C = pr ? QA.choice({ attrs: `data-set="${g}.${k}"`, ck: g + '.' + k, value: pr.stated || pr.typing || fe ? OTHER : PROJECT, name: lbl, cls: own ? 'away' : '', said: said_,
-        options: [projectEntry(pr, typedWords(g, k, pr.v, unit)), { v: OTHER, label: 'Other value' }] }) : null;
-      const mine = ownLine(g, k, lbl, own, own && own.kind !== 'project' ? fieldWords(g, k, own.def, unit, rel, fmt) : '');
+        options: [projectEntry(Object.assign({}, pr, { on: !(pr.stated || pr.typing || fe) }), typedWords(g, k, pr.v, unit)), { v: OTHER, label: 'Other value' }] }) : null;
+      const mine = ownLine(g, k, lbl, own, !own || own.kind === 'project' ? '' : alike && QA.num(written(own.def)) !== QA.num(every(own.def)) ? every(own.def) + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : '') : fieldWords(g, k, own.def, unit, rel, fmt));
       if (C && !(pr.stated || pr.typing || fe)) return `${rowOpen(g, k, st, C.fit, own)}${label(lbl, topic, st, g, k)}${C.html}${mine}${U.html}</div>`;
-      return `${rowOpen(g, k, st, C ? C.fit : 1, own)}${label(lbl, topic, st, g, k)}${C ? C.html : ''}<div class="field ${U.bad ? 'bad' : st || (own ? 'away' : '')}${numeric(g, k)}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(pr && !pr.stated && !fe ? '' : shown)}"${zero || (pr && !pr.stated) ? ' placeholder="not entered"' : ''} aria-label="${esc(said || lbl)}"${said_} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${mine}${U.html}${cr ? crFollow(g, k) : ''}</div>`;
+      return `${rowOpen(g, k, st, C ? C.fit : 1, own)}${label(lbl, topic, st, g, k)}${C ? C.html : ''}<div class="field ${U.bad ? 'bad' : st || (own ? 'away' : '')}${numeric(g, k)}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(pr && !pr.stated && !fe ? '' : shown)}"${zero || (pr && !pr.stated) ? ' placeholder="not entered"' : ''} aria-label="${esc((said || lbl) + (C ? ', other value' : ''))}"${said_} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${mine}${U.html}${cr ? crFollow(g, k) : ''}</div>`;
     },
     txt(lbl, text, color, topic, h, extra) {
       const P = h || {}, more = ['fact', 'warn', 'bad'].map((kd) => texts(P[kd]).map((t) => partOf(kd, t)).join('')).join('');
@@ -824,7 +830,8 @@
       const warn = [], bad = [];
       let spare = '';
       // the signal (a level at the device) as it reaches the analyzer's inputs, after the gain before them: the range reads that
-      if (sig !== null && isFinite(sig)) {
+      // (none from a step's generator that plays nothing, as a DAC plays: what the range reads alone)
+      if (sig !== null && isFinite(sig) && !(cr && cr.silent)) {
         const at = sig + QA.extMaxDb(S), room = r - at;
         if (room < 0) bad.push('Too small for the ' + m(at, 1) + ' dBV signal: it will clip.');
         else if (room < 1) warn.push('Only ' + room.toFixed(1) + ' dB above the signal: any gain in the device will clip it.');
@@ -859,12 +866,16 @@
     // (ITU-R 468's own meter is quasi-peak: read otherwise, the figure is not the standard's)
     const W468 = 'ITU-R 468: peaks 12 dB at 6.3 kHz, where hiss is most annoying; the broadcast and European spec. Read as RMS here (the standard’s meter is quasi-peak).';
     const asRms = (meas) => (S[meas].weight === '468' && S[meas].detector !== 'Quasi-peak' ? { warn: S[meas].detector === 'Average' ? W468.replace('as RMS', 'as an average') : W468 } : {});
-    const bandPanel = (meas) => panel('Bandwidth & weighting', 'band', [R.pick(meas, 'band', 'Measurement bandwidth', bandOpts, 'band', S[meas].band === 'Custom' ? { fact: QA.hzShort(S[meas].lo) + ' to ' + QA.hzShort(S[meas].hi) } : {})]
+    // (a band that this rate does not reach has room for its frequencies alone, but where it is the one stored; and Weighting's
+    // label stands where the bandwidth's does)
+    const asBand = (band, html) => html.replace(/ data-fit="\w+"/, (/ data-fit="\w+"/.exec(band) || [''])[0]);
+    const bandRow = (meas) => R.pick(meas, 'band', 'Measurement bandwidth', bandOpts.map((o) => (o.disabled && S[meas].band !== o.v ? Object.assign({ fit: o.label.replace(/ \(.*$/, '') }, o) : o)), 'band', S[meas].band === 'Custom' ? { fact: QA.hzShort(S[meas].lo) + ' to ' + QA.hzShort(S[meas].hi) } : {});
+    const bandPanel = (meas) => { const band = bandRow(meas); return panel('Bandwidth & weighting', 'band', [band]
       .concat(S[meas].band === 'Custom' ? [R.inp(meas, 'lo', 'High-pass', 'Hz', 'band'), R.inp(meas, 'hi', 'Low-pass', 'Hz', 'band')] : [],
-        [R.pick(meas, 'weight', 'Weighting', [{ v: 'None', label: 'None', tip: 'Unweighted: every frequency in the band counts alike' }, { v: 'A', label: 'A', tip: 'A-weighting: the ear at low levels' }, { v: 'C', label: 'C', tip: 'C-weighting: flat from 31.5 Hz to 8 kHz, hum kept' }, { v: '468', label: QA.termChoice(meas, 'weight', '468'), tip: 'ITU-R 468: the broadcast noise curve, peaking at 6.3 kHz' }, { v: 'ARM', label: QA.termChoice(meas, 'weight', 'ARM'), tip: 'CCIR-ARM: the 468 curve set 0 dB at 2 kHz, read average' }, { v: 'RIAA', label: 'RIAA', tip: 'The phono playback curve' }, { v: 'RIAA inv', label: QA.termChoice(meas, 'weight', 'RIAA inv'), tip: 'The phono recording curve: RIAA upside down' }, { v: 'User', label: 'User', tip: 'Your own curve, imported from a file' }, { v: 'CCIR-RMS', label: 'CCIR-RMS', tip: 'The CCIR-ARM curve read RMS: AES17’s noise weighting' }], 'weight',
-          Object.assign(asRms(meas), weightHint(meas))),
+        [asBand(band, R.pick(meas, 'weight', 'Weighting', [{ v: 'None', label: 'None', tip: 'Unweighted: every frequency in the band counts alike' }, { v: 'A', label: 'A', tip: 'A-weighting: the ear at low levels' }, { v: 'C', label: 'C', tip: 'C-weighting: flat from 31.5 Hz to 8 kHz, hum kept' }, { v: '468', label: QA.termChoice(meas, 'weight', '468'), tip: 'ITU-R 468: the broadcast noise curve, peaking at 6.3 kHz' }, { v: 'ARM', label: QA.termChoice(meas, 'weight', 'ARM'), tip: 'CCIR-ARM: the 468 curve set 0 dB at 2 kHz, read average' }, { v: 'RIAA', label: 'RIAA', tip: 'The phono playback curve' }, { v: 'RIAA inv', label: QA.termChoice(meas, 'weight', 'RIAA inv'), tip: 'The phono recording curve: RIAA upside down' }, { v: 'User', label: 'User', tip: 'Your own curve, imported from a file' }, { v: 'CCIR-RMS', label: 'CCIR-RMS', tip: 'The CCIR-ARM curve read RMS: AES17’s noise weighting' }], 'weight',
+          Object.assign(asRms(meas), weightHint(meas)))),
          ...(S.userWeighting && S[meas].weight !== 'User' ? [R.pick(meas, 'weightUser', 'Additional user weighting', ['Off', 'On'], 'weight', S[meas].weightUser === 'On' ? { fact: S.userWeighting.name + ' is applied as well' } : {})] : []),
-         `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button(S.userWeighting ? 'Another curve' : 'Import a weighting curve', 'weight-import', 'title="A text file of two columns: frequency in Hz, gain in dB"')}${S.userWeighting ? R.button('Remove the curve', 'weight-clear') : ''}</div></div>`]));
+         `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button(S.userWeighting ? 'Another curve' : 'Import a weighting curve', 'weight-import', 'title="A text file of two columns: frequency in Hz, gain in dB"')}${S.userWeighting ? R.button('Remove the curve', 'weight-clear') : ''}</div></div>`])); };
     // (a DAC run's: no time, its readings each of the DAC page's length, never this size's)
     // (a DAC run's bins at the rate it captures at, the DAC page's Analyzer sample rate: A4, 0.39.0)
     const fftOpts = (list, noTime) => { const fs = noTime && QA.isDigital(S) ? +S.dac.capture || rate : rate; return list.map((n) => ({ v: n, label: QA.kpts(n) + (noTime ? '' : ' · ' + QA.secs(n / fs)) + ' · ' + (fs / n < 1 ? (fs / n).toFixed(3) : (fs / n).toFixed(1)) + ' Hz bins' + (fs !== rate ? ' at ' + QA.hzShort(fs) : '') })); };
@@ -894,7 +905,11 @@
       const g = S[meas], fft = g.fft, hop = Math.max(256, Math.min(fft, Math.max(Math.floor(fft / 8), Math.floor(rate / 4))));
       return R.pick(meas, 'liveHop', 'FFT overlap', ['Faster', 'Every block'], 'live_hop', { fact: 'A new result every ' + QA.secs((g.liveHop === 'Faster' && hop < fft ? hop : fft) / rate) });
     };
-    const avgOpts = [{ v: 1, label: 'None' }].concat([2, 4, 8, 16, 32, 64, 100].map((v) => ({ v, label: String(v) })));
+    // (what a run refuses, app/engine.py MAX_FRAMES: greyed out with the reason where it is one of the long recordings of Noise &
+    // hum's spectrogram, or where it is the one chosen, whose line is then a warning)
+    const RUN_MOST = 8388608;
+    const avgOpts = (meas, more) => [{ v: 1, label: 'None' }].concat([2, 4, 8, 16, 32, 64, 100].concat(more || []).map((v) => ({ v, label: String(v) + (v > 100 ? ' (spectrogram)' : ''),
+      off: v * S[meas].fft > RUN_MOST && (v > 100 || +S[meas].avg === v) ? 'One run holds at most 8,388,608 samples, the averages times the FFT size. Choose a smaller FFT size.' : '' })));
     const avgHint = (meas) => {
       const n = +S[meas].avg || 1, t = QA.secs(n * S[meas].fft / rate), kind = n > 1 ? S[meas].avgType : '';
       if (kind === 'Cross-correlation') return { fact: n + ' blocks of each input, power-averaged, with figures added from what the two share: only the noise they don’t share falls. ' + t + ' per reading.' };
@@ -1013,6 +1028,8 @@
   };
   // Where the signal comes from, and the device: the Signal source rows of every DAC page and of each DAC-capable one
   // [design 12.2, 12.7]
+  // (a device by its name, and in a word what stands in the way of playing to it)
+  const deviceWords = (x) => x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : x.speakers ? ' (loudspeakers)' : x.heldElsewhere ? ' (held)' : x.inUse ? ' (in use)' : '');
   const sourceRows = (pg) => {
     const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
     const byMe = d.player === 'I play them';
@@ -1033,11 +1050,10 @@
       const list = st.devices || [], dev = list.find((x) => x.id === d.device) || null;
       // a device another program holds, or is playing through, is said in a word in its name (the hint says it in full);
       // this computer's own loudspeakers are not offered
-      const busy = (x) => (x.speakers ? ' (loudspeakers)' : x.heldElsewhere ? ' (held)' : x.inUse ? ' (in use)' : '');
       if (st.computerPlays === 'failed') rows.push(R.txt('Playback device', QA.signed('bad', st.audioWords || st.words || 'This computer’s audio devices can’t be reached.'), 'var(--danger)', 'dac_device'));
       else if (list.length) {
         const opts = (dev ? [] : [{ v: d.device || '', label: d.device ? 'Not attached' : 'Choose one', none: true, gone: !!d.device }])
-          .concat(list.map((x) => ({ v: x.id, label: x.name + (x.transportAllowed === false ? ' (' + x.transport + ': not offered)' : busy(x)), disabled: !!x.speakers && x.id !== d.device })));
+          .concat(list.map((x) => ({ v: x.id, label: deviceWords(x), disabled: !!x.speakers && x.id !== d.device })));
         const said = !dev ? { warn: d.device ? 'The device chosen is not attached: plug it in, or choose the output the DAC is on.' : 'Choose the output the DAC is on.' }
           : { fact: [dev.default ? 'This computer’s default output: its other sound is silent while a run plays.' : '', st.computerPlays === 'device' ? 'Not yet confirmed exact on a real DAC at the bench.' : ''],
             warn: [dev.speakers ? 'This computer reports this output as its own loudspeakers, which are not a DAC to measure: choose the output the DAC is on.' : dev.heldElsewhere ? 'Another program holds sole use of ' + dev.name + ': quit it, or have it let go, before a run.'
@@ -1052,7 +1068,7 @@
     const d = S0.dac, st = dacState(), itself = d.source === 'Test files' && d.player !== 'I play them' && (st.computerPlays === 'device' || st.computerPlays === 'failed');
     if (d.source !== 'Audio device' && !itself) return '';
     const dev = (st.devices || []).find((x) => x.id === d.device);
-    return dev ? dev.name : d.device ? 'Not attached' : 'None';
+    return st.computerPlays === 'failed' ? 'Can’t be reached' : dev ? deviceWords(dev) : d.device ? 'Not attached' : 'None';
   };
   // This DAC's output at full scale as its last check found it: from the gain it measured, else from L1 and L2
   // [design 9.1]
@@ -1190,7 +1206,8 @@
       const dop = (r) => +r / 16;                    // DoP carries 16 one-bit samples of a channel in each 24-bit PCM frame [DoP 1.1 §2]
       const dopOk = (r) => !dev || (!!dev.dop && (dev.rates || []).indexOf(dop(r)) >= 0);
       rows.push(R.pick('dac', 'dsdRate', 'DSD rate', choicesOf('dac', 'dsdRate').map((r) => ({ v: r, label: QA.dsdName(+r) + ' · ' + String(+(r / 1e6).toFixed(4)) + ' MHz' + (dopOk(r) ? '' : ' (not offered)'), disabled: !dopOk(r) })), 'dac_dsd_rate',
-        { fact: 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)) }),
+        // (the PCM rate that carries it is one that the device does not list: the run would be refused)
+        { fact: 'Sent as PCM frames at ' + kHz(dop(d.dsdRate)), warn: dev && dev.dop && !dopOk(d.dsdRate) ? dev.name + ' doesn’t list ' + kHz(dop(d.dsdRate)) + ', the PCM rate that carries ' + QA.dsdName(+d.dsdRate) + '.' : '' }),
       R.pick('dac', 'transport', 'DSD transport', choicesOf('dac', 'transport'), 'dac_transport'),
       ...(page === 'dac' && d.source !== 'Test files' ? [] : [R.pick('dac', 'dsdFile', 'DSD file format', choicesOf('dac', 'dsdFile'), 'dac_dsd_file')]),
       R.pick('dac', 'profile', 'DSD modulator', choicesOf('dac', 'profile'), 'dac_profile', profileHint()),
@@ -1339,7 +1356,7 @@
         panel('Analysis', 'analysis', digShown('thd', ['fft', 'win'], [R.pick('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576], QA.isDigital(S)), 'fft'),
           ...(listen ? [R.pick('thd', 'fit', 'Resample to FFT bin', [{ v: 'Resample', label: 'On' }, { v: 'Window', label: 'Off' }], 'fit_resample')] : []),
           c.winRow('thd', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? { warn: c.NO_WINDOW } : {}),
-          R.pick('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
+          R.pick('thd', 'avg', 'Averages', c.avgOpts('thd'), 'avg', c.avgHint('thd')), c.liveRow('thd')]
           .concat(T.view === 'Spectrogram' ? [c.sgFrameRow('thd')] : [])
           .concat(T.avg > 1 ? [R.pick('thd', 'avgType', 'Averaging type', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Synchronous' ? c.syncHint() : {})] : [],
             [R.pick('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
@@ -1427,7 +1444,7 @@
         c.bandPanel('noise'),
         panel('Analysis', 'analysis', digShown('noise', ['mains'], [R.pick('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft'),
           c.winRow('noise', { fact: 'For noise the window hardly matters; hum lines read best with Hann or flat top.' }),
-          R.pick('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', off: v * N.fft > 8388608 ? 'One run holds at most 8,388,608 samples, the averages times the FFT size. Choose a smaller FFT size.' : '' }))), 'avg', c.avgHint('noise')),
+          R.pick('noise', 'avg', 'Averages', c.avgOpts('noise', [200, 500, 1000]), 'avg', c.avgHint('noise')),
           ...(N.avg > 1 ? [R.pick('noise', 'avgType', 'Averaging type', ['Power', 'Exponential', 'Cross-correlation'], 'avg', N.avgType === 'Cross-correlation' ? c.CROSS : {})] : []), c.liveRow('noise'),
           R.pick('noise', 'detector', 'Detector', ['RMS', 'Quasi-peak', 'Average'], 'detector', N.detector === 'Quasi-peak' ? { warn: 'As ITU-R 468 reads noise: its peaks count, as the ear finds clicks and crackle. Use it with the 468 weighting; it needs a record of 2 s or more.' } : {}),
           ...(N.detector === 'Quasi-peak' ? [R.pick('noise', 'qpRead', 'Quasi-peak statistic', ['Mean', 'Highest'], 'detector')] : []),
@@ -1536,7 +1553,7 @@
         panel('Analysis', 'analysis', [R.pick('gen', 'fft', 'FFT size', c.fftOpts([4096, 8192, 16384, 32768, 65536, 131072, 262144]), 'fft'),
           c.winRow('gen'),
           ...(G.view === 'Spectrogram' ? [c.sgFrameRow('gen')].concat(c.sgRows('gen')) : []),
-          R.pick('gen', 'avg', 'Averages', c.avgOpts, 'avg'),
+          R.pick('gen', 'avg', 'Averages', c.avgOpts('gen'), 'avg'),
           R.pick('gen', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund')]
           .concat(G.fund === 'Typed' ? [R.inp('gen', 'fundHz', 'Fundamental frequency', 'Hz', 'fund')] : [],
             [R.pick('gen', 'units', 'Level unit', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', c.unitsHint('gen')), R.pick('gen', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers')], c.scopeRows('gen'),
@@ -2223,17 +2240,21 @@
   // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any
   // run or analysis setting no panel showed (a conditional one only when the step sets it).
   // The cards stand in two stacks (docs/ui-rules.md, rule 1), each in the order given here: what is played and its format at the
-  // left; the input, the acquisition, the analysis and the display at the right, a card not named here among them, before Other
-  // settings. What only the project states stands over both, in the block From project
+  // left, and with them the cards that BESIDE names for the measurement, so that the two are near one height as a step is opened;
+  // every other card at the right, one not named here before Other settings. A card's stack hangs on its measurement and its
+  // title alone, never on the cards that are there now, so that none moves while the editor is open. What only the project
+  // states stands over both, in the block From project
   const LEFT = ['Signal source', 'Format', 'Generator', 'Generator outputs', 'Sweep', 'Search', 'Loads', 'Series resistor', 'Test signal', 'Test', 'Offsets', 'Offsets and the tone', 'Tone frequency', 'Test file'];
   const RIGHT = ['Analyzer input', 'Each step', 'Acquisition', 'Sampling', 'Bandwidth & weighting', 'Analysis', 'Averaging', 'Results', 'Reading', 'Undriven channel', 'Graph', 'Display'];
+  const BESIDE = { thd: ['Analyzer input', 'Bandwidth & weighting', 'Other settings'], noise: ['Analyzer input', 'Bandwidth & weighting', 'Display'], tvf: ['Bandwidth & weighting'], tvl: ['Other settings'],
+    trend: ['Bandwidth & weighting'], maxout: ['Bandwidth & weighting'], gen: ['Analyzer input', 'Bandwidth & weighting'], pop: ['Acquisition'] };
   const stacksOf = (cards) => {
+    const also = BESIDE[page] || [], isLeft = (t) => LEFT.indexOf(t) >= 0 || also.indexOf(t) >= 0;
     const at = (list, t) => { const i = list.indexOf(t); return t === 'Other settings' ? 99 : i < 0 ? 98 : i; };
     const all = cards.filter(Boolean).map((html) => ({ html, title: QA.unesc((/<b>([^<]*)<\/b>/.exec(html) || [])[1] || '') }));
-    const left = all.filter((x) => LEFT.indexOf(x.title) >= 0).sort((a, b) => at(LEFT, a.title) - at(LEFT, b.title));
-    const right = all.filter((x) => LEFT.indexOf(x.title) < 0).sort((a, b) => at(RIGHT, a.title) - at(RIGHT, b.title));
-    if (!left.length && right.length) left.push(right.shift());                  // (one card alone, or none played: never a hole at the left)
-    return left.length ? `<div class="cr-stacks">${[left, right].filter((x) => x.length).map((x) => `<div class="cr-stack">${x.map((y) => y.html).join('')}</div>`).join('')}</div>` : '';
+    const lefts = LEFT.concat(also), left = all.filter((x) => isLeft(x.title)).sort((a, b) => at(lefts, a.title) - at(lefts, b.title));
+    const right = all.filter((x) => !isLeft(x.title)).sort((a, b) => at(RIGHT, a.title) - at(RIGHT, b.title));
+    return all.length ? `<div class="cr-stacks">${[left, right].filter((x) => x.length).map((x) => `<div class="cr-stack">${x.map((y) => y.html).join('')}</div>`).join('')}</div>` : '';
   };
   // The block From project: what a step takes from the project and can never change, a line each; and under them what the
   // step's file sets that no card shows

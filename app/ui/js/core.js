@@ -1380,7 +1380,8 @@ window.QA = (() => {
   // every settings write under way (QA.settled waits for them all: the hookup sheet's Confirm before it confirms)
   QA._pending = new Set();
   QA.settled = async () => { while (QA._pending.size) await Promise.allSettled(Array.from(QA._pending)); };
-  QA.setMany = (body, group, key, value) => { const p = setManyNow(body, group, key, value); QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
+  const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
+  QA.setMany = (body, group, key, value) => counted(setManyNow(body, group, key, value));
   const setManyNow = async (body, group, key, value) => {
     if (group === undefined) {
       group = Object.keys(body)[0]; key = Object.keys(body[group])[0]; value = body[group][key];
@@ -1415,6 +1416,36 @@ window.QA = (() => {
       QA.S.ui.fieldErr[group + '.' + key] = { text: why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? '' : '.') + ' Not changed.', typed: String(value) };
       QA.toast((sch && sch.label ? sch.label + ': ' : '') + why, 7000);
       QA.render();
+      return null;
+    }
+  };
+  // Settings put back to their defaults (a row's Reset, a card's Reset card: keys, "group.key"), which the app works out: POST
+  // /settings/defaults in place of the PATCH, and otherwise as a change by hand is made. It is the latest edit of each of its
+  // settings, and has its turn among the writes: a reply that comes after a later change's is not drawn over it, a setting's
+  // refusal goes only where nothing newer was done to it, a refusal of another setting stays, and continuous mode stopped by
+  // it is said. A refusal of the whole is said at the foot
+  QA.resetKeys = (keys) => counted(resetNow(keys));
+  const resetNow = async (keys) => {
+    const mine = (QA._setSeq = (QA._setSeq || 0) + 1), S = QA.S.schema ? QA.S.schema.groups : {}, revs = {};
+    keys.forEach((gk) => {
+      const [g, k] = gk.split('.'), f = (S[g] || {})[k];
+      revs[gk] = QA.bumpRev(gk);
+      if (f && g !== 'limits') QA.S.asked[gk] = { v: f.default, by: mine };      // (a limit's default hangs on the project: the app says it)
+    });
+    const asked = (fn) => keys.forEach((gk) => { const a = QA.S.asked[gk]; if (a && a.by === mine) fn(gk, a); });
+    try {
+      const r = await QA.post('/api/v1/settings/defaults', { keys });
+      asked((gk, a) => { a.answered = true; });
+      keys.forEach((gk) => { if (QA.revOf(gk) === revs[gk]) delete QA.S.ui.fieldErr[gk]; });
+      if (mine !== QA._setSeq) { QA.render(); return r; }
+      QA.S.ui.revertErr = {};
+      QA.takeSettings(r);
+      if (r.liveStopped) QA.toast('Continuous mode stopped: ' + r.liveStopped, 7000);
+      QA.render();
+      return r;
+    } catch (e) {
+      asked((gk) => { delete QA.S.asked[gk]; });
+      QA.fail(e);
       return null;
     }
   };

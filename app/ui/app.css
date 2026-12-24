@@ -310,6 +310,9 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
    is amber, with both lines */
 .row.chg { margin: 0 var(--chg-out, -6px); padding: 6px var(--chg-in, 6px) 7px var(--chg-in, 9px); border-radius: 8px; background: var(--warn-weak); box-shadow: inset 3px 0 0 var(--warn); }
 :is(.row, .row-in).away:not(.chg) { margin: 0 var(--chg-out, -6px); padding: 6px var(--chg-in, 6px) 7px var(--chg-in, 9px); border-radius: 8px; background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+/* (a field inside another's row, the points of a sweep: where that row is marked, one bar for both; else its own, within the
+   control's column) */
+.row-in.away:not(.chg) { margin-left: 0; margin-right: 0; } :is(.row.away, .row.chg) > .row-in:is(.away, .chg) { padding: 0; margin: 2px 0 0; background: transparent; box-shadow: none; }
 .row.away:not(.chg) > .row-label { color: var(--accent); font-weight: 600; }
 .own-def { color: var(--text-3); }
 .own-line .linkish { font-size: inherit; }
@@ -341,6 +344,9 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .field { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 /* a number: one width at most, its unit inside the box after the figure */
 .field.numeric, .cr-box .field.cr-short { max-width: var(--num-most); }
+/* (beside its label in the narrowest card that has it there, a column hardly wider than the field: a narrower one, so that its unit
+   stays near the figure) */
+@container card (min-width: 320px) and (max-width: 400px) { [data-fit="1"] > .field.numeric { max-width: 150px; } }
 .field input { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 13.5px; }
 .field span { color: var(--text-3); font-size: 12px; }
 .field.run, .field.applied { border-color: var(--warn); } .field.run input, .field.applied input { color: var(--warn); }

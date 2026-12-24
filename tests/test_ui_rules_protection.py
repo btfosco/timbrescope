@@ -99,7 +99,7 @@ def test_what_to_know_before_a_change_is_of_a_setting_the_topic_serves():
                 g, name = k.split(".")
                 assert ST.SCHEMA[g][name].topic == t, (t, k)
             else:
-                assert (t, k) in {("project_setup", "card"), ("hookup", "Hookup confirmation")}, (t, k)
+                assert (t, k) in {("project_setup", "card"), ("hookup", "Hookup confirmation"), ("recipe_creator", "The sequence editor")}, (t, k)
 
 
 def test_noise_and_hum_says_of_the_window_what_0_57_0_said_and_warns_of_none(served):

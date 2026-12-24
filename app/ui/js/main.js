@@ -1237,19 +1237,16 @@
   };
   QA.on('settings-undo', () => stepSettings('undo'));
   QA.on('settings-redo', () => stepSettings('redo'));
+  // Reset card and a row's Reset: a change of those settings, in its turn among the others (QA.resetKeys)
   QA.on('panel-defaults', async (t) => {
-    const r = await call(() => QA.post('/api/v1/settings/defaults', { keys: t.dataset.keys.split(',') }));
-    if (!r) return;
-    QA.takeSettings(r);
-    QA.S.ui.fieldErr = {};
+    const r = await QA.resetKeys(t.dataset.keys.split(','));
+    if (!r || r.liveStopped) return;
     QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? ' was reset to the default. Undo brings it back.' : 's were reset to the defaults. Undo brings them back.') : t.dataset.title + ' is at its defaults.', 5000);
   });
   // one setting of the page put back to its default (the Reset of its row): as Reset card does for a card's
   QA.on('setting-reset', async (t) => {
-    const gk = t.dataset.g + '.' + t.dataset.k, r = await call(() => QA.post('/api/v1/settings/defaults', { keys: [gk] }));
-    if (!r) return;
-    QA.takeSettings(r);
-    delete QA.S.ui.fieldErr[gk];
+    const r = await QA.resetKeys([t.dataset.g + '.' + t.dataset.k]);
+    if (!r || r.liveStopped) return;
     const f = (((QA.S.schema || {}).groups || {})[t.dataset.g] || {})[t.dataset.k] || {};
     QA.toast((f.label || 'The setting') + ' was reset to the default. Undo brings it back.', 5000);
   });
@@ -2831,6 +2828,14 @@
   // (a field left without a change, typed in and put back to its value: its project's stamp goes with the focus, so
   // a later edit there, after another project is opened, is never refused for the project it was begun in: 0.31.0)
   document.addEventListener('focusout', (e) => { if (e.target && e.target._qaProject !== undefined) e.target._qaProject = undefined; });
+  // (the sequence editor: the field that Other value opened, left empty: its pulldown says Project again)
+  document.addEventListener('focusout', (e) => {
+    const t = e.target, step = QA.S.ui.creator && t && t.tagName === 'INPUT' && t.dataset && t.dataset.set && t.closest ? t.closest('[data-creator-step]') : null;
+    if (!step) return;
+    // (once it is known where the keyboard went: a redraw takes it away and puts it back)
+    const [g, k] = t.dataset.set.split('.'), i = +step.dataset.creatorStep;
+    setTimeout(() => { const at = document.activeElement; if (!(at && at.tagName === 'INPUT' && at.dataset && at.dataset.set === t.dataset.set)) QA.creator.leave(i, g, k, t.value); }, 0);
+  });
   // (the keyboard leaving a group: its one stop back on the choice made, where Tab comes back to it)
   document.addEventListener('focusout', (e) => {
     const g = e.target && e.target.closest && e.target.closest(QA.ROVE);
