@@ -1380,7 +1380,6 @@ window.QA = (() => {
   // every settings write under way (QA.settled waits for them all: the hookup sheet's Confirm before it confirms)
   QA._pending = new Set();
   QA.settled = async () => { while (QA._pending.size) await Promise.allSettled(Array.from(QA._pending)); };
-  const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
   QA.setMany = (body, group, key, value) => counted(setManyNow(body, group, key, value));
   const setManyNow = async (body, group, key, value) => {
     if (group === undefined) {
@@ -1424,6 +1423,7 @@ window.QA = (() => {
   // settings, and has its turn among the writes: a reply that comes after a later change's is not drawn over it, a setting's
   // refusal goes only where nothing newer was done to it, a refusal of another setting stays, and continuous mode stopped by
   // it is said. A refusal of the whole is said at the foot
+  const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
   QA.resetKeys = (keys) => counted(resetNow(keys));
   const resetNow = async (keys) => {
     const mine = (QA._setSeq = (QA._setSeq || 0) + 1), S = QA.S.schema ? QA.S.schema.groups : {}, revs = {};
