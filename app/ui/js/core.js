@@ -9,21 +9,61 @@ window.QA = (() => {
   // -- the API ----------------------------------------------------------------------------------------------------------
   // (an Undo, Defaults, a preset or a setup on its way: which settings it moves is known once it has answered)
   QA.moving = 0;
-  // Every request that changes the settings goes out in its turn, in the order the person made them: sent once the one before it is
-  // answered or has failed, since the app answers in threads and two sent together may be applied either way round. What starts a
-  // run, stores the settings, or opens or closes a project goes after the changes made before it. Nothing else waits, a Stop least
-  // of all. One that is not answered in TURN_MS holds up the others no longer
+  // Every request that changes the settings goes out in its turn, in the order the person made them, and so does what starts a run,
+  // stores the settings, or opens or closes a project: sent once the one before it is answered or has failed, since the app answers in
+  // threads and two sent together may be applied either way round. One that is not answered in TURN_MS holds up the others no longer.
+  // Nothing else waits, a Stop least of all. What waits behind a change that failed, or that was not answered in time, is not sent, as
+  // it was asked for with that change made: the person is told. A Stop takes the starts that wait out of the queue, with nothing said
   const CHANGES = /^(PATCH \/api\/v1\/(settings|project)|POST \/api\/v1\/(settings\/\w+|setup|presets\/[^/]+\/apply|generator-reference))$/;
-  const AFTER = /^POST \/api\/v1\/(run|repeat|live\/start|recipes\/[^/]+\/run|presets\/[^/]+|setup\/export|project\/\w[\w-]*|projects(\/open|\/import)?)$/;
+  const STARTS = /^POST \/api\/v1\/(run|repeat|live\/start|recipes\/[^/]+\/run)$/;
+  const STOPS = /^POST \/api\/v1\/(jobs\/[^/]+\/cancel|live\/stop|outputs\/off|hookup\/revoke|dac\/release|disconnect|analyzer\/characterise\/prepare)$/;
+  // (the rest of what takes a turn, with how the line starts that says it was not sent)
+  const AFTER = [[/^POST \/api\/v1\/(run|repeat)$/, 'The run was not started'], [/^POST \/api\/v1\/live\/start$/, 'Continuous mode was not started'],
+    [/^POST \/api\/v1\/recipes\/[^/]+\/run$/, 'The sequence was not started'], [/^PUT \/api\/v1\/presets\/[^/]+$/, 'The preset was not saved'],
+    [/^POST \/api\/v1\/setup\/export$/, 'The project settings were not exported'], [/^POST \/api\/v1\/project\/export$/, 'The project was not exported'],
+    [/^POST \/api\/v1\/project\/save-as$/, 'The copy of the project was not saved'], [/^POST \/api\/v1\/project\/close$/, 'The project was not closed'],
+    [/^DELETE \/api\/v1\/project$/, 'The project was not moved to the Trash'], [/^POST \/api\/v1\/projects$/, 'The new project was not created'],
+    [/^POST \/api\/v1\/projects\/open$/, 'The project was not opened'], [/^POST \/api\/v1\/projects\/import$/, 'The project was not imported']];
+  // (it answers once its file is written, which may take minutes, and changes nothing: it takes its turn, and holds up nothing)
+  const LONG = /^POST \/api\/v1\/project\/export$/;
   QA.TURN_MS = 30000;
-  let turn = null;                                            // the latest change under way or waiting; none: null
-  const inTurn = (what, send) => {
-    const p = turn && (CHANGES.test(what) || AFTER.test(what)) ? turn.then(send) : send();
-    if (CHANGES.test(what)) {
-      const mine = turn = (turn || Promise.resolve()).then(() => new Promise((done) => { const t = setTimeout(done, QA.TURN_MS), over = () => { clearTimeout(t); done(); }; p.then(over, over); })).then(() => { if (turn === mine) turn = null; });
-    }
-    return p;
+  let queue = [], busy = null, stops = 0, lost = 0, cause = '', tellLost, whenLost;        // busy: the one that was sent and is not answered yet
+  const lostAgain = () => { whenLost = new Promise((r) => { tellLost = r; }); };
+  lostAgain();
+  const wordsOf = (what) => (AFTER.find((x) => x[0].test(what)) || [])[1];
+  const notSent = (what) => ({ status: 0, code: 'not_sent', message: wordsOf(what) + ' because ' + cause });
+  const STOPPED = { status: 0, code: 'stopped', quiet: true, message: 'Stopped before it started.' };
+  const takeOut = (which, why) => { const out = queue.filter(which).map((q) => [q, why(q)]); queue = queue.filter((q) => !which(q)); if (out.length) setTimeout(() => out.forEach(([q, e]) => q.no(e)), 0); };
+  const lose = (e) => {
+    const said = e && String(e.message || e).replace(/^(\w+)\.(\w+):\s*/, (all, g, k) => { const f = (((QA.S.schema || {}).groups || {})[g] || {})[k]; return f && f.label ? f.label + ': ' : ''; });
+    cause = e ? 'an earlier settings change failed. ' + said.charAt(0).toUpperCase() + said.slice(1) + (/[.!?]$/.test(said) ? '' : '.')
+      : 'the app did not answer an earlier settings change within ' + QA.TURN_MS / 1000 + ' s. Check the settings, then try again.';
+    lost += 1; tellLost(); lostAgain();
+    takeOut((q) => !q.change, (q) => notSent(q.what));       // (said after the change's own refusal, so that this line stays)
   };
+  const nextTurn = () => {
+    while (!busy && queue.length) {
+      const q = queue.shift(), p = q.send();
+      p.then(q.ok, q.no);
+      if (LONG.test(q.what)) continue;
+      busy = q;
+      const free = () => { busy = null; nextTurn(); };
+      let late = false;
+      const t = setTimeout(() => { late = true; if (q.change) lose(null); free(); }, QA.TURN_MS);
+      // (a change answered after its time: the state read again, as it may have been made after the ones sent since)
+      const over = (e) => { if (!late) { clearTimeout(t); if (e && q.change) lose(e); free(); } else if (q.change) QA.get('/api/v1/state').then((st) => { if (QA.S.server && st.rev >= QA.S.server.rev) QA.applyState(st); }).catch((x) => QA.report('state', x)); };
+      p.then(() => over(null), (e) => over(e || {}));
+    }
+  };
+  const inTurn = (what, send) => {
+    if (STOPS.test(what)) { stops += 1; takeOut((q) => STARTS.test(q.what), () => STOPPED); }
+    if (!CHANGES.test(what) && !wordsOf(what)) return send();
+    return new Promise((ok, no) => { queue.push({ what, send, ok, no, change: CHANGES.test(what) }); nextTurn(); });
+  };
+  // What is asked for before its request can be made (Run reads the hookup first, the close of a project waits for the changes under
+  // way): `pressed` as it is pressed, and `overtaken` before the request, which gives why it is not to be sent any more, or null
+  QA.pressed = () => ({ stops, lost, whenLost });
+  QA.overtaken = (at, what) => (at.stops !== stops && STARTS.test(what) ? STOPPED : at.lost !== lost ? notSent(what) : null);
   QA.api = (method, path, body) => {
     const p = inTurn(method + ' ' + path, () => ask(method, path, body));
     if (method === 'POST' && /^\/api\/v1\/(settings\/|setup$|presets\/.*\/apply$)/.test(path)) { QA.moving += 1; const done = () => { QA.moving -= 1; }; p.then(done, done); }
@@ -1359,7 +1399,7 @@ window.QA = (() => {
     clearTimeout(QA._toastT);
     QA._toastT = setTimeout(() => { QA.S.ui.toast = null; QA.render(); }, ms || 5000);
   };
-  QA.fail = (e) => { QA.toast((e && e.message) || String(e), 7000); };
+  QA.fail = (e) => { if (!(e && e.quiet)) QA.toast((e && e.message) || String(e), 7000); };
   // A preset's name as the program keeps it (app/controller.py save_preset): runs of spaces as one, none at either end,
   // 60 characters at most; the window compares and says the name by it (tests/test_window_js.py feeds both the same cases)
   QA.nameAsKept = (x) => String(x || '').split(/\s+/).filter(Boolean).join(' ').slice(0, 60);

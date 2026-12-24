@@ -201,9 +201,15 @@ but for those that only say how a result is shown (kind `view`): the ones that i
   the limit, the load and the instruction. On a page, a Reset is queued with the other changes (`QA.resetKeys`). Undo is
   different: it restores the value that the run had. Reset all needs two clicks, and removes only what the first one
   showed: any change to the list in between makes the second click a first one.
-- **The window sends one change of the settings at a time**, in the order they were made (`inTurn()` in `core.js`), as the app answers in
-  threads. A run, a preset that is saved and the opening of a project go after the changes made before them; a Stop never waits. A new
-  request that changes the settings has to be added to `CHANGES` there.
+- **The window sends one change of the settings at a time**, in the order they were made (`inTurn()` in `core.js`),
+  because the app answers in threads. A start, a saved preset, an export, and a new, opened, copied or closed project
+  take their turn in the same queue. The next request is sent when the one before it is answered, has failed, or has had
+  30 s (`QA.TURN_MS`). The export of a project waits for its turn but holds up nothing, because it can take minutes and
+  changes no setting. A Stop never waits, and it removes every start that has not been sent. If a change fails or is not
+  answered in time, everything behind it except other changes is not sent, and the line at the foot of the window gives
+  the reason. If the answer comes later, the window reads the state again. Add a new request to the lists there:
+  `CHANGES` if it changes the settings, `AFTER` and `STARTS` if it starts something, `STOPS` if it stops something.
+  *Checked by `test_ui_rules_pattern_fix.py`.*
 - **One filled button** in a window: the main action, here Save the sequence.
 
 *Checked by `test_ui_rules_pattern.py`.*

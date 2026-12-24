@@ -629,7 +629,7 @@ def test_reset_all_never_takes_out_more_than_its_first_click_showed(an):
 def test_the_writes_of_the_settings_go_out_one_at_a_time_in_the_order_made(an):
     """A Reset of the level, its request slow, and −40 dBV typed at once: the server ends at −40. The next write is sent once the one
     before is answered or has failed, also with the sequence editor open; one that is never answered holds the others for a while
-    alone; a Run goes after the writes made before it, and a Stop waits for nothing."""
+    alone; a Stop waits for nothing, and a Run that waited goes no more."""
     ctl, drive = an
     ctl.patch_settings({"thd": {"level": -20.0}})
     wire = """const real = window.fetch, log = [], held = []; let mode = 'hold'; window.fetch = (u, o) => { const w = o && o.method !== 'GET' && !/\/(view|window|recipes\/check)$/.test(u); if (!w) return real(u, o); log.push(o.method + ' ' + u.replace('/api/v1/', '') + ' ' + o.body); if (!/settings/.test(u)) return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })); return mode === 'pass' ? real(u, o) : new Promise((a, z) => held.push({ go: () => real(u, o).then(a, z), fail: () => z(new Error('no line')) })); };
@@ -638,15 +638,103 @@ def test_the_writes_of_the_settings_go_out_one_at_a_time_in_the_order_made(an):
     got = drive("await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.S.ui.folded = {}; QA.renderNow();" + wire + """try {
         $('#panels [data-act="setting-reset"][data-k="level"]').click(); await tick(0); QA.set('thd', 'level', -40); await tick(); out.one = log.slice(); held.reverse(); while (held.length) { held.shift().go(); await tick(250); } await QA.settled(); out.sent = log.slice(); out.level = QA.settings().thd.level;
         log.length = 0; await C.open({}); QA.set('thd', 'avg', 2); QA.set('thd', 'avg', 4); QA.actions['settings-undo'](); QA.post('/api/v1/run', { measurement: 'thd' }).catch(() => 0); QA.post('/api/v1/outputs/off', {}); await tick(); out.stop = log.slice(); C.close(true);
-        held.shift().fail(); await tick(); out.failed = log.slice(); mode = 'pass'; held.shift().go(); await QA.settled(); await until(() => log.length === 5); out.all = log.slice();
+        held.shift().fail(); await tick(); out.failed = log.slice(); mode = 'pass'; held.shift().go(); await QA.settled(); await until(() => log.length === 4); await tick(100); out.all = log.slice();
         log.length = 0; mode = 'hold'; QA.TURN_MS = 200; QA.set('thd', 'avg', 8); QA.set('thd', 'avg', 1); await tick(); out.silent = log.length; await tick(400); out.on = log.slice(); held.forEach((h) => h.fail()); await QA.settled();
       } finally { window.fetch = real; QA.TURN_MS = 30000; QA.S.ui.fieldErr = {}; } return out;""")
     reset, level = 'POST settings/defaults {"keys":["thd.level"]}', 'PATCH settings {"thd":{"level":-40}}'
     assert got["one"] == [reset] and got["sent"] == [reset, level] and got["level"] == -40 and ctl.settings["thd"]["level"] == -40.0, got
     avg = 'PATCH settings {"thd":{"avg":%d}}'
     assert got["stop"] == [avg % 2, "POST outputs/off {}"] and got["failed"] == got["stop"] + [avg % 4], got
-    assert got["all"] == got["failed"] + ["POST settings/undo {}", 'POST run {"measurement":"thd"}'], got["all"]
+    assert got["all"] == got["failed"] + ["POST settings/undo {}"], got["all"]
     assert got["silent"] == 1 and got["on"] == [avg % 8, avg % 1], got
+
+
+# The window's requests held at the wire: `hold` says which wait (their lines, "PATCH settings"), each answered or refused by hand; the
+# others are answered at once, and none reaches the app. `said()`: what the line at the foot has said since the last call
+WIRE = r"""const real = window.fetch, log = [], held = [], reads = []; let hold = /^PATCH/, heard = QA.toastLog.length, hookup = null;
+      const answer = (b, status) => new Response(JSON.stringify(b || {}), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
+      window.fetch = (u, o) => { const verb = (o && o.method) || 'GET', line = verb + ' ' + u.replace('/api/v1/', ''); if (verb === 'GET') { if (u === '/api/v1/state') reads.push(u); if (u !== '/api/v1/hookup') return real(u, o); const h = () => answer(Object.assign({}, QA.S.server.hookup, { confirmed: true })); return hookup ? hookup.then(h) : Promise.resolve(h()); }
+        if (/(view|window|check)$/.test(u)) return real(u, o); log.push(line); if (!hold.test(line)) return Promise.resolve(answer());
+        return new Promise((a, z) => held.push({ line, ok: () => a(answer()), no: (m) => a(answer({ error: { code: 'refused', message: m } }, 400)), dead: () => z(new Error('no line')), go: () => real(u, o).then(a, z) })); };
+      const tick = (ms) => new Promise((r) => setTimeout(r, ms === undefined ? 40 : ms)), said = () => { const n = QA.toastLog.slice(), out = n.slice(Math.max(0, n.length - 4)); QA.toastLog.length = 0; return out; }, avg = (n) => { QA.set('thd', 'avg', n); };
+      const clear = async () => { held.splice(0).forEach((h) => h.ok()); await tick(); held.splice(0).forEach((h) => h.ok()); await tick(); log.length = 0; reads.length = 0; QA.S.ui.fieldErr = {}; said(); }, post = (p, b) => { QA.post('/api/v1/' + p, b || {}).catch(QA.fail); }, out = {};
+      await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.S.ui.sheet = null; await clear();
+      try {"""
+DONE = "} finally { window.fetch = real; QA.TURN_MS = 30000; QA.S.ui.fieldErr = {}; QA.S.ui.sheet = null; } return out;"
+STARTS = {"run": "QA.actions.single()", "live": "QA.actions.live()", "repeat": "QA.actions.repeat()", "recipe": "post('recipes/x/run')"}
+
+
+@need_browser
+def test_a_stop_takes_the_starts_that_wait_out_of_the_queue(an):
+    """A start behind a change that is not answered yet, then a stop: the stop goes at once, and the start never goes, with nothing said.
+    The changes that wait stay, and a start made after the stop goes. The same where the stop comes while Run still reads the hookup."""
+    ctl, drive = an
+    stops = {"off": "QA.actions['outputs-off']()", "live": "{ QA.S.server.live = { measurement: 'thd' }; QA.actions.stop(); QA.S.server.live = null; }", "cancel": "post('jobs/j1/cancel')",
+             "revoke": "QA.actions['hookup-revoke']()", "release": "post('dac/release')", "leave": "QA.actions.disconnect()"}
+    pairs = [(a, "off") for a in STARTS] + [("run", b) for b in list(stops)[1:]]
+    got = drive(WIRE + "".join("avg(2); await tick(); %s; await tick(); avg(4); %s; await tick(); out['%s %s'] = [log.slice()]; held.shift().ok(); await tick(); held.shift().ok(); await tick(); out['%s %s'].push(log.slice(), said(), !!$('.bar [data-act=\"run\"]')); await clear();\n"
+                               % (STARTS[a], stops[b], a, b, a, b) for a, b in pairs) + """
+        QA.actions.single(); await tick(); out.after = log.slice(); await clear();
+        let free; hookup = new Promise((r) => { free = r; }); QA.actions.single(); QA.actions['outputs-off'](); await tick(); free(); await tick(); hookup = null; out.reading = [log.slice(), said()];""" + DONE)
+    sent = {"off": "outputs/off", "live": "live/stop", "cancel": "jobs/j1/cancel", "revoke": "hookup/revoke", "release": "dac/release", "leave": "disconnect"}
+    for a, b in pairs:
+        now, then, said, button = got[f"{a} {b}"]
+        assert now == ["PATCH settings", "POST " + sent[b]] and then == now + ["PATCH settings"] and said == [] and button, (a, b, got[f"{a} {b}"])
+    assert got["after"] == ["POST run"] and got["reading"] == [["POST outputs/off"], []], got
+
+
+# what waits behind a change, and how the line at the foot starts where it is not sent
+WAITS = {"POST run": "The run was not started", "POST repeat": "The run was not started", "POST live/start": "Continuous mode was not started", "POST recipes/x/run": "The sequence was not started",
+         "PUT presets/thd": "The preset was not saved", "POST setup/export": "The project settings were not exported", "POST project/export": "The project was not exported",
+         "POST project/save-as": "The copy of the project was not saved", "POST project/close": "The project was not closed", "DELETE project": "The project was not moved to the Trash",
+         "POST projects": "The new project was not created", "POST projects/open": "The project was not opened", "POST projects/import": "The project was not imported"}
+
+
+@need_browser
+def test_what_waits_behind_a_change_that_is_not_made_is_not_sent_and_the_line_at_the_foot_says_why(an):
+    """Refused, with the app gone, or not answered in time: a start, a preset, an export, a change of project behind it is not sent, and
+    the last line says so with the cause. One made after the answer goes. An answer that comes too late has the state read again."""
+    ctl, drive = an
+    got = drive(WIRE + "for (const w of %s) { const [verb, p] = w.split(' '); avg(2); await tick(); QA.api(verb, '/api/v1/' + p, {}).catch(QA.fail); await tick(); held.shift().no('thd.avg: above what one run can hold'); await tick(); out[w] = [log.slice(), said().pop()]; await clear(); }" % json.dumps(list(WAITS)) + """
+        avg(2); QA.actions.single(); await tick(); avg(4); held.shift().dead(); await tick(); out.dead = [log.slice(), said().pop()]; held.shift().ok(); await tick(); QA.actions.single(); await tick(); out.next = log.slice(); await clear();
+        let free; hookup = new Promise((r) => { free = r; }); avg(2); await tick(); QA.actions.single(); await tick(); held.shift().no('too many'); await tick(); free(); await tick(); hookup = null; out.quick = [log.slice(), said().pop(), !!QA.S.ui.sheet]; await clear();
+        for (const [k, act] of [['close', 'project-close'], ['characterise', 'project-characterise']]) { avg(2); await tick(); QA.actions[act]({ dataset: {} }); await tick(); held.shift().no('too many'); await tick(); out[k] = [log.slice(), said().pop()]; await clear(); }
+        QA.TURN_MS = 200; avg(2); QA.actions.single(); await tick(); QA.actions['project-close']({ dataset: {} }); avg(8); await tick(400); out.silent = [log.slice(), said().slice(-2), reads.length]; held.shift().ok(); await tick(); out.late = reads.length; await clear();""" + DONE)
+    because = " because an earlier settings change failed. "
+    for w, words in WAITS.items():
+        assert got[w] == [["PATCH settings"], words + because + "Averages: above what one run can hold."], (w, got[w])
+    assert got["dead"][0] == ["PATCH settings"] * 2 and got["dead"][1].startswith(WAITS["POST run"] + because + "The app stopped answering: "), got["dead"]
+    assert got["next"] == ["PATCH settings", "PATCH settings", "POST run"], got["next"]
+    assert got["quick"] == [["PATCH settings"], WAITS["POST run"] + because + "Too many.", False], got["quick"]
+    for k in ("close", "characterise"):
+        assert got[k] == [["PATCH settings"], WAITS["POST project/close"] + because + "Too many."], (k, got[k])
+    late = " because the app did not answer an earlier settings change within 0.2 s. Check the settings, then try again."
+    assert got["silent"] == [["PATCH settings"] * 2, [WAITS["POST run"] + late, WAITS["POST project/close"] + late], 0] or got["silent"] == [["PATCH settings"] * 2, [WAITS["POST project/close"] + late, WAITS["POST run"] + late], 0], got["silent"]
+    assert got["late"] == 1, got["late"]
+
+
+@need_browser
+def test_a_change_answered_too_late_is_shown_as_the_app_has_it(an):
+    """8 averages, not answered in time; 4, made; then the 8 arrives after all: the window shows the 8 that the app now has."""
+    ctl, drive = an
+    got = drive(WIRE + "QA.TURN_MS = 150; avg(8); await tick(300); hold = /^$/; const pass = window.fetch; window.fetch = (u, o) => (o && o.method === 'PATCH' ? real(u, o) : pass(u, o)); await QA.set('thd', 'avg', 4); out.four = QA.settings().thd.avg; held.shift().go(); await until(() => reads.length === 1); await until(() => QA.settings().thd.avg === 8); out.avg = QA.settings().thd.avg;" + DONE)
+    assert got == {"four": 4, "avg": 8} and ctl.settings["thd"]["avg"] == 8
+
+
+@need_browser
+def test_what_is_done_after_a_run_or_a_change_of_project_waits_until_it_is_answered(an):
+    """Change A, not answered yet; Run, or another project opened; change B: B goes once the Run, or the project, is answered, has failed
+    or has had its time. A stop still goes at once. The export of a project, which answers once its file is written, holds nothing."""
+    ctl, drive = an
+    got = drive(WIRE + """hold = /^(PATCH|POST (run|live|recipes|projects|project|setup)|PUT presets)/; const three = async (go, end) => { avg(2); await tick(); go(); await tick(); avg(4); await tick(); const x = [log.slice()]; held.shift().ok(); await tick(); x.push(log.slice()); post('outputs/off'); await tick(); x.push(log.slice()); end(held.shift()); await tick(); x.push(log.slice()); await clear(); return x; };
+        for (const w of %s) { const [verb, p] = w.split(' '); out[w] = await three(() => { QA.api(verb, '/api/v1/' + p, {}).catch(QA.fail); }, (h) => h.ok()); }
+        out.refused = await three(() => post('run'), (h) => h.no('busy')); QA.TURN_MS = 200; avg(2); await tick(); held.shift().ok(); await tick(); post('run'); avg(4); await tick(); out.before = log.slice(); await tick(300); out.silent = log.slice(); out.words = said();""" % json.dumps([w for w in WAITS if w not in ("POST project/export", "DELETE project", "POST repeat")]) + "await clear(); QA.TURN_MS = 30000; avg(2); await tick(); post('project/export'); avg(4); await tick(); out.waits = log.slice(); held.shift().ok(); await tick(); out.export = log.slice(); await clear();" + DONE)
+    A = "PATCH settings"
+    for w in [k for k in got if k.split(" ")[0] in ("POST", "PUT")] + ["refused"]:
+        x = "POST run" if w == "refused" else w
+        assert got[w] == [[A], [A, x], [A, x, "POST outputs/off"], [A, x, "POST outputs/off", A]], (w, got[w])
+    assert got["before"] == [A, "POST run"] and got["silent"] == [A, "POST run", A] and got["words"] == [], got
+    assert got["waits"] == [A] and got["export"] == [A, "POST project/export", A], got
 
 
 @need_browser

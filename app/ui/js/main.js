@@ -1259,9 +1259,16 @@
 
   // live mode isn't offered for a DAC fed codes [design 12.4]: Run runs it once
   const canLive = () => (QA.page() === 'thd' || QA.page() === 'noise') && !QA.dacRun(QA.page(), QA.settings());
+  // The changes under way made, before a project is closed (each saved in its project); one that fails, or is not answered in time: said,
+  // and the project stays open
+  const changesMade = async (what) => { const at = QA.pressed(); await Promise.race([QA.settled(), at.whenLost]); const over = QA.overtaken(at, what); if (over) QA.fail(over); return !over; };
   async function start(action) {
+    const at = QA.pressed();
     // the hookup's checks follow the latest settings: fetch them first, so the sheet asks the right questions
     const hk = await call(() => QA.get('/api/v1/hookup'));
+    // (stopped meanwhile, or a change made before Run failed meanwhile: nothing starts, and no sheet opens for it)
+    const over = QA.overtaken(at, 'POST /api/v1/' + (action === 'recipe' ? 'recipes/x/run' : action === 'live' ? 'live/start' : action));
+    if (over) { QA.fail(over); return; }
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     const page = QA.page(), S = QA.settings();
     // a DAC run plays nothing from the analyzer, but plays only with its hookup confirmed [design 12.3]; an analogue
@@ -1519,7 +1526,7 @@
     try {
       // (this project and no other: another window may open one while this waits, and the program then closes nothing)
       const p = QA.S.server.project.path;
-      await QA.settled();                                           // (a setting still being saved: saved in its project)
+      if (!(await changesMade('POST /api/v1/project/close'))) return;   // (a setting still being saved: saved in its project)
       const w = QA.charPick();
       if (!(await call(() => QA.post('/api/v1/project/close', { reopen: true, project: p })))) return;
       QA.S.ui.charPick = null;                                      // (an older choice on the card: the project's wiring now)
@@ -2482,7 +2489,7 @@
   QA.on('project-close', async () => {
     // (this project and no other: another window may open one while this waits, and the program then closes nothing)
     const p = (QA.S.server.project || {}).path;
-    await QA.settled();                                             // (a setting still being saved: saved in its project)
+    if (!(await changesMade('POST /api/v1/project/close'))) return;     // (a setting still being saved: saved in its project)
     await call(() => QA.post('/api/v1/project/close', p ? { project: p } : {}));
   });
   // the load a recipe's step left connected named as the one a rating in watts is into (the rating was into none)
