@@ -103,8 +103,7 @@
   QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(QA.binCentred(G.freq, QA.rate(), G.fft)) + ' and ' + QA.hzShort(QA.binCentred(G.f2, QA.rate(), G.fft)) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
     Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)),
     File: (G.file ? String(G.file).split('/').pop() : 'a file') + ', looped' }[G.signal] || 'a ' + G.signal.toLowerCase() + ' wave at ' + QA.hzShort(G.freq));
-  // engine.needs_tone, for settings the app hasn't worked the list out under: a recipe step's own (QA.recipePlays), or a
-  // state with no dac block. tests/test_dac_window.py holds it to the engine's over every measurement and every choice
+  // engine.needs_tone, for settings the app hasn't worked the list out under: a state with no dac block. tests/test_dac_window.py holds it to the engine's over every measurement and every choice
   // that decides it, so the two can't drift apart.
   QA.toneUnder = (meas, S) => {
     if (QA.dacRun(meas, S)) return false;            // a DAC plays: the analyzer's outputs stay silent [design 12.4]
@@ -1743,105 +1742,117 @@
     return padDb ? 'The device never gets more than ' + sg(top, 1) + ' dBV in this project: the outputs play ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB more than that into the attenuator, which has to be in the lead.' : '';
   }
 
-  // What a recipe will play, in words, for the hookup sheet before it runs: how its steps set their level (a probe of the
-  // gain first where the level is the device's output), what searches up to the ceiling, the loads it will ask for, and
-  // a first step that plays nothing. Its steps as bound at the card's picks where the app has them.
-  // Whether each of a recipe's steps plays a tone from the analyzer. The app's own list (GET /state's dac.silent:
-  // engine.needs_tone under the settings in force [design 12.4]) holds for a step that runs with the choices that
-  // decide it as the project has them. A step may set its own group and the dac group [design 12.5], and what it sets
-  // stays for the steps after it: where a step's signal or source (thd.wave, trend.signal, wf.source, tvf.source,
-  // dac.source) comes out otherwise, by its own settings, its saved setup's, the app's defaults (base "defaults") or a
-  // level of its own on Response to frequency (which then plays alone, from the analyzer: recipes.ALONE), it is worked
-  // out under those.
-  const DECIDES = { thd: 'wave', trend: 'signal', wf: 'source', tvf: 'source', dac: 'source' };
-  // `dacs`, when given, gets for each step whether a DAC plays it (engine.dac_run under the source the step runs with)
-  QA.stepTones = (steps, dacs) => {
-    const S0 = QA.settings() || {}, silent = QA.silent(), sch = (QA.S.schema || {}).groups || {};
-    const sides = (QA.S.schema && QA.S.schema.levelSides) || {}, presets = (QA.S.server && QA.S.server.presets) || {};
-    const pick = (S) => { const o = {}; Object.keys(DECIDES).forEach((g) => { o[g] = (S[g] || {})[DECIDES[g]]; }); return o; };
-    const asSet = JSON.stringify(pick(S0)), cur = pick(S0);
-    return steps.map((st) => {
-      const m = st.meas, own = st.settings || {}, k = DECIDES[m];
-      const pre = st.preset ? (((presets[m] || []).find((x) => x.name === st.preset) || {}).settings || {}) : {};
-      if (k && m !== 'dac' && st.base === 'defaults') cur[m] = ((sch[m] || {})[k] || {}).default;
-      if (k && pre[k] !== undefined) cur[m] = pre[k];
-      Object.keys(DECIDES).forEach((g) => { if (own[g] && typeof own[g] === 'object' && own[g][DECIDES[g]] !== undefined) cur[g] = own[g][DECIDES[g]]; });
-      if (m === 'tvf' && own.tvf && typeof own.tvf === 'object' && own.tvf.source === undefined && pre.source === undefined
-        && Object.keys(own.tvf).some((x) => sides['tvf.' + x])) cur.tvf = 'The analyzer';
-      if (dacs) dacs.push(QA.dacRun(m, { dac: { source: cur.dac } }));
-      if (JSON.stringify(cur) === asSet) return silent.indexOf(m) < 0;
-      const S = Object.assign({}, S0);
-      Object.keys(DECIDES).forEach((g) => { S[g] = Object.assign({}, S0[g] || {}); S[g][DECIDES[g]] = cur[g]; });
-      return QA.toneUnder(m, S);
-    });
+  // How the sequence about to run is asked for, as Run sends it: the levels picked on its card, the card's tick "Run at every
+  // level", and the steps of a run of some steps again
+  QA.sequenceRun = (rid) => {
+    const ui = QA.S.ui, ev = (ui.recipeEvery || {})[rid];
+    return Object.assign({}, ui.pendingLevels && Object.keys(ui.pendingLevels).length ? { levels: ui.pendingLevels } : {},
+      ev !== undefined ? { every: ev || false } : {}, ui.pendingOnly ? { only: ui.pendingOnly } : {});
   };
+  // What the sequence about to run would play, as the app works it out from the steps that will run (GET /hookup's `recipe`: the
+  // walk the run's own check makes). It is for one project, its settings, its ticks and the run asked for (the mark): with any of
+  // them changed it is asked for again, and until the answer is here nothing is said of who plays
+  QA.sequenceMark = (r) => {
+    const s = QA.S.server || {}, of = (m) => (s[m] || {})[r.id];
+    // (the test conditions entered on this sheet say nothing of what plays: typing one does not redraw the words above it)
+    const S = Object.assign({}, s.settings, { dac: Object.assign({}, (s.settings || {}).dac) });
+    (QA.COND_KEYS || []).forEach((k) => { delete S.dac[k.replace('dac.', '')]; });
+    return JSON.stringify([(s.project || {}).path || '', r.id, r.changed || '', QA.sequenceRun(r.id), of('recipeOff') || [], of('recipeLevels') || {}, of('recipeEvery'), S]);
+  };
+  QA.readSequence = (r) => {
+    const ask = QA.sequenceRun(r.id), P = QA.S.ui.seqPlan = { mark: QA.sequenceMark(r), data: null }, q = { recipe: r.id };
+    Object.keys(ask.levels || {}).forEach((n) => { q['pick.' + n] = ask.levels[n]; });
+    if (ask.every !== undefined) q.every = String(ask.every);
+    if (ask.only) q.only = ask.only.join(',');
+    return (async () => QA.get('/api/v1/hookup', q))().then((x) => { P.data = x.recipe || null; if (QA.S.ui.seqPlan === P) QA.render(); }, () => {});     // (refused: as the run then is, which says why)
+  };
+  const sequencePlan = (r) => { const P = QA.S.ui.seqPlan; if (!P || P.mark !== QA.sequenceMark(r)) { QA.readSequence(r); return null; } return P.data; };
+  // What a recipe will play, in words, for the hookup sheet before it runs, of the steps that will run alone: how they set
+  // their level (a probe of the gain first where it is the device's output), what searches up to the ceiling, the loads it
+  // will ask for, what plays them (a DAC or the analyzer's outputs), and a first step that plays nothing. Its steps as bound
+  // at the card's picks where the app has them.
   QA.recipePlays = (r) => {
     if (!r) return 'The sequence plays each step at its own level.';
     const b = QA.boundFor ? QA.boundFor(r).recipe : null, steps = ((b || r).steps || []);
-    const dacs = [], tones = QA.stepTones(steps, dacs);
-    // (the rows that will run, a rest among them where the step after it runs: a step turned off by its tick, or left
-    // out of a run of some steps again, doesn't, nor does a rest before it)
-    const only = QA.S.ui.pendingOnly ? QA.S.ui.pendingOnly.slice() : null, offT = (((QA.S.server || {}).recipeOff || {})[r.id] || []);
-    for (let k = 0; only && k < only.length; k++) (((r.steps || [])[only[k]] || {}).uses || []).forEach((u) => { if (only.indexOf(u) < 0) only.push(u); });   // with the steps whose results they use
-    const runs = (i) => { const x = steps[i] || {}; return !x.off && (only ? only.indexOf(i) >= 0 : offT.indexOf(i) < 0); };
-    const rowRuns = (i) => { if ((steps[i] || {}).meas !== 'rest') return runs(i); for (let k = i + 1; k < steps.length; k++) if (steps[k].meas !== 'rest') return runs(k); return false; };
+    const offT = (((QA.S.server || {}).recipeOff || {})[r.id] || []);
+    if (!QA.S.ui.pendingOnly && steps.every((x, i) => x.meas === 'rest' || offT.indexOf(i) >= 0)) return 'Every step of “' + r.name + '” is turned off: nothing runs.';
+    const D = sequencePlan(r);
+    if (!D) return 'The sequence plays each step at its own level.';
+    // each step that will run, with what it plays in each round it runs in; a rest runs where the step after it does
+    const on = {};
+    D.steps.forEach((x) => { (on[x.step] = on[x.step] || []).push(x); });
+    const rowRuns = (i) => { if ((steps[i] || {}).meas !== 'rest') return !!on[i]; for (let k = i + 1; k < steps.length; k++) if (steps[k].meas !== 'rest') return !!on[k]; return false; };
+    const run = Object.keys(on).map(Number).sort((x, y) => x - y);
+    const list = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
+    const named = (l) => 'Step' + (l.length === 1 ? ' ' : 's ') + list(l.map((i) => i + 1));
     const out = [], n = steps.filter((x, i) => rowRuns(i)).length;
     // with the card's tick on, the level it steps through is said as the series the run is (R4), never as the one pick
     const ev = QA.everyOf(r), lvE = ev ? (r.levels || {})[ev] : null;
     const rn = lvE ? QA.seriesPreview(r, ev).rounds : 0;           // one round: the level it plays, as one run's
     const words = (b || r).levelText || {}, at = Object.keys(words).map((k) => (lvE && k === ev && rn > 1 ? QA.everyWords(lvE.label, rn).replace(/^Run at /, '') + ' in turn' : words[k])).filter(Boolean);
-    out.push('“' + r.name + '” runs ' + n + ' step' + (n === 1 ? '' : 's') + ', each at its own level' + (at.length ? ' (the sequence’s level: ' + at.join(', ') + ')' : '') + '.');
-    const outSet = steps.some((st) => { const g = (st.settings || {})[st.meas] || {}; return g.drive === 'Output volts' || g.drive === 'Output watts'; });
-    if (outSet) out.push('Where a step’s level is the device’s output, a quiet probe reads the gain first and the generator is set from it.');
-    const search = steps.filter((st) => st.meas === 'maxout' || st.meas === 'tvl' || (st.meas === 'imd' && ((st.settings || {}).imd || {}).mode === 'Sweep'));
-    if (search.length) out.push('Step' + (search.length === 1 ? ' ' : 's ') + search.map((st) => steps.indexOf(st) + 1).join(', ') + ' raise' + (search.length === 1 ? 's' : '') + ' the level step by step, up to ' + (search.length === 1 ? 'its' : 'their') + ' target or the ceiling.');
+    out.push('“' + r.name + '” runs ' + n + ' step' + (n === 1 ? ', at' : 's, each at') + ' its own level' + (at.length ? ' (the sequence’s level: ' + at.join(', ') + ')' : '') + '.');
+    if (D.steps.some((x) => x.probe)) out.push('Where a step’s level is the device’s output, a quiet probe reads the gain first and the generator is set from it.');
+    const search = run.filter((i) => { const st = steps[i] || {}; return on[i].some((x) => x.plays === 'analyzer') && (st.meas === 'maxout' || st.meas === 'tvl' || (st.meas === 'imd' && ((st.settings || {}).imd || {}).mode === 'Sweep')); });
+    if (search.length) out.push('Step' + (search.length === 1 ? ' ' : 's ') + search.map((i) => i + 1).join(', ') + ' raise' + (search.length === 1 ? 's' : '') + ' the level step by step, up to ' + (search.length === 1 ? 'its' : 'their') + ' target or the ceiling.');
     // the loads it stops to ask for: a step's own, and the second load Output impedance asks for partway through its step,
     // worked out against the load in place then (the project's, or the last a step asked for), as the app works it out
     const TIMES = { 2: 'twice', 3: 'three times', 4: 'four times', 10: 'ten times', 0.5: 'half', 0.25: 'a quarter of', 0.1: 'a tenth of' };
-    const S0 = QA.settings(), sch = (((QA.S.schema || {}).groups || {}).zout || {});
+    const sch = (((QA.S.schema || {}).groups || {}).zout || {});
     let cur = QA.loadOhms();
-    const loads = [];
-    steps.forEach((st, i) => {
-      if (st.load) { cur = +st.load; loads.push('a load of ' + QA.ohms(+st.load) + ' before step ' + (i + 1)); }
+    const loads = [], ask = (x) => { if (loads.indexOf(x) < 0) loads.push(x); };
+    D.steps.forEach((x) => {
+      const st = steps[x.step] || {}, i = x.step;
+      if (x.load !== null) { cur = +x.load; ask((cur > 0 ? 'a load of ' + QA.ohms(cur) : 'the load taken off') + ' before step ' + (i + 1)); }
       if (st.meas !== 'zout') return;
-      const z = (st.settings || {}).zout || {}, base = st.base === 'defaults' ? null : S0.zout;
-      const side = z.side !== undefined ? z.side : base ? base.side : (sch.side || {}).default;
+      const z = (st.settings || {}).zout || {}, side = z.side !== undefined ? z.side : (sch.side || {}).default;
       if (side === 'Input') return;                                          // its input: series resistors, not a load
-      const v = z.load2 !== undefined ? z.load2 : base ? base.load2 : (sch.load2 || {}).default;
+      const v = z.load2 !== undefined ? z.load2 : (sch.load2 || {}).default;
       if (v !== null && typeof v === 'object' && v.timesLoad !== undefined) {
         const k = +v.timesLoad, times = TIMES[k] || k + ' times';
-        loads.push(cur > 0 ? 'a second load of ' + QA.ohms(cur * k) + ' (' + times + ' the first, ' + QA.ohms(cur) + ') at step ' + (i + 1)
+        ask(cur > 0 ? 'a second load of ' + QA.ohms(cur * k) + ' (' + times + ' the first, ' + QA.ohms(cur) + ') at step ' + (i + 1)
           : 'a second load, ' + times + ' the load named on the Project page, at step ' + (i + 1));
       } else if (v !== null && v !== undefined && typeof v !== 'object') {
-        loads.push(+v > 0 ? 'a second load of ' + QA.ohms(+v) + ' at step ' + (i + 1) : 'the load taken off at step ' + (i + 1) + ' (the analyzer’s input alone)');
+        ask(+v > 0 ? 'a second load of ' + QA.ohms(+v) + ' at step ' + (i + 1) : 'the load taken off at step ' + (i + 1) + ' (the analyzer’s input alone)');
       }
     });
-    if (loads.length) out.push('It stops to ask for ' + (loads.length === 1 ? loads[0] : loads.slice(0, -1).join(', ') + ' and ' + loads[loads.length - 1]) + '.');
+    if (loads.length) out.push('It stops to ask for ' + list(loads) + '.');
     // the wiring it stops to have changed: a step's own (path) where the hookup it needs is another, as the app works it out
     // (the outputs' and inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs)
-    const hookOf = (p) => { const mixed = p.mode === 'Mixed'; return [mixed ? p.out : p.mode, mixed ? p.in : p.mode, p.chan, Math.max(0, +p.pad || 0), +p.extL || 0, +p.extR || 0].join('|'); };
-    let wp = Object.assign({}, (S0 || {}).path || {});
-    const rewired = [];
-    steps.forEach((st, i) => {
-      const own = (st.settings || {}).path;
-      if (!own || typeof own !== 'object') return;
-      const next = Object.assign({}, wp, own);
-      if (hookOf(next) !== hookOf(wp)) rewired.push(i + 1);
-      wp = next;
-    });
-    if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before step' + (rewired.length === 1 ? ' ' + rewired[0] : 's ' + rewired.slice(0, -1).join(', ') + ' and ' + rewired[rewired.length - 1]) + '.');
-    // a step a DAC plays is no step that listens: the DAC plays its signals, up to its full scale [design 12.3]
-    const played = dacs.map((x, i) => (x ? i + 1 : 0)).filter(Boolean);
-    if (played.length) {
-      out.push((played.length === n ? 'Every step is' : played.length === 1 ? 'Step ' + played[0] + ' is' : 'Steps ' + played.slice(0, -1).join(', ') + ' and ' + played[played.length - 1] + ' are')
-        + ' played by the DAC, fed codes, at levels up to its full scale; the analyzer’s outputs play nothing for ' + (played.length === n ? 'any of them' : played.length === 1 ? 'it' : 'them') + '.');
+    const rewired = run.filter((i) => on[i].some((x) => x.rewired));
+    if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before step' + (rewired.length === 1 ? ' ' : 's ') + list(rewired.map((i) => i + 1)) + '.');
+    // what plays them: a step a DAC plays is no step that listens (the DAC plays its signals, up to its full scale [design 12.3]);
+    // where a DAC plays some, or its hookup is the one to confirm, those the analyzer's outputs play are named too, with the
+    // most they give the device, rounded up (a sequence the analyzer alone plays: the sheet's lead gives it). A step that one
+    // round plays through the DAC and another from the outputs is said by its rounds
+    const all = (i, what) => on[i].every((x) => x.plays === what), some = (i, what) => on[i].some((x) => x.plays === what);
+    const dac = run.filter((i) => all(i, 'dac')), outs = run.filter((i) => all(i, 'analyzer')), quiet = run.filter((i) => all(i, 'nothing'));
+    const mixed = run.filter((i) => dac.indexOf(i) < 0 && outs.indexOf(i) < 0 && quiet.indexOf(i) < 0);
+    const most = (is) => { const v = Math.max.apply(null, [].concat.apply([], is.map((i) => on[i])).filter((x) => x.neverAboveDbv !== null).map((x) => x.neverAboveDbv)); return 'never above ' + sg(Math.ceil(v * 10 - 1e-6) / 10, 1) + ' dBV at the device'; };
+    if (dac.length) {
+      out.push((dac.length === n && n > 1 ? 'Every step is' : named(dac) + (dac.length === 1 ? ' is' : ' are'))
+        + ' played by the DAC, fed codes, at levels up to its full scale; the analyzer’s outputs play nothing for ' + (dac.length === 1 ? 'it' : dac.length === n ? 'any of them' : 'them') + '.');
     }
-    // the steps before the analyzer's first tone, or every step without one, said to listen only when no DAC plays there
-    const first = tones.indexOf(true), dacFirst = played.length && (first < 0 || played[0] <= first);
-    if (!dacFirst && first > 0) out.push('Step 1' + (first > 1 ? ' to ' + first : '') + ' play' + (first > 1 ? '' : 's') + ' nothing (' + (first > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (first + 1) + '’s.');
-    else if (!dacFirst && first < 0) out.push('No step plays a tone: every one listens.');
+    const hkDac = !!((QA.S.server || {}).hookup || {}).dac;
+    if (dac.length || mixed.length || (hkDac && outs.length)) {
+      if (outs.length) out.push((outs.length === n && n > 1 ? 'Every step plays' : named(outs) + (outs.length === 1 ? ' plays' : ' play')) + ' from the analyzer’s outputs, ' + most(outs) + '.');
+      mixed.forEach((i) => {
+        const rounds = (what) => { const l = on[i].filter((x) => x.plays === what).map((x) => x.round + 1); return 'in round' + (l.length === 1 ? ' ' : 's ') + list(l); };
+        out.push(named([i]) + ' ' + [some(i, 'analyzer') ? 'plays from the analyzer’s outputs ' + rounds('analyzer') + ', ' + most([i]) : '', some(i, 'nothing') ? 'plays nothing ' + rounds('nothing') : '',
+          some(i, 'dac') ? 'is played by the DAC ' + rounds('dac') : ''].filter(Boolean).join(', and ') + '.');
+      });
+      if (quiet.length) out.push(named(quiet) + (quiet.length === 1 ? ' plays nothing: it listens.' : ' play nothing: they listen.'));
+      return out.join(' ');
+    }
+    // the steps before the analyzer's first tone, or every step without one, said to listen
+    const first = D.steps.findIndex((x) => x.plays === 'analyzer');
+    const before = D.steps.slice(0, Math.max(0, first)).map((x) => x.step).filter((i, k, l) => l.indexOf(i) === k && all(i, 'nothing'));
+    if (first < 0) out.push('No step plays a tone: every one listens.');
+    else if (before.length) out.push(named(before) + ' play' + (before.length > 1 ? '' : 's') + ' nothing (' + (before.length > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (D.steps[first].step + 1) + '’s.');
     return out.join(' ');
   };
+  // The sheet's lead before a sequence: the hookup's own, less that the analyzer's outputs stay silent where a step that will run
+  // plays from them (the app's own: GET /hookup's recipe.lead), or where which steps do is not known yet
+  const recipeLead = (r, hk) => { const D = r ? sequencePlan(r) : null; return D && D.lead ? D.lead : hk.dac ? String(hk.lead).split('. ')[0] + '.' : hk.lead; };
   // Closing the window or quitting while something plays: the app puts the question (the state's quitAsk) and the window
   // asks it, Keep running the main button (Return), Quit beside it
   function quitSheet(q) {
@@ -1921,7 +1932,7 @@
     const said = listens ? QA.titles[sh.meas] + (own ? ' plays nothing: it listens. Confirm the hookup as it stands, drawn first; for this reading the device’s input is as drawn under it.'
       : ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.') : what;
     // (a DAC's sheet: the part under the ticks is said at its head, so that it is not missed below the fold)
-    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.sheetInfo('check', 'About Check')}</h2><p>${esc(said)} ${esc(hk.lead)}${dacHk ? ' Under the checks: Test conditions, optional.' : ''}</p>`
+    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.sheetInfo('check', 'About Check')}</h2><p>${esc(said)} ${esc(sh.action === 'recipe' ? recipeLead(QA.recipeOf(QA.S.ui.pendingRecipe), hk) : hk.lead)}${dacHk ? ' Under the checks: Test conditions, optional.' : ''}</p>`
       + (tone && !dacHk && sh.action !== 'recipe' && playLine() ? `<p class="muted" style="margin-top: -4px">${esc(playLine())}</p>` : '')
       + before + (own ? `<h3 class="char-h">The hookup to confirm</h3>` : '') + QA.hookupDraw(hk.drawing, true)
       + (own ? `<h3 class="char-h">For this reading</h3>${QA.hookupDraw(own, true)}` : '')

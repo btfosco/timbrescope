@@ -1287,6 +1287,7 @@
     try {
       // a sequence brings up the Test sequences page and stays there, or the window stays where it is, as the preference
       // says (Scripts and the API, Analyzer page; since 0.52.0 never each step's page in turn)
+      // (QA.sequenceRun is this body too, for the hookup sheet's words: one test holds the two together)
       if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({}, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {},
         ((QA.S.ui.recipeEvery || {})[QA.S.ui.pendingRecipe] !== undefined ? { every: QA.S.ui.recipeEvery[QA.S.ui.pendingRecipe] || false } : {}),
         (QA.S.ui.pendingOnly ? { only: QA.S.ui.pendingOnly } : {})));     // (0.52.0) Run again what failed: those steps
@@ -1654,6 +1655,7 @@
     QA.S.ui.tickNotice = null;
     QA.S.ui.pendingRecipe = t.dataset.id;
     QA.S.ui.pendingLevels = ask;                                    // every level's pick, as the card shows it
+    if (r && !QA.S.server.hookup.confirmed) QA.readSequence(r);     // what it will play, for the sheet's words (the sheet waits for nothing)
     const hk = await call(() => QA.get('/api/v1/hookup'));        // the checks follow the latest settings
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     // what the person must know or set before it starts (a warm-up, the volume) is on this one sheet, confirmed once with

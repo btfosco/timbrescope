@@ -8,13 +8,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_dac_window import DEVICE, window_js, app     # noqa: E402,F401  (app: the fixture)
+from test_window_js import with_plan     # noqa: E402
 
 # the drawing of a DAC's hookup (pages.js QA.hookupDraw, from hookup.drawing): the analyzer's outputs drawn apart
 DAC_SVG = "OUT L±, R±: leave unconnected"
 
 
 def _sheet(c, ctl, tmp, action, meas, recipe=None):
-    body = ("QA.S.ui.pendingRecipe = " + json.dumps(recipe) + "; var hk = QA.S.server.hookup;"
+    body = ((with_plan(ctl.hookup_for(recipe)["recipe"], "") if recipe else "QA.S.ui.pendingRecipe = null;") + " var hk = QA.S.server.hookup;"
             " QA.S.ui.sheet = { action: " + json.dumps(action) + ", meas: " + json.dumps(meas) + ", checks: hk.checks.map(function () { return false; }), why: false, key: hk.key };"
             " return QA.pages.sheet();")
     return html.unescape(window_js(tmp, body, ctl.state(), c.schema()))

@@ -1,0 +1,128 @@
+{
+"an amplifier": {
+"checks": [
+"Amp is the only thing between the outputs and the inputs, and it is powered and warmed up.",
+"OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).",
+"The device's outputs go across IN L+ and IN L−, and IN R+ and IN R−: hot (+) to IN+, cold (−, or return if unbalanced) to IN−, with no terminators on connected inputs.",
+"Each output of Amp that is measured has its 8 ohm load across it, rated for the power these tests reach, and the analyzer's inputs are across the load.",
+"Any unused input pair is terminated on both legs; nothing but the device is connected to an output.",
+"Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it."
+],
+"lead": "Tones play only after every check is confirmed, and never above +0.0 dBV at the device, counted at the peak: no signal goes past 1.41 V peak, a sine's at that level (half of it on each output leg).",
+"dac": false,
+"ceilingDbv": 0.0
+},
+"a pad, dividers and a raised limit": {
+"checks": [
+"Amp is the only thing between the outputs and the inputs, and it is powered and warmed up.",
+"OUT L+; OUT R+ go to the device's inputs, left and right; OUT- stays open.",
+"An attenuator of 20 dB is between each output that plays and the device, at the device's end of the lead. The analyzer plays 20 dB more than the device is to get (10 times the voltage): without the attenuator in place the device would get all of it.",
+"Each output of Amp that is measured has its 8 ohm load across it, rated for 50 W (20 V RMS across it: a level set at the output beyond that is refused, a sweep or a search stops before a step that would pass it or once one has, and a level set at the generator that passes it is shown in red after the run), and the analyzer's inputs are across the load.",
+"Between the device and IN L there is a divider, probe or attenuator of -20 dB, and before IN R a divider, probe or attenuator of -20 dB: readings are given at the device.",
+"The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
+"A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on them, and left open they pick up hum and noise that is read as the device's.",
+"Any unused input pair is terminated on both legs; nothing but the device is connected to an output.",
+"Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
+"This project's ceiling is raised to +6 dBV: Amp takes 2.82 V peak at its input without harm (a sine of 2.00 V RMS, a square of 2.82 V RMS), each output sees 200 ohms or more, and no terminator or shorting cap is on an output."
+],
+"lead": "Tones play only after every check is confirmed, and never above +6.0 dBV at the device, counted at the peak: no signal goes past 2.82 V peak, a sine's at that level. Above +0.0 dBV the app goes only where it has measured the gain first.",
+"dac": false,
+"ceilingDbv": 6.0
+},
+"one channel, no load": {
+"checks": [
+"Amp is the only thing between the outputs and the inputs, and it is powered and warmed up.",
+"OUT L+ and OUT L- go to the device's balanced input (XLR: + to pin 2, - to pin 3, the shells to pin 1).",
+"The device's outputs go across IN L+ and IN L−, and IN R+ and IN R−: hot (+) to IN+, cold (−, or return if unbalanced) to IN−, with no terminators on connected inputs.",
+"Any unused input pair is terminated on both legs; nothing but the device is connected to an output.",
+"Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it."
+],
+"lead": "Tones play only after every check is confirmed, and never above +0.0 dBV at the device, counted at the peak: no signal goes past 1.41 V peak, a sine's at that level (half of it on each output leg).",
+"dac": false,
+"ceilingDbv": 0.0
+},
+"a loopback": {
+"checks": [
+"Nothing but cables between the analyzer's outputs and its inputs: this project is a loopback check, no device.",
+"OUT L+ to IN L+, OUT L- to IN L-, OUT R+ to IN R+, OUT R- to IN R-: four cables, each output leg to the input leg of the same name.",
+"Any unused input pair is terminated on both legs; nothing but these cables is connected to an output.",
+"Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it."
+],
+"lead": "Tones play only after every check is confirmed, and never above +0.0 dBV at the device, counted at the peak: no signal goes past 1.41 V peak, a sine's at that level (half of it on each output leg).",
+"dac": false,
+"ceilingDbv": 0.0
+},
+"a jig": {
+"checks": [
+"Woofer is connected from the jig's node to ground, with nothing else connected to it, and it holds no charge: a transformer's amplifier unplugged and its capacitors discharged, a capacitor discharged.",
+"OUT L+ drives the 1000 ohm series resistor; its other end is the node. OUT L- and OUT R stay open.",
+"IN L+ is at OUT L+, before the resistor, and IN R+ at the node.",
+"IN L- and IN R- each carry a 50 ohm terminator (or go to ground).",
+"Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it."
+],
+"lead": "Tones play only after every check is confirmed, and never above +0.0 dBV at the device, counted at the peak: no signal goes past 1.41 V peak, a sine's at that level (half of it on each output leg).",
+"dac": false,
+"ceilingDbv": 0.0
+},
+"a DAC, Audio device, {\"device\": \"sim-sharp-filter\"}": {
+"checks": [
+"Sharp-filter DAC's unbalanced outputs go to the analyzer's balanced inputs: left to IN L+ with its return (the shield) on IN L-, right to IN R+ with its return on IN R-; nothing is connected to the analyzer's outputs.",
+"Nothing else is on Sharp-filter DAC's outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs). The program plays tones at full scale, signals that go past full scale between samples, and DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
+"Sharp-filter DAC's volume will be set to 0 dB for the session and put back as it was found afterwards (when it is released, when the program quits, or at its next start if it stops unexpectedly).",
+"Sharp-filter DAC's stated output is within what the analyzer's inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
+"The program may take sole use of Sharp-filter DAC and change its sample rate."
+],
+"lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay silent: the DAC plays the test signals, at levels up to its full scale.",
+"dac": true,
+"ceilingDbv": 0.0
+},
+"a DAC, Audio device, {\"device\": \"sim-dsd\", \"format\": \"DSD\", \"fullScaleV\": 2.5}": {
+"checks": [
+"DSD-capable DAC's unbalanced outputs go to the analyzer's balanced inputs: left to IN L+ with its return (the shield) on IN L-, right to IN R+ with its return on IN R-; nothing is connected to the analyzer's outputs.",
+"Nothing else is on DSD-capable DAC's outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs). The program plays tones at full scale, signals that go past full scale between samples, and DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
+"DSD-capable DAC's volume will be set to 0 dB for the session and put back as it was found afterwards (when it is released, when the program quits, or at its next start if it stops unexpectedly).",
+"DSD-capable DAC's stated output (2.5 V RMS at full scale) is within what the analyzer's inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
+"The program may take sole use of DSD-capable DAC and change its sample rate."
+],
+"lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay silent: the DAC plays the test signals, at levels up to its full scale.",
+"dac": true,
+"ceilingDbv": 0.0
+},
+"a DAC, Test files, {\"player\": \"This computer\", \"format\": \"PCM\"}": {
+"checks": [
+"The DAC's unbalanced outputs go to the analyzer's balanced inputs: left to IN L+ with its return (the shield) on IN L-, right to IN R+ with its return on IN R-; nothing is connected to the analyzer's outputs.",
+"Nothing else is on the DAC's outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs). The program plays tones at full scale, signals that go past full scale between samples, and DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
+"This computer's volume is at full (0 dB) for the session, and you put it back as it was afterwards.",
+"The DAC's stated output (2.5 V RMS at full scale) is within what the analyzer's inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
+"The DAC is this computer's sound output, set (Audio MIDI Setup) to the rate and word length on the DAC page, with no effects or other sounds between it and the DAC: the program's player plays each part to it as written."
+],
+"lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay silent: the DAC plays the test signals, at levels up to its full scale.",
+"dac": true,
+"ceilingDbv": 0.0
+},
+"a DAC, Test files, {\"player\": \"I play them\", \"output\": \"Balanced\", \"fullScaleV\": 4.0}": {
+"checks": [
+"The DAC's balanced outputs go to the analyzer's balanced inputs: left across IN L+ and IN L-, right across IN R+ and IN R-; nothing is connected to the analyzer's outputs.",
+"Nothing else is on the DAC's outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs). The program plays tones at full scale, signals that go past full scale between samples, and DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
+"The player's volume is at full (0 dB) for the session, and you put it back as it was afterwards.",
+"The DAC's stated output (4 V RMS at full scale) is within what the analyzer's inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
+"The player plays each file as written, at its own rate and word length, with no volume control, resampling or effects between it and the DAC."
+],
+"lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay silent: the DAC plays the test signals, at levels up to its full scale.",
+"dac": true,
+"ceilingDbv": 0.0
+},
+"a DAC, unbalanced, a divider": {
+"checks": [
+"The DAC's balanced outputs go to the analyzer's unbalanced inputs: left to IN L+, right to IN R+, with a 50 ohm terminator on IN L- and another on IN R-; nothing is connected to the analyzer's outputs.",
+"Between the DAC's outputs and IN L there is a divider, probe or attenuator of -6 dB, and before IN R nothing: readings are given at the DAC's outputs.",
+"Nothing else is on the DAC's outputs: no amplifier, loudspeakers or headphones (only the analyzer's inputs). The program plays tones at full scale, signals that go past full scale between samples, and DSD streams that are a hiss near −50 dBFS where the DAC doesn't recognise them.",
+"The player's volume is at full (0 dB) for the session, and you put it back as it was afterwards.",
+"The DAC's stated output (4 V RMS at full scale) is within what the analyzer's inputs take, and nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it.",
+"The player plays each file as written, at its own rate and word length, with no volume control, resampling or effects between it and the DAC."
+],
+"lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay silent: the DAC plays the test signals, at levels up to its full scale.",
+"dac": true,
+"ceilingDbv": 0.0
+}
+}

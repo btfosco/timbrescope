@@ -3846,6 +3846,21 @@ class Controller:
         if getattr(self, "audio_layer", None) and not s["analyzer"].get("demo") and ST.dac_digital(s):
             self._audio_list(fresh=True)
 
+    def hookup_for(self, rid: str, levels: Any = None, every: Any = None, only: Any = None) -> dict:
+        """The hookup's checks (hookup_info), with what a run of a recipe asked for so would play, for whoever confirms them
+        before it (sequence_plays): `recipe`, which changes no check, no key and no confirmation. Its `lead` is the hookup's
+        own, but where the DAC's hookup is up and a step that will run plays from the analyzer's outputs: that they stay
+        silent is then left out."""
+        with self.lock:
+            plays = self.sequence_plays(rid, levels, every, only)
+            info = self.hookup_info()
+            lead = info["lead"]
+            if info.get("dac") and any(x["plays"] == "analyzer" for x in plays["steps"]):
+                lead = self.DAC_LEAD_FIRST
+            return dict(info, recipe=dict(plays, lead=lead))
+
+    DAC_LEAD_FIRST = "Nothing plays to the DAC until every check is confirmed."
+
     def hookup_info(self) -> dict:
         with self.lock:
             self._audio_refresh()
@@ -3858,8 +3873,8 @@ class Controller:
                 return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top, "dac": True,
                         "drawing": self.hookup_drawing_of(s),
                         "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
-                        "lead": "Nothing plays to the DAC until every check is confirmed. The analyzer's outputs stay "
-                                "silent: the DAC plays the test signals, at levels up to its full scale."}
+                        "lead": self.DAC_LEAD_FIRST + " The analyzer's outputs stay silent: the DAC plays the test signals, at "
+                                                      "levels up to its full scale."}
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "drawing": self.hookup_drawing_of(s), "drawings": self.hookup_drawings_of(s), "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
                     "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device, "
@@ -5474,24 +5489,12 @@ class Controller:
                     out[rid] = v
         return out
 
-    def run_recipe(self, rid: str, show: Optional[bool] = None, levels: Optional[dict] = None, every: Any = None,
-                   only: Any = None) -> dict:
-        """Run a recipe as one job, at the levels chosen (`levels`: {level: choice id, or a number in its own unit});
-        a level not named runs at the one the project keeps for this recipe (set_recipe_levels: chosen on its card),
-        else at its default. It stops for each thing it has to ask (state waiting, see continue_job); every step's run
-        is kept in the project, and the whole run under an id of its own (recipe_runs). A level the project can't give
-        (it needs the load or the rated output, and the Project page gives none) is refused before anything plays.
-        `every`: a level's name (or true for the recipe's first level): the recipe runs once at each entry of that
-        level's choices in turn, as one job, each round kept as a recipe run of its own (see _plan_rounds); an entry that can't be worked
-        out is refused before anything plays, like a level asked for.
-
-        (0.52.0) The steps whose ticks the project keeps off (set_recipe_steps) don't run, as a step its switch turns off
-        doesn't: left out of the plan and of the check before the run. `only` (a list of steps, from 0: Run again what
-        failed): those steps alone run, with the steps whose results they use (recipes.needed_by), each in its place;
-        the ticks then don't count. A timed rest runs right before the next step that runs after it (_run_rests). Where
-        a step turned off connects a load or sets the wiring, each step after it that runs on that load or wiring names
-        it itself (_carry_bench), so the run stops for it as it would have. Shown (show), the window goes to the Test
-        sequences page as the run starts and stays there."""
+    def _recipe_asked(self, rid: str, levels: Any, every: Any, only: Any) -> Tuple[dict, List[dict], Optional[str], str, List[int], Optional[List[int]]]:
+        """What a run of a recipe asked for so (run_recipe's own levels, every and only) would take: (the recipe as checked,
+        it bound at the entry of each round, with the steps that don't run marked off, the level it runs through or None, the
+        log's words for a level sent that gives way to every entry, the steps turned off, the steps run again alone or
+        None). One function for the run and for what the hookup sheet says of it (sequence_plays). Raises what a run asked
+        for so is refused with."""
         if levels is not None and not isinstance(levels, dict):
             raise ApiError(400, "bad_request", "levels is an object: {level: choice id, or a number in the level's own unit}")
         raw = self.recipe(rid, raw=True)
@@ -5572,6 +5575,28 @@ class Controller:
             # (N11) a switch turned off a step the others use: nothing is left to run
             raise ApiError(409, "all_steps_off", f"Every step of {clean['name']} is turned off, by its ticks, its switches or "
                                                  "a step it uses being off: tick a step to run.")
+        return clean, passes, every, stepped, off_you, run_only
+
+    def run_recipe(self, rid: str, show: Optional[bool] = None, levels: Optional[dict] = None, every: Any = None,
+                   only: Any = None) -> dict:
+        """Run a recipe as one job, at the levels chosen (`levels`: {level: choice id, or a number in its own unit});
+        a level not named runs at the one the project keeps for this recipe (set_recipe_levels: chosen on its card),
+        else at its default. It stops for each thing it has to ask (state waiting, see continue_job); every step's run
+        is kept in the project, and the whole run under an id of its own (recipe_runs). A level the project can't give
+        (it needs the load or the rated output, and the Project page gives none) is refused before anything plays.
+        `every`: a level's name (or true for the recipe's first level): the recipe runs once at each entry of that
+        level's choices in turn, as one job, each round kept as a recipe run of its own (see _plan_rounds); an entry that can't be worked
+        out is refused before anything plays, like a level asked for.
+
+        (0.52.0) The steps whose ticks the project keeps off (set_recipe_steps) don't run, as a step its switch turns off
+        doesn't: left out of the plan and of the check before the run. `only` (a list of steps, from 0: Run again what
+        failed): those steps alone run, with the steps whose results they use (recipes.needed_by), each in its place;
+        the ticks then don't count. A timed rest runs right before the next step that runs after it (_run_rests). Where
+        a step turned off connects a load or sets the wiring, each step after it that runs on that load or wiring names
+        it itself (_carry_bench), so the run stops for it as it would have. Shown (show), the window goes to the Test
+        sequences page as the run starts and stays there."""
+        clean, passes, every, stepped, off_you, run_only = self._recipe_asked(rid, levels, every, only)
+        decl, rests = clean.get("levels") or {}, [k for k, st in enumerate(clean["steps"]) if RC.is_rest(st)]
         recipe = passes[0]
         shows = self._shows(show)
         with self.lock:
@@ -5680,6 +5705,67 @@ class Controller:
             job.thread.start()
             self._bump()
             return job.public()
+
+    def sequence_plays(self, rid: str, levels: Any = None, every: Any = None, only: Any = None) -> dict:
+        """What a run of a recipe asked for so would play, worked out as the run works it out, for the hookup sheet (GET
+        /hookup's `recipe`): {id, name, rounds, steps: [{round, step (both from 0), plays: "dac", "analyzer" (its outputs) or
+        "nothing" (it listens), neverAboveDbv: the most the analyzer's outputs give the device in it, None where they play
+        nothing, load: the load it stops to have connected (0: taken off), None for no such stop, rewired: whether it stops for
+        the wiring to be changed, probe: whether its level is set at the device's output}], in the order they run}. Only the
+        steps that will run: one turned off, or left out of a run of some steps again, plays nothing and sets nothing, and a
+        timed rest is not listed. Refused as the run would be. It decides nothing: the run makes its own checks."""
+        clean, passes, every, _, _, _ = self._recipe_asked(str(rid), levels, every, only)
+        with self.lock:
+            passes, plan, _, once_in, _, _, _, refer = self._plan_rounds(passes, every)
+            # (a step recorded once and referred to the other rounds' levels plays in the round that records it alone)
+            plan = [(r, i) for r, i in plan if not (i in refer and r != once_in.get(i))]
+            source = RC.run_sources(passes, plan, self.settings)
+            presets = self.store.presets() if any(st.get("preset") for st in clean["steps"]) else None
+            s, out = copy.deepcopy(self.settings), []
+            for r, i in plan:
+                st, was, asks = passes[r]["steps"][i], s, None
+                m, load = st["meas"], E.load_ohms(s)
+                if s["session"].get("dut") == "device":
+                    if st.get("load") is not None and abs(float(st["load"]) - load) > 1e-9:
+                        asks = float(st["load"])
+                        s = LV.with_load(s, asks)
+                    elif st.get("noLoad") and load > 1e-9:
+                        asks = 0.0
+                        s = dict(s, session=dict(s["session"], load=0.0, loadWatts=0.0))
+                s, known = self._set_up_so_far(st, s, presets)
+                s = dict(s, dac=dict(s["dac"], source=source[(r, i)]))
+                plays = "dac" if self._dac_run(m, s) else "analyzer" if E.needs_tone(m, s) else "nothing"
+                out.append({"round": r, "step": i, "plays": plays, "load": asks,
+                            "neverAboveDbv": self._never_above(m, s, known) if plays == "analyzer" else None,
+                            "rewired": self.hookup_key_of(dict(was, path=s["path"])) != self.hookup_key_of(was),
+                            "probe": plays == "analyzer" and (s[m].get("drive") or "Generator") != "Generator"})
+            return {"id": str(rid), "name": passes[0]["name"], "rounds": len(passes), "steps": out}
+
+    def _set_up_so_far(self, st: dict, s: dict, presets: Optional[dict]) -> Tuple[dict, bool]:
+        """(the settings a recipe's step runs with on those in force before it, `s`, set up as the run sets it up (RC.set_up);
+        True), or, with a value in it that is not known before the run (it follows a gain, a DAC check or the load), without
+        those values, and False."""
+        given = {g: kv for g, kv in (st.get("settings") or {}).items() if isinstance(kv, dict)}
+        plain = {g: {k: v for k, v in kv.items() if not isinstance(v, dict)} for g, kv in given.items()}
+        for tried, known in ((st, True), (dict(st, settings=plain), False), (dict(st, settings={}, preset=None, limit=None), False)):
+            try:
+                return RC.set_up(tried, s, self._vp, {"l1Dbfs": self._l1_of}, presets, _held_to_ceiling)[0], known
+            except (ST.SettingsError, RC.RecipeError, LV.LevelError):
+                continue
+        return s, False
+
+    @staticmethod
+    def _never_above(m: str, s: dict, known: bool) -> float:
+        """The most the analyzer's outputs give the device in measurement `m` with the settings `s` in force, dBV: the highest
+        level it plays (E.peak_level, each of its extra levels too) where its generator sets it, and else (a level set at the
+        device's output, or one not known yet) what its outputs are armed to, past which nothing plays (E.arm_dbv)."""
+        top = E.arm_dbv(m, s)
+        if not known or (s[m].get("drive") or "Generator") != "Generator":
+            return ST.ceiling(s) if not known else top
+        try:
+            return min(top, max(E.peak_level(m, ST.validate_patch(s, {m: vp}) if vp else s) for _, vp in E.nest_plan(m, s)))
+        except (E.MeasureError, ST.SettingsError, KeyError, TypeError, ValueError):
+            return ST.ceiling(s)
 
     @staticmethod
     def _mark_off(p: dict, rests: List[int], off: List[int], by: str, written: Optional[List[dict]] = None) -> None:

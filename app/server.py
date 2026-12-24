@@ -423,9 +423,20 @@ class Handler(BaseHTTPRequestHandler):
     def post_settings_defaults(self):
         self._json(200, self.ctl.set_defaults(self._body().get("keys")))
 
-    @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed.")
+    @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed. ?recipe=<id>: with what a run of that sequence would play, from the steps that will run: recipe: {id, name, rounds, steps: [{round, step, plays: dac | analyzer | nothing, neverAboveDbv, load, rewired, probe}], lead}; asked for as the run is: pick.<level>=<choice id or a number>, every=<a level's name, true or false>, only=<steps, from 0: 1,2>, and refused as the run is.")
     def get_hookup(self):
-        self._json(200, self.ctl.hookup_info())
+        rid, q = self.query.get("recipe"), self.query
+        if not rid:
+            return self._json(200, self.ctl.hookup_info())
+        picks = {k[len("pick."):]: v for k, v in q.items() if k.startswith("pick.") and len(k) > len("pick.")}
+        every = {"true": True, "false": False, "": None}.get(q.get("every", ""), q.get("every"))
+        only = None
+        if q.get("only"):
+            try:
+                only = [int(x) for x in q["only"].split(",")]
+            except ValueError:
+                raise ApiError(400, "bad_query", "only is a list of the steps to run, each from 0, with commas between them: 1,2.") from None
+        self._json(200, self.ctl.hookup_for(rid, picks or None, every, only))
 
     @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), key: GET /hookup's key, read with those checks (409 hookup_changed if the hookup has changed since), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
     def post_hookup_confirm(self):

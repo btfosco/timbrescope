@@ -1965,7 +1965,23 @@ All three are kind `run`.
   carries a drawing of the same form, of the state to reach, with what changes marked `changed`. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
-  an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
+  an unplug, and turning demo mode on or off withdraw it (a rate change keeps it). It belongs to the open project too:
+  opening, making, copying or closing one ends it, and its key is of that project alone (see `key`, below).
+- `GET /api/v1/hookup?recipe=<id>`: the same answer, with what a run of that sequence would play, for whoever confirms the
+  hookup before it (the hookup sheet's words above the ticks are made from it). The run is asked for as `POST
+  /recipes/{id}/run` asks for it: `pick.<level>=<a choice's id or a number>` for each level sent, `every=<a level's name,
+  true or false>`, `only=<steps, from 0, with commas between them>`; what is left out is as the project saves it, and
+  what the run would refuse of these is refused here with the same code (`409 all_steps_off`, `400 bad_level`). `recipe` is `{id, name, rounds, lead,
+  steps: [{round, step, plays, neverAboveDbv, load, rewired, probe}]}`: the steps that will run, in the order they run,
+  each in each round it runs in (`round` and `step` from 0). A step that is turned off, or left out of a run of some
+  steps again, is not listed and sets nothing: the Signal source it would have set (`dac.source`) does not hold for the
+  steps after it. A timed rest is not listed either. `plays`: `dac`, `analyzer` (its outputs) or `nothing` (it listens);
+  `neverAboveDbv`: the most the analyzer's outputs give the device in that step, in dBV (its highest generator level, or,
+  for a level set at the device's output or not known before the run, the limit the outputs are held to), `null` where
+  they play nothing; `load`: the load the run stops to have connected before it, in ohms (0: taken off), or `null`;
+  `rewired`: whether it stops for the wiring to be changed; `probe`: whether a quiet probe reads the gain first. `lead`
+  is the hookup's own, without the words that the analyzer's outputs stay silent where a step plays from them. It changes
+  no check, no key and no confirmation, and decides nothing: the run makes its own checks when it starts.
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], key: "…", by: "who confirmed it, and how"}`: one `true`
   for each entry of `GET /hookup`'s `checks`, in order (five on a plain hookup with a device, four on a plain loopback since 0.43.0, whose cables are one check; a
   load named, an attenuator after the outputs (`path.pad`), a gain before the inputs, unbalanced inputs and a raised

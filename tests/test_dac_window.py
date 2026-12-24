@@ -34,7 +34,7 @@ from dac import text as DT                           # noqa: E402
 from dac.model import WORDS                          # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_window_js import window_js, window_js_async    # noqa: E402
+from test_window_js import recipe_plays, window_js, window_js_async    # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICE = "sim-sharp-filter"                          # the demo's first simulated DAC (dac.sim.presets.DEMO_DACS)
@@ -529,27 +529,24 @@ def test_the_window_s_figures_are_written_as_the_dac_package_writes_them(app):
     assert ans == [[DT.sig(x), DT.sig(x, signed=True) if x else "0"] for x in xs]
 
 
-def test_the_recipe_sheet_takes_the_silent_measurements_from_the_state(app):
+def test_the_recipe_sheet_takes_which_steps_listen_from_the_run_s_own_walk(app):
+    """The steps that play nothing are the app's answer for the run about to start (GET /hookup's `recipe`), worked out as the
+    run sets each step up: never a copy of the rule in the window, nor the pages' settings, which no step reads."""
     c, ctl, tmp = app
     st = ctl.state()
     assert "noise" in st["dac"]["silent"] and "thd" not in st["dac"]["silent"]
     assert "const SILENT" not in (ROOT / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
-    recipe = {"name": "Two steps", "steps": [{"meas": "imd"}, {"meas": "tvl"}]}
-    body = ("var r = " + json.dumps(recipe) + ", out = {};"
-            " out.state = QA.recipePlays(r);"
-            " QA.S.server.dac.silent = ['imd']; out.imd = QA.recipePlays(r);"
-            " QA.S.server.dac.silent = ['imd', 'tvl']; out.both = QA.recipePlays(r);"
-            " return out;")
-    ans = window_js(tmp, body, st, c.schema())
-    assert "plays nothing" not in ans["state"] and "No step plays a tone" not in ans["state"]
-    assert "Step 1 plays nothing (it listens): the first tone is step 2’s." in ans["imd"]
-    assert "No step plays a tone: every one listens." in ans["both"]
+    save = lambda name, *ms: c.save_recipe({"name": name, "steps": [{"meas": m} for m in ms]})["id"]      # noqa: E731
+    says = lambda rid: recipe_plays(tmp, ctl, c.schema(), rid)      # noqa: E731
+    both, one, none = save("Both play", "imd", "tvl"), save("One listens", "noise", "tvl"), save("None plays", "noise", "pop")
+    assert "plays nothing" not in says(both) and "No step plays a tone" not in says(both)
+    assert "Step 1 plays nothing (it listens): the first tone is step 2’s." in says(one)
+    assert "No step plays a tone: every one listens." in says(none)
     # a digital source: the app's own list then names the pages a DAC plays, and the sheet follows it
     c.set(dac={"source": "Audio device"})
     st = ctl.state()
     assert set(ST.DAC_CAPABLE) <= set(st["dac"]["silent"])
-    ans = window_js(tmp, "return QA.recipePlays(" + json.dumps(recipe) + ");", st, c.schema())
-    assert "Every step is played by the DAC" in ans and "every one listens" not in ans
+    assert "Every step is played by the DAC" in says(both) and "every one listens" not in says(both)
 
 
 def test_the_hookup_for_a_digital_source_shows_the_dac_and_the_analyzer_s_outputs_unconnected(app):
@@ -676,33 +673,28 @@ def test_the_window_takes_whether_a_page_plays_from_the_state_s_silent_list_and_
     assert ans == [m not in silent for m in ST.MEASUREMENTS]
 
 
-def test_a_recipe_step_that_sets_its_own_source_is_taken_at_its_word(app):
-    """[design 12.5]: a step may set its own group and the dac group. With the project's tvf fed from outside and its
-    trend only listening, steps that set the analyzer as the source, or a tone, play; what a step sets stays for the
-    steps after."""
+def test_a_recipe_step_plays_by_its_own_settings_and_the_app_s_defaults(app):
+    """[design 12.5]: a step may set its own group and the dac group; every other setting of its measurement is at the app's
+    default, whatever the page holds (0.57.0). With the project's tvf fed from outside and its trend only listening, a step
+    that says neither plays. The Signal source that a step sets stays for the steps after it."""
     c, ctl, tmp = app
     c.set(trend={"signal": "Listen"}, tvf={"source": "Outside source"})
-    st = ctl.state()
-    assert "tvf.level" in c.schema()["levelSides"]
     recipes = {
-        "own": [{"meas": "tvf", "settings": {"tvf": {"source": "The analyzer"}}}, {"meas": "trend", "settings": {"trend": {"signal": "Tone"}}}],
+        "own": [{"meas": "tvf", "settings": {"tvf": {"source": "Outside source"}}}, {"meas": "trend", "settings": {"trend": {"signal": "Tone"}}}],
         "project": [{"meas": "tvf"}, {"meas": "trend"}],
-        "second": [{"meas": "noise"}, {"meas": "trend", "settings": {"trend": {"signal": "Tone"}}}],
-        "stays": [{"meas": "trend", "settings": {"trend": {"signal": "Tone"}}}, {"meas": "trend"}],
-        "level": [{"meas": "tvf", "settings": {"tvf": {"level": -10}}}],                  # its own level: alone, from the analyzer
-        "defaults": [{"meas": "trend", "base": "defaults"}],                             # a new project's trend plays a tone
+        "stays": [{"meas": "trend", "settings": {"trend": {"signal": "Listen"}}}, {"meas": "trend"}],    # (its own page's: not kept)
+        "level": [{"meas": "tvf", "settings": {"tvf": {"level": -10}}}],
         "dac": [{"meas": "thd", "settings": {"dac": {"source": "Audio device"}}}, {"meas": "imd"}],   # a DAC plays both
     }
-    body = ("var R = " + json.dumps(recipes) + ", out = {}; Object.keys(R).forEach(function (k) {"
-            " out[k] = { tones: QA.stepTones(R[k]), words: QA.recipePlays({ name: k, steps: R[k] }) }; }); return out;")
-    ans = window_js(tmp, body, st, c.schema())
-    assert ans["own"]["tones"] == [True, True] and "No step plays a tone" not in ans["own"]["words"]
-    assert ans["project"]["tones"] == [False, False] and "No step plays a tone: every one listens." in ans["project"]["words"]
-    assert ans["second"]["tones"] == [False, True] and "Step 1 plays nothing (it listens): the first tone is step 2’s." in ans["second"]["words"]
-    assert ans["stays"]["tones"] == [True, True]
-    assert ans["level"]["tones"] == [True]
-    assert ans["defaults"]["tones"] == [True]
-    assert ans["dac"]["tones"] == [False, False]
+    want = {"own": ["nothing", "analyzer"], "project": ["analyzer"] * 2, "stays": ["nothing", "analyzer"], "level": ["analyzer"], "dac": ["dac"] * 2}
+    words = {}
+    for name, steps in recipes.items():
+        rid = c.save_recipe({"name": f"Said {name}", "steps": steps})["id"]
+        assert [x["plays"] for x in c.hookup(recipe=rid)["recipe"]["steps"]] == want[name], name
+        words[name] = recipe_plays(tmp, ctl, c.schema(), rid)
+    assert "No step plays a tone" not in words["project"] and "listens" not in words["project"]
+    assert "Step 1 plays nothing (it listens): the first tone is step 2’s." in words["own"]
+    assert "Every step is played by the DAC" in words["dac"]
 
 
 def test_the_dsd_modulator_s_profiles_are_shown_with_their_own_figures(app):

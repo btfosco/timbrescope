@@ -163,10 +163,19 @@ class Client:
             body.update(group=group, key=key)
         return self.request("POST", "/api/v1/settings/revert", body, timeout=60)
 
-    def hookup(self):
+    def hookup(self, recipe: Optional[str] = None, levels: Optional[dict] = None, every=None, only: Optional[list] = None):
         """The hookup checks for the current wiring, and whether they're confirmed. Its `key` is kept: confirm_hookup
-        without one confirms the checks of this read."""
-        h = self.get("/api/v1/hookup")
+        without one confirms the checks of this read. The key is of the open project alone: read again after another is
+        opened. `recipe`: a sequence about to run, with levels, every and only as run_recipe takes them: the answer's
+        `recipe` then says what each step that will run plays, and how loud."""
+        q: Dict[str, Any] = {}
+        if recipe is not None:
+            q = {"recipe": recipe, **{f"pick.{k}": v for k, v in (levels or {}).items()}}
+            if every is not None:
+                q["every"] = str(every).lower() if isinstance(every, bool) else every
+            if only is not None:
+                q["only"] = ",".join(str(k) for k in only)
+        h = self.get("/api/v1/hookup", **q)
         self.hookup_read = h.get("key")
         return h
 
@@ -1295,7 +1304,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("measurement", help=ms)
     p.add_argument("kind", help="run: what waits for the next run; applied: the analysis settings; all: every change but a "
                                 "sequence step's; or one setting as group.key (thd.freq)")
-    sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
+    p = sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
+    p.add_argument("--recipe", metavar="ID", help="a sequence about to run: with what each of its steps that will run plays")
+    p.add_argument("--level", action="append", default=[], metavar="NAME=CHOICE", help="with --recipe: a level it is to run at, as recipe takes it")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
     p.add_argument("--by", required=True, help="who confirmed it, and how: saved in the project's log")
     p.add_argument("--key", required=True, help="the key the hookup command gave with the checks that were read out: refused "
@@ -1463,14 +1474,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = c.repeat(a.measurement)
         elif a.cmd == "sequence":
             out = c.sequence(a.measurements, wait=a.wait, show=False if a.no_show else None)
-        elif a.cmd == "recipe":
+        elif a.cmd in ("recipe", "hookup"):
             levels = {}
             for pair in a.level:
                 k, eq, v = pair.partition("=")
                 if not eq or not k:
                     ap.error(f"--level {pair!r}: NAME=CHOICE")
                 levels[k] = v
-            out = c.run_recipe(a.id, wait=a.wait, show=False if a.no_show else None, levels=levels or None)
+            out = (c.hookup(a.recipe, levels or None) if a.cmd == "hookup" else
+                   c.run_recipe(a.id, wait=a.wait, show=False if a.no_show else None, levels=levels or None))
         elif a.cmd == "recipe-import":
             out = c.import_recipe(a.path, if_exists="replace" if a.replace else "refuse")
         elif a.cmd == "recipe-export":
@@ -1572,7 +1584,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = c.windows(a.n, rate=a.rate, name=a.name)
         else:
             out = getattr(c, {"state": "state", "status": "status", "disconnect": "disconnect", "schema": "schema",
-                              "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
+                              "settings": "settings", "revoke": "revoke_hookup", "runs": "runs",
                               "projects": "projects", "project": "project", "close-project": "close_project",
                               "selftest": "selftest", "quit": "quit", "undo": "undo", "redo": "redo", "recipes": "recipes",
                               "outputs-off": "outputs_off", "capture-stop": "capture_stop", "front": "window_front", "audio-devices": "audio_devices",

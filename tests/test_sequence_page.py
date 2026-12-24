@@ -967,7 +967,7 @@ def _page_run(tmp_path):
 
 
 def test_p1_to_p8_the_page_numbers_rows_counts_them_once_and_says_what_it_shows(tmp_path):
-    from test_window_js import window_js
+    from test_window_js import recipe_plays, window_js
     c, rid, seen = _page_run(tmp_path)
     schema = _schema(c, tmp_path)
     # P1: a step is named by its row, of the table's rows, in the API as in the window; a rest is a row like any other
@@ -998,7 +998,7 @@ def test_p1_to_p8_the_page_numbers_rows_counts_them_once_and_says_what_it_shows(
     # P7: the words: a finished rest Rested, a step with no limit in force Measured with its cause
     assert ">Rested</span>" in end["card"] and "No verdict: limits were off." in end["card"]      # (the project's limits not shown)
     # P6: the Run sheet's count: the rows that will run, the rest among them (the step turned off, not)
-    plays = window_js(tmp_path, f"return QA.recipePlays(QA.recipeOf({json.dumps(rid)}));", seen["end"], schema)
+    plays = recipe_plays(tmp_path, c, schema, rid, seen["end"])
     assert "runs 4 steps" in plays, plays
     c.shutdown()
 

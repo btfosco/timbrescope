@@ -24,7 +24,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/settings/undo` | none | Take back the last change to the settings (graph views aren't steps). |
 | POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
 | POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
-| GET | `/api/v1/hookup` |  | The hookup checks for the current wiring, and whether they're confirmed. |
+| GET | `/api/v1/hookup` |  | The hookup checks for the current wiring, and whether they're confirmed. ?recipe=<id>: with what a run of that sequence would play, from the steps that will run: recipe: {id, name, rounds, steps: [{round, step, plays: dac / analyzer / nothing, neverAboveDbv, load, rewired, probe}], lead}; asked for as the run is: pick.<level>=<choice id or a number>, every=<a level's name, true or false>, only=<steps, from 0: 1,2>, and refused as the run is. |
 | POST | `/api/v1/hookup/confirm` | `checks`, `key`, `by` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), key: GET /hookup's key, read with those checks (409 hookup_changed if the hookup has changed since), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
 | POST | `/api/v1/alerts/clear` | `kind` | Clear the sticky warnings: {kind?: clipped/dropped/glitch/ranged} (none: all of them). |
 | POST | `/api/v1/hookup/revoke` | none | Withdraw the hookup confirmation (stops live and the idle tone). |

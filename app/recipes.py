@@ -1350,27 +1350,43 @@ def goes_round(recipe: Any) -> bool:
     return isinstance(recipe, dict) and bool(recipe.get("everyFormat") or LV.steppable(levels if isinstance(levels, dict) else {}))
 
 
+def _own_source(st: Any) -> Any:
+    """The Signal source that a step sets itself, or None."""
+    s = st.get("settings") if isinstance(st, dict) else None
+    return _plain(s.get("dac")).get("source") if isinstance(s, dict) else None
+
+
+def run_sources(passes: List[dict], plan: Iterable[Tuple[int, int]], settings: dict) -> Dict[Tuple[int, int], Any]:
+    """The Signal source that each step of a run runs with, {(round, step): source}, from the steps that run, in the order
+    the run takes them (`plan`; `passes`: the sequence as each round has it): its own, or that of the last step before it in
+    the run that sets one, a round before among them, or the project's (`settings`). A step that is not in the plan (turned
+    off, or skipped by its switch) sets nothing. The one rule for the sequence editor (sources, over every choice of steps),
+    the hookup sheet (Controller._sequence_plays) and the run, which puts each step's settings in force on those that the
+    step before left (set_up)."""
+    now, out = (settings.get("dac") or {}).get("source"), {}
+    for r, i in plan:
+        own = _own_source(passes[r]["steps"][i])
+        now = now if own is None else own
+        out[(r, i)] = now
+    return out
+
+
 def sources(steps: Any, i: int, settings: dict, rounds: bool = True) -> List[Any]:
     """Every Signal source that step `i` of a sequence may run with, over every choice of which other steps run: its own, or
     that of a step before it, or the project's (`settings`). A source that a step sets stays in force for the steps after it,
     and in a run of more than one round (`rounds`: goes_round) for those before it too, but only where that step runs: turned
     off or skipped by its switch, it sets nothing (Controller._recipe_step_setup). One whose result step `i` uses runs
     whenever `i` does (needed_by), so nothing from before it reaches `i`."""
-    def states(st: Any) -> Any:
-        s = st.get("settings") if isinstance(st, dict) else None
-        return _plain(s.get("dac")).get("source") if isinstance(s, dict) else None
-    own, page = [states(st) for st in steps], (settings.get("dac") or {}).get("source")
+    own, page = [_own_source(st) for st in steps], (settings.get("dac") or {}).get("source")
     if own[i] is not None:
         return [own[i]]
     if rounds:
         return list(dict.fromkeys([page] + [x for x in own if x is not None]))
-    out, sure = [], set(needed_by(steps, [i]))
-    for k in range(i - 1, -1, -1):
-        if own[k] is not None:
-            out.append(own[k])
-            if k in sure:
-                return list(dict.fromkeys(out))
-    return list(dict.fromkeys(out + [page]))
+    # the fewest steps that run with each step before it that sets a source, the nearest first, then with none of them: a run
+    # of more steps takes its source from one of those
+    least = [{k, i} for k in range(i - 1, -1, -1) if own[k] is not None] + [{i}]
+    runs = [sorted(on | set(needed_by(steps, on))) for on in least]
+    return list(dict.fromkeys(run_sources([{"steps": steps}], [(0, k) for k in on], settings)[(0, i)] for on in runs))
 
 
 def may_play(steps: Any, i: int, settings: dict, rounds: bool = True) -> Tuple[bool, bool]:

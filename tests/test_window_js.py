@@ -104,6 +104,18 @@ def run(tmp_path, c, ctl, body, ui=None):
     return window_js(tmp_path, body, ctl.state(), c.schema(), ui)
 
 
+def with_plan(plays: dict, body: str) -> str:
+    """`body` for the window with what the sequence's run would play answered (GET /hookup's `recipe`, as `plays`), as the
+    window has it once it has asked; `r` is the sequence."""
+    rid = json.dumps(plays["id"])
+    return f"var r = QA.recipeOf({rid}); QA.S.ui.pendingRecipe = r.id; QA.S.ui.seqPlan = {{ mark: QA.sequenceMark(r), data: {json.dumps(plays)} }}; " + body
+
+
+def recipe_plays(tmp_path, ctl, schema, rid, state=None, ui=None, **asked):
+    """What the hookup sheet says a sequence will play (QA.recipePlays), from the app's own answer."""
+    return window_js(tmp_path, with_plan(ctl.hookup_for(rid, **asked)["recipe"], "return QA.recipePlays(r);"), state or ctl.state(), schema, ui)
+
+
 # -- the recipe creator --------------------------------------------------------------------------------------------------------
 def test_a_level_set_in_the_creator_is_one_the_app_takes_and_saves(app):
     c, ctl, tmp = app
@@ -378,7 +390,7 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
 def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     c, ctl, tmp = app
     c.new_project("Window", dut="device", device="A valve line stage with a long name that would not fit the box", load=10000)
-    sheet = run(tmp, c, ctl, "QA.S.ui.pendingRecipe = 'line-solid'; QA.S.ui.sheet = { action: 'recipe', meas: 'thd', checks: QA.S.server.hookup.checks.map(function () { return false; }), why: false, key: QA.S.server.hookup.key }; return QA.pages.sheet();")
+    sheet = run(tmp, c, ctl, with_plan(ctl.hookup_for("line-solid")["recipe"], "QA.S.ui.sheet = { action: 'recipe', meas: 'thd', checks: QA.S.server.hookup.checks.map(function () { return false; }), why: false, key: QA.S.server.hookup.key }; return QA.pages.sheet();"))
     assert "The analyzer will play" not in sheet                         # not the page's tone
     assert "“Line stage, solid-state” runs 9 steps" in sheet
     assert "a quiet probe reads the gain first" in sheet
@@ -389,13 +401,13 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     assert "would not fit the box" in sheet and "…" not in sheet.split("hk-across")[1].split("</svg>")[0]   # the name wraps, whole
     # the loads a recipe stops for, worked out against the project's load; with none named, said against it
     c.set(session={"load": 8})
-    plays = run(tmp, c, ctl, "return ['amp-valve', 'amp-solid', 'headphone-sbaf'].map(function (id) { return QA.recipePlays(QA.recipeOf(id)); });")
+    plays = [recipe_plays(tmp, ctl, c.schema(), rid) for rid in ("amp-valve", "amp-solid", "headphone-sbaf")]
     # (0.52.0: a step later, after the rest before the power bandwidth)
     assert "It stops to ask for a second load of 16 Ω (twice the first, 8 Ω) at step 13." in plays[0]
     assert "It stops to ask for a second load of 4 Ω (half the first, 8 Ω) at step 12." in plays[1]
     assert "It stops to ask for a load of 330 Ω before step 1 and a load of 33 Ω before step 9." in plays[2]
     c.set(session={"load": 0})
-    plays = run(tmp, c, ctl, "return QA.recipePlays(QA.recipeOf('amp-valve'));")
+    plays = recipe_plays(tmp, ctl, c.schema(), "amp-valve")
     assert "It stops to ask for a second load, twice the load named on the Project page, at step 13." in plays
     # the wiring a step sets, where its hookup is another than the one before it (the attenuator alone, then the left
     # channel; a step that sets what is already so stops for nothing)
@@ -403,7 +415,7 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
         {"meas": "thd", "settings": {"path": {"chan": "Both"}}}, {"meas": "thd", "settings": {"path": {"pad": 20.0}}},
         {"meas": "thd", "settings": {"path": {"chan": "Left"}}}, {"meas": "thd", "settings": {"path": {"genUnit": "dBrG"}}}]}
     rid = c.save_recipe(wired)["id"]
-    plays = run(tmp, c, ctl, f"return QA.recipePlays(QA.recipeOf('{rid}'));")
+    plays = recipe_plays(tmp, ctl, c.schema(), rid)
     assert "It stops for the wiring to be changed, as the step sets it, before steps 2 and 3." in plays, plays
 
 
@@ -1534,14 +1546,14 @@ def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_bef
     opts = _options(_card(window_js(tmp, "return QA.pages.recipes();", s3, c.schema()), "amp-solid"), "level")
     assert opts[1] == "A third of rated power (same as 1 W into 8 Ω)"                 # its short words: the long ones don't fit at 1024
     # the hookup sheet before a run with the tick on says the series, not the one pick
-    plays = window_js(tmp, "return QA.recipePlays(QA.recipeOf('amp-solid'));", dict(st, recipeSeries={"amp-solid": pv}), c.schema(), every)
+    plays = recipe_plays(tmp, ctl, c.schema(), "amp-solid", dict(st, recipeSeries={"amp-solid": pv}), every, every="level")
     assert "(the sequence’s level: all 3 levels in “Measurement level” in turn)" in plays
     # every level comes to the same here: one round, said as one, and Run is a plain Run
     one = dict(st, recipeSeries={"amp-solid": {"level": "level", "rounds": 1, "skipped": [{"entry": "2.83 V", "same": "1 W"}]}})
     on = _card(window_js(tmp, "return QA.pages.recipes();", one, c.schema(), every), "amp-solid")
     assert "Run at all levels in “Measurement level”: one level here" in on and ">Run</button>" in on and "Run all" not in on
     assert "1 round (2.83 V is 1 W here): on this project they all come to the same level, so the sequence runs once, saved as a run of its own." in on
-    plays = window_js(tmp, "return QA.recipePlays(QA.recipeOf('amp-solid'));", one, c.schema(), every)
+    plays = recipe_plays(tmp, ctl, c.schema(), "amp-solid", one, every, every="level")
     assert "in turn" not in plays and "(the sequence’s level: 1 W)" in plays
     # the SBAF set's 33 Ω level: its hint counts rounds, never the bare rule words of its entries (S1)
     sbaf = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema()), "headphone-sbaf")
