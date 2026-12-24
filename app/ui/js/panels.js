@@ -306,7 +306,7 @@
   const crToken = (g, k, lbl, unit, topic, tk, fmt) => {
     const shown = tk.preview === null || tk.preview === undefined || !isFinite(tk.preview) ? '—' : String(QA.crShown(tk.preview)), fe = tk.typing ? cr.err(g, k) : null;
     const words = cap(tk.words) + '.' + (shown === '—' && tk.why ? ' ' + cap(tk.why) + '.' : shown !== '—' ? ' As the project stands now.' : ''), own = ownOf(g, k), U = under(g, k, { fact: words, bad: fe && fe.text });
-    return `<div class="row${own ? ' away' : ''}" data-cr-key="${g}.${k}"${fitAttr(1)}>${crLabel(lbl, topic, g, k)}<div class="field ${tk.typing ? (fe ? 'bad ' : '') : 'tok '}numeric">${tk.typing ? `<input data-set="${g}.${k}" data-unit="${esc(unit || '')}" class="num" value="${esc(fe && fe.typed !== undefined ? fe.typed : '')}" placeholder="Type a value" aria-label="${esc(lbl)}"${told(g, k, '', U, own)} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>`
+    return `<div class="row${own ? ' away' : ''}" data-cr-key="${g}.${k}"${fitAttr(1)}>${crLabel(lbl, topic, g, k)}<div class="field ${tk.typing ? (fe ? 'bad ' : '') : 'tok '}numeric">${tk.typing ? `<input data-set="${g}.${k}" data-unit="${esc(unit || '')}" class="num" value="${esc(fe && fe.typed !== undefined ? fe.typed : '')}" placeholder="Enter a value" aria-label="${esc(lbl)}"${told(g, k, '', U, own)} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>`
       : `<input class="num" value="${esc(shown)}" readonly aria-readonly="true" aria-label="${esc(lbl)}" tabindex="-1">`}${unit ? `<span>${esc(unit)}</span>` : ''}</div>${ownLine(g, k, lbl, own, fieldWords(g, k, own && own.def, unit, null, fmt))}${U.html}`
       + (tk.typing ? '</div>' : `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`);
   };
@@ -617,7 +617,7 @@
     const names = [];
     if (cr.dacRows || cr.rest) return 'Used when this step runs through the DAC.';
     rows.join('').replace(/data-(?:set|cr-key)="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { const n = (((QA.S.schema || {}).groups || {})[g] || {})[k]; if (n && dacTakes(k) && names.indexOf(n.label) < 0) names.push(n.label); return all; });
-    return 'Used when this step runs from the analyzer’s outputs.' + (names.length ? ' The DAC run also takes ' + names.slice(0, -1).join(', ') + (names.length > 1 ? ' and ' : '') + names[names.length - 1] + '.' : '');
+    return 'Used when this step runs through the analyzer’s outputs.' + (names.length ? ' ' + names.slice(0, -1).join(', ') + (names.length > 1 ? ' and ' : '') + names[names.length - 1] + (names.length > 1 ? ' also apply' : ' also applies') + ' when it runs through the DAC.' : '');
   };
   // In the creator a panel keeps a row only if it sets one of the measurement's own run or analysis settings, or, on a step
   // that runs with a DAC, one of the DAC page's (wiring, buttons, curves and readings are the page's, not a recipe's); the

@@ -4858,7 +4858,7 @@ class Controller:
         if check:
             raise RC.RecipeError(f"step {check[-1] + 1} measures the DAC's maximum input level when the sequence runs")
         if moved:
-            raise RC.RecipeError("the DAC's maximum input level depends on its format and connection, and these on which steps run")
+            raise RC.RecipeError("the DAC's maximum input level depends on its format and connection, which other steps of the sequence can change")
         l1 = self._l1_of(at)
         if l1 is None:
             raise RC.RecipeError("no DAC check in the project has found the DAC's maximum input level for this device and format")

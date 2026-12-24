@@ -46,9 +46,10 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   comes from the project stands over both. `stacksOf()` in `panels.js` places them by the card's title: the lists `LEFT` and
   `RIGHT` give the side and the order, and a title that is in neither goes to the right. `BESIDE` names, for a measurement, the
   cards that stand at the left as well (the input and the bandwidth of Level & distortion), so that the two stacks are near one
-  height as a step is opened. A card's stack hangs on the measurement and the title alone, never on which cards are there now: no
-  card changes its stack while the editor is open. A new card goes to the shorter stack of its measurement. A card is at least
-  350 px wide at 1440 and 1280; where two of that width do not fit (a CSS container named `step`), there is one stack.
+  height as a step is opened. A card's stack depends only on the measurement and the card's title, never on which other
+  cards are shown, so no card changes its stack while the editor is open. A new card goes to the shorter stack of its
+  measurement. A card is at least 350 px wide at 1440 and 1280; where two of that width do not fit (a CSS container
+  named `step`), there is one stack.
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
   *Checked by `test_ui_rules_pattern.py`.*
 
@@ -80,11 +81,11 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   last write was refused. The builder compares a press with the last value requested, not with what is drawn. In the
   sequence editor a value that the step takes from the project or from the app's defaults is only shown, and a press
   writes it into the step. A pulldown whose stored value is not among its choices shows that value as an entry that
-  is chosen and can't be chosen again, so that every choice offered is a change, the entry Project (rule 7) included. A value of
-  the project's that is not among them has no such entry: the entry Project says it. Every choice is written by `QA.writeChoice` (`main.js`),
-  or by the sequence editor's own writer. A choice that changes form keeps the keyboard, and an entry that is no longer
-  offered is never sent: the window finds the choice again by `data-ck`, which `QA.choice` writes. *Checked by
-  `test_ui_rules_protection.py`.*
+  is selected and can't be chosen again, so every choice offered is a change. This includes the entry Project (rule 7).
+  A value of the project's that is not among them has no such entry: the entry Project says it. Every choice is written
+  by `QA.writeChoice` (`main.js`), or by the sequence editor's own writer. A choice that changes form keeps the
+  keyboard, and an entry that is no longer offered is never sent: the window finds the choice again by `data-ck`, which
+  `QA.choice` writes. *Checked by `test_ui_rules_protection.py`.*
 - **A number's field is at most 200 px wide** (`--num-most` in the style sheet; 150 px beside its label in a card under 430 px,
   where the column is hardly wider than the field and the unit would stand far from the figure), and its unit stands inside the box, after
   the figure. The unit is not part of what is typed, and a screen reader hears it once: with the field's name where the name
@@ -105,10 +106,10 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
   wraps where it needs to and is never cut. What cannot be done, with its cause, and what the program does by itself (a step that
   it moves, a file that it replaces) are facts, never explanations.
 - **A warning or a refusal** is always shown whole, with its cause, and starts with ⚠ or ✗ as well as having a colour.
-  A choice with `off` is greyed out, and `R.pick` writes the reason under the control, in both forms: as a fact while the choice
-  is only not to be had, as a warning once it is the one stored. Give `off` to the stored value too where a run would refuse it
-  (`avgOpts` does). (Where the entry's own name gives the cause, "20 Hz – 80 kHz
-  (192 kHz)", nothing more is written.)
+  A choice with `off` is greyed out, and `R.pick` writes the reason under the control, in both forms: as a fact while
+  the choice is only unavailable, and as a warning when it is the one in use. Give `off` to the stored value too where a
+  run would refuse it (`avgOpts` does). (Where the entry's own name gives the cause, "20 Hz – 80 kHz (192 kHz)", nothing
+  more is written.)
 
 What a setting can do to the device, to the analyzer or to a reading is not an explanation. It is a warning under the control
 while the value that does it is chosen, and it is in the (i)'s popover before anything else. It is never only in a
@@ -140,10 +141,11 @@ step's settings in the sequence editor. It hides the explanations and the cards'
 Two meanings, two colours, each with a bar at the left of the row and words under the control:
 
 - **Blue: the setting is not at its default.** The line under the control reads "Default 1.4 s · Reset", the default muted and
-  written as the control writes it, and a value that would read the same as its default with every digit it has. It is a fact, so
-  it is always shown. The default named is the value that Reset puts in: where a default hangs on another setting (`DEFAULT_WHEN` in
-  `app/settings.py`: the window of a sweep from an outside source, a list of levels in volts), the one that goes with it. `ownOf()` in `panels.js` says whether a row is marked,
-  `ownLine()` draws the line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
+  written as the control writes it, and a value that would look the same as its default is shown with all its digits. It
+  is a fact, so it is always shown. The default named is the value that Reset puts in: where a default depends on
+  another setting (`DEFAULT_WHEN` in `app/settings.py`: the window of a sweep from an outside source, a list of levels
+  in volts), the one that goes with it. `ownOf()` in `panels.js` says whether a row is marked, `ownLine()` draws the
+  line, and `R.pick` and `R.inp` ask both, so a new setting has the mark without doing anything.
 - **Amber: the setting was changed since the run on show.** The row keeps its tag and its line with both values and Undo
   (`wasLine()`). A row that is both is amber and has both lines, the run's first.
 
@@ -167,16 +169,17 @@ but for those that only say how a result is shown (kind `view`): the ones that i
 - **A setting that a step can never change is a line of the card From project**: `NOT_IN_STEPS` in `app/recipes.py`, and the wiring,
   the device and the analyzer's sample rate (`projectFacts` in `creator.js`). `crFixed()` in `panels.js` takes the row out of its
   card.
-- **The values follow the project** while the editor is open (`follow()` in `creator.js`), and nothing of them is saved in the step.
+- **The values follow the project** while the editor is open (`follow()` in `creator.js`), and none of them is saved in
+  the step.
 - **What a run may play is always in the step's cards.** A step takes its Signal source from itself, a step before it or the project,
   and in a run of several rounds from a step after it too; a step that is turned off sets nothing. `may_play` in `app/recipes.py` and
   `C.mayPlay` in `creator.js` work out from every choice of steps whether a step may play the analyzer's generator and whether it may
   play through a DAC; one test holds both to one table. Where only one is possible, only that one's settings are shown. Where both
   are, both are shown: a line at the top of the step gives the reason, and each card starts with a fact that says when it is used
   (`routeOf()` in `panels.js`). If you add a setting that a DAC run reads from the measurement's own page, add it to `dacTakes()` too.
-- **A setting that does nothing in a step is hidden only where that holds whichever steps run**: the generator level in dBV, where the
-  step always runs with a DAC. What is hidden stays in the file through every reset, is not under Modified settings, and no figure is
-  worked out from it.
+- **A setting is hidden only if it never has an effect in the step, whichever other steps run.** An example is the
+  generator level in dBV in a step that always runs with a DAC. What is hidden stays in the file through every reset, is
+  not under Modified settings, and no figure is worked out from it.
 - **A value worked out when the step runs shows a figure only if the run is sure to play it.** Otherwise the field has a dash and the
   line under it the reason (`_known_before` in `app/controller.py`), and Make it a plain value opens the field for a typed figure. The
   figure that it saves is never above the one shown.
@@ -195,9 +198,9 @@ but for those that only say how a result is shown (kind `view`): the ones that i
 - **The names of resets**: "Reset" for one setting, under its control; "Reset card" at the right of the card's header; "Reset step"
   at the right of the header of the step's settings; "Reset all" beside Modified settings, for everything that the list names. Each
   is a link, never a filled button. Reset step resets every setting that the step's cards show, the DAC's included, and leaves
-  the limit, the load and the instruction. On a page a Reset has its turn among the other writes (`QA.resetKeys`). Undo is another
-  thing: it goes back to what the run had. Reset all needs two clicks, and removes only what the first one showed: any change to the
-  list in between makes the second click a first one.
+  the limit, the load and the instruction. On a page, a Reset is queued with the other changes (`QA.resetKeys`). Undo is
+  different: it restores the value that the run had. Reset all needs two clicks, and removes only what the first one
+  showed: any change to the list in between makes the second click a first one.
 - **The window sends one change of the settings at a time**, in the order they were made (`inTurn()` in `core.js`), as the app answers in
   threads. A run, a preset that is saved and the opening of a project go after the changes made before them; a Stop never waits. A new
   request that changes the settings has to be added to `CHANGES` there.

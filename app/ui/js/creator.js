@@ -1164,7 +1164,7 @@
     const aside = ((((c && c.aside) || {})[n] || {}).list || []).map((x) => '“' + x.ch.label + '”');
     return pick('Level location', `data-cl="side" data-l="${esc(n)}"`, 'Level location', sideOf(lv), [['output', 'Device output'], ['input', 'Device input']],
       levelWhy(sideOf(lv) === 'output' ? 'The level out of the device, into its load.' : 'The level that the generator plays into the device.')
-      + levelFact(sideOf(lv) === 'output' ? 'A quiet probe reads the device’s gain first, and the generator is set so the output comes to this level, never above the ceiling. Volts, dBV, watts or milliwatts.' : 'The generator is set to this level, and the device gets it at its input. Volts, millivolts or dBV: a power can’t be set at an input. Set Level location to Device output to use a level from its rating.')
+      + levelFact(sideOf(lv) === 'output' ? 'A quiet test tone measures the device’s gain first. The generator is then set to give this output level, but never above the Generator level limit. Enter the level in volts, dBV, watts or milliwatts.' : 'Enter the level in volts, millivolts or dBV. A power can’t be set at an input. To use a level from the device’s rating, set Level location to Device output.')
       + (sideOf(lv) !== 'output' && aside.length ? `<small class="cr-hint">Set aside while it is the input, and back when it is the output again: ${esc(aside.join(', '))}.</small>` : ''));
   };
   const levelsHtml = (c) => {
@@ -1211,7 +1211,7 @@
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="One more entry in the pulldown">Add an entry</button></div>`
         + (entries.length > 1 ? pick(QA.everyWords(lv.label, entries.length), `data-cl="every" data-l="${esc(n)}"`, QA.everyWords(lv.label, entries.length) + ': whether the card starts with it ticked', c.draft.every === n ? 'yes' : 'no',
           [['no', 'No'], ['yes', 'Yes']], levelWhy(`No: the entry chosen from the card’s pulldown is the one level a run plays at. Yes: the card starts with ${esc(QA.everyWords(lv.label, entries.length))} ticked, and the sequence runs once at each entry above, from the lowest level to the highest, as one job.`)
-            + levelFact('Each round is saved as a run of its own. Steps that don’t follow the level run once. Two entries that come to the same level on a project are one round there, and the card counts them once. Unticked on the card, it stays unticked in that project until it is ticked again.'), 'wide') : '')
+            + levelFact('Each round is saved as a run of its own. Steps that don’t follow the level run once. If two entries give the same level in a project, they run as one round and the card counts them once. If you clear the tick on the card, it stays off in that project until you tick it again.'), 'wide') : '')
         + pick('“Your own” entry', `data-cl="custom" data-l="${esc(n)}"`, 'Whether the pulldown ends with Your own, and the unit a level is typed in', lv.custom || '',
           [['', 'No']].concat(unitsFor(lv).map((x) => [x, 'Yes, typed in ' + x])))
         + pick('Preview entry', `data-creator="pick" data-l="${esc(n)}"`, 'Preview entry, ' + lv.label, picks[n], entries.map((ch) => [ch.id, QA.entryLabel('', n, ch, worked)]), levelFact('Changes what this window shows, not the sequence.')) + '</div>';
@@ -1297,7 +1297,7 @@
   const restHtml = (c) => {
     const i = c.open, s = c.draft.steps[i], fe = c.fieldErr[i + ':seconds'];
     return `<div class="cr-main">${stepHeadRow(c, i)}<section class="cr-box">`
-      + field('crSeconds', 'Length', 'step_rest', 'stepRest', 1, { unit: 's', fact: ['From 5 to 3600 s', 'Runs right before the next step, and not at all if that step is turned off'], bad: fe && fe.text }, box('crSeconds', `data-cs="seconds" data-i="${i}"`, fe ? fe.typed : String(s.seconds === undefined ? 120 : s.seconds), 's', fe, 'aria-label="How long the rest lasts"')) + '</section></div>';
+      + field('crSeconds', 'Length', 'step_rest', 'stepRest', 1, { unit: 's', fact: ['From 5 to 3600 s', 'Runs right before the next step. Skipped if that step is turned off.'], bad: fe && fe.text }, box('crSeconds', `data-cs="seconds" data-i="${i}"`, fe ? fe.typed : String(s.seconds === undefined ? 120 : s.seconds), 's', fe, 'aria-label="How long the rest lasts"')) + '</section></div>';
   };
   // What the app's check says is wrong with a field of the step's own
   const saidWrong = (c, i, k) => { const p = C.checked() && c.check.problem; return p && p.step === i && p.field === k ? sentence(p.message) : ''; };
@@ -1321,14 +1321,14 @@
     const said = !!(s.ask || s.bench), rewired = !!wired.length || loadOf(s), levels = Object.keys(d.levels || {}).some((n) => ((d.levels[n] || {}).choices || []).length > 1);
     const follows = Object.keys(d.levels || {}).some((n) => refersTo(s, n));
     const rows = [
-      !wired.length ? '' : field('crWired', 'Signal path', 'step_before', '', 1, { fact: 'Set by the step: the sequence stops for the change where the bench is wired otherwise' }, () => ({ fit: 1, html: `<div class="text">${esc(wired.map((k) => ((sch('path')[k] || {}).label || k) + ' ' + shownAs('path', k, path[k])).join(', '))}</div>` })),
+      !wired.length ? '' : field('crWired', 'Signal path', 'step_before', '', 1, { fact: 'Set by the step. The sequence pauses if the bench is wired differently.' }, () => ({ fit: 1, html: `<div class="text">${esc(wired.map((k) => ((sch('path')[k] || {}).label || k) + ' ' + shownAs('path', k, path[k])).join(', '))}</div>` })),
       field('crLoad', 'Load to connect', 'step_load', 'stepLoad', 1, { unit: 'Ω', bad: bad('load') }, box('crLoad', `data-cs="load" data-i="${i}"`, fe('load') ? fe('load').typed : loadOf(s) ? String(s.load) : '', 'Ω', bad('load'), 'placeholder="No change" aria-label="The load this step needs"')),
       field('crAsk', 'Instruction', 'step_ask', 'stepAsk', 'wide', { bad: bad('ask') }, (by) => ({ html: `<textarea id="crAsk" class="cr-asktext" rows="3" data-cs="ask" data-i="${i}" data-live placeholder="None" maxlength="300" aria-label="The instruction shown before the step"${by} spellcheck="false">\n${esc(s.ask || '')}</textarea>` })),
       // a cable swap is a step of its own: on a step that also changes the wiring or the load, not offered, and why
       !said ? '' : rewired ? field('crBench', 'Instruction drawing', 'step_bench', 'stepBench', 1, { fact: 'None: a cable swap is a step of its own. Put the wiring or load change in the step before it.', bad: bad('bench') }, () => ({ html: '' }))
         : field('crBench', 'Instruction drawing', 'step_bench', 'stepBench', 0, { bad: bad('bench') }, choose(`data-cs="bench" data-i="${i}"`, 'Instruction drawing', s.bench || '', [['', 'None'], ['swap', 'Input leads swapped'], ['swapBack', 'Input leads put back']])),
       i > 0 || s.askAfterPrevious ? field('crShown', 'Instruction shown', 'step_shown', 'stepShown', 0, { fact: s.askAfterPrevious ? 'Shown right after the step before, whichever step comes next' : '', bad: bad('askAfterPrevious') }, choose(`data-cs="askAfterPrevious" data-i="${i}"`, 'Instruction shown', s.askAfterPrevious ? 'yes' : 'no', [['no', 'Whenever the step runs'], ['yes', 'Only right after the step before']])) : '',
-      i > 0 || s.usesPrevious ? field('crUses', 'Result of the step before', 'step_uses', 'stepUses', 0, { fact: s.usesPrevious ? 'Turned off, skipped and run again with that step' : '', bad: bad('usesPrevious') }, choose(`data-cs="usesPrevious" data-i="${i}"`, 'Result of the step before', s.usesPrevious ? 'yes' : 'no', [['no', 'Not used'], ['yes', 'Used']])) : '',
+      i > 0 || s.usesPrevious ? field('crUses', 'Result of the step before', 'step_uses', 'stepUses', 0, { fact: s.usesPrevious ? 'Turned off or skipped with the step before, and run again together with it' : '', bad: bad('usesPrevious') }, choose(`data-cs="usesPrevious" data-i="${i}"`, 'Result of the step before', s.usesPrevious ? 'yes' : 'no', [['no', 'Not used'], ['yes', 'Used']])) : '',
       field('crNote', 'Manual reading', 'step_note', 'stepNote', 1, { bad: bad('note') }, box('crNote', `data-cs="note" data-i="${i}" data-live`, s.note || '', '', bad('note'), 'placeholder="None" maxlength="80" aria-label="What the step asks to have typed in, saved with its run"')),
       levels || s.series ? field('crSeries', 'Position in a run at all levels', 'step_series', 'stepSeries', 0, { fact: follows ? 'This step follows the level, so it runs in every round' : s.series ? '' : 'Runs once: in the first round, or after the last one if it changes the bench or drives the device to its limits', bad: bad('series') }, choose(`data-cs="series" data-i="${i}"`, 'Position in a run at all levels', s.series || '', [['', 'Automatic'], ['first', 'In the first round'], ['last', 'After the last round']])) : ''];
     return `<section class="cr-box">${head}${rows.join('')}</section>`;
@@ -1353,7 +1353,7 @@
     if (!sch('limits')[m]) return '<span class="cr-nolimit">No pass/fail limit for this measurement</span>';
     if (limitOpen(c, i)) return '';
     const pl = s.limit === false ? null : projectLimit(c, i), used = s.limit !== false && !(pl && (!pl.on || pl.applies === false));
-    const words = s.limit === false ? 'Never graded' : !used ? (pl.on ? 'No pass/fail limit: the project’s limit is for the other metric' : 'No pass/fail limit: Limits is off in the project')
+    const words = s.limit === false ? 'Never graded' : !used ? (pl.on ? 'No pass/fail limit: the project’s limit has a different Noise limit metric' : 'No pass/fail limit: Limits is off in the project')
       : 'Project limit' + (pl && pl.value !== null ? ': ' + limitWords(pl.value, pl.unit) : '');
     return `<span class="cr-nolimit">${esc(words)} · <button type="button" class="linkish" data-act="creator-limit-add" data-i="${i}">${used ? 'Set a limit' : 'Add a limit'}</button></span>`;
   };
@@ -1363,8 +1363,8 @@
     // (one that is not graded never stops the sequence, whatever On failure says)
     const not = !own && !never && !!pl && (!pl.on || pl.applies === false), stop = !never && s.onFail === 'stop', so = ', so this step is not graded' + (stop ? ' and never stops the sequence' : '');
     const by = own ? '' : never ? 'This step is never graded' : !pl ? 'The project’s limit is used while Limits is on in the project' : !pl.on ? 'Limits is off in the project' + so
-      : pl.applies === false ? 'The project’s limit is for the other metric' + so : pl.value !== null ? 'The project’s limit is used: ' + limitWords(pl.value, pl.unit)
-        : 'The project’s limit is used, or the limit that another step has put in its place by then';
+      : pl.applies === false ? 'The project’s limit has a different Noise limit metric' + so : pl.value !== null ? 'The project’s limit is used: ' + limitWords(pl.value, pl.unit)
+        : 'The project’s limit is used, unless another step of this measurement has set its own limit first';
     // (which way the figure is read: a fact, as it turns with the metric)
     const reads = never ? '' : (QA.terms.rows || {})[m === 'fr' ? 'stepWithin' : unit === 'dB' && m === 'noise' ? 'stepLeast' : 'stepMost'];
     const stops = stop && !not ? 'The sequence also stops if this step can’t be graded because the input clipped or there was no signal' : '';
@@ -1389,13 +1389,13 @@
     // (what loading one does, or why there is none to load: always said)
     const why = (QA.terms.rows || {})[presets.length ? 'stepPreset' : 'stepPresetNone'];
     const head = `<div class="cr-sethead"><h3>Measurement settings</h3>${QA.infoBtn('recipe_step', 'About a sequence’s steps')}${limitNote(c, i)}<span class="grow"></span>${QA.whySwitch()}`
-      + `<button type="button" class="linkish" data-act="creator-step-defaults" data-i="${i}" title="Resets the step’s settings to the defaults, except values that follow the level or are worked out when the step runs">Reset step</button></div>`
+      + `<button type="button" class="linkish" data-act="creator-step-defaults" data-i="${i}" title="Resets the step’s settings to the defaults. Values that follow the level or are worked out when the step runs do not change.">Reset step</button></div>`
       + `<div class="cr-presets"><label for="crPreset">${esc(loads)}</label><select data-cs="preset" id="crPreset" data-i="${i}" aria-label="${esc(loads)}" aria-describedby="crPresetSays" ${presets.length ? '' : 'disabled'}>${opt('', presets.length ? 'Choose a preset' : 'No presets saved', true)}${presets.map((p) => opt(p, p, false)).join('')}</select>${why ? `<span class="hint fact" id="crPresetSays">${esc(why)}</span>` : ''}`
       + (s.preset ? `<button type="button" class="tool" data-act="creator-preset-drop" data-i="${i}">Continue without the preset</button><div class="hint bad" role="status">${esc(QA.signed('bad', 'The preset “' + s.preset + '” no longer exists. Load another preset, or choose Continue without the preset.'))}</div>`
         : said ? `<div class="hint fact" role="status">${esc(said.text)}</div>` : '') + '</div>';
     const by = ctx.either ? C.mayPlay(c, i).by.map((x) => x + 1) : [], n = by.length;
     return `<div class="cr-main">${stepHeadRow(c, i)}`
-      + (n ? `<p class="cr-note cr-either">This step runs through the DAC or from the analyzer’s outputs, depending on which steps run: ${n > 1 ? 'steps ' + by.slice(0, -1).join(', ') + ' and ' + by[n - 1] + ' set' : 'step ' + by[0] + ' sets'} Signal source.</p>` : '')
+      + (n ? `<p class="cr-note cr-either">This step runs through the DAC or through the analyzer’s outputs. ${n > 1 ? 'Steps ' + by.slice(0, -1).join(', ') + ' and ' + by[n - 1] + ' set Signal source when they run.' : 'Step ' + by[0] + ' sets Signal source when it runs.'}</p>` : '')
       + (words && words.name && words.name !== s.name ? `<p class="cr-note">Named “${esc(words.name)}” in a run${Object.keys(d.levels || {}).length ? ', at the level shown' : ''}.</p>` : '')
       + beforeHtml(c, i) + head + limitHtml(c, i, S)
       + (f && Object.keys(f).length ? `<div class="cr-panels" data-creator-step="${i}">${panels}</div>` : '') + '</div>';

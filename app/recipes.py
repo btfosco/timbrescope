@@ -1905,7 +1905,7 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
         a, b = (lw0.get(name) or {}).get("side") if isinstance(lw0.get(name), dict) else None, (ln0.get(name) or {}).get("side")
         if a and b and a != b:
             out.append({"field": f"levels.{name}.side", "was": a, "now": b,
-                        **summary_row(f"Level “{(ln0[name] or {}).get('label') or name}”, location: Device {b}", f"Was: Device {a}")})
+                        **summary_row(f"Level location, “{(ln0[name] or {}).get('label') or name}”: Device {b}", f"Was: Device {a}")})
     fw, fn = original.get("everyFormat") or None, draft.get("everyFormat") or None
     if fw != fn:
         def fwords(x):
