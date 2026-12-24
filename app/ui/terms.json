@@ -10826,7 +10826,7 @@
    "kind": "setting",
    "status": "kept",
    "built": true,
-   "hint": "60 Hz, or one clear of the mains frequency.",
+   "hint": "60 Hz, or one away from the mains frequency.",
    "basis": "the owner, 13 December 2026: kept as it is",
    "was": [],
    "where": [
