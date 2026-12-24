@@ -2006,8 +2006,10 @@ All three are kind `run`.
     play in the project's own format, but never for a change of Signal source. (2) In a project set up for a DAC, a step that
     only listens has Signal source set to Generator, which ends the DAC's hookup confirmation, and the run then stops at the
     bench: for the splitter in that step, or, at a later step that only listens, for its instruction, the reading it asks
-    for, its load or its wiring. A later step that plays through the DAC is held up in the same way: `step` and `words` then
-    name the step that listens, not the one it holds up. Otherwise `code` is the one that the run would be refused with
+    for, its load or its wiring. A later step that plays is held up in the same way, if it plays through the DAC or takes its
+    Signal source from the step that listens. `step` and `words` then name the step that listens, not the one it holds up: the
+    first that sets a Signal source other than the project's. The same applies in a project set up for the analyzer's outputs if
+    a step that only listens sets Signal source to a DAC. Otherwise `code` is the one that the run would be refused with
     (`wrong_bench`, `level_unmet`, `step_unfit`, `dac_source_set`, `dac_source_needed`, `capture_only`); `steps` is empty where the check did
     not get to the last step. The window then shows `words` above the ticks, and Confirm and run is disabled. This answer does
     not say whether the DAC has been checked. If it has not, the run is refused (`409 dac_not_checked`).

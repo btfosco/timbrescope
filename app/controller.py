@@ -5813,7 +5813,7 @@ class Controller:
             if needs is not None:
                 break
             if self.hookup_key_of(s) != here and not (both and self._dac_family_apart(here, s)):
-                stopped = {"step": i, "plays": "dac", "s": s}
+                stopped = {"step": i, "plays": "dac", "s": s, "round": r}
                 break
         e = self._wrong_bench(passes[0])
         if e is None and int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
@@ -5822,7 +5822,7 @@ class Controller:
             e = self._unfit_in_round(found, passes, every, once_in, after, refer)
         e = needs if e is None else e
         blocked = ({"step": e.extra.get("step"), "code": e.code, "words": e.message} if e is not None else
-                   dict(self._other_hookup(stopped, steps, passes[0]["steps"]), code="other_hookup") if stopped else None)
+                   dict(self._other_hookup(stopped, steps, passes, walk), code="other_hookup") if stopped else None)
         decl, words = clean.get("levels") or {}, passes[0].get("levelText") or {}
         ran = {i for _, i in plan}
         used = {t.get("param", "level") for i, _g, _k, t in LV.tokens(clean) if i in ran}
@@ -5852,7 +5852,8 @@ class Controller:
     def _sequence_stops(self, passes: List[dict], walk: List[dict]) -> Tuple[List[dict], Optional[dict], float, Optional[float]]:
         """(the lock held) The steps of _sequence_facts, from the walk of the run's own check ([{round, step, meas, was: the settings
         in force before it, at: with its load connected, s: as it is set up, known: whether every value in it is known before the
-        run}]), and the first that this hookup, confirmed, does not let play ({step, plays, s}), or None: a confirmation is carried
+        run}], each given held: whether a hookup confirmed as the run starts still stands once it is set up), and the first that this
+        hookup, confirmed, does not let play ({round, step, plays, s}), or None: a confirmation is carried
         over a stop that asks for what changes (the wiring, a load, a DAC's other format family: _recipe_step_setup), and ends at
         any other change of the hookup, as patch_settings ends it. A step that listens (`plays` nothing) is held back too where a
         run started on a DAC's hookup stops at the bench once that has ended: Continue there finds none (_pause). Then the load on
@@ -5870,6 +5871,7 @@ class Controller:
             family = held is not None and self._dac_family_apart(held, s)
             if family or held != self.hookup_key_of(s):
                 held = self.hookup_key_of(s) if family else None
+            x["held"] = held is not None
             plays = "dac" if self._dac_run(m, s) else "analyzer" if E.needs_tone(m, s) else "nothing"
             load = E.load_ohms(at) if abs(E.load_ohms(at) - E.load_ohms(was)) > 1e-9 else None
             back, first, load2 = first if load is None else None, None, None
@@ -5880,7 +5882,7 @@ class Controller:
                     or (st.get("ask") and not st.get("askAfterPrevious") and (x["step"] or not x["round"])))
             halts = dac and (E.xcorr_chosen(m, s) or (not holds and (rewire or asks or load is not None or back is not None)))
             if (plays != "nothing" or halts) and held is None and stopped is None:
-                stopped = {"step": x["step"], "plays": plays, "s": s, "round": x["round"], "quiet": [y["step"] for y in out if y["plays"] == "nothing"]}
+                stopped = {"step": x["step"], "plays": plays, "s": s, "round": x["round"]}
             on, last = load if load is not None else back if back is not None else on, x
             if m == "zout" and s[m].get("side") != "Input":
                 first, second = E._zout.loads_of(s)
@@ -5895,26 +5897,36 @@ class Controller:
                         "hookup": self._dac_hookup_parts(s)["family"] if family else None, "load2": load2})
         return out, stopped, on, first
 
-    def _other_hookup(self, stopped: dict, steps: List[dict], bound: List[dict]) -> dict:
+    def _other_hookup(self, stopped: dict, steps: List[dict], passes: List[dict], walk: List[dict]) -> dict:
         """Why a run stops at a step that needs another hookup than the project's (_sequence_facts' blocked), and what to do:
-        {step: the one to see to (from 0), words}. A step whose own hookup is the project's, or that plays through the DAC in
-        another round, is held up by one before it, which listens with Signal source set to Generator and so ended the DAC's
-        confirmation: that one is named, with the others of its kind before a step that a DAC plays."""
-        at, here = stopped["step"], self._hookup_key()
-        codes = [g for g, y in enumerate(steps) if y["plays"] == "dac"]
-        if stopped.get("quiet") and ST.dac_digital(self.settings) and any(steps[g]["step"] == at for g in codes) and (
-                stopped["plays"] != "dac" or self.hookup_key_of(stopped["s"]) == here or self._dac_family_apart(here, stopped["s"])):
-            quiet = sorted({*stopped["quiet"], *(y["step"] for g, y in enumerate(steps) if y["plays"] == "nothing" and g < codes[-1])})
-            one, source = len(quiet) == 1, lambda v: TM.choice_label("dac", "source", v)      # noqa: E731
-            words = (f"{self._steps_listed(quiet).capitalize()} {'runs' if one else 'run'} with Signal source set to {source('Analyzer outputs')}, but this project is "
-                     f"set up for a DAC. The hookup confirmation ends at step {stopped['quiet'][0] + 1}, so step {at + 1} can’t "
-                     + {"dac": "play through the DAC", "analyzer": "play", "nothing": "run"}[stopped["plays"]]
-                     + (f" in round {stopped['round'] + 1}" if len({y["round"] for y in steps if y["step"] == at}) > 1 else "")
-                     + f". Turn off {self._steps_listed(quiet)}")
-            if all(bound[k]["meas"] in ST.DAC_CAPABLE for k in quiet):      # (another can't be run with a DAC as its source)
-                words += f", or set Signal source to {source(self.settings['dac']['source'])} in {'it' if one else 'them'}"
-            return {"step": stopped["quiet"][0], "words": words + "."}
-        return {"step": at, "words": self._other_hookup_words(stopped, steps)}
+        {step: the one to see to (from 0), words}. Where the confirmation ended at a step before it, which only listens, and the step
+        itself asks for nothing else (its hookup is the project's, or its Signal source is what a step before it left, in a run that
+        also plays from the project's): that one is named, with the others that set the same source before the last that plays."""
+        here, mine, name = self._hookup_key(), self.settings["dac"]["source"], lambda v: TM.choice_label("dac", "source", v)      # noqa: E731
+        at = next(g for g, x in enumerate(walk) if (x["round"], x["step"]) == (stopped["round"], stopped["step"]))
+        ends = next((g for g, x in enumerate(walk[:at]) if not x["held"]), at)
+        source = [x["s"]["dac"]["source"] for x in walk]
+        # (the steps that bring in another source than the project's, never one that runs on what a step before it left)
+        sets = [v != mine and (v != x["was"]["dac"]["source"] or bool(RC._own_source(passes[x["round"]]["steps"][x["step"]]))) for v, x in zip(source, walk)]
+        plain = [g for g, y in enumerate(steps) if y["plays"] != "nothing" and source[g] == mine]
+        if ends < at and steps[ends]["plays"] == "nothing" and (
+                self.hookup_key_of(stopped["s"]) == here or self._dac_family_apart(here, stopped["s"])
+                or (plain and source[ends] != mine and not sets[at])):
+            first, last = walk[ends]["step"], max([at] + plain)
+            quiet = sorted({first} | {x["step"] for g, x in enumerate(walk[:last]) if sets[g] and source[g] == source[ends] != mine and steps[g]["plays"] == "nothing"})
+            one = len(quiet) == 1
+            words = (f"Step {first + 1} needs a different hookup ({self._hookup_changed_words(self.settings, walk[ends]['s'])})" if source[ends] == mine else
+                     f"{self._steps_listed(quiet).capitalize()} {'runs' if one else 'run'} with Signal source set to {name(source[ends])}, but "
+                     + (f"the project’s is set to {name(mine)}" if ST.dac_digital(self.settings) and ST.dac_digital(walk[ends]["s"]) else
+                        "this project is set up for " + ("a DAC" if ST.dac_digital(self.settings) else "the analyzer’s outputs")))
+            words += (f". The hookup confirmation ends at step {first + 1}, so step {stopped['step'] + 1} can’t "
+                      + {"dac": "play through the DAC", "analyzer": "play", "nothing": "run"}[stopped["plays"]]
+                      + (f" in round {stopped['round'] + 1}" if len({y["round"] for y in steps if y["step"] == stopped["step"]}) > 1 else "")
+                      + f". Turn off {self._steps_listed(quiet)}")
+            if source[ends] != mine and all(x["meas"] in ST.DAC_CAPABLE for x in walk if x["step"] in quiet):      # (another can't be run with a DAC as its source)
+                words += f", or set Signal source to {name(mine)} in {'it' if one else 'them'}"
+            return {"step": first, "words": words + "."}
+        return {"step": stopped["step"], "words": self._other_hookup_words(stopped, steps)}
 
     @staticmethod
     def _steps_listed(steps: List[int]) -> str:
@@ -5936,7 +5948,12 @@ class Controller:
             return (f"Step {n} {does} but needs a different hookup ({self._hookup_changed_words(self.settings, s)}). "
                     + (f"Set {', '.join(moved)} on {page} first." if moved else "Change the project’s settings to match the step first."))
         what = f"Step {n} {does}, but this project is set up for " + ("the analyzer’s outputs. " if stopped["plays"] == "dac" else "a DAC. ")
-        others = by["analyzer" if stopped["plays"] == "dac" else "dac"]
+        # (a step that plays one way in one round and the other in another takes what the others leave: it is in neither list)
+        both = set(by["dac"]) & set(by["analyzer"])
+        own = [k for k in own if k not in both] or [stopped["step"]]
+        others = [k for k in by["analyzer" if stopped["plays"] == "dac" else "dac"] if k not in both]
+        if both and not others:
+            return what + f"One run can’t use both. Turn off {self._steps_listed(own)}, or set Signal source to {source} on {page}."
         if others:
             return what + (f"One run can’t use both. Turn off {self._steps_listed(own)}. Or turn off {self._steps_listed(others)}, and set "
                            f"Signal source to {source} on {page}.")

@@ -1183,6 +1183,77 @@ def test_the_same_where_the_step_takes_no_dac_and_where_the_one_held_up_plays_ot
         "so step 1 can’t play in round 2. Turn off step 2, or set Signal source to Audio device in it.")}
 
 
+def clicks(source=None, **dac):
+    """Switching transients: it only listens, so a DAC's hookup allows it, with no Signal source of its own as with the DAC's."""
+    own = dict(dac, **({"source": source} if source else {}))
+    return {"meas": "pop", "name": "Clicks", "settings": {"pop": {"duration": 2.0}, **({"dac": own} if own else {})}}
+
+
+def test_a_step_that_listens_with_the_dac_s_own_source_is_not_blamed(app, played, one_part):  # noqa: F811
+    """Switching transients with no Signal source of its own, Noise & hum on Generator, Noise & hum through the DAC: step 1 takes the
+    DAC's, and the confirmation ends at step 2. Either way that the line says lets the run go through."""
+    c, ctl, _ = app
+    dac_project(c, ctl)
+    quiet, codes = step("noise", "Quiet", AO), step("noise", "Codes", DAC)
+    rid = seq(c, "Clicks first", [clicks(), quiet, codes])
+    assert read(c, rid)["recipe"]["blocked"] == {"step": 1, "code": "other_hookup", "words": (
+        "Step 2 runs with Signal source set to Generator, but this project is set up for a DAC. The hookup confirmation ends at step 2, "
+        "so step 3 can’t play through the DAC. Turn off step 2, or set Signal source to Audio device in it.")}
+    end, why, kept = stopped(c, ctl, rid)
+    assert (end, kept) == ("failed", 2) and why.startswith("The DAC hookup was withdrawn or changed ") and played.by == {1: "nothing", 2: "nothing"}, (end, why, kept)
+    c.set(dac={"source": DAC})
+    assert drawn(app, rid, off=[1])["ready"] and run(c, rid)["state"] == "done"
+    mended = seq(c, "Mended", [clicks(), codes, codes])
+    assert drawn(app, mended)["ready"] and run(c, mended)["state"] == "done"
+
+
+LISTENS = " runs with Signal source set to Generator, but this project is set up for a DAC. The hookup confirmation ends at step "
+TONE = lambda source=None: step("thd", "Tone", source, level=TOKEN)      # noqa: E731
+# a project's Signal source, a sequence, whether it is run at every level, the step that is named, the line, and the ways that it
+# offers: (the steps turned off, the project's Signal source)
+NAMED = {
+    "clicks, a tone, noise on Generator": (DAC, [clicks(), TONE(), step("noise", "Quiet", AO)], True, 3,
+        "Step 3" + LISTENS + "3, so step 2 can’t play in round 2. Turn off step 3, or set Signal source to Audio device in it.", [([2], DAC)]),
+    "a step that takes Generator from the one before": (DAC, [step("noise", "Codes", DAC), step("noise", "Quiet", AO), step("noise", "Takes it"), step("noise", "Codes", DAC)], False, 2,
+        "Step 2" + LISTENS + "2, so step 4 can’t play through the DAC. Turn off step 2, or set Signal source to Audio device in it.", [([1], DAC)]),
+    "a tone that takes Generator from the one before": (DAC, [TONE(), clicks(AO), TONE()], True, 2,
+        "Step 2" + LISTENS + "2, so step 3 can’t play in round 1. Turn off step 2.", [([1], DAC)]),
+    "one tone sets Generator": (DAC, [TONE(), TONE(AO)], True, 2,
+        "Step 2 plays from the analyzer’s outputs, but this project is set up for a DAC. One run can’t use both. Turn off step 2, or set "
+        "Signal source to Generator on " + PAGE + ".", [([1], DAC), ([], AO)]),
+    "one tone sets the DAC, one Generator": (DAC, [TONE(), TONE(DAC), TONE(AO)], True, 3,
+        "Step 3 plays from the analyzer’s outputs, but this project is set up for a DAC. One run can’t use both. Turn off step 3. Or turn off step 2, "
+        "and set Signal source to Generator on " + PAGE + ".", [([2], DAC), ([1], AO)]),
+    "one tone sets a DAC": (AO, [TONE(), TONE(DAC)], True, 2,
+        "Step 2 plays through a DAC, but this project is set up for the analyzer’s outputs. One run can’t use both. Turn off step 2, or set "
+        "Signal source to Audio device on " + PAGE + ".", [([1], AO), ([], DAC)]),
+    "clicks set a DAC": (AO, [TONE(), clicks(DAC)], True, 2,
+        "Step 2 runs with Signal source set to Audio device, but this project is set up for the analyzer’s outputs. The hookup confirmation ends at "
+        "step 2, so step 1 can’t play through the DAC in round 2. Turn off step 2.", [([1], AO)]),
+    "clicks set another DAC": (DAC, [step("noise", "Codes", DAC), clicks(FILES), step("noise", "Codes", DAC)], False, 2,
+        "Step 2 runs with Signal source set to File playback, but the project’s is set to Audio device. The hookup confirmation ends at step 2, so step 3 "
+        "can’t play through the DAC. Turn off step 2.", [([1], DAC)]),
+    "clicks set another output": (DAC, [step("noise", "Codes"), clicks(output="Balanced"), dict(step("noise", "Codes"), settings={"noise": QUICK["noise"], "dac": {"output": "Unbalanced"}})], False, 2,
+        "Step 2 needs a different hookup (the DAC's output, from Unbalanced to Balanced). The hookup confirmation ends at step 2, so step 3 can’t play "
+        "through the DAC. Turn off step 2.", [([1], DAC)]),
+}
+
+
+@pytest.mark.parametrize("name", NAMED)
+def test_the_line_names_the_step_that_ends_the_confirmation_and_every_way_it_offers_works(app, name):  # noqa: F811
+    c, ctl, _ = app
+    source, steps, every, at, line, ways = NAMED[name]
+    c.new_project("Named", dut="device", device="Amp", load=8)
+    c.set(dac={"source": source, "device": SHARP})
+    rid = seq(c, "Named", steps, **({"levels": LEVEL} if every else {}))
+    query = {"every": "level"} if every else {}
+    assert read(c, rid, **query)["recipe"]["blocked"] == {"step": at - 1, "code": "other_hookup", "words": line}
+    for off, project in ways:
+        c.set(dac={"source": project})
+        c.set_recipe_steps(rid, off)
+        assert read(c, rid, **query)["recipe"]["blocked"] is None, (off, project)
+
+
 def test_run_opens_the_sheet_with_the_words_that_the_description_carries(app):  # noqa: F811
     """The words for before it starts, as the window has them when Run opens the sheet and as the description brings them: the same for
     every built-in sequence, so Done is never cleared where nothing about them changed."""
