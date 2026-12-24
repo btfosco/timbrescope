@@ -114,14 +114,22 @@ KNOWN_AGREE_DB = 0.5
 # the build, [design T3]'s tolerance for noise.
 CHAIN_AGREE_DB = 0.1
 SPLIT_AGREE_DB = 0.1
-# The chain's band limit: a Kaiser-windowed sinc, this far down past its upper transition, which is this wide and lies
-# above the band-edge. Its lower transition lies wholly under the band too, 0 to 20 Hz, half as wide and so held to a
-# lesser figure at DC (the chain takes the record's mean off first), which keeps the filter as short: a short record must
-# still leave enough once it has settled. The values are the program's own choice; the design method is Kaiser's window
-# design (see _chain_kaiser_beta).
+# The chain's band limit: a Kaiser-windowed sinc, this far down outside the band. On a record long enough its lower
+# transition lies wholly under 20 Hz, this wide (10 to 20 Hz), so a line at 20 Hz is read whole, as the band sums read
+# it. That filter takes over half a second to settle: where it, the weighting's and the notch's would leave less than
+# this share of the record, the chain keeps a filter a quarter as long, its transitions CHAIN_TRANSITION_HZ wide (0 to
+# 40 Hz at the bottom, so it is half-way down at 20 Hz), and what lies under 40 Hz can set the two methods apart. (Less
+# record left, the two would differ by the noise alone.) The values are the program's own choice; the design method is
+# Kaiser's window design (see _chain_kaiser_beta).
 CHAIN_STOP_DB = 80.0
-CHAIN_LOW_STOP_DB = 40.0
 CHAIN_TRANSITION_HZ = 2.0 * LOW_HZ
+CHAIN_LOW_TRANSITION_HZ = 0.5 * LOW_HZ
+CHAIN_LONG_SHARE = 0.75
+# said of the shorter filter, after its length
+CHAIN_FLAT_FROM = (", flat from {flat} up: the record is too short for one flat from {lo}, and a line under {flat} can "
+                   "make the two methods differ")
+CHAIN_LOW_LINES = 3        # lines under the chain's flat part taken off, at most, to see whether they alone set the two
+                           # methods apart. The program's own choice
 # The weighting's FIR: its curve sampled every CHAIN_WEIGHT_RES_HZ and windowed (Kaiser, this beta), so the curve is
 # followed to well under a hundredth of a decibel across the band where weighted noise lies. Frequency sampling and
 # both values are the program's own choice; the curve is [AES17 5.2.7]'s, through dac.filters.weighting.
@@ -1396,21 +1404,23 @@ def _chain_kaiser_beta(atten_db: float) -> float:
 
 @functools.lru_cache(maxsize=16)
 def chain_band_fir(fs: float, lo: float, hi: float, transition_hz: float = CHAIN_TRANSITION_HZ,
-                   atten_db: float = CHAIN_STOP_DB) -> np.ndarray:
-    """The band limit as a windowed-sinc FIR: the difference of two ideal low-passes, each times a Kaiser window, the
-    length from Kaiser's formula (the same 1974 source as _chain_kaiser_beta) for the longer of the two: the upper with a
-    transition transition_hz wide and a stop band atten_db down, the lower with its transition from 0 Hz to lo and
-    CHAIN_LOW_STOP_DB at DC. Odd length, linear phase. It stands for the standard low-pass from 20 Hz to the band-edge,
-    flat with both ends included [AES17 5.2.5], as the band sums read it (dac.clock.coherent.band_sum's lowpass): each
-    transition lies wholly outside the band, its half-way point (where the ideal low-pass is cut) in its middle."""
-    # the two low-passes' ripples can add: each is designed 6 dB further down
-    a_hi, a_lo = (float(a) + 20.0 * math.log10(2.0) for a in (atten_db, CHAIN_LOW_STOP_DB))
-    n = max(int(math.ceil((a - 7.95) / (14.36 * w / fs))) + 1 for a, w in ((a_hi, transition_hz), (a_lo, lo)))
+                   atten_db: float = CHAIN_STOP_DB, whole_lo: bool = False) -> np.ndarray:
+    """The band limit as a windowed-sinc FIR: the ideal band-pass times a Kaiser window, its length from Kaiser's
+    formula (the same 1974 source as _chain_kaiser_beta) for a transition transition_hz wide at each edge and a stop
+    band atten_db down. Odd length, linear phase. It stands for the standard low-pass [AES17 5.2.5] and the 20 Hz lower
+    edge of the band sums. At the band-edge it is flat with the edge included [AES17 5.2.5], as the band sums read it
+    (dac.clock.coherent.band_sum's lowpass): the upper transition lies wholly above hi, its half-way point (where the
+    ideal band-pass is cut) half a transition past it. At lo it is cut half-way down in amplitude, or, whole_lo, flat
+    with lo included, its lower transition wholly under it. A band from 0 Hz has no lower edge."""
+    # the band-pass is the difference of two low-passes whose ripples can add: each is designed 6 dB further down
+    a = float(atten_db) + 20.0 * math.log10(2.0)
+    n = int(math.ceil((a - 7.95) / (14.36 * transition_hz / fs))) + 1
     n += 1 - n % 2
     k = np.arange(n) - (n - 1) / 2.0
-    hi, lo = hi + transition_hz / 2.0, lo / 2.0
-    h = (2.0 * hi / fs * np.sinc(2.0 * hi / fs * k) * np.kaiser(n, _chain_kaiser_beta(a_hi))
-         - 2.0 * lo / fs * np.sinc(2.0 * lo / fs * k) * np.kaiser(n, _chain_kaiser_beta(a_lo)))
+    hi = hi + transition_hz / 2.0
+    lo = max(0.0, lo - transition_hz / 2.0 if whole_lo else lo)
+    h = 2.0 * hi / fs * np.sinc(2.0 * hi / fs * k) - 2.0 * lo / fs * np.sinc(2.0 * lo / fs * k)
+    h = h * np.kaiser(n, _chain_kaiser_beta(a))
     h.setflags(write=False)
     return h
 
@@ -1471,17 +1481,29 @@ def chain_notch_ir(fs: float, f0: float, q: float) -> np.ndarray:
     return h
 
 
+def chain_whole_lo(n: int, fs: float, lo: float, hi: float, notch: Optional[Tuple[float, float]] = None) -> bool:
+    """Whether a record of n samples is long enough for the band limit flat from lo (chain_band_fir's whole_lo), the
+    weighting and the notch to leave CHAIN_LONG_SHARE of it. The weighting is counted whether or not it is used, so
+    every figure of one record is read through one band limit."""
+    taps = (len(chain_band_fir(float(fs), float(lo), float(hi), CHAIN_LOW_TRANSITION_HZ, whole_lo=True))
+            + len(chain_weight_fir(float(fs), WEIGHTING))
+            + (len(chain_notch_ir(float(fs), float(notch[0]), float(notch[1]))) if notch is not None else 0))
+    return n - taps >= CHAIN_LONG_SHARE * n
+
+
 def time_chain(x: np.ndarray, fs: float, lo: float, hi: float, *, weight: str = "none",
-               notch: Optional[Tuple[float, float]] = None) -> Dict[str, Any]:
+               notch: Optional[Tuple[float, float]] = None, whole_lo: bool = False) -> Dict[str, Any]:
     """The power (V^2) of x through the chain: its mean taken off, the band limit (chain_band_fir), the weighting
     (chain_weight_fir, unless "none") and the notch (chain_notch_ir of (f0, Q), when given), then the mean square in
     time over what is left once every filter has settled (the convolution's valid part): a true RMS meter in time
     [AES17 5.2.3], in the order of [AES17 6.4.1] (low-pass, notch, weighting; the filters are linear, so the order of
-    convolution doesn't change the result). {"power", "samples" read,
-    "taps" {"band", "weight", "notch"}}. Raises ValueError when less than CHAIN_MIN_SHARE of the record is left."""
+    convolution doesn't change the result). whole_lo: the band limit flat from lo (chain_whole_lo says where the record
+    is long enough for it). {"power", "samples" read, "taps" {"band", "weight", "notch"}, "flatFrom" the frequency the
+    band limit is flat from}. Raises ValueError when less than CHAIN_MIN_SHARE of the record is left."""
     x = np.asarray(x, dtype=float)
     x = x - float(np.mean(x))
-    kern = chain_band_fir(float(fs), float(lo), float(hi))
+    kern = (chain_band_fir(float(fs), float(lo), float(hi), CHAIN_LOW_TRANSITION_HZ, whole_lo=True) if whole_lo else
+            chain_band_fir(float(fs), float(lo), float(hi)))
     taps = {"band": len(kern), "weight": 0, "notch": 0}
     if weight and weight != "none":
         w = chain_weight_fir(float(fs), str(weight))
@@ -1496,7 +1518,8 @@ def time_chain(x: np.ndarray, fs: float, lo: float, hi: float, *, weight: str = 
         raise ValueError(f"the record ({_W.num(len(x) / fs, 's')}) is too short for the chain's filters to settle "
                          f"({_W.num((len(kern) - 1) / fs, 's')} of them)")
     y = _chain_convolve(x, kern)[len(kern) - 1: len(x)]
-    return {"power": float(np.mean(y * y)), "samples": int(len(y)), "taps": taps}
+    return {"power": float(np.mean(y * y)), "samples": int(len(y)), "taps": taps,
+            "flatFrom": float(lo) if whole_lo or lo <= 0 else float(lo) + CHAIN_TRANSITION_HZ / 2.0}
 
 
 # --------------------------------------------------------------------------------------------- (end of the chain)
@@ -1512,7 +1535,7 @@ def _k5_figures(inp: MeasInput, name: str, part: _M.Part, ch: str) -> List[Dict[
     fs = float(g.fs)
     if name == IDLE_PART:
         p_b = _bsum(part, ch, LOW_HZ, edge, weight=WEIGHTING, lowpass=True)
-        c = time_chain(x, fs, LOW_HZ, edge, weight=WEIGHTING)
+        c = time_chain(x, fs, LOW_HZ, edge, weight=WEIGHTING, whole_lo=chain_whole_lo(len(x), fs, LOW_HZ, edge))
         out.append({"fig": "idleNoise", "label": "Idle channel noise", "unit": "dBV CCIR-RMS", "bands": _db10(p_b),
                     "chain": _db10(c["power"]), "c": c})
         return out
@@ -1521,19 +1544,76 @@ def _k5_figures(inp: MeasInput, name: str, part: _M.Part, ch: str) -> List[Dict[
     notch = _F.Notch(f0, q)
     total_b = _bsum(part, ch, LOW_HZ, edge, lowpass=True)
     res_b = _bsum(part, ch, LOW_HZ, edge, notch=notch, lowpass=True)
-    total_c = time_chain(x, fs, LOW_HZ, edge)
-    res_c = time_chain(x, fs, LOW_HZ, edge, notch=(f0, q))
+    whole = chain_whole_lo(len(x), fs, LOW_HZ, edge, (f0, q))
+    total_c = time_chain(x, fs, LOW_HZ, edge, whole_lo=whole)
+    res_c = time_chain(x, fs, LOW_HZ, edge, notch=(f0, q), whole_lo=whole)
     out.append({"fig": "thdn", "label": "THD+N", "unit": "dB", "bands": _db10(res_b / total_b),
                 "chain": _db10(res_c["power"] / total_c["power"]), "c": res_c})
     if name == DR_PART:
         out.append({"fig": "noise", "label": "Noise under the tone", "unit": "dBV", "bands": _db10(res_b),
                     "chain": _db10(res_c["power"]), "c": res_c})
         p_b = _bsum(part, ch, LOW_HZ, edge, weight=WEIGHTING, notch=notch, lowpass=True)
-        c = time_chain(x, fs, LOW_HZ, edge, weight=WEIGHTING, notch=(f0, q))
+        c = time_chain(x, fs, LOW_HZ, edge, weight=WEIGHTING, notch=(f0, q), whole_lo=whole)
         l2, _ = _l2(inp, part, ch)
         out.append({"fig": "dynamicRange", "label": "Dynamic range", "unit": "dB CCIR-RMS",
                     "bands": _db20(l2) - _db10(p_b), "chain": _db20(l2) - _db10(c["power"]), "c": c})
     return out
+
+
+def _without_low_lines(part: _M.Part, ch: str, top_hz: float) -> Tuple[_M.Part, List[float]]:
+    """The part with the strongest lines of its remainder between 0 and top_hz taken off channel ch (CHAIN_LOW_LINES at
+    most, each one the least-squares sine at the frequency that leaves least), and those frequencies: what both methods
+    would have read without them. The program's own."""
+    g = part.grid
+    fs = float(g.fs)
+    r = np.asarray(part.split.remainder[ch], dtype=float)
+    t = np.arange(len(r)) / fs
+    m = max(1, int(fs // (50.0 * top_hz)))            # the lines are looked for on means of m samples, where they lie whole
+    nm = len(r) // m
+    tm = (np.arange(nm) * m + (m - 1) / 2.0) / fs
+
+    def sine(f: float, y: np.ndarray, at: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        A = np.column_stack([np.cos(2.0 * np.pi * f * at), np.sin(2.0 * np.pi * f * at), np.ones(len(at))])
+        c = np.linalg.lstsq(A, y, rcond=None)[0]
+        return A[:, :2] @ c[:2], y - A @ c
+
+    off, found = np.zeros(len(r)), []
+    for _ in range(CHAIN_LOW_LINES):
+        y = (r - off)[:nm * m].reshape(nm, m).mean(axis=1)
+        step = 0.25 / (len(r) / fs)
+        cand = np.arange(step, top_hz, step)
+        if not len(cand):
+            break
+        for _ in range(8):
+            left = [float(np.sum(sine(f, y, tm)[1] ** 2)) for f in cand]
+            f = float(cand[int(np.argmin(left))])
+            step /= 4.0
+            cand = np.array([v for v in f + step * np.arange(-4, 5) if 0.0 < v < top_hz])
+        off = off + sine(f, r - off, t)[0]
+        found.append(f)
+    side = {"L": "left", "R": "right"}[ch]
+    grid = dataclasses.replace(g, **{side: np.asarray(getattr(g, side), dtype=float) - off})
+    split = dataclasses.replace(part.split, remainder=dict(part.split.remainder, **{ch: r - off}))
+    return dataclasses.replace(part, grid=grid, split=split), found
+
+
+def _set_apart_by_low_lines(inp: MeasInput, name: str, part: _M.Part, ch: str, f: Dict[str, Any]) -> Optional[str]:
+    """Why the two methods' figure f says nothing, in words, where the chain's band limit is not flat from 20 Hz and
+    they differ only by lines under the frequency it is flat from: they agree on the record without them. None
+    otherwise: they differ for another reason, or as well."""
+    flat = f["c"]["flatFrom"]
+    if flat <= LOW_HZ:
+        return None
+    try:
+        bare, at = _without_low_lines(part, ch, flat)
+        now = next(x for x in _k5_figures(inp, name, bare, ch) if x["fig"] == f["fig"])
+    except (_Dash, ValueError, StopIteration):
+        return None
+    if not abs(now["chain"] - now["bands"]) <= CHAIN_AGREE_DB:
+        return None
+    return (f"without what lies under {_hz(flat)} (its strongest line at {_hz(at[0])}) they differ by "
+            f"{_db(now['chain'] - now['bands'], signed=True)}; the record is too short for a filter that reads a line "
+            f"there whole, so the two can't be compared")
 
 
 def k5_chain(inp: MeasInput) -> Result:
@@ -1544,7 +1624,9 @@ def k5_chain(inp: MeasInput) -> Result:
     [AES17 6.3.1] on every tone part t<n>; on t60 the noise under the tone (unweighted, through the notch, dBV) and
     the dynamic range (CCIR-RMS, through the notch, re L2, [AES17 6.4.1]); on zero the idle noise (CCIR-RMS, dBV,
     [AES17 6.4.2]). Each on the part's grid record, as the band sums read it. "confirmed" when the two agree within
-    CHAIN_AGREE_DB, "failed" when not; the difference is printed (the chain less the band sums)."""
+    CHAIN_AGREE_DB, "failed" when not; the difference is printed (the chain less the band sums). "cannot tell" where the
+    record is too short for a chain flat from 20 Hz and only lines under the frequency it is flat from set the two apart
+    (_set_apart_by_low_lines)."""
     res = Result(procedure="checks.k5_chain")
     parts = [(n, p) for n, p in inp.parts.items() if TONE_PART.match(n)]
     parts.sort(key=lambda x: int(x[0][1:]))
@@ -1555,6 +1637,7 @@ def k5_chain(inp: MeasInput) -> Result:
         res.summary = f"Two methods: {NOT_MEASURED}."
         return res
     taps: Dict[str, Any] = {}
+    transition = CHAIN_TRANSITION_HZ
     blocks: Dict[str, Dict[str, List[int]]] = {}
     for name, part in parts:
         by_fig: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {}
@@ -1578,10 +1661,14 @@ def k5_chain(inp: MeasInput) -> Result:
                 diff = f["chain"] - f["bands"]
                 ok = abs(diff) <= CHAIN_AGREE_DB
                 f["diff"], f["ok"] = diff, ok
+                f["apart"] = None if ok else _set_apart_by_low_lines(inp, name, part, ch, f)
+                flat = f["c"]["flatFrom"]
+                transition = CHAIN_LOW_TRANSITION_HZ if flat <= LOW_HZ else CHAIN_TRANSITION_HZ
                 taps = f["c"]["taps"]
                 notes = (_sentence(f"band sums {_db(f['bands'], f['unit'])}; differ by {_db(diff, signed=True)}"),
                          f"band {_hz(LOW_HZ)} to {_hz(_edge(inp, part))}",
                          _sentence(f"FIR band limit of {taps['band']} taps"
+                                   + (CHAIN_FLAT_FROM.format(flat=_hz(flat), lo=_hz(LOW_HZ)) if flat > LOW_HZ else "")
                                    + (f", weighting FIR of {taps['weight']} taps" if taps["weight"] else "")
                                    + (f", notch biquad Q {_W.sig(_q(inp))} ({taps['notch']} samples of its impulse "
                                       "response)" if taps["notch"] else "")
@@ -1602,16 +1689,17 @@ def k5_chain(inp: MeasInput) -> Result:
                     members.append((ch, "cannot tell", f.get("code") or "unreadable"))
                     detail.append(_sentence(f"{ch}: {f['reason']}."))
                     continue
-                words.append("confirmed" if f["ok"] else "failed")
-                members.append((ch, words[-1], None if f["ok"] else "disagree"))
+                words.append("confirmed" if f["ok"] else "cannot tell" if f["apart"] else "failed")
+                members.append((ch, words[-1], None if f["ok"] else "not-comparable" if f["apart"] else "disagree"))
                 detail.append(_sentence(f"{ch}: the chain {_db(f['chain'], f['unit'])}, the band sums "
                                         f"{_db(f['bands'], f['unit'])}, {_db(f['diff'], signed=True)}"
-                                        f" ({'within' if f['ok'] else 'outside'} {_db(CHAIN_AGREE_DB)})."))
+                                        f" ({'within' if f['ok'] else 'outside'} {_db(CHAIN_AGREE_DB)})"
+                                        + (f"; {f['apart']}" if f["apart"] else "") + "."))
             label = rows[0][1].get("label", fig)
             res.checks.append(PathCheck(f"K5 two methods ({label}, {name})", _worst(words), " ".join(detail),
                                         {ch: {k: f.get(k) for k in ("chain", "bands", "diff", "reason")}
                                          for ch, f in rows}).why(*_M.check_why(_worst(words), members)))
-    res.record["chain"] = {"bandStopDb": CHAIN_STOP_DB, "transitionHz": CHAIN_TRANSITION_HZ,
+    res.record["chain"] = {"bandStopDb": CHAIN_STOP_DB, "transitionHz": transition,
                            "weightResolutionHz": CHAIN_WEIGHT_RES_HZ, "taps": taps}
     if blocks:
         res.record["remainderBlocks"] = blocks
