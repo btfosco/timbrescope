@@ -1569,21 +1569,32 @@ RESIDUAL_LABEL = "THD+N residual's own level"    # the residual in dBV beside [A
                                                  # [design errata E1]
 
 
-def _basis_step_db(ctx: _Ctx, part: _M.Part) -> Optional[float]:
-    """[design 7.2 item 7]: how much higher a level reads on this part's range than on the lowest range, dB, from the
-    characterised steps between adjacent ranges; 0 on the lowest range; None when a step between them is not
-    characterised. Levels taken against each other across ranges (L2 and the noise of [AES17 6.4.1], the ladder's
-    steps and the gain of [design 9.1]) are put on the lowest range's basis by it: that range as the common basis is
-    the program's own choice."""
-    rng = int(part.capture.input_range)
-    if rng == _T.RANGES_DBV[0]:
+def _step_between(ctx: _Ctx, a: int, b: int) -> Optional[float]:
+    """[design 7.2 item 7]: how much higher a level reads on range b than on range a, dB, from the characterised steps
+    between adjacent ranges; 0 on one range; None when a step between them is not characterised."""
+    if int(a) == int(b):
         return 0.0
     if ctx.char is None:
         return None
     try:
-        return ctx.char.range_step(_T.RANGES_DBV[0], rng)
+        return ctx.char.range_step(int(a), int(b))
     except (ValueError, KeyError):
         return None
+
+
+def _basis_step_db(ctx: _Ctx, part: _M.Part, basis: Optional[int] = None) -> Optional[float]:
+    """[design 7.2 item 7]: how much higher a level reads on this part's range than on range `basis` (the lowest range
+    unless given), dB (_step_between). Levels taken against each other across ranges (L2 and the noise of [AES17 6.4.1],
+    the ladder's steps and the gain of [design 9.1]) are put on one range's basis by it (_common_basis)."""
+    return _step_between(ctx, _T.RANGES_DBV[0] if basis is None else basis, int(part.capture.input_range))
+
+
+def _common_basis(ctx: _Ctx, ranges: Iterable[int]) -> int:
+    """The range whose basis levels read on `ranges` are compared on: the lowest range, unless more of them can be put on
+    one of their own by the characterised steps (a step below them all that is not characterised then takes nothing from
+    a comparison between them). The program's own choice."""
+    rs = sorted({int(r) for r in ranges})
+    return max([_T.RANGES_DBV[0]] + rs, key=lambda b: (sum(_step_between(ctx, b, r) is not None for r in rs), -b))
 
 
 def _basis_words(ranges: Iterable[int], unknown: Iterable[int], low: Optional[int] = None) -> List[str]:
@@ -1615,8 +1626,8 @@ def _as_read_departures(compared: Iterable[int], unknown: Iterable[int], low: Op
     if len(rs) < 2:
         return []
     name = lambda r: _W.num(r, "dBV", signed=r > 0)
-    return [_W.minus(f"AES17 5.2.11: the step between the {name(low)} and {name(u)} input ranges is not "
-                     f"characterised (7.2 item 7), so levels read on the {name(u)} range are compared as read")
+    return [_W.minus(f"AES17 5.2.11: the step between the {name(min(low, u))} and {name(max(low, u))} input ranges "
+                     f"is not characterised (7.2 item 7), so levels read on the {name(u)} range are compared as read")
             for u in sorted({int(r) for r in unknown} & rs) if u != low]
 
 
@@ -1624,6 +1635,9 @@ L2_AS_READ = _W.minus("AES17 5.2.11: L2 rests on levels read on different ranges
                       "(7.2 item 7), so it is compared as read")
 
 
+# said of an L2 from a record made before its basis (L2_BASIS_RECORD) was saved
+L2_RANGE_NOT_SAVED = (f"the DAC check that measured L2 did not save the input range it refers to: taken as the "
+                      f"{_W.num(_T.RANGES_DBV[0], 'dBV')} range's")
 L2_BASIS_RECORD = "l2BasisRange"   # max_levels' record: {channel, and "" for the lower of the two: the range whose
                                     # basis that L2 is on, or None where its steps were read on ranges not put on one}
 
@@ -1668,6 +1682,8 @@ def l2_on_range(inp: MeasInput, char: Optional[Characterisation], part: _M.Part,
     by = (inp.record or {}).get(L2_BASIS_RECORD)
     stated = isinstance(by, dict) and key in by
     basis = (_T.RANGES_DBV[0] if not stated else by.get(key))
+    if not stated:
+        words += "; " + L2_RANGE_NOT_SAVED
     if step is None:
         if basis is None:
             return v, words + _W.minus("; L2 rests on levels read on different ranges and left as read: it is "
@@ -1711,10 +1727,13 @@ def _l2_of_run(ctx: _Ctx, ch: str) -> Tuple[Optional[float], List[str]]:
         own = float(by.get(ch)) if isinstance(by, dict) and by.get(ch) is not None else None
     except (TypeError, ValueError):
         own = None
+    basis = (ctx.inp.record or {}).get(L2_BASIS_RECORD)
     if own is not None and own > 0:
-        return own, [f"L2 of the {ch} channel itself"]
+        older = [] if isinstance(basis, dict) and ch in basis else [L2_RANGE_NOT_SAVED]
+        return own, [f"L2 of the {ch} channel itself"] + older
     if ctx.l2 is not None and ctx.l2 > 0:
-        return float(ctx.l2), ["L2 of the run (the lower of the two channels)"]
+        older = [] if isinstance(basis, dict) and "" in basis else [L2_RANGE_NOT_SAVED]
+        return float(ctx.l2), ["L2 of the run (the lower of the two channels)"] + older
     return None, []
 
 
@@ -1723,9 +1742,9 @@ def _l2_for_steps(ctx: _Ctx, ch: str, steps: Sequence[Tuple[float, str, _M.Part]
     """[AES17 6.3.4]'s reference, L2 in volts RMS, with its notes and departures: the run's L2 (_l2_of_run); else the
     total through the low-pass at the step played at L1 (lvl:0, which is L2 by [design 9.1]'s definition); else the
     highest step's total scaled up by its level re L1, a departure by [AES17 6.2.6]. None when no step can be read.
-    Either way on the lowest range's basis [design 7.2 item 7], as the run's L2 is (max_levels): a step's total is put
-    on it by _basis_step_db (as read where its range's step is not characterised). Last, the step L2 was taken from
-    (None for the run's L2)."""
+    A step's total is put on the lowest range's basis [design 7.2 item 7] by _basis_step_db, or left on its own range's
+    where that step is not characterised (thdn_vs_level then compares the others on that range's). Last, the step L2 was
+    taken from (None for the run's L2)."""
     v, notes = _l2_of_run(ctx, ch)
     if v is not None:
         return v, notes, [], None
@@ -1820,28 +1839,22 @@ def thdn_vs_level(inp: MeasInput) -> Result:
     for ch in CHANNELS:
         xs, ys, ys2, xo, yo, ks, ks2, ko = [], [], [], [], [], [], [], []
         l2, l2_notes, l2_deps, l2_src = _l2_for_steps(ctx, ch, parts)
-        # [design 7.2 item 7]: each step's total is put on the basis L2 is on: the run's L2 its kept basis (by the steps
-        # between that range and the step's alone), one taken from the steps the lowest range's
+        # [design 7.2 item 7]: each step's total is put on the basis L2 is on, by the steps between that range and the
+        # step's alone: the run's L2 its saved basis, one taken from the steps the lowest range's or its own step's
         l2_key = _l2_key(ctx, ch) if _l2_of_run(ctx, ch)[0] is not None else None
-        l2_basis = _l2_basis(ctx, l2_key) if l2_key is not None else _T.RANGES_DBV[0]
+        l2_basis = (_l2_basis(ctx, l2_key) if l2_key is not None else
+                    _T.RANGES_DBV[0] if l2_src is None or _basis_step_db(ctx, l2_src) is not None else
+                    int(l2_src.capture.input_range))
 
         def to_l2(p: _M.Part) -> Optional[float]:
-            if l2_key is None:
-                return _basis_step_db(ctx, p)
-            return l2_step_db(ctx.inp.record, ctx.char, p.capture.input_range, l2_key)
+            return None if l2_basis is None else _basis_step_db(ctx, p, l2_basis)
 
         def as_read(p: _M.Part) -> List[str]:
             """[design 7.2 item 7; AES17 5.2.11]: the step's total and L2 compared as read across a range's step."""
             rng = int(p.capture.input_range)
-            if l2_key is not None:
-                if to_l2(p) is not None:
-                    return []
-                return _as_read_departures([l2_basis, rng], [rng], l2_basis) if l2_basis is not None else [L2_AS_READ]
-            if l2_src is None:
+            if to_l2(p) is not None or l2 is None:
                 return []
-            src = int(l2_src.capture.input_range)
-            return _as_read_departures([src, rng], [x.capture.input_range for x in (l2_src, p)
-                                                    if _basis_step_db(ctx, x) is None])
+            return _as_read_departures([l2_basis, rng], [rng], l2_basis) if l2_basis is not None else [L2_AS_READ]
         basis = (_basis_words([p.capture.input_range for _, _, p in parts],
                               [p.capture.input_range for _, _, p in parts if to_l2(p) is None], l2_basis)
                  if l2_basis is not None else
@@ -2681,6 +2694,9 @@ def max_levels(inp: MeasInput) -> Result:
     # the gain, from t20 (else the lowest ladder step)
     gain: Dict[str, Optional[float]] = {}
     gain_src = inp.part("t20") if inp.has("t20") else (ladder[0][2] if ladder else None)
+    # [design 7.2 item 7]: the range whose basis the gain and every step of the ladder are compared on
+    basis = _common_basis(ctx, [p.capture.input_range for _, _, p in ladder]
+                          + ([gain_src.capture.input_range] if gain_src is not None else []))
     gain_from_ladder = not inp.has("t20") and "t20" in _left_out_names(inp) and gain_src is not None
     for ch in CHANNELS:
         key, label = "gainDbVfs", "Gain"
@@ -2691,8 +2707,8 @@ def max_levels(inp: MeasInput) -> Result:
         try:
             tone = _tone(gain_src, ch)
             lvl = float(gain_src.spec.level)
-            # [design 7.2 item 7]: on the lowest range's basis, as the ladder's steps it is compared with
-            g = _db20(tone.amp_v / math.sqrt(2.0)) - lvl - (_basis_step_db(ctx, gain_src) or 0.0)
+            # [design 7.2 item 7]: on the basis of the ladder's steps it is compared with
+            g = _db20(tone.amp_v / math.sqrt(2.0)) - lvl - (_basis_step_db(ctx, gain_src, basis) or 0.0)
         except (_Dash, TypeError) as e:
             res.readings.append(_M.dash(key, label, "dB(V/FS)", getattr(e, "reason", "the tone has no level"),
                                         channel=ch))
@@ -2719,14 +2735,14 @@ def max_levels(inp: MeasInput) -> Result:
     under: Dict[str, bool] = {}       # L1 already passed at the lowest step: it lies somewhere under that step
     over: Dict[str, bool] = {}        # neither reached by the ladder's top: L1 lies over every step
     tables: Dict[str, List[Tuple[float, float, float, float]]] = {}
-    # [design 7.2 item 7]: the steps may be read on different ranges; each level is put on the lowest range's basis
-    # before the shortfall is taken and L2 interpolated between steps (a range whose step is not characterised as read)
-    steps_db = {name: _basis_step_db(ctx, part) for _, name, part in ladder}
+    # [design 7.2 item 7]: the steps may be read on different ranges; each level is put on one range's basis before the
+    # shortfall is taken and L2 interpolated between steps (a range whose step from it is not characterised as read)
+    steps_db = {name: _basis_step_db(ctx, part, basis) for _, name, part in ladder}
     basis_notes = _basis_words([p.capture.input_range for _, _, p in ladder]
                                + ([gain_src.capture.input_range] if gain_src is not None else []),
                                [p.capture.input_range for _, n, p in ladder if steps_db[n] is None]
                                + ([gain_src.capture.input_range] if gain_src is not None
-                                  and _basis_step_db(ctx, gain_src) is None else []))
+                                  and _basis_step_db(ctx, gain_src, basis) is None else []), basis)
     # [AES17 5.2.5, 4.3; design 7.1]: THD+N up the ladder and the output at L1 are read through the low-pass as a sum
     # of bins, so every step a channel's L1 rests on carries its capture's departures (its rate and reach), not the
     # lowest step's alone
@@ -2803,7 +2819,7 @@ def max_levels(inp: MeasInput) -> Result:
         as_read = (_as_read_departures(
             [p.capture.input_range for _, _, p in walk[:used]] + [gain_src.capture.input_range],
             [p.capture.input_range for _, n, p in walk[:used] if steps_db[n] is None]
-            + ([gain_src.capture.input_range] if _basis_step_db(ctx, gain_src) is None else []))
+            + ([gain_src.capture.input_range] if _basis_step_db(ctx, gain_src, basis) is None else []), basis)
             if gain[ch] is not None else [])
         ch_deps[ch] = list(dict.fromkeys([d for ds in row_deps[:used] for d in ds] + g_deps + as_read))
         if found is None:
@@ -2883,17 +2899,18 @@ def max_levels(inp: MeasInput) -> Result:
             continue
         dbv = float(np.interp(overall, xs, ys))
         l2s[ch] = 10.0 ** (dbv / 20.0)
-        # [design 7.2 item 7]: the basis L2 is kept on: that of the steps it is interpolated between (the lowest
-        # range's, or a step's own range where its step from the lowest is not characterised); None where they differ
+        # [design 7.2 item 7]: the basis L2 is saved with: that of the steps it is interpolated between (the ladder's
+        # basis, or a step's own range where its step from that one is not characterised); None where they differ
         near = [n for x, (_, n, _) in zip(xs, walk) if abs(x - overall) <= 1e-9]
         if not near:
             j = int(np.searchsorted(xs, overall))
             near = [walk[j - 1][1], walk[j][1]]
-        bases = {_T.RANGES_DBV[0] if steps_db[n] is not None else int(part_of[n].capture.input_range) for n in near}
+        bases = {basis if steps_db[n] is not None else int(part_of[n].capture.input_range) for n in near}
         l2_basis[ch] = bases.pop() if len(bases) == 1 else None
         # [design 7.2 item 7; AES17 5.2.11]: interpolated between steps on two ranges as read
         l2_as_read[ch] = _as_read_departures([part_of[n].capture.input_range for n in near],
-                                             [part_of[n].capture.input_range for n in near if steps_db[n] is None])
+                                             [part_of[n].capture.input_range for n in near if steps_db[n] is None],
+                                             basis)
     for ch in CHANNELS:
         if ch in l2s:
             res.readings.extend(_l2_readings(l2s[ch], ch, overall, list(dict.fromkeys(by_ch[ch] + l2_as_read[ch])),
