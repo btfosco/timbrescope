@@ -1313,7 +1313,10 @@ def test_live_record_that_cannot_fill_ends_and_says_why(ctl, monkeypatch):
     t0 = time.monotonic()
     ctl.live_record(1.0)
     assert until(lambda: ctl.live.recording()["done"], 8), ctl.live.recording()
-    assert 2.5 < time.monotonic() - t0 < 5.0
+    # at most: the update in hand as it is asked for (1.2 s, which holds the lock it waits for); the limit of 3.31 s, twice
+    # the second asked for, the 1 s set above, and 0.31 s for the first block (8192 + 2048 frames, and 0.1 s of settling);
+    # the update in hand as that is up (1.2 s, for the lock again): 5.7 s, and a second for a busy computer
+    assert 2.5 < time.monotonic() - t0 < 6.7
     rec = ctl.live.recording()
     assert 0.1 < rec["seconds"] < 1.0 and rec["of"] == 1.0 and "3 s" in rec["why"]
     assert len(wav(rec["path"])[1]) / 48000 == pytest.approx(rec["seconds"], abs=0.006)
