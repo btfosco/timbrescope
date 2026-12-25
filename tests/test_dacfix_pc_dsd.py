@@ -52,15 +52,16 @@ def clean(streams):
 
 # ---------------------------------------------------------------------------------------------------------- full scale
 
-@pytest.mark.parametrize("l1", (None, 0.0))
-def test_a_channel_with_no_level_of_its_own_is_not_given_the_others(clean, l1):
-    for pc in _both(_inp({"dsd:t20": clean["dsd:t20"]}, l2_v=FULL_V, l1_dbfs=l1, record={"l2VByChannel": {"L": FULL_V}})):
+@pytest.mark.parametrize("l1, both", ((None, "cannot tell"), (0.0, "confirmed")))
+def test_a_channel_with_no_level_of_its_own_is_not_given_the_others(clean, l1, both):
+    for pc in _both(_inp({"dsd:t20": clean["dsd:t20"]}, l2_v=FULL_V, l1_dbfs=l1,
+                         record={"l2VByChannel": {"L": FULL_V}, "l2BasisRange": {"L": 12}})):
         ch = pc.figures["channels"]
         assert ch["L"]["fullScaleV"] == pytest.approx(FULL_V) and ch["R"]["fullScaleV"] is None, ch
-        assert pc.word == "not shown", pc.detail
-    # one figure for the device, no channel named: both, as before
-    pc = _both(_inp({"dsd:t20": clean["dsd:t20"]}, l2_v=FULL_V, l1_dbfs=l1))[0]
-    assert pc.word == "confirmed", pc.detail
+        assert pc.word == ("not shown" if l1 is not None else "cannot tell"), pc.detail
+    # one figure for the device, no channel named: both; a measured full scale only where the record says L1 was full scale
+    pc = _both(_inp({"dsd:t20": clean["dsd:t20"]}, l2_v=FULL_V, l1_dbfs=l1, record={"l2BasisRange": {"": 12}}))[0]
+    assert pc.word == both and pc.figures["channels"]["R"]["fullScaleV"] == pytest.approx(FULL_V), pc.detail
 
 
 def test_a_pcm_reference_with_no_tone_over_its_noise_gives_no_full_scale(clean, streams):
@@ -75,6 +76,7 @@ def test_a_pcm_reference_with_no_tone_over_its_noise_gives_no_full_scale(clean, 
 
 
 GAIN = {"gainDbVfsByChannel": {"L": 6.0206, "R": 6.0206}}          # 2 V at full scale by the gain at a low level
+AT_12 = {"l2BasisRange": {"L": 12, "R": 12, "": 12}}               # L2 read on the +12 dBV range, as every capture here is
 
 
 def _tones(clean):
@@ -103,13 +105,13 @@ def test_a_full_scale_worked_out_from_the_gain_places_the_tone_and_never_confirm
 
 def test_an_output_measured_at_full_scale_comes_before_the_gain(clean):
     """The same DAC, its PCM output read as 1.74 V at 0 dBFS (L1 at full scale): 20 lg (2 / 1.74) = +1.21 dB."""
-    inp = _inp(_tones(clean), l2_v=1.74, l1_dbfs=0.0, record=dict(GAIN, l2VByChannel={"L": 1.74, "R": 1.74}))
+    inp = _inp(_tones(clean), l2_v=1.74, l1_dbfs=0.0, record=dict(GAIN, **AT_12, l2VByChannel={"L": 1.74, "R": 1.74}))
     for pc in _both(inp):
         assert pc.word == "cannot tell" and "neither 0 nor about −6 dB" in pc.detail, pc.detail
         assert NM.path_reason("dop", pc.word, pc.figures) == "dop-level-off"
     assert [r.value for r in _offsets(inp)] == pytest.approx([1.21, 1.21], abs=0.03)
     # and where that measured output is 2 V, the check confirms, as it always did
-    ok = _inp(_tones(clean), l2_v=2.0, l1_dbfs=0.0, record=dict(GAIN, l2VByChannel={"L": 2.0, "R": 2.0}))
+    ok = _inp(_tones(clean), l2_v=2.0, l1_dbfs=0.0, record=dict(GAIN, **AT_12, l2VByChannel={"L": 2.0, "R": 2.0}))
     assert [pc.word for pc in _both(ok)] == ["confirmed", "confirmed"]
 
 

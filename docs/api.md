@@ -3673,10 +3673,12 @@ minutes) `cannot tell`, the text saying it can't be told from the reading's own 
 run's L2 has no L2 of this run to be held against (with the reason this run has none), or where L1 moved more than 0.5 dB from the earlier run's and no gain
 at a linear drive was compared, as a gain change before a limit in the path leaves the output at L1 as it was; in a run
 with no ladder the tone's level is put on the input range the earlier L2 is on (the record's `l2BasisRange`) by the
-characterised step between the two, and where that step is not characterised the text says so and a level within the
-limits is `cannot tell`, never `confirmed`, that channel's `earlierOk` null; a run with a ladder of its own does the same
+characterised step between the two, which the text names (`+0.4 dB between the +6 dBV and +12 dBV ranges, as
+characterised`), and where that step is not characterised, or the earlier check (of an earlier version) did not save its
+input range, the text says so and a level within the limits is `cannot tell`, never `confirmed`, that channel's
+`earlierOk` null (reasons `range-step-unknown` and `range-not-saved`); a run with a ladder of its own does the same
 with the range its L2 is on and the earlier check's (`dacLevels.l2BasisRange`), and with the ranges the two gains are on
-(`gainBasisRange`, that channel's `gainOk` null where the step is not characterised);
+(`gainBasisRange`, that channel's `gainOk` then null);
 `figures.makerOk` and `figures.earlierOk`, over both channels, are false where one is off, null where one was not
 compared, true only where every channel was compared and is within), `word length (toggle)`, `word length
 (sub-LSB tone)` and `word length (dither)` (three ways of seeing whether the low bits arrive; the toggle's
@@ -3735,9 +3737,13 @@ where L1 is full scale (the record's `l2VByChannel`; the run's one L2 only where
 measured at full scale. Without either it is not measured and `figures.channels.<ch>.fullScaleMeasured` is false: worked
 out from the gain the device check measured at a low level (`gainDbVfsByChannel`; the text gives the level and the input
 range it was read at from the record's `gainSource` `{part, levelDbfs, inputRange}`, and says so where the
-record does not hold them), else from L2 raised by L1's distance under full scale, else `dac.fullScaleV` as given, else
+record does not hold them), else from L2 raised by L1's distance under full scale (as it is where L1 is not known), else
+`dac.fullScaleV` as given, else
 what that channel shows in the run's other PCM parts; a tone where such a figure puts it is `cannot tell`, never
-`confirmed`, since a DAC may put out less at full scale than its gain makes;
+`confirmed`, since a DAC may put out less at full scale than its gain makes; the DAC check's L2 and gain are put on the
+input range the DSD tone was read on by the characterised step between the two, and where it is not characterised, or the
+check did not save its range, the word is `cannot tell` too and `figures.channels.<ch>.rangeWhy` holds the reason's code
+(the sub-LSB tone's level is held against the gain alike);
 S11's text says which it was, `dsdOffsetDb` is worked out from the same figure, and the procedure's `record.pcmFullScale`
 holds it by channel, `{v, measured, from}`; its
 level, and its noise and its THD+N each against
@@ -3821,8 +3827,8 @@ given (`dac.shown*`), the DAC's settings and power as described, the clock, depa
 (none from a reading withheld for a break in the stream or shown as a dash by the clock's gate: of its departures, those
 that state a fact about what was played, such as a stimulus without dither or a tone off its clause's level, go into
 `notes` where no reading that stands carries them, and the rest go with the reading), `notes` (sentences on how the run
-was read, one of them where a reading was held against an L2 whose DAC check did not save the input range it was read
-on), L1 and L2. It also carries `emphasis` (`dac.emphasis`, "Not stated" when not given), `temperatureC` (null when not
+was read, one of them where a reading was held against an L2 whose DAC check, of an earlier version, did not save the
+input range it was read on: the reading then departs by AES17 5.2.11), L1 and L2. It also carries `emphasis` (`dac.emphasis`, "Not stated" when not given), `temperatureC` (null when not
 stated) and `warmUp` `{statedMin, timed: false}` (as stated: the program does not time the warm-up yet); the DAC's
 input word length as `inputBits` (`dac.inputBits`, only when stated) and `bitsInUse` (the 6.7.3 toggle's figure from
 the last device check, the bits it showed in use, only where that check found them, `confirmed` or

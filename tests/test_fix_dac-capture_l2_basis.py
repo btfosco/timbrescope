@@ -119,14 +119,16 @@ def test_l2_on_the_lowest_ranges_basis_is_kept_so(control):
         assert rec["l2VByChannel"][c] == pytest.approx(rec_c["l2VByChannel"][c], rel=1e-3)
 
 
-def test_a_record_without_the_basis_is_taken_on_the_lowest_ranges(control):
-    """An L2 kept without its basis (a record made before it was kept) is taken on the lowest range's basis, as the
-    figures of [AES17 6.4.1] took it before."""
+def test_a_record_without_the_basis_is_not_taken_for_any_ranges(control):
+    """An L2 kept without its basis (a record made before it was kept) is compared as read, by no step, and the figure departs
+    by [AES17 5.2.11] with the reason."""
     rec_c, t60 = control
     char = Characterisation(range_steps_db={"0|6": STEP_DB}).to_json()
     old = {k: v for k, v in rec_c.items() if k != "l2BasisRange"}
     t60_high = _part("t60", TA._sine(48000, level=-60.0), rng=6, scale_db=STEP_DB)
     dr_c = _dr(t60, None, rec_c)
     dr = _dr(t60_high, char, old)
+    res = meas.run("aes17.dynamic_range", TA._inp({"t60": t60_high}, analyzer=char, record=old))
     for c in "LR":
-        assert dr[c] == pytest.approx(dr_c[c], abs=0.01), (c, dr[c], dr_c[c])
+        assert dr[c] == pytest.approx(dr_c[c] - STEP_DB, abs=0.01), (c, dr[c], dr_c[c])
+        assert any("(L2) was read on is not known" in d for d in res.reading("dynamicRange", c).departures)

@@ -269,7 +269,7 @@ def test_the_dither_check_holds_each_channel_against_its_own_full_scale():
     sub = dataclasses.replace(sub, grid=dataclasses.replace(sub.grid, right=sub.grid.right * half), split=None)
     gain = 20.0 * np.log10(FULL_V)
     pc = PC.dither(MeasInput(parts={"sublsb": sub}, settings={"dac": {"bits": 24}},
-                             record={"gainDbVfsByChannel": {"L": gain, "R": gain - 6.0}})).checks[0]
+                             record={"gainDbVfsByChannel": {"L": gain, "R": gain - 6.0}, "gainBasisRange": 0})).checks[0]
     for ch, info in pc.figures["channels"].items():
         assert info["sublsb"]["toneDbfs"] == pytest.approx(info["sublsb"]["sentDbfs"], abs=0.5), (ch, info["sublsb"])
 
@@ -281,7 +281,7 @@ def test_a_channel_with_no_full_scale_of_its_own_is_not_held_against_the_others(
     sub = _part("sublsb", _make("sublsb", freq=TONE), fit="unity")
     sub = dataclasses.replace(sub, grid=dataclasses.replace(sub.grid, right=sub.grid.right * 0.5), split=None)
     pc = getattr(PC, proc)(MeasInput(parts={"sublsb": sub}, settings={"dac": {"bits": 24}}, l2_v=2.0, l1_dbfs=0.0,
-                                     record={"l2VByChannel": {"L": 2.0}})).checks[0]
+                                     record={"l2VByChannel": {"L": 2.0}, "l2BasisRange": {"L": 0}})).checks[0]
     ch = {c: (x if proc == "sublsb" else x["sublsb"]) for c, x in pc.figures["channels"].items()}
     assert ch["L"]["way"] == "clean" and ch["L"]["toneDbfs"] == pytest.approx(-110.0, abs=0.5), ch["L"]
     assert ch["R"]["way"] == "level not known" and "toneDbfs" not in ch["R"], ch["R"]
@@ -366,7 +366,7 @@ def test_a_decoded_figure_unlike_the_streams_own_is_named_by_what_was_seen():
 
 
 @pytest.mark.parametrize("code", ("decode-unproven", "decode-distorted", "decode-differs", "decode-own-unknown",
-                                  "dop-level-estimated", "range-step-unknown", "tone-level-unknown"))
+                                  "dop-level-estimated", "range-step-unknown", "range-not-saved", "tone-level-unknown"))
 def test_each_reason_fits_its_place(code):
     x = NM.REASONS[code]
     assert len(x["cell"]) <= NM.CELL_MAX and len(x["tip"].split()) <= NM.HOVER_MAX, x

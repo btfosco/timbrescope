@@ -2,7 +2,7 @@
 
 aes17.max_levels keeps L2 with that range ("l2BasisRange"), and the controller hands it on in ctx.dac_levels. A later
 run must carry it in its meta and its record, so that a level read on another range is put on L2's basis by the steps
-between those two ranges (aes17.l2_on_range). Without it L2 is taken on the lowest range's basis, and an L2 read on the
+between those two ranges (aes17.l2_on_range). Without it L2 is compared as read, and an L2 read on the
 +12 dBV range is held against a tone read on the 0 dBV range with the step between them left out.
 
 Planted: L2 on the +12 dBV range's basis, the steps 0 to +6 and +6 to +12 dBV characterised. The t60 tone is read on

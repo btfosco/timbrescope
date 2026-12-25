@@ -515,9 +515,8 @@ def _l2_here(inp: MeasInput, part: Part, say: str = "") -> Tuple[Optional[float]
                                 f"dB re L2, {_W.num(l2, 'V')} ({_W.db(20.0 * math.log10(l2), 'dBV')})")
     deps: List[str] = []
     if _A17.l2_step_db(inp.record, cz, rng, "") is None:
-        by = (inp.record or {}).get(_A17.L2_BASIS_RECORD)
-        basis = by.get("") if isinstance(by, dict) and "" in by else _T.RANGES_DBV[0]
-        deps = [_A17.L2_AS_READ] if basis is None else _A17._as_read_departures([basis, rng], [rng], int(basis))
+        basis = _A17.l2_basis_of(inp.record, "")
+        deps = [_A17.l2_unplaced_departure(inp.record, "")] if basis is None else _A17._as_read_departures([basis, rng], [rng], int(basis))
     return 20.0 * math.log10(v), words, deps
 
 

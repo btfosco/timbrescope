@@ -29,7 +29,8 @@ def _x(res, d):
 
 def test_the_stored_l2_and_each_step_on_the_lowest_ranges_basis():
     parts, char = _parts()
-    res = meas.run("aes17.thdn_vs_level", TA._inp(parts, analyzer=char, l2=2.0, record={"l2VByChannel": {"L": 2.0}}))
+    res = meas.run("aes17.thdn_vs_level", TA._inp(parts, analyzer=char, l2=2.0, record={
+        "l2VByChannel": {"L": 2.0}, "l2BasisRange": {"L": 0, "": 0}}))
     TA._readable(res)
     assert _x(res, 0) == pytest.approx(0.0, abs=0.02)
     assert _x(res, -20) == pytest.approx(-20.0, abs=0.02)

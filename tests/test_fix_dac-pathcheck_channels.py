@@ -153,7 +153,8 @@ def test_identical_ladders_with_l1_under_full_scale_read_no_change_against_the_e
     l2 = earlier.record["l2VByChannel"]
     full = PC.full_scale_per_channel(parts["ladder:0"])
     assert all(abs(20 * math.log10(full[c] / l2[c])) > 0.2 for c in "LR")   # the two outputs do differ
-    res = meas_run("path.level", MeasInput(parts=parts, settings={"dac": {}}, record={"earlierL2V": dict(l2)}))
+    res = meas_run("path.level", MeasInput(parts=parts, settings={"dac": {}}, record={
+        "earlierL2V": dict(l2), "dacLevels": {"l2BasisRange": earlier.record["l2BasisRange"]}}))
     pc = res.checks[0]
     assert pc.word == "confirmed", pc.detail
     for c in "LR":

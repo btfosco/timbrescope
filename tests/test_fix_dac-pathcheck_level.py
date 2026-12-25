@@ -52,7 +52,8 @@ def _run(faults=()):
 
 def _earlier_record(parts, gain=True):
     ml = A17.max_levels(MeasInput(parts=parts, settings={"dac": {}}, record={}))
-    levels = {"l1Dbfs": ml.record["l1Dbfs"], "l2V": ml.record["l2V"], "l2VByChannel": dict(ml.record["l2VByChannel"])}
+    levels = {"l1Dbfs": ml.record["l1Dbfs"], "l2V": ml.record["l2V"], "l2VByChannel": dict(ml.record["l2VByChannel"]),
+              "l2BasisRange": ml.record["l2BasisRange"], "gainBasisRange": ml.record["gainBasisRange"]}
     if gain:
         levels["gainDbVfsByChannel"] = {r.channel: r.value for r in ml.readings
                                         if r.key == "gainDbVfs" and r.channel and not r.is_dash}

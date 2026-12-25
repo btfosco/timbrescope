@@ -1161,8 +1161,8 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
            missing: Optional[Mapping[str, bool]] = None,
            gains: Optional[Mapping[str, Tuple[float, float]]] = None,
            l1s: Optional[Tuple[Optional[float], Optional[float]]] = None,
-           now_why: Optional[str] = None, as_read: Optional[Mapping[str, str]] = None,
-           gain_as_read: Optional[Mapping[str, str]] = None) -> PathCheck:
+           now_why: Optional[str] = None, ranges: Optional[Mapping[str, Tuple[Optional[str], str]]] = None,
+           gain_ranges: Optional[Mapping[str, Tuple[Optional[str], str]]] = None) -> PathCheck:
     """l2_v and earlier_v are volts, or {channel: volts}: each channel is judged against the maker's figure and
     against that channel's earlier run (a balance setting moves one channel only), and fails on either.
 
@@ -1182,9 +1182,10 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
     earlier run's), dBFS; where no gain was compared, an L1 moved by more than L1_SAME_DB beside an earlier L2 held
     against is "cannot tell" for that reason [design 6.2, 9.1].
 
-    as_read: {channel: why} where this run's level and the earlier L2 were read on two input ranges whose step is not
-    characterised: held against each other as read, which can show a level that moved but not one that didn't, so
-    "cannot tell" where it would be "confirmed" (that channel's earlierOk None); gain_as_read: the same of the two gains
+    ranges: {channel: (reason, words)} where this run's level and the earlier L2 were not read on one input range known to
+    be the same (_on_earlier). Reason None: the characterised step between the two was applied, and the words name it. Else
+    they are held against each other as read, which can show a level that moved but not one that didn't, so "cannot tell",
+    for that reason, where it would be "confirmed" (that channel's earlierOk None). gain_ranges: the same of the two gains
     (gainOk None)."""
     name = "level"
     l2 = _per_channel(l2_v)
@@ -1239,8 +1240,9 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
         if e is not None:
             d = _db(vn / e)
             ok, word, code = abs(d) <= LEVEL_CONFIRM_EARLIER_DB, _earlier_word(d), "in-doubt-band"
-            if word == "confirmed" and (as_read or {}).get(ch):
-                ok, word, code = None, "cannot tell", "range-step-unknown"
+            unknown, across = (ranges or {}).get(ch, (None, ""))
+            if word == "confirmed" and unknown:
+                ok, word, code = None, "cannot tell", unknown
             info.update(earlierV=e, earlierDb=d, earlierOk=ok if ok is None else bool(ok))
             add(ch, word, "level-moved" if word == "failed" else code)
             what = "" if now_l2_v is _SAME else f"L2 at L1 {_X.num(vn, 'V', n=4)}, "
@@ -1248,20 +1250,20 @@ def _level(l2_v, maker_v: Optional[float], earlier_v, *, now_l2_v: Any = _SAME,
                 info["nowL2V"] = vn
             said.append(f"{what}{_db2(d)} against this DAC's earlier run's {'L2 ' if what else ''}"
                         f"{_X.num(e, 'V', n=4)} ({_earlier_within(d)}"
-                        f"{'; ' + as_read[ch] if (as_read or {}).get(ch) else ''})")
+                        f"{'; ' + across if across else ''})")
             if worst_earlier is None or abs(d) > abs(worst_earlier):
                 worst_earlier = d
         g = (gains or {}).get(ch, (gains or {}).get(""))
         if g is not None and info.get("earlierL2Missing") is None:
             d = float(g[0]) - float(g[1])
             ok, word, code = abs(d) <= LEVEL_CONFIRM_EARLIER_DB, _earlier_word(d), "in-doubt-band"
-            why = (gain_as_read or {}).get(ch)
-            if word == "confirmed" and why:
-                ok, word, code = None, "cannot tell", "range-step-unknown"
+            unknown, across = (gain_ranges or {}).get(ch, (None, ""))
+            if word == "confirmed" and unknown:
+                ok, word, code = None, "cannot tell", unknown
             info.update(gainDb=d, gainOk=ok if ok is None else bool(ok))
             add(ch, word, "level-moved" if word == "failed" else code)
             said.append(f"gain {_db2(d)} against the earlier run's {_X.num(float(g[1]), 'dB(V/FS)', n=4)} "
-                        f"({_earlier_within(d)}{'; ' + why if why else ''})")
+                        f"({_earlier_within(d)}{'; ' + across if across else ''})")
         per[ch] = info
         lead = f"{ch} " if ch else ""
         parts.append(f"{lead}{_X.num(v, 'V', n=4)}" + (": " + ", ".join(said) if said else ""))
@@ -1567,10 +1569,12 @@ def _toggle_noise_dbfs(r: "_Rec", f: float, scale: float) -> float:
 # ---------------------------------------------------------------------------------------------------------------------
 # [design 6.2] Word length, a second way (the sub-LSB tone)
 
-def _sub_way(part: Part, fs_v: Optional[float], ch: Optional[str] = None) -> Dict[str, Any]:
+def _sub_way(part: Part, fs_v: Optional[float], ch: Optional[str] = None,
+             unplaced: Tuple[str, str] = ("", "")) -> Dict[str, Any]:
     """What the sub-LSB tone came out as on channel ch (the first driven when None): "clean", "square", "dithered",
     "gone" or "under the noise" (the outcomes of [design 6.2]'s second way, from its review J; the program's own reading
-    of them)."""
+    of them). unplaced: (the reason's code, words) where fs_v could not be put on this capture's input range (_saved_on):
+    the tone's level is then as read, and not shown to be right."""
     ch = _channel_of(part, ch)
     ln = _main_line(part, ch)
     if ln is None:
@@ -1620,8 +1624,11 @@ def _sub_way(part: Part, fs_v: Optional[float], ch: Optional[str] = None) -> Dic
             far = abs(out["toneDbfs"] - out["sentDbfs"]) - INTACT_TOL_DB > r.level_slack_db(f)
             out["way"] = "wrong level" if far else "level unsure"
         else:
-            # "clean" is at its level too: a channel with no full scale of its own has none to be held against
-            out["way"] = "clean" if "toneDbfs" in out else "level not known"
+            # "clean" is at its level too: a channel with no full scale of its own has none to be held against, nor has one
+            # whose full scale was read on another range, the step between them not known
+            out["way"] = "clean" if "toneDbfs" in out and not unplaced[0] else "level not known"
+            if "toneDbfs" in out and unplaced[0]:
+                out.update(rangeWhy=unplaced[0], why=unplaced[1])
         return out
     if fs_v:
         # gone only where the tone would stand well clear of the noise; nearer, "under the noise" [design T14]
@@ -1632,18 +1639,20 @@ def _sub_way(part: Part, fs_v: Optional[float], ch: Optional[str] = None) -> Dic
     return out
 
 
-def _sublsb(part: Part, full_scale_v: Optional[float | Mapping[str, Optional[float]]] = None) -> PathCheck:
+def _sublsb(part: Part, full_scale_v: Optional[float | Mapping[str, Optional[float]]] = None,
+            unplaced: Optional[Mapping[str, Tuple[str, str]]] = None) -> PathCheck:
     """[design 6.2]'s second way on every driven channel: a fault confined to one channel is that channel's verdict,
     and the check confirms only where every driven channel does (_each_channel). full_scale_v: one figure for every
-    channel, or {channel: volts}, each channel's own (a balance moves one channel only [design 6.1, 13.1])."""
+    channel, or {channel: volts}, each channel's own (a balance moves one channel only [design 6.1, 13.1]). unplaced: by
+    channel, _sub_way's."""
     def own(ch: str) -> Optional[float]:
         return full_scale_v.get(ch) if isinstance(full_scale_v, Mapping) else full_scale_v
-    return _each_channel([(ch, _sublsb_ch(part, own(ch), ch)) for ch in _driven(part)])
+    return _each_channel([(ch, _sublsb_ch(part, own(ch), ch, (unplaced or {}).get(ch, ("", "")))) for ch in _driven(part)])
 
 
-def _sublsb_ch(part: Part, full_scale_v: Optional[float], ch: str) -> PathCheck:
+def _sublsb_ch(part: Part, full_scale_v: Optional[float], ch: str, unplaced: Tuple[str, str] = ("", "")) -> PathCheck:
     name = "word length (sub-LSB tone)"
-    w = _sub_way(part, full_scale_v, ch)
+    w = _sub_way(part, full_scale_v, ch, unplaced)
     way = w["way"]
     sent = _X.db(w["sentDbfs"], "dBFS")
     if way == "clean":
@@ -1680,9 +1689,9 @@ def _sublsb_ch(part: Part, full_scale_v: Optional[float], ch: str) -> PathCheck:
                          f"kept.", w)
     if way == "level not known":
         return PathCheck(name, "cannot tell",
-                         f"The sub-LSB tone sent at {sent} came through with no harmonic over the noise, but this channel's "
-                         f"own full-scale output is not known in this run, so whether the tone is at its level is not "
-                         f"shown.", w)
+                         f"The sub-LSB tone sent at {sent} came through with no harmonic over the noise, but "
+                         + (w["why"] if "why" in w else "this channel's own full-scale output is not known in this run")
+                         + ", so whether the tone is at its level is not shown.", w)
     if way == "square":
         lvl = f" near {_X.db(w['toneDbfs'], 'dBFS')}" if "toneDbfs" in w else ""
         return PathCheck(name, "failed",
@@ -1790,7 +1799,8 @@ def dither_way(n1: Optional[Part], n: Optional[Part], lowbits_offset: Optional[P
     word that asks whether all 16 bits are kept, and no sub-LSB tone), "cannot tell" says so and what would show it,
     and nothing is made up. Read on every driven channel, and joined as _each_channel does: a path that rounds one
     channel alone fails, and "confirmed" needs both. full_scale_v: one figure for every channel, or {channel: volts},
-    each channel's own (a balance moves one channel only [design 6.1, 13.1])."""
+    each channel's own (a balance moves one channel only [design 6.1, 13.1]), or {channel: {part's name: volts}}, each on
+    the input range that part was read on."""
     given = [p for p in (n1, n, lowbits_offset, lowbits_plain, sub) if p is not None]
     chans = [c for c in _PCM_CHANNELS if any(c in _driven(p) for p in given)] or [_PCM_CHANNELS[0]]
     own = full_scale_v if isinstance(full_scale_v, Mapping) else dict.fromkeys(chans, full_scale_v)
@@ -1799,7 +1809,8 @@ def dither_way(n1: Optional[Part], n: Optional[Part], lowbits_offset: Optional[P
 
 
 def _dither_way_ch(n1: Optional[Part], n: Optional[Part], lowbits_offset: Optional[Part],
-                   lowbits_plain: Optional[Part], sub: Optional[Part], full_scale_v: Optional[float],
+                   lowbits_plain: Optional[Part], sub: Optional[Part],
+                   full_scale_v: Optional[float | Mapping[str, float]],
                    stream_bits: Optional[int], ch: str) -> PathCheck:
     """dither_way on channel ch. A signal not played on ch is not read for it: another channel's evidence is never
     credited to ch."""
@@ -1815,8 +1826,11 @@ def _dither_way_ch(n1: Optional[Part], n: Optional[Part], lowbits_offset: Option
             scale = r.amp(float(ln.freq)) / float(ln.amp)
             figs["nHarmonics"] = sorted(_harmonics(r, float(ln.freq), scale))
             figs["nToneDbfs"] = _db(float(ln.amp))
-    if scale is None and full_scale_v:
-        scale = full_scale_v * math.sqrt(2.0)
+
+    def scale_of(p: Part) -> Optional[float]:
+        """Peak volts of full scale for a signal: by the N-bit tone of this check, else as given for that part."""
+        v = full_scale_v.get(p.name) if isinstance(full_scale_v, Mapping) else full_scale_v
+        return scale if scale is not None else v * math.sqrt(2.0) if v else None
     feats: Dict[str, Any] = {}
     nb = None
     if n1 is not None:
@@ -1826,23 +1840,25 @@ def _dither_way_ch(n1: Optional[Part], n: Optional[Part], lowbits_offset: Option
         nb = n1.spec.p("n_bits", n1.spec.bits)
         if ln is not None and r.seen(float(ln.freq)):
             f = float(ln.freq)
-            h = _harmonics(r, f, scale)
+            to = scale_of(n1)
+            h = _harmonics(r, f, to)
             figs["harmonics"] = {str(k): v for k, v in h.items()}
             feats["harmonics"] = _parity(h)
-            if scale:
-                feats["shift"] = _db(r.amp(f) / (float(ln.amp) * scale))
+            if to:
+                feats["shift"] = _db(r.amp(f) / (float(ln.amp) * to))
     if lowbits_offset is not None:
-        w = _lowbits_way(lowbits_offset, scale, ch)
+        w = _lowbits_way(lowbits_offset, scale_of(lowbits_offset), ch)
         figs["offset"] = w
         if w["way"] in ("silence", "pulses", "intact"):
             feats["offset"] = w["way"]
     if lowbits_plain is not None:
-        w = _lowbits_way(lowbits_plain, scale, ch)
+        w = _lowbits_way(lowbits_plain, scale_of(lowbits_plain), ch)
         figs["plain"] = w
         if w["way"] in ("silence", "pulses", "intact"):
             feats["plain"] = w["way"]
     if sub is not None:
-        w = _sub_way(sub, scale / math.sqrt(2.0) if scale else None, ch)
+        to = scale_of(sub)
+        w = _sub_way(sub, to / math.sqrt(2.0) if to else None, ch)
         figs["sublsb"] = w
         # [design 6.2]: present over the idle noise of a 16-bit dithered word is "reduced with dither", its own outcome:
         # not "present", which no shortening of the word explains
@@ -3047,7 +3063,7 @@ def _own_words(name: str, got: float, own: Optional[float]) -> str:
 
 def _dop(part: Part, stream: Optional[DsdStream] = None,
          full_scale_v: Optional[float | Mapping[str, float]] = None, silent: Sequence[Part] = (),
-         estimated: Optional[Mapping[str, str]] = None) -> PathCheck:
+         estimated: Optional[Mapping[str, str]] = None, unplaced: Optional[Mapping[str, str]] = None) -> PathCheck:
     """[design 6.2] DoP: confirmed only when the decoded tone is at its expected level (0 dB SA-CD reaching PCM full
     scale less the DSD-to-PCM offset, 0 or about -6 dB, [design 9.2; SA-CD Part 2 E.1]) and its noise and THD+N match
     the stream's own as sent; the level and the match are each read and said. The level needs the PCM full-scale
@@ -3060,7 +3076,9 @@ def _dop(part: Part, stream: Optional[DsdStream] = None,
     said beside it (_dop_floor; figures "floors") and the word stays, since a floor hides whether the stream's own noise
     arrived. estimated: {channel: where its full scale came from} for each figure not measured at full scale (a gain read
     lower down, or a figure given): a DAC that puts out less at full scale than its gain makes would read the same, so it
-    places the tone but is no witness: "cannot tell", never "confirmed" (figures "fullScaleMeasured" False)."""
+    places the tone but is no witness: "cannot tell", never "confirmed" (figures "fullScaleMeasured" False). unplaced:
+    {channel: _saved_on's code} for one measured at full scale, but on an input range whose step to this capture's is not
+    known (figures "rangeWhy"): its words are in `estimated` too, and it confirms no more than an estimate."""
     name = "dop"
     stream = stream if stream is not None else part.sent
     if not isinstance(stream, DsdStream):
@@ -3098,7 +3116,9 @@ def _dop(part: Part, stream: Optional[DsdStream] = None,
                                 "expectedDbfs": [sacd_db + o for o in DSD_PCM_OFFSETS_DB], "fullScaleV": fs_v}
         guess = (estimated or {}).get(ch) if fs_v else None
         if fs_v:
-            info["fullScaleMeasured"] = guess is None
+            info["fullScaleMeasured"] = guess is None or bool((unplaced or {}).get(ch))
+            if (unplaced or {}).get(ch):
+                info["rangeWhy"] = unplaced[ch]
         top_band = min(_T.UPPER_BAND_EDGE_HZ, 0.45 * r.fs)
         if r.source == "grid":
             res = _without_lines(r.x, r.fs, [h * f for h in range(1, 11) if h * f < top_band])
@@ -3279,9 +3299,11 @@ def _l2(inp: MeasInput) -> Optional[float]:
 
 def scale_words(what: str, level_dbfs: Optional[float]) -> Tuple[str, bool]:
     """(where a PCM full scale came from, in words, whether it was measured): a figure read at full scale
-    (FULL_SCALE_SLACK_DB; level_dbfs None: L1 not given, taken as full scale) is one; from a lower level it is an
-    estimate, since a DAC may put out less at full scale than its gain there makes."""
-    if level_dbfs is None or abs(float(level_dbfs)) <= FULL_SCALE_SLACK_DB:
+    (FULL_SCALE_SLACK_DB) is one; from a lower level it is an estimate, since a DAC may put out less at full scale than its
+    gain there makes; and so it is where the level is not known (None: an L2 whose L1 the record does not hold)."""
+    if level_dbfs is None:
+        return f"PCM full scale estimated from {what}, at a maximum input level that is not known", False
+    if abs(float(level_dbfs)) <= FULL_SCALE_SLACK_DB:
         return f"PCM full scale from {what}", True
     return f"PCM full scale estimated from {what} at {_X.db(float(level_dbfs), 'dBFS')}{NOT_AT_FULL_SCALE}", False
 
@@ -3298,51 +3320,54 @@ def _part_scale(inp: MeasInput, nm: str, ch: Optional[str]) -> Tuple[Optional[fl
     return (v, *scale_words("this run's tone", _db(float(_main_line(p, _channel_of(p, ch)).amp))))
 
 
-def _l2_from(inp: MeasInput, ch: Optional[str] = None, l1: Optional[float] = None,
-             use_l2: bool = True) -> Tuple[Optional[float], str, bool]:
-    """(volts RMS, where from, whether measured at full scale): channel ch's own L2 where the record has it
+def _l2_from(inp: MeasInput, ch: Optional[str] = None, l1: Optional[float] = None, use_l2: bool = True,
+             on: Optional[Part] = None) -> Tuple[Optional[float], str, bool, str]:
+    """(volts RMS, where from, whether measured at full scale, _saved_on's code for `on`, the part whose tone is held
+    against it): channel ch's own L2 where the record has it
     (aes17.max_levels' "l2VByChannel"), else channel ch's own full scale where a full-scale part shows it: a balance
     moves one channel only [design 6.1, 13.1]; else the run's one figure, but for a channel only where the record holds
     no L2 by channel: it is then another channel's. l1: L1 in dBFS, by whose distance under full scale an L2 figure is
-    raised; use_l2 False: an L2 figure is not used. The parts' figures are left as read."""
+    raised (None: not known, so it is not raised, and is no measured full scale); use_l2 False: an L2 figure is not used.
+    The parts' figures are left as read."""
     by = (inp.record or {}).get("l2VByChannel") if ch else None
     by = _per_channel(by) if isinstance(by, Mapping) else {}
-    l2 = by.get(ch) or None
+    l2, key = by.get(ch) or None, ch
     if not l2:
         for nm in (("ladder:0", "t0") if ch else ()):
             got = _part_scale(inp, nm, ch)
             if got[0]:
-                return got
-        l2 = float(inp.l2_v) if inp.l2_v and not by else None
+                return (*got, "")
+        l2, key = float(inp.l2_v) if inp.l2_v and not by else None, ""
     if l2 and use_l2:
-        return (l2 * 10.0 ** (-(l1 or 0.0) / 20.0), *scale_words("L2 of the device check", l1))
-    return next((got for nm in ("ladder:0", "t0") for got in [_part_scale(inp, nm, ch)] if got[0]), (None, "", False))
+        words, measured = scale_words("L2 of the device check", l1)
+        v, how, why = _saved_on(inp, l2 * 10.0 ** (-(l1 or 0.0) / 20.0), on, key)
+        return v, words + how, measured, why
+    return next(((*got, "") for nm in ("ladder:0", "t0") for got in [_part_scale(inp, nm, ch)] if got[0]),
+                (None, "", False, ""))
 
 
-def _scale_for(inp: MeasInput, ch: Optional[str] = None) -> Optional[float]:
-    """The full-scale output, volts RMS: channel ch's where a part shows it (ch None: the first driven channel's), as the
-    scale of a tone well under full scale [AES17 3.12.1; design 9.1] (_scale_from)."""
-    return _scale_from(inp, ch)[0]
-
-
-def _scale_from(inp: MeasInput, ch: Optional[str] = None) -> Tuple[Optional[float], str, bool]:
-    """(the full-scale output as _scale_for gives it, where it came from in words, whether it was measured at full
-    scale). First the gain at a linear drive: the device check's (_gain_scale), else this run's t20; these hold whatever
+def _scale_from(inp: MeasInput, ch: Optional[str] = None,
+                on: Optional[Part] = None) -> Tuple[Optional[float], str, bool, str]:
+    """(the full-scale output, volts RMS, channel ch's where a part shows it (ch None: the first driven channel's), as the
+    scale of a tone well under full scale [AES17 3.12.1; design 9.1]; where it came from in words; whether it was measured
+    at full scale; and, for a level the DAC check saved, why it could not be put on the input range of `on`, the part whose
+    tone is held against it (_saved_on's code, "" where it could)). First the gain at a linear drive: the device check's (_gain_scale), else this run's t20; these hold whatever
     the DAC does at L1. Then as _l2_from finds it, with L2, the output at L1 [design 9.1], raised by L1's distance under
-    0 dBFS (L1 not given: taken as full scale; L1 only a bound: L2 is at no known level and is not used); then the other
-    reference tones."""
+    0 dBFS (L1 not known: no measured full scale; L1 only a bound: L2 is at no known level and is not used); then the
+    other reference tones."""
     rec = inp.record or {}
-    v = _gain_scale(inp, ch)
+    v, words, why = _gain_scale(inp, ch, on)
     if v:
-        return v, gain_scale_words(inp), False
+        return v, words, False, why
     got = _part_scale(inp, "t20", ch)
     if got[0]:
-        return got
+        return (*got, "")
     l1 = inp.l1_dbfs if inp.l1_dbfs is not None else _finite(rec.get("l1Dbfs"))
-    got = _l2_from(inp, ch, l1, use_l2=l1 is not None or rec.get("l1UnderDbfs") is None)
+    got = _l2_from(inp, ch, l1, use_l2=l1 is not None or rec.get("l1UnderDbfs") is None, on=on)
     if got[0]:
         return got
-    return next((got for nm in _REFERENCE_PARTS for got in [_part_scale(inp, nm, ch)] if got[0]), (None, "", False))
+    return next(((*got, "") for nm in _REFERENCE_PARTS for got in [_part_scale(inp, nm, ch)] if got[0]),
+                (None, "", False, ""))
 
 
 def gain_scale_words(inp: MeasInput) -> str:
@@ -3360,12 +3385,18 @@ def gain_scale_words(inp: MeasInput) -> str:
             + NOT_AT_FULL_SCALE)
 
 
-def _gain_scale(inp: MeasInput, ch: Optional[str] = None) -> Optional[float]:
+def _gain_scale(inp: MeasInput, ch: Optional[str] = None,
+                on: Optional[Part] = None) -> Tuple[Optional[float], str, str]:
     """Full scale's output, volts RMS, by the device check's gain at a linear drive (record "gainDbVfsByChannel", the
-    -20 dBFS tone scaled up 20 dB [design 9.1]) on channel ch (None: the first channel it has), or None."""
+    -20 dBFS tone scaled up 20 dB [design 9.1]) on channel ch (None: the first channel it has), put on the input range of
+    `on`, the part whose tone is held against it; where it came from, and _saved_on's code. (None, "", "") without one.
+    The one way a tone is held against the saved gain."""
     gains = _gains((inp.record or {}).get("gainDbVfsByChannel"))
     g = gains.get(ch) if ch else next((gains[c] for c in _PCM_CHANNELS if c in gains), None)
-    return 10.0 ** (g / 20.0) if g is not None else None
+    if g is None:
+        return None, "", ""
+    v, how, why = _saved_on(inp, 10.0 ** (g / 20.0), on, None)
+    return v, gain_scale_words(inp) + how, why
 
 
 def _proc_rate(inp: MeasInput) -> Result:
@@ -3473,40 +3504,75 @@ def _range_said(r) -> str:
     return _X.num(int(r), "dBV", signed=int(r) > 0)
 
 
-def _as_read_words(now: Any, saved: bool, basis: Any) -> str:
+def _as_read_words(now: Any, saved: bool, basis: Any) -> Tuple[str, str]:
     """Why a level of this run (read on range `now`, None for more than one) and the earlier run's (on `basis`; saved: its
-    check saved that) are held against each other as read."""
-    return (("read on more than one input range" if now is None else f"read on the {_range_said(now)} input range")
-            + " and the earlier run's on "
-            + ("a range its check did not save" if not saved else
-               f"the {_range_said(basis)} range" if basis is not None else "more than one range")
-            + ", with the step between them not characterised, so an unmoved level is not shown")
+    check saved that) are held against each other as read: (the reason's code, the words)."""
+    here = "read on more than one input range" if now is None else f"read on the {_range_said(now)} input range"
+    if not saved:
+        return "range-not-saved", (f"{here}, and the earlier DAC check is from an earlier version, which did not save the "
+                                   f"range it read on, so an unmoved level is not shown: run the DAC check again")
+    return "range-step-unknown", (
+        f"{here} and the earlier run's on {'more than one range' if basis is None else f'the {_range_said(basis)} range'}"
+        f", with the step between them not characterised, so an unmoved level is not shown")
 
 
-def _on_earlier(inp: MeasInput, vals: Mapping[str, float], now: Any, earlier: Any) -> Tuple[Dict[str, float], Dict[str, str]]:
+def _across(rng: int, basis: int, step: float) -> str:
+    """The characterised step between two input ranges, as applied to a level saved on `basis` and one read on `rng`."""
+    return f"{_X.db(step, signed=True)} between the {_range_said(basis)} and {_range_said(rng)} ranges, as characterised"
+
+
+def _saved_on(inp: MeasInput, v: float, part: Optional[Part], key: Optional[str]) -> Tuple[float, str, str]:
+    """[design 7.2 item 7]: a level the DAC check saved (v volts: its gain's, key None; else the L2 of channel key, or "" for
+    the run's) put on the input range `part` was read on, so that a tone of that capture can be held against it: (volts,
+    how, in words to follow what it is, and the reason's code where it could not be put there, "" where it could). As it
+    is where no capture is given."""
+    if part is None:
+        return v, "", ""
+    from dac.meas import aes17 as _A17            # here: dac.meas imports this module through its registry
+    rec, rng = inp.record or {}, int(part.capture.input_range)
+    if key is None:
+        g = _finite(rec.get(_A17.GAIN_BASIS_RECORD))
+        rec, key = {_A17.L2_BASIS_RECORD: {} if g is None else {"": int(g)}}, ""
+    step, basis = _A17.l2_step_db(rec, _A17._Ctx(inp).char, rng, key), _A17.l2_basis_of(rec, key)
+    if step is None and not _A17.l2_basis_saved(rec, key):
+        return v, (", from a DAC check of an earlier version, which did not save the input range it read on (run the DAC "
+                   "check again)"), "range-not-saved"
+    if step is None:
+        return v, (f", and this tone read on the {_range_said(rng)} input range, the step to it from "
+                   + ("the ranges that level rests on" if basis is None else f"the {_range_said(basis)} range")
+                   + " not characterised"), "range-step-unknown"
+    return (v * 10.0 ** (step / 20.0),
+            "" if rng == basis else f", put on this tone's input range: {_across(rng, basis, step)}", "")
+
+
+def _on_earlier(inp: MeasInput, vals: Mapping[str, float], now: Any,
+                earlier: Any) -> Tuple[Dict[str, float], Dict[str, Tuple[Optional[str], str]]]:
     """[design 7.2 item 7]: this run's levels by channel (dB) put on the input range the earlier check's are on, by the
-    characterised steps between the two, and for each channel with no such step why it is as read. now, earlier: {channel,
-    or "" for one that holds for all: the range, or None for more than one}; an earlier range not saved is taken as the
-    lowest range's, as aes17.l2_step_db takes it."""
+    characterised steps between the two, and for each channel whose two ranges differ, or are not known, what was done, as
+    _level takes it (ranges): (None, the step applied), or why it is as read. now, earlier: {channel, or "" for one that
+    holds for all: the range, or None for more than one}; an earlier range not saved is not known."""
     from dac.meas import aes17 as _A17            # here: dac.meas imports this module through its registry
     char = _A17._Ctx(inp).char
     now, earlier = (dict(x) if isinstance(x, Mapping) else {} for x in (now, earlier))
-    out, as_read = {}, {}
+    out, said = {}, {}
     for ch, v in vals.items():
         n, key = now.get(ch, now.get("")), ch if ch in earlier else ""
         step = None if n is None else _A17.l2_step_db({_A17.L2_BASIS_RECORD: earlier}, char, int(n), key)
         out[ch] = float(v) - (step or 0.0)
         if step is None:
-            as_read[ch] = _as_read_words(n, key in earlier, earlier.get(key))
-    return out, as_read
+            said[ch] = _as_read_words(n, key in earlier, earlier.get(key))
+        elif int(n) != int(earlier[key]):
+            said[ch] = None, _across(int(n), int(earlier[key]), step)
+    return out, said
 
 
-def _l2_at_drive(inp: MeasInput, l1_dbfs: Optional[float]) -> Tuple[Optional[Dict[str, float]], Dict[str, str]]:
+def _l2_at_drive(inp: MeasInput, l1_dbfs: Optional[float]
+                 ) -> Tuple[Optional[Dict[str, float]], Dict[str, Tuple[Optional[str], str]]]:
     """[design 6.2, 9.1]: in a run with no ladder, this run's L2 by channel on the earlier run's basis, from a 997 Hz
     tone played at the earlier run's L1 (within LEVEL_SAME_DRIVE_DB; t0 first): its RMS output through the low-pass, as
     aes17.max_levels reads the output at L1, put on the input range the earlier L2 is on (record "l2BasisRange") by the
-    characterised steps between the two (aes17.l2_step_db). None where no such tone was played or read. Beside it, for
-    each channel whose two ranges have no characterised step, why it is as read."""
+    characterised steps between the two (_on_earlier). None where no such tone was played or read. Beside it, what
+    _on_earlier says of the ranges."""
     if l1_dbfs is None:
         return None, {}
     from dac.meas import aes17 as _A17            # here: dac.meas imports this module through its registry
@@ -3519,21 +3585,16 @@ def _l2_at_drive(inp: MeasInput, l1_dbfs: Optional[float]) -> Tuple[Optional[Dic
                 or abs(float(sp.freq) - _A17.REF_HZ) > 1.0):
             continue
         out: Dict[str, float] = {}
-        as_read: Dict[str, str] = {}
         for ch in _driven(p):
             try:
-                t = _A17._thdn(ctx, p, ch)
+                out[ch] = _A17._db10(_A17._thdn(ctx, p, ch)["total"])
             except _A17._Dash:
                 continue
-            key = _A17._l2_key(ctx, ch)
-            step = _A17.l2_step_db(inp.record, ctx.char, p.capture.input_range, key)
-            if step is None:
-                as_read[ch] = _as_read_words(p.capture.input_range,
-                                             key in ((inp.record or {}).get(_A17.L2_BASIS_RECORD) or {}),
-                                             _A17._l2_basis(ctx, key))
-            out[ch] = 10.0 ** ((_A17._db10(t["total"]) - (step or 0.0)) / 20.0)
         if out:
-            return out, as_read
+            by = (inp.record or {}).get(_A17.L2_BASIS_RECORD)
+            by = {ch: by[k] for ch in out if (k := _A17._l2_key(ctx, ch)) in by} if isinstance(by, Mapping) else {}
+            out, said = _on_earlier(inp, out, {"": p.capture.input_range}, by)
+            return {ch: 10.0 ** (v / 20.0) for ch, v in out.items()}, said
     return None, {}
 
 
@@ -3566,29 +3627,29 @@ def _proc_level(inp: MeasInput) -> Result:
     # [design 6.2, 9.1]: the earlier run's L2 is the RMS output at its L1 (aes17.max_levels); this run's is read the
     # same way from its own ladder, never the output at full scale, which is the maker's figure's to hold against
     lv = _levels_now(inp) if earlier else {}
-    now, as_read = lv.get("l2"), {}
+    now, across = lv.get("l2"), {}
     if earlier and not lv:
         # no ladder in this run: a 997 Hz tone it played at the earlier run's L1 gives L2 on the same basis, so a later
         # run's level is held against the earlier one wherever it played the reference at that drive [design 6.2]
         dl0 = rec.get("dacLevels") if isinstance(rec.get("dacLevels"), Mapping) else {}
-        now, as_read = _l2_at_drive(inp, _finite(dl0.get("l1Dbfs")))
+        now, across = _l2_at_drive(inp, _finite(dl0.get("l1Dbfs")))
     # [design 6.2, 9.1]: the gain at a linear drive and L1 against the earlier check's, where the record carries them
     # (its "dacLevels")
     dl = rec.get("dacLevels") if isinstance(rec.get("dacLevels"), Mapping) else {}
     e_gain = _gains(dl.get("gainDbVfsByChannel")) or _gains(dl.get("gainDbVfs"))
-    n_gain, gain_as_read = lv.get("gain") or {}, {}
+    n_gain, gain_across = lv.get("gain") or {}, {}
     if now and lv:
         # both checks' levels rest on the input ranges their ladders were read on, each saved with its own
-        step, as_read = _on_earlier(inp, dict.fromkeys(now, 0.0), lv.get("basis"), dl.get("l2BasisRange"))
+        step, across = _on_earlier(inp, dict.fromkeys(now, 0.0), lv.get("basis"), dl.get("l2BasisRange"))
         now = {c: v * 10.0 ** (step[c] / 20.0) for c, v in now.items()}
     if n_gain and e_gain:
-        n_gain, gain_as_read = _on_earlier(inp, n_gain, {"": lv.get("gainBasis")},
-                                           {"": dl["gainBasisRange"]} if dl.get("gainBasisRange") is not None else None)
+        n_gain, gain_across = _on_earlier(inp, n_gain, {"": lv.get("gainBasis")},
+                                          {"": dl["gainBasisRange"]} if dl.get("gainBasisRange") is not None else None)
     gains = {ch: (n_gain[ch], e_gain.get(ch, e_gain.get(""))) for ch in n_gain
              if e_gain.get(ch, e_gain.get("")) is not None}
     l1s = (lv.get("l1"), _finite(dl.get("l1Dbfs"))) if lv else None
     pc = _level(l2, float(maker) if maker else None, earlier or None, now_l2_v=now, missing=missing,
-                gains=gains or None, l1s=l1s, now_why=lv.get("why"), as_read=as_read, gain_as_read=gain_as_read)
+                gains=gains or None, l1s=l1s, now_why=lv.get("why"), ranges=across, gain_ranges=gain_across)
     if isinstance(l2, Mapping) or missing:
         got = dict(l2 or {}) if isinstance(l2, Mapping) else {}
         rds = [_fig_reading("fullScaleV", "Full-scale output", got[ch], "V", NOT_MEASURED, channel=ch) if ch in got
@@ -3660,13 +3721,17 @@ def _proc_sublsb(inp: MeasInput) -> Result:
         return _not_measured(proc, "word length (sub-LSB tone)", "subLsbToneDbfs", "Sub-LSB tone", "dBFS",
                              "The sub-LSB tone")
     # each channel's own full scale [design 6.1, 13.1]: a balance moves one channel only, and is the level check's
-    pc = _sublsb(inp.part("sublsb"), {ch: _scale_for(inp, ch) for ch in _driven(inp.part("sublsb"))})
+    # ... and put on the input range the tone was read on [design 7.2 item 7]
+    p = inp.part("sublsb")
+    scale = {ch: _scale_from(inp, ch, p) for ch in _driven(p)}
+    pc = _sublsb(p, {ch: s[0] for ch, s in scale.items()}, {ch: (s[3], f"it is held against the {s[1]}") for ch, s in scale.items() if s[3]})
     converts = converting(_dac_settings(inp))
     if converts:
         pc = _not_judged(pc, CONVERTED_WORD_WORDS, _by_channel(pc.figures, _sublsb_read))
     rd = _fig_reading("subLsbToneDbfs", "Sub-LSB tone as it came out", pc.figures.get("toneDbfs"), "dBFS",
                       "the tone is not seen, or the full-scale output is not known",
-                      **({"notes": (CONVERTED_WORD_WORDS,)} if converts else {}))
+                      notes=((CONVERTED_WORD_WORDS,) if converts else ())
+                      + tuple(dict.fromkeys(f"as read against the {s[1]}" for s in scale.values() if s[3])))
     return _result(proc, pc, [rd])
 
 
@@ -3679,7 +3744,10 @@ def dither(inp: MeasInput) -> Result:
                              "The low-level signals of the dither check")
     got = [inp.parts.get(nm) for nm in names]
     bits = _dac_settings(inp).get("bits")
-    pc = dither_way(*got, full_scale_v={ch: _scale_for(inp, ch) for ch in _PCM_CHANNELS},
+    # each signal's scale on the input range it was read on, none where the step to it is not known [design 7.2 item 7]
+    scale = {ch: {p.name: s[0] for p in got if p is not None for s in [_scale_from(inp, ch, p)] if not s[3]}
+             for ch in _PCM_CHANNELS}
+    pc = dither_way(*got, full_scale_v=scale,
                     stream_bits=int(bits) if bits else None)
     if converting(_dac_settings(inp)):
         pc = _not_judged(pc, CONVERTED_WORD_WORDS, _by_channel(pc.figures, _dither_read))
@@ -3794,9 +3862,10 @@ def _proc_channels(inp: MeasInput) -> Result:
     return _result(proc, pc, rds)
 
 
-def _dop_scale(inp: MeasInput) -> Tuple[Dict[str, float], Dict[str, str], Dict[str, str]]:
-    """PCM full scale's output by channel for the DoP check, volts RMS, how each was found or why not, and, for each
-    channel whose figure was not measured at full scale, those words again (_dop never confirms on one): as S11
+def _dop_scale(inp: MeasInput, on: Part) -> Tuple[Dict[str, float], Dict[str, str], Dict[str, str], Dict[str, str]]:
+    """PCM full scale's output by channel for the DoP check on the part `on`, volts RMS on that capture's input range, how
+    each was found or why not; for each channel whose figure was not measured at full scale, or could not be put on that
+    range, those words again (_dop never confirms on one); and for the latter _saved_on's code: as S11
     reads it (dac.meas.dsd's reading: this run's pcm:t0, played on the same stream; else the device check's L2 where L1
     is full scale, else its gain, else its L2 raised by L1, else as given) [design 4.4, 10.3 S11], so path.dop and S11
     hold the decoded tone against the same figure. A pcm:t0 that cannot be read (an overloaded capture, a tone not found
@@ -3808,16 +3877,19 @@ def _dop_scale(inp: MeasInput) -> Tuple[Dict[str, float], Dict[str, str], Dict[s
     fs_by: Dict[str, float] = {}
     how: Dict[str, str] = {}
     est: Dict[str, str] = {}
+    unplaced: Dict[str, str] = {}
     for ch in _PCM_CHANNELS:
-        v, how[ch], measured = _DSD._pcm_fs_v(inp, ch)
+        v, how[ch], measured, why = _DSD._pcm_fs_v(inp, ch, on)
         if not v and not inp.has("pcm:t0"):
-            v, src, measured = _scale_from(inp, ch)
+            v, src, measured, why = _scale_from(inp, ch, on)
             how[ch] = src if v else how[ch]
         if v:
             fs_by[ch] = v
-            if not measured:
+            if not measured or why:
                 est[ch] = how[ch]
-    return fs_by, how, est
+            if measured and why:
+                unplaced[ch] = why
+    return fs_by, how, est, unplaced
 
 
 def _lock_elsewhere(pc: PathCheck, chosen: Part, others: Sequence[Part],
@@ -3885,9 +3957,9 @@ def _proc_dop(inp: MeasInput) -> Result:
     if not cands:
         return _not_measured(proc, "dop", "dopThdnDb", "Decoded DSD tone's THD+N", "dB", "A DSD tone over DoP")
     # PCM full scale as S11 reads it, each channel's own [design 4.4, 10.3 S11; design 6.1, 13.1]
-    fs_by, how, est = _dop_scale(inp)
     chosen = cands[0]
-    pc = _lock_elsewhere(_dop(chosen, None, fs_by, dop_silent(inp), est), chosen, cands[1:], fs_by)
+    fs_by, how, est, unplaced = _dop_scale(inp, chosen)
+    pc = _lock_elsewhere(_dop(chosen, None, fs_by, dop_silent(inp), est, unplaced), chosen, cands[1:], fs_by)
     held = [f"{ch}, {how[ch]}" for ch in pc.figures.get("channels", {}) if ch not in fs_by and inp.has("pcm:t0")]
     if held:
         pc = PathCheck(pc.name, pc.word, f"{pc.detail} PCM full scale withheld: {'; '.join(held)}.", pc.figures,

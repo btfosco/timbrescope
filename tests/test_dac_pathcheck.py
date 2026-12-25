@@ -469,7 +469,8 @@ def test_a_balance_setting_fails_the_level_check_channel_by_channel():
     # own earlier run. -0.5 dB on the right is inside the maker's 1 dB but outside the earlier run's 0.05 dB ...
     def run(right_db, earlier):
         p = _part("ladder:0", _tone(0.0), faults=[fault("balance", left_db=0.0, right_db=right_db)], seconds=0.5)
-        rec = {"earlierL2V": earlier} if earlier else {}
+        # the earlier check read its level on the same input range as this run
+        rec = {"earlierL2V": earlier, "dacLevels": {"l2BasisRange": {"L": 0, "R": 0, "": 0}}} if earlier else {}
         return meas_run("path.level", MeasInput(parts={"ladder:0": p}, settings={"dac": {"fullScaleV": FULL_V}},
                                                 record=rec))
     half = run(-0.5, FULL_V)
@@ -733,8 +734,10 @@ def test_dop_locked_confirmed_unlocked_and_lost_marker_failed(dsd_stream):
     at = st.lead // 16 + int(0.15 * CARRIER)
     lost = PC.dop(_dop_part(st, faults=[fault("lose-dop-marker", at=at)]))
     assert lost.word == "failed" and "lost lock" in lost.detail, lost.detail
-    # as the procedure path.dop
-    res = meas_run("path.dop", MeasInput(parts={"dsd:t0": _dop_part(st)}, settings={}, l2_v=FULL_V))
+    # as the procedure path.dop, PCM full scale the DAC check's L2 at an L1 of 0 dBFS, read on this tone's input range
+    p = _dop_part(st)
+    res = meas_run("path.dop", MeasInput(parts={"dsd:t0": p}, settings={}, l2_v=FULL_V, l1_dbfs=0.0,
+                                         record={"l2BasisRange": {"": p.capture.input_range}}))
     assert res.checks[0].word == "confirmed" and res.reading("dopThdnDb", "L").value < -110.0
     assert meas_run("path.dop", MeasInput(parts={"dsd:t0": _dop_part(st)}, settings={})).checks[0].word == "not shown"
 

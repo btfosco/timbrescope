@@ -1406,8 +1406,11 @@ REASONS = {
     "moved": _r("inconclusive", "DAC drifted", "The first range read again differs: the DAC changed between captures.",
                 "The range read again differs: the DAC moved between captures."),
     "range-step-unknown": _r("inconclusive", "on two input ranges", "The two levels were read on ranges with no known step between.",
-                             "This run's level and the earlier one were read on two input ranges whose step is not characterised.",
+                             "The two levels compared were read on two input ranges whose step is not characterised.",
                              "Characterise the analyzer for these inputs, then measure again."),
+    "range-not-saved": _r("inconclusive", "input range not saved", "The last DAC check did not save its input range.",
+                          "The levels compared come from a DAC check of an earlier version, which did not save its input range.",
+                          "Run the DAC check again, then measure again."),
     "in-doubt-band": _r("inconclusive", "within repeatability", "The difference is within what repeat readings resolve.",
                         "The difference is within what the repeat can resolve."),
     "one-method-only": _r("inconclusive", "one method only", "A harmonic was found by one method only.",
@@ -1890,6 +1893,9 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
         if word == "failed":
             return "lowest-bits-changed"
         if word == "cannot tell":
+            unplaced = next((x["rangeWhy"] for x in every if x.get("rangeWhy")), None)
+            if unplaced:
+                return unplaced
             for way, code in (("faint harmonics", "faint-harmonics"), ("level unsure", "level-unsure"),
                               ("level not known", "tone-level-unknown"),
                               ("reduced with dither", "dither-floor"), ("clean", "clean-not-proof")):
@@ -1928,7 +1934,8 @@ def path_reason(family: Optional[str], word: str, f: Any) -> Optional[str]:
             off = any(isinstance(x.get("offsetDb"), (int, float))
                       and min(abs(float(x["offsetDb"]) - o) for o in DSD_PCM_OFFSETS_DB) > DOP_MATCH_DB for x in chans)
             guess = any(x.get("fullScaleMeasured") is False for x in chans)
-            return "dop-level-estimated" if guess and not off else "dop-level-off"
+            unplaced = next((x["rangeWhy"] for x in chans if x.get("rangeWhy")), None)
+            return "dop-level-off" if off else "dop-level-estimated" if guess else unplaced or "dop-level-off"
         # (not shown: a figure unlike the stream's own, or matched with no full-scale output to place the tone)
         near = lambda x, a, b: (isinstance(x.get(a), (int, float)) and isinstance(x.get(b), (int, float))   # noqa: E731
                                 and abs(float(x[a]) - float(x[b])) <= DOP_MATCH_DB)

@@ -208,13 +208,13 @@ def test_a_locked_tone_with_extra_noise_names_no_cause(streams):
 
 
 def test_the_fallback_l2_is_each_channels_own(streams):
-    """No pcm:t0 and no L1 in the run, so path.dop falls back on L2 [design 9.1]: the record's L2 by channel (2 V
+    """No pcm:t0 in the run, so path.dop falls back on L2 [design 9.1], read at full scale: the record's L2 by channel (2 V
     left, 1 V right, a balance [design 6.1, 13.1]), not the run's one figure (the lower channel's) on both. The DAC's
     right channel is 6 dB down on DSD as on PCM, so each decoded tone is -20 dBFS against its own channel's figure."""
     dsd = Player(_dac(gains=(0.0, -20.0 * math.log10(2.0)))).part("dsd:t20", streams["dsd:t20"])
     inp = MeasInput(parts={"dsd:t20": dsd}, settings={"dac": {"bandEdge": 20000.0, "notchQ": 3.0}, "mainsHz": 50.0,
                         "path": {"extL": 0.0, "extR": 0.0}},
-                    l2_v=1.0, record={"l2VByChannel": {"L": 2.0, "R": 1.0}})
+                    l2_v=1.0, l1_dbfs=0.0, record={"l2VByChannel": {"L": 2.0, "R": 1.0}, "l2BasisRange": {"L": 12, "R": 12}})
     pc = meas_run("path.dop", inp).checks[0]
     ch = pc.figures["channels"]
     assert ch["L"]["fullScaleV"] == pytest.approx(2.0), ch["L"]

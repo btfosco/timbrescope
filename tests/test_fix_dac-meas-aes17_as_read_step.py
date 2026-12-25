@@ -54,7 +54,7 @@ def test_control_l1_and_l2_with_the_step_characterised_or_on_one_range_do_not(la
 
 def test_dynamic_range_departs_where_l2_and_the_noise_are_compared_as_read():
     t60 = RS._part("t60", TA._sine(48000, level=-60.0), rng=6, scale_db=RS.STEP_DB)
-    rec = {"l2VByChannel": {"L": 0.5, "R": 0.5}}
+    rec = {"l2VByChannel": {"L": 0.5, "R": 0.5}, "l2BasisRange": {"L": 0, "R": 0}}
     dr = meas.run("aes17.dynamic_range", TA._inp({"t60": t60}, record=rec))
     for c in "LR":
         r = dr.reading("dynamicRange", c)
@@ -75,7 +75,8 @@ def _sweep():
 def test_thdn_against_output_level_departs_where_a_step_and_l2_are_compared_as_read():
     parts = _sweep()
     # the run's L2, on the lowest range's basis: the step on +6 dBV is compared with it as read
-    res = meas.run("aes17.thdn_vs_level", TA._inp(parts, l2=2.0, record={"l2VByChannel": {"L": 2.0, "R": 2.0}}))
+    res = meas.run("aes17.thdn_vs_level", TA._inp(parts, l2=2.0, record={"l2VByChannel": {"L": 2.0, "R": 2.0},
+                                                                         "l2BasisRange": {"L": 0, "R": 0}}))
     assert any(d.startswith(AS_READ) for d in res.reading("thdnOutput:0", "L").departures)
     assert _as_read(res.reading("thdnOutput:-20", "L")) == []
     # L2 taken from the step at L1 (on +6 dBV): the step on 0 dBV is compared with it as read; L1's step with itself
@@ -85,6 +86,7 @@ def test_thdn_against_output_level_departs_where_a_step_and_l2_are_compared_as_r
     assert _as_read(res.reading("thdnOutput:0", "L")) == []
     # the control: the step characterised, nothing compared as read
     char = TA._char(range_steps_db={"0|6": 0.0})
-    res = meas.run("aes17.thdn_vs_level", TA._inp(parts, analyzer=char, l2=2.0, record={"l2VByChannel": {"L": 2.0}}))
+    res = meas.run("aes17.thdn_vs_level", TA._inp(parts, analyzer=char, l2=2.0, record={"l2VByChannel": {"L": 2.0},
+                                                                                        "l2BasisRange": {"L": 0}}))
     for d in (0, -20):
         assert _as_read(res.reading(f"thdnOutput:{d}", "L")) == [], d

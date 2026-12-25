@@ -73,7 +73,7 @@ def _read(zero, char, path=(0.0, 0.0), **dac):
     """path: the gain set before each input, dB; None: a run that did not save it."""
     settings = {**SETTINGS, "dac": {**SETTINGS["dac"], **dac}, "path": {"extL": path[0], "extR": path[1]} if path else {}}
     res = M.oob_noise(_inp({"zero": zero}, settings=settings, analyzer=None if char is None else char.to_json(),
-                           l2_v=2.0))
+                           l2_v=2.0, record={"l2BasisRange": {"": int(zero.capture.input_range)}}))
     _readable(res)
     return res
 

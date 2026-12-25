@@ -132,7 +132,8 @@ def test_an_l2_without_its_range_is_said_in_one_sentence_where_it_is_used(tmp_pa
               if r["key"] == "dynamicRange" and r["channel"] == "L")
     said = [n for n in dr.notes if "did not save the input range" in n]
     assert len(said) == 1 and A.L2_RANGE_NOT_SAVED in said[0], dr.notes
-    assert "taken as read on the 0 dBV range" in A.L2_RANGE_NOT_SAVED
+    assert "from an earlier version" in A.L2_RANGE_NOT_SAVED and "run the DAC check again" in A.L2_RANGE_NOT_SAVED
+    assert A.L2_NOT_SAVED_DEPARTURE in dr.departures
     run = [n for n in out["record"]["notes"] if "input range" in n]
     assert run == [A.L2_RANGE_NOT_SAVED[0].upper() + A.L2_RANGE_NOT_SAVED[1:] + "."], out["record"]["notes"]
 

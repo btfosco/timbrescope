@@ -501,7 +501,8 @@ def test_power_line_is_judged_by_the_three_times_rule_against_the_analyzers_own_
     for under, word in ((20.0, "verified"), (5.0, "interval"), (-3.0, "bound")):
         own = [h - under for h in hum]
         own_total = 10 * math.log10(sum(10 ** (o / 10) for o in own))
-        res = M.power_line(_inp({"zero": zero192}, analyzer=_mains_cz(zero192, own).to_json(), l2_v=2.0))
+        res = M.power_line(_inp({"zero": zero192}, analyzer=_mains_cz(zero192, own).to_json(), l2_v=2.0,
+                                record={"l2BasisRange": {"": zero192.capture.input_range}}))
         _readable(res)
         for ch in "LR":
             assert res.record["powerLine"][ch]["ownDbv"] == pytest.approx(own)

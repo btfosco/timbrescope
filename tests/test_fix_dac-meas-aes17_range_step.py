@@ -61,11 +61,15 @@ def _char():
     return Characterisation(range_steps_db={"0|6": STEP_DB}).to_json()
 
 
+def _record(ml):
+    """What a later run carries of the DAC check: L2 by channel and the ranges it is on."""
+    return {k: ml.record[k] for k in ("l2VByChannel", "l2BasisRange")}
+
+
 def _l2_and_dr(ladder, t60, char):
     ml = meas.run("aes17.max_levels", TA._inp(ladder, analyzer=char))
-    l2 = ml.record["l2VByChannel"]
-    dr = meas.run("aes17.dynamic_range", TA._inp({"t60": t60}, analyzer=char, record={"l2VByChannel": l2}))
-    return l2, {c: dr.reading("dynamicRange", c).value for c in "LR"}
+    dr = meas.run("aes17.dynamic_range", TA._inp({"t60": t60}, analyzer=char, record=_record(ml)))
+    return ml.record["l2VByChannel"], {c: dr.reading("dynamicRange", c).value for c in "LR"}
 
 
 @pytest.fixture(scope="module")
@@ -86,8 +90,9 @@ def test_l2_read_on_a_higher_range_is_put_on_the_noises_basis(parts):
 
 def test_the_tones_noise_read_on_a_higher_range_is_put_on_l2s_basis(parts):
     same, _, t60, t60_high = parts
-    l2_c, dr_c = _l2_and_dr(same, t60, _char())
-    dr = meas.run("aes17.dynamic_range", TA._inp({"t60": t60_high}, analyzer=_char(), record={"l2VByChannel": l2_c}))
+    _, dr_c = _l2_and_dr(same, t60, _char())
+    rec = _record(meas.run("aes17.max_levels", TA._inp(same, analyzer=_char())))
+    dr = meas.run("aes17.dynamic_range", TA._inp({"t60": t60_high}, analyzer=_char(), record=rec))
     for c in "LR":
         v = dr.reading("dynamicRange", c).value
         assert v == pytest.approx(dr_c[c], abs=0.01), (c, v, dr_c[c])

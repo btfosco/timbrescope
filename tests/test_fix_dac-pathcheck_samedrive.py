@@ -55,7 +55,7 @@ def test_a_level_dropped_after_the_device_check_fails_on_a_later_thd_run(tmp_pat
         assert abs(same.figures["channels"][ch]["earlierDb"]) < PC.LEVEL_CONFIRM_EARLIER_DB, same.figures
     # an L2 whose range was not saved, the analyzer not characterised: the same level is not shown to be the same
     older = _level_check(_thd_after_check(tmp_path / "older", 0.0, basis=None))
-    assert older.word == "cannot tell" and "a range its check did not save" in older.detail, older.detail
+    assert older.word == "cannot tell" and "did not save the range it read on" in older.detail, older.detail
 
 
 def test_a_level_the_clock_gate_rejected_is_still_held_against_the_earlier_run(tmp_path):
