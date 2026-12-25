@@ -157,11 +157,34 @@ def test_every_setting_that_a_step_can_t_change_is_a_line_of_the_block(an):
         assert {f"{m}.{k}" for k in RC.NOT_IN_STEPS.get(m, ()) if m != "dac"} <= set(a[m]), (m, a[m])
         assert {"path.mode", "session.dut"} <= set(a[m]) and a[m]["path.mode"] == "Balanced", (m, a[m])
         runs_dac = m in ST.DAC_CAPABLE + ST.DAC_ONLY
-        assert ({f"dac.{k}" for k in RC.NOT_IN_STEPS["dac"]} <= set(d[m])) is runs_dac, (m, d[m])
+        # (Player conversion only where a person plays the files: the next test)
+        assert ({f"dac.{k}" for k in RC.NOT_IN_STEPS["dac"] if k != "conversion"} <= set(d[m])) is runs_dac and "dac.conversion" not in d[m], (m, d[m])
         assert ("analyzer.rate" in d[m]) is not runs_dac, (m, d[m])
         assert ("dac.source" in d[m]) is (runs_dac and m != "dac"), (m, d[m])
     assert a["noise"]["noise.mains"] == "50 Hz" and a["fr"]["fr.corr"] == "On" and a["fr"]["fr.corrOn"] == "IN L" and a["thd"]["session.dut"].startswith("DUT · ")
     assert d["thd"]["dac.formats"] == "44.1k/16, 48k/24" and d["thd"]["dac.source"] == "Audio device" and a["thd"]["dac.source"] == "Generator" and a["thd"]["analyzer.rate"] == "48 kHz"
+
+
+@BOTH
+def test_what_the_player_converts_is_a_line_of_the_block_and_never_a_control(an, W):
+    """In a DAC check step as in any other that runs with a DAC, where a person plays the files and the project states a
+    conversion; elsewhere no line."""
+    ctl, drive = an
+    run = STACKS + """const out = {}; for (const [n, m, own] of [['dac', 'dac', {}], ['thd', 'thd', {}], ['mine', 'dac', { dac: { player: 'I play them' } }]]) {
+        await open({ name: 'a', steps: [{ meas: m, settings: own }] });
+        out[n] = [read().facts.filter((x) => x[0] === 'dac.conversion'), $$('#creator [data-set="dac.conversion"]').length, $$('#creator select[data-set="dac.player"]').length]; }
+      C.close(true); return out;"""
+    line, converts = [["dac.conversion", "Player conversion", "Resampled or converted"]], "Resampled or converted"
+    for more, want in (({"player": "I play them", "conversion": converts}, {"dac": line, "thd": line, "mine": line}),
+                       ({"player": "I play them", "conversion": "None"}, {"dac": [], "thd": [], "mine": []}),
+                       # (a step that states itself who plays the files: the project's conversion is in force there)
+                       ({"player": "This computer", "conversion": converts}, {"dac": [], "thd": [], "mine": line}),
+                       ({"source": "Audio device", "player": "I play them", "conversion": converts}, {"dac": [], "thd": [], "mine": []})):
+        dac(ctl, **more)
+        got = drive(run, W)
+        assert {n: x[0] for n, x in got.items()} == want and not any(x[1] for x in got.values()), (more, got)
+        # (who plays the files is a pulldown of a DAC check step, and of any step that states it)
+        assert [got[n][2] for n in ("dac", "thd", "mine")] == [0 if "source" in more else 1, 0, 1], (more, got)
 
 
 PROJECT = """const read = (gk) => { const e = $$('#creator .cr-panels select[data-set="' + gk + '"]')[0]; if (!e) return null; const r = e.closest('.row'), l = r.querySelector('.own-line');

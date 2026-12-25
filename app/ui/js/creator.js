@@ -514,7 +514,8 @@
         // (the Stepped frequency sweep's own source has a row in the step while the project's is the analyzer)
         if (m !== 'dac' && (QA.DAC_ONLY.indexOf(m) >= 0 || (QA.DAC_CAPABLE.indexOf(m) >= 0 && (dac || m !== 'tvf')))) add('dac', 'source', QA.termChoice('dac', 'source', d.source));
         if (dac && m !== 'dac' && e.source === 'Test files') add('dac', 'player', QA.termChoice('dac', 'player', e.player));
-        if (dac && m !== 'dac' && e.source === 'Test files' && e.player === 'I play them' && e.conversion && e.conversion !== 'None') add('dac', 'conversion', QA.termChoice('dac', 'conversion', e.conversion));
+        // (in a DAC check step too: its cards have a pulldown for the source and one for the player, and none for this)
+        if (dac && e.source === 'Test files' && e.player === 'I play them' && e.conversion&& e.conversion !== 'None') add('dac', 'conversion', QA.termChoice('dac', 'conversion', e.conversion));
         if (dac && QA.isDigital(SD) && QA.playbackNow(SD)) add('dac', 'device', QA.playbackNow(SD));
         if (dac) add('dac', 'formats', d.formats || 'None');
         add('path', 'mode', SS.path.mode === 'Mixed' ? 'Mixed: outputs ' + w.out + ', inputs ' + w.in : QA.termChoice('path', 'mode', SS.path.mode));

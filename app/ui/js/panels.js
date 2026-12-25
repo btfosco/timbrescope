@@ -1066,7 +1066,9 @@
         // (no playback device of the app's own to choose: the files go wherever the computer's sound goes)
         byMe ? {} : { warn: [d.format === 'DSD' ? 'This computer plays PCM only: for DSD choose Manual.' : '',
           !itself && st.computerPlays && st.computerPlays !== 'simulated' ? 'This computer plays each file to its sound output as Audio MIDI Setup has it: choose the DAC there, as the hookup sheet asks.' : ''] }));
-      if (byMe) rows.push(R.pick('dac', 'conversion', 'Player conversion', choicesOf('dac', 'conversion'), 'dac_conversion'));
+      // (only the project states it: a sequence step has a line under From project instead, where there is a conversion;
+      // creator.js, projectFacts)
+      if (byMe && !(cr && cr.fixed('dac', 'conversion'))) rows.push(R.pick('dac', 'conversion', 'Player conversion', choicesOf('dac', 'conversion'), 'dac_conversion'));
     }
     if (d.source === 'Audio device' || itself) {
       const list = st.devices || [], dev = list.find((x) => x.id === d.device) || null;

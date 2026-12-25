@@ -29,6 +29,7 @@ import dac.native as N
 from app import dacanalyse as DA
 from app import dacsource as DS
 from app import engine as E
+from app import recipes as RC
 from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
@@ -840,6 +841,40 @@ def test_the_setting_goes_out_and_comes_back_with_the_settings_and_is_saved_with
     assert ctl.settings["dac"]["conversion"] == CONVERTS
     with pytest.raises(ApiError):
         ctl.patch_settings({"dac": {"conversion": "Perhaps"}})
+
+
+def test_a_sequence_step_can_t_state_the_conversion_and_the_refusal_says_why(ctl):
+    said = "step 2: dac.conversion can't be set in a step, because Player conversion is set on the DAC page and applies to every step"
+    for m in ("dac", "noise"):
+        raw = {"name": "Own", "steps": [{"meas": "dac"}, {"meas": m, "settings": {"dac": {"conversion": CONVERTS}}}]}
+        with pytest.raises(ApiError) as e:
+            ctl.save_recipe(raw)
+        assert e.value.code == "bad_recipe" and e.value.extra["step"] == 1 and said in e.value.message
+        chk = ctl.check_recipe(raw)
+        assert chk["ok"] is False and chk["problem"]["step"] == 1 and chk["problem"]["message"] == said
+    # a run would leave it out whatever a file holds
+    assert RC.step_patch({"meas": "dac", "settings": {"dac": {"conversion": CONVERTS, "seed": 9}}}, ctl.settings) == {"dac": {"seed": 9}}
+
+
+@pytest.mark.parametrize("conversion", (NONE, CONVERTS))
+def test_every_step_of_a_sequence_runs_with_the_project_s_conversion(ctl, monkeypatch, conversion):
+    """A DAC check and a measurement after it, one short part each, played by hand (the simulated player at each ask)."""
+    plans = DS.plans
+    monkeypatch.setattr(DS, "plans", lambda *a, **k: [dataclasses.replace(next((p for p in plans(*a, **k) if "997" in p.name), plans(*a, **k)[0]), ranges="one", pilots=False)])
+    l1 = {"l1Dbfs": -0.5, "l2V": 2.0, "l2VByChannel": {"L": 2.0, "R": 2.0}}
+    for m in ("dac", "noise"):
+        monkeypatch.setitem(E.ANALYSE, m, lambda raw, s, m=m: dict({"summary": "DAC run", "checks": [], "channels": {"L": {}, "R": {}}},
+                                                                   **({"dac": {"record": l1, "paths": [], "sentence": "", "l1Dbfs": -0.5, "l2V": 2.0}} if m == "dac" else {})))
+    ctl.patch_settings({"session": {"dut": "device", "device": "A DAC"}, "dac": {"conversion": conversion}})
+    _confirm(ctl)
+    rid = ctl.save_recipe({"name": "Check and noise", "session": {"dut": "device"}, "steps": [
+        {"meas": "dac", "settings": {"dac": {"acquisitionS": 0.25}}}, {"meas": "noise", "settings": {"dac": {"acquisitionS": 0.25}}}]})["id"]
+    j = ctl.wait_job(ctl.run_recipe(rid, show=False)["id"], timeout=120)
+    assert j["state"] == "done", j
+    runs = [ctl.session.run_record(r["runId"]) for r in j["results"]]
+    assert [r["meas"] for r in runs] == ["dac", "noise"]
+    assert [r["settings"]["dac"]["conversion"] for r in runs] == [conversion] * 2 and ctl.settings["dac"]["conversion"] == conversion
+    assert [(r["settings"]["dac"]["source"], r["settings"]["dac"]["player"]) for r in runs] == [("Test files", "I play them")] * 2
 
 
 # -- the simulation's own ------------------------------------------------------------------------------------------------

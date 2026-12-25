@@ -156,10 +156,10 @@ def test_a_run_measures_with_the_defaults_whatever_the_pages_hold(ctl):
 def test_what_a_step_leaves_to_the_project_is_what_describes_the_device_and_its_connection():
     """The list, held: only the measurement's own group is put back, never how its page shows a result, and of it the
     Signal generator's file and what the DAC page says of the DAC and its connection stay."""
-    assert RC.PROJECT_OWN == {"gen": ("file",), "dac": ("source", "device", "player", "format", "rate", "bits", "inputBits", "dsdRate",
-                                                        "transport", "dsdFile", "formats", "capture"),
+    assert RC.PROJECT_OWN == {"gen": ("file",), "dac": ("source", "device", "player", "conversion", "format", "rate", "bits", "inputBits",
+                                                        "dsdRate", "transport", "dsdFile", "formats", "capture"),
                               "noise": ("mains",), "fr": ("cal", "corr", "corrOn")}
-    assert {g: set(v) for g, v in RC.NOT_IN_STEPS.items()} == {"dac": {"device", "formats"}, "noise": {"mains"}, "fr": {"cal", "corr", "corrOn"}}
+    assert {g: set(v) for g, v in RC.NOT_IN_STEPS.items()} == {"dac": {"device", "conversion", "formats"}, "noise": {"mains"}, "fr": {"cal", "corr", "corrOn"}}
     for m in ST.MEASUREMENTS:
         p = RC.defaults_patch(m)
         assert list(p) == [m] and set(p[m]) == {k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis")} - set(RC.PROJECT_OWN.get(m, ()))
@@ -562,7 +562,8 @@ def test_the_mains_frequency_is_the_project_s_in_every_step(ctl):
     assert [MS.set_up(ctl, clean, ctl.settings, [clean], None)[0][3]["fr"][k] for k in ("cal", "corr", "corrOn")] == ["On", "On", "IN L"]
 
 
-@pytest.mark.parametrize("g,k,v", [("noise", "mains", 50), ("fr", "cal", "On"), ("fr", "corr", "On"), ("fr", "corrOn", "IN L"), ("dac", "device", "x"), ("dac", "formats", "PCM 48000/24")])
+@pytest.mark.parametrize("g,k,v", [("noise", "mains", 50), ("fr", "cal", "On"), ("fr", "corr", "On"), ("fr", "corrOn", "IN L"), ("dac", "device", "x"),
+                                   ("dac", "conversion", "Resampled or converted"), ("dac", "formats", "PCM 48000/24")])
 def test_a_step_can_t_state_what_is_only_the_project_s(ctl, g, k, v):
     e = code(ctl.save_recipe, {"name": "P", "steps": [{"meas": g, "settings": {g: {k: v}}}]})
     assert e.code == "bad_recipe" and e.extra["step"] == 0 and f"{g}.{k} can't be set in a step, because " in e.message

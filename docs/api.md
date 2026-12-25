@@ -2168,8 +2168,8 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
 - `settings`: `{group: {key: value}}` for the measurement's own group (and `path`, the wiring it needs, and `dac`, the DAC
   and the format it plays; any other group is refused, naming the step and the group). What only the project states
   (`steps.notInSteps` in `GET /api/v1/schema`) is refused, 400 `bad_recipe`: `dac.device`, the audio device, which is left out
-  of anything shared; `dac.formats`, which a run reads as it starts; and, since 0.57.0, `noise.mains`, `fr.cal`, `fr.corr` and
-  `fr.corrOn`. A file in the sequence folder that states one of those four is still listed and opened. Its run is 409
+  of anything shared; `dac.conversion`, which is set on the DAC page and applies to every step; `dac.formats`, which a run
+  reads as it starts; and, since 0.57.0, `noise.mains`, `fr.cal`, `fr.corr` and `fr.corrOn`. A file in the sequence folder that states one of those four is still listed and opened. Its run is 409
   `step_unfit` where the project has another value. A choice may be written in any case, and a number among choices as text
   (`"audio device"`, `"8192"`): since 0.57.0 it is saved, and answered, as `GET /api/v1/schema` writes it. The settings are applied to the project before the step runs, as if set on its page, so
   the page shows what was measured. Where the step's `path` needs another hookup than the one in force (the outputs'

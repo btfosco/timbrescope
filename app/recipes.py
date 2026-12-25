@@ -104,10 +104,12 @@ PROJECT_OWN = {"gen": ("file",),
                "dac": ("source", "device", "player", "conversion", "format", "rate", "bits", "inputBits", "dsdRate", "transport",
                        "dsdFile", "formats", "capture"),
                "noise": ("mains",), "fr": ("cal", "corr", "corrOn")}
-# The project's own that a step can't state either, with why (check): the audio device (never shared), the list
-# everyFormat reads as the run starts, and what is the bench's in every step
+# The project's own that a step can't state either, with why (check): the audio device (never shared), what
+# the person's player does to the files (a fact of the bench: the hookup's sentence hangs on it), the list everyFormat
+# reads as the run starts, and what is the bench's in every step
 _BENCH_S = "every step uses the project's setting. Leave it out"
 NOT_IN_STEPS = {"dac": {"device": "the audio device is chosen on the DAC page and is not saved in anything you share",
+                        "conversion": "Player conversion is set on the DAC page and applies to every step",
                         "formats": "Sequence formats is read from the DAC page when the run starts"},
                 "noise": {"mains": _BENCH_S}, "fr": {"cal": _BENCH_S, "corr": _BENCH_S, "corrOn": _BENCH_S}}
 FORMAT_KINDS = (True, "PCM", "DSD")                    # everyFormat: every entry of dac.formats, or those of one kind
@@ -677,7 +679,7 @@ def check(recipe: Any, idle: bool = False, older: Optional[bool] = None) -> dict
     tokens are worked out against the project before a run), its levels sound, every level token naming one of them
     and doing something as the step sets the rest (no_effect). `idle`, for a file of the user's to stay listed and open
     in the sequence editor: a token that does nothing is let through, and so is a setting that only the project states
-    since 0.57.0 (NOT_IN_STEPS; the DAC page's two never were a step's): saving it is refused. `older`: only the second
+    since 0.57.0 (NOT_IN_STEPS; the DAC page's never were a step's): saving it is refused. `older`: only the second
     is let through (a run: refused where the project has another value). `base`, of a
     file of an earlier version, is read and left out; `preset` stays only where it names one. A recipe as public() gives
     it is made the stored form first (unbind). Raises RecipeError saying what is wrong."""
