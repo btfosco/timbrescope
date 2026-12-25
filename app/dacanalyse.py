@@ -2424,7 +2424,7 @@ def analyse(raw: Any, s: dict) -> dict:
     played_off: List[str] = []             # what was played for the readings withdrawn departed from the standard by
     series_bounds: Dict[int, List[Optional[str]]] = {}
     f0 = float(best_hz or _T.PILOT_HZ)
-    tones = _offset_tones(parts)
+    offset_tones = _offset_tones(parts)
     # [design 7.3; the F1 ruling]: a capture whose block check or pilots show a slip in the transport is said, and
     # every reading that depends on it is withheld (the measurements run again without it, and what changes is a
     # dash); one whose block check flagged a glitch is said, and the readings that hold it are kept and flagged, as it
@@ -2523,7 +2523,7 @@ def analyse(raw: Any, s: dict) -> dict:
         res.readings, k_gated, why = _gate_result(name, res.readings, rep0, f0, excess_max_s, margin_db,
                                                   record.get("testLevels"),
                                                   rates_now={int(p.spec.rate) for p in parts.values()
-                                                             if p.spec.fmt == "dsd"}, tones=tones)
+                                                             if p.spec.fmt == "dsd"}, tones=offset_tones)
         if name == "aes17.thdn_vs_level":
             # [AES17 6.3.3, 6.3.4; design 0, rule 3]: the sweep judged again on the steps the gate left as figures
             _A17.level_sweep_departures(res)

@@ -3909,7 +3909,7 @@ def _dop_scale(inp: MeasInput, on: Part) -> Tuple[Dict[str, float], Dict[str, st
 
 
 def _lock_elsewhere(pc: PathCheck, chosen: Part, others: Sequence[Part],
-                    fs_by: Mapping[str, float]) -> PathCheck:
+                    fs_by: Mapping[str, float], converts: bool = False) -> PathCheck:
     """pc, the DoP check on `chosen`, with the run's other DSD tone captures looked at for lock lost [design 4.4, 6.2],
     each part's own and its further ones (one range up, the first range read again [design 7.2 items 2, 3]; an
     overloaded one is not looked at; figures "lockLookedAtFurther"), those of `chosen` among them:
@@ -3917,12 +3917,13 @@ def _lock_elsewhere(pc: PathCheck, chosen: Part, others: Sequence[Part],
     out. A burst of hiss (lock lost for a moment) fails it in any of them; no decoded tone, or the tone in a hiss (a
     whole record out of lock), only in a tone at DOP_LOCK_ELSEWHERE_FROM_DB or over, as _dop judges them; the detail
     names the capture judged and those looked at, and for what. The program's own way of stating what the result
-    covers."""
+    covers. converts: the player is stated as converting the files (converting): each part's own capture alone is looked
+    at, as in 0.62.0, whose words name no other."""
     looked, further, lost, bursts_only = [], [], [], []
     own = {id(p) for p in others}
     others = [dataclasses.replace(p, name=label) if id(p) not in own else p
               for label, p in _records([chosen, *others])
-              if p is not chosen and (id(p) in own or not p.capture.overloaded)]
+              if p is not chosen and (id(p) in own or not (converts or p.capture.overloaded))]
     for p in others:
         if getattr(p.spec, "kind", None) != "sine" or any(
                 float(ln.amp) > _T.DSD_SACD_REF_AMP for ln in p.sent.lines if getattr(ln, "role", "tone") == "tone"):
@@ -3975,12 +3976,13 @@ def _proc_dop(inp: MeasInput) -> Result:
     # PCM full scale as S11 reads it, each channel's own [design 4.4, 10.3 S11; design 6.1, 13.1]
     chosen = cands[0]
     fs_by, how, est, unplaced = _dop_scale(inp, chosen)
-    pc = _lock_elsewhere(_dop(chosen, None, fs_by, dop_silent(inp), est, unplaced), chosen, cands[1:], fs_by)
+    converts = converting(_dac_settings(inp))
+    pc = _lock_elsewhere(_dop(chosen, None, fs_by, dop_silent(inp), est, unplaced), chosen, cands[1:], fs_by, converts)
     held = [f"{ch}, {how[ch]}" for ch in pc.figures.get("channels", {}) if ch not in fs_by and inp.has("pcm:t0")]
     if held:
         pc = PathCheck(pc.name, pc.word, f"{pc.detail} PCM full scale withheld: {'; '.join(held)}.", pc.figures,
                        reason=pc.reason, reasons=pc.reasons)
-    if converting(_dac_settings(inp)):
+    if converts:
         pc = _dop_converted(pc)
         pc = dataclasses.replace(pc, detail=pc.detail + (f" PCM full scale withheld: {'; '.join(held)}." if held else ""))
     rds = []

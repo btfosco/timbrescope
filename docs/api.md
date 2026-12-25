@@ -3645,8 +3645,10 @@ strings, never "passed": `rate` (the rate-check tone's image 100 Hz above it, wh
 driven channel; `failed` where an image stands well over the noise where a converter at another rate puts it, even
 beside the expected one, the places in `figures.displaced`, and where a line stronger than the expected image, or with
 no expected image seen, stands at no place a converter at any of the program's rates puts one: `figures.unexplained` is
-then true and the text says the path resampled to some other rate or another signal is present; where no expected image
-is seen and the line that fails the check lies on a multiple of the USB frame rate, the text says a USB frame-rate line
+then true, and the text says, where the expected image is seen, that the path resampled to some other rate or another
+signal is present (`reason` `line-unexplained`), and where it is not, that no image was detected and what the strongest
+other line is (`image-filtered`, below); where no expected image
+is seen and the line taken for an image lies on a multiple of the USB frame rate, the text says a USB frame-rate line
 can't be ruled out and `figures.usbLineHz` is that line; each channel is read beside the first of the run's 997 Hz
 tones that drives it; `cannot tell` where the expected image stands and a line
 over the noise stands elsewhere above half the rate, weaker than it and at none of the other rates' image places, the
@@ -3683,7 +3685,7 @@ with the range its L2 is on and the earlier check's (`dacLevels.l2BasisRange`), 
 compared, true only where every channel was compared and is within), `word length (toggle)`, `word length
 (sub-LSB tone)` and `word length (dither)` (three ways of seeing whether the low bits arrive; the toggle's
 `figures.bitsInUse` counts a bit only where its record's noise rules out a shorter word with TPDF dither, which keeps
-the toggles' mean, and `figures.lastToggleSeen` is the last toggle seen to fall, so over a noisy analyzer a clean path
+the toggles' mean, and `figures.lastToggleSeen` is the last toggle seen to fall, counted as a bit or not, so over a noisy analyzer a clean path
 can show fewer bits than it toggles and is `cannot tell`; where a channel's later toggles are what a shorter word's
 dither explains, `figures.channels.<ch>.ditheredFrom` names the bit, the bits in use are only those before it, even
 where a later toggle fails, and `figures.bitsInUseFound` is false; `figures.bitsInUse` is so the width the noise
@@ -3784,7 +3786,9 @@ checks, `dop` and `lock and switching` are reported and not judged. Their `word`
 `player-converts` and `figures.converting` is true. Their other figures are unchanged. The window shows "not judged",
 and in the result's `checks` they are `ok`. Their `detail` gives what was measured (levels, lines, noise) and nothing
 about what the DAC received. The check still fails if the rate-check tone does not come through, or if a DSD tone
-comes out as hiss or not at all (`reason` `dsd-hiss`).
+comes out as hiss or not at all (`reason` `dsd-hiss`). `rate` is then read on both channels beside the run's first 997 Hz
+tone; `dop` and `lock and switching` look at the first capture of each DSD tone alone, and `figures.lockLookedAtFurther`
+is empty; and "Bits in use (toggle, narrow band)" is a dash, never a lower bound.
 
 In `continuity`, a record whose block check failed is `cannot tell`, not flagged, if the player can explain every one
 of its flags. The player can explain a flag in two cases: (1) its level change and its time step are both within what

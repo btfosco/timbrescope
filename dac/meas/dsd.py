@@ -1991,7 +1991,8 @@ def s11_lock(inp: MeasInput) -> Result:
         except ValueError as e:
             res.readings.append(_M.dash("dopLock", "DoP lock: the decoded tone's THD+N", "dB", str(e)))
         else:
-            pc = _PC._lock_elsewhere(pc, part, [inp.part(n) for n in cands[1:]], fs_by)
+            converts = _PC.converting((inp.settings or {}).get("dac"))
+            pc = _PC._lock_elsewhere(pc, part, [inp.part(n) for n in cands[1:]], fs_by, converts)
             # where each channel's PCM full scale came from, and the channels whose pcm:t0 could not be read withheld
             # in path.dop's words (dac.pathcheck._proc_dop): each channel its own [design 6.1, 13.1]
             chs = list(pc.figures.get("channels") or {})
@@ -2002,7 +2003,7 @@ def s11_lock(inp: MeasInput) -> Result:
                            else "; ".join(f"{ch}: {how_by[ch]}" for ch in shown))) if shown else ""
             tail = f" PCM full scale withheld: {'; '.join(f'{ch}, {how_by[ch]}' for ch in held)}." if held else ""
             pc = dataclasses.replace(pc, name="lock and switching", detail=f"{pc.detail} (on {part.name}{how}){tail}")
-            if _PC.converting((inp.settings or {}).get("dac")):          # (as path.dop)
+            if converts:                                                 # (as path.dop)
                 pc = _PC._dop_converted(pc)
                 pc = dataclasses.replace(pc, detail=pc.detail + tail)
             res.checks.append(pc)

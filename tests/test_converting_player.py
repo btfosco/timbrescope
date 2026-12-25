@@ -319,7 +319,9 @@ def test_the_word_length_is_a_reading_of_the_player_s_output_never_the_dac_s_inp
 def test_dop_is_reported_not_judged_but_a_hiss_still_fails(dsd_stream):
     dsd = dict(BY_HAND, format="DSD")
     locked, hiss = ({"dsd:t0": _dop_part(dsd_stream, accepts=a)} for a in (True, False))
-    was, now = (_checks("path.dop", locked, d, l2_v=2.0) for d in (dsd, dict(dsd, conversion=CONVERTS)))
+    # (the L2 was read at full scale, on this tone's range: an L2 alone confirms nothing since then)
+    full = {"l2_v": 2.0, "l1_dbfs": 0.0, "record": {"l2VByChannel": {"L": 2.0, "R": 2.0}, "l2BasisRange": {"L": 0, "R": 0}}}
+    was, now = (_checks("path.dop", locked, d, **full) for d in (dsd, dict(dsd, conversion=CONVERTS)))
     assert was.checks[0].word == "confirmed" and was.checks[0].reason is None
     assert was.checks[0].detail.startswith("The DAC decodes the DoP stream: L: the tone at ")
     lock = _checks("dsd.s11_lock", locked, dict(dsd, conversion=CONVERTS), l2_v=2.0).checks[0]
