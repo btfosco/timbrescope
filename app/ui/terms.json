@@ -24413,8 +24413,8 @@
     "dac.conversion"
    ],
    "lines": {
-    "None": "The player sends each file to the DAC as it is written.",
-    "Resampled or converted": "It oversamples, changes the sample rate or makes DSD."
+    "None": "The player sends each file to the DAC unchanged.",
+    "Resampled or converted": "The player oversamples the files, changes their sample rate or converts them to DSD."
    }
   },
   {

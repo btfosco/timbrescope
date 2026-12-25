@@ -3308,7 +3308,7 @@ files and plays them itself, one by one, to this computer's sound output; or a p
 asked: `dac.player`; the app listens). The `dac` group holds the rest: `player` (`"This computer"`, the default, or
 `"I play them"`: who plays the test files, shown when File playback is selected), `conversion` (`"None"`, the default, or
 `"Resampled or converted"`: whether that player changes the files before the DAC, by oversampling, sample-rate conversion
-or conversion to DSD; shown, and read, only with test files and `player` `"I play them"`),
+or conversion to DSD; shown and used only with test files and `player` `"I play them"`),
 `format` (`PCM` or `DSD`), `rate` and `bits` (16 or 24), `dsdRate` and `transport` (DoP), `dsdFile` (`DSF`, the
 default, or `DSDIFF`: the file DSD test files are written as, shown with the DSD rows), `dither` (`Triangular` or
 `Off`), `zero` (what digital silence is: dither alone, all-zero codes, or both), `profile`, `modDither` and `seed` (the
@@ -3396,7 +3396,7 @@ resampling or effects, or, with `dac.conversion` `"Resampled or converted"`, the
 DAC, with no volume control or other effects; with `dac.player` `"This computer"`: the DAC is this computer's sound output, set to the
 rate and word length on the DAC page, and this computer's volume is at full). Its `key` is
 `dac|<source>|<device id>|<PCM or DSD>|<output>|in <inputs' wiring>`, then with test files `|player <dac.player>`,
-`|converts` where `dac.conversion` says that the person's player converts them,
+`|converts` when `dac.conversion` is `"Resampled or converted"`,
 `|ext <dB before IN L> <dB before IN R>` where a gain or divider before the inputs is set (`path.extL`, `path.extR`: a
 DAC's readings are scaled for it, as an analogue run's are, and a check says it), `|fs <volts>` when `dac.fullScaleV` is given (the volts exactly as set, `|fs 2.5`), and `|demo` in demo mode
 (`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`:
@@ -3554,33 +3554,41 @@ and `figures.parts`. In a result's `checks` they come out as `ok` (confirmed), `
 `outcome` where the outcome is not confirmed. Every DAC result carries the sentence of what was checked: "path checked for rate,
 word length, level and continuity" (with test files: for rate and word length only, as a player's volume or equaliser
 passes every measured check; with `dac.conversion` `"Resampled or converted"`: "The player converts the files: the path's
-rate and word length are read, not judged").
+sample rate and word length are reported, not judged").
 
-A run whose block check flagged a record keeps it in `record.broken` (a step in time) or `record.glitches`, with the
-words and `flags`: each flag's `kind` (`slip`, `gap` or `glitch`), `block` (from 1), `levelDb` and `stepS` (null where the
-check gives none). A run made by 0.61.0 or before has the words alone.
+If the block check flagged a record, the run lists that record in `record.broken` (a step in time) or
+`record.glitches`, with `words` and `flags`. Each flag has `kind` (`slip`, `gap` or `glitch`), `block` (from 1),
+`levelDb` and `stepS` (null where the check gives none). Runs made with 0.61.0 or earlier have only `words`.
 
 **A player that converts the files** (`dac.conversion`, test files played by a person): `rate`, the three word-length
-checks, `dop` and `lock and switching` are reported and not judged. Their `word` is `not shown` with the `reason`
-`player-converts` and `figures.converting` true, their other figures as ever, and the window says "not judged"; in the
-result's `checks` they are `ok`. Their `detail` gives what was read (levels, lines, noise) and says nothing of what the DAC
-received. A rate-check tone that does not come through still fails, and so does a DSD tone (`reason` `dsd-hiss`). In
-`continuity` a record whose block check failed is `cannot tell`, not flagged, where each of its flags may be the
-player's own doing: its level change and its time step are both within what the other lines and the noise in that record
-can do to a block, or it is a level flag in the record's first or last block with a time step below one frame and a
-level change of 1 dB at most (the player's filter settling). `reasons` gives `player-tones` for such a record,
-`figures.playerTones` lists them, and the run's own check (`stream.glitch`, `reason` `player-tones`) keeps the readings
-that hold it, flagged. A record with any other flag fails the check as ever. Each record asked has `blockMoves` in
+checks, `dop` and `lock and switching` are reported and not judged. Their `word` is `not shown`, their `reason` is
+`player-converts` and `figures.converting` is true. Their other figures are unchanged. The window shows "not judged",
+and in the result's `checks` they are `ok`. Their `detail` gives what was measured (levels, lines, noise) and nothing
+about what the DAC received. The check still fails if the rate-check tone does not come through, or if a DSD tone
+comes out as hiss or not at all (`reason` `dsd-hiss`).
+
+In `continuity`, a record whose block check failed is `cannot tell`, not flagged, if the player can explain every one
+of its flags. The player can explain a flag in two cases: (1) its level change and its time step are both within what
+the other lines and the noise in that record can cause; (2) it is a level flag in the record's first or last block,
+with a time step below one frame and a level change of 1 dB at most, or of the limit in case 1 where that is larger
+(the player's filter settling). `reasons` gives `player-tones` for such a record, `figures.playerTones` lists them,
+and the run's own check (`stream.glitch`, `reason` `player-tones`) keeps and flags the readings that use the record. A
+record with any other flag fails the check as usual. Each record tested in this way has `blockMoves` in
 `figures.parts`: `levelDb` and `stepS` (the bounds, twice what one block can be off), `ratio`, `channel`, `toneDbv`,
 `near` (the lines close to the tone, `hz` and `dbv`), `lineHz` and `lineDbv` (the strongest other line) and `noiseDbv`
-(dB re 1 V RMS). Every reading named after a clause has the departure "the player converts the files before the DAC, so
-this is a reading of the player and the DAC together", so none is named "AES17" alone; a rate the words would call the
-DAC's is "the file's rate"; the DSD filter's response and 3 dB point (`dsdFilter`, `dsdFilterCut`) are withheld, with
-the cause. The run's record has `playback.conversion` and a note, its presentation a `pageNote`, and its CSV the lines
-`Player conversion` and `measured through`. The word length read through such a player is never carried to later runs as
-the DAC's. Without a conversion stated, a rate check that saw no image, and whose strongest other line is at no rate's
-image place, fails with the `reason` `image-filtered`; with neither the rate-check tone nor the reference through,
-whatever else stands there, with `nothing-through`.
+(dB re 1 V RMS).
+
+Every reading named after a clause has the departure "the player converts the files before the DAC, so this is a
+reading of the player and the DAC together", so none is named "AES17" alone. Texts that otherwise say "the DAC's rate"
+say "the file's rate". The DSD filter's response and 3 dB point (`dsdFilter`, `dsdFilterCut`) are withheld, with the
+reason. The run's record has `playback.conversion` and a note, its presentation a `pageNote`, and its CSV the lines
+`Player conversion` and `measured through`. The word length measured through such a player is never used as the DAC's
+in later runs.
+
+With `dac.conversion` `"None"`, a rate check fails with the `reason` `image-filtered` if it detects no image and the
+strongest other line is not at the image frequency of any PCM sample rate. With either setting, it fails with
+`nothing-through` if neither the rate-check tone nor the reference came through and another line was detected above
+half the sample rate; with no such line, the check fails with the same words and no `reason` in the run's record.
 
 ### A DAC result
 
