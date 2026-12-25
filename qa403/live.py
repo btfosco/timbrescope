@@ -69,7 +69,7 @@ class LiveBlock:
     input_wiring: str
     at: float                      # time.monotonic() when the block was complete
     filled: Tuple[Tuple[int, int], ...] = ()     # frames of it that are silence put in for lost ones: (first, past the last)
-    underruns: int = 0             # stats.underruns as its last transfer was read: the reader may be far past it by now
+    underruns: int = 0             # the times the queue had run dry before its last transfer: the reader may be far past it by now
 
 
 @dataclass
@@ -389,6 +389,8 @@ class LiveSession:
         self._spoilt: Optional[BaseException] = None              # what stopped the thread that makes the blocks
         self._failing = False                                     # the stream has failed: nothing waits for room any more
         self._left = False                                        # stop() gave up waiting: the analyzer is given back as it ends
+        self._over = False                                        # its thread is done with the analyzer
+        self._then: Optional[Callable[[], None]] = None           # left to that thread to do as it ends (when_ended)
         self.stop_failed: Optional[str] = None                    # why the analyzer's stream couldn't be stopped (Stream.stop_failed)
         self.queued_s = 0.0                                       # how long the queue in use lasts: ahead_s, or what the analyzer's took
         self._wave = None
@@ -519,6 +521,14 @@ class LiveSession:
         if self.qa._live is self:
             self.qa._live = None
 
+    def when_ended(self, f: Callable[[], None]) -> bool:
+        """Have the session's thread do f as the last thing it does with the analyzer. False if it is done with it already."""
+        with self._lock:
+            if self._over or not self.running:
+                return False
+            self._then = f
+            return True
+
     @property
     def running(self) -> bool:
         return self._thread is not None and not self._finished.is_set()
@@ -549,8 +559,14 @@ class LiveSession:
             with scheduling.quick_turns():
                 self._session()
         finally:
-            if self._left:
-                self._give_back()
+            with self._lock:
+                self._over, then = True, self._then
+            try:
+                if then is not None:
+                    then()
+            finally:
+                if self._left:
+                    self._give_back()
 
     def _session(self) -> None:
         try:
@@ -659,7 +675,6 @@ class LiveSession:
         self._ending = False
         depth, silent = stream_depth(fs, self.ahead_s), bytes(P.CHUNK_BYTES)
         skip = signals.lead_frames(fs) + int(qa.settle_s * fs)   # latency, and the inputs settling
-        st = qa.transport.open_stream(depth, *((self.ahead_s,) if self.ahead_s != STREAM_QUEUE_S else ()))
         self.stats.segments += 1
         underruns0 = self.stats.underruns
         # a simulated analyzer that isn't at real time gives its data as fast as they are taken: it waits for the blocks
@@ -668,6 +683,7 @@ class LiveSession:
         maker = threading.Thread(target=self._make_blocks, args=(way, self.stats.segments, skip), name="qa403-live-blocks", daemon=True)
         put = got = tail = 0
         dry = set()                                    # the transfers before which the queue was seen empty
+        ahead = (self.ahead_s,) if self.ahead_s != STREAM_QUEUE_S else ()
 
         def made() -> None:
             """No more transfers: the blocks of those that came are made, and their thread has ended."""
@@ -682,6 +698,7 @@ class LiveSession:
             made()
             self._failed(e)
             self.ready.end()
+        st = qa.transport.open_stream(depth, *ahead)   # (whatever is made for it is made: from here on it is closed again)
         try:
             maker.start()
             while True:
@@ -711,7 +728,8 @@ class LiveSession:
                 way.send(Transfer(got, got * n - skip, data, len(data) // P.FRAME_BYTES,
                                   st.arrived if st.arrived is not None else read, got in dry,
                                   keep=tail < TAIL_CHUNKS,              # ending: the last inputs aren't needed
-                                  read=read if paced else 0.0, underruns=self.stats.underruns))
+                                  read=read if paced else 0.0, underruns=self.stats.underruns - sum(k > got for k in dry)))
+                dry.discard(got)
                 got += 1
                 if not paced:
                     way.wait_empty(lambda: self._stopping or self._spoilt is not None)
@@ -782,15 +800,16 @@ class LiveSession:
         elif self._tone is not None and self._may_play():
             g.tone(*self._tone)                          # fade in from silence
         depth = stream_depth(fs)
-        st = qa.transport.open_stream(depth)
         self.stats.segments += 1
         seg = self.stats.segments
         skip = signals.lead_frames(fs) + int(qa.settle_s * fs)   # latency, fade-in, and the inputs settling
         cal_l, cal_r = qa.calibration.adc_db[qa.input_range]
         blocks = _Blocks(self.block, self.hop, skip)
         tail = 0
-        queued = 0
+        queued = got = 0
+        dry = set()                                    # the transfers before which the queue was seen empty
         underruns0 = self.stats.underruns              # before this segment: the stream's own count is added live below
+        st = qa.transport.open_stream(depth)           # (whatever is made for it is made: from here on it is closed again)
         try:
             while True:
                 while queued < depth and tail < TAIL_CHUNKS:
@@ -800,7 +819,10 @@ class LiveSession:
                     vl, vr = g.render(P.CHUNK_FRAMES)
                     if sounding or not g.silent:
                         self.stats.sounding += P.CHUNK_FRAMES
+                    before = st.stats.underruns
                     st.put(self._dac(vl, vr))
+                    if st.stats.underruns > before:
+                        dry.add(got + queued)
                     queued += 1
                     self.stats.chunks += 1
                     if silent_chunk:
@@ -809,6 +831,8 @@ class LiveSession:
                     break
                 raw_l, raw_r = P.deinterleave_in(st.get())
                 queued -= 1
+                dry.discard(got)
+                got += 1
                 self.stats.underruns = underruns0 + st.stats.underruns      # live: an underrun shows at once, not at the segment's end
                 if tail >= TAIL_CHUNKS:
                     continue                             # ending: the last inputs aren't needed
@@ -817,7 +841,7 @@ class LiveSession:
                     # while live runs acts from the next change, not from the next segment
                     settle = int(max(TONE_SETTLE_S, float(getattr(self, "settle_s", 0.0) or 0.0)) * fs)
                     self._emit(blocks.l, blocks.r, cal_l, cal_r, seg, start, settle, self._tone is not None or self._wave is not None,
-                               self.stats.underruns)
+                               self.stats.underruns - sum(k >= got for k in dry))
         finally:
             st.close()
             self.stop_failed = st.stop_failed

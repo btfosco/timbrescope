@@ -13,6 +13,8 @@ from app import check384 as CK
 from app import engine as E
 from app import pop as POP
 from app import settings as ST
+from app.controller import Controller
+from app.store import Store
 from qa403 import QA403, scheduling
 from qa403 import live as LV
 from qa403 import protocol as P
@@ -210,6 +212,97 @@ def test_the_losses_wait_for_the_last_arrivals_to_be_judged(monkeypatch):
     assert early == [] and [(e["frame"], e["frames"]) for e in out[0]] == [(6 * CHUNK, 9216)]       # 4 transfers pass before frame 0
 
 
+def writes_and_closes(fake, streams):
+    """What the transport is asked for from here on, in order: each register, "stream closed" and "transport closed"."""
+    seen, write, close, stream_close = [], fake.write_register, fake.close, streams[-1].st.close
+    fake.write_register = lambda reg, value: (seen.append(reg), write(reg, value))[1]
+    fake.close = lambda: (seen.append("transport closed"), close())[1]
+    streams[-1].st.close = lambda: (stream_close(), seen.append("stream closed"))[0]
+    return seen
+
+
+@pytest.mark.parametrize("stopped_before", [False, True])
+def test_closing_the_analyzer_waits_for_a_stream_that_is_still_open(bench, impatient, stopped_before):
+    """The stream's close is held past stop()'s wait: no register is written and the connection isn't closed under the
+    session's thread. Both are done as the stream has closed, by that thread."""
+    qa, streams = bench
+    live = qa.live(block=4096, queue_blocks=2)
+    live.next_block()
+    streams[0].close_gate.clear()
+    if stopped_before:
+        live.stop()
+    seen = writes_and_closes(qa.transport, streams)
+    with pytest.raises(TransferError, match="has not stopped, so the connection is still open"):
+        qa.close()
+    assert seen == [] and qa.transport.is_open and not qa.connected and live.running
+    with pytest.raises(QA403Error):
+        qa.connect()                                               # (not while the old stream is open on it)
+    streams[0].close_gate.set()
+    assert ended(live) and qa._live is None and not qa.transport.is_open
+    assert seen == [P.REG_STREAM, "stream closed", P.REG_STREAM, P.REG_OUTPUT_RANGE, P.REG_INPUT_RANGE, "transport closed"]
+    qa.close()                                                     # and once more does nothing
+    assert seen[-1] == "transport closed" and seen.count("transport closed") == 1
+
+
+def test_closing_the_analyzer_ends_a_session_that_can_end_first(bench):
+    qa, streams = bench
+    live = qa.live(block=4096, queue_blocks=2)
+    live.next_block()
+    seen = writes_and_closes(qa.transport, streams)
+    qa.close()
+    assert ended(live) and seen.index("stream closed") < seen.index("transport closed") == len(seen) - 1
+
+
+def test_the_app_lets_go_of_an_analyzer_whose_stream_has_not_stopped_and_says_what_is_left(tmp_path, impatient, monkeypatch):
+    monkeypatch.setattr(POP, "_settle", lambda ctx: {})
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Left open")
+    c.connect()
+    c.patch_settings({"pop": {"duration": 2.0, "range": 42}, "analyzer": {"settle": 0.1}})
+    fake, streams = c.qa.transport, []
+    real = fake.open_stream
+
+    def open_stream(*a, **k):
+        streams.append(Planted(real(*a, **k)))
+        streams[-1].close_gate.clear()
+        return streams[-1]
+    fake.open_stream = open_stream
+    try:
+        j = c.wait_job(c.run("pop")["id"], 60)
+        assert j["state"] == "failed" and "has not stopped" in j["error"]
+        c.disconnect()
+        assert c.qa is None and fake.is_open and any("the connection is still open" in e["text"] for e in c.log())
+    finally:
+        c.shutdown()
+        [st.close_gate.set() for st in streams]
+    assert until(lambda: not fake.is_open)
+
+
+@pytest.mark.parametrize("what", ["the queue", "the thread", "the blocks of a tone"])
+def test_a_stream_is_closed_where_what_it_needs_cannot_be_made(bench, monkeypatch, what):
+    """No memory, or no thread to be had, just as the stream has opened."""
+    qa, streams = bench
+    was = sys.getswitchinterval()
+
+    def none(*a, **k):
+        raise MemoryError("none left (planted)")
+    init = threading.Thread.__init__
+    qa.arm(0.0)
+    with monkeypatch.context() as mp:
+        if what == "the queue":
+            mp.setattr(LV, "_Way", none)
+        elif what == "the thread":
+            mp.setattr(threading.Thread, "__init__", lambda self, *a, **k: none() if k.get("name") == "qa403-live-blocks" else init(self, *a, **k))
+        else:
+            mp.setattr(LV, "_Blocks", none)
+        with pytest.raises(MemoryError, match="planted"):
+            with qa.live(block=4096, **(dict(tone_hz=1000.0, tone_dbv=-20.0) if what == "the blocks of a tone" else {})) as live:
+                live.next_block()
+    assert qa._live is None and not live.running and sys.getswitchinterval() == was
+    assert all(st.st.closed for st in streams) and not qa.transport.is_streaming()
+    assert len(qa.record(4096).left) == 4096
+
+
 @pytest.mark.parametrize("name", ["qa403-live", "qa403-live-blocks"])
 def test_a_thread_that_cannot_start_leaves_nothing_set(bench, monkeypatch, name):
     qa, streams = bench
@@ -277,8 +370,8 @@ def test_an_error_as_the_interval_is_taken_gives_it_back(monkeypatch):
 
 # -- the real transport's stream over the modelled device ----------------------------------------------------------------------
 
-def usb_stream(depth=19, ahead=T.STREAM_QUEUE_S, **how):
-    dev = LA.Device(FS, **how)
+def usb_stream(depth=19, ahead=T.STREAM_QUEUE_S, make=LA.Device, **how):
+    dev = make(FS, **how)
     t = T.UsbTransport()
     t._usb1, t._h, t._ctx, t.ping_in_streams = dev.usb1, dev, dev, False
     return T._UsbStream(t, depth, ahead), dev
@@ -342,6 +435,86 @@ def test_an_analyzer_that_is_gone_is_no_queue_that_is_full(ep):
     st.close()
 
 
+@pytest.mark.parametrize("ep", [P.EP_DATA_OUT, P.EP_DATA_IN])
+@pytest.mark.parametrize("how", ["not found", "an I/O error, and it has left the bus"])
+def test_an_analyzer_unplugged_as_the_queue_fills_is_said_to_be_unplugged(ep, how):
+    st, dev = usb_stream(75, 0.8)
+
+    def refuse(e, k):
+        if (e, k) != (ep, 40):
+            return False
+        dev.gone = True
+        return LA.NotFound("not found") if how == "not found" else True
+    dev.refuse = refuse
+    with pytest.raises(Unplugged):
+        for _ in range(40):
+            st.put(LA.SILENCE)
+    assert st.depth == 75
+    st.close()
+
+
+class ByHand(LA.Device):
+    """Its transfers complete only when the test lets them: those of the pairs under `upto`, and any that was cancelled."""
+
+    def __init__(self, fs, **how):
+        super().__init__(fs, **how)
+        self.upto = 0
+
+    def handleEventsTimeout(self, timeout):
+        with self.lock:
+            ready = [tr for _, tr in self.due if tr.idx < self.upto or tr.status]
+            self.due = [x for x in self.due if x[1] not in ready]
+        for tr in ready:
+            tr.out = False
+            tr.done(tr)
+        time.sleep(0.0 if ready else 0.001)
+
+    def pairs(self):
+        """The pairs of which something is in flight."""
+        with self.lock:
+            return {tr.idx for _, tr in self.due}
+
+
+@pytest.mark.parametrize("ep", [P.EP_DATA_OUT, P.EP_DATA_IN])
+@pytest.mark.parametrize("done", [0, 5])
+def test_a_shallower_queue_never_holds_more_pairs_than_its_depth(monkeypatch, ep, done):
+    """75 pairs asked for; the 40th's output, or its input, is refused, with `done` pairs already back. 39 - done whole pairs
+    are in flight then, and that is the depth from there on, whatever completes when."""
+    st, dev = usb_stream(75, 0.8, make=ByHand, refuse=lambda e, k: (e, k) == (ep, 40))
+    for _ in range(39):
+        st.put(LA.SILENCE)
+    dev.upto = done
+    assert until(lambda: len(dev.pairs()) == 39 - done and st.pending_out == 39 - done)
+    put = st.put(LA.SILENCE)
+    first = 39 if put is False else 40                             # the next pair's number; the 40th has its output in flight
+    assert put is not (ep == P.EP_DATA_OUT) and st.depth == 39 - done == len(dev.pairs()) - (first - 39)
+
+    enough = threading.Event()
+
+    def feed():
+        while not enough.is_set():
+            try:
+                st.put(LA.SILENCE)
+            except (TransferError, OSError):
+                return
+    feeder = threading.Thread(target=feed, daemon=True)
+    feeder.start()
+
+    def full(upto):
+        """With the pairs under `upto` back, `depth` more can be queued, and the next waits."""
+        assert until(lambda: st.next_put == upto + st.depth)
+        time.sleep(0.1)
+        assert st.next_put == upto + st.depth and len(dev.pairs()) <= st.depth
+    for upto in (done + 2, done + 10, first, first + 100):
+        dev.upto = upto
+        full(upto)
+    enough.set()
+    dev.upto = 10 ** 9
+    feeder.join(10)
+    st.close()
+    assert st.stop_failed is None
+
+
 def test_the_wait_for_a_transfer_is_as_much_longer_as_the_queue(monkeypatch):
     for ahead, seconds in ((T.STREAM_QUEUE_S, 2.0), (0.8, 2.6)):
         st, _dev = usb_stream(75 if ahead > 0.2 else 19, ahead)
@@ -394,17 +567,56 @@ def test_a_stream_that_could_not_be_stopped_is_said_with_the_recording(monkeypat
 
 # -- other users of a session that only listens ----------------------------------------------------------------------------------
 
-def test_a_block_carries_the_count_of_dry_queues_as_it_stood_then(bench):
-    """The queue seen empty before transfer 30. The reader is past it by the time the first block is taken."""
+@pytest.mark.parametrize("plays", [{}, dict(tone_hz=1000.0, tone_dbv=-20.0)])
+def test_a_block_carries_the_count_of_dry_queues_as_far_as_it_reaches(bench, plays):
+    """The queue seen empty before transfer 30. The reader is past it by the time the first block is taken; and as it was
+    seen, 18 of the transfers before it were still to be read: a block made of those is from before the interruption."""
     qa, streams = bench
+    qa.arm(0.0)
     qa.transport.lose = [(30 * CHUNK, 0, "dry")]
-    with qa.live(block=8192, queue_blocks=64) as live:
+    with qa.live(block=8192, queue_blocks=64, **plays) as live:
         assert until(lambda: streams and streams[0].got > 40)
         got = [live.next_block() for _ in range(9)]
-    # block n ends with transfer 4 n + 7 (4 pass before frame 0); the queue of 19 is filled before the first is read, so the
-    # count is seen from the read after transfer 30 was queued: 30 - 19 = 11 on
-    counts = [b.underruns for b in got]
-    assert counts[0] == 0 and counts[-1] == 1 and counts == sorted(counts)
+    # block n ends with transfer 4 n + 7 (4 pass before frame 0): the sixth, 27; the seventh, 31
+    assert [b.underruns for b in got] == [0] * 6 + [1] * 3
+
+
+def test_continuous_mode_starts_its_average_again_with_the_block_after_the_interruption(tmp_path):
+    """The stream ran dry once, and the reader knows it before the first block is taken. The first two blocks are from
+    before, the next two from after."""
+    from types import SimpleNamespace
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Interrupted")
+    c.connect()
+    c.patch_settings({"noise": {"fft": 8192, "range": 0, "avg": 8}})
+    fs, rng = c.qa.sample_rate, np.random.default_rng(3)
+    peaks, averaged, over = [], [], threading.Event()
+
+    class Session:
+        stats, error, running, settle_s = SimpleNamespace(underruns=1, dropped=0, blocks=0), None, True, 0.0
+        made = 0
+
+        def next_block(self):
+            n, self.made = self.made, self.made + 1
+            averaged.append([b[2] for b in c.live.blocks])
+            if n == 4:
+                over.set()
+                return None
+            x = 1e-5 * rng.standard_normal((2, 8192))
+            return LV.LiveBlock(n, x[0], x[1], fs, 1, n * 8192, 0, None, None, None, None, 0.0, True, False, 0.01, None, "unbalanced",
+                                time.monotonic(), underruns=int(n >= 2))
+
+        def stop(self):
+            self.running = False
+    try:
+        c.qa.live = lambda **k: Session()
+        c.live_start("noise")
+        real = c.live.reset_peak
+        c.live.reset_peak = lambda: (peaks.append(1), real())[1]
+        assert over.wait(30)
+        assert averaged == [[], [0], [0, 8192], [16384], [16384, 24576]]
+    finally:
+        c.shutdown()
 
 
 def test_the_384_khz_check_counts_the_dry_queues_up_to_its_last_block(monkeypatch):

@@ -34,6 +34,10 @@ def encode(first, n=CHUNK):
     return P.interleave_in((k & 0xFFF) << 12, (k >> 12) << 12)
 
 
+class NotFound(OSError):
+    """usb1's error for a device that has left the bus."""
+
+
 class Device:
     """Stands in for usb1, its context and the analyzer's handle."""
 
@@ -45,6 +49,7 @@ class Device:
         self.sent = {P.EP_DATA_IN: 0, P.EP_DATA_OUT: 0}
         self.paused = []                        # (number of the first frame after a pause, how many frames long it was)
         self.stuck = False
+        self.gone = False                       # unplugged: no longer on the bus
         self.stops = 0                          # times the stream was told to stop
         self.due = []                           # (when, the transfer), in order
         self.ends = {P.EP_DATA_IN: 0.0, P.EP_DATA_OUT: 0.0}
@@ -53,7 +58,7 @@ class Device:
         self.timeouts = set()
         self.pump_threads = set()
         self.usb1 = types.SimpleNamespace(TRANSFER_COMPLETED=0, TRANSFER_CANCELLED=3, TRANSFER_NO_DEVICE=5, USBError=OSError,
-                                          USBErrorNoDevice=ConnectionError, USBErrorNotFound=LookupError, USBErrorIO=IOError,
+                                          USBErrorNoDevice=ConnectionError, USBErrorNotFound=NotFound, USBErrorIO=IOError,
                                           USBErrorPipe=BrokenPipeError)
 
     def getTransfer(self):
@@ -110,7 +115,7 @@ class Device:
         return 8
 
     bulkRead = lambda self, *a: bytes(4)  # noqa: E731
-    getByVendorIDAndProductID = lambda self, *a: self  # noqa: E731
+    getByVendorIDAndProductID = lambda self, *a: None if self.gone else self  # noqa: E731
 
 
 class Transfer:

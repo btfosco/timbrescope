@@ -253,6 +253,7 @@ class QA403:
     def connect(self, expect_serial: Optional[str] = None) -> DeviceInfo:
         """Open the analyzer and set it up. expect_serial: the unit it must be; another serial, or none readable, is
         closed again before anything is written to it (writing the sample rate clicks the outputs): OtherUnit."""
+        self._not_live()                          # (a stream that would not stop is still open on this connection: close)
         info = self.transport.open()
         if expect_serial is not None and (not info.serial or info.serial != expect_serial):
             self.transport.close()
@@ -406,11 +407,15 @@ class QA403:
     CLOSE_LOCK_S = 10.0                  # the longest close waits for the exchange lock (a ping is far shorter)
 
     def close(self) -> None:
-        """Back to rest and let go of the analyzer. Safe to call twice, and after an unplug."""
+        """Back to rest and let go of the analyzer. Safe to call twice, and after an unplug. A live session ends first: no
+        register is written and nothing is closed under its open stream. Where its threads have not ended after all that
+        stop() waits, the connection stays as it is, open, and they let go of it as they end (or the process does, ending;
+        the next one to open the analyzer stops what still streams, UsbTransport._recover): that is raised."""
         self.ceiling_dbv = None
         self._stop_keepalive()
-        if self._live is not None:
-            self._live.stop()
+        live = self._live
+        if live is not None:
+            live.stop()
         # marked disconnected under the exchange lock a keep-alive takes (keepalive): a ping under way (the keep-alive
         # thread can outlast the wait for it) ends before the transport closes, and none starts after, so nothing this
         # driver sends reaches a transport opened again after it (the simulation's one object, a change of rate). An
@@ -418,12 +423,18 @@ class QA403:
         lock = self.transport.io_lock()
         got = lock.acquire(timeout=self.CLOSE_LOCK_S) if hasattr(lock, "acquire") else False
         try:
-            if not self.connected:
-                return
-            self.connected = False
+            was, self.connected = self.connected, False
         finally:
             if got:
                 lock.release()
+        if live is not None and live.when_ended(self._let_go):
+            raise TransferError("The analyzer's stream has not stopped, so the connection is still open. It is closed when the "
+                                "stream stops, or when the app quits.")
+        if was:
+            self._let_go()
+
+    def _let_go(self) -> None:
+        """At rest, and the connection closed (no stream is open)."""
         try:
             self._rest()
         except QA403Error:
@@ -437,7 +448,11 @@ class QA403:
         return self
 
     def __exit__(self, *exc) -> None:
-        self.close()
+        try:
+            self.close()
+        except TransferError:                     # (the block's own error isn't covered up by this one)
+            if exc[0] is None:
+                raise
 
     def _rest(self) -> None:
         self.transport.write_register(P.REG_STREAM, P.STREAM_STOP)

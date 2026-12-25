@@ -451,10 +451,9 @@ class _UsbStream(Stream):
         self.usual = max(OUT_IN_FLIGHT, math.ceil(depth * STREAM_QUEUE_S / ahead_s - 1e-9))     # what every stream has to get
         self.owed = None                      # an input read that couldn't be queued with its output, and is to follow
         self.stats = StreamStats()
-        self.free = threading.Semaphore(depth)
         self.cv = threading.Condition()
         self.inputs: Dict[int, Tuple[bytes, float]] = {}       # each input chunk, and when it was complete
-        self.pending_out = 0
+        self.pending_out = self.pending_in = 0                 # (an owed input read counts: its pair is not back)
         self.live = set()                     # submitted transfers, kept referenced until they complete
         self.next_put = self.next_get = 0
         self.closed = False
@@ -487,10 +486,10 @@ class _UsbStream(Stream):
                 self.inputs[idx] = (bytes(tr.getBuffer()[:tr.getActualLength()]), at)
             if ep == P.EP_DATA_OUT:
                 self.pending_out -= 1
+            else:
+                self.pending_in -= 1
             self.live.discard(tr)
             self.cv.notify_all()
-        if ep == P.EP_DATA_OUT:
-            self.free.release()
 
     def _raise_errors(self) -> None:
         errs = self.stats.errors
@@ -499,13 +498,16 @@ class _UsbStream(Stream):
                 raise Unplugged("The analyzer was unplugged during a live acquisition.")
             raise TransferError(f"USB transfer errors during a live acquisition (libusb status {sorted(set(errs))})")
 
+    @property
+    def _pairs(self) -> int:
+        """The pairs in flight, one of which only one half is still out among them (self.cv held)."""
+        return max(self.pending_out, self.pending_in)
+
     def _fewer(self, e: Exception, queued: int) -> bool:
-        """A transfer was refused (e) with `queued` pairs in flight. While the queue is being filled past the usual depth, it
-        is as deep as it gets, and the stream goes on with that; else, or with the analyzer gone, False: it is an error."""
-        if isinstance(e, self.usb1.USBErrorNoDevice) or not (self.next_put < self.depth and self.usual <= queued):
+        """A transfer was refused (e) with `queued` whole pairs in flight (self.cv held). While the queue is being filled past
+        the usual depth, it is as deep as it gets, and the stream goes on with that; else False: it is an error."""
+        if isinstance(e, Unplugged) or not (self.next_put < self.depth and self.usual <= queued):
             return False
-        for _ in range(self.depth - queued):
-            self.free.acquire(blocking=False)
         self.depth = queued
         return True
 
@@ -518,6 +520,7 @@ class _UsbStream(Stream):
         except self.usb1.USBError as e:
             with self.cv:
                 self.live.discard(tr)
+                self.pending_in -= 1
             raise self.t._usb_error(e, "queueing a live transfer") from None
 
     def put(self, chunk: bytes) -> bool:
@@ -525,14 +528,16 @@ class _UsbStream(Stream):
             raise ValueError(f"a stream chunk is {P.CHUNK_BYTES} bytes, not {len(chunk)}")
         with self.cv:
             self._raise_errors()
+            room = self.cv.wait_for(lambda: self._pairs < self.depth, 5 + self.more_s)
+        if not room:
+            raise TransferError("the analyzer stopped taking samples")
         if self.owed is not None:
             self._submit_owed()
-        if not self.free.acquire(timeout=5 + self.more_s):
-            raise TransferError("the analyzer stopped taking samples")
         with self.cv:
             if self.next_put >= self.depth and self.pending_out == 0:
                 self.stats.underruns += 1     # everything queued had already played: the output may have gapped
             self.pending_out += 1
+            self.pending_in += 1
             idx = self.next_put
             t_out, t_in = self.h.getTransfer(), self.h.getTransfer()
             t_out.setBulk(P.EP_DATA_OUT, chunk, callback=self._done, user_data=idx, timeout=self.timeout_ms)
@@ -541,22 +546,26 @@ class _UsbStream(Stream):
         try:
             t_out.submit()
         except self.usb1.USBError as e:       # neither is in flight: nothing will come back for them
+            err = self.t._usb_error(e, "queueing a live transfer")         # (asks the bus: not under the lock)
             with self.cv:
                 self.live.difference_update((t_out, t_in))
                 self.pending_out -= 1
-                fewer = self._fewer(e, self.pending_out)
+                self.pending_in -= 1
+                fewer = self._fewer(err, self._pairs)
             if fewer:
                 return False
-            self.free.release()
-            raise self.t._usb_error(e, "queueing a live transfer") from None
+            raise err from None
         try:
             t_in.submit()
         except self.usb1.USBError as e:       # (its output is on its way, and gives its place back as it completes)
+            err = self.t._usb_error(e, "queueing a live transfer")
             with self.cv:
                 self.live.discard(t_in)
-                fewer = self._fewer(e, self.pending_out - 1)
+                fewer = self._fewer(err, self._pairs - 1)
+                if not fewer:
+                    self.pending_in -= 1
             if not fewer:
-                raise self.t._usb_error(e, "queueing a live transfer") from None
+                raise err from None
             self.owed = t_in
         self.next_put += 1
         self.stats.chunks += 1

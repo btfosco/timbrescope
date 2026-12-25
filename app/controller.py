@@ -37,7 +37,7 @@ from typing import Any, Callable, Deque, Dict, Iterable, List, Optional, Tuple
 import numpy as np
 
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
-from qa403.errors import NotArmed, OtherUnit
+from qa403.errors import NotArmed, OtherUnit, TransferError
 from qa403 import protocol as P
 from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403 import measure as M
@@ -1154,7 +1154,9 @@ class LiveBench:
                 if lost > self.lost:
                     self.ctl._alert("dropped", f"{ST.TITLES[self.meas]} in continuous mode", lost - self.lost)
                     self.lost = lost
-                under = int(st.underruns) if st is not None else 0
+                # as far as this block reaches (the stream is read ahead of the blocks: the session's own count may be of
+                # an interruption after this one)
+                under = int(getattr(blk, "underruns", getattr(st, "underruns", 0)) or 0)
                 if under > self.underruns:
                     # the output gapped: the blocks spanning it aren't the tone as played, so the average and the peak
                     # hold start again (the help promised as much; nothing cleared them). Drops (the reader lagging)
@@ -2230,6 +2232,8 @@ class Controller:
             self._input_limit_hit(self.qa, "The analyzer")
             try:
                 self.qa.close()
+            except TransferError as e:                 # its stream would not stop: what is left open is said
+                self._log("analyzer", str(e))
             except Exception:
                 pass
             self.qa = None
