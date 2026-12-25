@@ -1,11 +1,16 @@
 """A recipe's stop for a load (connect one, or take it off) carries the confirmed hookup across that one change only:
-Continue is the person's word that the load is as asked, never a confirmation of anything else changed meanwhile (the
-device named otherwise at the stop: of what the hookup covers, the one thing that can be changed while a sequence runs), and never a confirmation where none was held. docs/api.md: a
-confirmation lapses when the hookup changes, and only a new confirmation brings it back (the program's own way).
+Continue is the person's word that the load is as asked, never a confirmation of anything else changed meanwhile, and
+never a confirmation where none was held. Nothing that the hookup's checks name can be changed at a stop: while a sequence
+runs every setting of theirs is refused. What still ends a confirmation there, with the run left waiting, is an input past
+the analyzer's limit that is first said as the hookup is confirmed again. docs/api.md: a confirmation lapses when the
+hookup changes, and only a new confirmation brings it back (the program's own way).
 
 A demo Controller over the simulated analyzer, with a Store in the test's own temporary folder."""
+import copy
+
 import pytest
 
+from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
 from qa403.fake import FakeAnalyzer
@@ -55,52 +60,86 @@ def _through(c, job, at_stop):
     raise AssertionError("the sequence never ended")
 
 
-def test_another_device_named_at_a_load_swap_is_not_confirmed_by_its_continue(tmp_path):
-    c = _controller(tmp_path, 8.0)
-    try:
-        rid = c.save_recipe({"name": "Listen, then play into 4", "session": {"dut": "device"}, "steps": [
-            {"meas": "noise", "name": "Noise", "settings": {"noise": {"fft": 8192}}, "limit": False},
-            {"meas": "thd", "name": "Into 4", "load": 4.0, "settings": {"thd": SINE}, "limit": False}]})["id"]
-        _confirm(c)
-        armed = _watch_arms(c)
-        after_stop = []
+# a change of each part of the hookup's key (Controller._hookup_parts), by the setting that decides it
+CHANGES = {"out": {"path": {"mode": "Mixed", "out": "Unbalanced"}}, "in": {"path": {"mode": "Mixed", "in": "Unbalanced"}}, "channels": {"path": {"chan": "Left"}},
+           "dut": {"session": {"dut": "none"}}, "device": {"session": {"device": "Another amplifier"}}, "load": {"session": {"load": 16.0}},
+           "watts": {"session": {"load": 16.0, "loadWatts": 5.0}}, "rs": {"session": {"dut": "jig", "rs": 47.0}}, "ext": {"path": {"extL": 6.0}},
+           "ceiling": {"session": {"ceiling": 10.0}}, "pad": {"path": {"pad": 20.0}}, "demo": {"analyzer": {"demo": False}}}
 
-        def at_stop(prompt):
-            if prompt.get("step") == "load":
-                with pytest.raises(ApiError):                     # (an attenuator fitted while it waits: refused)
-                    c.patch_settings({"path": {"pad": 20.0}})
-                c.patch_settings({"session": {"device": "Another amplifier"}})
-                after_stop.append(len(armed))
-        j, seen = _through(c, c.run_recipe(rid, show=False), at_stop)
-        assert [p.get("step") for p in seen] == ["load"], seen
-        assert len(armed) == after_stop[0], "the step played after the stop: " + repr(armed[after_stop[0]:])
-        assert j["state"] != "done" and len(j["runIds"]) == 1, j
-        assert not c.hookup_info()["confirmed"]
+
+def _refused_at_the_stop(c):
+    """Each change of what the hookup's checks name, sent while the run waits: refused, the confirmation as it was."""
+    held, before = dict(c.hookup), copy.deepcopy(c.settings)
+    assert set(CHANGES) == set(c._hookup_parts(c.settings))
+    for part, patch in CHANGES.items():
+        moved = ST.validate_patch(before, patch)                  # (taken, it would need another hookup)
+        assert c._hookup_parts(moved)[part] != c._hookup_parts(before)[part] and c.hookup_key_of(moved) != held["key"], part
+        with pytest.raises(ApiError) as e:
+            c.patch_settings(patch, person=True)
+        assert (e.value.status, e.value.code) == (409, "busy"), (part, e.value)
+    assert c.hookup == held and c.settings == before and c.hookup_info()["confirmed"]
+
+
+def _input_limit_at_the_stop(c):
+    """An input past the limit, not said yet, found as the hookup is confirmed again: the confirmation goes, the run waits on."""
+    c.qa.input_over = {"read": "IN L read 40 V peak", "words": "IN L read 40 V peak: the outputs were silenced"}
+    with pytest.raises(ApiError) as e:
+        _confirm(c)
+    assert e.value.code == "input_limit" and c.hookup is None and c.job.state == "waiting"
+
+
+def _swap(c):
+    return c.save_recipe({"name": "Listen, then play into 4", "session": {"dut": "device"}, "steps": [
+        {"meas": "noise", "name": "Noise", "settings": {"noise": {"fft": 8192}}, "limit": False},
+        {"meas": "thd", "name": "Into 4", "load": 4.0, "settings": {"thd": SINE}, "limit": False}]})["id"]
+
+
+def _load_off(c):
+    # round 2 begins with the 8 ohm load of round 1's last step still on: its first step's stop takes it off
+    levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
+        {"id": "a", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "b", "label": "0.2 V", "short": "0.2 V", "volts": 0.2}]}}
+    return c.save_recipe({"name": "Unloaded, then into 8", "levels": levels, "session": {"dut": "device"}, "steps": [
+        {"meas": "thd", "name": "Unloaded at {level}", "settings": {"thd": dict(SINE, outV={"level": "V"})}, "limit": False},
+        {"meas": "thd", "name": "Into 8 at {level}", "load": 8.0, "settings": {"thd": dict(SINE, outV={"level": "V"})}, "limit": False}]},
+        None, "replace")["id"]
+
+
+STOPS = {"a load swap": (8.0, _swap, None, lambda p: p.get("step") == "load"),
+         "a load taken off": (0.0, _load_off, "level", lambda p: p.get("step") == "restore" and p.get("restore") == "load")}
+
+
+def _run_with(c, stop, do):
+    """The sequence run, `do(c)` at its first stop of the kind; returns (the job, whether anything played after that stop)."""
+    _, make, every, here = STOPS[stop]
+    rid = make(c)
+    _confirm(c)
+    armed, after_stop = _watch_arms(c), []
+
+    def at_stop(prompt):
+        if here(prompt) and not after_stop:
+            do(c)
+            after_stop.append(len(armed))
+    j, seen = _through(c, c.run_recipe(rid, show=False, every=every), at_stop)
+    assert after_stop, [(p.get("step"), p.get("restore")) for p in seen]
+    return j, len(armed) > after_stop[0]
+
+
+@pytest.mark.parametrize("stop", STOPS)
+def test_nothing_the_hookup_names_can_be_changed_at_a_load_stop_and_its_confirmation_stands(tmp_path, stop):
+    c = _controller(tmp_path, STOPS[stop][0])
+    try:
+        j, played = _run_with(c, stop, _refused_at_the_stop)
+        assert j["state"] == "done" and played, j                 # carried across the load alone, by its Continue
     finally:
         c.shutdown()
 
 
-def test_another_device_named_at_a_load_off_stop_is_not_confirmed_by_its_continue(tmp_path):
-    c = _controller(tmp_path, 0.0)
+@pytest.mark.parametrize("stop", STOPS)
+def test_a_confirmation_that_goes_at_a_load_stop_is_not_brought_back_by_its_continue(tmp_path, stop):
+    c = _controller(tmp_path, STOPS[stop][0])
     try:
-        levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
-            {"id": "a", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "b", "label": "0.2 V", "short": "0.2 V", "volts": 0.2}]}}
-        # round 2 begins with the 8 ohm load of round 1's last step still on: its first step's stop takes it off
-        rid = c.save_recipe({"name": "Unloaded, then into 8", "levels": levels, "session": {"dut": "device"}, "steps": [
-            {"meas": "thd", "name": "Unloaded at {level}", "settings": {"thd": dict(SINE, outV={"level": "V"})}, "limit": False},
-            {"meas": "thd", "name": "Into 8 at {level}", "load": 8.0, "settings": {"thd": dict(SINE, outV={"level": "V"})}, "limit": False}]},
-            None, "replace")["id"]
-        _confirm(c)
-        armed = _watch_arms(c)
-        after_stop = []
-
-        def at_stop(prompt):
-            if prompt.get("step") == "restore" and prompt.get("restore") == "load" and not after_stop:
-                c.patch_settings({"session": {"device": "Another amplifier"}})
-                after_stop.append(len(armed))
-        j, seen = _through(c, c.run_recipe(rid, show=False, every="level"), at_stop)
-        assert after_stop, [(p.get("step"), p.get("restore")) for p in seen]
-        assert len(armed) == after_stop[0], "the step played after the stop: " + repr(armed[after_stop[0]:])
+        j, played = _run_with(c, stop, _input_limit_at_the_stop)
+        assert not played and j["state"] != "done", j
         assert not c.hookup_info()["confirmed"]
     finally:
         c.shutdown()

@@ -738,7 +738,8 @@ def test_the_next_run_asks_for_what_it_would_after_the_same_change_by_hand(tmp_p
         h = c.hookup_info()
         with pytest.raises(ApiError) as e:
             c.run("thd")
-        asked.append((h["confirmed"], h["key"], h["checks"], h.get("drawing"), e.value.code, e.value.message))
+        # (each has a project of its own, which the mark last in the key tells apart: the rest of it is the same)
+        asked.append((h["confirmed"], c._key_mark(h["key"])[0], h["checks"], h.get("drawing"), e.value.code, e.value.message))
         c.shutdown()
     assert asked[0] == asked[1] and asked[0][0] is False and asked[0][4] == "hookup_not_confirmed"
 
@@ -762,6 +763,27 @@ def test_a_confirmation_that_covers_the_pages_before_and_after_still_stands(c):
     j = through(c, c.run_recipe(seq(c, "No stops", [THD, NOISE]), show=False)["id"])
     assert j["state"] == "done" and c.hookup is not None and c.hookup["key"] == held["key"] == c._hookup_key()
     assert c.wait_job(c.run("thd")["id"], 60)["state"] == "done"
+
+
+def test_the_hookup_s_key_after_a_run_is_the_one_from_before_it_and_a_step_s_own_confirms_nothing(c):
+    """A step on another load: the key read while it is on the page names that load; after the run the key is as before it,
+    the same project being open, and confirms the hookup again. One read before the load of the page was changed doesn't."""
+    checks, before = [True] * len(c.hookup_info()["checks"]), c.hookup_info()["key"]
+    jid = c.run_recipe(seq(c, "Four", [dict(THD, load=4.0), dict(NOISE, ask="Ready?")]), show=False)["id"]
+    until(lambda: c.job_info(jid)["state"] == "waiting")
+    c.continue_job(jid, by="the test")
+    until(lambda: (c.job_info(jid)["prompt"] or {}).get("recipeStep") == 1)
+    step_s = c.hookup_info()["key"]
+    assert step_s != before and c._key_mark(step_s)[1] == c._key_mark(before)[1]
+    assert through(c, jid)["state"] == "done" and c.hookup is None and c.hookup_info()["key"] == before
+    with pytest.raises(ApiError) as e:
+        c.confirm_hookup(checks, by="the test", key=step_s)
+    assert e.value.code == "hookup_changed" and c.hookup is None
+    assert c.confirm_hookup(checks, by="the test", key=before)["confirmed"]
+    c.patch_settings({"session": {"load": 16.0}})
+    with pytest.raises(ApiError) as e:
+        c.confirm_hookup(checks, by="the test", key=before)
+    assert e.value.code == "hookup_changed"
 
 
 def test_the_tone_between_runs_never_plays_a_step_s_tone_after_the_run(c):
@@ -875,15 +897,15 @@ def test_whatever_fails_as_the_run_ends_no_step_s_setting_stays_unsaid_and_nothi
                       "session": {"loadWatts": 0.0}})
     confirm(c)
     before, hit = pages(c), []
-    kind, real = type(Controller.__dict__[name]).__name__, getattr(Controller, name)
+    real = Controller.__dict__[name]
 
-    def fails(*a, **k):
+    def fails(me, *a, **k):
         j = c.job
         if j is not None and j.state in ("done", "failed", "cancelled") and threading.current_thread() is j.thread:
             hit.append(name)
             raise RuntimeError("made to fail")
-        return real(*a[(kind != "function"):], **k)
-    monkeypatch.setattr(Controller, name, fails)                 # (called with the controller, or the class, first)
+        return real.__get__(me, Controller)(*a, **k)              # (as it is reached from the controller: the hookup's key has its project's mark)
+    monkeypatch.setattr(Controller, name, fails)
     step = {"meas": "thd", "name": "Tone", "settings": {"thd": {"freq": 440.0, "level": -30.0, "fft": 8192}, "path": {"chan": "Both"}}}
     jid = c.run_recipe(seq(c, "Ends badly", [NOISE, dict(step, ask="Ready?") if asks else step]), show=False)["id"]
     if asks:
