@@ -445,12 +445,12 @@ def delivered(total, faults=()):
 
 
 def holds(rec, skip, faults=()):
-    """The file is, sample for sample, what the stream delivered from frame `skip` on, with zeros where `lost` says that the
-    stream lost frames, and nothing else in it."""
+    """The file is, sample for sample, what the stream delivered from frame `skip` on, with zeros where `lost` says that
+    they were written for an estimated loss, and nothing else in it."""
     fs, got = read_numbers(rec["path"])
     want = delivered(skip + len(got) + CHUNK, faults)[skip:]
     for e in rec["lost"]:
-        if e["cause"] == "stream" and e["frames"]:
+        if e["estimated"] and e["filled"]:
             want = np.concatenate([want[:e["frame"]], np.full(e["frames"], -1), want[e["frame"]:]])
     assert len(got) == rec["frames"] and np.array_equal(got, want[:len(got)])
     return got
@@ -464,36 +464,50 @@ def test_the_file_is_what_the_analyzer_delivered_sample_for_sample(ctl):
     assert rec["frames"] == 59040 and got[0] == 2048 and got[-1] == 2048 + 59039 and rec["lost"] == rec["lostBefore"] == []
 
 
+@pytest.mark.parametrize("fill", [False, True])
 @pytest.mark.parametrize("place", [100 * CHUNK, 100 * CHUNK + 777])
-def test_frames_the_counts_cannot_show_are_found_by_when_the_transfers_came(ctl, place):
-    """9216 frames (48 ms, four and a half transfers) gone at one place at 192 kHz, every transfer whole and none missing."""
+def test_frames_the_counts_cannot_show_are_found_by_when_the_transfers_came(ctl, place, fill):
+    """9216 frames (48 ms, four and a half transfers) gone at one place at 192 kHz, every transfer whole and none missing.
+    The file has zeros for them only where they were asked for. The loss is within placeWithinFrames of the entry's place:
+    outside that, every frame is where the entry says."""
     skip = numbered(ctl, 192000)
     faults = [(place, 9216, "pause")]
     ctl.qa.transport.lose = list(faults)
-    ctl.capture(3)
+    ctl.capture(3, fill=fill)
     rec = ended(ctl)
     e, = rec["lost"]
-    assert (e["frame"], e["frames"], e["cause"], e["estimated"]) == (100 * CHUNK - skip, 9216, "stream", True)
+    assert (e["frame"], e["frames"], e["cause"], e["estimated"], e["filled"]) == (100 * CHUNK - skip, 9216, "stream", True, fill)
     assert 0 < e["withinFrames"] <= 20 and rec["frames"] == 576000 and rec["done"] and rec["why"] is None
-    got = holds(rec, skip, faults)
-    after = np.arange(e["frame"] + e["frames"] + CHUNK, 576000)                    # (the place is one transfer wide)
-    assert np.array_equal(got[after], after + skip)                              # frame n is n / rate after frame 0 again
+    got, k = holds(rec, skip, faults), np.arange(576000)
+    around, zeros = e["placeWithinFrames"], 9216 if fill else 0
+    assert around == CHUNK and np.count_nonzero(got == -1) == zeros
+    before, after = k < e["frame"] - around, k >= e["frame"] + zeros + around
+    assert np.array_equal(got[before], k[before] + skip)
+    # with the zeros, frame n is n / rate after frame 0 again; without, it was taken `frames` later than that
+    assert np.array_equal(got[after], k[after] + skip + (0 if fill else 9216))
+    assert abs(place - skip - e["frame"]) <= around
 
 
 @pytest.mark.parametrize("rate, frames, found", [(48000, 60, True), (48000, 40, False), (192000, 220, True), (192000, 180, False)])
 def test_the_shortest_loss_it_finds_is_a_millisecond(ctl, rate, frames, found):
+    """(One of 3000 frames later in the same recording is found either way.)"""
     skip = numbered(ctl, rate)
-    faults = [(60 * CHUNK, frames, "pause")]
+    faults = [(60 * CHUNK, frames, "pause"), (80 * CHUNK, 3000, "pause")]
     ctl.qa.transport.lose = list(faults)
     ctl.capture(4)
     rec = ended(ctl)
-    assert [x["frames"] for x in rec["lost"]] == ([frames] if found else [])
+    lost = [(x["frame"] + skip, x["frames"]) for x in rec["lost"]]
+    # (the late transfers that didn't show it are the line's scatter, or its start: the second one's length is a little out)
+    assert lost[:-1] == ([(60 * CHUNK, frames)] if found else []) and lost[-1][0] == 80 * CHUNK and 3000 <= lost[-1][1] <= 3000 + frames
     holds(rec, skip, faults)
 
 
 def test_transfers_that_come_late_and_catch_up_are_no_loss(ctl):
-    """The computer busy: nothing noticed for 0.15 s, then two seconds in which every transfer is noticed 3 ms late."""
+    """The computer busy: nothing noticed for 0.15 s, then two seconds in which every transfer is noticed 3 ms late. The
+    720 frames (15 ms) lost right after that are the only loss."""
     skip = numbered(ctl)
+    faults = [(100 * CHUNK, 720, "pause")]                                        # (4.27 s: 0.27 s after the last late one)
+    ctl.qa.transport.lose = list(faults)
 
     def arrive(_k, t):
         if 1.0 <= t < 1.15:
@@ -502,7 +516,7 @@ def test_transfers_that_come_late_and_catch_up_are_no_loss(ctl):
     ctl.qa.transport.arrive = arrive
     ctl.capture(7)
     rec = ended(ctl)
-    assert rec["lost"] == [] and len(holds(rec, skip)) == 7 * 48000
+    assert [(e["frame"], e["frames"]) for e in rec["lost"]] == [(99 * CHUNK, 720)] and len(holds(rec, skip, faults)) == 7 * 48000
 
 
 def test_scattered_arrivals_give_a_length_true_to_what_it_says(ctl):
@@ -511,18 +525,18 @@ def test_scattered_arrivals_give_a_length_true_to_what_it_says(ctl):
     faults = [(150 * CHUNK + 1000, 9216, "pause")]
     ctl.qa.transport.lose = list(faults)
     ctl.qa.transport.arrive = lambda _k, t: t * (1 + 40e-6) + rng.exponential(3e-4)
-    ctl.capture(4)
+    ctl.capture(4, fill=True)
     rec = ended(ctl)
     e, = rec["lost"]
     assert abs(e["frames"] - 9216) <= e["withinFrames"] < 400 and e["frame"] == 150 * CHUNK - skip
     got = holds(rec, skip, faults)
-    after = np.arange(e["frame"] + e["frames"] + CHUNK, len(got))
+    after = np.arange(e["frame"] + e["frames"] + e["placeWithinFrames"], len(got))
     assert np.abs(got[after] - (after + skip)).max() <= e["withinFrames"]
 
 
 def lines(fs, seconds, lose=(), held=(), scatter=2e-4, ppm=0.0, seed=0):
-    """What the arrivals of a stream give (app.capture.Arrivals): [(transfer, frames, within)]. lose: (transfer, frames);
-    held: (from, to), s, when the computer noticed nothing."""
+    """What the arrivals of a stream give (app.capture.Arrivals): [(transfer, frames, within, around, cause)]. lose:
+    (transfer, frames); held: (from, to), s, when the computer noticed nothing."""
     from app.capture import Arrivals, Transfer
     rng = np.random.default_rng(seed)
     line, out, late, last = Arrivals(fs, CHUNK), [], 0.0, 0.0
@@ -541,22 +555,141 @@ def lines(fs, seconds, lose=(), held=(), scatter=2e-4, ppm=0.0, seed=0):
 
 
 @pytest.mark.parametrize("fs", [48000, 96000, 192000, 384000])
-def test_a_long_recording_with_a_busy_computer_shows_no_loss(fs):
-    held = [(20.0, 20.15), (40.0, 40.1), (40.12, 40.2), (99.95, 100.1)]
+def test_a_long_recording_with_a_busy_computer_shows_only_the_loss_it_has(fs):
+    """Four times nothing is noticed for a while, and once, between two of them, 10 ms are lost."""
+    held, k, m = [(20.0, 20.15), (40.0, 40.1), (40.12, 40.2), (99.95, 100.1)], 30 * fs // CHUNK, fs // 100
     for seed, ppm in enumerate((-100, 0, 100)):
-        assert lines(fs, 100, held=held, scatter=5e-4, ppm=ppm, seed=seed) == []
+        (at, frames, within, around, cause), = lines(fs, 100, lose=[(k, m)], held=held, scatter=5e-4, ppm=ppm, seed=seed)
+        assert (at, cause) == (k, "stream") and CHUNK <= around <= 3 * CHUNK and abs(frames - m) <= within < fs // 500
 
 
 def test_a_loss_among_scattered_and_held_up_arrivals_is_found_where_it_was():
     fs = 192000
     for seed in range(20):
-        (k, frames, within), = lines(fs, 20, lose=[(700, 9216)], scatter=2e-4, ppm=40, seed=seed)
+        (k, frames, within, _around, _cause), = lines(fs, 20, lose=[(700, 9216)], scatter=2e-4, ppm=40, seed=seed)
         assert k == 700 and abs(frames - 9216) <= within < 300
     # the computer held up for 0.25 s, longer than the 0.2 s the stream has queued: transfers 468 to 486 are noticed all at
     # once at the end of it, and those that follow come later for good by what the queue did not cover (here 9000 frames)
     c = CHUNK / fs
-    (k, frames, within), = lines(fs, 20, lose=[(487, 9000)], held=[(468 * c + 1e-4, 487 * c + 9000 / fs)], scatter=1e-5)
-    assert k == 487 and abs(frames - 9000) <= within
+    (k, frames, within, around, _cause), = lines(fs, 20, lose=[(487, 9000)], held=[(468 * c + 1e-4, 487 * c + 9000 / fs)], scatter=1e-5)
+    # (it can be in any of those noticed at once, from the end of transfer 467 on)
+    assert k == 487 and abs(frames - 9000) <= within and around == 19 * CHUNK
+
+
+def test_a_loss_is_within_its_span_wherever_the_computer_was_held_up():
+    """Losses of 2 to 60 ms in a stream whose transfers are noticed late now and then, some of them in the middle of that."""
+    rng = np.random.default_rng(11)
+    for seed in range(60):
+        fs = (48000, 192000)[seed % 2]
+        c, k = CHUNK / fs, int(rng.integers(40, 90))
+        m = int(rng.uniform(0.002, 0.06) * fs)
+        a = (k + rng.uniform(-6, 3)) * c
+        got = lines(fs, 9, lose=[(k, m)], held=[(a, a + rng.uniform(1, 6) * c)], scatter=2e-5, seed=seed)
+        (at, frames, within, around, cause), = got
+        assert cause == "stream" and abs(frames - m) <= within and abs(at - k) * CHUNK <= around <= 9 * CHUNK, (seed, k, m, got)
+        assert (k + 1 - at) * CHUNK <= around or k < at, (seed, k, m, got)         # (up to the end of the transfer it is in)
+
+
+def test_losses_that_ran_together_are_one_entry_whose_span_covers_them(ctl):
+    """2 ms lost before the second transfer and 2 ms before the third."""
+    (at, frames, within, around, _cause), = lines(48000, 7, lose=[(1, 96), (2, 96)], scatter=0)
+    assert frames == 192 and within == 1 and at in (1, 2)
+    assert at * CHUNK - around <= 1 * CHUNK and at * CHUNK + around >= 2 * CHUNK
+    skip = numbered(ctl)
+    faults = [(20 * CHUNK + 777, 96, "pause"), (21 * CHUNK + 777, 96, "pause")]
+    ctl.qa.transport.lose = list(faults)
+    ctl.capture(2)
+    rec = ended(ctl)
+    e, = rec["lost"]
+    got, k = holds(rec, skip, faults), np.arange(96000)
+    before, after = k < e["frame"] - e["placeWithinFrames"], k >= e["frame"] + e["placeWithinFrames"]
+    assert e["frames"] == 192 and np.array_equal(got[before], k[before] + skip) and np.array_equal(got[after], k[after] + skip + 192)
+
+
+@pytest.mark.parametrize("fill", [False, True])
+def test_a_lateness_that_stays_is_reported_and_changes_the_audio_only_where_asked(ctl, fill):
+    """From the 21st transfer on the computer notices every one 2 ms late, and nothing is lost: the arrivals of a real loss
+    of 96 frames."""
+    skip = numbered(ctl)
+    ctl.qa.transport.arrive = lambda k, t: t + (0.002 if k >= 20 else 0.0)
+    ctl.capture(2, **({"fill": True} if fill else {}))
+    rec = ended(ctl)
+    _fs, got = read_numbers(rec["path"])
+    zeros = 96 if fill else 0
+    assert np.count_nonzero(got == -1) == zeros and np.array_equal(got[got >= 0], np.arange(96000 - zeros) + skip)
+    e, = rec["lost"]
+    assert e == {"frame": 19 * CHUNK, "frames": 96, "cause": "stream", "estimated": True, "filled": fill, "withinFrames": 1,
+                 "placeWithinFrames": CHUNK}
+    assert ctl.log()[-1]["text"].endswith("; frames perhaps missing in 1 place")
+
+
+def test_a_lateness_of_the_last_three_transfers_changes_no_audio(ctl):
+    """48 kHz, on the line and then 2, 2 and 2 ms off it, and the end."""
+    skip = numbered(ctl)
+    ctl.qa.transport.arrive = lambda k, t: t + (0.002 if k >= 13 else 0.0)        # 1.0 s ends in the 25th; what is drained counts too
+    ctl.capture(28672 / 48000)                                                    # 14 transfers after the lead-in's one: up to the 15th
+    rec = ended(ctl)
+    _fs, got = read_numbers(rec["path"])
+    assert np.array_equal(got, np.arange(28672) + skip) and [(e["frame"], e["frames"], e["filled"]) for e in rec["lost"]] == [(12 * CHUNK, 96, False)]
+
+
+@pytest.mark.parametrize("first_on_time", [False, True])
+def test_a_backlog_at_the_start_hides_no_loss(ctl, first_on_time):
+    """48 kHz: the first two transfers are noticed together at 85.33 ms (or the second to the fourth, at 170.67 ms), and
+    2304 frames (48 ms) are lost right after them."""
+    skip = numbered(ctl)
+    c, last = CHUNK / 48000, 3 if first_on_time else 1
+    ctl.qa.transport.arrive = lambda k, t: (last + 1) * c if first_on_time <= k <= last else t
+    faults = [((last + 1) * CHUNK, 2304, "pause")]
+    ctl.qa.transport.lose = list(faults)
+    ctl.capture(2)
+    rec = ended(ctl)
+    assert [(e["frame"], e["frames"], e["withinFrames"]) for e in rec["lost"]] == [(last * CHUNK, 2304, 1)]
+    holds(rec, skip, faults)
+
+
+@pytest.mark.parametrize("fs", [48000, 192000, 384000])
+def test_what_does_not_settle_is_held_for_a_bounded_time_and_said(fs):
+    """Every transfer 2 ms later than the one before, for 120 s: no more than 10 s and 16 MiB is ever held, and all of it
+    is one stretch after another whose timing told nothing. A loss after the lateness has steadied is found again."""
+    from app.capture import QUEUE_BYTES, Arrivals, Transfer
+    a, out, most, t0 = Arrivals(fs, CHUNK), [], 0, time.process_time()
+    total, steady = 120 * fs // CHUNK, 100 * fs // CHUNK
+    for k in range(total):
+        out += a.feed(Transfer(k, k * CHUNK, None, CHUNK, (k + 1) * CHUNK / fs + 0.002 * min(k, steady) + (0.03 if k >= steady + 200 else 0)))
+        most = max(most, k + 1 - len(out))
+        assert most * CHUNK <= 10 * fs + CHUNK and most * P.CHUNK_BYTES <= QUEUE_BYTES // 4, k
+    out += a.end()
+    assert [t.k for t, _ in out] == list(range(total)) and time.process_time() - t0 < 20
+    said = [(t.k, x) for t, x in out if x]
+    unsettled = [(k, x.around // CHUNK) for k, x in said if x.cause == "unsettled"]
+    assert unsettled[0][0] == 1 and all(k + m == nxt for (k, m), (nxt, _) in zip(unsettled, unsettled[1:]))
+    assert sum(unsettled[-1]) >= steady - 1 - most and all(x.frames is None and x.within is None for _k, x in said if x.cause == "unsettled")
+    assert (said[-1][0], said[-1][1].cause) == (steady + 200, "stream") and abs(said[-1][1].frames - 0.03 * fs) <= 1
+
+
+def test_a_stretch_whose_timing_tells_nothing_is_one_entry_and_its_audio_is_left_alone(ctl):
+    """From the 21st transfer to the 400th each is noticed 2 ms later than the one before; 48 kHz, 20 s. Then on time."""
+    skip = numbered(ctl)
+    ctl.qa.transport.arrive = lambda k, t: t + (0.002 * (k - 19) if 20 <= k < 400 else 0.0)
+    ctl.capture(20, fill=True)
+    rec = ended(ctl)
+    _fs, got = read_numbers(rec["path"])
+    assert np.array_equal(got, np.arange(960000) + skip)
+    e, = rec["lost"]
+    assert {k: e[k] for k in ("frame", "frames", "cause", "estimated", "filled", "withinFrames")} == {
+        "frame": 19 * CHUNK, "frames": None, "cause": "unsettled", "estimated": True, "filled": False, "withinFrames": None}
+    assert e["placeWithinFrames"] % CHUNK == 0 and 118 * CHUNK <= e["placeWithinFrames"] <= 380 * CHUNK
+
+
+def test_a_lateness_that_grows_up_to_the_end_is_said(ctl):
+    skip = numbered(ctl)
+    ctl.qa.transport.arrive = lambda k, t: t + 0.002 * max(0, k - 19)
+    ctl.capture(2)
+    rec = ended(ctl)
+    e, = rec["lost"]
+    assert (e["frame"], e["frames"], e["cause"]) == (19 * CHUNK, None, "unsettled") and e["frame"] + e["placeWithinFrames"] >= 96000
+    assert len(holds(rec, skip)) == 96000
 
 
 def test_the_places_a_loss_can_have(ctl):
@@ -569,9 +702,10 @@ def test_the_places_a_loss_can_have(ctl):
                          ([(20 * CHUNK + 500, 1548, "short"), (21 * CHUNK, 700, "pause")], [(19 * CHUNK + 500, 1548, "short"), (20 * CHUNK, 700, "stream")]),
                          ([(20 * CHUNK, 3000, "pause"), (23 * CHUNK + 9, 4000, "pause")], [(19 * CHUNK, 3000, "stream"), (22 * CHUNK + 3000, 4000, "stream")])):
         ctl.qa.transport.source, ctl.qa.transport.lose = Numbers(), list(faults)
-        ctl.capture(1.23)
+        ctl.capture(1.23, fill=True)
         rec = ended(ctl)
         assert [(e["frame"], e["frames"], e["cause"]) for e in rec["lost"]] == want and rec["frames"] == 59040, faults
+        assert all(e["filled"] and (e["withinFrames"], e["placeWithinFrames"]) == ((0, 0) if e["cause"] == "short" else (1, CHUNK)) for e in rec["lost"])
         holds(rec, skip, faults)
 
 
@@ -583,6 +717,31 @@ def test_a_loss_before_frame_0_is_said_apart(ctl):
     rec = ended(ctl)
     assert rec["lost"] == [] and [(e["frame"], e["frames"]) for e in rec["lostBefore"]] == [(-2 * CHUNK, 5000)]
     holds(rec, skip, faults)
+
+
+def test_a_transfer_that_came_back_short_before_frame_0_is_no_loss_of_the_file(ctl):
+    """At 192 kHz four transfers pass before frame 0. The first has 500 of its 2048 frames; then the fourth, 2000."""
+    skip = numbered(ctl, 192000)
+    for at in (500, 3 * CHUNK + 2000):
+        faults = [(at, CHUNK - at % CHUNK, "short")]
+        ctl.qa.transport.source, ctl.qa.transport.lose = Numbers(), list(faults)
+        ctl.capture(0.5)
+        rec = ended(ctl)
+        assert rec["lost"] == [] and len(holds(rec, skip, faults)) == 96000
+        assert [(e["frame"], e["frames"], e["cause"], e["filled"]) for e in rec["lostBefore"]] == [(at - skip, CHUNK - at % CHUNK, "short", False)]
+
+
+def test_a_transfer_that_came_back_short_across_frame_0_counts_from_there(ctl):
+    """Frame 0 is the 6848th of the stream (0.1 s of settling), the 705th of its fourth transfer, which has only 100."""
+    numbered(ctl)
+    ctl.qa._input_changed_at = now = ctl.qa.clock()
+    ctl.qa.clock = lambda: now
+    ctl.qa.transport.lose = [(3 * CHUNK + 100, 1948, "short")]
+    ctl.capture(0.5)
+    rec = ended(ctl)
+    assert [(e["frame"], e["frames"]) for e in rec["lost"]] == [(0, 1344)] and [(e["frame"], e["frames"]) for e in rec["lostBefore"]] == [(-604, 604)]
+    got = read_numbers(rec["path"])[1]
+    assert not (got[:1344] >= 0).any() and np.array_equal(got[1344:], np.arange(1344, 24000) + 6848)
 
 
 def test_lost_is_in_the_order_of_the_file_and_never_past_its_end(ctl):
@@ -607,30 +766,32 @@ def test_a_queue_seen_empty_with_nothing_late_after_it_is_said_without_a_number(
     ctl.capture(2)
     rec = ended(ctl)
     e, = rec["lost"]
-    assert (e["frame"], e["frames"], e["cause"], e["withinFrames"]) == (19 * CHUNK, None, "stream", 48)     # under 1 ms, if any
+    assert (e["frame"], e["frames"], e["cause"], e["withinFrames"], e["filled"]) == (19 * CHUNK, None, "stream", 48, False)     # under 1 ms, if any
     assert len(holds(rec, skip)) == 96000
 
 
-@pytest.mark.parametrize("late", [0.0, 0.3])
-def test_started_at_is_when_frame_0_was_taken(ctl, late):
+@pytest.mark.parametrize("late, more, first", [(0.0, 0.0, 6848), (0.3, 0.0, 6848), (0.0, 0.02501, 8048)])
+def test_started_at_is_when_frame_0_was_taken(ctl, late, more, first):
     """A settling time that is no whole number of transfers: 0.1 s is 4800 frames, so frame 0 is the 6848th of the stream,
-    in its fourth transfer. That the first transfer was noticed late changes nothing."""
+    in its fourth transfer; 25 ms more, and it is among the last 144 of that transfer. That the first transfer was noticed
+    late changes nothing."""
     numbered(ctl)
-    ctl.qa._input_changed_at = ctl.qa.clock()
-    now = ctl.qa._input_changed_at
+    now = ctl.qa.clock()
+    ctl.qa._input_changed_at = now + more
     ctl.qa.clock = lambda: now                                                   # (the change of range was just now)
     ctl.qa.transport.arrive = lambda k, t: t + late if k == 0 else t
     opened, real = [], ctl.qa.transport.open_stream
 
     def open_stream(depth):
-        opened.append(time.time())
-        return real(depth)
+        st = real(depth)
+        opened.append(time.time() - (time.monotonic() - st.opened))               # when the simulated stream began
+        return st
     ctl.qa.transport.open_stream = open_stream
     ctl.capture(0.5)
     rec = ended(ctl)
-    assert read_numbers(rec["path"])[1][0] == 6848
+    assert read_numbers(rec["path"])[1][0] == first
     t0 = dt.datetime.fromisoformat(rec["startedAt"].replace("Z", "+00:00")).timestamp()
-    assert t0 == pytest.approx(opened[0] + 6848 / 48000, abs=0.015)
+    assert t0 == pytest.approx(opened[0] + first / 48000, abs=0.005)
 
 
 # -- every sample is held to the inputs' limit -------------------------------------------------------------------------------
@@ -646,7 +807,7 @@ def test_every_sample_is_held_to_the_limit(ctl, where, channel, frame, kept):
     ctl.qa._input_changed_at -= 10.0
     ctl.capture(0.5)
     rec = ended(ctl)
-    said = (rec["why"] or "") + (rec["warning"] or "")
+    said = (rec["why"] or "") + (rec.get("warning") or "")
     assert rec["frames"] == kept and f"IN {channel} read 60 V peak" in said and (rec["why"] is None) == (kept == 24000)
     assert ctl.alerts["inputLimit"]["count"] == 1 and ctl.hookup is None and ctl.job.state == "failed" and "60 V peak" in ctl.job.error
 
@@ -726,7 +887,7 @@ def test_a_disk_that_fills_in_a_run_of_zeros_counts_what_is_there(ctl):
     faults = [(10 * CHUNK, 30000, "pause"), (12 * CHUNK + 48, 2000, "short")]
     ctl.qa.transport.lose = list(faults)
     with disk_for(44 + 8 * 20000 + 5):
-        ctl.capture(2)
+        ctl.capture(2, fill=True)
         rec = ended(ctl)
     assert rec["frames"] == 20000 and "could not be written" in rec["why"]
     assert [(e["frame"], e["frames"]) for e in rec["lost"]] == [(9 * CHUNK, 20000 - 9 * CHUNK)]     # nothing of what isn't there
@@ -752,7 +913,121 @@ def test_a_header_that_cannot_be_written_leaves_the_file_as_its_header_says(tmp_
     with pytest.raises(OSError):
         f.write(one)
     f.close()
+    assert f.frames == 200 and len(wav(tmp_path / "x.wav")[1]) == 200 and f._f.closed
+    # and where it can be written again at the close, it says all that is there
+    left[0] = 1
+    g = WavFile(tmp_path / "y.wav", 48000)
+    g.write(one)
+    with pytest.raises(OSError):
+        g.write(one)
+    left[0] = 9
+    g.close()
+    assert g.frames == 200 and len(wav(tmp_path / "y.wav")[1]) == 200
+
+
+def test_a_header_written_in_parts_is_written_whole(tmp_path, monkeypatch):
+    """The disk takes only 8 bytes of the header at a time, the length at its start alone: the rest follows, or the write
+    failed and the header is put right at the close."""
+    import os
+
+    from app.capture import WavFile
+    real, fails = os.pwrite, []
+
+    def pwrite(fd, data, at):
+        if fails and at:
+            raise OSError(28, "No space left on device")
+        return real(fd, bytes(data)[:8], at)
+    f, one = WavFile(tmp_path / "x.wav", 48000), np.ones((100, 2), "<f4").tobytes()
+    f.write(one)
+    monkeypatch.setattr(os, "pwrite", pwrite)
+    f.write(one)
+    f.close()
     assert f.frames == 200 and len(wav(tmp_path / "x.wav")[1]) == 200
+    f = WavFile(tmp_path / "y.wav", 48000)
+    f.write(one)
+    fails.append(1)
+    with pytest.raises(OSError):
+        f.write(one)
+    assert f.frames == 100
+    fails.clear()
+    f.close()
+    assert f.frames == 200 and len(wav(tmp_path / "y.wav")[1]) == 200
+
+
+def test_an_entry_is_said_once_its_zeros_are_in_the_file(ctl, monkeypatch):
+    """The disk stalls as the zeros of a short transfer are written: Stop answers with no more than the file holds."""
+    from app import capture as CP
+    skip, gate, real, at = numbered(ctl), threading.Event(), CP.WavFile.write, []
+
+    def write(self, data):
+        if not any(data):
+            at.append(self.frames)
+            gate.wait(30)
+        real(self, data)
+    monkeypatch.setattr(CP.WavFile, "write", write)
+    ctl.SHUTDOWN_WAIT_S = 0.3
+    faults = [(20 * CHUNK + 500, 1548, "short")]
+    ctl.qa.transport.lose = list(faults)
+    try:
+        ctl.capture(2)
+        assert until(lambda: at)
+        out = ctl.capture_stop()
+        assert out["done"] is False and out["frames"] == at[0] == 19 * CHUNK + 500 and out["lost"] == []
+        assert len(wav(out["path"])[1]) == out["frames"]
+    finally:
+        gate.set()
+    rec = ended(ctl)
+    assert [(e["frame"], e["frames"]) for e in rec["lost"]] == [(19 * CHUNK + 500, 1548)] and rec["frames"] > out["frames"]
+    holds(rec, skip, faults)
+
+
+def test_a_file_that_someone_else_made_is_left_alone(ctl):
+    """Another program takes the name just before the recording opens its file."""
+    from pathlib import Path
+    numbered(ctl)
+    real, theirs = ctl.qa.set_input_range, b"someone else's file"
+
+    def set_input_range(dbv):
+        path = Path(ctl.job.capture_of["path"])
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(theirs)
+        return real(dbv)
+    ctl.qa.set_input_range = set_input_range
+    ctl.capture(0.5)
+    rec = ended(ctl)
+    assert rec["path"] is None and "exists" in rec["why"] and ctl.job.state == "failed"
+    assert Path(ctl.job.capture_of["path"]).read_bytes() == theirs
+    del ctl.qa.set_input_range
+    at_rest(ctl)
+
+
+def test_two_recordings_of_continuous_mode_in_one_second_are_two_files(ctl, monkeypatch):
+    import types
+
+    from app import controller as CT
+
+    class Still(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 24, 12, 0, 0, tzinfo=tz)
+    numbered(ctl)
+    ctl.qa.transport.realtime = True
+    ctl.live_start("noise")
+    assert until(lambda: ctl.live_latest(0) is not None)
+    monkeypatch.setattr(CT, "_dt", types.SimpleNamespace(**dict(vars(dt), datetime=Still)))
+    paths, held = [], []
+    for _ in range(2):
+        ctl.live_record(0.5)
+        assert until(lambda: ctl.live.recording()["done"], 10)
+        paths.append(ctl.live.recording()["path"])
+        held.append(open(paths[0], "rb").read())
+    assert paths[0] != paths[1] and held[0] == held[1] and [len(wav(p)[1]) for p in paths] == [24000, 24000]
+
+
+def test_fill_is_true_or_false(ctl):
+    e = refused(ctl.capture, 1, fill="yes")
+    assert (e.status, e.code) == (400, "bad_request") and "fill" in e.message and ctl.job is None
 
 
 def stalled(monkeypatch, at=5):
@@ -1068,7 +1343,6 @@ def test_live_record_on_a_disk_that_fills_ends_and_says_why(ctl):
     rec = ctl.state()["live"]["recording"]
     assert "could not be written" in rec["why"] and len(wav(rec["path"])[1]) == 20000 and rec["seconds"] == 0.42
     assert ctl.live.error is None and ctl.live.public()["running"]               # continuous mode itself goes on
-    time.sleep(1.0)                                                             # (its file is named by the second)
     ctl.live_record(0.5)
     assert until(lambda: ctl.live.recording()["done"], 10) and ctl.live.recording()["why"] is None
 
@@ -1117,9 +1391,13 @@ def test_over_http_and_from_the_command_line(app, capsys, monkeypatch):
         c.capture_stop()
     assert (e.value.status, e.value.code) == (409, "not_recording")
     monkeypatch.setattr(CL, "Client", lambda *a, **k: c)
+    ctl.qa.transport.lose = [(9 * CHUNK, 2400, "pause")]
     assert CL.main(["capture", "0.5", "--range", "6", "--wait"]) == 0
     got = json.loads(capsys.readouterr().out)
-    assert got["done"] and got["seconds"] == 0.5 and got["inputRange"] == 6
+    assert got["done"] and got["seconds"] == 0.5 and got["inputRange"] == 6 and [e["filled"] for e in got["lost"]] == [False]
+    ctl.qa.transport.lose = [(9 * CHUNK, 2400, "pause")]
+    assert CL.main(["capture", "0.5", "--range", "6", "--fill", "--wait"]) == 0
+    assert [e["filled"] for e in json.loads(capsys.readouterr().out)["lost"]] == [True]
 
 
 # -- what the window shows ----------------------------------------------------------------------------------------------------------
@@ -1160,3 +1438,5 @@ def test_the_window_shows_it_as_a_job_and_its_end(app):
     assert "The input range couldn't be put back: a pipe error." in words(draw(app, "return QA.pages.banners();", st))
     st["capture"].update(warning=None, lost=[{"frame": 5, "frames": 100, "cause": "short"}, {"frame": 900, "frames": None, "cause": "stream"}])
     assert "Frames are missing in 1 place. Frames may be missing in 1 more place." in words(draw(app, "return QA.pages.banners();", st))
+    st["capture"].update(lost=[{"frame": 5, "frames": 100, "cause": "stream", "estimated": True, "filled": False}])     # (or only late)
+    assert ".wav. Frames may be missing in 1 place." in words(draw(app, "return QA.pages.banners();", st))

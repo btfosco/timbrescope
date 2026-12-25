@@ -840,7 +840,7 @@
   // what a recording that ended has to say beside its length: why it is shorter than asked for (not where the person stopped
   // it), the separate stretches it is joined from, the places where frames are missing, and what went wrong after its end
   const recShort = (rec) => {
-    const all = rec.lost || [], n = all.filter((e) => e.frames).length, m = all.length - n, out = [];
+    const all = rec.lost || [], n = all.filter((e) => e.frames && !e.estimated).length, m = all.length - n, out = [];
     if (rec.why && rec.why !== 'Stopped') out.push('It ended before the ' + rec.of + ' s asked for: ' + rec.why.replace(/\.$/, '') + '.');
     if (rec.pieces > 1) out.push('It is joined from ' + rec.pieces + ' separate stretches.');
     if (n) out.push('Frames are missing in ' + n + (n === 1 ? ' place.' : ' places.'));

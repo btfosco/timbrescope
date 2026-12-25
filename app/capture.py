@@ -5,13 +5,18 @@ outputs are sent zeros, and every transfer that comes back is kept. Two threads,
 stream's own thread reads the transfers and puts them in a queue as they are (it looks at each one's peak, for the
 inputs' limit, and nothing more), and the writer turns them into volts and writes them. Nothing is analysed.
 
-Time in the file is true: frame n was taken n / rate after frame 0. Where frames are missing, the file holds as many
-zeros, and `lost` has the place, the number and the cause:
+Frame n of the file was taken n / rate after frame 0, as far as the program can tell. Where frames are known to be
+missing, by count, the file has as many zeros, and `lost` has the place, the number and the cause:
 
 - "short": a transfer that came back short (qa403.errors.ShortRead): the frames it lacks;
-- "writer": the queue between the two threads full, because the disk fell behind (QUEUE_BYTES): the transfers left out;
-- "stream": frames gone between two transfers, each of them whole. No count shows these: they are told from when the
-  transfers came (Arrivals), so the number is an estimate, and `withinFrames` says how exact it is.
+- "writer": the queue between the two threads full, because the disk fell behind (QUEUE_BYTES): the transfers left out.
+
+What no count shows is told from when the transfers came (Arrivals), and is an estimate, with how exact its length and
+its place are. The audio is left as it came, unless zeros are asked for (`fill`):
+
+- "stream": from this transfer on, all came late by this much, for good: frames were lost in the analyzer, or the
+  computer has noticed the transfers late since;
+- "unsettled": the lateness didn't settle in this stretch, so the arrivals tell nothing of it.
 
 The writer makes every entry, as it comes to the transfer it belongs to: they are in the order of the file, and none is
 past its end. A transfer that failed, or the analyzer gone, ends the recording with what came before it. The analyzer has
@@ -20,6 +25,7 @@ from __future__ import annotations
 
 import collections
 import datetime as _dt
+import errno
 import math
 import os
 import struct
@@ -27,7 +33,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Deque, List, Optional, Tuple
+from typing import Deque, List, NamedTuple, Optional, Tuple
 
 import numpy as np
 
@@ -57,17 +63,18 @@ def cannot_write(e: BaseException) -> str:
 
 
 class WavFile:
-    """A recording's file while it is written: 2 channels, 32-bit float. Its header is brought up to date with every
-    write, so that it can be read with what it holds whatever ends it: the program, the disk, a writer that never comes
-    back. `frames`: as many as the header says."""
+    """A recording's file while it is written: 2 channels, 32-bit float. It is made here: a file that is already there is
+    never touched (FileExistsError). Its header is brought up to date with every write, so that it can be read whatever
+    ends the recording: the program, the disk, a writer that never comes back. `frames`: as many as the header says."""
 
-    def __init__(self, path, fs: int, new: bool = False):
+    def __init__(self, path, fs: int):
         self.fs, self.frames = int(fs), 0
-        self._f = open(path, "xb" if new else "wb", buffering=0)
+        self._f = open(path, "xb", buffering=0)
         try:
             self._all(wav_header(self.fs, 0))
-        except BaseException:
+        except BaseException:                          # (no room for a header: no empty file is left behind)
             self._f.close()
+            Path(path).unlink()
             raise
 
     def _all(self, data: bytes) -> None:
@@ -76,7 +83,12 @@ class WavFile:
             view = view[self._f.write(view):]
 
     def _head(self, frames: int) -> None:
-        os.pwrite(self._f.fileno(), wav_header(self.fs, frames), 0)
+        head, at = wav_header(self.fs, frames), 0
+        while at < HEADER:                             # (all of it or an error: half a header gives two lengths)
+            put = os.pwrite(self._f.fileno(), head[at:], at)
+            if not put:
+                raise OSError(errno.EIO, os.strerror(errno.EIO))
+            at += put
         self.frames = frames
 
     def write(self, data: bytes) -> None:
@@ -113,33 +125,47 @@ class Transfer:
     late: float = 0.0            # how much later it came than the first one and the sample rate give, s
 
 
+class Loss(NamedTuple):
+    """What the arrivals tell of frames lost just before a transfer."""
+    frames: Optional[int]        # None: the timing tells no number
+    within: Optional[int]        # how exact that number is, frames; None: the timing tells nothing
+    around: int                  # the loss, or the losses, are within this many frames of the transfer's start
+    cause: str = "stream"        # or "unsettled": no steady lateness for as long as transfers are held, `around` frames
+
+
 class Arrivals:
     """Finds the frames a stream lost between transfers from when the transfers came. At a steady sample rate a transfer
     can't come earlier than the frames before it take: against the line of the earliest arrivals each one is on time or
     late. A busy computer notices some late, and then catches up; frames lost in the analyzer (or a pause of its stream)
     make every later transfer late, by as much, for good. So a transfer on time clears itself and those before it, which
     are handed on at once; and where none has been on time for LASTING_S (or up to the end of the recording), what they all
-    are late by, at the least, is a loss.
+    are late by, at the least, is a loss. A computer that from some moment on notices every transfer later, by a steady
+    amount, looks the same: the arrivals can't tell the two apart.
 
     The line is that of the last NEAR_S, so that the two clocks' difference (some 40 parts per million) plays no part.
+    Only transfers on time make the line and its scatter: one that was held up says nothing of either. No more than `hold`
+    transfers are held: where the lateness hasn't settled by then, they are handed on as "unsettled".
     Not verified on a real analyzer: what it does when its stream runs dry is not known."""
 
     LASTING_S, NEAR_S = 5.0, 1.0
-    TOL_S = 0.001                # on time: within this of the line, or three times the arrivals' usual scatter if that is more
+    HOLD_S, HOLD_BYTES = 10.0, 16 << 20      # the most that is held (the bytes are the lower of the two at 384 kHz: 5.5 s)
+    TOL_S = 0.001                # on time: within this of the line, or four times the arrivals' usual scatter if that is more
     AT_LEAST = 3                 # transfers that have to follow a loss for it to be one
+    UNSETTLED_S = 0.25           # at the end of a recording, what is late for less than this without settling is delay
 
     def __init__(self, fs: int, n: int):
         self.fs, self.n = int(fs), int(n)
         self.near = max(5, math.ceil(self.NEAR_S * fs / n))
         self.lasting = math.ceil(self.LASTING_S * fs / n)
-        self.known: Deque[float] = collections.deque(maxlen=self.near)     # how late the last transfers handed on were
+        self.hold = min(math.ceil(self.HOLD_S * fs / n), self.HOLD_BYTES // (n * P.FRAME_BYTES))
+        self.known: Deque[float] = collections.deque(maxlen=self.near)     # how late the last transfers on time were
         self.held: List[Transfer] = []                                     # late, and not yet known whether for good
         self.came_back = 0.0     # after a loss, how much of it later transfers took back, s: that much was delay
 
     def _line(self) -> Tuple[float, float]:
         """(the earliest arrivals, how much later is still on time), s."""
         xs = sorted(self.known)
-        return xs[0], max(self.TOL_S, 3 * (xs[len(xs) // 2] - xs[0]))
+        return xs[0], max(self.TOL_S, 4 * (xs[len(xs) // 2] - xs[0]))
 
     def shows(self) -> int:
         """The most frames that a loss can have and not show, now."""
@@ -148,72 +174,84 @@ class Arrivals:
     def _whole(self, t: Transfer) -> bool:             # (a short transfer may come early: it tells nothing of the line)
         return t.have == self.n
 
-    def feed(self, t: Transfer) -> List[Tuple[Transfer, Optional[Tuple[int, int]]]]:
-        """The next transfer. Returns those now known, in order, each with (frames, within) where frames were lost just
-        before it (within: how exact that is, frames), else None."""
+    def _on_time(self, t: Transfer) -> bool:
+        return self._whole(t) and (not self.known or t.late <= sum(self._line()))
+
+    def feed(self, t: Transfer) -> List[Tuple[Transfer, Optional[Loss]]]:
+        """The next transfer. Returns those now known, in order, each with what was lost just before it, else None."""
         t.late = t.arrived - (t.k + 1) * self.n / self.fs
         self.held.append(t)
-        return self._settle(False)
-
-    def end(self) -> List[Tuple[Transfer, Optional[Tuple[int, int]]]]:
-        """Nothing more comes: the rest, by what is known."""
-        return self._settle(True)
-
-    def _settle(self, last: bool) -> list:
         out: list = []
-        while self.held:
-            on_time = self._on_time()
-            if on_time:
-                self._hand_on(on_time, out)
-                continue
-            step = self._step() if last or len(self.held) >= self.lasting else None
-            if step is None:
-                if last:
-                    self._hand_on(len(self.held), out)
-                break
-            place, after, lost, within = step
-            self._hand_on(place, out)
-            self.known.clear()                         # the line from here on
-            self.known.extend(after)
-            self.came_back = 0.0
-            self._hand_on(1, out, (lost, within))
+        count = len(self.held)                         # (those before it were late against the same line, and still are)
+        if self._on_time(t) or (count == 1 and not self._whole(t)):
+            self._hand_on(count, out)
+        elif count >= self.hold or (count >= self.lasting and (count - self.lasting) % (self.lasting // 4) == 0):
+            self._settle(False, out)
         return out
 
-    def _on_time(self) -> int:
-        """How many of those held are cleared: up to the last that is on time."""
-        if not self.known or not any(self._whole(t) for t in self.held):
-            return 1
-        line, tol = self._line()
-        for i in range(len(self.held), 0, -1):
-            if self._whole(self.held[i - 1]) and self.held[i - 1].late <= line + tol:
-                return i
-        return 0
+    def end(self) -> List[Tuple[Transfer, Optional[Loss]]]:
+        """Nothing more comes: the rest, by what is known."""
+        out: list = []
+        self._settle(True, out)
+        return out
 
-    def _hand_on(self, count: int, out: list, lost: Optional[Tuple[int, int]] = None) -> None:
+    def _settle(self, last: bool, out: list) -> None:
+        while self.held and (last or len(self.held) >= self.lasting):
+            step = self._step()
+            if step is None:
+                if last and len(self.held) < max(self.AT_LEAST, self.UNSETTLED_S * self.fs / self.n):
+                    self._hand_on(len(self.held), out)
+                elif last or len(self.held) >= self.hold:
+                    self._unsettled(out)
+                return
+            place, after, loss = step
+            self._hand_on(place, out)
+            self._line_from(after)
+            self._hand_on(1, out, loss)
+            self._hand_on(next((i for i in range(len(self.held), 0, -1) if self._on_time(self.held[i - 1])), 0), out)
+
+    def _line_from(self, late: List[float]) -> None:
+        self.known.clear()
+        self.known.extend(late)
+        self.came_back = 0.0
+
+    def _unsettled(self, out: list) -> None:
+        """All that is held, as it came; the line goes on from the last of them."""
+        late = [t.late for t in self.held if self._whole(t)][-1:]
+        for t in self.held:
+            t.dry = False                              # said by this
+        self._hand_on(len(self.held), out, Loss(None, None, self.n * sum(t.keep for t in self.held), "unsettled"))
+        self._line_from(late)
+
+    def _hand_on(self, count: int, out: list, loss: Optional[Loss] = None) -> None:
         for t in self.held[:count]:
             if self._whole(t):
-                if self.known and lost is None:
-                    line, tol = self._line()
-                    self.came_back += line - t.late if t.late < line - tol else 0.0
-                self.known.append(t.late)
-            out.append((t, lost))
-            lost = None
+                line, tol = self._line() if self.known else (t.late, 0.0)
+                if loss is None and t.late < line - tol:   # those before it had all been held up: the line begins here
+                    self.came_back += line - t.late
+                    self.known.clear()
+                if t.late <= line + tol:
+                    self.known.append(t.late)
+            out.append((t, loss))
+            loss = None
         del self.held[:count]
 
-    def _step(self) -> Optional[Tuple[int, List[float], int, int]]:
-        """(which of those held comes first after the loss, how late the ones after it were, the frames lost, how exact),
-        or None where they are still catching up."""
+    def _step(self) -> Optional[Tuple[int, List[float], Loss]]:
+        """(which of those held comes first after the loss, how late the ones on time after it were, the loss), or None
+        where they are still catching up, or falling behind."""
         held, (line, tol) = self.held, self._line()
-        whole = [i for i, t in enumerate(held) if self._whole(t)]
+        late = np.array([t.late if self._whole(t) else np.inf for t in held])
+        whole, start = np.flatnonzero(np.isfinite(late)), 0
         while True:
-            level = min((held[i].late for i in whole), default=line)       # what all from here on are late by
-            on = [i for i in whole if held[i].late <= level + tol]
-            if not on or len(held) - on[0] < self.AT_LEAST:
+            on = start + np.flatnonzero(late[start:] <= late[start:].min() + tol) if len(whole) else whole
+            if not len(on) or len(held) - on[0] < self.AT_LEAST:
                 return None
             if len(on) >= self.AT_LEAST or on[-1] == whole[-1]:
                 break
-            whole = [i for i in whole if i > on[-1]]   # one or two a little late just before the loss: delay
-        first, half = on[0], self.n / self.fs / 2
+            start = int(on[-1]) + 1                    # one or two a little late just before the loss: delay
+        first, half = int(on[0]), self.n / self.fs / 2
+        after = late[on][:self.near].tolist()
+        level = min(after)                             # what all from here on are late by
         place = first
 
         def heels(i):                                  # right behind the one before: both had been waiting to be noticed
@@ -227,10 +265,11 @@ class Arrivals:
                 place -= 1
         for t in held[:place + 2]:                     # said by this loss
             t.dry = False
-        after = [held[i].late for i in whole if first <= i <= on[-1]][:self.near]
         q = 0.5 if min(len(after), len(self.known)) >= 5 else 0.95
         spread = max(self._quantile(after, q) - level, self._quantile(self.known, q) - line)
-        return place, after, int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs))
+        # it is after the last transfer on time, and not after the first one that is as late as all that follow
+        around = self.n * max(place, max(first, place) + 1 - place)
+        return place, after, Loss(int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs)), around)
 
     @staticmethod
     def _quantile(xs, q: float) -> float:
@@ -241,17 +280,17 @@ class Recorder(LiveSession):
     """`want` frames of both inputs, on the input range the analyzer is on, written to `path` (made here). start(), then
     `streamed` is set once the stream has stopped, and `finished` once the file is closed too; end() ends it early. The
     analyzer's settings (the gain before the inputs, the calibration, the range) are those at the start: nothing changes
-    them meanwhile."""
+    them meanwhile. `fill`: zeros are written for a loss that only the arrivals tell of, too."""
 
-    def __init__(self, qa, path: Path, want: int):
+    def __init__(self, qa, path: Path, want: int, fill: bool = False):
         qa._need()
         qa._not_live()
         super().__init__(qa, block=P.CHUNK_FRAMES, tone_hz=None, tone_dbv=None, channels="L", queue_blocks=1)
-        self.path, self.want = Path(path), int(want)
+        self.path, self.want, self.fill = Path(path), int(want), bool(fill)
         self.input_range = qa.input_range
         self._cal = qa.calibration.adc_db[self.input_range]
         self._ext = tuple(getattr(qa, "ext_db", (0.0, 0.0)))
-        self.lost: List[dict] = []                     # [{frame, frames, cause, estimated, withinFrames}], in the order of the file
+        self._lost: List[dict] = []                    # what is missing, in the order of the file (_entry; lost_in)
         self.lost_before: List[dict] = []              # the same for what passed before frame 0: frame under nought
         self.why: Optional[str] = None                 # what ended it; None: nothing did, or it was stopped
         self.over: Optional[dict] = None               # the block past the inputs' limit that ended it (QA403.input_over)
@@ -267,13 +306,23 @@ class Recorder(LiveSession):
         self._inserted = 0                             # zeros put in for frames lost between transfers: what follows is that much later
         self._estimate: Optional[dict] = None          # the entry of the last loss told from the arrivals
         self._line = Arrivals(self.fs, P.CHUNK_FRAMES)
-        self._file = WavFile(self.path, self.fs, new=True)
+        self._file = WavFile(self.path, self.fs)
         self._writer = threading.Thread(target=self._write, name="qa403-app-capture-writer", daemon=True)
 
     @property
     def frames(self) -> int:
         """Written so far, the zeros for missing frames among them."""
         return self._file.frames
+
+    def lost_in(self, frames: int) -> List[dict]:
+        """What is missing in the first `frames` frames of the file, in its order: the writer makes an entry before it has
+        written the zeros, and a disk that is full takes only some of them."""
+        return [dict(e, frames=min(e["frames"], frames - e["frame"]) if e["filled"] else e["frames"])
+                for e in list(self._lost) if e["frame"] < frames]
+
+    @property
+    def lost(self) -> List[dict]:
+        return self.lost_in(self.frames)
 
     def _because(self, words: str) -> None:            # the first cause is the cause
         self.why = self.why or words
@@ -420,29 +469,19 @@ class Recorder(LiveSession):
                 self._file.close()
             except Exception as e:                     # noqa: BLE001
                 self._because(cannot_write(e))
-            there = self.frames                        # of the entries, what is really in the file
-            self.lost = [dict(e, frames=e["frames"] and min(e["frames"], there - e["frame"])) for e in self.lost if e["frame"] < there]
 
-    def _place(self, t: Transfer, lost: Optional[Tuple[int, int]]) -> None:
+    def _place(self, t: Transfer, loss: Optional[Loss]) -> None:
         """A transfer to its place in the file, with zeros and an entry for what is missing before it and in it."""
         n = P.CHUNK_FRAMES
         if not t.keep:
             return
-        at = t.at + self._inserted
-        if lost is not None or t.dry:
-            # (nothing late after a queue seen empty: fewer frames than the arrivals can show, if any)
-            frames, within = lost or (None, self._line.shows())
-            entry = {"frame": at, "frames": frames, "cause": "stream", "estimated": True, "withinFrames": within}
-            self._estimate = entry if frames else self._estimate
-            if at < 0:
-                self.lost_before.append(entry)
-            else:
-                self._zeros(frames, entry)
-                if at == 0 and frames:                 # (the file begins that much before the first frame that came)
-                    self.first_frame_at -= frames / self.fs
-                self._inserted += frames or 0
+        if loss is None and t.dry:                     # nothing late after a queue seen empty: fewer frames than can show, if any
+            loss = Loss(None, self._line.shows(), n)
+        if loss is not None:
+            self._estimated(t.at + self._inserted, loss)
         if self._estimate is not None:                 # later transfers took some of it back: that much was delay
             self._estimate["withinFrames"] = max(self._estimate["withinFrames"], int(round(self._line.came_back * self.fs)))
+        at = t.at + self._inserted
         first = max(0, -at)
         if first < t.have:
             b = min(t.have, first + self.want - self.frames)
@@ -451,27 +490,55 @@ class Recorder(LiveSession):
             elif first < b:
                 self._file.write(self._volts(t.data, first, b))
         if t.have < n:
+            ends = at + t.have                         # what it lacks, before frame 0 and from there on
+            if ends < 0:
+                self.lost_before.append(self._entry(ends, min(n - t.have, -ends), "short"))
             self._missing(n - max(first, t.have), "short")
+
+    @staticmethod
+    def _entry(frame: int, frames: Optional[int], cause: str, estimated: bool = False, filled: bool = False,
+               within: Optional[int] = 0, around: int = 0) -> dict:
+        return {"frame": frame, "frames": frames, "cause": cause, "estimated": estimated, "filled": filled,
+                "withinFrames": within, "placeWithinFrames": around}
+
+    def _estimated(self, at: int, loss: Loss) -> None:
+        """The entry of what only the arrivals tell, before the transfer at `at`, with its zeros if they are asked for."""
+        around, last = loss.around, self._lost[-1] if self._lost else None
+        if loss.cause == "unsettled":
+            self._estimate = None                      # what comes back now is no part of the loss before
+            if at < 0 < at + around:                   # the part of the stretch that is in the file
+                at, around = 0, at + around
+            if last is not None and last["cause"] == loss.cause and last["frame"] + last["placeWithinFrames"] == at:
+                last["placeWithinFrames"] += around    # it goes on: one stretch
+                return
+        fill = self.fill and bool(loss.frames) and at >= 0
+        entry = self._entry(at, 0 if fill else loss.frames, loss.cause, True, fill, loss.within, around)
+        if loss.frames:
+            self._estimate = entry
+        if fill:
+            if at == 0:                                # (the file begins that much before the first frame that came)
+                self.first_frame_at -= loss.frames / self.fs
+            self._zeros(loss.frames, entry)
+            self._inserted += loss.frames
+        else:
+            (self._lost if at >= 0 else self.lost_before).append(entry)
 
     def _missing(self, count: int, cause: str) -> None:
         """Zeros for frames known to be missing, by count."""
-        last = self.lost[-1] if self.lost else None
+        last = self._lost[-1] if self._lost else None
         if last is not None and last["cause"] == cause and last["frame"] + last["frames"] == self.frames:
             self._zeros(count, last)                   # one stretch, however many transfers it covers
         else:
-            self._zeros(count, {"frame": self.frames, "frames": 0, "cause": cause, "estimated": False, "withinFrames": 0})
+            self._zeros(count, self._entry(self.frames, 0, cause, filled=True))
 
-    def _zeros(self, count: Optional[int], entry: dict) -> None:
-        """As many zeros next in the file, taken into their entry; count None: the entry alone."""
-        room = self.want - self.frames
-        if room <= 0 or count == 0:
+    def _zeros(self, count: int, entry: dict) -> None:
+        """As many zeros next in the file, up to its end, taken into their entry."""
+        count = min(count, self.want - self.frames)
+        if count <= 0:
             return
-        if not self.lost or self.lost[-1] is not entry:
-            self.lost.append(entry)
-        if count is None:
-            return
-        count = min(count, room)
-        entry["frames"] = count if entry["estimated"] else entry["frames"] + count
+        if not self._lost or self._lost[-1] is not entry:
+            self._lost.append(entry)
+        entry["frames"] += count
         for k in range(0, count, 1 << 16):
             self._file.write(bytes(8 * min(1 << 16, count - k)))
 

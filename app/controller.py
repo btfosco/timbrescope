@@ -13270,8 +13270,12 @@ class Controller:
 
     @staticmethod
     def _recording_path(sess: Session, what: str) -> Path:
-        """Where a recording made now goes: the project's recordings folder, named by when it began and what made it."""
-        return sess.path / "recordings" / f"{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{what}.wav"
+        """Where a recording made now goes: the project's recordings folder, named by when it began and what made it; a
+        second one in the same second gets a number (and neither is written over: CP.WavFile)."""
+        name, k = f"{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{what}", 1
+        while (path := sess.path / "recordings" / f"{name}{f'-{k}' if k > 1 else ''}.wav").exists():
+            k += 1
+        return path
 
     @staticmethod
     def _record_seconds(seconds: Any) -> float:
@@ -13299,10 +13303,11 @@ class Controller:
     # -- the inputs recorded in one piece, listening only (app.capture) ---------------------------------------------------
     CAPTURING = "Recording the inputs"
 
-    def capture(self, seconds: Any = None, range: Any = None) -> dict:  # noqa: A002  (the API's own name for it)
+    def capture(self, seconds: Any = None, range: Any = None, fill: Any = False) -> dict:  # noqa: A002  (the API's own name for it)
         """Record both inputs in one piece for `seconds`, as a job, the analyzer only listening: every frame its stream
         delivers, in volts at the device, to a WAV file in the project's recordings folder. `range`: the input range for
-        it (dBV; the one in force without it), put back afterwards. It may start exactly where continuous mode that only
+        it (dBV; the one in force without it), put back afterwards. `fill`: zeros are written also for a loss that is only
+        estimated, from when the transfers came. It may start exactly where continuous mode that only
         listens may (live_start on Noise & hum): a project open, the analyzer connected at the rate the settings name, no
         job and no relock measurement running, no DAC fed from a digital source; no hookup confirmation, as nothing plays.
         What played before (continuous mode, the tone between runs) stops first, as it does for a run."""
@@ -13310,6 +13315,8 @@ class Controller:
         if range is not None and (isinstance(range, bool) or not isinstance(range, (int, float)) or range not in P.INPUT_RANGES_DBV):
             raise ApiError(400, "bad_request", "range is one of the analyzer's input ranges, dBV: "
                                                + ", ".join(str(r) for r in P.INPUT_RANGES_DBV) + ". Leave it out for the one in force.")
+        if not isinstance(fill, bool):
+            raise ApiError(400, "bad_request", "fill must be true or false.")
         with self.lock:
             sess = self._need_project("record")
             self._need_qa()
@@ -13326,12 +13333,8 @@ class Controller:
             job.hookup_key = self._hookup_key() if self.hookup is not None else None
             rate = int(self.qa.sample_rate)
             path = self._recording_path(sess, "inputs")
-            k = 1
-            while path.exists():                       # (two in one second: neither is written over)
-                k += 1
-                path = path.with_name(self._recording_path(sess, "inputs").stem + f"-{k}.wav")
             job.capture_of = {"path": str(path), "of": seconds, "rate": rate, "want": int(round(seconds * rate)), "stop": False,
-                              "range": int(self.qa.input_range if range is None else range), "why": None}
+                              "range": int(self.qa.input_range if range is None else range), "fill": fill, "why": None}
             job.step = {"measurement": "capture", "index": 0, "of": 1, "k": 0, "n": 1, "message": "Starting"}
             self.job, self.jobs[job.id] = job, job
             self.capture_job = job
@@ -13373,7 +13376,7 @@ class Controller:
         frames, done = (r.frames if r is not None else 0), job.done.is_set()
         return {"path": None if done and not frames else c["path"], "seconds": round(frames / c["rate"], 2), "of": c["of"],
                 "done": done, "closing": r is not None and r.streamed.is_set() and not done, "why": c["why"] if done else None,
-                "warning": c.get("warning") if done else None, "lost": [dict(x) for x in r.lost] if r is not None else [],
+                "warning": c.get("warning") if done else None, "lost": r.lost_in(frames) if r is not None else [],
                 "lostBefore": [dict(x) for x in r.lost_before] if r is not None else [],
                 "startedAt": r.started_at() if r is not None else None, "frames": frames, "rate": c["rate"],
                 "inputRange": c["range"], "job": job.id}
@@ -13400,7 +13403,7 @@ class Controller:
             if not asked():
                 path = Path(c["path"])
                 path.parent.mkdir(parents=True, exist_ok=True)
-                job.recorder = rec = CP.Recorder(qa, path, c["want"])
+                job.recorder = rec = CP.Recorder(qa, path, c["want"], c["fill"])
                 rec.start()
                 said = None
                 while not rec.finished.wait(0.1):
@@ -13487,13 +13490,13 @@ class Controller:
         gone = lost or not qa.connected
         if not gone and self.qa is qa:
             self._driver_from(qa)                      # a change made while it ran reaches the driver now
-        if not frames:                                 # nothing in it: no empty file is left behind
+        if rec is not None and not frames:             # nothing in the file it made: no empty file is left behind
             try:
                 Path(c["path"]).unlink()
             except OSError:
                 pass
-        sure = sum(1 for e in rec.lost if e["frames"]) if rec is not None else 0
-        unsure = len(rec.lost) - sure if rec is not None else 0
+        gone_by_count = [not e["estimated"] for e in rec.lost] if rec is not None else []
+        sure, unsure = gone_by_count.count(True), gone_by_count.count(False)
         gaps = "".join(f"; frames {word} in {n} place{'' if n == 1 else 's'}" for word, n in (("missing", sure), ("perhaps missing", unsure)) if n)
         what = (f"Recorded {frames / c['rate']:.1f} s of the inputs to {c['path']}{gaps}" if frames else "Nothing of the inputs was recorded")
         if end == "failed":
