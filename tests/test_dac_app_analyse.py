@@ -251,7 +251,8 @@ def test_dac_raw_gives_path_words_levels_and_the_clock_offset(dac_raw):
     checked = 0
     for part, rep, _ in DA._CACHE.values():
         if part.grid is not None and DA._strong_tone(part) is not None:
-            assert rep is not None and part.blocks == rep.to_json(), part.name
+            assert rep is not None and part.blocks == dict(rep.to_json(), channel=part.blocks["channel"]), part.name
+            assert part.blocks["channel"] in part.spec.channels
             checked += 1
     assert checked >= 5, checked
     # L1 (a clean DAC reaches neither limit: full scale) and L2 (the 2 V the simulated DAC gives at full scale)

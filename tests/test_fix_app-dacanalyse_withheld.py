@@ -215,5 +215,8 @@ def test_a_broken_capture_gives_no_later_part_its_clock_fit(raw, monkeypatch):
     # a slip late in t1's record: its own lines still time it, and its block check finds the slip
     res, _ = _analysed(_planted(raw, "t1", at=80000))
     assert res["dac"]["record"]["broken"] == [{"part": "t1", "capture": "first", "words": res["dac"]["record"]
-                                               ["broken"][0]["words"]}], res["dac"]["record"].get("broken")
+                                               ["broken"][0]["words"], "flags": res["dac"]["record"]["broken"][0]["flags"]}]
+    # its flag's figures beside its words: one frame of 48 kHz (20.8 us) lost in the fifth block
+    flag, = res["dac"]["record"]["broken"][0]["flags"]
+    assert (flag["kind"], flag["block"]) == ("slip", 5) and abs(flag["stepS"] + 20.8e-6) < 2e-6 and abs(flag["levelDb"]) < 0.1, flag
     assert seen["t60"] is None, seen["t60"]
