@@ -3885,7 +3885,8 @@ note says so. On the lowest input range (0 dBV) only, a tone further under the r
 furthest distance any loopback harmonic was read at holds each harmonic from its own furthest point at the same level
 in volts (its dBc rising as the tone falls, the larger side), a note on the reading saying so, and is judged with
 them; an order missing at a distance other orders were read at is not known there. Orders above the 20th in the band have no figure by design and are taken as far
-under the band's noise; a note on the reading says so. SINAD and ENOB taken from it are judged against the same
+under the band's noise; a note on the reading says so. SINAD and ENOB taken from it, and every dynamic range (what is
+left under the −60 dB tone holds that tone's harmonics too), are judged against the same
 harmonics, and by the same rule: where any of them has no loopback figure they have no bound, `limited by the
 analyzer` within 9.54 dB of what is known, `not judged` clear of it. A loopback harmonic held from a quieter tone (none
 was characterised nearer the range's top, where the analyzer's own is usually larger) is shown with where it was held

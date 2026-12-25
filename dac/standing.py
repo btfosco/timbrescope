@@ -123,20 +123,20 @@ def _near(margin: float, what: str, beyond: str, only: str = "Only") -> Tuple[st
 def _against_analyzer(reading_db: float, own_db: Optional[float], kind: str, larger_is_better: bool,
                       coherent_db: Optional[float] = None, harmonics_known: bool = True,
                       lines: Tuple[float, ...] = ()) -> Standing:
-    """The reading's standing against the analyzer's own figure alone. coherent_db (noise read as a level only): the
-    share of own_db that is the analyzer's harmonics, in the reading's decibels; None when it has none.
-    harmonics_known False (noise read as a level only): own_db leaves out a harmonic of the analyzer's in band that is
+    """The reading's standing against the analyzer's own figure alone. coherent_db (noise): the share of own_db that is the
+    analyzer's harmonics, in the reading's terms (for a dynamic range: the one those harmonics alone would leave); None
+    when it has none. harmonics_known False (noise): own_db leaves out a harmonic of the analyzer's in band that is
     not characterised, so it is no limit on the analyzer's own: never verified, and no bound within the margin.
     lines (a harmonic): the test signal's own lines, which add as vectors too and are in the interval and bound."""
     if own_db is None:
         return Standing("not judged", None, None, NOT_KNOWN_WORDS)
     own_db = float(own_db)
     margin = own_db - reading_db if larger_is_better else reading_db - own_db
-    partial = kind == "noise" and not larger_is_better and not harmonics_known
+    partial = kind == "noise" and not harmonics_known
     if partial and margin >= THREE_TIMES_DB:
         return Standing("not judged", None, own_db,
-                        f"The analyzer's noise and the harmonics of its own that are characterised come to "
-                        f"{T.db(own_db)}, but not every harmonic of its own in the band is characterised here, so its "
+                        f"The analyzer's noise and the harmonics of its own that are characterised "
+                        f"{'leave' if larger_is_better else 'come to'} {T.db(own_db)}, but not every harmonic of its own in the band is characterised here, so its "
                         f"own figure is not known and the three-times margin is not shown.")
     if margin >= THREE_TIMES_DB:
         return Standing("verified", margin, own_db,
@@ -154,8 +154,14 @@ def _against_analyzer(reading_db: float, own_db: Optional[float], kind: str, lar
         # dynamic range or SNR above it. A bound at the reading, never at the analyzer's figure.
         which = "above" if larger_is_better else "below"
         lead, tail = _near(margin, "the analyzer's own", beyond)
-        if coherent_db is not None and not larger_is_better:
-            hi = _db(_amp(reading_db) + _amp(coherent_db))
+        if coherent_db is not None and larger_is_better:
+            return Standing("limited by the analyzer", margin, own_db,
+                            f"{lead}, {T.db(own_db)}, {tail}: the analyzer's noise and harmonics are part of this figure, "
+                            f"and its harmonics add to the DAC's as vectors and may cancel them, so the DAC's is above "
+                            f"{T.num(_with_coherent(reading_db, coherent_db, True), 'dB', toward=T.DOWN)}, the two summed "
+                            f"as amplitudes.")
+        if coherent_db is not None:
+            hi = _with_coherent(reading_db, coherent_db, False)
             return Standing("limited by the analyzer", margin, own_db,
                             f"{lead}, {T.db(own_db)}, {tail}: the analyzer's noise and harmonics are "
                             f"part of this figure, and its harmonics, {T.db(coherent_db)}, add to the DAC's as "
@@ -176,6 +182,13 @@ def _against_analyzer(reading_db: float, own_db: Optional[float], kind: str, lar
                     f"analyzer's." if lines else
                     f"No larger than the analyzer's own, {T.db(own_db)}: the DAC's figure is below "
                     f"{T.num(hi, 'dB', toward=T.UP)}, the sum of the two, and may be as large as the analyzer's.")
+
+
+def _with_coherent(reading_db: float, coherent_db: float, larger_is_better: bool) -> float:
+    """The bound on the DAC's noise figure where the analyzer's harmonics (coherent_db) may have cancelled part of it: the
+    two summed as amplitudes, a dynamic range taken as what is under it."""
+    s = -1.0 if larger_is_better else 1.0
+    return s * _db(_amp(s * float(reading_db)) + _amp(s * float(coherent_db)))
 
 
 def _check(kind: str, larger_is_better: bool, ranged: bool = False) -> None:
@@ -264,8 +277,8 @@ def standing(reading_db: Optional[float], own_db: Optional[float], signal_db: Op
 
     larger_is_better (noise only): the reading is a dynamic range or an SNR, and own_db and signal_db are the
     analyzer's and the signal's own in the same terms (the analyzer's own dynamic range is dr_limits()'s equal_db).
-    coherent_db (noise read as a level): the analyzer's harmonics within own_db, which add as vectors.
-    harmonics_known (noise read as a level): False when a harmonic of the analyzer's in band is not characterised.
+    coherent_db (noise): the analyzer's harmonics within own_db, which add as vectors, in the same terms as own_db.
+    harmonics_known (noise): False when a harmonic of the analyzer's in band is not characterised.
     signal_bound_db (a harmonic): the signal's own line known only as under its floor; it widens the interval.
     ranged (a single measured harmonic whose analyzer's figure was measured at its level): a verified one near what
     adds to it says the range the DAC's own lies in (_ranged); without it the standing is as it always was."""
@@ -309,8 +322,8 @@ def judged(reading: Reading, own_db: Optional[float], signal_db: Optional[float]
            signal_bound_db: Optional[float] = None, ranged: bool = False) -> Reading:
     """The reading with its standing, and with what the analyzer's own figure makes of it: an interval (a harmonic
     near it), a "<" bound at the sum (a harmonic no larger than it), or a bound at the reading (noise within the
-    three-times margin: "<" on a level, ">" on a dynamic range or SNR; for a level holding the analyzer's harmonics,
-    coherent_db, "<" at the reading and those harmonics summed as amplitudes; none when harmonics_known is False, a
+    three-times margin: "<" on a level, ">" on a dynamic range or SNR; for one holding the analyzer's harmonics,
+    coherent_db, at the reading and those harmonics summed as amplitudes; none when harmonics_known is False, a
     harmonic of the analyzer's in band not being characterised). The analyzer's interval or bound is applied also when
     the standing is "limited by the test signal". For a harmonic the signal's own line (signal_db, signal_bound_db)
     adds as a vector too: it is in the interval and the bound, and gives an interval wherever the signal limits the
@@ -336,12 +349,9 @@ def judged(reading: Reading, own_db: Optional[float], signal_db: Optional[float]
         lo, hi = interval(reading.value, own_db, *lines, under=_under(lines))
         return dataclasses.replace(reading, standing=st, value=hi, bound="<",
                                    interval=(-math.inf if st.word == "bound" else lo, hi))
-    if own.word == "limited by the analyzer" and not (kind == "noise" and not larger_is_better
-                                                       and not harmonics_known):
-        if coherent_db is not None and not larger_is_better:
-            hi = _db(_amp(float(reading.value)) + _amp(coherent_db))
-            return dataclasses.replace(reading, standing=st, value=hi, bound="<")
-        return dataclasses.replace(reading, standing=st, bound=">" if larger_is_better else "<")
+    if own.word == "limited by the analyzer" and not (kind == "noise" and not harmonics_known):
+        at = reading.value if coherent_db is None else _with_coherent(reading.value, coherent_db, larger_is_better)
+        return dataclasses.replace(reading, standing=st, value=at, bound=">" if larger_is_better else "<")
     if _ranged(st, float(reading.value), lines, ranged):
         # a verified harmonic near the analyzer's own: the range the DAC's own lies in, beside the figure, never as
         # its interval (the standing stays "verified") [design 11.2]

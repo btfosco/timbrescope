@@ -1251,9 +1251,8 @@ def x3_variants(inp: MeasInput) -> Result:
                     continue
                 r = _value(k, lab, _db20(l2) - n_dbv, "dB", ch, reason="no noise was read", notes=notes)
                 if det == "RMS" and not r.is_dash:
-                    own = _own_noise_v2(inp, part, ch, LOW_HZ, hi, weight)
-                    own_dr = None if own is None else _ST.dr_limits(l2, _db10(own))[0]
-                    r = _ST.judged(r, own_dr, kind="noise", larger_is_better=True)
+                    own, own_notes = _A17.own_under_tone(_A17._Ctx(inp), part, ch, hi, l2, weight)
+                    r = _ST.judged(dataclasses.replace(r, notes=tuple(r.notes) + tuple(own_notes)), **own)
                 elif not r.is_dash:
                     # the analyzer's own quasi-peak noise is not characterised: "not judged", in words like its neighbours'
                     r = _ST.judged(r, None, kind="noise", larger_is_better=True)

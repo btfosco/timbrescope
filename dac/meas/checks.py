@@ -544,13 +544,12 @@ def _k1_dr(inp: MeasInput, char: Optional[Characterisation], part: _M.Part, ch: 
         l2, l2_words = _l2(inp, part, ch)
     except _Dash as e:
         return _M.dash(key, label, unit, e.reason, channel=ch)
-    own_n = _own_noise_v2(char, part, ch, LOW_HZ, edge, weight=WEIGHTING, notch=notch)
-    own_dr = None if own_n is None else _ST.dr_limits(l2, _db10(own_n))[0]
+    own, own_notes = _A17.own_under_tone(_A17._Ctx(inp), part, ch, edge, l2, WEIGHTING, notch)
     r = Reading(key=key, label=label, value=_db20(l2) - _db10(p), unit=unit, channel=ch,
                 notes=(f"band {_hz(LOW_HZ)} to {_hz(edge)}", "CCIR-RMS weighting", "detector RMS", notch.describe(),
                        f"dB re L2 ({_W.num(l2, 'V')})", l2_words, _range_words(part),
-                       _own_words("dynamic range", own_dr, "dB")))
-    return _ST.judged(r, own_dr, kind="noise", larger_is_better=True)
+                       _own_words("dynamic range", own["own_db"], "dB"), *own_notes))
+    return _ST.judged(r, **own)
 
 
 def _k1_idle(inp: MeasInput, char: Optional[Characterisation], part: _M.Part, ch: str) -> Reading:

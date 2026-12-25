@@ -1117,15 +1117,36 @@ def _own_thdn_db(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any], lo: float
     return _db10((n + _own_harm_v2(ctx, part, ch, t, notch)) / (t["total"] if scale is None else scale))
 
 
-def _own_harm_v2(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any], notch: Optional[_F.Notch]) -> float:
-    """The analyzer's loopback harmonics in band through the notch, V^2 [design 7.6]; 0 when none is known."""
+def _own_harm_v2(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any], notch: Optional[_F.Notch],
+                 weight: str = "none") -> float:
+    """The analyzer's loopback harmonics in band through the notch and weighting, V^2 [design 7.6]; 0 when none is
+    known."""
     hp = 0.0
     for h in t["ownHarmonics"]:
         d = ctx.own_harm_dbc(part, ch, h, t["toneDbv"], t["f0"])
         if d is not None:
             hp += t["fund"] * 10.0 ** (d / 10.0) * (float(_F.notch_response(notch, np.array([h * t["f0"]]))[0])
-                                                     if notch is not None else 1.0)
+                                                     if notch is not None else 1.0) * _weight_at(weight, h * t["f0"])
     return hp
+
+
+def own_under_tone(ctx: _Ctx, part: _M.Part, ch: str, edge: float, ref_v: float, weight: str = "none",
+                   notch: Optional[_F.Notch] = None) -> Tuple[Dict[str, Any], List[str]]:
+    """What a dynamic range read under this part's tone (ref_v, volts RMS, over all that is left in the band to `edge`, the
+    tone's harmonics with it [AES17 6.4.1]) is judged against [AES17 5.2.11, Table 2]: the analyzer's own noise through the
+    weighting and notch and its harmonics at this tone's level, as THD+N's claim takes them (_own_harm_v2,
+    _own_harm_known). dac.standing.judged's arguments, and the notes on those harmonics."""
+    tone = _tone(part, ch)
+    f0, fund = float(tone.line.freq), 0.5 * tone.amp_v ** 2
+    t = {"f0": f0, "fund": fund, "toneDbv": _db10(fund), "ownHarmonics": [h for h in range(2, int(edge // f0) + 2)
+                                                                      if h * f0 <= edge]}
+    n = ctx.own_noise_v2(part, ch, LOW_HZ, edge, weight=weight, notch=notch)
+    if n is None:
+        return {"own_db": None, "kind": "noise", "larger_is_better": True}, []
+    hp = _own_harm_v2(ctx, part, ch, t, notch, weight)
+    return {"own_db": _S.dr_limits(ref_v, _db10(n + hp))[0], "kind": "noise", "larger_is_better": True,
+            "coherent_db": _S.dr_limits(ref_v, _db10(hp))[0] if hp > 0 else None,
+            "harmonics_known": _own_harm_known(ctx, part, ch, t)}, _own_notes(ctx, part, ch, t)
 
 
 def own_harm_needed(h: int) -> bool:
@@ -1747,18 +1768,6 @@ def l2_on_range(inp: MeasInput, char: Optional[Characterisation], part: _M.Part,
         f"(7.2 item 7)")
 
 
-def _l2_basis(ctx: _Ctx, key: str) -> Optional[int]:
-    """The range whose basis the run's L2 (key as l2_step_db's) is kept on: the lowest range's where the record does not
-    say, None where it is not known."""
-    by = (ctx.inp.record or {}).get(L2_BASIS_RECORD)
-    if not isinstance(by, dict) or key not in by:
-        return _T.RANGES_DBV[0]
-    try:
-        return None if by[key] is None else int(by[key])
-    except (TypeError, ValueError):
-        return None
-
-
 def _l2_key(ctx: _Ctx, ch: str) -> str:
     """Which L2 _l2_of_run takes for channel ch: the channel's own (ch), else the run's ("")."""
     by = (ctx.inp.record or {}).get("l2VByChannel") or {}
@@ -2058,7 +2067,8 @@ def dynamic_range(inp: MeasInput) -> Result:
     dac.notchQ: [AES17 5.2.8; design Decision 8]), CCIR-RMS weighting [AES17 5.2.7; BS.468-4; design Decision 13],
     RMS; L2 [AES17 6.2.6] over that, "dB CCIR-RMS". Beside it, never under the standard's name: the notch as removed
     bins, no notch (the tone's own line taken out alone) and unweighted [design 10.1, Decision 8]. Its standing is
-    against the analyzer's own dynamic range from dac.standing.dr_limits [AES17 5.2.11; design 11.2]."""
+    against the analyzer's own dynamic range, its noise and its harmonics at this tone's level (own_under_tone)
+    [AES17 5.2.11; design 11.2]."""
     ctx = _Ctx(inp)
     res = Result(procedure="aes17.dynamic_range")
     label = "Dynamic range"
@@ -2110,10 +2120,9 @@ def dynamic_range(inp: MeasInput) -> Result:
                                      else "unweighted"),
                                     _bins_words(part, ch, notch) if notch is not None else "no notch: the tone's fitted line "
                                                                                 "taken out alone"]
-            r = Reading(key=key, label=lab, value=value, unit=unit, channel=ch, notes=tuple(notes))
-            own_n = ctx.own_noise_v2(part, ch, LOW_HZ, edge, weight=weight, notch=notch)
-            own_dr = None if own_n is None else _S.dr_limits(l2, _db10(own_n))[0]
-            r = _S.judged(r, own_dr, kind="noise", larger_is_better=True)
+            own, own_notes = own_under_tone(ctx, part, ch, edge, l2, weight, notch)
+            r = _S.judged(Reading(key=key, label=lab, value=value, unit=unit, channel=ch,
+                                  notes=tuple(notes + own_notes)), **own)
             res.readings.append(_finish(r, "6.4.1", deps + _margin_departure(r), aes=aes))
     res.record.update(_record(ctx, {"t60": part}))
     res.summary = _summary("Dynamic range", res, "dynamicRange")

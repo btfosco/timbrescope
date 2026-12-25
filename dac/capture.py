@@ -627,6 +627,15 @@ def _interp(xs: Sequence[float], ys: Sequence[float], x: float) -> Optional[floa
     return ys[-1]
 
 
+def gain_before(settings: Optional[Dict[str, Any]], ch: str) -> Optional[float]:
+    """The signed gain set before channel ch's input, dB (settings path.extL, path.extR: under 0 for an attenuator or a
+    divider), which the driver takes off every sample: a level read is this much higher at the input than at the device.
+    None where the settings do not hold it."""
+    path = (settings or {}).get("path")
+    v = path.get("ext" + ch) if isinstance(path, dict) else None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
 @dataclass
 class Characterisation:
     """The analyzer's own figures for one unit and wiring [design 7.6], kept with the program's data
@@ -691,11 +700,7 @@ class Characterisation:
         as read at the inputs, since the noise of what gives the gain is not known (_at_device). Its distortion is looked up
         at the level the tone has at the input (_looked_up). A channel whose gain the settings do not hold has no figure
         (gain_known)."""
-        path = (settings or {}).get("path")
-        path = path if isinstance(path, dict) else {}
-        by = {c: path.get("ext" + c) for c in CHANNELS}
-        return replace(self, before_db={c: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                                        and math.isfinite(v) else None for c, v in by.items()})
+        return replace(self, before_db={c: gain_before(settings, c) for c in CHANNELS})
 
     def gain_known(self, ch) -> bool:
         """Whether a figure of this channel's can be put at the device (or stands at the inputs, as read)."""

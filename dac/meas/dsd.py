@@ -1127,15 +1127,14 @@ def s4_dynamic_range(inp: MeasInput) -> Result:
             stream = _stream(part)
             own_n = _stream_noise_db_sacd(stream, ch, LOW_HZ, edge, WEIGHTING, notch)
             own_dr = None if own_n is None else -own_n
-            an = char.noise_v2(part, ch, LOW_HZ, edge, WEIGHTING, notch)
-            an_dr = None if an is None else _S.dr_limits(ref, _db10(an))[0]
+            own, own_notes = _A17.own_under_tone(_A17._Ctx(inp), part, ch, edge, ref, WEIGHTING, notch)
             notes = [f"band {_hz(LOW_HZ)} to {_hz(edge)}", "CCIR-RMS weighting (BS.468-4 less 5.629 dB)",
                      notch.describe(), "detector RMS", f"dB re the output at 0 dB SA-CD ({_W.num(ref, 'V')}): {how}",
-                     _W.minus(f"tone at {_W.db(lvl, 'dB SA-CD', signed=True)}, {_hz(f0)}")] + enotes
+                     _W.minus(f"tone at {_W.db(lvl, 'dB SA-CD', signed=True)}, {_hz(f0)}")] + enotes + own_notes
             if own_dr is not None:
                 notes.append(_W.minus(f"the stream's own as sent: {_W.db(own_dr, unit_dr)}"))
             r = _rd("dynamicRange", label, value, unit_dr, ch, notes=tuple(notes))
-            r = _S.judged(r, an_dr, own_dr, kind="noise", larger_is_better=True)
+            r = _S.judged(r, signal_db=own_dr, **own)
             res.readings.append(_named(r, "6.4.1"))
             res.readings.append(_beside(r, own_dr, unit_dr))
     # idle noise, the two conditions apart
@@ -2025,8 +2024,9 @@ def s12_lowpass(inp: MeasInput) -> Result:
     """[design 10.3 S12, 10.4 K3, 2.3]: check K3 is not optional for DSD. With a low-pass comparison described in the
     record (record["lowpass"], dac.meas.checks.k3_lowpass's input) the check is run; without one, a printed departure
     says the analyzer's own reaction to the stream's ultrasonic noise is not ruled out, beside how much of the input
-    range that noise takes (its power from 20 kHz to the capture's reach, dB re the range's clip point)."""
-    from dac.capture import clip_point_dbv
+    range that noise takes (its power from 20 kHz to the capture's reach at the input, dB re the range's clip point: a
+    run's readings are the device's, so the gain set before the input is put back on them, dac.capture.gain_before)."""
+    from dac.capture import clip_point_dbv, gain_before
     res = Result(procedure="dsd.s12_lowpass")
     if (inp.record or {}).get("lowpass"):
         from dac.meas import checks as _K
@@ -2036,19 +2036,25 @@ def s12_lowpass(inp: MeasInput) -> Result:
     char = _Char(inp).char
     for n, p in _dsd_parts(inp).items():
         for ch in CHANNELS:
+            before = gain_before(inp.settings, ch)
             try:
+                if before is None:
+                    raise _Dash("this run did not save whether a gain or an attenuator stood before the analyzer's inputs, so "
+                                "the level at the input is not known")
                 pw = _idle_v2(p, ch, _T.UPPER_BAND_EDGE_HZ, _reach(p))
             except _Dash as e:
                 res.readings.append(_M.dash(f"ultraAtInput:{n}", "Ultrasonic noise at the analyzer's input, re its "
                                             "range's clip point", "dB", e.reason, channel=ch))
                 continue
             clip = clip_point_dbv(int(p.capture.input_range), char)
-            v = _db10(pw) - clip
+            v = _db10(pw) + before - clip
             res.readings.append(_rd(f"ultraAtInput:{n}", "Ultrasonic noise at the analyzer's input, re its range's "
                                     "clip point", v, "dB", ch, departures=(K3_DEPARTURE,),
                                     notes=(f"{n}, {_hz(_T.UPPER_BAND_EDGE_HZ)} to {_hz(_reach(p))}, RMS",
                                            _W.minus(f"the {_W.num(int(p.capture.input_range), 'dBV', signed=True)} "
-                                                    f"range, clipping at {_W.db(clip, 'dBV')}"))))
+                                                    f"range, clipping at {_W.db(clip, 'dBV')}"))
+                                    + (() if before == 0.0 else (_W.minus(
+                                        f"at the input, behind the {_W.db(before, signed=True)} set before it"),))))
     if not res.readings:
         res.readings = [_M.dash("ultraAtInput", "Ultrasonic noise at the analyzer's input", "dB",
                                 f"{NOT_MEASURED}; {K3_DEPARTURE}")]
