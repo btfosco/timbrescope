@@ -26,20 +26,19 @@ from __future__ import annotations
 import collections
 import datetime as _dt
 import errno
-import math
 import os
 import struct
 import threading
 import time
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Deque, List, NamedTuple, Optional, Tuple
+from typing import Deque, List, Optional
 
 import numpy as np
 
 from qa403 import protocol as P
 from qa403 import signals
 from qa403.analyzer import OVERLOAD_FRACTION, input_over_of, input_peaks
+from qa403.arrivals import Arrivals, Loss, Transfer
 from qa403.errors import ShortRead, TransferError
 from qa403.live import TAIL_CHUNKS, LiveSession
 from qa403.transport import stream_depth
@@ -110,170 +109,6 @@ class WavFile:
             os.ftruncate(self._f.fileno(), HEADER + 8 * self.frames)
         finally:
             self._f.close()
-
-
-@dataclass
-class Transfer:
-    """One transfer of the stream, on its way to the file."""
-    k: int                       # its number in the stream
-    at: int                      # its first frame, counted from frame 0 of the recording as if no frames were lost between transfers
-    data: Optional[bytes]        # as it came; None: left out, the writer behind
-    have: int                    # the frames it brought (P.CHUNK_FRAMES unless it came back short)
-    arrived: float               # time.monotonic() as it was complete
-    dry: bool = False            # the stream's queue was seen empty as it was queued (StreamStats.underruns)
-    keep: bool = True            # part of the recording; else it only tells when it came
-    late: float = 0.0            # how much later it came than the first one and the sample rate give, s
-
-
-class Loss(NamedTuple):
-    """What the arrivals tell of frames lost just before a transfer."""
-    frames: Optional[int]        # None: the timing tells no number
-    within: Optional[int]        # how exact that number is, frames; None: the timing tells nothing
-    around: int                  # the loss, or the losses, are within this many frames of the transfer's start
-    cause: str = "stream"        # or "unsettled": no steady lateness for as long as transfers are held, `around` frames
-
-
-class Arrivals:
-    """Finds the frames a stream lost between transfers from when the transfers came. At a steady sample rate a transfer
-    can't come earlier than the frames before it take: against the line of the earliest arrivals each one is on time or
-    late. A busy computer notices some late, and then catches up; frames lost in the analyzer (or a pause of its stream)
-    make every later transfer late, by as much, for good. So a transfer on time clears itself and those before it, which
-    are handed on at once; and where none has been on time for LASTING_S (or up to the end of the recording), what they all
-    are late by, at the least, is a loss. A computer that from some moment on notices every transfer later, by a steady
-    amount, looks the same: the arrivals can't tell the two apart.
-
-    The line is that of the last NEAR_S, so that the two clocks' difference (some 40 parts per million) plays no part.
-    Only transfers on time make the line and its scatter: one that was held up says nothing of either. No more than `hold`
-    transfers are held: where the lateness hasn't settled by then, they are handed on as "unsettled".
-    Not verified on a real analyzer: what it does when its stream runs dry is not known."""
-
-    LASTING_S, NEAR_S = 5.0, 1.0
-    HOLD_S, HOLD_BYTES = 10.0, 16 << 20      # the most that is held (the bytes are the lower of the two at 384 kHz: 5.5 s)
-    TOL_S = 0.001                # on time: within this of the line, or four times the arrivals' usual scatter if that is more
-    AT_LEAST = 3                 # transfers that have to follow a loss for it to be one
-    UNSETTLED_S = 0.25           # at the end of a recording, what is late for less than this without settling is delay
-
-    def __init__(self, fs: int, n: int):
-        self.fs, self.n = int(fs), int(n)
-        self.near = max(5, math.ceil(self.NEAR_S * fs / n))
-        self.lasting = math.ceil(self.LASTING_S * fs / n)
-        self.hold = min(math.ceil(self.HOLD_S * fs / n), self.HOLD_BYTES // (n * P.FRAME_BYTES))
-        self.known: Deque[float] = collections.deque(maxlen=self.near)     # how late the last transfers on time were
-        self.held: List[Transfer] = []                                     # late, and not yet known whether for good
-        self.came_back = 0.0     # after a loss, how much of it later transfers took back, s: that much was delay
-
-    def _line(self) -> Tuple[float, float]:
-        """(the earliest arrivals, how much later is still on time), s."""
-        xs = sorted(self.known)
-        return xs[0], max(self.TOL_S, 4 * (xs[len(xs) // 2] - xs[0]))
-
-    def shows(self) -> int:
-        """The most frames that a loss can have and not show, now."""
-        return int((self._line()[1] if self.known else self.TOL_S) * self.fs)
-
-    def _whole(self, t: Transfer) -> bool:             # (a short transfer may come early: it tells nothing of the line)
-        return t.have == self.n
-
-    def _on_time(self, t: Transfer) -> bool:
-        return self._whole(t) and (not self.known or t.late <= sum(self._line()))
-
-    def feed(self, t: Transfer) -> List[Tuple[Transfer, Optional[Loss]]]:
-        """The next transfer. Returns those now known, in order, each with what was lost just before it, else None."""
-        t.late = t.arrived - (t.k + 1) * self.n / self.fs
-        self.held.append(t)
-        out: list = []
-        count = len(self.held)                         # (those before it were late against the same line, and still are)
-        if self._on_time(t) or (count == 1 and not self._whole(t)):
-            self._hand_on(count, out)
-        elif count >= self.hold or (count >= self.lasting and (count - self.lasting) % (self.lasting // 4) == 0):
-            self._settle(False, out)
-        return out
-
-    def end(self) -> List[Tuple[Transfer, Optional[Loss]]]:
-        """Nothing more comes: the rest, by what is known."""
-        out: list = []
-        self._settle(True, out)
-        return out
-
-    def _settle(self, last: bool, out: list) -> None:
-        while self.held and (last or len(self.held) >= self.lasting):
-            step = self._step()
-            if step is None:
-                if last and len(self.held) < max(self.AT_LEAST, self.UNSETTLED_S * self.fs / self.n):
-                    self._hand_on(len(self.held), out)
-                elif last or len(self.held) >= self.hold:
-                    self._unsettled(out)
-                return
-            place, after, loss = step
-            self._hand_on(place, out)
-            self._line_from(after)
-            self._hand_on(1, out, loss)
-            self._hand_on(next((i for i in range(len(self.held), 0, -1) if self._on_time(self.held[i - 1])), 0), out)
-
-    def _line_from(self, late: List[float]) -> None:
-        self.known.clear()
-        self.known.extend(late)
-        self.came_back = 0.0
-
-    def _unsettled(self, out: list) -> None:
-        """All that is held, as it came; the line goes on from the last of them."""
-        late = [t.late for t in self.held if self._whole(t)][-1:]
-        for t in self.held:
-            t.dry = False                              # said by this
-        self._hand_on(len(self.held), out, Loss(None, None, self.n * sum(t.keep for t in self.held), "unsettled"))
-        self._line_from(late)
-
-    def _hand_on(self, count: int, out: list, loss: Optional[Loss] = None) -> None:
-        for t in self.held[:count]:
-            if self._whole(t):
-                line, tol = self._line() if self.known else (t.late, 0.0)
-                if loss is None and t.late < line - tol:   # those before it had all been held up: the line begins here
-                    self.came_back += line - t.late
-                    self.known.clear()
-                if t.late <= line + tol:
-                    self.known.append(t.late)
-            out.append((t, loss))
-            loss = None
-        del self.held[:count]
-
-    def _step(self) -> Optional[Tuple[int, List[float], Loss]]:
-        """(which of those held comes first after the loss, how late the ones on time after it were, the loss), or None
-        where they are still catching up, or falling behind."""
-        held, (line, tol) = self.held, self._line()
-        late = np.array([t.late if self._whole(t) else np.inf for t in held])
-        whole, start = np.flatnonzero(np.isfinite(late)), 0
-        while True:
-            on = start + np.flatnonzero(late[start:] <= late[start:].min() + tol) if len(whole) else whole
-            if not len(on) or len(held) - on[0] < self.AT_LEAST:
-                return None
-            if len(on) >= self.AT_LEAST or on[-1] == whole[-1]:
-                break
-            start = int(on[-1]) + 1                    # one or two a little late just before the loss: delay
-        first, half = int(on[0]), self.n / self.fs / 2
-        after = late[on][:self.near].tolist()
-        level = min(after)                             # what all from here on are late by
-        place = first
-
-        def heels(i):                                  # right behind the one before: both had been waiting to be noticed
-            return held[i].arrived - held[i - 1].arrived < half
-        if first and heels(first):
-            # the computer was held up and noticed them all at once, so the loss comes after them; where the stream's
-            # queue was seen empty among them, there
-            place = next((i for i in range(first + 2) if held[i].dry), first + 1)
-        else:                                          # late by nearly as much already, and none waiting: the loss before it
-            while place and not heels(place) and level - tol <= held[place - 1].late < 2 * level - line:
-                place -= 1
-        for t in held[:place + 2]:                     # said by this loss
-            t.dry = False
-        q = 0.5 if min(len(after), len(self.known)) >= 5 else 0.95
-        spread = max(self._quantile(after, q) - level, self._quantile(self.known, q) - line)
-        # it is after the last transfer on time, and not after the first one that is as late as all that follow
-        around = self.n * max(place, max(first, place) + 1 - place)
-        return place, after, Loss(int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs)), around)
-
-    @staticmethod
-    def _quantile(xs, q: float) -> float:
-        return sorted(xs)[int(q * (len(xs) - 1) + 0.5)]
 
 
 class Recorder(LiveSession):
