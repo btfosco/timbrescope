@@ -1315,6 +1315,8 @@ def test_settings_handed_out_during_a_run_are_the_project_s_never_a_step_s(c, tm
 def plain(v):
     """A saved record less its dates, times taken and versions, its figures at nine figures."""
     if isinstance(v, dict):
+        # (Player conversion, a setting that 0.58.1 did not have: left out of the DAC's settings at its default alone)
+        v = {k: ({a: b for a, b in x.items() if (a, b) != ("conversion", "None")} if k == "dac" and isinstance(x, dict) else x) for k, x in v.items()}
         return {k: plain(x) for k, x in v.items() if k not in ("created", "createdUtc", "started", "finished", "at", "appVersion", "version", "build", "when", "tookS", "seconds")}
     if isinstance(v, (list, tuple)):
         return [plain(x) for x in v]
