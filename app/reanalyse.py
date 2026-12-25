@@ -600,8 +600,8 @@ def analyse_again(session: "SR.Session", rid: str, *, changes: Optional[dict] = 
                 extra[k] = copy.deepcopy(record[k])
         if (record.get("recipe") or {}).get("marginal") is False or record.get("marginal") is False:
             extra["marginal"] = False                  # graded pass or fail only, as the recipe's step was: so again
-        if record.get("recipe") or record.get("ofSequence"):
-            extra["ofSequence"] = True                 # a sequence's step made its recording: its settings are used all together
+        if session.of_sequence(record):
+            extra["ofSequence"] = True                 # a sequence's step made its recording: its settings go on no page
         if out.get("resampler"):
             extra["resampler"] = out["resampler"]
         if out["changed"]:

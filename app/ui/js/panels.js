@@ -228,10 +228,9 @@
     : it.recorded === false ? 'Put back the default, ' + words
     : it.used === false ? 'Put back ' + words + ', the value saved with this run' : 'Put back ' + words + ', as ' + chg.ref.had);
   const wasUndo = (it, words) => (it.recipe ? `<span class="was-by">${esc(QA.lowerFirst(it.recipe))}</span>`
-    : chg.busy || chg.whole ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-describedby="${QA.tipId(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
+    : chg.busy || chg.ofSequence ? '' : `<button type="button" class="was-undo" data-act="revert-one" data-g="${esc(it.group)}" data-k="${esc(it.key)}" data-tip="${esc(undoTip(it, words))}" aria-describedby="${QA.tipId(undoTip(it, words))}" aria-label="${esc('Undo ' + it.label + ': put back ' + words)}">Undo</button>`);
   // the one form of a changed setting, on its row and in the card, each value as its control writes it (words,
-  // nowWords; left out, as the setting is written), then its own Undo (none for a run that a sequence's step made, whose settings
-  // are used all together: changedTop): one that waits for the next run, "This run
+  // nowWords; left out, as the setting is written), then its own Undo (none for a run that a sequence's step made: changedTop says why): one that waits for the next run, "This run
   // 1000 Hz → next run 2000 Hz" (a held live view: "When it stopped …"); one the readings use, or on a run shown as
   // measured do not yet, "Was 3 → now 5" ("this run" is the run whose results are on the page, whichever it is)
   const wasLine = (g, k, words, nowWords, undo) => {
@@ -1055,7 +1054,7 @@
         return { v, label: lbl, tip, patch, attrs: `data-set="${gk}"`, on: lbl === nowWord };
       }) });
     // the pair's Undo: both keys back as the run on show had them, in one change (none while a sequence set either)
-    const pairUndo = itD && itD.pair && !chg.busy && !chg.whole && !itD.recipe && !itD.pair.recipe
+    const pairUndo = itD && itD.pair && !chg.busy && !chg.ofSequence && !itD.recipe && !itD.pair.recipe
       ? `<button type="button" class="was-undo" data-act="set-many" data-patch="${esc(JSON.stringify(both(wasD, wasT)))}" data-tip="${esc('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-describedby="${QA.tipId('Put back ' + wasWord + ', as ' + chg.ref.had)}" aria-label="${esc('Undo Signal source: put back ' + wasWord)}">Undo</button>` : null;
     return `<!--source-row-->${rowOpen(g0, 'source', st, C.fit)}${label('Signal source', 'dac_source', st, g0, 'source')}${C.html}`
       + `${wasLine(g0, 'source', wasWord, nowWord, pairUndo)}${U.html}</div><!--/source-row-->`;
@@ -1841,7 +1840,7 @@
       // it into that one, and only naming a load changes it, so the hint says which, and Rated into names the one above
       const ratedElse = s.rated > 0 && s.ratedUnit !== 'V' && s.ratedLoad > 0 && s.load > 0 && Math.abs(s.ratedLoad - s.load) > 1e-9;
       // while a recipe runs, what its run was checked against stays as it stood (the app refuses a change, 409 busy): what's
-      // connected, the load on the output, the rated output, its unit and the load it is into are shown, not changed, and
+      // connected and its name, the load on the output, the rated output, its unit and the load it is into are shown, not changed, and
       // the reason is said once, above them
       const runJob = QA.jobActive(QA.S.server.job) && QA.S.server.job.kind === 'recipe' ? QA.S.server.job : null;
       const heldWhy = runJob ? 'While the sequence ' + ((runJob.recipe || {}).name || '') + ' runs, what’s connected, the load on its output and the rated output stay as its run was checked against: stop it to change them.' : '';
@@ -1871,7 +1870,7 @@
         panel('Device under test', 'session_dut', [R.pick('session', 'kind', 'Test sequence', kindOpts, 'session_kind', kindGone ? { warn: 'Its sequence isn’t in the sequence folder on this Mac: it comes back when the file does.' } : {}), ...(runJob ? [`<div class="row">${partOf('warn', heldWhy)}</div>`] : []), held(R.pick('session', 'dut', 'Test configuration', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'DUT' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut', none ? { fact: 'Cables only: ' + cables } : {}))]
           .concat(none ? [R.txt('Signal path configuration', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring'), ceilRow()]
             : s.dut === 'jig' ? [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'rs', 'Jig series resistance', 'Ω', 'imp_rs')]
-            : [R.inp('session', 'device', 'DUT name', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial number', '', 'session_serial'), R.inp('session', 'tubes', 'Valve or op-amp types', '', 'session_tubes'),
+            : [held(R.inp('session', 'device', 'DUT name', '', 'session_device')), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial number', '', 'session_serial'), R.inp('session', 'tubes', 'Valve or op-amp types', '', 'session_tubes'),
               held(R.inp('session', 'load', 'Load impedance', 'Ω', 'load_ohms', s.load > 0 ? { fact: 'Power is calculated into ' + s.load + ' Ω' } : { warn: 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.' }, (v) => (v > 0 ? String(v) : '0'))),
               R.inp('session', 'loadWatts', 'Load power rating', 'W', 'load_rating', !(s.load > 0) ? { warn: LOAD_FIRST } : s.loadWatts > 0 ? { fact: overRating(m(Math.sqrt(s.loadWatts * s.load), 2)) } : { warn: 'With a rating, the app checks the output against it and stops on an overload it finds; the load can still be overdriven.' }, (v) => (v > 0 ? String(v) : '0')),
               R.inp('session', 'loadTol', 'Load impedance tolerance', '%', 'load_ohms', !(s.load > 0) ? { warn: LOAD_FIRST } : +s.loadTol > 0 ? { fact: 'Power is uncertain by ±' + m(Math.abs(10 * Math.log10(1 + s.loadTol / 100)), 2) + ' dB' } : {}),
@@ -2127,10 +2126,10 @@
     const held = !st.live && st.liveFrozen && st.liveFrozen.measurement === pg;
     const ref = held ? { since: 'continuous mode stopped', was: 'When it stopped', had: 'the continuous view had it', hadThem: 'the continuous view had them' }
       : { since: 'this run', was: 'This run', had: 'this run had it', hadThem: 'this run had them' };
-    // (a run that a sequence's step made: its settings are put on the page all together, or not at all: {why: none, or why it can't be})
-    const whole = held ? null : ((st.changes || {})[pg] || {}).bySequence || null;
+    // (a run that a sequence's step made shows its settings, and none of them can be put on the page: the app refuses it)
+    const ofSequence = !held && !!((st.changes || {})[pg] || {}).bySequence;
     const fresh = (suppress) => {
-      chg = { items: {}, list: items, claimed: {}, folded: {}, unusedIds: {}, suppress: suppress || {}, ref, busy: QA.jobActive(st.job) && st.job.kind === 'recipe', whole };
+      chg = { items: {}, list: items, claimed: {}, folded: {}, unusedIds: {}, suppress: suppress || {}, ref, busy: QA.jobActive(st.job) && st.job.kind === 'recipe', ofSequence };
       items.forEach((it) => { chg.items[it.id] = it; });
     };
     try {
@@ -2157,7 +2156,7 @@
   };
   // The card at the top of a measurement's column, there only while settings differ from this run: how many (every
   // changed row, folded or not, and every change with no row here), where they are, and Undo all, which puts back each of
-  // them (none while a sequence runs; for a run that a sequence's step made, Use this run's settings: all of them, no row by itself); under it, a row for each change this column has no row for: its name, where it is
+  // them (none while a sequence runs, nor for a run that a sequence's step made: a line says so in its place); under it, a row for each change this column has no row for: its name, where it is
   // set, both values and its own Undo
   const WHERE = { path: 'signal', analyzer: 'analyzer', session: 'session', dac: 'dac' };
   // This page's own settings that no control in the window sets, whatever is chosen (tests/test_changed_column_window.py
@@ -2205,7 +2204,6 @@
     }
     return chg.runS;
   };
-  const WHOLE_TIP = 'Puts all the settings of this run on the page in place of its own. Undo in the top bar takes that back.';
   const changedTop = (pg) => {
     const list = chg.list;
     if (!list.length) return '';
@@ -2228,9 +2226,10 @@
       : 'Put all ' + n + ' back as ' + chg.ref.hadThem
         + (dflt ? ', ' + dflt + ' to ' + (dflt === 1 ? 'its default' : 'their defaults') : '')) + (moves ? ', results too' : '');
     const all = chg.busy ? '<span class="chg-busy">No undo while a sequence runs</span>'
-      : chg.whole ? (chg.whole.why ? '' : `<button type="button" class="chg-all" data-act="run-settings" data-tip="${esc(WHOLE_TIP)}" aria-describedby="${QA.tipId(WHOLE_TIP)}">Use this run’s settings</button>`)
+      : chg.ofSequence ? ''
       : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-describedby="${QA.tipId(allTip)}">${n === 1 ? 'Undo' : 'Undo all'}</button>`;
-    const allErr = (QA.S.ui.revertErr || {})['*'] || (chg.whole && !chg.busy ? chg.whole.why : '');
+    const ofSeq = chg.ofSequence && !chg.busy ? '<div class="chg-busy">This run was made by a test sequence, so its settings can’t be put on the page.</div>' : '';
+    const allErr = (QA.S.ui.revertErr || {})['*'];
     // where they are: on their rows (folded ones counted), or listed here under the page each is set on (a link to it)
     // or, one of this page's own with no row now, under where it is set
     const whereOf = (it) => (it.group !== pg && WHERE[it.group] ? 'page:' + WHERE[it.group] : 'own:' + ownWhere(it));
@@ -2249,7 +2248,7 @@
       return head + lost.filter((it) => whereOf(it) === w).map((it) =>
         `<div class="row chg ${it.kind}" data-chg-top="${esc(it.id)}">${plainLabel(it.label, ((((QA.S.schema || {}).groups || {})[it.group] || {})[it.key] || {}).topic || 'changed', it.kind, it.group, it.key)}${cardLine(it)}</div>`).join('');
     });
-    return `<div class="chg-box" role="group" aria-label="${esc('Changed since ' + chg.ref.since)}"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${allErr ? `<div class="hint bad" role="alert">${esc(QA.signed('bad', allErr))}</div>` : ''}${say ? `<div class="chg-say">${esc(say)}</div>` : ''}${rows.join('')}</div>`;
+    return `<div class="chg-box" role="group" aria-label="${esc('Changed since ' + chg.ref.since)}"><div class="chg-line">${count}<span class="chg-acts">${all}${QA.infoBtn('changed', 'About changed settings')}</span></div>${ofSeq}${allErr ? `<div class="hint bad" role="alert">${esc(QA.signed('bad', allErr))}</div>` : ''}${say ? `<div class="chg-say">${esc(say)}</div>` : ''}${rows.join('')}</div>`;
   };
   function columnOf(pg) {
     // each page a DAC can play [design 12.7]: where its signal comes from, first

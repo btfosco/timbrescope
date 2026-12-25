@@ -350,8 +350,6 @@ def test_the_runs_stay_on_show_as_measured_and_the_page_says_what_differs(c):
     assert ch[("thd", "freq")]["was"] == 2000.0 and c.settings["thd"]["freq"] == 440.0
     assert ch[("thd", "weight")]["was"] == ST.SCHEMA["thd"]["weight"].default and ch[("thd", "weight")]["inReadings"] is False
     assert not any("recipe" in x for x in ch.values())
-    c.revert("thd", "all")                                       # (Use this run's settings: all of them)
-    assert c.all_changes()["thd"]["run"] == [] and c.settings["thd"]["win"] == rec["settings"]["thd"]["win"]
 
 
 def test_run_on_the_page_measures_with_the_page_s_settings_and_recalculate_reads_the_step_s_recording(c):
@@ -448,8 +446,8 @@ def test_every_page_that_only_a_dac_plays(tmp_path, monkeypatch):
 
 # -- the settings are held while a sequence runs ------------------------------------------------------------------------------
 HELD = "A test sequence is running. Settings can be changed when it has ended."
-LABELS = {("session", k) for k in ("name", "device", "model", "serial", "tubes", "operator", "notes")}
-SHOWN = {(g, k) for g in ST.SCHEMA for k in ST.SCHEMA[g] if ST.shown_only(g, k)} - {("path", "genRef")}
+LABELS = {("session", k) for k in ("name", "model", "serial", "tubes", "operator", "notes")}
+SHOWN = {(g, k) for g in ST.SCHEMA for k in ST.SCHEMA[g] if ST.shown_only(g, k)} - {("path", "genRef"), ("analyzer", "idle")}
 
 
 def refused(c, ask, **where):
@@ -474,22 +472,76 @@ def test_every_setting_a_run_puts_back_is_held_while_it_runs_and_no_other(c):
     jid = waiting(c, THD, NOISE)
     held = [(g, k) for g in ST.SCHEMA for k in ST.SCHEMA[g] if (g, k) not in LABELS | SHOWN]
     assert {("limits", k) for k in ST.SCHEMA["limits"]} <= set(held)          # (a step's pass or fail is by them)
-    assert len(held) > 250 and not {("session", k) for k in ("dut", "kind", "load", "loadWatts", "loadTol", "rated", "ceiling", "rs")} - set(held)
+    assert len(held) > 250 and not {("session", k) for k in ("dut", "device", "kind", "load", "loadWatts", "loadTol", "rated", "ceiling", "rs")} - set(held)
     had = copy.deepcopy(c.settings)
     for g, k in held:
         for v in (another(g, k, had[g][k]), had[g][k]):          # another value, and the one a step may have left there
+            if (g, k, v) == ("analyzer", "idle", "Off"):         # (what stops the tone is taken: the test after this one)
+                continue
             with pytest.raises(ApiError) as e:
                 c.patch_settings({g: {k: v}}, person=True)
             assert (e.value.status, e.value.code, e.value.message, e.value.extra) == (409, "busy", HELD, {"group": g, "key": k})
     refused(c, lambda: c.patch_settings({"session": {"notes": "With it"}, "thd": {"freq": 500.0}}, person=True), group="thd", key="freq")
     assert c.settings == had
-    named = LABELS - {("session", "device")}                    # (the device's name is part of the hookup: the run then ends)
-    for g, k in sorted(named | SHOWN):
+    for g, k in sorted(LABELS | SHOWN):
         c.patch_settings({g: {k: another(g, k, had[g][k])}}, person=True)
-    shown = {gk: c.settings[gk[0]][gk[1]] for gk in named | SHOWN}
+    shown = {gk: c.settings[gk[0]][gk[1]] for gk in LABELS | SHOWN}
     assert through(c, jid)["state"] == "done"
     assert {gk: c.settings[gk[0]][gk[1]] for gk in shown} == shown
     c.patch_settings({"thd": {"freq": 500.0}}, person=True)
+
+
+# (what PATCH /settings and /project still take while a sequence runs, one by one, and why none of them changes what plays, what
+# is read or what is put back)
+STILL_TAKEN = {
+    "session": {"name", "model", "serial", "tubes", "operator", "notes"},          # labels for the report: in no check, no hookup and no analysis
+    "path": {"genUnit"},                                                          # the unit that a level is shown and typed in; levels are in dBV
+    "analyzer": {"idle", "reconnect"},                                             # idle: Off alone; reconnect: whether a lost analyzer is looked for after the run
+}
+
+
+def test_what_can_still_be_changed_while_a_sequence_runs_is_this_list(c):
+    free = {g: {k for k in ST.SCHEMA[g] if not Controller._held_in_recipe(g, k)} for g in ST.SCHEMA}
+    assert {g: free[g] | ({"idle"} if g == "analyzer" else set()) for g in STILL_TAKEN} == STILL_TAKEN
+    rest = {(g, k) for g in free if g not in STILL_TAKEN for k in free[g]}
+    assert rest and all(ST.SCHEMA[g][k].kind == "view" for g, k in rest)
+    # nothing that measures or analyses reads one of them: the check before a run, what it plays and its results are the same
+    for g, k in sorted(rest):
+        assert k in ("liveHop", "liveSettle", "markers", "peak", "view", "panes", "density", "dist", "show", "xAxis", "mtRef") or k.startswith("sg"), (g, k)
+
+
+def test_the_tone_between_runs_can_be_switched_off_but_not_on_while_a_sequence_runs(c, api):
+    """Switched on at the last step's stop, that step's tone played on without end."""
+    c.patch_settings({"thd": {"freq": 2000.0, "level": -20.0, "fft": 8192}})
+    confirm(c)
+    tone = {"thd": {k: c.settings["thd"][k] for k in ("freq", "level", "round", "wave", "fft")}}
+    jid = waiting(c, NOISE, dict(THD, settings=tone))
+    for v in ("Keep playing", "keep playing", "nonsense", None):
+        for ask in (lambda: c.patch_settings({"analyzer": {"idle": v}}, person=True), lambda: api("PATCH", "settings", {"analyzer": {"idle": v}})):
+            from app.client import ClientError
+            with pytest.raises((ApiError, ClientError)) as e:
+                ask()
+            assert (e.value.status, e.value.code) == (409, "busy") and HELD in str(e.value)
+    refused(c, lambda: c.patch_settings({"analyzer": {"idle": "Off"}, "thd": {"freq": 500.0}}, person=True), group="thd", key="freq")
+    j = through(c, jid)
+    until(lambda: not c.jobs[jid].thread.is_alive())
+    assert j["state"] == "done" and c.idle is None and c.settings["analyzer"]["idle"] == "Off" == stored(c)["analyzer"]["idle"]
+    # on before the run: Off is taken in it, and stays; nothing plays after it
+    c.patch_settings({"analyzer": {"idle": "Keep playing"}})
+    confirm(c)
+    jid = c.run_recipe(seq(c, "Again", [NOISE, dict(THD, settings=tone, ask="Ready?")]), show=False)["id"]
+    until(lambda: c.job_info(jid)["state"] == "waiting")
+    assert api("PATCH", "settings", {"analyzer": {"idle": "off"}})["settings"]["analyzer"]["idle"] == "Off"
+    through(c, jid)
+    until(lambda: not c.jobs[jid].thread.is_alive())
+    assert c.idle is None and c.settings["analyzer"]["idle"] == "Off" == stored(c)["analyzer"]["idle"]
+
+
+def test_the_device_s_name_is_held_as_the_hookup_names_it(c):
+    """A change of it withdrew the confirmation, and the steps after it did not play."""
+    jid = waiting(c, THD, NOISE)
+    refused(c, lambda: c.patch_settings({"session": {"device": "Another"}}, person=True), group="session", key="device")
+    assert through(c, jid)["state"] == "done"
 
 
 ROUTES = {
@@ -787,21 +839,6 @@ def _four(c):
     return jid
 
 
-def test_a_load_put_back_from_the_run_on_show_has_the_rating_of_that_run(c):
-    jid = _four(c)
-    through(c, jid)
-    s = c.settings["session"]
-    assert (s["load"], s["loadWatts"], s["loadTol"], s["ratedLoad"]) == (8.0, 25.0, 5.0, 0.0)
-    c.patch_settings({"session": {"loadTol": 1.0}})
-    c.open_run(c.current["thd"], settings="run")
-    s = c.settings["session"]
-    assert (s["load"], s["loadWatts"], s["loadTol"], s["ratedLoad"]) == (4.0, 1.0, 5.0, 8.0)
-    assert E.parts_limit(c.settings)[0] == pytest.approx(6.02, abs=0.01)       # 1 W into 4 Ω
-    c.undo()
-    s = c.settings["session"]
-    assert (s["load"], s["loadWatts"], s["loadTol"], s["ratedLoad"]) == (8.0, 25.0, 1.0, 0.0)
-
-
 def _page_then(c, **sess):
     """Level & distortion run on the page into 8 Ω, then the Project page changed."""
     c.patch_settings({"session": {"rated": 20.0, "ratedUnit": "W", "load": 8.0, "loadWatts": 25.0, "loadTol": 2.0}})
@@ -809,28 +846,6 @@ def _page_then(c, **sess):
     rid = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
     c.patch_settings({"session": sess})
     return rid
-
-
-def test_a_dac_step_s_run_brings_its_test_its_offsets_and_its_level(tmp_path, monkeypatch):
-    pytest.importorskip("dac.native")
-    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
-    c.new_project("Offsets")
-    c.connect()
-    c.patch_settings({"session": {"dut": "device", "device": "A DAC"}, "dac": {"source": "Audio device", "device": SLOW, "level": -9.0}})
-    confirm(c)
-    for m in ("dac", "lowlevel"):
-        monkeypatch.setitem(E.ACQUIRE, m, lambda ctx, m=m: E.Raw(m, 192000, {}))
-        monkeypatch.setitem(E.ANALYSE, m, lambda raw, s: {"generic": "dac", "summary": "", "checks": [], "channels": {"L": {}, "R": {}}, "dac": {
-            "record": {"l1Dbfs": -0.5, "l2V": 2.0, "l2VByChannel": {"L": 2.0, "R": 2.0}}, "paths": [], "sentence": "", "l1Dbfs": -0.5, "l2V": 2.0, "results": []}})
-    short = {"acquisitionS": 0.25, "settleS": 0.1}
-    step = {"lowlevel": {"what": "All", "offsetPlan": "One offset", "offset": 0.1}, "dac": dict(short, level=-20.0)}
-    j = through(c, c.run_recipe(seq(c, "Low", [{"meas": "dac", "name": "Check", "settings": {"dac": short}}, {"meas": "lowlevel", "name": "All", "settings": step}]), show=False)["id"])
-    assert len(j["runIds"]) == 2, j
-    low = lambda: (c.settings["lowlevel"]["what"], c.settings["lowlevel"]["offsetPlan"], c.settings["lowlevel"]["offset"], c.settings["dac"]["level"])      # noqa: E731
-    assert low() == ("Low-level tone", ST.LOWLEVEL_OFFSET_PLANS[0], 0.5, -9.0)
-    c.open_run(j["runIds"][1], settings="run")
-    assert low() == ("All", "One offset", 0.1, -20.0) and c.all_changes()["lowlevel"]["run"] == []
-    c.shutdown()
 
 
 def test_a_step_s_load_has_its_own_tolerance_never_that_of_the_step_before(c):
@@ -1281,16 +1296,16 @@ def test_analysed_again_chosen_during_a_run_stays_with_the_page_s_own_settings(c
 def test_settings_handed_out_during_a_run_are_the_project_s_never_a_step_s(c, tmp_path):
     before = pages(c)
     jid = waiting(c, THD, NOISE)
-    c.patch_settings({"session": {"device": "Named meanwhile"}}, person=True)
+    c.patch_settings({"session": {"notes": "Noted meanwhile"}}, person=True)
     c.save_template("During")
     for s in (c.setup()["settings"], c.store.templates()["During"]["settings"]):
         assert (s["thd"]["freq"], s["thd"]["level"], s["noise"]["fft"]) == (440.0, -30.0, 16384)
-        assert s.get("session", {}).get("device", "Named meanwhile") == "Named meanwhile"      # (a file holds no details of the device)
+        assert s.get("session", {}).get("notes", "Noted meanwhile") == "Noted meanwhile"      # (a file holds no labels of the project)
         assert s["limits"] == c.settings["limits"]
     refused(c, lambda: c.save_preset("thd", "As it is"))         # (a page preset would hold a step's)
     c.cancel_job(jid)
     c.wait_job(jid, 60)
-    assert moved(before, pages(c)) == {"session.device": (before["session"]["device"], "Named meanwhile")}
+    assert moved(before, pages(c)) == {"session.notes": (before["session"]["notes"], "Noted meanwhile")}
 
 
 # -- the saved records -------------------------------------------------------------------------------------------------------------
@@ -1786,154 +1801,193 @@ def test_the_tone_between_runs_is_at_the_level_of_the_very_run_that_was_checked(
     assert levels == [pytest.approx(c.run_record(j["runIds"][0])["results"]["drive"]["generatorDbv"])]
 
 
-# -- a step's run: its settings all together or not at all -----------------------------------------------------------------------------
-USE = "Use this run’s settings"
-WHOLE = "This run was made by a test sequence, so its settings are used all together"
+# -- a step's run: it shows its settings, and no request puts them on a page ---------------------------------------------------------
+# (up to 24 December "Use this run's settings" put all of them on the page; it was taken out, and its tests are of the refusal now)
+OF_SEQUENCE = ("This run’s settings can’t be put on the page because a test sequence’s step set them: to repeat the run, run the "
+               "sequence again or enter the values shown on the page.")
+CARD = "This run was made by a test sequence, so its settings can’t be put on the page."
 
 
-def own(s, m, rec=None):
-    """The page's settings that a run needs or is read by."""
-    return {k: s[m][k] for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis")}
+def _none_put_on_the_page(c, m, rid, *keys, api=None):
+    """No request puts a setting of run `rid`, on show on page `m`, on the page: each is refused in the one sentence, and nothing changes."""
+    from app.client import ClientError
+    put = (lambda path, body: api("POST", path, body)) if api else (
+        lambda path, body: c.open_run(rid, settings="run") if path.startswith("runs/") else c.revert(m, body.get("kind", ""), body.get("group", ""), body.get("key", "")))
+    had = copy.deepcopy((c.settings, stored(c), c._undo, c.hookup, c.current, c.analysis_mode))
+    asks = [(f"runs/{rid}/open", {"settings": "run"})] + [("settings/revert", {"measurement": m, "kind": k}) for k in ("all", "run", "applied")]
+    asks += [("settings/revert", {"measurement": m, "group": g, "key": k}) for g, k in keys]
+    for path, body in asks:
+        with pytest.raises((ApiError, ClientError)) as e:
+            put(path, body)
+        assert (e.value.status, e.value.code) == (409, "run_of_sequence") and OF_SEQUENCE in str(e.value), (path, body, str(e.value))
+    assert (c.settings, stored(c), c._undo, c.hookup, c.current, c.analysis_mode) == had
+    assert c.all_changes()[m]["bySequence"] is True
 
 
 @pytest.mark.parametrize("m", [m for m in ST.MEASUREMENTS if m not in ST.DAC_ONLY and m != "imp"])
-def test_the_settings_of_a_step_s_run_are_put_on_its_page_all_together(c, m):
-    """For every measurement: no setting of the run is listed as different afterwards, and the page would play what the run played."""
-    for k, f in ST.SCHEMA[m].items():                      # (the page away from the defaults, wherever one setting allows it)
-        if f.kind in ("run", "analysis") and f.choices and k not in SHORT[m]:
-            for v in f.choices:
-                try:
-                    c.patch_settings({m: {k: v if v != f.default else f.default}})
-                    if v != f.default:
-                        break
-                except ApiError:
-                    continue
-    c.patch_settings({"path": {"chan": "Both", "pad": 20.0}, "analyzer": {"outRange": 18}, "session": {"loadWatts": 25.0}})
+def test_no_setting_of_a_step_s_run_can_be_put_on_its_page(c, m):
+    """For every measurement: the page lists what differs from the run, and no request takes it over, all together or one by one."""
+    c.patch_settings({"path": {"chan": "Both", "pad": 0.0}, "analyzer": {"outRange": 18}})
     confirm(c)
-    before = copy.deepcopy(c.settings)
-    c.patch_settings({"path": {"pad": 0.0}, "analyzer": {"outRange": "Auto"}})
-    confirm(c)
-    j = through(c, c.run_recipe(seq(c, "One of " + m, [{"meas": m, "name": "The step", "settings": {m: {k: v for k, v in SHORT[m].items() if k in ST.SCHEMA[m]}, "path": {"chan": "Left"} if m not in ("noise", "pop", "xtalk") else {}}}]), show=False)["id"])
+    own = {k: v for k, v in SHORT[m].items() if k in ST.SCHEMA[m]}
+    j = through(c, c.run_recipe(seq(c, "One of " + m, [{"meas": m, "name": "The step", "settings": {
+        m: own, "path": {"chan": "Left"} if m not in ("noise", "pop", "xtalk") else {}}}]), show=False)["id"])
     assert j["runIds"], j
-    rid = j["runIds"][-1]
-    was = c.run_record(rid)["settings"]
-    c.patch_settings({"path": {"pad": before["path"]["pad"]}, "analyzer": {"outRange": 18}})
+    c.patch_settings({"path": {"pad": 20.0}})
     ch = c.all_changes()[m]
-    assert ch["bySequence"] == {"why": None} and not [x for x in ch["run"] + ch["applied"] if "undoWith" in x or "noUndo" in x]
-    had, n = copy.deepcopy(c.settings), len(c._undo)
-    r = c.open_run(rid, settings="run")
-    assert (r["runId"], r["analysis"]) == (rid, "as measured")
-    s = c.settings
-    assert own(s, m) == own(was, m) and c.all_changes()[m]["run"] == c.all_changes()[m]["applied"] == []
-    assert ST.wiring(s["path"]) == ST.wiring(was["path"]) and E.pad_db(s) == E.pad_db(was) and s["analyzer"]["outRange"] == was["analyzer"]["outRange"]
-    assert m in ("noise", "pop") or E.peak_level(m, s) == E.peak_level(m, was)
-    # nothing but this measurement's own page, the signal path, the analyzer, the source and the load
-    assert {g for g in ST.SCHEMA if s[g] != had[g]} <= {m, "path", "analyzer", "session", "dac"}
-    assert len(c._undo) == n + 1
-    c.undo()                                                     # one step
-    assert moved(pages(c, had), pages(c)) == {}
+    listed = [(x["group"], x["key"]) for x in ch["run"] + ch["applied"]]
+    assert m in ("noise", "pop") or ("path", "pad") in listed, ch       # (shown on its row, as for any run)
+    _none_put_on_the_page(c, m, j["runIds"][-1], *listed)
+    r = c.open_run(j["runIds"][-1])                                     # opened as it was measured: as ever
+    assert r["analysis"] == "as measured" and r["results"] is not None
 
 
-def test_no_setting_of_a_step_s_run_is_put_back_alone(c, api):
-    through(c, c.run_recipe(seq(c, "Two", [THD, NOISE]), show=False)["id"])
-    had = copy.deepcopy(c.settings)
-    for ask in ({"group": "thd", "key": "freq"}, {"group": "thd", "key": "win"}, {"kind": "run"}, {"kind": "applied"}):
-        from app.client import ClientError
-        with pytest.raises(ClientError) as e:
-            api("POST", "settings/revert", dict(ask, measurement="thd"))
-        assert (e.value.status, e.value.code) == (409, "run_of_sequence") and WHOLE in str(e.value)
-    assert c.settings == had
-    r = api("POST", "settings/revert", {"measurement": "thd", "kind": "all"})    # Undo all is the same action
-    was = c.run_record(c.current["thd"])["settings"]
-    assert own(c.settings, "thd") == own(was, "thd") and c.all_changes()["thd"]["run"] == []
-    assert {"group": "thd", "key": "freq"} in r["reverted"] and r["with"] == [] and r["settings"]["thd"]["freq"] == 2000.0
-    assert c.settings["noise"] == had["noise"]
-    # a recalculation of it, saved as a run, is the sequence's too, also once the first run is gone
+def test_a_step_s_run_into_another_load_leaves_the_page_s_load_over_the_api_too(c, api):
+    """Of a run into 4 Ω in watts, no value alone and not all together: the page keeps its own load, rating and level."""
+    jid = _four(c)
+    through(c, jid)
+    c.patch_settings({"session": {"load": 16.0}})
+    _none_put_on_the_page(c, "thd", c.current["thd"], ("session", "load"), ("thd", "level"), ("thd", "freq"), ("thd", "win"), api=api)
+    # an ordinary run on the same page is put back as ever
+    confirm(c)
+    c.wait_job(c.run("thd")["id"], 60)
+    c.patch_settings({"thd": {"level": -40.0}})
+    r = api("POST", "settings/revert", {"measurement": "thd", "kind": "all"})
+    assert r["reverted"] == [{"group": "thd", "key": "level"}] and c.settings["thd"]["level"] == -30.0
+    assert "bySequence" not in c.all_changes()["thd"]
+
+
+def test_a_dac_step_s_run_can_t_be_put_on_its_page(tmp_path, monkeypatch):
+    pytest.importorskip("dac.native")
+    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    c.new_project("Offsets")
+    c.connect()
+    c.patch_settings({"session": {"dut": "device", "device": "A DAC"}, "dac": {"source": "Audio device", "device": SLOW, "level": -9.0}})
+    confirm(c)
+    for m in ("dac", "lowlevel"):
+        monkeypatch.setitem(E.ACQUIRE, m, lambda ctx, m=m: E.Raw(m, 192000, {}))
+        monkeypatch.setitem(E.ANALYSE, m, lambda raw, s: {"generic": "dac", "summary": "", "checks": [], "channels": {"L": {}, "R": {}}, "dac": {
+            "record": {"l1Dbfs": -0.5, "l2V": 2.0, "l2VByChannel": {"L": 2.0, "R": 2.0}}, "paths": [], "sentence": "", "l1Dbfs": -0.5, "l2V": 2.0, "results": []}})
+    short = {"acquisitionS": 0.25, "settleS": 0.1}
+    step = {"lowlevel": {"what": "All", "offsetPlan": "One offset", "offset": 0.1}, "dac": dict(short, level=-20.0)}
+    j = through(c, c.run_recipe(seq(c, "Low", [{"meas": "dac", "name": "Check", "settings": {"dac": short}}, {"meas": "lowlevel", "name": "All", "settings": step}]), show=False)["id"])
+    assert len(j["runIds"]) == 2, j
+    _none_put_on_the_page(c, "lowlevel", j["runIds"][1], ("dac", "level"), ("lowlevel", "what"))
+    _none_put_on_the_page(c, "dac", j["runIds"][0], ("dac", "acquisitionS"))
+    assert c.settings["dac"]["level"] == -9.0
+    c.shutdown()
+
+
+def test_a_recalculation_of_a_step_s_run_is_the_sequence_s_too(c):
+    """Also one saved by an earlier version, whose record doesn't say so, and once the first run is in the trash."""
     from app import reanalyse as RA
+    through(c, c.run_recipe(seq(c, "Two", [THD, NOISE]), show=False)["id"])
     a = c.current["thd"]
     b = RA.for_app(c, a, {"keep": True, "settings": {"thd": {"win": "Hann"}}})["keptAs"]
-    c.open_run(b)
-    c.patch_settings({"thd": {"freq": 500.0}})
-    assert c.all_changes()["thd"]["bySequence"] == {"why": None}
-    c.delete_run(a)
-    c.open_run(b)
-    assert c.all_changes()["thd"]["bySequence"] == {"why": None}
-    with pytest.raises(ApiError) as e:
-        c.revert("thd", group="thd", key="freq")
-    assert e.value.code == "run_of_sequence"
-
-
-def test_a_step_s_run_never_loosens_a_limit_as_its_settings_are_used(c):
-    """The Generator level limit goes down to the run's, which held its search down, and never up; the rating of the same load or
-    divider is the lower of the two."""
-    c.patch_settings({"session": {"ceiling": 10.0, "loadWatts": 25.0}, "path": {"extL": -20.0, "extR": -20.0, "extMaxV": 300.0}})
-    confirm(c)
-    j = through(c, c.run_recipe(seq(c, "Search", [{"meas": "maxout", "name": "Most", "settings": {"maxout": {"startLevel": -20.0, "top": 15.0}}}]), show=False)["id"])
-    rid = j["runIds"][0]
-    c.patch_settings({"session": {"ceiling": 16.0, "loadWatts": 10.0}, "path": {"extMaxV": 100.0}})
-    c.open_run(rid, settings="run")
-    s = c.settings
-    assert (ST.ceiling(s), s["session"]["loadWatts"], s["path"]["extMaxV"], s["maxout"]["top"]) == (10.0, 10.0, 100.0, 15.0)
-    c.patch_settings({"session": {"ceiling": 5.0, "load": 100.0, "loadWatts": 5.0}, "path": {"extL": -40.0, "extR": -40.0, "extMaxV": 900.0}})
-    c.open_run(rid, settings="run")
-    s = c.settings
-    assert (ST.ceiling(s), s["session"]["load"], s["session"]["loadWatts"], s["path"]["extL"], s["path"]["extMaxV"]) == (5.0, 8.0, 25.0, -20.0, 300.0)
-
-
-def test_a_target_in_watts_of_a_step_comes_with_the_load_it_was_into(c):
-    c.set_parts({"loads": [{"ohms": 4.0, "watts": 1.0}], "dividers": []})
-    j = through(c, c.run_recipe(seq(c, "Watts", [{"meas": "thd", "name": "W", "load": 4.0, "settings": {"thd": {"drive": "Output watts", "outW": 0.01, "fft": 8192}}}]), show=False)["id"])
-    was = c.run_record(j["runIds"][0])["settings"]
-    c.patch_settings({"session": {"loadTol": 1.0, "rated": 40.0}})
-    c.open_run(j["runIds"][0], settings="run")
-    s = c.settings
-    assert {k: s["session"][k] for k in ("load", "loadWatts", "loadTol", "rated", "ratedUnit", "ratedLoad")} == {k: was["session"][k] for k in ("load", "loadWatts", "loadTol", "rated", "ratedUnit", "ratedLoad")}
-    assert s["thd"]["drive"] == "Output watts" and c.hookup is None and E.drive_key("thd", s) == E.drive_key("thd", was)
-
-
-def test_a_step_s_run_whose_settings_can_t_all_be_used_puts_none_on_the_page(c, tmp_path):
-    j = through(c, c.run_recipe(seq(c, "Two", [THD, NOISE]), show=False)["id"])
-    rid = j["runIds"][0]
-    _without(c, rid, ("thd", "level"), ("path", "pad"))
-    had, why = copy.deepcopy(c.settings), "This run’s settings can’t be used: it did not save “Generator level” and “External attenuation”."
-    assert c.all_changes()["thd"]["bySequence"] == {"why": why}
-    for ask in (lambda: c.open_run(rid, settings="run"), lambda: c.revert("thd", "all")):
-        with pytest.raises(ApiError) as e:
-            ask()
-        assert (e.value.status, e.value.code, e.value.message) == (409, "run_unsaved", why)
-    # one no longer valid with what stays: nothing either
-    p = Path(c.session.path) / "runs" / f"{j['runIds'][1]}.json"
+    old = RA.for_app(c, a, {"keep": True})["keptAs"]
+    p = Path(c.session.path) / "runs" / f"{old}.json"
     rec = json.loads(p.read_text(encoding="utf-8"))
-    rec["settings"]["noise"]["fft"] = 12345
+    assert rec.pop("ofSequence") is True
+    p.write_text(json.dumps(rec), encoding="utf-8")                # (as 0.61.0 saved it)
+    of_old = RA.for_app(c, old, {"keep": True})["keptAs"]
+    assert c.run_record(of_old)["ofSequence"] is True
+    for gone in (False, True):
+        if gone:
+            c.delete_run(a)
+        for rid in (b, old, of_old):
+            c.open_run(rid)
+            c.patch_settings({"thd": {"freq": 500.0}})
+            _none_put_on_the_page(c, "thd", rid, ("thd", "freq"))
+
+
+def _elsewhere(c, tmp_path, ids=None, zipped=False, name="Elsewhere"):
+    """The open project's runs imported into a new one, whose page has 16 Ω, then on show: {the source's id: here}."""
+    where = c.session.path
+    if zipped:
+        where = c.export_runs(ids or [r["id"] for r in c.runs()], str(tmp_path / "out.qa403runs.zip"))["path"]
+    c.new_project(name, {"dut": "device", "device": "Another"})
+    c.patch_settings({"session": {"load": 16.0}})
+    return {x["from"]: x["id"] for x in c.import_runs(str(where), ids)["imported"]}
+
+
+@pytest.mark.parametrize("zipped", [False, True], ids=["from its project", "from an archive"])
+def test_an_imported_run_of_a_step_is_a_sequence_s_run_here_too(c, tmp_path, zipped):
+    """Its sequence is another project's (importedFrom.recipe), and Undo of 1 W alone, on a page with 16 Ω, from a run into 4 Ω, would
+    ask for twice the volts: refused as for a run made here, and so for its recalculation and for one imported again."""
+    from app import reanalyse as RA
+    c.set_parts({"loads": [{"ohms": 4.0, "watts": 2.0}], "dividers": []})
+    j = through(c, c.run_recipe(seq(c, "Watts", [{"meas": "thd", "name": "W", "load": 4.0, "settings": {"thd": {"drive": "Output watts", "outW": 0.5, "fft": 8192}}}]), show=False)["id"])
+    step = j["runIds"][0]
+    confirm(c)
+    page = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    again = RA.for_app(c, step, {"keep": True, "settings": {"thd": {"win": "Hann"}}})["keptAs"]
+    p = Path(c.session.path) / "runs" / f"{again}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    rec.pop("ofSequence", None)                                    # (as 0.61.0 saved it: told by the run beside it as it is imported)
     p.write_text(json.dumps(rec), encoding="utf-8")
-    with pytest.raises(ApiError) as e:
-        c.open_run(j["runIds"][1], settings="run")
-    assert e.value.code == "invalid_setting" and c.settings == had
-    # the window: the reason in place of the button
-    from test_changed_column_window import text
-    from test_window_js import window_js
-    col = window_js(tmp_path, "QA.S.server.view.page = 'thd'; return QA.panels('thd');", c.state(), _schema(c), {})
-    assert why in text(col) and 'data-act="run-settings"' not in col and 'data-act="revert-' not in col
+    here = _elsewhere(c, tmp_path, zipped=zipped)
+    rec = c.run_record(here[step])
+    assert "recipe" not in rec and rec["importedFrom"]["recipe"]["name"] == "Watts"
+    of_it = RA.for_app(c, here[step], {"keep": True})["keptAs"]
+    c.patch_settings({"thd": {"drive": "Output watts", "outW": 0.25}})
+    for rid in (here[step], here[again], of_it):
+        c.open_run(rid)
+        assert "outW" in [x["key"] for x in c.all_changes()["thd"]["run"]]
+        _none_put_on_the_page(c, "thd", rid, ("thd", "outW"), ("session", "load"))
+    # a run of the page, imported: Undo as in 0.61.0
+    c.open_run(here[page])
+    assert "bySequence" not in c.all_changes()["thd"]
+    c.revert("thd", group="thd", key="drive")
+    assert c.settings["thd"]["drive"] == c.run_record(here[page])["settings"]["thd"]["drive"]
+    # imported once more, where importedFrom names this project and no longer the sequence
+    far = _elsewhere(c, tmp_path, name="Further on")
+    for rid in (far[here[step]], far[here[again]], far[of_it]):
+        c.open_run(rid)
+        _none_put_on_the_page(c, "thd", rid, ("thd", "outW"))
+    c.open_run(far[here[page]])
+    assert "bySequence" not in c.all_changes()["thd"]
 
 
-def test_the_window_offers_the_whole_run_at_the_head_and_no_undo_on_its_rows(c, tmp_path):
+def test_an_imported_run_that_0_61_0_saved_is_told_by_where_it_came_from_and_never_by_another_run_of_its_number(c, tmp_path):
+    from app import reanalyse as RA
+    j = through(c, c.run_recipe(seq(c, "Two", [THD, NOISE]), show=False)["id"])
+    confirm(c)
+    page = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    again = RA.for_app(c, page, {"keep": True})["keptAs"]          # an ordinary run's
+    here = _elsewhere(c, tmp_path, [j["runIds"][0], again])
+    p = Path(c.session.path) / "runs" / f"{here[j['runIds'][0]]}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    rec.pop("ofSequence", None)                                    # (as an earlier version imported it)
+    p.write_text(json.dumps(rec), encoding="utf-8")
+    c.open_run(rec["id"])
+    c.patch_settings({"thd": {"freq": 500.0}})
+    _none_put_on_the_page(c, "thd", rec["id"], ("thd", "freq"))
+    # the run that the imported recalculation names is another project's, though a sequence's run has that number here
+    p = Path(c.session.path) / "runs" / f"{here[again]}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    rec["reanalysedFrom"]["id"] = here[j["runIds"][0]]
+    p.write_text(json.dumps(rec), encoding="utf-8")
+    c.open_run(rec["id"])
+    assert "bySequence" not in c.all_changes()["thd"]
+
+
+def test_the_window_says_at_the_head_that_a_sequence_s_run_can_t_be_used_and_has_no_undo_on_its_rows(c, tmp_path):
     from test_changed_column_window import text
     from test_window_js import window_js
     schema = _schema(c)
-    look = "QA.S.server.view.page = 'thd'; return QA.panels('thd');"
-    j = through(c, c.run_recipe(seq(c, "Two", [THD, NOISE]), show=False)["id"])
-    col = window_js(tmp_path, look, c.state(), schema, {})
+    look = "QA.S.server.view.page = 'thd'; return { col: QA.panels('thd'), acts: Object.keys(QA.actions) };"
+    through(c, c.run_recipe(seq(c, "Two", [THD, NOISE]), show=False)["id"])
+    a = window_js(tmp_path, look, c.state(), schema, {})
+    col = a["col"]
     assert "This run 2000 Hz → next run 440 Hz" in text(col).replace(" ", " ")
-    assert 'data-act="revert-one"' not in col and 'data-act="revert-all"' not in col and col.count('data-act="run-settings"') == 1
-    assert USE in text(col)
+    assert 'data-act="revert-' not in col and text(col).count(CARD) == 1 and "Use this run" not in text(col)
+    assert "run-settings" not in a["acts"]                         # (the button is gone, its action too)
     # an ordinary run: Undo on each row and Undo all, as in 0.61.0
-    c.open_run(j["runIds"][0], settings="run")
     confirm(c)
     c.wait_job(c.run("thd")["id"], 60)
-    c.patch_settings({"thd": {"level": -40.0, "win": "Flat top"}})
-    col = window_js(tmp_path, look, c.state(), schema, {})
-    assert col.count('data-act="revert-one"') == 2 and col.count('data-act="revert-all"') == 1 and 'data-act="run-settings"' not in col
-    assert "Undo puts back everything" not in text(col)
+    c.patch_settings({"thd": {"level": -40.0, "win": "Hann"}})
+    col = window_js(tmp_path, look, c.state(), schema, {})["col"]
+    assert col.count('data-act="revert-one"') == 2 and col.count('data-act="revert-all"') == 1 and CARD not in text(col)
 
 
 def test_a_step_opened_from_the_sequence_s_results_changes_nothing_on_its_page(c, tmp_path):
@@ -1964,6 +2018,36 @@ def test_undo_to_an_ordinary_run_is_that_of_0_61_0(c):
     assert (s["load"], s["loadWatts"]) == (8.0, 25.0)
     c.revert("thd", "all")
     assert (c.settings["path"]["chan"], c.settings["thd"]["win"]) == ("Left", "Flat top") and c.all_changes()["thd"]["run"] == []
+
+
+def test_a_recalculation_of_an_ordinary_run_offers_undo_of_a_shared_setting_it_assumed_as_0_61_0_did(c):
+    """The run did not save the attenuation, the output range or the load's rating: its recalculation was read with the defaults, and
+    Undo on the page puts those back, one by one or all; a recalculation of the recalculation the same."""
+    from app import reanalyse as RA
+    c.patch_settings({"path": {"pad": 0.0}, "analyzer": {"outRange": "Auto"}, "session": {"loadWatts": 0.0}})
+    confirm(c)
+    rid = c.wait_job(c.run("thd")["id"], 60)["runIds"][0]
+    p = Path(c.session.path) / "runs" / f"{rid}.json"
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    for g, k in (("path", "pad"), ("analyzer", "outRange"), ("thd", "wave")):
+        del rec["settings"][g][k]
+    p.write_text(json.dumps(rec), encoding="utf-8")
+    a = RA.for_app(c, rid, {"keep": True, "settings": {"thd": {"win": "Hann"}}})["keptAs"]
+    b = RA.for_app(c, a, {"keep": True, "settings": {"thd": {"weight": "C"}}})["keptAs"]
+    for r in (a, b):
+        c.open_run(r)
+        c.patch_settings({"path": {"pad": 20.0}, "analyzer": {"outRange": 18}})
+        ch = {(x["group"], x["key"]): x for x in c.all_changes()["thd"]["run"]}
+        for gk, was in ((("path", "pad"), 0.0), (("analyzer", "outRange"), "Auto")):
+            assert gk in ch and (ch[gk]["was"], ch[gk]["recorded"], ch[gk]["used"]) == (was, True, True), (r, gk, ch)
+        out = c.revert("thd", group="path", key="pad")
+        assert out["reverted"] == [{"group": "path", "key": "pad"}] and (c.settings["path"]["pad"], c.settings["analyzer"]["outRange"]) == (0.0, 18)
+        c.patch_settings({"path": {"pad": 20.0}})
+        c.revert("thd", "all")
+        assert (c.settings["path"]["pad"], c.settings["analyzer"]["outRange"], c.all_changes()["thd"]["run"]) == (0.0, "Auto", [])
+    c.open_run(rid)                                                # (the run itself did not save it: not listed, as ever)
+    c.patch_settings({"path": {"pad": 20.0}})
+    assert ("path", "pad") not in {(x["group"], x["key"]) for x in c.all_changes()["thd"]["run"]}
 
 
 def test_a_recalculation_of_a_recalculation_turns_no_assumed_value_into_a_recorded_one(c):
@@ -2030,7 +2114,7 @@ def test_nothing_plays_until_the_settings_from_before_the_run_are_back(not_back,
     c.patch_settings({"session": {"tubes": "ECC83"}}, person=True)
     assert stored(c)["session"]["tubes"] == "ECC83" and moved(before, pages(c, stored(c))) == {"session.tubes": (before["session"]["tubes"], "ECC83")}
     assert c.state()["settingsNotBack"]["text"].startswith("The settings from before the sequence could not be put back: made to fail.")
-    c.connect()                                                   # (which clears the error line: the warning stays)
+    _stopped(c.connect)
     assert c.state()["settingsNotBack"] is not None
     _stopped(c.put_settings_back)                                 # it fails again: as it was
     assert c.settings["thd"]["freq"] == 2000.0 and c.state()["settingsNotBack"] is not None
@@ -2044,6 +2128,94 @@ def test_nothing_plays_until_the_settings_from_before_the_run_are_back(not_back,
     c.patch_settings({"thd": {"avg": 4}}, person=True)
     confirm(c)
     assert stored(c)["thd"]["avg"] == 4 and c.wait_job(c.run("thd")["id"], 60)["state"] == "done"
+
+
+def test_no_connection_is_made_until_the_settings_from_before_the_run_are_back(not_back, tmp_path):
+    """POST /connect changed the rate, or went over to the demo analyzer, and saved it."""
+    from app.client import Client
+    from app.server import AppServer
+    c, before, _, fail = not_back
+    qa, had = c.qa, copy.deepcopy((c.settings, stored(c)))
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        api = Client(api_file=tmp_path / "api.json")
+        for body in ({"rate": 96000}, {"demo": True}, {"demo": False}, {"demo": True, "rate": 192000}, {}):
+            _stopped(lambda: api.request("POST", "/api/v1/connect", body))
+        assert c.qa is qa and qa.connected and (c.settings, stored(c)) == had
+        c.disconnect()                                             # (letting go of it is no start)
+        _stopped(lambda: api.request("POST", "/api/v1/connect", {}))
+        fail[0] = False
+        c.put_settings_back()                                      # needs no analyzer
+        assert moved(before, pages(c)) == {}
+        assert api.request("POST", "/api/v1/connect", {})["connected"] is True
+    finally:
+        srv.stop()
+
+
+def test_a_rate_that_differs_is_connected_as_the_settings_are_put_back(c, monkeypatch):
+    """The program's own connection, for the rate from before the run, is no request of the person's."""
+    fail, real = [True], Controller._held_384
+    monkeypatch.setattr(Controller, "_held_384", lambda self, *a, **k: (_ for _ in ()).throw(RuntimeError("made to fail")) if fail[0] else real(*a, **k))
+    jid = waiting(c, dict(THD, limit=None), NOISE)
+    with c.lock:
+        c._before_run = dict(c._before_run, analyzer=dict(c._before_run["analyzer"], rate=96000))
+    c.cancel_job(jid)
+    assert c.jobs[jid].done.wait(8)
+    c.jobs[jid].thread.join(10)
+    assert c.state()["settingsNotBack"] is not None and c.qa.sample_rate == 48000
+    fail[0] = False
+    c.put_settings_back()
+    assert c.settings["analyzer"]["rate"] == 96000 == c.qa.sample_rate and c.qa.connected and c.error is None
+
+
+def test_quitting_works_while_the_settings_are_not_back(not_back, tmp_path):
+    from app.client import Client
+    from app.server import AppServer
+    c, before, where, fail = not_back
+    asked = []
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json")
+    srv.request_quit = lambda *a: asked.append(1)
+    srv.start()
+    try:
+        api = Client(api_file=tmp_path / "api.json")
+        assert api.request("GET", "/api/v1/quit/ask")["ask"] is False
+        assert api.request("POST", "/api/v1/quit", {}) == {"quitting": True} and asked == [1]
+    finally:
+        srv.stop()
+    c.shutdown()
+    assert moved(before, pages(c, json.loads((Path(where) / "project.json").read_text(encoding="utf-8"))["settings"])) == {}
+
+
+def test_what_is_left_of_a_run_can_t_be_listened_to_until_the_settings_are_back(not_back, tmp_path):
+    """Listen (through the computer's output) is refused like every other start, also where its recording comes in after the state;
+    what it plays as the state comes is stopped."""
+    from test_window_js import window_js_async
+    c, _, _, _ = not_back
+    st, schema = c.state(), _schema(c)
+    rid = c.current["thd"]
+    pre = ("var made = []; var Audio = function (u) { var a = { loop: false, on: false, play: function () { a.on = true; return Promise.resolve(); }, pause: function () { a.on = false; } }; made.push(a); return a; };"
+           " var URL = { createObjectURL: function () { return 'x'; } };")
+    look = """QA.toastLog = []; QA.render = () => {}; QA.S.server.view.page = 'thd'; QA.S.results.thd = { runId: '%s' };
+      const now = QA.S.server, fine = Object.assign({}, now, { settingsNotBack: null }), asked = [];
+      QA.blob = (p) => { asked.push(p); return Promise.resolve({ blob: 1, gainDb: 20 }); };
+      const out = {};
+      await QA.actions.listen({ dataset: {} });
+      out.refused = { asked: asked.length, made: made.length, listen: !!QA.S.listen, toasts: QA.toastLog.slice() };
+      QA.S.server = fine;
+      await QA.actions.listen({ dataset: {} });
+      out.plays = { asked: asked.length, on: made[0].on, listen: !!QA.S.listen };
+      QA.applyState(Object.assign({}, now, { rev: now.rev + 1 }));               // (the run's end, not put back)
+      out.stopped = { on: made[0].on, listen: !!QA.S.listen };
+      QA.S.server = fine;                                                       // (asked for just before the state comes)
+      QA.blob = () => { QA.S.server = now; return Promise.resolve({ blob: 1, gainDb: 20 }); };
+      QA.toastLog = [];
+      await QA.actions.listen({ dataset: {} });
+      out.late = { made: made.length, listen: !!QA.S.listen, toasts: QA.toastLog.slice() };
+      done(out);""" % rid
+    a = window_js_async(tmp_path, look, st, schema, {}, pre=pre)
+    assert a["refused"] == {"asked": 0, "made": 0, "listen": False, "toasts": [NOT_BACK]}, a
+    assert a["plays"] == {"asked": 1, "on": True, "listen": True} and a["stopped"] == {"on": False, "listen": False}
+    assert a["late"] == {"made": 1, "listen": False, "toasts": [NOT_BACK]}
 
 
 def test_the_project_closed_and_opened_again_has_the_settings_from_before_the_run(not_back):

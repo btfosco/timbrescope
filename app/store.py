@@ -75,6 +75,26 @@ def _project_name(data: dict, fallback: str) -> str:
         return fallback
 
 
+def of_sequence(record: Optional[dict], read: Callable[[str], dict]) -> bool:
+    """Whether a test sequence's step made a run, by its record: its own step (`recipe`), the step it was in the project that it was
+    imported from (`importedFrom.recipe`), or its own word (`ofSequence`: a recalculation, and any run imported since 0.6x). A
+    recalculation saved by an earlier version has none: the run that it was made from is asked (`read`: a record by its number, in
+    the project that this one is of), but not for an imported one, whose numbers are another project's."""
+    for _ in range(100):
+        if not record:
+            return False
+        origin = record.get("importedFrom") or {}
+        if record.get("recipe") or record.get("ofSequence") or origin.get("recipe"):
+            return True
+        if origin:
+            return False
+        try:
+            record = read((record.get("reanalysedFrom") or {}).get("id"))
+        except (KeyError, OSError, ValueError):
+            return False
+    return False
+
+
 class RunsSource:
     """Somewhere runs can be imported from: a runs archive (.qa403runs.zip), a project's export (.zip) or a project
     folder (Name.qa403). Only files named runs/rNNNN.json and .npz are ever read from it."""
@@ -1069,9 +1089,10 @@ class Session:
         self.save()
         return info
 
-    def import_run(self, record: dict, npz: bytes, origin: dict) -> dict:
+    def import_run(self, record: dict, npz: bytes, origin: dict, read: Optional[Callable[[str], dict]] = None) -> dict:
         """A run from somewhere else (another project, an archive) as a new run of this project: the next number, its
-        own date, settings, results, note and name kept, and where it came from."""
+        own date, settings, results, note and name kept, and where it came from. That a sequence's step made it goes with it
+        (`ofSequence`), found while the runs beside it can still be read (`read`: a record of the source by its number)."""
         n = self.data.get("runCount", 0) + 1
         self.data["runCount"] = n
         rid = f"r{n:04d}"
@@ -1082,6 +1103,8 @@ class Session:
         if isinstance(rec.get("recipe"), dict):        # a recipe run of the source's: its id means another here, so it goes with
             origin = dict(origin, recipe=rec.pop("recipe"))   # where the run came from
         rec["importedFrom"] = origin
+        if of_sequence(record, read or {}.__getitem__):
+            rec["ofSequence"] = True
         _dump(runs_dir / f"{rid}.json", rec)
         settings, results, verdict = rec.get("settings") or {}, rec.get("results") or {}, rec.get("verdict")
         info = {"id": rid, "meas": rec["meas"], "created": rec.get("created", _now()), "summary": results.get("summary", ""),
@@ -1119,6 +1142,15 @@ class Session:
         if isinstance(rec, dict) and isinstance(rec.get("settings"), dict):
             rec["settings"] = ST.renamed_keys(rec["settings"])
         return rec
+
+    def of_sequence(self, record: Optional[dict]) -> bool:
+        """Whether a test sequence's step made the run of this project (of_sequence), also where the run that it was recalculated
+        from is in the trash."""
+        def read(rid):
+            p = self._file("runs", rid, "json")
+            with open(p if p.exists() else self._file("trash", rid, "json"), encoding="utf-8") as f:
+                return json.load(f)
+        return of_sequence(record, read)
 
     def _stored_record(self, rid: str) -> dict:
         """A run's record exactly as its file holds it."""

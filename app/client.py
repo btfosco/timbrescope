@@ -1017,8 +1017,8 @@ class Client:
 
     def open_run(self, rid: str, settings: Optional[str] = None):
         """Put a run on show (its page opens in the window). settings: "page" (the default) analyses it with the page's
-        analysis settings; "run" puts the page's to the run's own first, so it shows as it was graded; of a run that a test sequence's step
-        made, all of the run's settings, or none."""
+        analysis settings; "run" puts the page's to the run's own first, so it shows as it was graded (refused, 409 run_of_sequence, for
+        a run that a test sequence's step made)."""
         return self.request("POST", f"/api/v1/runs/{rid}/open", {} if settings is None else {"settings": settings})
 
     def delete_run(self, rid: str):

@@ -1894,40 +1894,19 @@ def saved_only(record: Optional[dict]) -> dict:
             for g, kv in s.items()}
 
 
-def run_settings(meas: str, snapshot: dict) -> Tuple[Dict[Tuple[str, str], Any], List[str]]:
-    """All the settings of the run of `meas` whose settings are `snapshot`, to put on its page together ({(group, key): value}):
-    every one of its page's but those that only show, and of the groups it shares those that a run of it reads (SHARED_RUN_KEYS),
-    the divider's rating with the gain and the load with its rating, its tolerance and the rated output. And the labels of those that applied
-    to the run and that it did not save: without them what it played or read is not known, and none of its settings is used. (A
-    limit among them is the caller's to keep: Controller._whole_run.)"""
-    snap = renamed_keys(snapshot)
-    digital, inf, shared = dac_reads(meas, snap), inferred(snap, meas), list(SHARED_RUN_KEYS[meas])
-    if ("path", "extL") in shared:
-        shared.append(("path", "extMaxV"))
-    if ("analyzer", "rate") in shared:
-        shared.append(("analyzer", "capture384"))
-    if ("session", "load") in shared:
-        shared += [("session", k) for k in ("loadWatts", "loadTol", "rated", "ratedUnit", "ratedLoad")]
-    if meas != "dac":
-        shared += [("dac", k) for k in DAC_ANALYSIS_KEYS]
-    out: Dict[Tuple[str, str], Any] = {}
-    unsaved: List[str] = []
-    for g, k in dict.fromkeys([(meas, k) for k, f in SCHEMA[meas].items() if f.kind in ("run", "analysis")] + shared):
-        if g != meas and (k != "source" if g == "dac" else (g, k) not in DAC_SHARED_KEYS + [("path", "extMaxV")]) and (g == "dac") != digital:
-            continue                                   # (of the other route: the run read nothing of it)
-        have = snap.get(g) if isinstance(snap.get(g), dict) else {}
-        if k in have or (g, k) in inf:
-            out[(g, k)] = have.get(k, inf.get((g, k)))
-            continue
-        if (g, k) == ("dac", "source"):                # (a run from before the DAC page came from the analyzer's outputs)
-            out[(g, k)] = SCHEMA[g][k].default
-            continue
-        applied = not (digital and g == meas and meas in DAC_CAPABLE and k not in dac_own_reads(meas))
-        if applied and SCHEMA[g][k].relevant is not None:
-            try:
-                applied = bool(SCHEMA[g][k].relevant(as_route_reads(meas, g, dict({x: f.default for x, f in SCHEMA[g].items()}, **have), snap)))
-            except (KeyError, TypeError, ValueError):
-                pass
-        if applied:
-            unsaved.append(SCHEMA[g][k].label)
-    return out, unsaved
+
+def read_with(record: Optional[dict]) -> dict:
+    """The settings that a page's rows and Undo have a run by, under today's keys: its record's, and for a recalculation what it was read
+    with where the run it was made from had not saved it, too. Its `assumed` lists those, and since 0.6x its settings don't hold them
+    (saved_only)."""
+    record = record or {}
+    s = renamed_keys(record.get("settings") or {})
+    if not record.get("reanalysedFrom"):
+        return s
+    out = dict(s)
+    for a in record.get("assumed") or []:
+        g, _, k = str(a.get("setting")).partition(".")
+        k = renamed_key(g, k)
+        if k in SCHEMA.get(g, {}) and k not in (out.get(g) or {}):
+            out[g] = dict(out.get(g) or {}, **{k: a.get("value")})
+    return out

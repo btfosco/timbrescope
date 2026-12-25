@@ -2214,7 +2214,7 @@ ROUNDS = {"name": "Noise at a level", "session": {"dut": "device"},
                      "settings": {"noise": {"fft": 8192, "grade": "S/N against the reference", "snrRef": {"level": "dBV"}}}}]}
 
 
-def test_a_round_s_run_opened_with_its_own_settings_is_shown_as_its_step_graded_it(app):
+def test_a_round_s_run_opened_is_shown_as_its_step_graded_it_and_its_settings_go_on_no_page(app):
     c, ctl, tmp = app
     device_project(c, ctl, name="Rounds")
     ctl.patch_settings({"limits": {"on": True}})
@@ -2228,15 +2228,20 @@ def test_a_round_s_run_opened_with_its_own_settings_is_shown_as_its_step_graded_
     assert abs(ctl.run_record(last)["settings"]["noise"]["snrRef"] - 6.02) < 0.01
     assert c.settings()["noise"]["snrRef"] == ST.SCHEMA["noise"]["snrRef"].default      # the page's own, as before the run
     assert ctl.run_record(last)["verdict"]["pass"] is True                # 12 dB higher: round 2 passes where round 1 fails
-    o = c.open_run(first, settings="run")
+    # its settings are the step's: refused for the page (up to 0.61.0 its analysis settings went there), and opened it shows what
+    # its step gave it, a round at another level against its own level
+    had = c.settings()
+    e = refused(c.open_run, first, settings="run")
+    assert (e.status, e.code) == (409, "run_of_sequence") and c.settings() == had
+    o = c.open_run(first)
     v = o["verdict"]
     assert v["metric"] == kept["metric"] and "−6.02 dBV" in v["metric"].replace("-", "−")
     assert v["pass"] is kept["pass"] is False
     assert all(abs(a - b) < 0.01 for a, b in zip(v["values"].values() if isinstance(v["values"], dict) else v["values"],
                                                  kept["values"].values() if isinstance(kept["values"], dict) else kept["values"]))
-    assert c.settings()["noise"]["snrRef"] == rec["settings"]["noise"]["snrRef"]
-    assert c.results("noise")["changes"]["applied"] == []
-    assert ("noise", "snrRef") not in ctl.recipe_set                     # the person's choice now, not the recipe's
+    assert c.settings() == had
+    shown = {x["key"]: x["was"] for x in c.results("noise")["changes"]["applied"]}
+    assert shown["snrRef"] == rec["settings"]["noise"]["snrRef"]         # and the page lists what differs
     # opened without a body: the page's settings as they stand, the run shown as measured with its own grade (Noise &
     # hum opens a saved run as measured since 0.12.0, changed on purpose); analysed again, graded by today's reference
     ctl.patch_settings({"noise": {"snrRef": 6.0206}})

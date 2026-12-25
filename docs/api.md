@@ -865,9 +865,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   it yet (a run shown as measured), but for what every page draws its run in with today's settings at once (its units,
   THD's unit, a level's dBr reference and value). While a sequence runs, an item its step set carries `recipe`, "Set by the sequence “Line stage”, step 2" (see the
   state's `recipeSet`). While live readings of a measurement run its `changes` list nothing (every change applies at once).
-  Since 0.6x the `changes` of a measurement whose run on show was made by a test sequence's step (or recalculated from
-  one) have `bySequence`, `{why}`: that run's settings are used all together, by `POST /runs/{id}/open` with `settings: "run"`, and
-  `why` is null, or the reason why they can't be ("This run’s settings can’t be used: it did not save “Generator level”.").
+  Since 0.6x the `changes` of a measurement have `bySequence`, true, while its run on show was made by a test sequence's step (also as the
+  run that it was recalculated from, and also in the project that it was imported from): they list what differs, and none of it can be
+  put on the page (409 `run_of_sequence`, below). It is absent for any other run.
 - `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"|"all"}` or `{measurement, group, key}`: puts
   settings of one measurement back to those of the run on show (a live view held after a stop: as it stopped), and only
   what its `changes` list now: where they list nothing (no change, or live readings of it running) nothing changes
@@ -876,10 +876,11 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   only once the rest is back (Frequency, skipped while the signal is listen-only) goes back with them; `group` and `key` (since 0.17.0): that one
   setting, if listed (the Undo on a changed row in the window); one not listed is taken with nothing changed. The load put
   back alone keeps the rating into the load it is into (`session.ratedLoad` said as it stands); put back by kind, the rating's
-  load goes back too, as the run had it. Since 0.6x the settings of a run that a test sequence's step made are used all together
-  or not at all, because after the sequence its page has other settings in many places, and one value of the run among them would
-  play what neither the run nor the page played: `all` is then `POST /runs/{id}/open` with `settings: "run"` (`reverted` lists what
-  was changed since the run), and `run`, `applied` or one setting is refused, 409 `run_of_sequence`. Where
+  load goes back too, as the run had it. Since 0.6x every form of it is refused for a run that a test sequence's
+  step made, 409 `run_of_sequence`, with nothing changed: "This run’s settings can’t be put on the page because a test sequence’s step set
+  them: to repeat the run, run the sequence again or enter the values shown on the page." After the sequence its page has other
+  settings in many places, and some of the run's among them would play what neither the run nor the page played. A program that wants
+  the run's settings reads them in the run's record (`GET /runs/{id}`) and sends those it chooses with `PATCH /settings`. Where
   putting the settings back moves another (the rules that tie settings together: Noise & hum's weighting and its
   detector, a sweep's fit and window; the rating's load), the answer names it in `with` ({group, key, label, value}),
   taken from the settings before against after. Where what is put back is not valid with what stays
@@ -2287,10 +2288,11 @@ This applies to every `POST`, `PUT`, `PATCH` and `DELETE`, and to one added late
 - Stopping: `POST /jobs/{id}/cancel`, `/outputs/off`, `/live/stop`, `/hookup/revoke`, `/quit` and `/quit/answer`.
 - The run's own prompts: `POST /jobs/{id}/continue` (with an answer or a choice), `/jobs/{id}/abort-step`, `/jobs/{id}/skip-rest` and
   `/hookup/confirm`.
-- The labels: `session.name`, `device`, `model`, `serial`, `tubes`, `operator` and `notes` (`PATCH /settings` or `/project`), and a run's
-  `PUT /runs/{id}/name`, `/note` and `/annotations`.
-- What is shown: the settings of kind `view` in `PATCH /settings`, `analyzer.idle` and `analyzer.reconnect` among them, but not
-  `path.genRef` or the frequency scales (`fscale`), which the analysis reads; `POST /results/{m}/analysis` (as measured, analysed again or
+- The labels: `session.name`, `model`, `serial`, `tubes`, `operator` and `notes` (`PATCH /settings` or `/project`), but not
+  `session.device`, which the hookup is confirmed with; and a run's `PUT /runs/{id}/name`, `/note` and `/annotations`.
+- What is shown: the settings of kind `view` in `PATCH /settings`, `analyzer.reconnect` among them, but not `path.genRef`, the frequency
+  scales (`fscale`), which the analysis reads, or `analyzer.idle`, which is taken only as `Off` (switched on, the last step's tone would
+  play on after the run); `POST /results/{m}/analysis` (as measured, analysed again or
   regraded: nothing of it is saved, and no step reads it); `PUT /view`, `/overlays/{m}` and `/references/{id}`, `PATCH /prefs`,
   `POST /alerts/clear`, `/window`, `/window/front`, `/dialog` and `/reveal`.
 - What only returns data in its answer: `POST /recipes/check`, `/recipes/load-preset`, `/recipes/import` with `save: false`,
@@ -2310,8 +2312,10 @@ failed. It also says so if the project's file could not be written.
 
 If even that fails, the pages have the settings of the sequence's steps, and the project's file has those from before the run. The
 state then has `settingsNotBack`, `{why, text}`, null at any other time. Until the settings are back, every run, sequence, continuous
-mode, check and characterisation, and every change of a setting or a limit, is refused: 409 `settings_not_back`, "The settings from before
-the sequence could not be put back: (why). Put them back, or close and open the project." The labels can be changed, and are saved.
+mode, check and characterisation, `POST /connect`, and every change of a setting or a limit, is refused (`analyzer.idle` `Off` is taken). The
+window does not play what is left of a run (Listen) either, and stops it if it is playing. The refusal is 409 `settings_not_back`, "The settings from before
+the sequence could not be put back: (why). Put them back, or close and open the project." The labels can be changed, and are saved. Stopping, `POST /disconnect`,
+closing the project and quitting work as at any time.
 `POST /api/v1/settings/put-back` tries again and answers `{settings, changes, needs}`; 409 `settings_not_back` if it fails again, 409
 `nothing_to_put_back` if they are in force. A project that is closed and opened again has the settings from before the run too.
 
@@ -6785,7 +6789,7 @@ million of difference. If you need exact times, record a timing signal.
   within a millionth (`compared` is `to rounding`, else `exactly`).
   `keep: true` stores the result as a new run (`keptAs`, `kept` its line in `GET /runs`) whose record names
   `reanalysedFrom {id, created, appVersion}`, `versions` and what was `changed` (and `ofSequence`, true, where a sequence's step
-  made the recording, since 0.6x; a setting that the first run did not save is not saved with the copy either, and stays in
+  made the recording, since 0.6x: its settings can't be put on a page; a setting that the first run did not save is not saved with the copy either, and stays in
   `assumed`); its recording is a byte-for-byte copy
   and the original's two files are never written. When the project was closed or opened again while the run was being analysed, nothing is saved: 409
   `project_changed`; when the run went to the trash meanwhile, nothing is saved and no run number is used: 409
@@ -6801,18 +6805,10 @@ million of difference. If you need exact times, record a timing signal.
   does (one step for Undo), so the run shows as it was graded when saved. The limits are the project's either way
   (`changes.limits` says when they differ from the run's). `run` is refused while a measurement runs or the relock is being measured
   (409 `busy`); another value is 400 `bad_request`.
-  Of a run that a test sequence's step made (its record has `recipe`, or `ofSequence` where it was recalculated from one), `run`
-  puts all of the run's settings on the page since 0.6x (the window's "Use this run's settings"): the page's own, and of the
-  others those that a run of it reads: the wiring, the channels, the attenuation and the external gain with the divider's
-  rating, the sample rate, the output range and the wait after a change of range, the load with its rating, its tolerance and the rated
-  output, the signal source, and the DAC page's settings for a run through a DAC. It is one step for Undo, and the hookup's confirmation
-  lapses if it does not cover them. They are checked before anything is changed. 409 `run_unsaved`: the run did not save one that
-  applied to it. 400 `invalid_setting`: one is not valid now, 384 kHz that is not offered among them. 409 `settings_not_back`: see
-  below. In each case none is used. No limit gets looser: the Generator level limit (`session.ceiling`) goes down
-  to the run's if that is lower, and never up, and the rating of a load or a divider is not raised above the one entered for the
-  same load or divider now. The project's curves (the user weighting, the path calibration, the correction curve, the
-  loudspeaker) and the limits are not settings of a run and stay as they are. The window opens a step from the sequence's results
-  without `settings`, so nothing on the page changes.
+  Since 0.6x `run` is refused, 409 `run_of_sequence`, with nothing changed, for a run that a test sequence's step made: its
+  settings are the step's. That is a run whose record has `recipe`, `importedFrom.recipe` or `ofSequence` (a recalculation, or a run
+  imported since 0.6x), and a recalculation of one that an earlier version saved. It opens with `page`, as it was measured and graded.
+  The window opens a step from the sequence's results so, and nothing on the page changes.
   **Opening a run** (since 0.11.0): opening a run never analyses its recording on a page built on its presentation
   (Level & distortion, the three stepped sweeps and, since 0.12.0, Noise & hum, IMD and Data
   logging): it shows what the run stored, as measured (`analysis: "as
@@ -6978,7 +6974,8 @@ million of difference. If you need exact times, record a timing signal.
   (`Name.qa403`): all of them, or the ones named by the source's numbers. Each copy gets this project's next number,
   keeps its date, settings, results, note, name, notes on its graph (`annotations`) and recordings, and carries `importedFrom {project, id}` in its record
   and in the runs list (a step of a sequence's run there takes its `recipe` with it as `importedFrom.recipe`: its sequence
-  run is the source's, not one of this project's). In a report its page says "Imported from Project A, its r0001 (measured
+  run is the source's, not one of this project's; since 0.6x its record also has `ofSequence`, true, as has that of a recalculation of such
+  a run, so its settings can't be put on a page here either). In a report its page says "Imported from Project A, its r0001 (measured
   there)" under its title, its line in the summary ends "· imported from Project A, its r0001", and its CSV has an
   `imported from` row; nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
   source holds: `{path, from, runs: [{id, meas, created, summary, name, note, verdict, device}]}`. Everything is read
@@ -7635,10 +7632,9 @@ shown to a person.
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
 | 409 | `rate_mismatch` | a run, sequence, live start or recording while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a test sequence runs, also every request that writes, but for the few under [Settings while a sequence runs](#settings-while-a-sequence-runs)); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
-| 409 | `settings_not_back` | the settings from before a sequence's run could not be put back: nothing plays and no setting is changed until they are (`POST /settings/put-back`), or the project is opened again |
+| 409 | `settings_not_back` | the settings from before a sequence's run could not be put back: nothing plays, no connection is made and no setting is changed until they are (`POST /settings/put-back`), or the project is opened again |
 | 409 | `nothing_to_put_back` | `POST /settings/put-back` with the settings from before the sequence in force |
-| 409 | `run_of_sequence` | `POST /settings/revert` of less than all for a run that a sequence's step made: its settings are used all together (`POST /runs/{id}/open` with `settings: "run"`) |
-| 409 | `run_unsaved` | a sequence's run did not save one of its settings, so none is used |
+| 409 | `run_of_sequence` | `POST /settings/revert`, or `POST /runs/{id}/open` with `settings: "run"`, of a run that a sequence's step made: its settings are the step's, and can't be put on the page |
 | 409 | `not_live` | `POST /live/record`, or resetting the peak hold, with live mode off |
 | 409 | `not_recording` | `POST /live/record/stop` or `POST /capture/stop` with nothing recording |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |

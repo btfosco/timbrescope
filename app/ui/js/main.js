@@ -430,6 +430,7 @@
       else if (prev && prev.view) st.view = !prev.project && st.project ? { page: viewAsked } : prev.view;
     }
     QA.S.server = st;
+    if (st.settingsNotBack) stopListening();                      // (nothing plays until they are back, through this computer neither)
     QA.askedDrawn();
     QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
     QA.tell(prev, st);
@@ -1391,8 +1392,6 @@
   };
   // a change of several settings as one (the Stepped frequency sweep's Signal source put back as the run on show had it)
   QA.on('set-many', (t) => { const p = JSON.parse(t.dataset.patch || '{}'); return Object.keys(p).length ? QA.setMany(p) : null; });
-  // all the settings of the run on show, one that a sequence's step made, put on its page (the app refuses them whole, with why)
-  QA.on('run-settings', () => revert('*', () => QA.post('/api/v1/runs/' + QA.S.server.current[QA.page()] + '/open', { settings: 'run', wait: false })));
   // the settings from before a sequence's run, which could not be put back as it ended, tried again
   QA.on('settings-put-back', () => call(() => QA.post('/api/v1/settings/put-back', {})));
   QA.on('revert-one', (t) => revert(t.dataset.g + '.' + t.dataset.k, () => QA.post('/api/v1/settings/revert', { measurement: QA.page(), group: t.dataset.g, key: t.dataset.k })));
@@ -2128,8 +2127,7 @@
   });
   QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
   QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', { wait: false })));
-  // a sequence's step: its run, shown as it was measured and graded; nothing of the page's settings is changed (its page offers
-  // the run's: Use this run's settings)
+  // a sequence's step: its run, shown as it was measured and graded; nothing of the page's settings is changed
   QA.on('step-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', { wait: false })));
   QA.on('film-overlay', async (t) => {
     const page = QA.page(), id = t.dataset.id;
@@ -3208,19 +3206,28 @@
     if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V at the device' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Reveal in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // What's left of a run, played on the Mac's speakers (GET /runs/{id}/residual.wav), and saved as a WAV
+  const stopListening = () => { if (QA.S.listen && QA.S.listen.audio) QA.S.listen.audio.pause(); QA.S.listen = null; };
+  // (while the settings from before a sequence are not back, refused as every start is, in the app's words: asked before the
+  // recording is fetched, and again as it has come in)
+  const listenRefused = () => {
+    const x = QA.S.server.settingsNotBack;
+    if (x) QA.fail(new Error('The settings from before the sequence could not be put back: ' + x.why + '. Put them back, or close and open the project.'));
+    return !!x;
+  };
   QA.on('listen', async () => {
     const page = QA.page(), r = QA.S.results[page];
-    if (!r || !r.runId) return;
+    if (!r || !r.runId || listenRefused()) return;
     if (QA.S.listen && QA.S.listen.audio) QA.S.listen.audio.pause();
     let got;
     try { got = await QA.blob('/api/v1/runs/' + r.runId + '/residual.wav'); } catch (e) { QA.fail(e); return; }
+    if (listenRefused()) return;
     const audio = new Audio(URL.createObjectURL(got.blob));
     audio.loop = true;
     QA.S.listen = { run: r.runId, audio, gainDb: got.gainDb };
     audio.play().catch((e) => { QA.S.listen = null; QA.toast('Couldn’t play it: ' + e); QA.render(); });
     QA.render();
   });
-  QA.on('listen-stop', () => { if (QA.S.listen && QA.S.listen.audio) QA.S.listen.audio.pause(); QA.S.listen = null; QA.render(); });
+  QA.on('listen-stop', () => { stopListening(); QA.render(); });
   QA.on('listen-save', async () => {
     const r = QA.S.results[QA.page()];
     if (!r || !r.runId) return;

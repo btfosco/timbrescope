@@ -405,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.ctl.lock:
             self._json(200, self.ctl.status())
 
-    @route("POST", r"/api/v1/connect", "Connect: {demo?: bool, rate?: 48000|96000|192000}.")
+    @route("POST", r"/api/v1/connect", "Connect: {demo?: bool, rate?: 48000|96000|192000}. 409 settings_not_back while the settings from before a test sequence are not back.")
     def post_connect(self):
         b = self._body()
         self._json(200, self.ctl.connect(b.get("demo"), b.get("rate")))
@@ -463,11 +463,11 @@ class Handler(BaseHTTPRequestHandler):
     def get_settings(self):
         self._json(200, self.ctl.get_settings())
 
-    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only view settings and the project's labels can be changed (409 busy); nearly every other request that writes is refused then too.")
+    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes, and dacPlan (the converter run's plan for those settings). While a test sequence runs, only view settings and the project's labels can be changed, and analyzer.idle only to Off (409 busy); nearly every other request that writes is refused then too.")
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body(), person=True))
 
-    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change)}, or {measurement, group, key}: that one setting. A run that a test sequence's step made: 'all' alone, which puts all of its settings on the page (409 run_of_sequence for less).")
+    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings) | 'all' (every change)}, or {measurement, group, key}: that one setting. Refused for a run that a test sequence's step made (409 run_of_sequence).")
     def post_revert(self):
         b = self._body()
         self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", ""), b.get("group", ""), b.get("key", "")))
@@ -981,7 +981,7 @@ class Handler(BaseHTTPRequestHandler):
         from . import reanalyse as RA
         self._json(200, self._strip(RA.for_app(self.ctl, rid, {"settings": b.get("settings"), "keep": b.get("keep", False)})))
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first, and of a run that a test sequence's step made all of its settings, or none; wait false: answered at once while its recording is read, as GET /results?wait=0).")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first, refused for a run that a test sequence's step made, 409 run_of_sequence; wait false: answered at once while its recording is read, as GET /results?wait=0).")
     def post_run_open(self, rid):
         b = self._body()
         self._json(200, self.ctl.open_run(rid, str(b.get("settings", "page")), wait=b.get("wait") is not False))

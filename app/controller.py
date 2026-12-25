@@ -1968,12 +1968,15 @@ class Controller:
     # -- the analyzer ---------------------------------------------------------------------------------------------------
     UNSAVED = "Connected, but the project file couldn't be written"      # the error line, where a connection's settings could not be saved
 
-    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None, asked384: Optional[dict] = None) -> dict:
+    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None, asked384: Optional[dict] = None, back: bool = False) -> dict:
         """Connect to the analyzer the settings name, `demo` and `rate` a change of them made with it: saved in the project
         whether it connects or not. Where neither the connection nor the save succeeds, that change is not made. `asked384`
-        (patch_settings): a request for 384 kHz made with a switch to this analyzer (_without_384)."""
+        (patch_settings): a request for 384 kHz made with a switch to this analyzer (_without_384). Refused, as every start is, while
+        the settings from before a sequence's run are not back in force, but for the connection made as they are put back (`back`)."""
         with self.lock:
             self._need_idle_analyzer("connect")
+            if not back:
+                self._need_pages_back()
             old, wanted = self.settings, getattr(self, "_384_wanted", None)
             patch = {}
             if demo is not None and not isinstance(demo, bool):    # "false" is not false: only true or false is taken
@@ -2558,7 +2561,7 @@ class Controller:
         with self.lock:
             self._need_no_check384("change a setting")
             if self._setting_for is None and not back and isinstance(patch, dict):
-                self._need_no_recipe([(g, k) for g, kv in patch.items() if isinstance(kv, dict) for k in kv])
+                self._need_no_recipe([(g, k) for g, kv in patch.items() if isinstance(kv, dict) for k, v in kv.items() if not self._silences(g, k, v)])
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
             if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
@@ -2748,7 +2751,7 @@ class Controller:
             unsaved = None                             # the error line, where what the connection put in force is not saved
             if reconnect:
                 try:
-                    self.connect(asked384=asked384)    # (it says what fails in the error line; the change stands, saved)
+                    self.connect(asked384=asked384, back=back)    # (it says what fails in the error line; the change stands, saved)
                 except ApiError as e:
                     if not person:                     # (the program's own change, a DAC run's rate: it stops on it)
                         raise
@@ -2792,8 +2795,9 @@ class Controller:
             return out
 
     # what may be changed while a sequence runs: how a page shows its results (settings.shown_only, but for the reference a
-    # level is typed against) and the project's labels for the report. Every other setting is held, the limits among them
-    FREE_WHILE_RECIPE = ("name", "device", "model", "serial", "tubes", "operator", "notes")
+    # level is typed against and the tone between runs, which may be switched off alone: _silences) and the project's labels for the
+    # report, but for the device's name, which the hookup is confirmed with. Every other setting is held, the limits among them
+    FREE_WHILE_RECIPE = ("name", "model", "serial", "tubes", "operator", "notes")
     # the refusal of a request while a sequence runs, by what it asks for (server.HELD_AS)
     HELD_WORDS = {"settings": "A test sequence is running. Settings can be changed when it has ended.",
                   "run": "A test sequence is running. Another run can start when it has ended.",
@@ -2808,7 +2812,18 @@ class Controller:
             return False
         if g == "limits":                              # (a step's pass or fail, and with it which steps follow, is by them)
             return True
-        return (g, k) == ("path", "genRef") or not (ST.shown_only(g, k) or (g == "session" and k in cls.FREE_WHILE_RECIPE))
+        return (g, k) in (("path", "genRef"), ("analyzer", "idle")) or not (ST.shown_only(g, k) or (g == "session" and k in cls.FREE_WHILE_RECIPE))
+
+    @staticmethod
+    def _silences(g: str, k: str, v: Any) -> bool:
+        """Whether setting g.k to `v` only stops sound: Idle output, Off. Taken while a sequence runs; switched on then, the last step's
+        tone would play on after the run."""
+        if (g, k) != ("analyzer", "idle"):
+            return False
+        try:
+            return ST.check_value(g, k, v) == "Off"
+        except ST.SettingsError:
+            return False
 
     def _need_no_recipe(self, named: Optional[List[Tuple[str, str]]] = None, kind: str = "settings") -> None:
         """(the lock held) While a sequence runs, 409 busy in the words for what is asked (`kind`: HELD_WORDS), and nothing is
@@ -3511,55 +3526,20 @@ class Controller:
         except KeyError:
             return None
 
-    WHOLE_WORDS = ("This run was made by a test sequence, so its settings are used all together: choose “Use this run’s settings” at the "
-                   "top of the settings column.")
+    # a run that a sequence's step made shows its settings and gives none to the page: that step's settings differ from the page's in many
+    # places at once, and some of them among the page's own would play what neither of them played
+    OF_SEQUENCE_WORDS = ("This run’s settings can’t be put on the page because a test sequence’s step set them: to repeat the run, run the "
+                         "sequence again or enter the values shown on the page.")
 
-    def _of_sequence(self, rec: Optional[dict]) -> bool:
-        """(the lock held or not) Whether a sequence's step made the run, itself or as the run it was recalculated from: its settings
-        then differ from its page's in many places at once, and are used all together or not at all (_whole_run)."""
-        for _ in range(100):
-            if not rec or rec.get("recipe") or rec.get("ofSequence"):
-                return bool(rec)
-            try:
-                rec = self.session.run_record((rec.get("reanalysedFrom") or {}).get("id"))
-            except (KeyError, AttributeError, TypeError, ValueError):
-                return False
-        return False
+    def _of_step(self, rec: Optional[dict]) -> bool:
+        """(the lock held or not) Whether a sequence's step made the run `rec` of the open project (Session.of_sequence)."""
+        sess = self.session
+        return rec is not None and sess is not None and sess.of_sequence(rec)
 
-    @staticmethod
-    def _run_unsaved(m: str, rec: dict) -> Optional[str]:
-        """Why the settings of the run can't be used: those that it did not save. None where it saved them all."""
-        names = [f"“{x}”" for x in dict.fromkeys(ST.run_settings(m, ST.saved_only(rec))[1])]
-        if len(names) > 4:
-            names = names[:3] + [f"{len(names) - 3} more settings"]
-        return f"This run’s settings can’t be used: it did not save {', '.join(names[:-1]) + ' and ' if len(names) > 1 else ''}{names[-1]}." if names else None
-
-    def _whole_run(self, m: str, rec: dict) -> Dict[str, dict]:
-        """(the lock held) The change that puts all the settings of a run made by a sequence's step on the page (ST.run_settings), {group:
-        {key: value}} with what differs from today's, checked as one change by hand is: refused whole where the run did not save
-        one of them (409 run_unsaved) or one is not valid now. No limit gets looser by it: the Generator level limit goes down to the
-        run's, which held its levels down, and never up; the power rating of a load, and the rating of a divider, are at most those
-        entered for the same one now."""
-        why = self._run_unsaved(m, rec)
-        if why:
-            raise ApiError(409, "run_unsaved", why)
-        snap, now = ST.saved_only(rec), self.settings
-        put = ST.run_settings(m, snap)[0]
-        least = lambda *w: min([float(x) for x in w if x and float(x) > 0] or [0.0])     # noqa: E731  (0: none entered)
-        if ("session", "loadWatts") in put:
-            put[("session", "loadWatts")] = least(put[("session", "loadWatts")], self._step_load_rating(float(put[("session", "load")] or 0.0), now["session"]))
-        if ("path", "extMaxV") in put and all(put[("path", k)] == now["path"][k] for k in ("extL", "extR")):
-            put[("path", "extMaxV")] = least(put[("path", "extMaxV")], now["path"]["extMaxV"])
-        if not ST.dac_reads(m, snap) and "ceiling" in (snap.get("session") or {}) and ST.ceiling(snap) < ST.ceiling(now):
-            put[("session", "ceiling")] = snap["session"]["ceiling"]
-        patch: Dict[str, dict] = {}
-        for (g, k), v in put.items():
-            patch.setdefault(g, {})[k] = copy.deepcopy(v)
-        try:
-            self._vp(now, patch, rate=None)
-        except ST.SettingsError as e:
-            raise ApiError(400, "invalid_setting", f"This run’s settings can’t be used: {e}", group=e.group, key=e.key) from None
-        return patch if any(not RC._same(now[g].get(k), v) for (g, k), v in put.items()) else {}
+    def _need_no_step_s_run(self, rec: Optional[dict]) -> None:
+        """409 run_of_sequence where a sequence's step made the run `rec`, whose settings a request would put on its page."""
+        if self._of_step(rec):
+            raise ApiError(409, "run_of_sequence", self.OF_SEQUENCE_WORDS)
 
     def _limits_moved(self, m: str, snap: Optional[dict]) -> bool:
         """Whether the limits a run of `m` is graded against now differ from those kept with its run on show (`snap`,
@@ -3606,7 +3586,7 @@ class Controller:
             ch = ST.changes(m, self.settings, fz["settings"])
             return {"run": ch["run"] + ch["applied"], "applied": [], "limits": False, "extras": False}
         rec = self._run_on_show(m)
-        snap = ST.saved_only(rec) if rec is not None else None
+        snap = ST.read_with(rec) if rec is not None else None
         out = ST.changes(m, self.settings, snap, ST.not_used_by(m, snap, rec.get("results")) if rec is not None else ())
         out["limits"] = self._limits_moved(m, snap)
         out["extras"] = self._extras_moved(snap)
@@ -3614,8 +3594,8 @@ class Controller:
         measured = m in PR.PAGES and bool(rid) and self._mode_of(m, rid) == "as measured"
         for item in out["applied"]:
             item["inReadings"] = not measured or (item["group"] == m and item["key"] in self.DRAWN_IN)
-        if rec is not None and self._of_sequence(rec):
-            out["bySequence"] = {"why": self._run_unsaved(m, rec)}
+        if self._of_step(rec):
+            out["bySequence"] = True
         if self.recipe_set:
             for item in out["run"] + out["applied"]:
                 by = self.recipe_set.get((item["group"], item["key"]))
@@ -3630,9 +3610,8 @@ class Controller:
         change. By `group` and `key` (no kind): that one setting, if listed. Where putting back would move another setting
         by the rules that tie settings together (a weighting and its detector), the answer names it in `with`; where what
         is put back is not valid with what stays (a sweep's start above its stop), nothing changes (400 invalid_setting,
-        naming the setting and why). Asks of the wrong type are refused (400 bad_request).
-        A run that a sequence's step made has its settings used all together or not at all: "all" is
-        open_run(settings="run") of it, and anything less is refused (409 run_of_sequence)."""
+        naming the setting and why). Asks of the wrong type are refused (400 bad_request), and any of a run that a sequence's
+        step made (409 run_of_sequence)."""
         for name, v in (("measurement", meas), ("kind", kind), ("group", group), ("key", key)):
             if v is not None and not isinstance(v, str):
                 raise ApiError(400, "bad_request", f"{name} is text: a measurement's id, a kind, a group or a key")
@@ -3649,18 +3628,12 @@ class Controller:
             live = self.live is not None and self.live.meas == meas
             fz = self.frozen if self.frozen is not None and self.frozen["meas"] == meas else None
             rec = self._run_on_show(meas) if fz is None else None
-            snap = fz["settings"] if fz is not None else ST.saved_only(rec) if rec is not None else None     # a held live view: as it stopped
+            snap = fz["settings"] if fz is not None else ST.read_with(rec) if rec is not None else None     # a held live view: as it stopped
             if not snap and not live:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run is shown to go back to.")
+            if not live:
+                self._need_no_step_s_run(rec)
             ch = self._changes_of(meas)                   # what the window and every caller are told changed
-            if rec is not None and not live and self._of_sequence(rec):
-                if one or kind != "all":
-                    raise ApiError(409, "run_of_sequence", self.WHOLE_WORDS)
-                listed = [{"group": c["group"], "key": c["key"]} for c in ch["run"] + ch["applied"]]
-                self.open_run(rec["id"], settings="run", wait=False)
-                return {"settings": self.get_settings(), "changes": self.all_changes(), "reverted": listed, "with": [],
-                        "history": self.undo_info(), "needs": self.needs_info(), "liveStopped": None, "stamps": dict(self._stamps),
-                        "dacPlan": self._dac_plan_now(self.settings) if ST.dac_digital(self.settings) else {}}
             if one or kind == "all":
                 items = ch["run"] + ch["applied"]
                 if one:
@@ -16486,9 +16459,9 @@ class Controller:
     def open_run(self, rid: str, settings: str = "page", wait: bool = True) -> dict:
         """Put a run on show. settings "page" (the default): analysed with the page's analysis settings, as they stand.
         "run": the page's analysis settings of its measurement are first put to the run's own (as Put back, Applied,
-        does: one step for Undo), so it is shown as it was graded when kept; of a run that a sequence's step made, all of the
-        run's settings, or none (_whole_run). The limits are the project's either way. "run" is refused while a measurement runs or the relock is being measured
-        (409 busy). wait: as results() (False: answered at once, what is being read of its recording said)."""
+        does: one step for Undo), so it is shown as it was graded when kept. The limits are the project's either way. "run" is
+        refused while a measurement runs or the relock is being measured (409 busy), and of a run that a sequence's step made
+        (409 run_of_sequence). wait: as results() (False: answered at once, what is being read of its recording said)."""
         if settings not in ("page", "run"):
             raise ApiError(400, "bad_request", "settings is page (the page's analysis settings) or run (the run's own).")
         with self.lock:
@@ -16498,8 +16471,7 @@ class Controller:
             if settings == "run":
                 self._need_pages_back()
                 self._need_idle_analyzer("put a run on show with its own settings")
-            # (all of a step's run's settings, worked out and checked before anything is changed: _whole_run)
-            whole = self._whole_run(m, rec) if settings == "run" and self._of_sequence(rec) else None
+                self._need_no_step_s_run(rec)
             if self.frozen is not None and self.frozen["meas"] == m:
                 self.frozen = None                     # a run chosen in the film strip is shown in place of a held live view
             if self.live is not None and getattr(self.live, "meas", None) == m:
@@ -16512,8 +16484,8 @@ class Controller:
             self._set_mode(m, "as measured")           # a run put on show starts as it was measured
             self._reads.drop(("analysis", m))          # (the run before's analysis again: no longer wanted)
             self._read_failed.pop(m, None)
-            patch: Dict[str, dict] = whole or {}
-            if settings == "run" and whole is None:    # its own analysis settings, as revert(m, "applied") puts them back
+            patch: Dict[str, dict] = {}
+            if settings == "run":                      # its own analysis settings, as revert(m, "applied") puts them back
                 snap = rec.get("settings") or {}
                 ch = ST.changes(m, self.settings, snap)
                 for c in ch["applied"]:
@@ -18239,7 +18211,7 @@ class Controller:
                     loaded.append((rid, rec, npz))
                 done = []
                 for rid, rec, npz in loaded:
-                    info = sess.import_run(rec, npz, {"project": src.name, "id": rid})
+                    info = sess.import_run(rec, npz, {"project": src.name, "id": rid}, src.record)
                     done.append({"id": info["id"], "from": rid, "measurement": info["meas"]})
                 self._log("project", f"Imported {len(done)} run{'s' if len(done) != 1 else ''} from {src.name}: "
                                      + ", ".join(f"{d['from']} as {d['id']}" for d in done[:12]) + ("…" if len(done) > 12 else ""))
