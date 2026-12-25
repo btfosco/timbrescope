@@ -570,7 +570,8 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     rng = (f"+{int(res['inputRange'])}" if int(res["inputRange"]) else "0") + " dBV" if _ok(res.get("inputRange")) else ""
     listened = [["Listened", (f"{_m(res['duration'], 1)} s" if _ok(res.get("duration")) else DASH) + (f" on the {rng} input range" if rng else "")]]
 
-    def per(fn, need_found: bool = True, clip_why: str = "", quiet_too: bool = False):
+    def per(fn, need_found: bool = True, clip_why: str = "", quiet_too: bool = False, key: str = ""):
+        # (found is None: parts missing left no quiet to hold a peak against; key: a reading a join of the recording can make)
         # need_found: a figure only a pop has (how long it lasts, its energy): a dash where none stood out. Otherwise
         # the figure as read, a channel with no pop "below the noise" (under ten times its quietest quarter second)
         out = {}
@@ -579,13 +580,19 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if not x:
                 out[c] = dash("no reading")
             elif need_found and not x.get("found"):
-                out[c] = dash("no pop", "not measured")
+                out[c] = dash("no pop", "not measured") if not unjudged(x) else dash("no quiet stretch to tell a pop by")
             else:
                 cl = fn(x, c)
                 if not x.get("found") and not quiet_too and cl.get("value") is not None:
-                    cl.update(standing="below the noise", why="under ten times the quiet")
+                    cl.update(standing="not judged", why="no quiet stretch to tell a pop by") if unjudged(x) else \
+                        cl.update(standing="below the noise", why="under ten times the quiet")
+                if key and key in (x.get("atJoin") or ()) and cl.get("value") is not None:
+                    cl.update(standing="not judged", why="may come from the join, not from the device")
                 out[c] = _clip(cl, clip_why) if clipped and not quiet_too else cl
         return out
+
+    def unjudged(x):
+        return "found" in x and x["found"] is None
 
     def peak(x, c):
         if not _ok(x.get("peakV")):
@@ -605,7 +612,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         return cl
     # (no pop found on either input: the largest peak as read, under the threshold, what it stood out of and how long
     # it listened the cards; what only a pop has, how long it lasts and its energy, a dash in All results)
-    figs.append(_fig("aPeak", "A-weighted peak", per(apk, need_found=False), not none, 2,
+    figs.append(_fig("aPeak", "A-weighted peak", per(apk, need_found=False, key="peakAV"), not none, 2,
                      detail=[["Read", "20 Hz to 20 kHz, A-weighted: how click-and-pop figures are quoted (1 mV is −60 dBV)"]]))
 
     def width(x, c):
@@ -625,7 +632,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     def quiet(x, c):
         if not _ok(x.get("quietDbv")):
-            return dash("no reading")
+            return dash("no quarter second is whole" if unjudged(x) else "no reading")
         cl = PR.cell(float(x["quietDbv"]), _dbv(x["quietDbv"], 1), "dBV", "level", standing="measured")
         if _ok(x.get("quietRms")):
             cl["alt"] = " ".join(_v(float(x["quietRms"])))
@@ -638,12 +645,12 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             return dash("not read by this run's version" if "truePeakV" not in x else "no reading")
         t, u = _signed_v(float(x["truePeakV"]))
         return PR.cell(float(x["truePeakV"]), t, u, "volts", standing="measured")
-    figs.append(_fig("truePeak", "Largest peak, between the samples", per(tpeak, need_found=False), False, 12,
+    figs.append(_fig("truePeak", "Largest peak, between the samples", per(tpeak, need_found=False, key="truePeakV"), False, 12,
                      detail=[["Read", "round the sample peak: a switch's edge sharper than the inputs' band rings over it there"]]))
 
     def rest(x, c):
         if not _ok(x.get("restV")):
-            return dash("not read by this run's version" if "restV" not in x else "no reading")
+            return dash("not read by this run's version" if "restV" not in x else "no quarter second is whole" if unjudged(x) else "no reading")
         return PR.cell(float(x["restV"]) * 1000, _sg(float(x["restV"]) * 1000, 3), "mV", "plain", standing="measured")
     figs.append(_fig("rest", "The analyzer's resting level, taken off", per(rest, need_found=False, quiet_too=True), False, 13,
                      detail=[["What", "the mean of the quietest stretch: steady, the analyzer's own (the inputs are AC-coupled)"]]))
@@ -1258,9 +1265,16 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             # times where they may be off; what to do. Where they are too long together, without the first place)
             head, _, rest = text.partition(". ")
             early = re.search(r"times after [\d.]+ s may be .*?too early", rest)
-            do = (f"{early.group(0)[0].upper()}{early.group(0)[1:]}. " if early else "") + "Listen again with less running on the computer."
+            # (one thing beside what is missing, the worst: no reading of a pop, a peak that may not be the device's, the times)
+            means = ("A pop can't be told from the noise. " if "can't be told from the noise" in rest else
+                     "A peak may come from the join, not from the device. " if "may come from the join" in rest else
+                     f"{early.group(0)[0].upper()}{early.group(0)[1:]}. " if early else "")
+            do = means + "Listen again with less running on the computer."
             if len(f"{head}. {do}") > PR.NOTICE_MAX:
                 head = re.sub(r", the first [\d.]+ s in$", "", head)
+        elif cid == "pop.not_stopped":
+            head = "The analyzer's stream couldn't be stopped after the recording"
+            do = "If the next run fails, unplug the analyzer, plug it back in and connect again."
         elif cid == "wave.unsettled":
             head = (named if ins else "An input") + " had not settled when the next edge came"
             do = "A lower square frequency gives it room."

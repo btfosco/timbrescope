@@ -37,10 +37,11 @@ def settings(seconds=2.0, rng=42):
     return ST.validate_patch(ST.defaults(), {"pop": {"duration": seconds, "range": rng}})
 
 
-def late(seconds=2.0, reader=(), whole=False, consumer=(), beside=(), monkeypatch=None):
+def late(seconds=2.0, reader=(), whole=False, consumer=(), beside=(), monkeypatch=None, **how):
     """A run over the modelled device: (its Raw, the frames' numbers, the device). reader: {transfer: seconds late};
-    consumer: {block: seconds late}, before the block is asked for; beside: functions of a stop event, each in a thread."""
-    qa, devices = LA.analyzer(FS, reader, whole)
+    consumer: {block: seconds late}, before the block is asked for; beside: functions of a stop event, each in a thread;
+    how: the device's own (late_analyzer.Device)."""
+    qa, devices = LA.analyzer(FS, reader, whole, **how)
     todo, n, real = dict(consumer), [0], LV.LiveSession.next_block
 
     def next_block(self, *a, **k):
@@ -62,25 +63,33 @@ def late(seconds=2.0, reader=(), whole=False, consumer=(), beside=(), monkeypatc
     return raw, LA.numbers(qa, raw.arrays["L"], raw.arrays["R"]), devices[-1]
 
 
-def nothing_missing(raw, k):
-    assert LA.gaps(k) == [] and int(raw.arrays["lost"]) == 0
-    assert (raw.meta["lost"], raw.meta["losses"], raw.meta["lostFrames"]) == (0, [], 0)
+SKIP = signals.lead_frames(FS)       # 8192: the frames a stream passes before frame 0 at 192 kHz, with no settling
+N = 47 * 8192                        # the frames of a run of 2 s: 46.9 blocks
 
 
-def told(seconds=2.0, lose=(), rate=FS, thumps=(), rng=42, arrive=None, **kw):
-    """A run on the simulated analyzer, unpaced, told to lose frames: (its Raw, its results)."""
-    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, **kw)
+def nothing_missing(raw, k, n=N):
+    """Every frame is there, in order, from the first after the lead-in; and the run says so."""
+    assert np.array_equal(k, np.arange(SKIP, SKIP + n))
+    assert (raw.meta["lost"], raw.meta["losses"], raw.meta["lostFrames"], int(raw.arrays["lost"])) == (0, [], 0, 0)
+
+
+def told(seconds=2.0, lose=(), rate=FS, thumps=(), rng=42, arrive=None, settle=0.0):
+    """A run on the simulated analyzer, unpaced, told to lose frames: (its Raw, its results, the frames' numbers; None for
+    them with thumps, which are no numbers)."""
+    fake = FakeAnalyzer(noise=False)
     qa = QA403(fake, relock_s=0, sample_rate=rate)
     qa.connect()
     qa.set_input_range(rng)
-    qa.settle_s = 0.0
+    qa.settle_s = settle
     fake.lose, fake.thumps, fake.arrive = list(lose), list(thumps), arrive
+    if not thumps:
+        fake.source = LA.Numbered(qa, rng)
     s = settings(seconds, rng)
     raw = POP.acquire(E.Ctx(qa, s))
-    return raw, POP.analyse(raw, s)
+    return raw, POP.analyse(raw, s), None if thumps else LA.numbers(qa, raw.arrays["L"], raw.arrays["R"], rng)
 
 
-SKIP = signals.lead_frames(FS)       # 8192: the frames a stream passes before frame 0 at 192 kHz
+FIELDS = {"frame", "frames", "cause", "estimated", "filled", "withinFrames", "placeWithinFrames"}
 
 
 # -- nothing is lost where the app can help it ------------------------------------------------------------------------------
@@ -88,7 +97,7 @@ SKIP = signals.lead_frames(FS)       # 8192: the frames a stream passes before f
 def test_a_reader_of_the_blocks_held_up_for_a_second_loses_nothing(monkeypatch):
     raw, k, dev = late(consumer={5: 1.0}, monkeypatch=monkeypatch)
     nothing_missing(raw, k)
-    assert len(k) == 47 * 8192 and dev.lost == []                  # 2 s: 46.9 blocks
+    assert dev.lost == []
 
 
 def test_the_thread_that_reads_held_up_for_half_a_second_loses_nothing():
@@ -103,18 +112,42 @@ def test_the_whole_program_stopped_for_a_quarter_second_loses_nothing():
     assert dev.lost == []
 
 
+# With 0.2 s queued (19 transfers), a program that stands still for 0.4 s from the 60th transfer on is away for about 0.2 s,
+# some 38000 frames, from the 80th or so on. What the arrivals tell: the length to 10 ms (1920 frames, a busy computer's
+# scatter), the place within the transfers that were noticed at once, 24 at the most (the queue, and a few beside it).
+LENGTH, PLACE = 1920, 24 * CHUNK
+
+
+def told_truly(e, place, frames):
+    """An estimated entry against the truth: the frame where it was, and how many."""
+    assert set(e) == FIELDS and (e["cause"], e["estimated"], e["filled"]) == ("stream", True, False)
+    assert abs(e["frames"] - frames) <= LENGTH and abs(e["frame"] - place) <= PLACE
+    assert e["withinFrames"] <= LENGTH and CHUNK <= e["placeWithinFrames"] <= PLACE
+
+
 def test_with_the_old_queue_a_stop_of_the_whole_program_is_told_with_its_place_and_length(monkeypatch):
-    """0.2 s queued ahead: a stop of 0.4 s leaves the device without a transfer for about 0.2 s, some 38000 frames."""
     monkeypatch.setattr(POP, "AHEAD_S", T.STREAM_QUEUE_S, raising=False)
     raw, k, dev = late(reader={60: 0.4}, whole=True)
-    assert sum(n for _, n in dev.lost) > 30000
+    assert np.array_equal(k, LA.heard(dev.lost, SKIP, N))          # exactly those the device never sent, the rest in order
+    first, frames = max(dev.lost, key=lambda x: x[1])
+    assert frames > 30000 and 70 * CHUNK < first < 90 * CHUNK
     losses = raw.meta["losses"]
-    assert raw.meta["lost"] == len(losses) >= 1 and all(e["estimated"] and not e["filled"] for e in losses)
-    place, n = max(LA.gaps(k), key=lambda g: g[1])
-    e = max(losses, key=lambda e: e["frames"] or 0)
-    assert abs(e["frames"] - n) <= e["withinFrames"] + FS // 1000 and abs(e["frame"] - place) <= e["placeWithinFrames"]
-    assert raw.meta["lostFrames"] == sum(e["frames"] or 0 for e in losses)
-    assert not (k == 0).any()                                      # the audio is left as it came
+    told_truly(max(losses, key=lambda e: e["frames"] or 0), first - SKIP, frames)
+    assert raw.meta["lost"] == len(losses) and all(e["estimated"] and not e["filled"] for e in losses)
+    assert raw.meta["lostFrames"] == sum(e["frames"] or 0 for e in losses) and raw.meta["queuedMs"] == 200
+
+
+def test_an_analyzer_that_pauses_instead_loses_no_frame_and_the_run_can_only_say_that_some_may_be_missing(monkeypatch):
+    """The same stop of the program, on a device that waits while nothing is queued: every frame is there, in order, and the
+    arrivals look the same. So the entry is an estimate, and nothing is put in for it."""
+    monkeypatch.setattr(POP, "AHEAD_S", T.STREAM_QUEUE_S, raising=False)
+    raw, k, dev = late(reader={60: 0.4}, whole=True, pauses=True)
+    assert np.array_equal(k, np.arange(SKIP, SKIP + N)) and dev.lost == []
+    first, frames = max(dev.paused, key=lambda x: x[1])
+    assert frames > 30000
+    told_truly(max(raw.meta["losses"], key=lambda e: e["frames"] or 0), first - SKIP, frames)
+    r = POP.analyse(raw, settings())
+    assert any(c["text"].startswith("Part of the recording may be missing: ") for c in r["checks"])
 
 
 def test_a_thread_of_plain_python_beside_the_run_loses_nothing():
@@ -125,7 +158,7 @@ def test_a_thread_of_plain_python_beside_the_run_loses_nothing():
                 x += i * i
     was = sys.getswitchinterval()
     raw, k, dev = late(4.0, beside=[spin])
-    nothing_missing(raw, k)
+    nothing_missing(raw, k, 94 * 8192)                             # 4 s: 93.75 blocks
     assert dev.lost == [] and sys.getswitchinterval() == was
 
 
@@ -145,7 +178,7 @@ def test_a_block_that_takes_long_to_make_does_not_hold_the_stream_up(monkeypatch
     assert devices[0].lost == [] and live.stats.dropped == 0 and "qa403-live" not in by
     assert [b.index for b in got] == list(range(24))
     k = np.concatenate([LA.numbers(qa, b.left, b.right) for b in got])
-    assert LA.gaps(k) == [] and k[0] == SKIP
+    assert np.array_equal(k, np.arange(SKIP, SKIP + 24 * 8192))
 
 
 def test_blocks_after_the_last_one_wanted_are_no_loss(monkeypatch):
@@ -165,7 +198,7 @@ def test_a_queue_that_reaches_its_limit_is_a_counted_loss(monkeypatch):
     monkeypatch.setattr(LV, "QUEUE_BYTES", 10 * P.CHUNK_BYTES, raising=False)
     raw, k, dev = late(consumer={5: 1.0}, monkeypatch=monkeypatch)
     assert dev.lost == [] and raw.meta["lost"] == len(raw.meta["losses"]) == int(raw.arrays["lost"]) >= 1
-    want = np.arange(SKIP, SKIP + len(k))
+    want = np.arange(SKIP, SKIP + N)
     for e in raw.meta["losses"]:
         assert (e["cause"], e["estimated"], e["filled"], e["withinFrames"], e["placeWithinFrames"]) == ("writer", False, True, 0, 0)
         want[e["frame"]:e["frame"] + e["frames"]] = 0
@@ -175,42 +208,84 @@ def test_a_queue_that_reaches_its_limit_is_a_counted_loss(monkeypatch):
 # -- what is lost all the same is said, at its place ---------------------------------------------------------------------------
 
 def test_frames_lost_in_the_analyzer_are_one_entry_and_a_number():
-    raw, r = told(lose=[(100 * CHUNK + 777, 9216, "pause")])
+    raw, r, k = told(lose=[(100 * CHUNK + 777, 9216, "pause")])
+    assert np.array_equal(k, LA.heard([(100 * CHUNK + 777, 9216)], SKIP, N))
     e, = raw.meta["losses"]
     assert (e["frame"], e["frames"], e["cause"], e["estimated"], e["filled"]) == (100 * CHUNK - SKIP, 9216, "stream", True, False)
-    assert set(e) == {"frame", "frames", "cause", "estimated", "filled", "withinFrames", "placeWithinFrames"}
-    assert 0 < e["withinFrames"] <= 20 and e["placeWithinFrames"] == CHUNK
+    assert set(e) == FIELDS and 0 < e["withinFrames"] <= 20 and e["placeWithinFrames"] == CHUNK
     assert int(raw.arrays["lost"]) == raw.meta["lost"] == r["lost"] == 1 and isinstance(r["lost"], int)
     assert r["losses"] == [e] and r["lostFrames"] == raw.meta["lostFrames"] == 9216
     assert r["behindMs"] == raw.meta["behindMs"] == pytest.approx(48.0, abs=0.1)     # 9216 / 192000 s
+    assert r["queuedMs"] == raw.meta["queuedMs"] == 800
 
 
 def test_a_short_transfer_is_filled_and_what_follows_is_at_its_time():
     """Transfer 50 brings 500 of its 2048 frames. A thump at 1.5 s of the stream is 1.4573 s into the recording: 8192
     frames, 42.7 ms, pass before frame 0."""
-    raw, r = told(lose=[(50 * CHUNK + 500, 1548, "short")], thumps=[(int(1.5 * FS), 0.5, 0.01)])
-    e, = raw.meta["losses"]
-    assert e == {"frame": 50 * CHUNK + 500 - SKIP, "frames": 1548, "cause": "short", "estimated": False, "filled": True,
-                 "withinFrames": 0, "placeWithinFrames": 0}
-    a = e["frame"]
-    for c in "LR":
-        x = raw.arrays[c]
-        assert not x[a:a + 1548].any() and x[a - 9:a].any() and x[a + 1548:a + 1557].any()
+    lose = [(50 * CHUNK + 500, 1548, "short")]
+    a = 50 * CHUNK + 500 - SKIP
+    raw, r, k = told(lose=lose)
+    want = np.arange(SKIP, SKIP + N)
+    want[a:a + 1548] = 0
+    assert np.array_equal(k, want) and (r["lost"], r["lostFrames"]) == (1, 1548)
+    assert raw.meta["losses"] == [{"frame": a, "frames": 1548, "cause": "short", "estimated": False, "filled": True,
+                                   "withinFrames": 0, "placeWithinFrames": 0}]
+    _raw, r, _ = told(lose=lose, thumps=[(int(1.5 * FS), 0.5, 0.01)])
     L = r["channels"]["L"]
     assert L["found"] and L["peakV"] == pytest.approx(0.5, rel=0.02) and L["atS"] == pytest.approx(1.5 - SKIP / FS, abs=2e-4)
-    assert (r["lost"], r["lostFrames"]) == (1, 1548)
+
+
+def test_a_short_transfer_seen_with_the_queue_empty_is_one_entry():
+    raw, r, k = told(lose=[(50 * CHUNK, 0, "dry"), (50 * CHUNK + 500, 1548, "short")])
+    a = 50 * CHUNK + 500 - SKIP
+    want = np.arange(SKIP, SKIP + N)
+    want[a:a + 1548] = 0
+    assert np.array_equal(k, want)
+    assert [(e["frame"], e["frames"], e["cause"], e["filled"]) for e in raw.meta["losses"]] == [(a, 1548, "short", True)]
+    assert r["lost"] == 1
 
 
 def test_a_loss_after_the_last_frame_wanted_does_not_count():
-    # 47 blocks are wanted, 385024 frames after the 8192 of the lead-in: up to transfer 192
-    raw, r = told(lose=[(196 * CHUNK, 9216, "pause"), (197 * CHUNK + 5, 100, "short")])
-    assert raw.meta["losses"] == [] and r["lost"] == 0 and len(raw.arrays["L"]) == 47 * 8192
+    # 47 blocks are wanted, 385024 frames after the 8192 of the lead-in: up to transfer 192, which begins right after them
+    for first in (192, 196):
+        raw, r, k = told(lose=[(first * CHUNK, 9216, "pause"), ((first + 1) * CHUNK + 5, 100, "short")])
+        nothing_missing(raw, k)
+        assert r["lost"] == 0
+
+
+def test_a_loss_in_the_transfer_that_holds_the_first_frame_is_listed():
+    """The default settling of 0.3 s at 192 kHz: 57600 + 8192 frames pass, which end 256 frames into the 33rd transfer. A
+    loss 100 frames into the recording makes that transfer late, whose start is 256 frames before the recording's."""
+    skip = 57600 + 8192
+    assert skip % CHUNK == 256
+    raw, r, k = told(lose=[(skip + 100, 9216, "pause")], settle=0.3)
+    assert np.array_equal(k, LA.heard([(skip + 100, 9216)], skip, N))
+    e, = raw.meta["losses"]
+    assert (e["frame"], e["frames"], e["placeWithinFrames"], e["cause"]) == (0, 9216, 1792, "stream") and r["lostFrames"] == 9216
+    # and one that ended before the recording's first frame is none of its business: it moves no frame
+    raw, r, k = told(lose=[(skip - 2 * CHUNK, 9216, "pause")], settle=0.3)
+    assert np.array_equal(k, np.arange(skip + 9216, skip + 9216 + N)) and raw.meta["losses"] == []
+
+
+def test_two_short_losses_either_side_of_the_last_frame_are_one_entry_at_the_end():
+    """2 ms (384 frames) in the last transfer wanted and 2 ms in the one after it: the arrivals tell them as one of 4 ms,
+    placed at the second. The first of them is in the recording."""
+    lose = [(191 * CHUNK + 10, 384, "pause"), (192 * CHUNK + 10, 384, "pause")]
+    raw, r, k = told(lose=lose)
+    place = 191 * CHUNK + 10 - SKIP
+    assert np.array_equal(k, LA.heard([(191 * CHUNK + 10, 384)], SKIP, N)) and place < N
+    e, = raw.meta["losses"]
+    assert abs(e["frames"] - 768) <= 20 and e["estimated"] and not e["filled"]
+    assert 0 <= e["frame"] < N and e["frame"] - e["placeWithinFrames"] <= place and e["placeWithinFrames"] <= CHUNK
+    assert r["lost"] == 1
 
 
 def test_a_queue_seen_empty_with_nothing_late_is_an_entry_without_a_number():
-    raw, r = told(lose=[(100 * CHUNK, 0, "dry")])
+    raw, r, k = told(lose=[(100 * CHUNK, 0, "dry")])
+    assert np.array_equal(k, np.arange(SKIP, SKIP + N))
     e, = raw.meta["losses"]
     assert (e["frame"], e["frames"], e["cause"], e["estimated"]) == (100 * CHUNK - SKIP, None, "stream", True)
+    assert (e["withinFrames"], e["placeWithinFrames"]) == (192, CHUNK)                   # 1 ms, the least that shows
     assert r["lost"] == 1 and r["lostFrames"] == 0 and any("may be missing" in c["text"] for c in r["checks"])
 
 
@@ -219,8 +294,18 @@ def test_how_far_the_app_fell_behind_is_always_there(whole):
     raw, k, _dev = late(reader={60: 0.15}, whole=whole)
     nothing_missing(raw, k)
     assert 130 <= raw.meta["behindMs"] < 1000                      # 150 ms, less a transfer of 10.7 ms; more on a busy computer
-    raw, r = told()
+    raw, r, k = told()
+    nothing_missing(raw, k)
     assert r["behindMs"] == raw.meta["behindMs"] == 0.0 and r["lost"] == r["lostFrames"] == 0 and r["losses"] == []
+
+
+def test_how_far_behind_leaves_the_streams_start_out():
+    """At 48 kHz with no settling the recording begins with the second transfer. The first three came 30 ms late, as a
+    stream may as it begins; the rest on time."""
+    raw, r, k = told(rate=48000, arrive=lambda n, at: at + (0.03 if n < 3 else 0.0))
+    assert np.array_equal(k, np.arange(2048, 2048 + len(k))) and r["losses"] == [] and r["behindMs"] == 0.0
+    raw, r, k = told(rate=48000, arrive=lambda n, at: at + (0.03 if n == 20 else 0.0))
+    assert r["behindMs"] == pytest.approx(30.0, abs=0.1) and r["losses"] == []
 
 
 def test_a_run_reports_its_progress_at_most_four_times_a_second():
@@ -233,13 +318,57 @@ def test_a_run_reports_its_progress_at_most_four_times_a_second():
     assert 3 <= len(heard) <= 4 * took
 
 
+def test_switch_now_is_said_only_once_what_arrives_is_recorded(monkeypatch):
+    said, real = [], LV.LiveSession.next_block
+
+    def next_block(self, *a, **k):
+        blk = real(self, *a, **k)
+        said.append("a block")
+        return blk
+    monkeypatch.setattr(LV.LiveSession, "next_block", next_block)
+    qa, _ = LA.analyzer()
+    POP.acquire(E.Ctx(qa, settings(), progress=lambda k, n, msg: said.append(msg)))
+    assert said[0] == "Starting: don't switch yet"
+    assert said[1:3] == ["a block", "Listening: switch the device now"] and said.count(said[2]) == 1
+
+
+def test_a_stream_that_ends_before_the_time_is_a_run_stopped_early():
+    """Ended from another thread at its 20th block (Disconnect, or whatever else stops the session): what came is a run
+    stopped early, with the frames it has, and never a whole one; under half a second, it is no run at all."""
+    for at, seconds in ((20, 0.85), (5, None)):
+        qa, _ = LA.analyzer()
+        got = [0]
+
+        def progress(k, n, msg):
+            pass
+        real = LV.LiveSession.next_block
+
+        def next_block(self, *a, **k):
+            got[0] += 1
+            if got[0] == at:
+                self.stop()
+            return real(self, *a, **k)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(LV.LiveSession, "next_block", next_block)
+            if seconds is None:
+                with pytest.raises(E.MeasureError, match="less than half a second"):
+                    POP.acquire(E.Ctx(qa, settings()))
+                continue
+            raw = POP.acquire(E.Ctx(qa, settings()))
+        k = LA.numbers(qa, raw.arrays["L"], raw.arrays["R"])
+        assert 19 * 8192 <= len(k) <= 28 * 8192 and np.array_equal(k, np.arange(SKIP, SKIP + len(k)))
+        r = POP.analyse(raw, settings())
+        assert raw.meta["cancelled"] is True and r["stopped"] == "cancelled" and r["asked"] == 2.0
+        assert any(c["text"] == "Stopped early: what was recorded is saved." for c in r["checks"])
+
+
 # -- the analysis leaves silence that was put in out ------------------------------------------------------------------------
 
-def recording(seconds=4.0, filled=(), thump=None, hum=0.0, **meta):
-    """A run's Raw at 48 kHz of inputs resting at 8.5 mV with 2 uV of noise: `filled` [(s, s)] replaced by zeros."""
+def recording(seconds=4.0, filled=(), thump=None, hum=0.0, noise=2e-6, **meta):
+    """A run's Raw at 48 kHz of inputs resting at 8.5 mV with 2 uV of noise (or `noise`): `filled` [(s, s)] replaced by zeros."""
     fs, n = 48000, int(48000 * seconds)
     rng, t = np.random.default_rng(5), np.arange(n) / fs
-    x = REST + 2e-6 * rng.standard_normal(n) + hum * np.sin(2 * np.pi * 50 * t)
+    x = REST + noise * rng.standard_normal(n) + hum * np.sin(2 * np.pi * 50 * t)
     if thump:
         at = int(thump[0] * fs)
         x[at:] += thump[1] * np.exp(-(t[at:] - thump[0]) / 0.02)
@@ -266,11 +395,81 @@ def test_silence_put_in_is_no_pop_and_not_the_quietest_stretch(filled):
 def test_the_edges_of_silence_in_hum_are_no_pop():
     """50 Hz of 1 mV: cut off at its crest, the step into silence is a click of 1 mV, which the A-weighting lets through
     and the hum itself does not (-30 dB at 50 Hz, 32 uV)."""
-    L = POP.analyse(recording(filled=[(1.005, 0.3)], hum=1e-3), ST.defaults())["channels"]["L"]
-    clean = POP.analyse(recording(hum=1e-3), ST.defaults())["channels"]["L"]
+    L = POP.analyse(recording(filled=[(1.005, 0.3)], hum=1e-3, noise=1e-8), ST.defaults())["channels"]["L"]
+    clean = POP.analyse(recording(hum=1e-3, noise=1e-8), ST.defaults())["channels"]["L"]
     assert L["found"] == clean["found"] is False
     assert L["peakAV"] == pytest.approx(clean["peakAV"], rel=0.25) and abs(L["peakV"]) == pytest.approx(1e-3, rel=0.05)
     assert L["restV"] == pytest.approx(REST, abs=4e-5)
+    # by hand: the IEC 61672 weighting at 50 Hz is -30.2 dB, so 1 mV peak is 30.9 uV (and the filter's 20 Hz edge, a wall
+    # 30 Hz below, takes nothing off it)
+    assert clean["peakAV"] == pytest.approx(30.9e-6, rel=0.03) and L["peakAV"] < 40e-6
+
+
+@pytest.mark.parametrize("filled", [[(0.2 * k, 0.05) for k in range(20)], [(0.0, 3.9)]])
+def test_with_no_quarter_second_whole_the_rest_and_the_quiet_are_not_stated(filled):
+    """0.15 s at most between two parts put in (or 0.1 s in all): no figure from a few samples, and none from zeros."""
+    r = POP.analyse(recording(filled=filled), ST.defaults())
+    for c in "LR":
+        x = r["channels"][c]
+        assert (x["restV"], x["quietRms"], x["quietDbv"], x["found"]) == (None, None, None, None)
+        assert abs(x["peakV"]) < 2e-5                                # over the middle of what there is, not over zero
+    text, = [c["text"] for c in r["checks"]]
+    assert "The resting level and the quietest quarter second can't be stated" in text and "Nothing stood out" not in text
+    assert "none" not in r["summary"] and "not judged" in r["summary"]
+
+
+def joined(cut_at=1.005, seconds=0.048, hum=1e-3, thump=None, around=2048, place=0):
+    """A recording of hum with `seconds` missing at `cut_at` and the rest moved up, as an estimated loss leaves it."""
+    raw = recording(4.0 + seconds, hum=hum, thump=thump)
+    a, m = int(cut_at * 48000), int(seconds * 48000)
+    for c in "LR":
+        raw.arrays[c] = np.delete(raw.arrays[c], slice(a, a + m))
+    e = entry(a + place, m, True, 20, around)
+    raw.meta.update(lost=1, losses=[e], lostFrames=m, behindMs=48.0, queuedMs=800)
+    return raw
+
+
+JOIN = "may come from the join, not from the device"
+
+
+def test_a_peak_at_the_join_of_an_estimated_loss_is_said_to_be_possibly_the_joins():
+    """The hum of 1 mV, 2.4 periods taken out at its crest: a step of 1.8 mV, which A-weighting passes. The A-weighted peak
+    is there, some thirty times that of the hum; the largest sample is the hum's own."""
+    r = POP.analyse(joined(), ST.defaults())
+    L = r["channels"]["L"]
+    assert L["peakAV"] > 10 * 30.9e-6 and abs(L["peakV"]) < 1.05e-3 and "peakAV" in L["atJoin"]
+    text, = [c["text"] for c in r["checks"] if "missing" in c["text"]]
+    assert JOIN in text and "The A-weighted peak" in text and "on IN L and IN R" in text
+    # its place a transfer off, as the arrivals may have it: found all the same
+    assert "peakAV" in POP.analyse(joined(place=-1900), ST.defaults())["channels"]["L"]["atJoin"]
+    # a pop well away from it is the device's
+    r = POP.analyse(joined(thump=(3.0, 0.5)), ST.defaults())
+    assert r["channels"]["L"]["found"] and r["channels"]["L"]["atJoin"] == [] and JOIN not in str(r["checks"])
+    # a clean run, and one with silence put in, have no join
+    for raw in (recording(hum=1e-3), recording(filled=[(1.005, 0.048)], hum=1e-3)):
+        r = POP.analyse(raw, ST.defaults())
+        assert not r["channels"]["L"].get("atJoin") and JOIN not in str(r["checks"])
+
+
+@pytest.mark.parametrize("at, said", [
+    ({"peakAV": ["L"]}, "The A-weighted peak on IN L was found"),
+    ({"peakAV": ["L", "R"], "truePeakV": ["L", "R"]}, "The A-weighted peak and the peak between the samples on IN L and IN R were found"),
+    ({"peakAV": ["L", "R"], "truePeakV": ["R"]}, "The A-weighted peak on IN L and IN R and the peak between the samples on IN R were found"),
+])
+def test_the_warning_names_the_peaks_and_their_inputs(at, said):
+    text = POP.loss_words([entry(96000, 2304, True, 5, 2048)], 48000, at)
+    assert f"too early. {said} where the recording may be joined, and may come from the join, not from the device. Listen" in text
+
+
+def test_the_results_page_marks_a_peak_that_may_be_the_joins():
+    from app import present_analog2 as PA
+    r = POP.analyse(joined(), ST.defaults())
+    figs = {f["id"]: f for f in PA._pop(r, {})["figures"]}
+    for cl in figs["aPeak"]["per"].values():
+        assert cl["standing"] == "not judged" and cl["why"] == JOIN and cl["value"] is not None
+    assert figs["aPeak"]["standing"] == "not judged" and JOIN not in str(figs["peak"])     # the largest sample is one that was read
+    clean = {f["id"]: f for f in PA._pop(POP.analyse(recording(hum=1e-3), ST.defaults()), {})["figures"]}
+    assert clean["aPeak"]["standing"] == "below the noise"
 
 
 def test_a_pop_beside_silence_is_still_found():
@@ -303,6 +502,18 @@ AGAIN = " Listen again with less running on the computer."
     ([entry(48000, 2304), entry(96000, 2304, True, 5, 2048)],
      "Part of the recording is missing: 96 ms at 2 places, the first 1.00 s in. A pop there may have been missed, and times "
      "after 2.00 s may be about 48 ms too early." + AGAIN),
+    ([entry(96000, None, True, 192, 2048)],
+     "Part of the recording may be missing: up to 4.0 ms, 2.00 s in. A pop there may have been missed, and times after 2.00 s "
+     "may be up to 4.0 ms too early." + AGAIN),
+    ([entry(96000, 2400, True, 5, 2048), entry(144000, 4800, True, 5, 2048)],
+     "Part of the recording may be missing: 150 ms at 2 places, the first 2.00 s in. A pop there may have been missed, and "
+     "times after 2.00 s may be up to 150 ms too early." + AGAIN),
+    ([entry(48000, 2400), entry(96000, None, True, 192, 2048)],
+     "Part of the recording is missing: up to 54 ms at 2 places, the first 1.00 s in. A pop there may have been missed, and "
+     "times after 2.00 s may be up to 4.0 ms too early." + AGAIN),
+    ([entry(48000, None, True, 192, 2048), entry(96000, None, True, None, 9000, "unsettled")],
+     "Part of the recording may be missing: an unknown length at 2 places, the first 1.00 s in. A pop there may have been "
+     "missed, and times after 1.00 s may be too early." + AGAIN),
     ([entry(96000, None, True, None, 200000, "unsettled")],
      "Part of the recording may be missing: an unknown length, 2.00 s in. A pop there may have been missed, and times after "
      "2.00 s may be too early." + AGAIN),
@@ -311,7 +522,9 @@ def test_the_warning_says_what_was_lost_what_it_means_and_what_to_do(losses, tex
     raw = recording()
     raw.meta.update(lost=len(losses), losses=losses, lostFrames=sum(e["frames"] or 0 for e in losses), behindMs=1.0)
     c, = warned(raw)
-    assert c == {"level": "warn", "text": text}
+    assert POP.loss_words(losses, 48000) == text
+    # (in the run's own warning, a line more where a peak of its noise happens to lie in the uncertain part)
+    assert c["level"] == "warn" and c["text"].startswith(text[:-len(AGAIN)]) and c["text"].endswith(AGAIN)
 
 
 def test_a_run_saved_by_an_earlier_version_reads_as_it_did():
@@ -320,7 +533,7 @@ def test_a_run_saved_by_an_earlier_version_reads_as_it_did():
     none = POP.analyse(old, ST.defaults())
     old.arrays["lost"] = np.asarray(3)
     r = POP.analyse(old, ST.defaults())
-    assert r == none and not {"lost", "losses", "lostFrames", "behindMs"} & set(r) and warned(old) == []
+    assert r == none and not {"lost", "losses", "lostFrames", "behindMs", "queuedMs", "stopFailed"} & set(r) and warned(old) == []
 
 
 @pytest.fixture
@@ -335,6 +548,7 @@ def ctl(tmp_path):
 
 @pytest.mark.parametrize("how, head", [("short", "Part of the recording is missing: 21 ms, "), ("pause", "Part of the recording may be missing: 21 ms, ")])
 def test_through_the_app_the_loss_is_on_the_results_page_and_in_the_saved_run(ctl, how, head):
+    ctl.qa.transport.noise, ctl.qa.transport.source = False, LA.Numbered(ctl.qa)
     ctl.qa.transport.lose = [(20 * CHUNK + 1048, 1000, how)]        # 1000 frames at 48 kHz: 20.8 ms
     j = ctl.wait_job(ctl.run("pop")["id"], 60)
     assert j["state"] == "done", j
@@ -347,8 +561,16 @@ def test_through_the_app_the_loss_is_on_the_results_page_and_in_the_saved_run(ct
     folder = next(p for p in ctl.session.path.rglob("*.npz") if rid in str(p))
     with np.load(folder) as z:
         assert int(z["lost"]) == 1
+        k = LA.numbers(ctl.qa, z["L"], z["R"])
+    # the frames themselves, up to the simulation's own thump at 1.5 s: silence for what was counted, nothing for the rest
+    k = k[:int(1.3 * 48000)]
+    at = int(np.flatnonzero(np.diff(k) != 1)[0]) + 1
+    if how == "short":
+        assert not k[at:at + 1000].any() and np.array_equal(np.delete(k, slice(at, at + 1000)), np.delete(np.arange(k[0], k[0] + len(k)), slice(at, at + 1000)))
+    else:
+        assert np.array_equal(k, LA.heard([(k[0] + at, 1000)], k[0], len(k)))
     again = ctl.open_run(rid)["results"]
-    assert (again["lost"], again["losses"], again["lostFrames"], again["behindMs"]) == (1, r["losses"], 1000, r["behindMs"])
+    assert (again["lost"], again["losses"], again["lostFrames"], again["behindMs"], again["queuedMs"]) == (1, r["losses"], 1000, r["behindMs"], 800)
     json.dumps(again)
 
 
@@ -374,7 +596,7 @@ def test_only_the_listening_run_queues_more_with_the_analyzer(fs, usual, more):
     seen = opened(qa)
     with qa.live(block=8192) as live:
         live.next_block()
-    POP.acquire(E.Ctx(qa, settings()))
+    assert POP.acquire(E.Ctx(qa, settings())).meta["queuedMs"] == 800
     # 0.2 s and 0.8 s of transfers of 2048 frames; the usual stream is opened with exactly what it was opened with before
     assert seen == [((usual,), {}), ((more, 0.8), {})]
 

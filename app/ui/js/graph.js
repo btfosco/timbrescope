@@ -1191,8 +1191,9 @@
       };
       // (no pop stood out: the largest peak, named as what it is, never a pop)
       const popped = ['L', 'R'].some((c) => res && res.channels && res.channels[c] && res.channels[c].found);
+      const judged = !['L', 'R'].some((c) => res && res.channels && res.channels[c] && res.channels[c].found === null);
       M.title = popped ? 'Transient' : 'The largest peak';
-      M.hint = 'volts vs time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording' + (popped ? '' : ': no pop stood out of the noise');
+      M.hint = 'volts vs time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording' + (popped || !judged ? '' : ': no pop stood out of the noise');
     }
     if (showLim) {
       [lim, -lim].forEach((v) => M.series.push({ type: 'line', pts: [[M.x.lo, v], [M.x.hi, v]], color: '--danger', width: 1.2, dash: [6, 4] }));

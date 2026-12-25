@@ -111,14 +111,14 @@ def test_listening_waits_for_the_inputs_to_settle_after_a_range_change(monkeypat
     t0 = time.monotonic()
     POP.acquire(E.Ctx(qa, s, progress=lambda k, n, msg: said.append((time.monotonic() - t0, msg))))
     first_listen = next(t for t, m in said if m.startswith("Listening"))
-    assert any("don't switch yet" in m for _, m in said) and first_listen >= 0.55
+    assert any("settling after the range change" in m and "don't switch yet" in m for _, m in said) and first_listen >= 0.55
     assert all(t < first_listen for t, m in said if "don't switch yet" in m)
     # the range unchanged and long settled: no wait
     time.sleep(0.6)
     said.clear()
     t0 = time.monotonic()
     POP.acquire(E.Ctx(qa, s, progress=lambda k, n, msg: said.append((time.monotonic() - t0, msg))))
-    assert not any("don't switch yet" in m for _, m in said)
+    assert not any("range change" in m and "don't switch yet" in m for _, m in said)     # (only the line of the start itself)
     # cancelled while settling
     qa.set_input_range(42)
     with pytest.raises(E.Cancelled):

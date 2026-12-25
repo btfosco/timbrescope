@@ -791,6 +791,7 @@ _EDGE = ("edge", "Stimulus rise time", "How fast the square's own edges rise at 
 _FLATTOP = ("flattop", "Flat top reached before the next edge", "Whether the output settled on its flat top before the next edge.")
 _FLATPEAKS = ("flatpeaks", "Peaks no flatter than the stimulus's", "Whether the triangle's peaks stay flat longer than the stimulus's.")
 _LOST = ("lost", "Every block of the listening kept", "Whether any of the recording was lost while it listened.")
+_NOTSTOPPED = ("notstopped", "Stream stopped after the recording", "Whether the analyzer's stream stopped once the recording was complete.")
 _POPFOUND = ("popfound", "A pop stood out of the noise", "Whether anything stood out of the noise while it listened.")
 _STOPPEDRUN = ("stoppedrun", "Ran for the time set", "Whether the run was stopped before the time set.")
 _WFTONE = ("wftone", "A steady test tone heard", "Whether a steady tone near the chosen test tone was heard.")
@@ -811,7 +812,7 @@ _MAXHOLD = ("maxhold", "How long each level played", "How long each level of the
 ANALOGUE.update({
     "wave.unheard": _HEARD, "wave.inverted": _INVERTED, "wave.on_mains": _SQMAINS, "wave.edge": _EDGE,      # app.wave.analyse
     "wave.unsettled": _FLATTOP, "wave.top_rises": _FLATTOP, "wave.flat_peaks": _FLATPEAKS,
-    "pop.lost": _LOST, "pop.none": _POPFOUND, "run.stopped": _STOPPEDRUN,                                   # app.pop.analyse
+    "pop.lost": _LOST, "pop.none": _POPFOUND, "pop.not_stopped": _NOTSTOPPED, "run.stopped": _STOPPEDRUN,     # app.pop.analyse
     "wf.no_tone": _WFTONE, "wf.stretch": _WFTONE, "wf.other_tone": _WFCARRIER, "wf.far_off": _WFCARRIER,     # app.flutter.analyse
     "wf.played": _WFCHECK,
     "gen.moved": _GENPLAYED, "gen.no_tone": _GENTONE, "gen.not_one_tone": _GENTONE, "gen.little_back": _GENBACK,   # app.gen.analyse
@@ -833,7 +834,8 @@ UNNAMED_CHECKS.update({
              (re.compile(r"^IN [LR]: the flat top rises towards the next edge"), "wave.top_rises", "top-rises"),
              (re.compile(r"^The (?:left|right) output's peaks are flat for "), "wave.flat_peaks", "peaks-flat")),
     "pop": ((re.compile(r"^Part of the recording (?:is|may be) missing"), "pop.lost", "pop-blocks-lost"), _CLIP,
-            (re.compile(r"^Nothing stood out of the noise"), "pop.none", "no-pop"), _STOP),
+            (re.compile(r"^Nothing stood out of the noise"), "pop.none", "no-pop"),
+            (re.compile(r"^The analyzer's stream couldn't be stopped"), "pop.not_stopped", "not-stopped"), _STOP),
     "wf": (_CLIP, (re.compile(r"^No steady tone near [\d.]+ Hz on either input"), "wf.no_tone", "no-tone"),
            (re.compile(r"^IN [LR]: the tone was there from "), "wf.stretch", "tone-stretch"),
            (re.compile(r"^IN [LR]'s tone reads [\d.]+ Hz: the record's tone looks like "), "wf.other_tone", "other-tone"),
@@ -879,7 +881,10 @@ INFO.update({
                  "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks result.",
     "lost": "Where the length of a missing part was counted, silence stands in its place, and the times after it are right. "
             "Where it is only estimated, from when the parts of the recording arrived, nothing is put in, and the times "
-            "after it may be too early. A pop in a missing part was missed: listen again with less running on the computer.",
+            "after it may be too early. The recording may be joined there, and a peak found at the join may come from it. A pop "
+            "in a missing part was missed: listen again with less running on the computer.",
+    "notstopped": "The recording is complete. The analyzer's stream, which the app stops after it, could not be stopped, or "
+                  "part of it did not come back. If the next run fails, unplug the analyzer, plug it back in and connect again.",
     "popfound": "A pop is a peak that stands ten times or more over the quietest quarter second. Where none did, nothing "
                 "is given as a pop: switch the device while it listens, or come down a range for a small one.",
     "stoppedrun": "Shown when the run was stopped before the time set. What was read before the stop is saved, with no "
@@ -2339,6 +2344,9 @@ REASONS.update({
                      "Lower the level, then measure again."),
     "pop-blocks-lost": _r("inconclusive", "parts missing", "Part of the recording is missing or may be.", "A pop in a missing part was missed.",
                           "Listen again with less running on the computer."),
+    "not-stopped": _r("inconclusive", "not stopped", "The recording is complete, but the stream could not be stopped.",
+                      "The recording is complete, but the analyzer's stream could not be stopped after it.",
+                      "If the next run fails, unplug the analyzer, plug it back in and connect again."),
     "no-pop": _r("inconclusive", "nothing stood out", "Nothing stood out of the noise while it listened.",
                  "Nothing stood out of the noise while it listened.",
                  "Switch the device while it listens; a small pop may need a more sensitive range."),

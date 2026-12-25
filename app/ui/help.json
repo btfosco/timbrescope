@@ -5152,7 +5152,14 @@
    "hover": "Whether any of the recording was lost while it listened.",
    "title": "Every block of the listening kept",
    "paras": [
-    "Where the length of a missing part was counted, silence stands in its place, and the times after it are right. Where it is only estimated, from when the parts of the recording arrived, nothing is put in, and the times after it may be too early. A pop in a missing part was missed: listen again with less running on the computer."
+    "Where the length of a missing part was counted, silence stands in its place, and the times after it are right. Where it is only estimated, from when the parts of the recording arrived, nothing is put in, and the times after it may be too early. The recording may be joined there, and a peak found at the join may come from it. A pop in a missing part was missed: listen again with less running on the computer."
+   ]
+  },
+  "check_notstopped": {
+   "hover": "Whether the analyzer's stream stopped once the recording was complete.",
+   "title": "Stream stopped after the recording",
+   "paras": [
+    "The recording is complete. The analyzer's stream, which the app stops after it, could not be stopped, or part of it did not come back. If the next run fails, unplug the analyzer, plug it back in and connect again."
    ]
   },
   "check_popfound": {

@@ -752,7 +752,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
     elif m == "pop":
         def pk(c, key, unit="V", dp=4, scale=1.0):
             x = (ch.get(c) or {})
-            if not x.get("found") and key != "quietDbv":
+            if not x.get("found") and key != "quietDbv" and not ("found" in x and x["found"] is None):    # (None: not judged)
                 return "none"
             v = x.get(key)
             return _fmt(None if v is None else v * scale, dp, unit)
