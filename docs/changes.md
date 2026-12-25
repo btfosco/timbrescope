@@ -3,6 +3,164 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.66.0, 25 December 2026: after a test sequence, every page has the settings it had before
+
+**What changed.** When the run of a test sequence ends, every setting is as it was when the run started: the settings
+of the measurement pages, the DAC page, the Signal path page, the load on the Project page and the analyzer's sample
+rate. This is so however the run ends: passed, failed, stopped by you or by a failed step, ended by an error or by the
+input limit, or because the analyzer or the playback device was lost. Before, each page held the settings of the last
+step that used it.
+
+**The results stay on the pages as measured.** Where a page's settings differ from those of the run it shows, the
+settings column says so on each setting, as after a change by hand: "This run 2000 Hz → next run 440 Hz". Run on the
+page measures with the page's settings. The list can be long, because each step starts from the app's defaults: every
+setting that you had changed from its default can differ from the run's.
+
+**A project whose run was cut off** opens with the settings from before the run. A step's settings are never saved in
+the project's file.
+
+**A run made by a sequence shows its settings and offers no way to apply them to the page.** Such a run can differ
+from its page in many settings, and undoing only some of them would give a mix that neither the run nor the page used.
+So its rows have no Undo, there is no Undo all, and a line at the top of the settings column says why: "This run was
+made by a test sequence. Its settings can’t be applied to the page." To repeat the run, run the sequence again or
+enter the values that the rows show. The same applies to a run recalculated from a sequence's run and to one imported
+from another project. For any other run, Undo on a row and Undo all work as before.
+
+**A step's name in the sequence's results** opens its run as it was measured, and changes nothing on the page. Before,
+it also put the run's analysis settings on the page.
+
+**While a sequence runs, settings, limits and saved data are locked.** From the start of a run until the pages have
+their settings back, pauses included, a change of a setting or a limit is refused with "A test sequence is running.
+Settings can be changed when it has ended." The setting stays as it is. The same applies to a preset, the parts list,
+a weighting curve, a calibration, a loudspeaker impedance and a template. Another run can't be started or opened, and
+runs can't be deleted, restored or imported. Nothing can be exported: reports, graphs, recordings, sweep tones, DAC
+test files, settings or diagnostics. Before, you could make a report of the sequence so far. Each refusal says what
+can be done when the sequence has ended. It applies in the window and to programs. A step that waits for you therefore
+runs with the values that were checked before the run started: its limits, the preset that it names, the rating of the
+load that it asks for, the maximum input level that the DAC check found, and the file that it plays. An export that
+has not finished when the run starts is refused too, and an existing file of the same name is left as it was.
+
+**What you can still do during a run:** choose the verdict that a page shows, change how a graph is shown, the name
+and the notes of a run, and the project's name, model, serial number, valves, operator and notes. The DUT name can't
+be changed, because the hookup was confirmed with it. Before, changing it ended the run. Idle output can be set to
+Generator off, but not to Generator on, because the last step's tone would keep playing after the run. Stop, Outputs
+off and the answers to the run's prompts work as before.
+
+**A step's load has its own tolerance.** A load that a step connects has the tolerance of the Project page if the page
+named that load when the run started, and otherwise the default of 5 %. Before, it had the tolerance of the load used
+by the step before.
+
+**A noise limit applies only to its own metric.** The noise limit is for noise level (dBV) or for SNR (dB). If you
+change Noise limit metric, runs on the Noise & hum page are Not judged. The Limits card shows the limit with its own
+metric, and the reason. Before, a limit of −100 dBV was taken as an SNR of at least −100 dB, which every run passes.
+The new rule applies everywhere: to a run on the page, a sequence's step, a regraded or recalculated run, the report
+and the CSV. The metric is replaced together with the figure: a preset or template with a limit of −100 dBV replaces
+an SNR limit of −100 dB.
+
+**If something fails as a run ends**, the settings from before the run are still put back, the hookup confirmation is
+withdrawn, and no tone plays. If the project's file can't be written, the message says so. If the settings can't be
+put back, the pages still have the sequence's settings, and a message at the top of the window gives the cause. Until
+the settings are back, you can't measure, play a tone, use Listen, connect the analyzer or change a setting. The
+project's file has the settings from before the run. "Put the settings back" tries again. Closing the project and
+opening it again brings them back too.
+
+**If a sequence for a DAC can't start**, the sample rate stays as it was.
+
+**The tone between runs** after a sequence (Idle output set to Generator on) has the level of the sequence's last run.
+
+**Reset on a noise limit** sets both the default limit and its metric (noise level or SNR).
+
+**384 kHz not available.** If the settings from before the run, or those of a project that you open, ask for 384 kHz
+and the connected analyzer does not offer it, the page shows 192 kHz. A sweep's stop frequency that is too high for
+192 kHz is lowered, and the log lists the change.
+
+**Undo and Redo** are as they were before the run: the run adds nothing to them, and Undo takes back the last change
+you made before it. Before, a run removed every setting it touched from the history. A limit that a step set stays as
+the step set it.
+
+**The note "Set by the sequence …"** appears only while the sequence runs.
+
+**What does not change.** Each step runs with the same settings as before, asks for the same things and saves the same
+records. The two exceptions are described above: the tolerance of a step's load, and noise limits for the other
+metric. The limits stay as the run leaves them: if a step has a limit of its own, that limit is the project's after
+the run, and Limits is on. The hookup confirmation works as before: if a run stopped to ask you anything, the
+confirmation is withdrawn when it ends. The confirmation is also withdrawn if it does not cover the settings that are
+put back. The checks before a run, the Generator level limit and the input-limit stop are as before.
+
+**Why.** The owner chose this in issue #6 on 23 December 2026: after a run, every page is put back as it was before
+the run, the results stay shown as measured, and how a run leaves the limits does not change.
+
+**How far readings move.** No reading of a given setting moves. A measurement that you run on a page after a sequence
+now uses the settings that the page had before the sequence. Before, it used those of the last step on that page. A
+Noise & hum run whose limit is for the other metric is now Not judged; before, it got a Pass or Fail. Verdicts saved
+with earlier runs do not change. The uncertainty of a power measured into a load that a step connected can differ,
+because that load now has its own tolerance.
+
+**What programs read now.**
+
+- `GET /settings` gives the steps' settings while a sequence runs, as before, and the settings from before the run
+  once the job has ended.
+- **A script that writes while a sequence runs now gets 409 `busy`**, with nothing changed. It should wait for the run
+  to end (`GET /api/v1/jobs/{id}/wait`) and then send the request again. This applies to every request that writes,
+  including exports. The exceptions are listed in the API guide under "Settings while a sequence runs". A setting sent
+  with the value it already has is refused too.
+- `recipeSet` in the state has the settings of the steps while the sequence runs. After the run it has the group
+  `limits` at most. An item of `changes` has `recipe` only while the sequence runs.
+- `POST /settings/revert` no longer answers 409 `set_by_recipe`. For a run that a sequence's step made, it is refused,
+  409 `run_of_sequence`, and so is `POST /runs/{id}/open` with `settings: "run"`. Nothing is changed. The `changes` of
+  a measurement have `bySequence`, true, while such a run is on show. A program that wants the run's settings can read
+  them in the run's record and send those that it chooses with `PATCH /settings`.
+- The state has `settingsNotBack`, `{why, text}` or null. While it is set, runs, `POST /connect` and changes of
+  settings are refused, 409 `settings_not_back`. `POST /settings/put-back` tries again.
+- After a sequence run the hookup's key is the project's again, as before the run. A key read before the run is valid
+  if nothing that the checks name has changed and the project has not been opened again. A key read while a step had
+  another load or other wiring on the page is refused, 409 `hookup_changed`.
+- `POST /settings/undo` after a run steps through the changes from before the run.
+- `Keep playing` (`analyzer.idle`) follows a sequence only if the Level & distortion page has the tone of the last
+  step.
+- The state has `noiseLimitAs`, `{limit, level}`: what the noise limit was set as. A run saved while the limit is for
+  the other metric has `limits.noise` null and `limits.noiseFor` in its settings, and its results have the reason in
+  `ungraded`. A step has it in `notJudged`.
+- `GET /setup` gives the project's settings while a sequence runs, not a step's.
+- A recalculation saved as a run (`keep`) no longer holds a default for a setting that the first run did not save,
+  also when it is made from an earlier recalculation. Its `assumed` lists those settings, as before. `ofSequence` is
+  true in its record if a sequence's step made the recording, and in that of such a run imported from another project.
+- A preset of Noise & hum saved while the noise limit is for the other metric has no limit. A `limit` sent with `PUT
+  /presets/{measurement}` is now taken without `settings` too, and is refused if it isn't a valid limit. Before, it
+  was left out, and the preset got the limit in force.
+
+**Known limits.**
+
+- A sequence for a DAC switches the analyzer to the DAC's capture rate. If the Analyzer page had another rate, the
+  analyzer is now connected again at that rate when the run ends, and the next DAC run switches it once more. If it
+  can't be connected again, the error line says so.
+- After a run that connected another load, the Project page names the load from before the run, while the step's load
+  is still on the device. The hookup confirmation is withdrawn, as before: connect the load that the page shows, then
+  confirm.
+- The limit that a Noise & hum step sets stays, but the page's Noise limit metric is put back. If the two are for
+  different metrics, runs on the page are Not judged until you enter a limit for the page's metric.
+- A project saved before 0.59.0 may not say which metric its noise limit was entered for. The limit is then taken as
+  one for the metric that the page has when the project is opened, as before.
+- The frequency scale (Log or Linear) of a spectrum is locked during a run too, because the saved spectrum is made for
+  it.
+- A recalculation saved by version 0.65.0 or earlier does not record that the original run was made by a sequence, so
+  the app looks at the original run. If that run is no longer in the project or its trash, or if version 0.65.0 or
+  earlier imported the recalculation from another project, Undo is offered as for any other run.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The change was examined several times before release, and each examination led to corrections that are part of
+this entry: every request that writes is refused during a run, not only a change of a setting; a noise limit and its
+metric go together everywhere; a run made by a sequence shows its settings and can't be applied to a page; and
+settings that can't be put back stop every run until they are. The build was then moved onto 0.65.0. Five of its tests
+no longer fitted the hookup confirmation of 0.64.0, whose key ends in the project's mark, and were corrected; no fault
+was found in the app. The new text in the window, the Guide and the documents was proofread, together with the other
+paragraphs of this entry, and 82 sentences were corrected. The whole check ran on the release: 11,883 tests passed, 5
+failed, and all 13 parts of the window's self-test passed. Two of the five depend on timing and failed on the busy
+computer. Two were tests whose stand-ins no longer fitted the app: a controller built without a project lacked what
+the noise limit's metric is read from, and the build label's test allowed exactly seven digits where git needed eight
+for this commit; both tests were corrected. The fifth runs the build label's test. The five files were then run by
+themselves (218 passed). The whole check was not repeated after that change to two tests.
+
 ## Version 0.65.0, 25 December 2026: fifteen more pages have the layout and wording of Level & distortion
 
 **What changed.** Fifteen more measurement pages now have the layout and wording of Level & distortion. A setting that

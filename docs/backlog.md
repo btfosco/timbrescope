@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 25 December 2026, at version 0.65.0.
+Last updated: 25 December 2026, at version 0.66.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,17 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.66.0 (the pages put back after a sequence run; the settings locked during it); for later, or the
+    owner's:
+    - [ ] open for the owner (issue #6, question 15): a run made by a sequence shows its settings but can't apply
+          them to the page
+    - [ ] after a run that connected another load, the Project page names the load from before the run while the
+          step's load is still on the device (the hookup confirmation is withdrawn, as before)
+    - [ ] a sequence for a DAC leaves the analyzer connected again at the Analyzer page's rate, and the next DAC run
+          switches it once more
+    - [ ] a recalculation saved by 0.65.0 or earlier whose original run is gone still offers Undo
+    - [ ] the line under a held field of the Project page still says "Held while the sequence runs: stop it to
+          change it."
   - Left from 0.65.0 (fifteen more pages in the layout of Level & distortion); for later:
     - [ ] on the sweep pages a Reset is still offered where the default lies beyond the other end of the range
           (the app refuses it and gives the cause; Reset card resets both)
@@ -480,8 +491,7 @@ and feedback are queued in issue #6.
     - [ ] the two stacks of a page can differ much in height
     - [x] (0.65.0) the Reset card of Stepped level sweep stores the level list that fits where the level is set
   - Left from 0.59.0 (a new project starts with the default settings); for later, or the owner's:
-    - [ ] a single Noise & hum run applies a noise limit by the page's Noise limit metric, whatever the limit was
-          set as (a sequence's step gives no verdict then): cured with item 6d
+    - [x] (0.66.0) a noise limit applies only to the metric it was entered for, in a single run too
     - [x] (0.64.0) a hookup confirmation counts only for the project it was read in (issue #6, question 4: B)
     - [ ] the empty folder of a new project whose file could not be written stays, and blocks the same name
     - [ ] a DAC check that could not be made refuses that DAC's tests in every project until it is run again or
@@ -509,8 +519,7 @@ and feedback are queued in issue #6.
     - [ ] two refusals that the sequence editor writes itself have no sign
     - [ ] the popover for IMD type gives SMPTE's low tone as 60 Hz also when it is set away from the mains
   - Left from 0.57.0 (a sequence step is the app's defaults and its own settings); for later, or the owner's:
-    - [ ] a step changes another page's settings if they no longer fit what the step sets (a sweep's upper
-          frequency at a lower sample rate): cured by item 6d
+    - [x] (0.66.0) a step's change to another page's settings is put back with the rest when the run ends
     - [ ] a page changed between a step's setup and its play still reaches the recording for the frequency, as
           before
     - [ ] the editor's preview of an IMD level played to a DAC leaves out the first tone's level, as before
@@ -1395,8 +1404,8 @@ and feedback are queued in issue #6.
         generator, Wow & flutter, Noise & hum, IMD, Crosstalk sweep, CMRR, Output & input impedance
   - [ ] the pages that are left: the DAC measurements; Project, Signal path, Analyzer, DAC: device and path
   - [ ] the start page, the sheets and the Guide
-- [ ] **6d. The pages put back after a sequence run** (from 0.57.0; issue #6): a run leaves every measurement
-      page as it was before the run, with the results still shown as measured
+- [x] **6d. The pages put back after a sequence run** (0.66.0; from 0.57.0; issue #6): a run leaves every
+      measurement page as it was before the run, with the results still shown as measured
 - [ ] **7. Tabled work**: the answers adopted for the 25 held questions (batches 38 and 39); the twelve changes an
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
 - [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
