@@ -35,7 +35,7 @@ class _HeldLock:
 def test_a_block_started_as_the_ticker_retires_still_ticks(tmp_path):
     c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
     try:
-        job = types.SimpleNamespace(state="running", capture=None, thread=None)
+        job = types.SimpleNamespace(state="running", kind="measure", capture=None, thread=None)
         with c.lock:
             c.job = job
         held = _HeldLock(c)
