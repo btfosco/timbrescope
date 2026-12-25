@@ -1,4 +1,5 @@
-"""Frames a continuous stream lost, told from when its transfers came (app.capture). Nothing here talks to the analyzer."""
+"""Frames a continuous stream lost, by count and by when its transfers came: for the recording of the inputs (app.capture)
+and for a listening session that is asked to throw nothing away (qa403.live, Losses). Nothing here talks to the analyzer."""
 from __future__ import annotations
 
 import collections
@@ -22,6 +23,7 @@ class Transfer:
     dry: bool = False            # the stream's queue was seen empty as it was queued (StreamStats.underruns)
     keep: bool = True            # part of the recording; else it only tells when it came
     late: float = 0.0            # how much later it came than the first one and the sample rate give, s
+    read: float = 0.0            # time.monotonic() as the reading thread had it (a listening session's)
 
 
 class Loss(NamedTuple):
@@ -173,3 +175,99 @@ class Arrivals:
     @staticmethod
     def _quantile(xs, q: float) -> float:
         return sorted(xs)[int(q * (len(xs) - 1) + 0.5)]
+
+
+class Losses:
+    """What a listening session lost, as entries with the fields of a recording's `lost` (docs/api.md): fed every transfer
+    in turn, also those after the last frame wanted, which show what the lateness before them was. Places are counted from
+    the session's frame 0. Counted losses ("short", "writer") are filled with silence by the session, so a frame's place is
+    its time; estimated ones ("stream", "unsettled") are only listed, and what follows them stands that much too early."""
+
+    def __init__(self, fs: int, n: int):
+        self.fs, self.n = int(fs), int(n)
+        self._line = Arrivals(fs, n)
+        self._entries: List[dict] = []
+        self._estimate: Optional[dict] = None          # the entry of the last loss told from the arrivals
+        self._behind: List[Tuple[int, float]] = []     # (a transfer's first frame, how late it was, s): each later than any before
+
+    def feed(self, t: Transfer) -> None:
+        if t.keep and t.data is None:
+            self._count(t.at, self.n, "writer")
+        elif t.keep and t.have < self.n:
+            self._count(t.at + t.have, self.n - t.have, "short")
+        self._lateness(t)
+        for x, loss in self._line.feed(t):
+            self._told(x, loss)
+
+    def end(self) -> None:
+        for x, loss in self._line.end():
+            self._told(x, loss)
+
+    def upto(self, frames: int) -> List[dict]:
+        """What is missing in the first `frames` frames, in their order; what came after them doesn't count."""
+        out = []
+        for e in sorted(self._entries, key=lambda e: e["frame"]):
+            if e["frame"] < frames:
+                e, left = dict(e), frames - e["frame"]
+                if e["filled"]:
+                    e["frames"] = min(e["frames"], left)
+                elif e["cause"] == "unsettled":
+                    e["placeWithinFrames"] = min(e["placeWithinFrames"], left)
+                out.append(e)
+        return out
+
+    def behind(self, frames: int) -> float:
+        """The furthest the program was behind the stream in the first `frames` frames, s."""
+        return max((s for at, s in self._behind if at < frames), default=0.0)
+
+    def _lateness(self, t: Transfer) -> None:
+        """How late a transfer was when the program had it, against the line of the earliest arrivals. Not the time since it
+        came: with the whole program stopped, that is noticed as late as the transfer is read."""
+        came = t.arrived - (t.k + 1) * self.n / self.fs
+        line = min(self._line.known, default=came)
+        late = max(came, t.read - (t.k + 1) * self.n / self.fs) - line
+        if t.have == self.n:
+            late = max(late, line - came)              # earlier than all before it: they were late by that
+        if t.at + self.n > 0 and late > (self._behind[-1][1] if self._behind else 0.0):
+            self._behind.append((t.at, late))
+
+    @staticmethod
+    def _entry(frame: int, frames: Optional[int], cause: str, estimated: bool, within: Optional[int], around: int) -> dict:
+        return {"frame": frame, "frames": frames, "cause": cause, "estimated": estimated, "filled": not estimated,
+                "withinFrames": within, "placeWithinFrames": around}
+
+    def _count(self, at: int, frames: int, cause: str) -> None:
+        at, frames = max(0, at), frames - max(0, -at)
+        if frames <= 0:
+            return
+        last = next((e for e in reversed(self._entries) if e["filled"]), None)
+        if last is not None and last["cause"] == cause and last["frame"] + last["frames"] == at:
+            last["frames"] += frames                   # one stretch, however many transfers it covers
+        else:
+            self._entries.append(self._entry(at, frames, cause, False, 0, 0))
+
+    def _told(self, t: Transfer, loss: Optional[Loss]) -> None:
+        if not t.keep:
+            return
+        if loss is None and t.dry:                     # nothing late after a queue seen empty: fewer frames than can show, if any
+            loss = Loss(None, self._line.shows(), self.n)
+        if loss is not None:
+            self._estimated(t.at, loss)
+        if self._estimate is not None:                 # later transfers took some of it back: that much was delay
+            self._estimate["withinFrames"] = max(self._estimate["withinFrames"], int(round(self._line.came_back * self.fs)))
+
+    def _estimated(self, at: int, loss: Loss) -> None:
+        around = loss.around
+        if loss.cause == "unsettled":
+            self._estimate = None                      # what comes back now is no part of the loss before
+            if at < 0 < at + around:
+                at, around = 0, at + around
+            last = self._entries[-1] if self._entries else None
+            if last is not None and last["cause"] == loss.cause and last["frame"] + last["placeWithinFrames"] == at:
+                last["placeWithinFrames"] += around    # it goes on: one stretch
+                return
+        entry = self._entry(at, loss.frames, loss.cause, True, loss.within, around)
+        if loss.frames:
+            self._estimate = entry
+        if at >= 0:                                    # (before frame 0: it moves no frame of the recording)
+            self._entries.append(entry)

@@ -85,6 +85,8 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   second of the Mac's clock (+40 ppm at every rate: the two crystals; one lost 2048-frame chunk would show as −0.4 %).
   No output-queue underruns. Registers are written only with the stream stopped, as for single acquisitions: a live
   session stops and restarts the stream to change a range [T].
+  Since 0.6x a listening run (Switching transients) keeps 0.8 s of output queued: 19, 38 and 75 transfers in flight at
+  48, 96 and 192 kHz, each with a timeout of 1.6 s (1 s otherwise). This has not been tried on a real analyzer.
 
 ## Balanced and unbalanced
 

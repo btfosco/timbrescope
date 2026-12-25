@@ -14,27 +14,37 @@ The safety rules hold as for single acquisitions: a tone needs the output armed 
 out and ends in silence; any error disarms the output and leaves it silent, and so does a block that read past
 what the analyzer's inputs take (QA403.input_over). Registers are only ever written with the
 stream stopped: a range change fades the outputs out, stops the stream, changes the range (an attenuated range to
-0 dBV still goes through +6 dBV), and starts again, the first blocks skipped while the inputs settle."""
+0 dBV still goes through +6 dBV), and starts again, the first blocks skipped while the inputs settle.
+
+A session that plays nothing reads in a thread that does nothing else, and a second one turns what came into blocks: no
+arithmetic, and no slow reader of the blocks, holds the stream up. One that plays has both in one thread, since what it
+plays next is worked out as the inputs come. Asked to (keep_when_full), a session that plays nothing throws no block away
+and lists what was lost all the same, with its place and length (losses). A tone set on a session that only listened
+starts a new stream (a new segment) that plays."""
 from __future__ import annotations
 
 import collections
+import contextlib
 import queue
 import threading
 import time
 from dataclasses import dataclass
-from typing import Deque, List, Optional, Tuple
+from typing import Deque, Iterator, List, Optional, Tuple
 
 import numpy as np
 
 from . import protocol as P
+from . import scheduling
 from . import signals
-from .errors import AboveCeiling, NotArmed, QA403Error, TransferError
-from .transport import stream_depth
+from .arrivals import Losses, Transfer
+from .errors import AboveCeiling, NotArmed, QA403Error, ShortRead, TransferError
+from .transport import STREAM_QUEUE_S, stream_depth
 
 FADE_S = signals.FADE_S            # every change at the outputs is a raised-cosine ramp this long
 TONE_SETTLE_S = 0.05               # blocks within this of a change at the outputs are marked unsettled
 LATENCY_MARGIN = 256               # frames: more than the analyzer's output-to-input delay at any rate
 TAIL_CHUNKS = 2                    # silent chunks played after a fade-out, before the stream stops
+QUEUE_BYTES = 64 << 20             # what may wait between a listening session's two threads: 43 s at 192 kHz
 
 
 @dataclass
@@ -57,6 +67,7 @@ class LiveBlock:
     output_wiring: Optional[str]
     input_wiring: str
     at: float                      # time.monotonic() when the block was complete
+    filled: Tuple[Tuple[int, int], ...] = ()     # frames of it that are silence put in for lost ones: (first, past the last)
 
 
 @dataclass
@@ -203,15 +214,111 @@ class _Generator:
         return left, right
 
 
+class _Blocks:
+    """A segment's input frames put together into blocks of n, a new one every `hop` frames from `start` on."""
+
+    def __init__(self, n: int, hop: int, start: int):
+        self.n, self.hop, self.start = n, hop, start           # start: the next block's first frame, in its segment
+        self.l, self.r = np.empty(n, dtype=np.int64), np.empty(n, dtype=np.int64)
+        self.fill = 0
+        self.k = 0                                     # the segment's frames so far
+
+    def take(self, raw_l: np.ndarray, raw_r: np.ndarray) -> Iterator[int]:
+        """The next frames; the first frame of each block they complete, which l and r hold until the next is asked for."""
+        n, hop, pos = self.n, self.hop, 0
+        while pos < len(raw_l):
+            frame = self.k + pos
+            if frame < self.start:
+                pos = min(len(raw_l), pos + (self.start - frame))
+                continue
+            m = min(len(raw_l) - pos, n - self.fill)
+            self.l[self.fill:self.fill + m], self.r[self.fill:self.fill + m] = raw_l[pos:pos + m], raw_r[pos:pos + m]
+            self.fill += m
+            pos += m
+            if self.fill == n:
+                yield self.start
+                if hop < n:                            # overlapping: keep the newest part, the next block begins there
+                    self.l[:n - hop] = self.l[hop:]
+                    self.r[:n - hop] = self.r[hop:]
+                    self.fill = n - hop
+                else:
+                    self.fill = 0
+                self.start += hop
+        self.k += len(raw_l)
+
+    def skip(self, frames: int) -> int:
+        """The next `frames` frames never came: how many blocks are lost with them."""
+        self.k += frames
+        lost = 0
+        while self.start < self.k:
+            self.start += self.hop
+            lost += 1
+        if lost:
+            self.fill = 0
+        return lost
+
+
+class _Way:
+    """The transfers of a listening segment on their way from the thread that reads them to the one that makes blocks."""
+
+    def __init__(self):
+        self._cv = threading.Condition()
+        self._items: Deque[Transfer] = collections.deque()
+        self._bytes = 0
+        self._ended = False
+
+    def send(self, t: Transfer) -> None:
+        """Never waits: one that would take the queue past QUEUE_BYTES goes without its samples."""
+        with self._cv:
+            if self._bytes + len(t.data) > QUEUE_BYTES:
+                t.data = None
+            else:
+                self._bytes += len(t.data)
+            self._items.append(t)
+            self._cv.notify_all()
+
+    def wait_empty(self, give_up) -> None:
+        with self._cv:
+            while self._items and not give_up():
+                self._cv.wait(0.05)
+
+    def end(self) -> None:
+        with self._cv:
+            self._ended = True
+            self._cv.notify_all()
+
+    def take(self) -> Optional[Transfer]:
+        """The next, waited for; None once the segment has ended and all have been taken."""
+        with self._cv:
+            self._cv.wait_for(lambda: self._items or self._ended)
+            if not self._items:
+                return None
+            t = self._items.popleft()
+            self._bytes -= len(t.data) if t.data is not None else 0
+            self._cv.notify_all()
+            return t
+
+
 class LiveSession:
     """See the module docstring. Made by QA403.live(), which starts it."""
 
     def __init__(self, qa, block: int, tone_hz: Optional[float], tone_dbv: Optional[float], channels: str,
                  queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,
                  waveform: Optional[Tuple[np.ndarray, np.ndarray]] = None, waveform_hz: Optional[float] = None,
-                 round_to_bin: bool = True):
+                 round_to_bin: bool = True, keep_when_full: bool = False, ahead_s: float = STREAM_QUEUE_S):
         if block < 256:
             raise ValueError("a live block is at least 256 frames")
+        self.listens = tone_hz is None and waveform is None      # it plays nothing, and hasn't: one thread only reads
+        if not ahead_s >= STREAM_QUEUE_S:
+            raise ValueError(f"ahead_s is {STREAM_QUEUE_S:g} s or more")
+        if ahead_s != STREAM_QUEUE_S and not self.listens:
+            raise ValueError(f"more than {STREAM_QUEUE_S:g} s may be queued with the analyzer only by a session that plays nothing: "
+                             f"what is queued is already decided, so a change of the tone would be heard {ahead_s:g} s late")
+        if keep_when_full and not self.listens:
+            raise ValueError("keep_when_full is for a session that plays nothing: one that plays reads its inputs in the "
+                             "thread that plays, which can't wait for whoever takes the blocks")
+        self.ahead_s = float(ahead_s)
+        self.keep_when_full = bool(keep_when_full)       # no block thrown away for a slow reader, and what is lost listed
         self.qa = qa
         self.block = int(block)
         self.round_to_bin = bool(round_to_bin)             # a tone moved to a bin of the block (the usual), or played exactly as asked
@@ -234,6 +341,8 @@ class LiveSession:
         self._thread: Optional[threading.Thread] = None
         self._finished = threading.Event()
         self._index = 0
+        self._losses = Losses(self.fs, P.CHUNK_FRAMES) if keep_when_full else None
+        self._spoilt: Optional[BaseException] = None              # what stopped the thread that makes the blocks
         self._wave = None
         if waveform is not None:
             # any waveform, looped (volts at the device per channel): under the ceiling like a tone, on the output
@@ -272,6 +381,8 @@ class LiveSession:
     def set_tone(self, tone_hz: float, tone_dbv: float, channels: Optional[str] = None) -> float:
         """Change what the outputs play; returns the frequency used (bin-centred for the block). A level change ramps;
         a new frequency fades out and back in; a level that needs another output range restarts the stream."""
+        if self.keep_when_full or self.ahead_s != STREAM_QUEUE_S:
+            raise ValueError("this session plays nothing: it was started with keep_when_full or a longer ahead_s")
         chans = channels or (self._tone[2] if self._tone else "L")
         t = self._checked(tone_hz, tone_dbv, chans)
         rng = self.qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * self.qa.out_scale)
@@ -286,6 +397,8 @@ class LiveSession:
 
     def set_input_range(self, dbv: int) -> None:
         P.input_range_index(dbv)
+        if self.keep_when_full:
+            raise ValueError("a session started with keep_when_full is one stream, on one input range")
         with self._lock:
             self._cmds.append(("range", dbv))
 
@@ -308,6 +421,15 @@ class LiveSession:
                 raise self.error
             return None
         return item
+
+    def losses(self, frames: int) -> List[dict]:
+        """What is missing in the session's first `frames` frames (keep_when_full; once it has ended, when the last arrivals
+        are judged): entries as a recording's `lost` has them (docs/api.md), the counted ones filled with silence."""
+        return self._losses.upto(frames) if self._losses is not None else []
+
+    def behind_s(self, frames: int) -> float:
+        """The furthest the program was behind the stream in those frames, s (keep_when_full)."""
+        return self._losses.behind(frames) if self._losses is not None else 0.0
 
     def stop(self, timeout: float = 5.0) -> None:
         """Fade out, play a little silence, stop streaming. Safe to call twice. A session that hasn't ended within
@@ -343,6 +465,11 @@ class LiveSession:
         self._thread.start()
 
     def _run(self) -> None:
+        scheduling.user_interactive()
+        with scheduling.quick_turns():
+            self._session()
+
+    def _session(self) -> None:
         try:
             if self._out_range is not None:
                 self.qa._set_output_range(self._out_range)
@@ -374,6 +501,21 @@ class LiveSession:
         self.qa._after_failed_tone()
 
     def _offer(self, item: Optional[LiveBlock]) -> None:
+        if self.keep_when_full:
+            while not self._stopping:                    # (whoever takes the blocks is waited for, by this thread alone)
+                try:
+                    self.queue.put(item, timeout=0.05)
+                    return
+                except queue.Full:
+                    pass
+            while item is None:                          # stopped: no block is wanted any more, only the end told
+                try:
+                    self.queue.put_nowait(None)
+                    return
+                except queue.Full:
+                    with contextlib.suppress(queue.Empty):
+                        self.queue.get_nowait()
+            return
         if item is not None and self.wait_when_full:
             while True:
                 try:
@@ -411,7 +553,7 @@ class LiveSession:
                     # range goes with it, written even when it is the one in use, so the stream starts again.
                     with self._lock:
                         self._registers = [r for r in self._registers if r[0] != "out"] + [("out", rng)]
-                elif rng != self.qa.output_range:
+                elif rng != self.qa.output_range or self.listens:      # (what only listens plays in a stream of its own)
                     self._end_for(("out", rng))
                 else:
                     g.tone(*t)
@@ -450,8 +592,101 @@ class LiveSession:
         s = qa.out_scale
         return P.interleave_out(P.volts_to_dac(vl * s, rng, dac_l_db), P.volts_to_dac(vr * s, rng, dac_r_db))
 
+    # -- a segment that plays nothing: one thread reads, another makes the blocks ----------------------------------------
+    def _listen(self) -> None:
+        """The stream while nothing plays: `depth` transfers in flight, silence to the outputs, and what comes handed on as
+        it is. The blocks made of it are all offered before this returns: a register changes after them."""
+        qa, fs, n = self.qa, self.fs, P.CHUNK_FRAMES
+        self._gen.new_segment()
+        self._ending = False
+        depth, silent = stream_depth(fs, self.ahead_s), bytes(P.CHUNK_BYTES)
+        skip = signals.lead_frames(fs) + int(qa.settle_s * fs)   # latency, and the inputs settling
+        st = qa.transport.open_stream(depth, *((self.ahead_s,) if self.ahead_s != STREAM_QUEUE_S else ()))
+        self.stats.segments += 1
+        underruns0 = self.stats.underruns
+        # a simulated analyzer that isn't at real time gives its data as fast as they are taken: it waits for the blocks
+        paced = not self.wait_when_full and getattr(qa.transport, "realtime", True) is True
+        way = _Way()
+        maker = threading.Thread(target=self._make_blocks, args=(way, self.stats.segments, skip), name="qa403-live-blocks", daemon=True)
+        put = got = tail = 0
+        dry = set()                                    # the transfers before which the queue was seen empty
+        try:
+            maker.start()
+            while True:
+                while put - got < depth and tail < TAIL_CHUNKS:
+                    self._commands()
+                    tail += self._ending
+                    before = st.stats.underruns
+                    st.put(silent)
+                    if st.stats.underruns > before:
+                        dry.add(put)
+                    put += 1
+                    self.stats.chunks += 1
+                if put == got:
+                    break
+                try:
+                    data = st.get()
+                except ShortRead as e:                 # what it brought, where what it lacks is listed
+                    if self._losses is None or len(e.data) % P.FRAME_BYTES:
+                        raise
+                    data = e.data
+                read = time.monotonic()
+                self.stats.underruns = underruns0 + st.stats.underruns      # live: an underrun shows at once, not at the segment's end
+                way.send(Transfer(got, got * n - skip, data, len(data) // P.FRAME_BYTES,
+                                  st.arrived if st.arrived is not None else read, got in dry,
+                                  keep=tail < TAIL_CHUNKS,              # ending: the last inputs aren't needed
+                                  read=read if paced else 0.0))
+                got += 1
+                if not paced:
+                    way.wait_empty(lambda: self._stopping or self._spoilt is not None)
+                if self._spoilt is not None:
+                    raise self._spoilt
+        finally:
+            st.close()
+            self.stats.underruns = underruns0 + st.stats.underruns
+            way.end()
+            if maker.ident is not None:
+                maker.join()
+        if self._spoilt is not None:
+            raise self._spoilt
+
+    def _make_blocks(self, way: _Way, seg: int, skip: int) -> None:
+        try:
+            cal_l, cal_r = self.qa.calibration.adc_db[self.qa.input_range]
+            blocks, filled = _Blocks(self.block, self.hop, skip), collections.deque()
+            while True:
+                t = way.take()
+                if t is None:
+                    break
+                if self._losses is not None:
+                    self._losses.feed(t)
+                if not t.keep or self.keep_when_full and self._stopping:      # (stopped: only when it came is of use)
+                    continue
+                if t.data is None and self._losses is None:
+                    lost = blocks.skip(P.CHUNK_FRAMES)
+                    self._index += lost
+                    self.stats.dropped += lost
+                    continue
+                data = t.data if t.data is not None else b""
+                if len(data) < P.CHUNK_BYTES:          # silence for the frames known to be missing: time stays true
+                    filled.append((blocks.k + len(data) // P.FRAME_BYTES, blocks.k + P.CHUNK_FRAMES))
+                    data += bytes(P.CHUNK_BYTES - len(data))
+                for start in blocks.take(*P.deinterleave_in(data)):
+                    while filled and filled[0][1] <= start:
+                        filled.popleft()
+                    self._emit(blocks.l, blocks.r, cal_l, cal_r, seg, start, 0, t.read or None,
+                               tuple((max(0, a - start), min(self.block, b - start)) for a, b in filled if a < start + self.block))
+            if self._losses is not None:
+                self._losses.end()
+        except BaseException as e:                     # noqa: BLE001  the reading thread ends the session on it
+            self._spoilt = e
+
+    # -- a segment that plays, or may -------------------------------------------------------------------------------------
     def _segment(self) -> None:
-        qa, fs, n_blk, hop = self.qa, self.fs, self.block, self.hop
+        if self.listens and self._tone is None and self._wave is None:
+            return self._listen()
+        self.listens = False
+        qa, fs = self.qa, self.fs
         g = self._gen
         g.new_segment()
         self._ending = False
@@ -465,10 +700,7 @@ class LiveSession:
         seg = self.stats.segments
         skip = signals.lead_frames(fs) + int(qa.settle_s * fs)   # latency, fade-in, and the inputs settling
         cal_l, cal_r = qa.calibration.adc_db[qa.input_range]
-        buf_l, buf_r = np.empty(n_blk, dtype=np.int64), np.empty(n_blk, dtype=np.int64)
-        fill = 0
-        k_in = 0
-        blk_start = skip
+        blocks = _Blocks(self.block, self.hop, skip)
         tail = 0
         queued = 0
         underruns0 = self.stats.underruns              # before this segment: the stream's own count is added live below
@@ -493,35 +725,16 @@ class LiveSession:
                 self.stats.underruns = underruns0 + st.stats.underruns      # live: an underrun shows at once, not at the segment's end
                 if tail >= TAIL_CHUNKS:
                     continue                             # ending: the last inputs aren't needed
-                # Assemble consecutive blocks from the input frames after `skip`.
-                pos = 0
-                while pos < len(raw_l):
-                    frame = k_in + pos
-                    if frame < blk_start:
-                        pos = min(len(raw_l), pos + (blk_start - frame))
-                        continue
-                    m = min(len(raw_l) - pos, n_blk - fill)
-                    buf_l[fill:fill + m], buf_r[fill:fill + m] = raw_l[pos:pos + m], raw_r[pos:pos + m]
-                    fill += m
-                    pos += m
-                    if fill == n_blk:
-                        # the analyzer's own, or longer for the device (E7); read at each block, so a new value set
-                        # while live runs acts from the next change, not from the next segment
-                        settle = int(max(TONE_SETTLE_S, float(getattr(self, "settle_s", 0.0) or 0.0)) * fs)
-                        self._emit(buf_l, buf_r, cal_l, cal_r, seg, blk_start, settle)
-                        if hop < n_blk:                  # overlapping: keep the newest part, the next block begins there
-                            buf_l[:n_blk - hop] = buf_l[hop:]
-                            buf_r[:n_blk - hop] = buf_r[hop:]
-                            fill = n_blk - hop
-                        else:
-                            fill = 0
-                        blk_start += hop
-                k_in += len(raw_l)
+                for start in blocks.take(raw_l, raw_r):        # consecutive blocks from the input frames after `skip`
+                    # the analyzer's own, or longer for the device (E7); read at each block, so a new value set
+                    # while live runs acts from the next change, not from the next segment
+                    settle = int(max(TONE_SETTLE_S, float(getattr(self, "settle_s", 0.0) or 0.0)) * fs)
+                    self._emit(blocks.l, blocks.r, cal_l, cal_r, seg, start, settle)
         finally:
             st.close()
             self.stats.underruns = underruns0 + st.stats.underruns
 
-    def _emit(self, raw_l, raw_r, cal_l, cal_r, seg, start, settle) -> None:
+    def _emit(self, raw_l, raw_r, cal_l, cal_r, seg, start, settle, at: Optional[float] = None, filled=()) -> None:
         qa, g, n_blk = self.qa, self._gen, self.block
         peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
         lo, hi = start - LATENCY_MARGIN, start + n_blk
@@ -543,7 +756,7 @@ class LiveSession:
         blk = LiveBlock(self._index, vl, vr, self.fs, seg, start, qa.input_range,
                         qa.output_range if f is not None else None, f, dbv, chans, phase, settled,
                         peak >= 0.999, peak, qa.output_wiring if f is not None else None, qa.input_wiring,
-                        time.monotonic())
+                        time.monotonic() if at is None else at, filled)
         self._index += 1
         self.stats.blocks += 1
         self._offer(blk)

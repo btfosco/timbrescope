@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import protocol as P
+from . import scheduling
 from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, ShortRead, Silenced, TransferError, Unplugged
 
 REGISTER_TIMEOUT_MS = 1000
@@ -19,10 +20,10 @@ OUT_IN_FLIGHT = 5                    # as PyQa40x: up to five output transfers q
 STREAM_QUEUE_S = 0.2                 # a continuous stream keeps at least this much output queued (5 chunks at 48 kHz)
 
 
-def stream_depth(sample_rate: int) -> int:
+def stream_depth(sample_rate: int, ahead_s: float = STREAM_QUEUE_S) -> int:
     """Output chunks a continuous stream keeps in flight: OUT_IN_FLIGHT at 48 kHz, as for single acquisitions, and
-    enough for STREAM_QUEUE_S at the higher rates, where a chunk lasts 21 or 11 ms."""
-    return max(OUT_IN_FLIGHT, math.ceil(STREAM_QUEUE_S * sample_rate / P.CHUNK_FRAMES))
+    enough for STREAM_QUEUE_S at the higher rates, where a chunk lasts 21 or 11 ms. ahead_s: for more than that."""
+    return max(OUT_IN_FLIGHT, math.ceil(ahead_s * sample_rate / P.CHUNK_FRAMES))
 
 
 @dataclass
@@ -84,8 +85,9 @@ class Transport:
         and the handing over of the chunk (the one a disarm takes)."""
         raise NotImplementedError
 
-    def open_stream(self, depth: int) -> Stream:
-        """Start a continuous acquisition (see Stream)."""
+    def open_stream(self, depth: int, ahead_s: float = STREAM_QUEUE_S) -> Stream:
+        """Start a continuous acquisition (see Stream). ahead_s: how long `depth` chunks last, where that is more than
+        usual: every wait that has to outlast the queue is as much longer."""
         raise NotImplementedError
 
     def is_streaming(self) -> bool:
@@ -427,16 +429,18 @@ class UsbTransport(Transport):
             raise TransferError(f"received {len(data)} bytes for {len(out)} sent")
         return data
 
-    def open_stream(self, depth: int) -> Stream:
-        return _UsbStream(self, depth)
+    def open_stream(self, depth: int, ahead_s: float = STREAM_QUEUE_S) -> Stream:
+        return _UsbStream(self, depth, ahead_s)
 
 
 class _UsbStream(Stream):
     """The continuous stream over libusb: each put() submits one output transfer and one input read, as the single
     acquisitions do, but without an end; an event thread completes them."""
 
-    def __init__(self, transport: UsbTransport, depth: int):
+    def __init__(self, transport: UsbTransport, depth: int, ahead_s: float = STREAM_QUEUE_S):
         self.t = transport
+        self.more_s = max(0.0, ahead_s - STREAM_QUEUE_S)       # a transfer waits this much longer behind those before it
+        self.timeout_ms = TRANSFER_TIMEOUT_MS + int(round(1000 * self.more_s))
         self.usb1 = transport._usb1
         self.h = transport._handle()
         self.depth = depth
@@ -462,6 +466,7 @@ class _UsbStream(Stream):
             raise
 
     def _pump(self) -> None:
+        scheduling.user_interactive()
         while not self.stop_pump.is_set():
             self.t._ctx.handleEventsTimeout(0.05)
 
@@ -493,7 +498,7 @@ class _UsbStream(Stream):
             raise ValueError(f"a stream chunk is {P.CHUNK_BYTES} bytes, not {len(chunk)}")
         with self.cv:
             self._raise_errors()
-        if not self.free.acquire(timeout=5):
+        if not self.free.acquire(timeout=5 + self.more_s):
             raise TransferError("the analyzer stopped taking samples")
         with self.cv:
             if self.next_put >= self.depth and self.pending_out == 0:
@@ -503,8 +508,8 @@ class _UsbStream(Stream):
             self.next_put += 1
             self.stats.chunks += 1
             t_out, t_in = self.h.getTransfer(), self.h.getTransfer()
-            t_out.setBulk(P.EP_DATA_OUT, chunk, callback=self._done, user_data=idx, timeout=TRANSFER_TIMEOUT_MS)
-            t_in.setBulk(P.EP_DATA_IN, P.CHUNK_BYTES, callback=self._done, user_data=idx, timeout=TRANSFER_TIMEOUT_MS)
+            t_out.setBulk(P.EP_DATA_OUT, chunk, callback=self._done, user_data=idx, timeout=self.timeout_ms)
+            t_in.setBulk(P.EP_DATA_IN, P.CHUNK_BYTES, callback=self._done, user_data=idx, timeout=self.timeout_ms)
             self.live.update((t_out, t_in))
         try:
             t_out.submit()
@@ -531,7 +536,7 @@ class _UsbStream(Stream):
             return
         try:
             with self.cv:
-                self.cv.wait_for(lambda: self.pending_out == 0 or bool(self.stats.errors), 2.0)
+                self.cv.wait_for(lambda: self.pending_out == 0 or bool(self.stats.errors), 2.0 + self.more_s)
                 self.closed = True
                 pending = list(self.live)
             for tr in pending:

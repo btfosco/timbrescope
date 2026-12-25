@@ -30,7 +30,7 @@ import numpy as np
 
 from . import protocol as P
 from .errors import AnalyzerBusy, AnalyzerNotFound, ShortRead, Silenced, TransferError, Unplugged
-from .transport import DeviceInfo, Stream, StreamStats, Transport
+from .transport import STREAM_QUEUE_S, DeviceInfo, Stream, StreamStats, Transport
 from .sweep import LOOPBACK_DELAY_FRAMES
 
 FD_HALF = 40                        # the fractional part of the delay: a 2 x FD_HALF + 1 tap filter, exact (within 0.0001 dB and
@@ -607,7 +607,7 @@ class FakeAnalyzer(Transport):
                 return out
         return out
 
-    def open_stream(self, depth: int) -> Stream:
+    def open_stream(self, depth: int, ahead_s: float = STREAM_QUEUE_S) -> Stream:
         self._check()
         self.streams += 1
         if self.unplug_after_streams is not None and self.streams > self.unplug_after_streams:

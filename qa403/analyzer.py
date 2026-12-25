@@ -37,7 +37,7 @@ from . import protocol as P
 from . import signals
 from .errors import (AboveCeiling, CaptureOnly, NotArmed, NotConnected, OtherUnit, QA403Error, Silenced, TransferError,
                      Unplugged)
-from .transport import DeviceInfo, Transport, UsbTransport, stream_depth
+from .transport import STREAM_QUEUE_S, DeviceInfo, Transport, UsbTransport, stream_depth
 
 REST_INPUT_DBV = 42
 REST_OUTPUT_DBV = -12
@@ -784,12 +784,17 @@ class QA403:
 
     def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
              channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,
-             waveform=None, waveform_hz: Optional[float] = None, round_to_bin: bool = True):
+             waveform=None, waveform_hz: Optional[float] = None, round_to_bin: bool = True,
+             keep_when_full: bool = False, ahead_s: float = STREAM_QUEUE_S):
         """Start a live acquisition for Bench mode (qa403.live): the analyzer streams without a break, the generator
         plays continuously (or not at all, tone_hz None), and consecutive `block`-frame blocks come back from
         next_block(). `hop` (frames, up to `block`) starts a block that often: overlapping blocks, sooner. Use it as a
         context manager so it always stops. A tone needs the output armed. `waveform` (left, right: volts at the device,
-        one length) plays any waveform round and round instead of a tone, under the same ceiling."""
+        one length) plays any waveform round and round instead of a tone, under the same ceiling.
+
+        For a session that plays nothing: `keep_when_full` never throws a block away for a slow reader, and lists what was
+        lost all the same (LiveSession.losses); `ahead_s` is how long the transfers queued with the analyzer last, so how
+        long the program may be held up before the stream runs dry."""
         self._need()
         self._not_live()
         if tone_hz is not None or waveform is not None:
@@ -797,9 +802,10 @@ class QA403:
         from .live import LiveSession
         # A simulated analyzer sped up (pace) stands in for real time, where the reader keeps up: it waits for its reader
         # rather than drop a block, so what is read is the same at any speed (a queue of one is the idle tone's: never read)
-        if not wait_when_full and queue_blocks > 1 and self.pace > 1.0:
+        if not wait_when_full and queue_blocks > 1 and (self.pace > 1.0 or keep_when_full and getattr(self.transport, "realtime", None) is False):
             wait_when_full = True
-        session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop, waveform, waveform_hz, round_to_bin=round_to_bin)
+        session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop, waveform, waveform_hz, round_to_bin=round_to_bin,
+                              keep_when_full=keep_when_full, ahead_s=ahead_s)
         self._live = session
         session.start()
         return session
