@@ -477,7 +477,7 @@ class ByHand(LA.Device):
 
 @pytest.mark.parametrize("ep", [P.EP_DATA_OUT, P.EP_DATA_IN])
 @pytest.mark.parametrize("done", [0, 5])
-def test_a_shallower_queue_never_holds_more_pairs_than_its_depth(monkeypatch, ep, done):
+def test_a_shallower_queue_never_holds_more_pairs_than_its_depth(ep, done):
     """75 pairs asked for; the 40th's output, or its input, is refused, with `done` pairs already back. 39 - done whole pairs
     are in flight then, and that is the depth from there on, whatever completes when."""
     st, dev = usb_stream(75, 0.8, make=ByHand, refuse=lambda e, k: (e, k) == (ep, 40))
@@ -495,8 +495,9 @@ def test_a_shallower_queue_never_holds_more_pairs_than_its_depth(monkeypatch, ep
         while not enough.is_set():
             try:
                 st.put(LA.SILENCE)
-            except (TransferError, OSError):
-                return
+            except TransferError as e:                             # (a busy computer may keep the test from letting any go for
+                if "stopped taking samples" not in str(e):         # as long as a put waits: it is asked for again)
+                    return
     feeder = threading.Thread(target=feed, daemon=True)
     feeder.start()
 
