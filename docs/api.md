@@ -6028,7 +6028,7 @@ envelope (`dt`, `n`, `L`/`R` `{min, max}` per slice) and `zoom {t0, dt, peakS, L
 peak to 250 ms after, in volts. Verdict: the largest |peak| against `limits.pop` (volts). Stopped early, what was
 recorded is saved.
 
-**Lost frames.** Since 0.6x the results also say what is missing from the recording:
+**Lost frames.** Since 0.67.0 the results also say what is missing from the recording:
 
 | Field | What |
 |---|---|
@@ -6072,12 +6072,12 @@ recorded is saved.
   out. `behindMs` does not show a delay that was there from the start. It also does not show a delay in the part of the app
   that collects the recording. If the queue of that part is full, there is a counted loss (`"writer"`).
 
-`lost` is also saved in the run's `.npz` file, as before, but its meaning has changed. Before 0.6x it was the number of
+`lost` is also saved in the run's `.npz` file, as before, but its meaning has changed. Before 0.67.0 it was the number of
 blocks thrown away plus the number of times the stream to the analyzer ran dry. Now three blocks lost in a row are one
-place, and blocks after the end of the recording do not count. The results of a run saved before 0.6x do not have these
+place, and blocks after the end of the recording do not count. The results of a run saved before 0.67.0 do not have these
 fields.
 
-A listening run keeps 0.8 s of transfers queued with the analyzer (0.2 s before 0.6x), so that the app can be held up for
+A listening run keeps 0.8 s of transfers queued with the analyzer (0.2 s before 0.67.0), so that the app can be held up for
 longer before the stream runs dry. It therefore takes about 0.6 s longer to end. If the computer cannot queue that many
 transfers, the run goes on with those that were queued (`queuedMs`), if they last at least 0.2 s. **The longer queue is not
 verified on a real analyzer.** It is also not known what a real analyzer does when the stream to it runs dry: it may pause,
