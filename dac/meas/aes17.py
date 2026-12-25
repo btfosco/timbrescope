@@ -690,11 +690,15 @@ class _Ctx:
                               emphasis=emphasis)
 
     # -- levels re L1 -----------------------------------------------------------------------------------------------
-    def re_l1(self, part: _M.Part) -> Tuple[Optional[float], str]:
-        """The part's level re L1 in dB and the words for its reference."""
+    def re_l1(self, part: _M.Part, ch: Optional[str] = None, want: Optional[float] = None) -> Tuple[Optional[float], str]:
+        """The part's level re L1 in dB and the words for its reference. want: the level its clause asks for, dB re L1: of
+        the level stated and the one the signal sent on channel ch holds (sent_dbfs), the one further from it."""
         lvl = part.spec.level
         if lvl is None:
             return None, ""
+        sent = None if want is None else sent_dbfs(part, ch)
+        if sent is not None:
+            lvl = max((float(lvl), sent), key=lambda v: abs(v - float(self.l1 or 0.0) - want))
         if self.l1 is None:
             return float(lvl), "re 0 dBFS (L1 not known in this run)"
         return float(lvl) - float(self.l1), f"re L1 ({_W.db(self.l1, 'dBFS')})"
@@ -767,6 +771,20 @@ class _Ctx:
             hv = self.held_in_volts(part, ch, h, tone_dbv)
             d = None if hv is None else hv[0]
         return d
+
+
+def sent_dbfs(part: _M.Part, ch: Optional[str] = None) -> Optional[float]:
+    """The level the signal sent holds on channel ch (None: the louder one), dBFS, by its own line list: a tone's line, for
+    a pair the sine with the pair's peak (their amplitudes summed [design errata E6]). None where it holds none, and for a
+    signal whose lines are not its level (a gated tone, a multitone)."""
+    if getattr(part.spec, "kind", "sine") not in ("sine", "sigmod", "pair"):
+        return None
+    by: Dict[str, float] = {}
+    for ln in getattr(part.sent, "lines", ()) or ():
+        if ln.role == "tone" and ln.amp > 0:
+            by[ln.channel] = by.get(ln.channel, 0.0) + float(ln.amp)
+    a = by.get(ch) if ch else max(by.values(), default=None)
+    return None if a is None else _db20(a)
 
 
 def _white_hz(lo: float, hi: float, weight: str = "none", notch: Optional[_F.Notch] = None) -> float:
@@ -1945,7 +1963,7 @@ def thdn_vs_level(inp: MeasInput) -> Result:
             if abs(f0 - REF_HZ) > REF_TOL_HZ:
                 f_off = [f"the tone is at {_hz(f0)}, not {_hz(REF_HZ)}"]
             # ... and so is one played at another level than its step's [AES17 5.1.4], or at a level not stated
-            lvl, ref = ctx.re_l1(part)
+            lvl, ref = ctx.re_l1(part, ch, db)
             if lvl is None:
                 f_off.append(_W.minus(f"the tone's level is not stated, so it is not shown to be the {_W.db(db)} re L1 "
                                       f"step"))
@@ -2066,7 +2084,7 @@ def _l2_for(ctx: _Ctx, part: _M.Part, ch: str) -> Tuple[float, List[str], List[s
                                       f"between ranges (7.2 item 7)")]
         return v, notes, []
     tone = _tone(part, ch)
-    lvl, _ = ctx.re_l1(part)
+    lvl, _ = ctx.re_l1(part, ch, -_T.DR_DOWN_DB)
     down = -lvl if lvl is not None else _T.DR_DOWN_DB
     v = tone.amp_v / math.sqrt(2.0) * 10.0 ** (down / 20.0)
     words = f"L2 not measured in this run: taken as the tone's level scaled up {_W.db(down)}"
@@ -2098,7 +2116,7 @@ def dynamic_range(inp: MeasInput) -> Result:
         l2, l2notes, l2deps = _l2_for(ctx, part, ch)
         edge, bdeps, bnotes = ctx.band(part)
         deps = list(bdeps) + ctx.run_departures(part, low_level=True) + l2deps
-        lvl, ref = ctx.re_l1(part)
+        lvl, ref = ctx.re_l1(part, ch, -_T.DR_DOWN_DB)
         notes_common = ([_band_words(LOW_HZ, edge), "detector RMS", f"dB re L2 ({_W.num(l2, 'V')})"]
                         + ctx.level_notes(part) + bnotes + l2notes)
         # [AES17 6.4.1]: the test signal is at -60 dB re the maximum input level

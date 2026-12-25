@@ -3854,7 +3854,9 @@ end and again after the clock's gate, and a reading that falls short of it depar
 reaches its ends within 0.05 %, AES17's accuracy for a generator's frequency; a level its clause sets (the steps of a
 THD+N level sweep, the −60 dB tone of dynamic range, the −20 dB polarity signals, and those of gain stability, the tone
 pairs, noise modulation, phase, images and overload) is met within 0.01 dB, AES17's accuracy for a digital generator's
-level, and a signal whose level is not stated does not meet it. Signal modulation noise's tone, −5 dBFS, is played at a
+level, by the level stated and by the one the signal sent holds, on each channel, and a signal whose level is not stated
+does not meet it. The steps of gain non-linearity and of low-level noise modulation stand at the levels sent, not at the
+levels in their names. Signal modulation noise's tone, −5 dBFS, is played at a
 level the plan does not state: it is judged by the level the signal itself holds, and departs where that is not known.
 
 **Standings.** A headline figure carries a `standing` `{word, marginDb, ownDb, text}`, `word` one of `verified` (three

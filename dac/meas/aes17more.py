@@ -540,13 +540,29 @@ def _level_ref_note(inp: MeasInput) -> str:
 
 # ---- was the part played as the clause asks? [design 0, rule 3] ------------------------------------------------------
 
-def _re_l1(inp: MeasInput, part: Part) -> Optional[float]:
-    """The part's level as played, dB re L1 (re full scale when L1 is not known, as the run plays it then,
-    [AES17 6.2.1]); None when the part's description carries no level."""
+def _re_l1(inp: MeasInput, part: Part, ch: Optional[str] = None) -> Optional[float]:
+    """The part's level as sent on channel ch (None: the louder one), dB re L1 (re full scale when L1 is not known, as the
+    run plays it then, [AES17 6.2.1]): the signal's own line, else the level stated; None when the part's description
+    carries no level."""
     lvl = getattr(part.spec, "level", None)
     if lvl is None:
         return None
-    return float(lvl) - float(inp.l1_dbfs or 0.0)
+    sent = _played_dbfs(part, ch)
+    # (the line's amplitude gives a level back to some 1e-15 dB: one that is the level stated is printed and drawn as it)
+    return (float(lvl) if sent is None or abs(sent - float(lvl)) < 1e-9 else sent) - float(inp.l1_dbfs or 0.0)
+
+
+def _step_at(inp: MeasInput, part: Part, ch: str, name_db: float, clause: str, what: str) -> Tuple[float, List[str]]:
+    """Where a step named name_db (dB re L1) stands: at the level sent on channel ch, which is what its output is held
+    against [AES17 5.1.4], at its name where no level is known; and the departure where that is not the level it is named
+    by, within the clause's accuracy, or is not known."""
+    sent = _played_dbfs(part, ch)
+    v = _re_l1(inp, part, ch) if sent is None else sent - float(inp.l1_dbfs or 0.0)
+    if v is None:
+        return float(name_db), [_W.minus(f"AES17 {clause}: the level the {_W.db(name_db)} {what} was sent at is not known")]
+    if abs(v - name_db) > AS_ASKED_LEVEL_DB:
+        return v, [_W.minus(f"AES17 {clause}: the {_W.db(name_db)} {what} was sent at {_A17._off_db(v, name_db)} re L1")]
+    return float(name_db) if abs(v - name_db) < 1e-9 else v, []
 
 
 def _played_freq(part: Part) -> Optional[float]:
@@ -558,29 +574,35 @@ def _played_freq(part: Part) -> Optional[float]:
     return min(tones) if tones else None
 
 
-def _played_dbfs(part: Part) -> Optional[float]:
-    """The level the part's signal was played at, dBFS, by its own record of it (the loudest tone on its line list); None
-    where it holds none."""
-    amps = [float(ln.amp) for ln in getattr(part.sent, "lines", ()) or () if ln.role == "tone" and ln.amp > 0]
-    return _A17._db20(max(amps)) if amps else None
+def _played_dbfs(part: Part, ch: Optional[str] = None) -> Optional[float]:
+    """The level the part's signal was sent at on channel ch (None: the louder one), dBFS, by its own line list
+    (dac.meas.aes17.sent_dbfs); None where it holds none."""
+    return _A17.sent_dbfs(part, ch)
 
 
 def _as_asked(clause: str, what: str, inp: MeasInput, part: Part, *, freq_hz: Optional[float] = None,
               level_db: Optional[float] = None) -> List[str]:
-    """Departures where a part was played away from the clause's frequency or level (re L1), or at a level not stated: the
-    program's own check [design 0, rule 3]."""
+    """Departures where a part was played away from the clause's frequency or level (re L1) on any channel it drives, the
+    level sent and the one stated both held to it, or at a level not stated: the program's own check
+    [design 0, rule 3]."""
     out = []
     if freq_hz is not None:
         f = _played_freq(part)
         if f is not None and abs(f / freq_hz - 1.0) > AS_ASKED_FREQ_SHARE:
             out.append(f"AES17 {clause}: {what} at {_W.num(f, 'Hz')}, not {_W.num(freq_hz, 'Hz')}")
     if level_db is not None:
-        lv = _re_l1(inp, part)
-        if lv is None:
+        by = {c: _re_l1(inp, part, c) for c in _channels(part)}
+        stated = getattr(part.spec, "level", None)
+        if stated is None:
             out.append(_W.minus(f"AES17 {clause}: {what}'s level is not stated, so it is not shown to be {_W.db(level_db)} "
                                 f"re L1"))
-        elif abs(lv - level_db) > AS_ASKED_LEVEL_DB:
-            out.append(f"AES17 {clause}: {what} at {_A17._off_db(lv, level_db)} re L1, not {_W.db(level_db)}")
+        else:
+            by = {c: max(v, float(stated) - float(inp.l1_dbfs or 0.0), key=lambda x: abs(x - level_db)) for c, v in by.items()}
+            off = {c: v for c, v in by.items() if abs(v - level_db) > AS_ASKED_LEVEL_DB}
+            for v in dict.fromkeys(off.values()):
+                on = [c for c in off if off[c] == v]
+                where = "" if len(on) == len(by) else f" on {on[0]}"
+                out.append(f"AES17 {clause}: {what} at {_A17._off_db(v, level_db)} re L1{where}, not {_W.db(level_db)}")
     return out
 
 
@@ -894,6 +916,10 @@ def gain_nonlinearity(inp: MeasInput) -> Result:
     if abs(ref_db - LIN_REF_DB) > 1e-9:
         base.append(f"AES17 6.3.7: the reference is at {_W.db(ref_db)} re L1, not {_W.db(LIN_REF_DB)}")
     base += _as_asked("6.3.7", "the tone", inp, ref_part, freq_hz=LIN_FREQ_HZ)
+    # [AES17 5.1.4]: every step stands at the level sent, channel by channel, never at its name: a tone sent 0.2 dB under
+    # its step is 0.2 dB lower at a linear DAC's output too
+    stands = {ch: {d: _step_at(inp, parts[d], ch, d, "6.3.7", "step") for d in steps} for ch in _channels(ref_part)}
+    at = {ch: {d: v for d, (v, _) in by.items()} for ch, by in stands.items()}
     edge = _band_edge(inp)
     lowest = parts[steps[-1]]
     cz = _characterisation(inp)
@@ -935,7 +961,7 @@ def gain_nonlinearity(inp: MeasInput) -> Result:
                                        and not idle_words.startswith(IDLE_FROM_ZERO) else [])
         notes = [f"the tone read through a frequency-domain band-pass (AES17 5.2.10), {_level_band_words(f)}; "
                  f"6.3.7 allows {_W.num(LIN_BAND_MOST_HZ, 'Hz')} at most",
-                 f"departure from a line of slope one through the reference at {_W.db(ref_db)} re L1",
+                 f"departure from a line of slope one through the reference at {_W.db(at[ch][ref_db])} re L1",
                  _level_ref_note(inp), "RMS"]
         if idle is not None:
             notes.append(f"{idle_words}: {_W.db(idle, 'dBV')}")
@@ -951,9 +977,9 @@ def gain_nonlinearity(inp: MeasInput) -> Result:
             if w or lvl is None:
                 step_rs.append((dash(skey, slabel, UNIT_DB, w or "the tone was not found", channel=ch), False))
                 continue
-            dev = lvl - (ref_dbv + (d - ref_db))
-            read.append(d)
-            xs.append(d)
+            dev = lvl - (ref_dbv + (at[ch][d] - at[ch][ref_db]))
+            read.append(at[ch][d])
+            xs.append(at[ch][d])
             ys.append(dev)
             ks.append(skey)
             step_notes = list(notes) + [f"tone {_W.db(lvl, 'dBV')} in its band"]
@@ -963,11 +989,13 @@ def gain_nonlinearity(inp: MeasInput) -> Result:
                                   f"of the idle channel noise")
             step_rs.append((_value(skey, slabel, dev, UNIT_DB, ch, reason="no level", notes=step_notes), True))
             if worst is None or abs(dev) > abs(worst[1]):
-                worst = (d, dev)
+                worst = (at[ch][d], dev)
             if stop:
-                stopped_at = d
+                stopped_at = at[ch][d]
                 break
-        deps = []
+        # a step not sent at the level it is named by, among those read
+        off = {d: ws for d, (v, ws) in stands[ch].items() if v in read}
+        deps = off.pop(ref_db, [])                      # (the reference is every step's)
         if idle is None:
             deps.append("AES17 6.3.7: the idle channel noise is not known, so the stop can't be found")
         elif stopped_at is None and read:
@@ -983,20 +1011,20 @@ def gain_nonlinearity(inp: MeasInput) -> Result:
         # each step is named only now: the stop (or its absence) is the channel's, and departs on every step it
         # exports as on the headline [AES17 6.3.7; design 0, rule 3]; each is not judged against the analyzer's own
         # gain non-linearity, which is not known [AES17 5.2.11]
-        for sr, named in step_rs:
+        for d, (sr, named) in zip(steps, step_rs):
             if named:
                 sr.notes = tuple(sr.notes) + tuple(range_note)
-                sr = _finish(sr, "6.3.7", list(ch_base) + deps, own_db=None, kind="harmonic",
+                sr = _finish(sr, "6.3.7", list(ch_base) + deps + off.get(d, []), own_db=None, kind="harmonic",
                              margin_words=LIN_ACCURACY_UNKNOWN)
             res.readings.append(sr)
-        beyond = [d for d in steps if stopped_at is not None and d < stopped_at]
+        beyond = [d for d in steps if stopped_at is not None and at[ch][d] < stopped_at]
         hnotes = list(notes) + range_note
         if worst is not None:
             hnotes.append(f"largest at {_W.db(worst[0])} re L1")
         if beyond:
             hnotes.append(f"{len(beyond)} step(s) below the stop not read here (10.2's linearity)")
         r = _value(key, label, None if worst is None else worst[1], UNIT_DB, ch, reason="no step could be read",
-                   notes=hnotes, departures=deps)
+                   notes=hnotes, departures=deps + [w for ws in off.values() for w in ws])
         res.readings.append(_finish(r, "6.3.7", ch_base, own_db=None, kind="harmonic",
                                     margin_words=LIN_ACCURACY_UNKNOWN))
         if xs:
@@ -1007,7 +1035,7 @@ def gain_nonlinearity(inp: MeasInput) -> Result:
     # [AES17 6.3.7]: steps of 5 dB at most, down to the step that found the stop, judged on each channel's steps read
     # (dac.meas.aes17.sweep_coverage_departures)
     res.record = {"gainNonlinearity": record, _A17.SWEEP_COVERAGE_RECORD: [
-        _A17.coverage_group("6.3.7", ch, {f"gainNonlinearity:{_k(d)}": d for d in steps}, step="levels",
+        _A17.coverage_group("6.3.7", ch, {f"gainNonlinearity:{_k(d)}": at[ch][d] for d in steps}, step="levels",
                             most_db=LIN_STEP_DB, slack_db=AS_ASKED_LEVEL_DB, also=[key],
                             stop_db=(record.get(ch) or {}).get("stopDb"),
                             stop_words=f"where the tone came within {_W.db(LIN_STOP_OVER_IDLE_DB)} of the idle "
@@ -1110,14 +1138,6 @@ def signal_mod_noise(inp: MeasInput) -> Result:
         base.append(f"AES17 6.4.4: the tone at {_W.num(played, 'Hz', n=5)}, not {_W.num(want, 'Hz', n=5)} (0.4999 of the "
                     f"{_W.num(edge / 1000.0, 'kHz')} band-edge set): a recording can't be given another tone, so a new "
                     f"run is needed to read at this band-edge")
-    # [AES17 6.4.4]: the tone 5 dB below full scale: as stated, else as the signal played holds it (its own line)
-    lv = float(part.spec.level) if part.spec.level is not None else _played_dbfs(part)
-    if lv is None:
-        base.append(_W.minus(f"AES17 6.4.4: the tone's level is not stated, so it is not shown to be "
-                             f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
-    elif abs(lv - _TN.SIGMOD_DBFS) > _A17.LEVEL_TOL_DB + 1e-9:
-        base.append(_W.minus(f"AES17 6.4.4: the tone at {_A17._off_db(lv, _TN.SIGMOD_DBFS, 'dBFS')}, not "
-                             f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
     bands = _nominal_thirds(*SIGMOD_BANDS_HZ)
     record: Dict[str, Any] = {"envelopeBandHz": SIGMOD_ENVELOPE_HALF_HZ, "scale": "2√2/π of the RMS envelope"}
     fs = _fs(part)
@@ -1146,6 +1166,16 @@ def signal_mod_noise(inp: MeasInput) -> Result:
         # with the program's own bands about the odd multiples) and is stated in the notes; a band about an odd
         # multiple cut at the capture's reach departs
         ch_deps = []
+        # [AES17 6.4.4]: the tone 5 dB below full scale: as the signal sent holds it on this channel (its own line) and as
+        # stated, the one further off counting
+        lvs = [v for v in (part.spec.level, _played_dbfs(part, ch)) if v is not None]
+        lv = max(lvs, key=lambda v: abs(float(v) - _TN.SIGMOD_DBFS), default=None)
+        if lv is None:
+            ch_deps.append(_W.minus(f"AES17 6.4.4: the tone's level is not stated, so it is not shown to be "
+                                    f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
+        elif abs(lv - _TN.SIGMOD_DBFS) > AS_ASKED_LEVEL_DB:
+            ch_deps.append(_W.minus(f"AES17 6.4.4: the tone at {_A17._off_db(lv, _TN.SIGMOD_DBFS, 'dBFS')}, not "
+                                    f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
         cut = [h for h in mult[1:] if h * f0 + SIGMOD_ENVELOPE_HALF_HZ > top]
         if cut:
             ch_deps.append(f"AES17 6.4.4: the band about {', '.join(str(h) for h in cut)} times the tone reaches past "
@@ -1361,9 +1391,6 @@ def noise_mod_low(inp: MeasInput) -> Result:
     base = _general_departures(inp, *[parts[d] for d in levels], low_level=True)
     if len(levels) < 2:
         base.append("AES17 6.4.5: only one level was read")
-    if abs(levels[0] - NOISE_MOD_TOP_DB) > AS_ASKED_LEVEL_DB:
-        base.append(f"AES17 6.4.5: the levels start at {_A17._off_db(levels[0], NOISE_MOD_TOP_DB)} re L1, not "
-                    f"{_W.db(NOISE_MOD_TOP_DB)}")
     base += _as_asked("6.4.5", "the tone", inp, parts[levels[0]], freq_hz=NOISE_MOD_FREQ_HZ)
     edge = _band_edge(inp)
     first = parts[levels[0]]
@@ -1392,7 +1419,14 @@ def noise_mod_low(inp: MeasInput) -> Result:
             owns.append(_own_noise_dbv(inp, p, ch, NOISE_MOD_BAND_HZ))
         # [AES17 6.4.5]: 10 dB steps down to the stop, judged on this channel's levels read; a level played after the
         # stop is no step of the clause
-        ch_base = list(base) + _steps_departure("6.4.5", used, NOISE_MOD_STEP_DB) + stop_deps
+        # (each at the level sent on this channel, never at its name [AES17 5.1.4])
+        sent_at = {d: _step_at(inp, parts[d], ch, d, "6.4.5", "level") for d in levels}
+        at = {d: v for d, (v, _) in sent_at.items()}
+        ch_base = list(base) + ([] if abs(at[levels[0]] - NOISE_MOD_TOP_DB) <= AS_ASKED_LEVEL_DB else [
+            f"AES17 6.4.5: the levels start at {_A17._off_db(at[levels[0]], NOISE_MOD_TOP_DB)} re L1, not "
+            f"{_W.db(NOISE_MOD_TOP_DB)}"]) + [
+            w for d in used if d != levels[0] or at[d] == d for w in sent_at[d][1]]
+        ch_base += _steps_departure("6.4.5", [at[d] for d in used], NOISE_MOD_STEP_DB) + stop_deps
         dof = min(dofs) if dofs else 0.0
         m = len(dofs)
         each = unchanging_spread_db(dof, m, 1) if m >= 2 else None
@@ -1654,7 +1688,12 @@ def gain_stability(inp: MeasInput) -> Result:
         return _absent(res, key, label, UNIT_DB, reason)
     parts.sort(key=lambda t: t[0])
     base = _general_departures(inp, *[p for _, _, p in parts])
-    base += _as_asked("6.2.5", "the tone", inp, parts[0][2], freq_hz=LIN_FREQ_HZ, level_db=STAB_LEVEL_DB)
+    # every reading's tone, not the first one's alone: the first departure of each kind, with how many depart
+    asked = [_as_asked("6.2.5", "the tone", inp, p, freq_hz=LIN_FREQ_HZ, level_db=STAB_LEVEL_DB) for _, _, p in parts]
+    some = [ds for ds in asked if ds]
+    if some:
+        base += some[0] + ([] if len(some) == len(asked) and all(ds == some[0] for ds in some) else [
+            f"AES17 6.2.5: {len(some)} of {len(asked)} readings were not of the clause's tone"])
     # the readings that could not be read, counted, with each reason (an overload before any other)
     why_out = dict.fromkeys(str(_not_ready(p)) for p in sorted(out.values(), key=lambda p: not p.capture.overloaded))
     lost = f"{len(out)} of {len(out) + len(parts)} readings could not be read: {'; '.join(why_out)}" if out else ""
@@ -2137,7 +2176,7 @@ def overload(inp: MeasInput) -> Result:
     played = _re_l1(inp, part)
     played_hz = _played_freq(part)
     played_words = ("at a level not in the part's description" if played is None else
-                    f"at {_W.db(played)} re L1 ({_W.db(float(part.spec.level), 'dBFS')})")
+                    f"at {_W.db(played)} re L1 ({_W.db(played + float(inp.l1_dbfs), 'dBFS')})")
     for ch in _channels(part):
         tones = _tones(part, ch)
         if not tones:

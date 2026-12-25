@@ -15,7 +15,10 @@ _native_dir = TA._native_dir
 
 
 def _with_level(part, level):
-    return dataclasses.replace(part, spec=dataclasses.replace(part.spec, level=level))
+    """The part as if it had been asked and sent at another level (None: at one not stated)."""
+    k = 1.0 if level is None else 10.0 ** ((level - part.spec.level) / 20.0)
+    sent = dataclasses.replace(part.sent, lines=tuple(dataclasses.replace(ln, amp=ln.amp * k) for ln in part.sent.lines))
+    return dataclasses.replace(part, spec=dataclasses.replace(part.spec, level=level), sent=sent)
 
 
 @pytest.fixture(scope="module")
