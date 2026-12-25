@@ -18,7 +18,8 @@ import numpy as np
 import pytest
 
 from app import export as XP
-from app.controller import ApiError, Controller, _wav_header
+from app.capture import wav_header
+from app.controller import ApiError, Controller
 from app.store import Store
 from qa403 import protocol as P
 
@@ -266,7 +267,7 @@ def test_the_wav_is_not_the_record_it_rounds_and_no_more_and_the_old_samples_are
         assert err.max() > 0                                          # and it does round: the WAV is not the record
     # the export as it was before the notes: the same header fields and the same samples at the same place, so a reader
     # that assumes the data at byte 44, or skips chunks it doesn't know, reads what it read before
-    old = _wav_header(48000, info["frames"]) + x.astype("<f4").tobytes()
+    old = wav_header(48000, info["frames"]) + x.astype("<f4").tobytes()
     n = info["frames"] * 8
     assert wav[8:44] == old[8:44] and wav[44:44 + n] == old[44:] and len(wav) > len(old)
     assert int.from_bytes(wav[4:8], "little") == len(wav) - 8 and wav[44 + n:44 + n + 4] == b"LIST"
