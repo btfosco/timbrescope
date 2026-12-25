@@ -354,13 +354,13 @@ class LiveSession:
             raise ValueError("a live block is at least 256 frames")
         self.listens = tone_hz is None and waveform is None      # it plays nothing, and hasn't: one thread only reads
         if not ahead_s >= STREAM_QUEUE_S:
-            raise ValueError(f"ahead_s is {STREAM_QUEUE_S:g} s or more")
+            raise ValueError(f"ahead_s must be {STREAM_QUEUE_S:g} s or more")
         if ahead_s != STREAM_QUEUE_S and not self.listens:
-            raise ValueError(f"more than {STREAM_QUEUE_S:g} s may be queued with the analyzer only by a session that plays nothing: "
-                             f"what is queued is already decided, so a change of the tone would be heard {ahead_s:g} s late")
+            raise ValueError(f"ahead_s can be more than {STREAM_QUEUE_S:g} s only if the session plays nothing. A change of the tone would "
+                             f"otherwise be heard {ahead_s:g} s late, because the queued output cannot be changed.")
         if keep_when_full and not self.listens:
-            raise ValueError("keep_when_full is for a session that plays nothing: one that plays reads its inputs in the "
-                             "thread that plays, which can't wait for whoever takes the blocks")
+            raise ValueError("keep_when_full can be used only if the session plays nothing. A session that plays also reads its inputs "
+                             "in the thread that plays, and that thread cannot wait until the blocks are taken.")
         self.ahead_s = float(ahead_s)
         self.keep_when_full = bool(keep_when_full)       # no block thrown away for a slow reader, and what is lost listed
         self.qa = qa
@@ -432,7 +432,8 @@ class LiveSession:
         """Change what the outputs play; returns the frequency used (bin-centred for the block). A level change ramps;
         a new frequency fades out and back in; a level that needs another output range restarts the stream."""
         if self.keep_when_full or self.ahead_s != STREAM_QUEUE_S:
-            raise ValueError("this session plays nothing: it was started with keep_when_full or a longer ahead_s")
+            raise ValueError("this session cannot play a tone, because it was started with keep_when_full or with ahead_s above "
+                             f"{STREAM_QUEUE_S:g} s")
         chans = channels or (self._tone[2] if self._tone else "L")
         t = self._checked(tone_hz, tone_dbv, chans)
         rng = self.qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * self.qa.out_scale)
@@ -448,7 +449,8 @@ class LiveSession:
     def set_input_range(self, dbv: int) -> None:
         P.input_range_index(dbv)
         if self.keep_when_full:
-            raise ValueError("a session started with keep_when_full is one stream, on one input range")
+            raise ValueError("the input range cannot be changed in a session started with keep_when_full, because the session is a "
+                             "single stream")
         with self._lock:
             self._cmds.append(("range", dbv))
 
@@ -490,7 +492,7 @@ class LiveSession:
 
     @staticmethod
     def _not_ended() -> str:
-        return "the analyzer's stream has not stopped: nothing else can use the analyzer until it does"
+        return "the analyzer's stream has not stopped. Nothing else can use the analyzer until it stops."
 
     def stop(self, timeout: float = 5.0) -> None:
         """Fade out, play a little silence, stop streaming. Safe to call twice. A session that hasn't ended within

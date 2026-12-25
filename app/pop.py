@@ -126,7 +126,7 @@ def _acquire(ctx: E.Ctx) -> E.Raw:
     need = int(math.ceil(dur * fs / BLOCK)) * BLOCK
     ls, rs, got, peak, over, cancelled, ended = [], [], 0, 0.0, False, False, False
     meds = []                          # each block's median: the resting level so far, for the largest-so-far shown
-    ctx.progress(0, need, "Starting: don't switch yet")      # (until the first block: what is switched before it is not recorded)
+    ctx.progress(0, need, "Starting: don't switch the device yet")      # (until the first block: what is switched before it is not recorded)
     said, filled = 0.0, 0
     with qa.live(block=BLOCK, queue_blocks=8, keep_when_full=True, ahead_s=AHEAD_S) as sess:
         while got < need:
@@ -190,30 +190,34 @@ def loss_words(losses: List[dict], fs: int, joined: Optional[Dict[str, List[str]
     else:
         long = ("up to " if bounded else "") + _span(most)
     n, first = len(losses), losses[0]["frame"] / fs
-    where = f", {first:.2f} s in" if n == 1 else f" at {n} places, the first {first:.2f} s in"
-    text = f"Part of the recording {'may be' if len(guessed) == n else 'is'} missing: {long}{where}. "
+    where = f" at {first:.2f} s" if n == 1 else f" at {n} places, the first at {first:.2f} s"
+    text = f"{MAY_BE if len(guessed) == n else IS}: {long}{where}. "
     if guessed:
         late = sum(e["withinFrames"] if e in bounded else e["frames"] or 0 for e in guessed) / fs
-        text += (f"A pop there may have been missed, and times after {guessed[0]['frame'] / fs:.2f} s may be "
+        text += (f"A pop there may have been missed. Times after {guessed[0]['frame'] / fs:.2f} s may be "
                  + ("too early. " if unknown else f"{'up to' if bounded or len(guessed) > 1 else 'about'} {_span(late)} too early. "))
     else:
-        text += "A pop there was missed. "
+        text += "Any pop there was missed. "
     at = {key: " on " + " and ".join(f"IN {c}" for c in joined[key]) for key in JOINED if (joined or {}).get(key)}
     if at:
         same = len(set(at.values())) == 1              # (the inputs named once where they are the same)
         said = " and ".join(f"the {JOINED[key]}{'' if same else on}" for key, on in at.items()) + (next(iter(at.values())) if same else "")
-        text += (f"{said[0].upper()}{said[1:]} {'were' if len(at) > 1 else 'was'} found where the recording may be joined, and "
-                 "may come from the join, not from the device. ")
+        text += (f"{said[0].upper()}{said[1:]} {'were' if len(at) > 1 else 'was'} found where part of the recording may be missing. "
+                 f"{'They' if len(at) > 1 else 'It'} may come from the gap, not from the device. ")
     if (joined or {}).get("duration"):
         text += (f"The transient duration on {' and '.join(f'IN {c}' for c in joined['duration'])} was found where part of the recording "
                  "may be missing. It may be too short. ")
     if not quiet:
-        text += ("No quarter second of the recording is whole. The resting level and the quietest quarter second can't be stated, "
-                 "and a pop can't be told from the noise. ")
-    return text + "Listen again with less running on the computer."
+        text += ("Too much of the recording is missing to measure the resting level and the quietest quarter second, so a pop can't "
+                 "be told from the noise. ")
+    return text + AGAIN
 
 
-JOINED = {"peakAV": "A-weighted peak", "truePeakV": "peak between the samples"}      # what a join can make, no sample of it being larger
+# found again by their words: the check's name and reason (dac.names), and the notice (app.present_analog2)
+IS, MAY_BE = "Part of the recording is missing", "Part of the recording may be missing"
+AGAIN = "Run the measurement again. Closing other programs may help."
+# what a join can make, no sample of it being larger
+JOINED = {"peakAV": "A-weighted peak", "truePeakV": "largest peak between the samples"}
 
 
 def _channel(x: np.ndarray, fs: int, load: float, gaps: Spans = (), joins: Spans = ()) -> dict:
@@ -306,7 +310,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     summary = ("Pop " + " / ".join(_volts(chans[c]["peakV"]) if chans[c]["found"] else "none" for c in "LR")
                + (f" peak, {chans[big]['atS']:.2f} s in" if found else " in " + f"{n / fs:.0f} s"))
     if not judged:
-        summary = f"Pop not judged: too much of the {n / fs:.0f} s is missing"
+        summary = "Pop not judged: too much of the recording is missing"
     checks = []
     if losses:
         checks.append({"level": "warn", "text": loss_words(losses, fs, {k: [c for c in "LR" if k in chans[c].get("atJoin", ())]
@@ -320,7 +324,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if meta.get("cancelled"):
         checks.append({"level": "warn", "text": "Stopped early: what was recorded is saved."})
     if meta.get("stopFailed"):
-        checks.append({"level": "warn", "text": f"The analyzer's stream couldn't be stopped after the recording ({meta['stopFailed']}). If "
+        checks.append({"level": "warn", "text": f"The analyzer's stream could not be stopped after the recording ({meta['stopFailed']}). If "
                                                 "the next run fails, unplug the analyzer, plug it back in and connect again."})
     return {"waited": raw.meta.get("waited"), "meas": "pop", "fs": fs, "duration": E.num(n / fs, 3), "asked": meta.get("asked"), "inputRange": meta["input_range"],
             "overloaded": bool(meta.get("overloaded")), "loadOhms": load or None, "channels": chans, "graph": graph,

@@ -751,7 +751,7 @@ def test_no_reason_name_or_word_of_another_page_is_written_over_and_none_of_thes
         mine, theirs = _literals(name, key)
         assert len(mine) == len(set(mine)), (name, [k for k in mine if mine.count(k) > 1])
         assert not set(mine) & theirs, (name, set(mine) & theirs)
-    assert "pop" not in NM.REASONS["blocks-lost"]["why"].lower() and NM.REASONS["pop-blocks-lost"]["why"] == "A pop in a missing part was missed."
+    assert "pop" not in NM.REASONS["blocks-lost"]["why"].lower() and NM.REASONS["pop-blocks-lost"]["why"] == "Any pop in a missing part was missed."
     # every reason of these pages that is not "noted" says what to do
     mine, _ = _literals("REASONS", "wave-inverted")
     for k in mine:

@@ -561,7 +561,7 @@ def test_a_stream_that_could_not_be_stopped_is_said_with_the_recording(monkeypat
     raw = POP.acquire(E.Ctx(qa, s))
     r = POP.analyse(raw, s)
     assert len(raw.arrays["L"]) == 47 * 8192 and raw.meta["stopFailed"] == "register 8 write failed: a pipe error" == r["stopFailed"]
-    text, = [c["text"] for c in r["checks"] if "couldn't be stopped" in c["text"]]
+    text, = [c["text"] for c in r["checks"] if "could not be stopped" in c["text"]]
     assert "pipe error" in text
 
 

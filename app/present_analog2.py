@@ -580,15 +580,15 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             if not x:
                 out[c] = dash("no reading")
             elif need_found and not x.get("found"):
-                out[c] = dash("no pop", "not measured") if not unjudged(x) else dash("no quiet stretch to tell a pop by")
+                out[c] = dash("no pop", "not measured") if not unjudged(x) else dash("too much of the recording is missing")
             else:
                 cl = fn(x, c)
                 if not x.get("found") and not quiet_too and cl.get("value") is not None:
-                    cl.update(standing="not judged", why="no quiet stretch to tell a pop by") if unjudged(x) else \
+                    cl.update(standing="not judged", why="too much of the recording is missing") if unjudged(x) else \
                         cl.update(standing="below the noise", why="under ten times the quiet")
                 if key and key in (x.get("atJoin") or ()) and cl.get("value") is not None:
                     cl.update(standing="not judged", why="part of it may be missing" if key == "duration" else
-                              "may come from the join, not from the device")
+                              "may come from a gap in the recording")
                 out[c] = _clip(cl, clip_why) if clipped and not quiet_too else cl
         return out
 
@@ -633,7 +633,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     def quiet(x, c):
         if not _ok(x.get("quietDbv")):
-            return dash("no quarter second is whole" if unjudged(x) else "no reading")
+            return dash("too much of the recording is missing" if unjudged(x) else "no reading")
         cl = PR.cell(float(x["quietDbv"]), _dbv(x["quietDbv"], 1), "dBV", "level", standing="measured")
         if _ok(x.get("quietRms")):
             cl["alt"] = " ".join(_v(float(x["quietRms"])))
@@ -651,7 +651,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
 
     def rest(x, c):
         if not _ok(x.get("restV")):
-            return dash("not read by this run's version" if "restV" not in x else "no quarter second is whole" if unjudged(x) else "no reading")
+            return dash("not read by this run's version" if "restV" not in x else "too much of the recording is missing" if unjudged(x) else "no reading")
         return PR.cell(float(x["restV"]) * 1000, _sg(float(x["restV"]) * 1000, 3), "mV", "plain", standing="measured")
     figs.append(_fig("rest", "The analyzer's resting level, taken off", per(rest, need_found=False, quiet_too=True), False, 13,
                      detail=[["What", "the mean of the quietest stretch: steady, the analyzer's own (the inputs are AC-coupled)"]]))
@@ -1263,18 +1263,20 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             do = "Switch the device while it listens; a small pop may need a more sensitive Input range."
         elif cid == "pop.lost":
             # (its own words, app.pop.loss_words: how much, at how many places and the first of them; what it means for the
-            # times where they may be off; what to do. Where they are too long together, without the first place)
+            # times where they may be off; what to do. Where they are too long together, without the first place, without the
+            # "about" of a length that "may be", or without what may help)
             head, _, rest = text.partition(". ")
-            early = re.search(r"times after [\d.]+ s may be .*?too early", rest)
+            early = re.search(r"Times after [\d.]+ s may be .*?too early", rest)
             # (one thing beside what is missing, the worst: no reading of a pop, a peak that may not be the device's, the times)
             means = ("A pop can't be told from the noise. " if "can't be told from the noise" in rest else
-                     "A peak may come from the join, not from the device. " if "may come from the join" in rest else
-                     f"{early.group(0)[0].upper()}{early.group(0)[1:]}. " if early else "")
-            do = means + "Listen again with less running on the computer."
-            if len(f"{head}. {do}") > PR.NOTICE_MAX:
-                head = re.sub(r", the first [\d.]+ s in$", "", head)
+                     "A peak there may not come from the device. " if "may come from the gap" in rest else
+                     f"{early.group(0)}. " if early else "")
+            from .pop import AGAIN as again
+            less = re.sub(r", the first at [\d.]+ s$", "", head)
+            head, do = next(((h, w + a) for a in (again, again.split(". ")[0] + ".") for w in (means, means.replace(" about ", " "))
+                             for h in (head, less) if len(f"{h}. {w}{a}") <= PR.NOTICE_MAX), (less, means + again))
         elif cid == "pop.not_stopped":
-            head = "The analyzer's stream couldn't be stopped after the recording"
+            head = "The analyzer's stream could not be stopped after the recording"
             do = "If the next run fails, unplug the analyzer, plug it back in and connect again."
         elif cid == "wave.unsettled":
             head = (named if ins else "An input") + " had not settled when the next edge came"

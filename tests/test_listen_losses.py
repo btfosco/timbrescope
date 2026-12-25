@@ -355,7 +355,7 @@ def test_switch_now_is_said_only_once_what_arrives_is_recorded(monkeypatch):
     monkeypatch.setattr(LV.LiveSession, "next_block", next_block)
     qa, _ = LA.analyzer()
     POP.acquire(E.Ctx(qa, settings(), progress=lambda k, n, msg: said.append(msg)))
-    assert said[0] == "Starting: don't switch yet"
+    assert said[0] == "Starting: don't switch the device yet"
     assert said[1:3] == ["a block", "Listening: switch the device now"] and said.count(said[2]) == 1
 
 
@@ -441,7 +441,8 @@ def test_with_no_quarter_second_whole_the_rest_and_the_quiet_are_not_stated(fill
         assert (x["restV"], x["quietRms"], x["quietDbv"], x["found"]) == (None, None, None, None)
         assert abs(x["peakV"]) < 2e-5                                # over the middle of what there is, not over zero
     text, = [c["text"] for c in r["checks"]]
-    assert "The resting level and the quietest quarter second can't be stated" in text and "Nothing stood out" not in text
+    assert ("Too much of the recording is missing to measure the resting level and the quietest quarter second, so a pop can't be "
+            "told from the noise.") in text and "Nothing stood out" not in text
     assert "none" not in r["summary"] and "not judged" in r["summary"]
 
 
@@ -456,7 +457,8 @@ def joined(cut_at=1.005, seconds=0.048, hum=1e-3, thump=None, around=2048, place
     return raw
 
 
-JOIN = "may come from the join, not from the device"
+JOIN = "may come from the gap, not from the device"
+MARK = "may come from a gap in the recording"
 
 
 def test_a_peak_at_the_join_of_an_estimated_loss_is_said_to_be_possibly_the_joins():
@@ -480,12 +482,13 @@ def test_a_peak_at_the_join_of_an_estimated_loss_is_said_to_be_possibly_the_join
 
 @pytest.mark.parametrize("at, said", [
     ({"peakAV": ["L"]}, "The A-weighted peak on IN L was found"),
-    ({"peakAV": ["L", "R"], "truePeakV": ["L", "R"]}, "The A-weighted peak and the peak between the samples on IN L and IN R were found"),
-    ({"peakAV": ["L", "R"], "truePeakV": ["R"]}, "The A-weighted peak on IN L and IN R and the peak between the samples on IN R were found"),
+    ({"peakAV": ["L", "R"], "truePeakV": ["L", "R"]}, "The A-weighted peak and the largest peak between the samples on IN L and IN R were found"),
+    ({"peakAV": ["L", "R"], "truePeakV": ["R"]}, "The A-weighted peak on IN L and IN R and the largest peak between the samples on IN R were found"),
 ])
 def test_the_warning_names_the_peaks_and_their_inputs(at, said):
     text = POP.loss_words([entry(96000, 2304, True, 5, 2048)], 48000, at)
-    assert f"too early. {said} where the recording may be joined, and may come from the join, not from the device. Listen" in text
+    it = "They" if "were" in said else "It"
+    assert f"too early. {said} where part of the recording may be missing. {it} may come from the gap, not from the device. Run" in text
 
 
 def test_the_results_page_marks_a_peak_that_may_be_the_joins():
@@ -493,8 +496,8 @@ def test_the_results_page_marks_a_peak_that_may_be_the_joins():
     r = POP.analyse(joined(), ST.defaults())
     figs = {f["id"]: f for f in PA._pop(r, {})["figures"]}
     for cl in figs["aPeak"]["per"].values():
-        assert cl["standing"] == "not judged" and cl["why"] == JOIN and cl["value"] is not None
-    assert figs["aPeak"]["standing"] == "not judged" and JOIN not in str(figs["peak"])     # the largest sample is one that was read
+        assert cl["standing"] == "not judged" and cl["why"] == MARK and cl["value"] is not None
+    assert figs["aPeak"]["standing"] == "not judged" and MARK not in str(figs["peak"])     # the largest sample is one that was read
     clean = {f["id"]: f for f in PA._pop(POP.analyse(recording(hum=1e-3), ST.defaults()), {})["figures"]}
     assert clean["aPeak"]["standing"] == "below the noise"
 
@@ -559,34 +562,34 @@ def entry(frame, frames, estimated=False, within=0, around=0, cause=None):
             "filled": not estimated, "withinFrames": within, "placeWithinFrames": around}
 
 
-AGAIN = " Listen again with less running on the computer."
+AGAIN = " Run the measurement again. Closing other programs may help."
 
 
 @pytest.mark.parametrize("losses, text", [
-    ([entry(96000, 4608)], "Part of the recording is missing: 96 ms, 2.00 s in. A pop there was missed." + AGAIN),
+    ([entry(96000, 4608)], "Part of the recording is missing: 96 ms at 2.00 s. Any pop there was missed." + AGAIN),
     ([entry(48000, 2400), entry(96000, 57600)],
-     "Part of the recording is missing: 1.25 s at 2 places, the first 1.00 s in. A pop there was missed." + AGAIN),
+     "Part of the recording is missing: 1.25 s at 2 places, the first at 1.00 s. Any pop there was missed." + AGAIN),
     ([entry(96000, 2304, True, 5, 2048)],
-     "Part of the recording may be missing: 48 ms, 2.00 s in. A pop there may have been missed, and times after 2.00 s may be "
+     "Part of the recording may be missing: 48 ms at 2.00 s. A pop there may have been missed. Times after 2.00 s may be "
      "about 48 ms too early." + AGAIN),
     ([entry(48000, 2304), entry(96000, 2304, True, 5, 2048)],
-     "Part of the recording is missing: 96 ms at 2 places, the first 1.00 s in. A pop there may have been missed, and times "
-     "after 2.00 s may be about 48 ms too early." + AGAIN),
+     "Part of the recording is missing: 96 ms at 2 places, the first at 1.00 s. A pop there may have been missed. Times after "
+     "2.00 s may be about 48 ms too early." + AGAIN),
     ([entry(96000, None, True, 192, 2048)],
-     "Part of the recording may be missing: up to 4.0 ms, 2.00 s in. A pop there may have been missed, and times after 2.00 s "
-     "may be up to 4.0 ms too early." + AGAIN),
+     "Part of the recording may be missing: up to 4.0 ms at 2.00 s. A pop there may have been missed. Times after 2.00 s may "
+     "be up to 4.0 ms too early." + AGAIN),
     ([entry(96000, 2400, True, 5, 2048), entry(144000, 4800, True, 5, 2048)],
-     "Part of the recording may be missing: 150 ms at 2 places, the first 2.00 s in. A pop there may have been missed, and "
-     "times after 2.00 s may be up to 150 ms too early." + AGAIN),
+     "Part of the recording may be missing: 150 ms at 2 places, the first at 2.00 s. A pop there may have been missed. Times "
+     "after 2.00 s may be up to 150 ms too early." + AGAIN),
     ([entry(48000, 2400), entry(96000, None, True, 192, 2048)],
-     "Part of the recording is missing: up to 54 ms at 2 places, the first 1.00 s in. A pop there may have been missed, and "
-     "times after 2.00 s may be up to 4.0 ms too early." + AGAIN),
+     "Part of the recording is missing: up to 54 ms at 2 places, the first at 1.00 s. A pop there may have been missed. Times "
+     "after 2.00 s may be up to 4.0 ms too early." + AGAIN),
     ([entry(48000, None, True, 192, 2048), entry(96000, None, True, None, 9000, "unsettled")],
-     "Part of the recording may be missing: an unknown length at 2 places, the first 1.00 s in. A pop there may have been "
-     "missed, and times after 1.00 s may be too early." + AGAIN),
+     "Part of the recording may be missing: an unknown length at 2 places, the first at 1.00 s. A pop there may have been "
+     "missed. Times after 1.00 s may be too early." + AGAIN),
     ([entry(96000, None, True, None, 200000, "unsettled")],
-     "Part of the recording may be missing: an unknown length, 2.00 s in. A pop there may have been missed, and times after "
-     "2.00 s may be too early." + AGAIN),
+     "Part of the recording may be missing: an unknown length at 2.00 s. A pop there may have been missed. Times after 2.00 s "
+     "may be too early." + AGAIN),
 ])
 def test_the_warning_says_what_was_lost_what_it_means_and_what_to_do(losses, text):
     raw = recording()
@@ -595,6 +598,46 @@ def test_the_warning_says_what_was_lost_what_it_means_and_what_to_do(losses, tex
     assert POP.loss_words(losses, 48000) == text
     # (in the run's own warning, a line more where a peak of its noise happens to lie in the uncertain part)
     assert c["level"] == "warn" and c["text"].startswith(text[:-len(AGAIN)]) and c["text"].endswith(AGAIN)
+
+
+@pytest.mark.parametrize("raw, cause, reason, notice", [
+    # (at most 160 characters: the second goes without its first place, the third without "about", 163 with it, and the fifth
+    # without what may help)
+    (dict(filled=[(2.0, 0.048)]), "pop.lost", "parts missing",
+     "Part of the recording is missing: 48 ms at 2.00 s. Run the measurement again. Closing other programs may help."),
+    (dict(filled=[(0.2 * k, 0.05) for k in range(20)]), "pop.lost", "parts missing",
+     "Part of the recording is missing: 1.00 s at 20 places. A pop can't be told from the noise. Run the measurement again. Closing "
+     "other programs may help."),
+    (dict(losses=[(96000, 2304)]), "pop.lost", "parts may be missing",
+     "Part of the recording may be missing: 48 ms at 2.00 s. Times after 2.00 s may be 48 ms too early. Run the measurement again. "
+     "Closing other programs may help."),
+    (dict(losses=[(48240, 2304)]), "pop.lost", "parts may be missing",
+     "Part of the recording may be missing: 48 ms at 1.00 s. A peak there may not come from the device. Run the measurement again. "
+     "Closing other programs may help."),
+    (dict(losses=[(96000, 2400), (144000, 4800)]), "pop.lost", "parts may be missing",
+     "Part of the recording may be missing: 150 ms at 2 places, the first at 2.00 s. Times after 2.00 s may be up to 150 ms "
+     "too early. Run the measurement again."),
+    (dict(stopFailed="a pipe error"), "pop.not_stopped", "not stopped",
+     "The analyzer's stream could not be stopped after the recording. If the next run fails, unplug the analyzer, plug it back in and "
+     "connect again."),
+])
+def test_the_notice_and_the_check_find_the_runs_own_sentences(raw, cause, reason, notice):
+    """The notice above the cards and the check beside them are made by looking for the warning's own words: each case of
+    them is found, so that neither can be reworded alone."""
+    from app import present as PR
+    losses = [entry(a, m, True, 5, 2048) for a, m in raw.get("losses", [])]
+    if losses and losses[0]["frame"] == 48240:                     # the hum cut at its crest: the A-weighted peak is the join's
+        run = joined()
+    elif losses:                                                   # (a pop well away from them, so that no peak is at a gap)
+        run = recording(thump=(0.5, 0.5))
+        run.meta.update(lost=len(losses), losses=losses, lostFrames=sum(e["frames"] for e in losses), behindMs=1.0, queuedMs=800)
+    else:
+        run = recording(**raw)
+    r = POP.analyse(run, ST.defaults())
+    p = PR.present("pop", {"results": r, "settings": ST.defaults()})
+    n, = [n for n in p["notices"] if n["cause"] == cause]
+    assert n["text"] == notice and len(n["text"]) <= PR.NOTICE_MAX
+    assert reason in json.dumps(p["checks"])
 
 
 def test_a_run_saved_by_an_earlier_version_reads_as_it_did():
@@ -616,7 +659,7 @@ def ctl(tmp_path):
     c.shutdown()
 
 
-@pytest.mark.parametrize("how, head", [("short", "Part of the recording is missing: 21 ms, "), ("pause", "Part of the recording may be missing: 21 ms, ")])
+@pytest.mark.parametrize("how, head", [("short", "Part of the recording is missing: 21 ms at "), ("pause", "Part of the recording may be missing: 21 ms at ")])
 def test_through_the_app_the_loss_is_on_the_results_page_and_in_the_saved_run(ctl, how, head):
     ctl.qa.transport.noise, ctl.qa.transport.source = False, LA.Numbered(ctl.qa)
     ctl.qa.transport.lose = [(20 * CHUNK + 1048, 1000, how)]        # 1000 frames at 48 kHz: 20.8 ms
@@ -626,7 +669,9 @@ def test_through_the_app_the_loss_is_on_the_results_page_and_in_the_saved_run(ct
     r = got["results"]
     assert r["lost"] == 1 and r["lostFrames"] == 1000 and r["losses"][0]["cause"] == {"short": "short", "pause": "stream"}[how]
     n, = [n for n in got["present"]["notices"] if n["cause"] == "pop.lost"]
-    assert n["level"] == "warn" and n["text"].startswith(head) and n["text"].endswith(AGAIN) and len(n["text"]) <= 160
+    assert n["level"] == "warn" and n["text"].startswith(head) and "Run the measurement again." in n["text"] and len(n["text"]) <= 160
+    k, = [k for k in got["present"]["checks"] if k["name"] == "Every block of the listening kept"]
+    assert {"short": "parts missing", "pause": "parts may be missing"}[how] in json.dumps(k)
     rid = j["runIds"][-1]
     folder = next(p for p in ctl.session.path.rglob("*.npz") if rid in str(p))
     with np.load(folder) as z:
@@ -679,17 +724,17 @@ def test_more_ahead_and_every_block_are_for_a_session_that_plays_nothing():
     for plays in (tone, wave):
         with pytest.raises(ValueError, match="0.8 s late"):
             qa.live(block=8192, ahead_s=0.8, **plays)
-        with pytest.raises(ValueError, match="plays nothing"):
+        with pytest.raises(ValueError, match="only if the session plays nothing"):
             qa.live(block=8192, keep_when_full=True, **plays)
         assert qa._live is None
     with pytest.raises(ValueError):
         qa.live(block=8192, ahead_s=0.1)                            # less than every stream has
     for kw in (dict(ahead_s=0.8), dict(keep_when_full=True)):
         with qa.live(block=8192, **kw) as live:
-            with pytest.raises(ValueError, match="plays nothing"):
+            with pytest.raises(ValueError, match="cannot play a tone"):
                 live.set_tone(1000.0, -20.0)
     with qa.live(block=8192, keep_when_full=True) as live:
-        with pytest.raises(ValueError, match="one stream"):
+        with pytest.raises(ValueError, match="single stream"):
             live.set_input_range(6)
 
 
