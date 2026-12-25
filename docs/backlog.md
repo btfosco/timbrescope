@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 24 December 2026, at version 0.62.0.
+Last updated: 25 December 2026, at version 0.63.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,11 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.63.0 (a recording of the inputs in one piece; issue #9); for later, or the bench's:
+    - [ ] finding a loss from the arrival times is not verified on a real analyzer (a steady tone at the bench)
+    - [ ] continuous mode that only listens still does not check the inputs' limit
+    - [ ] `startedAt` is late by the delays of the converter, USB and the computer, which are not measured
+    - [ ] the same account of lost frames for listening runs and the DAC check's captures (issue #10)
   - Left from 0.62.0 (a player that converts the test files; issue #7); for later:
     - [ ] a file that the player never played, and that is left out of the run, leaves the DAC check usable
     - [ ] two DACs fed by hand in one project share one DAC check

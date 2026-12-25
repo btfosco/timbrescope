@@ -3,6 +3,87 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.63.0, 25 December 2026: a recording of the inputs in one piece
+
+**What changed.** A script can now record both inputs in one piece while the analyzer only listens. It sends `POST
+/api/v1/capture` with the number of seconds (0.5 to 600) and, optionally, the input range. Every frame that the
+analyzer delivers is written to a WAV file in the project's recordings folder: two channels, 32-bit float, 1.0 = 1 V
+at the device, at the analyzer's sample rate. From the command line it is `python -m app.client capture 30 --range 6
+--wait`. The answer and the state give the file, how much has been written, the computer's clock time of the first
+frame (`startedAt`) and the places where frames are missing or may be missing (`lost`). The window shows "Recording
+the inputs" with the seconds recorded so far and a Stop button. At the end it shows the file's location.
+
+**Losses that the app can count.** If a transfer from the analyzer comes back short, or the disk falls too far behind,
+the app knows how many frames are missing. The file has zeros of the same length in their place, so the time after
+them is still right.
+
+**Losses that counting transfers does not find.** On a real analyzer, a user found 9216 frames (48 ms at 192 kHz)
+missing at one place in a recording. That is four and a half transfers, so counting transfers does not show it. The
+recorder notes when each transfer arrives. If every transfer after a certain point arrives late by the same amount,
+and the delay lasts, the app reports a possible loss of that length. It lists it in `lost` with `"cause": "stream"`,
+`"estimated": true`, `withinFrames` (the uncertainty of the length in frames) and `placeWithinFrames` (the uncertainty
+of the place). The arrival times cannot show whether frames were lost or the computer has been noticing the transfers
+late since then. The audio is therefore saved as it arrived. A script that wants zeros for estimated losses too sends
+`fill` `true` (`--fill` on the command line).
+
+**Why.** The recorder of continuous mode (`POST /live/record`) writes only the blocks that continuous mode analyses.
+With long blocks and many updates, most blocks are not analysed. The file then consists of blocks from different
+times, and nothing marks where they are joined. A recording of 8 s could take 49 s. A user who played a test stream
+through a DAC from another player could not analyse it from such a file (issue #9).
+
+**The recorder of continuous mode** still writes the same blocks, but its answer now has `pieces`, the number of
+separate stretches in the file (1 means one piece). A recording now has a time limit: twice the time requested, plus
+10 s, plus the time that the first block can take. If it is not complete by then, it ends, what was recorded is saved,
+and `why` gives the cause. Before, a recording could go on for minutes. If continuous mode fails or the disk is full,
+the file is now closed at once with its true length. Before, it stayed open until continuous mode was stopped. Two
+recordings started in the same second now have two files. Before, the second one replaced the first.
+
+**How far readings move.** None moves. No measurement plays or measures anything differently.
+
+**What programs read now.** New: `POST /api/v1/capture` and `POST /api/v1/capture/stop`; `capture` in `GET
+/api/v1/state`; jobs of `kind` `"capture"`; `pieces` and `why` in `live.recording` and in the answers of
+`/live/record` and `/live/record/stop`. `capture` has `path`, `seconds`, `of`, `done`, `closing`, `why`, `warning`,
+`lost` (`frame`, `frames`, `cause`, `estimated`, `filled`, `withinFrames`, `placeWithinFrames`), `lostBefore`,
+`startedAt`, `frames`, `rate`, `inputRange` and `job`. `/capture/stop` answers with the existing error code
+`not_recording` if nothing is recording. New in the client: `capture()` and `capture_stop()`.
+
+**Known limits.**
+
+- Tested on the simulated analyzer only. The stream is opened and run in the same way as in continuous mode when it
+  only listens.
+- Finding a loss from the arrival times, and estimating its length, have not been verified on a real analyzer. What
+  the analyzer does when the stream to it runs dry (pause, drop frames or delay them) is not known. This has to be
+  tested at the bench with a steady tone.
+- An estimated loss may be only a delay in the computer, with nothing lost. The arrival times are the same in both
+  cases.
+- The place of an estimated loss is known to one transfer (2048 frames) at best.
+- Losses shorter than about 1 ms are not found. Frames that the analyzer drops while the later transfers still arrive
+  on time cannot be seen either, because it has no counter that the app can read.
+- The app assumes that the transfer after a short one begins where a complete one would have ended. This has not been
+  verified on a real analyzer.
+- `startedAt` can be late by the delays of the converter, USB and the computer. These delays have not been measured.
+- If an input exceeds 40 V peak at any time during the recording, the recording ends and the hookup is withdrawn, as
+  in a run. Continuous mode that only listens still does not check this limit.
+- If the input range cannot be put back or the stream cannot be stopped, the app treats the analyzer as not connected
+  until it is connected again.
+- The tone that plays between runs stops for the recording. As after a Noise & hum run, it does not start again
+  afterwards.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The
+simulated stream was made to lose frames between transfers, to deliver a transfer short, to arrive late for a while
+and then catch up, to stay late by a steady amount, and to arrive in a backlog at the start; the disk was made to fill
+and to fall behind. A loss of 9216 frames at 192 kHz, as the user found, is reported at the right transfer with its
+length. The change was examined before release, and that led to these corrections: an estimated loss is reported and
+the audio is left as it arrived, unless zeros are asked for; the place of a loss has its own uncertainty; a stretch
+whose timing does not settle is reported as such within 10 s, so that nothing is held without limit; a short transfer
+before the first frame is counted where it belongs; and a file that already exists is never overwritten or removed.
+The tests of the recorder were then set against 36 deliberate faults in the code, and one test was tightened as a
+result. Every sentence that the change adds or alters was proofread. The whole check ran on the release: 11,489 tests
+passed and 4 failed, and all 13 parts of the window's self-test passed. One of the four was a test of an earlier fix
+whose stand-in for a run lacked a field that closing the app now reads; the stand-in was given the field. The other
+three depend on timing and failed while the computer was busy. The four test files were then run again by themselves
+(76 passed). The whole check was not repeated after this change to one test.
+
 ## Version 0.62.0, 24 December 2026: a converting player can be stated, and the DAC check judges what it still can
 
 **What changed.** A player that converts the test files before the DAC can now be stated, and the DAC check then
