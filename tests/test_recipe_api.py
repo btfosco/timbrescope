@@ -2244,7 +2244,7 @@ def test_a_round_s_run_opened_is_shown_as_its_step_graded_it_and_its_settings_go
     assert shown["snrRef"] == rec["settings"]["noise"]["snrRef"]         # and the page lists what differs
     # opened without a body: the page's settings as they stand, the run shown as measured with its own grade (Noise &
     # hum opens a saved run as measured since 0.12.0, changed on purpose); analysed again, graded by today's reference
-    ctl.patch_settings({"noise": {"snrRef": 6.0206}})
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": 6.0206}})
     o = c.open_run(first)
     assert o["verdict"]["metric"] == kept["metric"] and c.settings()["noise"]["snrRef"] == 6.0206
     again = c.results_analysis("noise", "analysed again")
