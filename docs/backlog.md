@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 24 December 2026, at version 0.61.0.
+Last updated: 24 December 2026, at version 0.62.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,14 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.62.0 (a player that converts the test files; issue #7); for later:
+    - [ ] a file that the player never played, and that is left out of the run, leaves the DAC check usable
+    - [ ] two DACs fed by hand in one project share one DAC check
+    - [ ] an idle tone that comes and goes within a record can still fail continuity (the period check)
+    - [ ] in a record with strong lines beside the tone a real disturbance no larger than they make reads
+          "cannot tell"; so does a loss of less than a frame in a record's first or last block
+    - [ ] in the demo, manual playback can miss the right-channel file; a gap with a time step is still headed
+          "A slip in the stream" in a run's checks
   - Left from 0.61.0 (correlated input noise in the characterisation; issue #6, question 8, step A); for later, or
     the owner's:
     - [ ] waits for the owner: one characterisation on a real analyzer gives the first figures; they decide whether

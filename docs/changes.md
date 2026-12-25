@@ -3,6 +3,109 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.62.0, 24 December 2026: a converting player can be stated, and the DAC check judges what it still can
+
+**What changed.** A player that converts the test files before the DAC can now be stated, and the DAC check then
+judges what it still can.
+
+- **Player conversion**, a new setting on DAC: device and path, under Playback mode, shown when you play the test
+  files yourself (File playback, Manual). None is the default. Choose Resampled or converted for a player that changes
+  every file before the DAC: one that oversamples, converts the sample rate, or turns PCM into DSD. Many network
+  players do this whatever their settings. Until now, the DAC check failed with such a player, and every later DAC
+  measurement was refused.
+- With Resampled or converted, the DAC check no longer fails a player for what it is meant to do. The sample rate is
+  reported ("The player resamples the files, as set under Player conversion: …") and not judged. The word-length
+  checks (bit toggle, sub-LSB tone, word-length reduction) and the DoP check report the levels, lines and noise they
+  measured, and draw no conclusion about what the DAC received. Stream continuity is still judged: frames lost or
+  played twice, a gap or a drop in level fail the check. A disturbed block is marked inconclusive only if the player
+  itself can explain it. This is so in two cases: the other lines and the noise in that record can cause a shift in
+  level and timing of that size, or the block is the record's first or last and is off by less than one frame and only
+  slightly in level, because the player's filter is still settling there. The check states how large a shift those
+  lines and the noise can cause.
+- The hookup sheet has its own sentence for such a player, so you confirm the hookup again after you change the
+  setting. You also run the DAC check again: a check made with one choice is not valid for the other, and the message
+  that refuses the run gives this reason.
+- In a test sequence, Player conversion is the project's: a step cannot set it, because one player on the bench feeds
+  every step. The sequence editor shows it under From project, in a DAC check step too, when you play the files
+  yourself and Player conversion is not None.
+- Every run with this setting shows this line above its cards: "Measured through a converting player: the readings are
+  of the player and the DAC together." The line and the setting are also in the run's record, the report and the CSV,
+  including those of sweeps. Every reading named after a clause of AES17 lists the conversion as a departure.
+- The response and the 3 dB point of a DSD filter are withheld with a converting player. They are worked out from the
+  noise in the DSD files, but the noise that reaches the filter then comes from the player.
+- With Player conversion set to None, a rate check that finds no image no longer calls another line "the image". It
+  states that no image was detected, gives the level of the strongest other line, and states that this line is not at
+  the image frequency of any PCM sample rate. If a line may be an image, the check gives its frequency. If neither the
+  rate-check tone nor the reference came through (a muted DAC, or files played at the wrong speed), the check states
+  that first.
+- A block that the block check flags for its level is now described as "a block that differs from its neighbours",
+  instead of "frames lost or zeroed" or "a slip or a gap".
+
+**Why.** A user at the bench measures a network player that converts every file to DSD before the DAC (issue #7). Such
+a player removes the image of the rate-check tone on purpose, and its modulator adds tones of its own to the weakest
+records, so the DAC check failed and every DAC measurement was refused, with nothing the user could put right.
+
+**How far readings move.** No reading changes. With Player conversion set to None, every check gives the same result
+as before, and only the wording described above is new. With Resampled or converted, the figures are also the same,
+except that the DSD filter's are withheld, and the checks named above are reported instead of judged. With Resampled
+or converted, a low-level reading from a record with a flagged block that the player can explain is now given with a
+note. Before, it was withheld if the block's timing was off, because the block was taken for a slip.
+
+**What programs read now.**
+
+- `dac.conversion`: `None` or `Resampled or converted`. The hookup's key has `|converts` after the player when it
+  applies.
+- `dac.conversion` is in `steps.notInSteps` of `GET /api/v1/schema`: a sequence that sets it in a step is refused (400
+  `bad_recipe`).
+- The checks that are reported but not judged have the word `not shown` and the `reason` `player-converts`, and
+  `figures.converting` is true.
+- `continuity`: `reasons` can contain `player-tones`; `figures.playerTones` lists those records.
+- `figures.parts`: each record tested has `blockMoves` (the limits in dB and seconds, the levels of the tone, of the
+  lines beside it and of the strongest other line, and the noise).
+- `record.broken` and `record.glitches`: each has `flags`, with `kind`, `block`, `levelDb` and `stepS`, with either
+  setting.
+- New values of `reason`: `dsd-hiss` (a DSD tone failed), `image-filtered` (the rate check saw no image) and
+  `nothing-through`.
+- The CSV of every run with `dac.conversion` set to `Resampled or converted` has the lines `Player conversion` and
+  `measured through`.
+- A run's record has `playback.conversion` when it is set, and its presentation has a `pageNote`.
+
+**Known limits.**
+
+- The program does not detect that a player converts the files. A failed rate check suggests the setting, and you
+  choose it.
+- With a converting player, the word length and the sample rate that the DAC receives are not known.
+- If the player adds strong lines close to the test tone, the check cannot tell a real disturbance of the same size or
+  smaller from their effect. The same applies to a disturbance of less than one frame at the very start or end of a
+  record.
+- An idle tone that comes and goes within a record can still fail Stream continuity. Only the block check allows for
+  the player's own tones; the check that compares each period with the next, and the check of the samples themselves,
+  do not.
+- If the player never played a file and the file is left out of the run, the DAC check is still valid, as in 0.61.0.
+- Two DACs measured with Manual playback in one project share one DAC check, as in 0.61.0.
+- A step can set Playback mode to Manual in a project that has Automatic. That step then uses the Player conversion
+  that the project last saved, and shows it under From project. To change it, set Playback mode to Manual on the DAC
+  page first.
+
+**Checked.** Built and tested on the simulated analyzer and a simulated converting player only: no analyzer was used
+and no sound was played. The hookup sheet's other sentences were compared with those of 0.61.0 in 1,152 combinations
+of source, player, volume and device, and are the same. The change was examined before release, and that led to these
+corrections: a flagged block reads inconclusive only where the record's own lines and noise can explain its level
+change and time step, or in a record's first or last block with a step below one frame, so that a real slip, a repeat
+or a gap still fails at any level; a check that is not judged gives what was read and no diagnosis of the DAC's input;
+every reading named after a clause states the conversion as a departure; the rate check says that neither tone came
+through before anything else; and a sweep's CSV names the conversion. The rule for a flagged block was then set
+against a user's own seven flags from a real DAC, which all read inconclusive on the simulated player, while a slip of
+100 frames, a repeat, a drop of 6 dB and a slip of one frame in a clear record still fail. With Player conversion at
+None, no check gave another result in any test. Every sentence that the change adds or alters was then proofread, and
+where other code recognises a sentence by its words, a test holds both the words of 0.61.0 and the new ones. The whole
+check ran before the last correction: 11,370 tests passed and 6 failed, all for one reason (Player conversion was
+missing from the lists of what a sequence step may set), and all 13 parts of the window's self-test passed. The
+correction makes Player conversion the project's alone in a sequence. After it, the six tests, every test file that
+names these lists or the setting, and the tests of the window's words were run again (1,174 passed), then the quick
+suite (119 passed) and the self-test's parts for sequences, the window and the DAC (all passed). The whole check was
+not repeated after this correction.
+
 ## Version 0.61.0, 24 December 2026: the characterisation measures the noise common to the analyzer's two inputs
 
 **What changed.** The analyzer's characterisation now also measures the correlated input noise: the noise that is
