@@ -139,11 +139,11 @@ class Client:
 
     def set(self, **groups):
         """Change settings: set(thd={"freq": 1000}, path={"chan": "Both"}). While a test sequence runs this is refused (409 busy),
-        but for view settings and the project's labels: wait for the run to end (wait)."""
+        except for view settings and the project's labels; wait for the run to end (wait)."""
         return self.request("PATCH", "/api/v1/settings", groups, timeout=60)
 
     def put_settings_back(self):
-        """Put the settings from before a test sequence back, where that failed as it ended (the state's settingsNotBack)."""
+        """Put back the settings from before a test sequence, if that failed when the sequence ended (the state's settingsNotBack)."""
         return self.request("POST", "/api/v1/settings/put-back", {}, timeout=60)
 
     def undo(self):
@@ -1017,8 +1017,8 @@ class Client:
 
     def open_run(self, rid: str, settings: Optional[str] = None):
         """Put a run on show (its page opens in the window). settings: "page" (the default) analyses it with the page's
-        analysis settings; "run" puts the page's to the run's own first, so it shows as it was graded (refused, 409 run_of_sequence, for
-        a run that a test sequence's step made)."""
+        analysis settings; "run" first sets the page's analysis settings to the run's own, so the run shows as it was graded (refused,
+        409 run_of_sequence, for a run that a test sequence's step made)."""
         return self.request("POST", f"/api/v1/runs/{rid}/open", {} if settings is None else {"settings": settings})
 
     def delete_run(self, rid: str):
@@ -1307,10 +1307,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--rate", type=float, help="the sample rate in Hz: widths in Hz too")
     p.add_argument("--name", help="one window (Hann, Kaiser 14 ...); left out, every one")
     p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both (refused while a test sequence "
-                                  "runs, but for view settings and the project's labels: wait for the run to end)")
+                                  "runs, except for view settings and the project's labels; wait for the run to end)")
     p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies. Values are JSON where they parse; a text setting takes what is typed as text")
     sub.add_parser("undo", help="take back the last change of settings")
-    sub.add_parser("settings-put-back", help="put the settings from before a test sequence back, where that failed as it ended")
+    sub.add_parser("settings-put-back", help="put back the settings from before a test sequence, if that failed when the sequence ended")
     sub.add_parser("redo", help="put back what undo took back")
     p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
     p.add_argument("measurement", help=ms)

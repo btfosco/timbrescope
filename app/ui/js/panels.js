@@ -1843,10 +1843,10 @@
       // connected and its name, the load on the output, the rated output, its unit and the load it is into are shown, not changed, and
       // the reason is said once, above them
       const runJob = QA.jobActive(QA.S.server.job) && QA.S.server.job.kind === 'recipe' ? QA.S.server.job : null;
-      const heldWhy = runJob ? 'While the sequence ' + ((runJob.recipe || {}).name || '') + ' runs, what’s connected, the load on its output and the rated output stay as its run was checked against: stop it to change them.' : '';
+      const heldWhy = runJob ? 'While the sequence ' + ((runJob.recipe || {}).name || '') + ' runs, the DUT name, what’s connected, the load on its output and the rated output can’t be changed, because the run was checked against them.' : '';
       // each held field says why where it is too (its tooltip), the reason above being out of view lower down the page;
       // a held field shows its value without the box of one to type in, and a held pulldown likewise (app.css .held)
-      const heldTip = runJob ? esc('Held while the sequence ' + ((runJob.recipe || {}).name || '') + ' runs: its run was checked against it. Stop it to change it.') : '';
+      const heldTip = runJob ? esc('Can’t be changed while the sequence ' + ((runJob.recipe || {}).name || '') + ' runs, because the run was checked against it.') : '';
       const held = (html) => (runJob ? html.replace(/<input data-set=/g, () => `<input disabled aria-disabled="true" title="${heldTip}" data-set=`).replace(/<button type="button" data-set=/g, () => `<button type="button" disabled aria-disabled="true" title="${heldTip}" data-set=`)
         .replace(/data-act="rated-into"/g, () => `data-act="rated-into" disabled aria-disabled="true" title="${heldTip}"`).replace(/<select data-part="loads"/g, () => `<select disabled aria-disabled="true" class="held" title="${heldTip}" data-part="loads"`)
         .replace(/<div class="field /g, () => `<div title="${heldTip}" class="field held `).replace(/<div class="segs /g, () => `<div title="${heldTip}" class="segs held `) : html);
@@ -2228,7 +2228,7 @@
     const all = chg.busy ? '<span class="chg-busy">No undo while a sequence runs</span>'
       : chg.ofSequence ? ''
       : `<button type="button" class="chg-all" data-act="revert-all" data-tip="${esc(allTip)}" aria-describedby="${QA.tipId(allTip)}">${n === 1 ? 'Undo' : 'Undo all'}</button>`;
-    const ofSeq = chg.ofSequence && !chg.busy ? '<div class="chg-busy">This run was made by a test sequence, so its settings can’t be put on the page.</div>' : '';
+    const ofSeq = chg.ofSequence && !chg.busy ? '<div class="chg-busy">This run was made by a test sequence. Its settings can’t be applied to the page.</div>' : '';
     const allErr = (QA.S.ui.revertErr || {})['*'];
     // where they are: on their rows (folded ones counted), or listed here under the page each is set on (a link to it)
     // or, one of this page's own with no row now, under where it is set

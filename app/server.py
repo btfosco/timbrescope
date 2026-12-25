@@ -405,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.ctl.lock:
             self._json(200, self.ctl.status())
 
-    @route("POST", r"/api/v1/connect", "Connect: {demo?: bool, rate?: 48000|96000|192000}. 409 settings_not_back while the settings from before a test sequence are not back.")
+    @route("POST", r"/api/v1/connect", "Connect: {demo?: bool, rate?: 48000|96000|192000}. 409 settings_not_back if the settings from before a test sequence have not been put back.")
     def post_connect(self):
         b = self._body()
         self._json(200, self.ctl.connect(b.get("demo"), b.get("rate")))
@@ -472,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", ""), b.get("group", ""), b.get("key", "")))
 
-    @route("POST", r"/api/v1/settings/put-back", "Put the settings from before a test sequence back, where that failed as it ended (the state's settingsNotBack). Returns {settings, changes, needs}; 409 settings_not_back if it fails again, 409 nothing_to_put_back if they are in force.")
+    @route("POST", r"/api/v1/settings/put-back", "Put back the settings from before a test sequence, if that failed when the sequence ended (the state's settingsNotBack). Returns {settings, changes, needs}; 409 settings_not_back if it fails again, 409 nothing_to_put_back if they are in force.")
     def post_settings_put_back(self):
         self._json(200, self.ctl.put_settings_back())
 
@@ -981,7 +981,7 @@ class Handler(BaseHTTPRequestHandler):
         from . import reanalyse as RA
         self._json(200, self._strip(RA.for_app(self.ctl, rid, {"settings": b.get("settings"), "keep": b.get("keep", False)})))
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first, refused for a run that a test sequence's step made, 409 run_of_sequence; wait false: answered at once while its recording is read, as GET /results?wait=0).")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?, wait?} (settings page, the default: analysed with the page's analysis settings; run: the page's analysis settings are first set to the run's own; refused (409 run_of_sequence) for a run made by a test sequence; wait false: answered at once while its recording is read, as GET /results?wait=0).")
     def post_run_open(self, rid):
         b = self._body()
         self._json(200, self.ctl.open_run(rid, str(b.get("settings", "page")), wait=b.get("wait") is not False))

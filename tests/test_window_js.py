@@ -259,7 +259,7 @@ def test_a_step_whose_run_is_in_the_trash_is_said_not_linked(app):
 
 def test_a_step_s_name_clicked_opens_its_run_and_asks_for_none_of_its_settings_also_while_the_relock_is_measured(app):
     # A step's run opens as it was measured, with the page's settings left as they are, and none of the run's can be put on it. So the window asks nothing that a held analyzer would refuse, and says nothing. (Up to
-    # 0.61.0 it put the run's analysis settings on the page first.)
+    # 0.6y it put the run's analysis settings on the page first.)
     import threading
     c, ctl, tmp = app
     bench(c, ctl)
@@ -638,10 +638,10 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     assert job["state"] == "waiting"
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert ("While the sequence Waits runs, what’s connected, the load on its output and the rated output stay as its run was "
-            "checked against: stop it to change them.") in se
+    assert ("While the sequence Waits runs, the DUT name, what’s connected, the load on its output and the rated output can’t be changed, "
+            "because the run was checked against them.") in se
     # each held field says why where it is (its tooltip), and shows its value without a box to type in (class held)
-    tip = 'title="Held while the sequence Waits runs: its run was checked against it. Stop it to change it."'
+    tip = 'title="Can’t be changed while the sequence Waits runs, because the run was checked against it."'
     for key in ("session.device", "session.load", "session.rated"):                      # (the name too since 0.6x: the hookup names it)
         assert re.search(r'<input disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se), key
     assert se.count('<div ' + tip + ' class="field held ') == 3 and se.count('<div ' + tip + ' class="segs held ') == 2
@@ -655,7 +655,7 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
     ctl.wait_job(job["id"], 60)
     se = run(tmp, c, ctl, "return QA.panels('session');")
-    assert "stay as its run was checked against" not in se and ' disabled aria-disabled="true" ' not in se and "held" not in se
+    assert "because the run was checked against" not in se and ' disabled aria-disabled="true" ' not in se and "held" not in se
     assert '<select data-part="loads"' in se and ">Rated into 4 Ω</button>" in se
 
 
@@ -1287,7 +1287,7 @@ def test_what_a_recipe_set_is_said_on_the_page_without_undo_and_there_is_no_undo
     st["changes"]["thd"] = {"run": [], "applied": []}
     st["recipeSet"] = {"thd": {"text": said, "name": "Line stage", "step": 2, "keys": ["outV"]}}
     ans = window_js(tmp, "return QA.pages.titlebar();", st, c.schema())
-    assert f'<span class="note plain" title="As the sequence’s step set them: ' in ans and f">{said}</span>" in ans
+    assert f'<span class="note plain" title="Settings from the sequence’s step: ' in ans and f">{said}</span>" in ans
     # a recipe running: no Undo in the title bar, nor in the bar
     st["changes"]["thd"] = {"run": [{"group": "thd", "key": "fft", "label": "FFT size"}], "applied": []}
     st["job"] = {"id": "j0001", "kind": "recipe", "state": "running", "recipe": {"name": "Line stage", "steps": [], "run": "q0001"}, "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 0, "n": 1}, "results": []}

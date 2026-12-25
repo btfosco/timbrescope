@@ -3211,7 +3211,7 @@
   // recording is fetched, and again as it has come in)
   const listenRefused = () => {
     const x = QA.S.server.settingsNotBack;
-    if (x) QA.fail(new Error('The settings from before the sequence could not be put back: ' + x.why + '. Put them back, or close and open the project.'));
+    if (x) QA.fail(new Error('The settings from before the sequence could not be put back: ' + x.why + '. Put the settings back, or close the project and open it again.'));
     return !!x;
   };
   QA.on('listen', async () => {

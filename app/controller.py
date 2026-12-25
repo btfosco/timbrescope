@@ -2801,7 +2801,7 @@ class Controller:
     # the refusal of a request while a sequence runs, by what it asks for (server.HELD_AS)
     HELD_WORDS = {"settings": "A test sequence is running. Settings can be changed when it has ended.",
                   "run": "A test sequence is running. Another run can start when it has ended.",
-                  "export": "A test sequence is running. Export when it has ended.",
+                  "export": "A test sequence is running. You can export when it has ended.",
                   "other": "A test sequence is running. This can be done when it has ended."}
 
     @classmethod
@@ -3036,7 +3036,8 @@ class Controller:
         self._not_back: Optional[str] = None
         self._turned_by_step: Dict[str, Tuple[Optional[str], bool]] = {}
 
-    NOT_BACK_WORDS = "The settings from before the sequence could not be put back: {why}. Put them back, or close and open the project."
+    NOT_BACK_WORDS = ("The settings from before the sequence could not be put back: {why}. "
+                      "Put the settings back, or close the project and open it again.")
 
     def _need_pages_back(self) -> None:
         """(the lock held) 409 settings_not_back while the pages have a sequence's settings because those from before its run could
@@ -3047,8 +3048,9 @@ class Controller:
     def not_back_info(self) -> Optional[dict]:
         """The state's settingsNotBack: {why, text} while the settings from before a sequence's run are not back in force, or None."""
         return None if self._not_back is None else {"why": self._not_back, "text": f"The settings from before the sequence could not be put back: {self._not_back}. "
-                                                    "The pages have the settings of the sequence’s steps, and nothing plays. The project file has the "
-                                                    "settings from before the sequence. Put them back, or close and open the project."}
+                                                    "The pages still have the sequence’s settings, and nothing can be played or measured until the "
+                                                    "settings are back. Put the settings back, or close the project and open it again: its "
+                                                    "file has the settings from before the sequence."}
 
     def put_settings_back(self) -> dict:
         """Put the settings from before a sequence's run back, where that failed as the run ended (the state's settingsNotBack):
@@ -3124,8 +3126,8 @@ class Controller:
             if self.qa is not None and self.qa.connected:
                 self._log("analyzer", f"Analyzer sample rate put back to {rates[1] / 1000:g} kHz, as before the sequence.", job=job.id)
             elif not getattr(self, "_closing", False):
-                self._log("analyzer", f"The analyzer couldn't be opened at {rates[1] / 1000:g} kHz, the sample rate from before "
-                                      "the sequence: it is disconnected. Connect again.", job=job.id)
+                self._log("analyzer", f"The analyzer is disconnected. It couldn’t be opened at {rates[1] / 1000:g} kHz, the sample rate from "
+                                      "before the sequence. Connect it again.", job=job.id)
         self._no_run_in_hand()
 
     def _plainly_back(self, job: "Job", before: Optional[dict], fault: BaseException) -> None:
@@ -3158,14 +3160,14 @@ class Controller:
         if before is None or all(self.settings.get(g) == before.get(g) for g in ST.SCHEMA if g != "limits"):
             self._before_run = self._not_back = None   # (the first attempt had put them in force, and failed after it)
         words = self.NOT_BACK_WORDS.format(why=self._not_back) if self._not_back is not None else (
-            f"A fault came as the sequence ended ({why}). Every page has the settings it had before the run. Confirm the "
-            "hookup again before anything plays.")
+            f"An error occurred as the sequence ended: {why.rstrip(' .')}. Every page has the settings it had before the run. "
+            "Confirm the hookup again.")
         try:
             if self._before_run is None:
                 self._save_settings()
         except Exception as e:                         # noqa: BLE001
-            words += (f" The project file couldn’t be written ({self._os_words(e) if isinstance(e, OSError) else str(e) or type(e).__name__}): "
-                      "it is as it was last saved.")
+            words += (f" The project file couldn’t be written ({self._os_words(e) if isinstance(e, OSError) else str(e) or type(e).__name__}). "
+                      "It still has what was last saved.")
         for m in ST.MEASUREMENTS:                      # (no page analysed with settings no longer in force)
             with contextlib.suppress(Exception):
                 if m in PR.PAGES and self.current.get(m) and self.analysis_mode.get(m) == "analysed again":
@@ -3528,8 +3530,8 @@ class Controller:
 
     # a run that a sequence's step made shows its settings and gives none to the page: that step's settings differ from the page's in many
     # places at once, and some of them among the page's own would play what neither of them played
-    OF_SEQUENCE_WORDS = ("This run’s settings can’t be put on the page because a test sequence’s step set them: to repeat the run, run the "
-                         "sequence again or enter the values shown on the page.")
+    OF_SEQUENCE_WORDS = ("This run was made by a test sequence. Its settings can’t be applied to the page. To repeat the run, run the sequence "
+                         "again or enter the values shown on the page.")
 
     def _of_step(self, rec: Optional[dict]) -> bool:
         """(the lock held or not) Whether a sequence's step made the run `rec` of the open project (Session.of_sequence)."""
@@ -9910,7 +9912,7 @@ class Controller:
                     job.prompt = None
                     faults: List[str] = []             # what failed in this ending: said, and nothing plays after it
                     if job.state in ("running", "waiting"):      # (a failure while its end was being set: it has ended)
-                        job.state, job.error = "failed", job.error or "The run ended with a fault."
+                        job.state, job.error = "failed", job.error or "The run ended with an error."
                     try:
                         if job.kind == "recipe" and (job.session or self.session) is not None:
                             self._keep_recipe_run(job, state=self._round_state(job, job.pass_index) if job.state == "done" else None)

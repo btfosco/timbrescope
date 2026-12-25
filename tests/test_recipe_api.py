@@ -2228,7 +2228,7 @@ def test_a_round_s_run_opened_is_shown_as_its_step_graded_it_and_its_settings_go
     assert abs(ctl.run_record(last)["settings"]["noise"]["snrRef"] - 6.02) < 0.01
     assert c.settings()["noise"]["snrRef"] == ST.SCHEMA["noise"]["snrRef"].default      # the page's own, as before the run
     assert ctl.run_record(last)["verdict"]["pass"] is True                # 12 dB higher: round 2 passes where round 1 fails
-    # its settings are the step's: refused for the page (up to 0.61.0 its analysis settings went there), and opened it shows what
+    # its settings are the step's: refused for the page (up to 0.6y its analysis settings went there), and opened it shows what
     # its step gave it, a round at another level against its own level
     had = c.settings()
     e = refused(c.open_run, first, settings="run")

@@ -268,7 +268,7 @@ def test_a_rate_that_can_t_be_put_back_is_said_and_the_page_shows_it(dac, monkey
     assert j["state"] == "done"
     assert moved(before, pages(c)) == {} and (c.qa is None or not c.qa.connected)
     assert "No QA403 found" in c.error
-    assert any("couldn't be opened at 48 kHz" in e["text"] and "Connect again" in e["text"] for e in c.session.data["log"])
+    assert any("couldn’t be opened at 48 kHz" in e["text"] and "Connect it again" in e["text"] for e in c.session.data["log"])
 
 
 def test_384_khz_from_before_the_run_is_put_back_only_where_it_is_offered(tmp_path):
@@ -1010,7 +1010,7 @@ def test_a_fault_as_the_run_ends_whose_settings_can_t_be_saved_says_so(c, monkey
     c.cancel_job(jid)
     c.wait_job(jid, 60)
     assert moved(before, pages(c)) == {} and "Every page has the settings it had before the run" in c.error
-    assert "The project file couldn’t be written" in c.error and "as it was last saved" in c.error
+    assert "The project file couldn’t be written" in c.error and "It still has what was last saved." in c.error
     monkeypatch.undo()
 
 
@@ -1167,7 +1167,7 @@ def test_the_window_shows_the_limit_as_what_it_was_set_as_and_why_nothing_is_jud
     schema = _schema(c)
     look = "QA.S.server.view.page = 'noise'; return { lim: QA.pages.moreLimits('noise') };"
     said = text(window_js(tmp_path, look, c.state(), schema, {"noise": c.results("noise")})["lim"]).replace(" ", " ")
-    assert "Noise limit −100.0 dBV" in said and "for noise level, not for SNR" in said
+    assert "Noise limit −100.0 dBV" in said and "does not apply here, because this page judges SNR. Enter an SNR limit to judge runs." in said
     assert "SNR limit −100" not in said and "PASS" not in said and "FAIL" not in said
 
 
@@ -1399,7 +1399,7 @@ def api(c, tmp_path):
 
 
 RUN_WORDS = "A test sequence is running. Another run can start when it has ended."
-EXPORT_WORDS = "A test sequence is running. Export when it has ended."
+EXPORT_WORDS = "A test sequence is running. You can export when it has ended."
 OTHER_WORDS = "A test sequence is running. This can be done when it has ended."
 
 
@@ -1827,9 +1827,9 @@ def test_the_tone_between_runs_is_at_the_level_of_the_very_run_that_was_checked(
 
 # -- a step's run: it shows its settings, and no request puts them on a page ---------------------------------------------------------
 # (up to 24 December "Use this run's settings" put all of them on the page; it was taken out, and its tests are of the refusal now)
-OF_SEQUENCE = ("This run’s settings can’t be put on the page because a test sequence’s step set them: to repeat the run, run the "
+OF_SEQUENCE = ("This run was made by a test sequence. Its settings can’t be applied to the page. To repeat the run, run the "
                "sequence again or enter the values shown on the page.")
-CARD = "This run was made by a test sequence, so its settings can’t be put on the page."
+CARD = "This run was made by a test sequence. Its settings can’t be applied to the page."
 
 
 def _none_put_on_the_page(c, m, rid, *keys, api=None):
@@ -1912,7 +1912,7 @@ def test_a_recalculation_of_a_step_s_run_is_the_sequence_s_too(c):
     p = Path(c.session.path) / "runs" / f"{old}.json"
     rec = json.loads(p.read_text(encoding="utf-8"))
     assert rec.pop("ofSequence") is True
-    p.write_text(json.dumps(rec), encoding="utf-8")                # (as 0.61.0 saved it)
+    p.write_text(json.dumps(rec), encoding="utf-8")                # (as 0.6y saved it)
     of_old = RA.for_app(c, old, {"keep": True})["keptAs"]
     assert c.run_record(of_old)["ofSequence"] is True
     for gone in (False, True):
@@ -1947,7 +1947,7 @@ def test_an_imported_run_of_a_step_is_a_sequence_s_run_here_too(c, tmp_path, zip
     again = RA.for_app(c, step, {"keep": True, "settings": {"thd": {"win": "Hann"}}})["keptAs"]
     p = Path(c.session.path) / "runs" / f"{again}.json"
     rec = json.loads(p.read_text(encoding="utf-8"))
-    rec.pop("ofSequence", None)                                    # (as 0.61.0 saved it: told by the run beside it as it is imported)
+    rec.pop("ofSequence", None)                                    # (as 0.6y saved it: told by the run beside it as it is imported)
     p.write_text(json.dumps(rec), encoding="utf-8")
     here = _elsewhere(c, tmp_path, zipped=zipped)
     rec = c.run_record(here[step])
@@ -1958,7 +1958,7 @@ def test_an_imported_run_of_a_step_is_a_sequence_s_run_here_too(c, tmp_path, zip
         c.open_run(rid)
         assert "outW" in [x["key"] for x in c.all_changes()["thd"]["run"]]
         _none_put_on_the_page(c, "thd", rid, ("thd", "outW"), ("session", "load"))
-    # a run of the page, imported: Undo as in 0.61.0
+    # a run of the page, imported: Undo as in 0.6y
     c.open_run(here[page])
     assert "bySequence" not in c.all_changes()["thd"]
     c.revert("thd", group="thd", key="drive")
@@ -2006,7 +2006,7 @@ def test_the_window_says_at_the_head_that_a_sequence_s_run_can_t_be_used_and_has
     assert "This run 2000 Hz → next run 440 Hz" in text(col).replace(" ", " ")
     assert 'data-act="revert-' not in col and text(col).count(CARD) == 1 and "Use this run" not in text(col)
     assert "run-settings" not in a["acts"]                         # (the button is gone, its action too)
-    # an ordinary run: Undo on each row and Undo all, as in 0.61.0
+    # an ordinary run: Undo on each row and Undo all, as in 0.6y
     confirm(c)
     c.wait_job(c.run("thd")["id"], 60)
     c.patch_settings({"thd": {"level": -40.0, "win": "Hann"}})
@@ -2097,7 +2097,7 @@ def test_a_recalculation_of_a_recalculation_turns_no_assumed_value_into_a_record
 
 
 # -- the settings from before the run that could not be put back ----------------------------------------------------------------------------
-NOT_BACK = "The settings from before the sequence could not be put back: made to fail. Put them back, or close and open the project."
+NOT_BACK = "The settings from before the sequence could not be put back: made to fail. Put the settings back, or close the project and open it again."
 
 
 @pytest.fixture

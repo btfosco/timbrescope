@@ -630,7 +630,7 @@ def test_a_round_that_went_on_past_a_step_that_couldn_t_run_counts_as_done_with_
 
 def test_no_report_is_made_while_a_sequence_runs(ctl):
     """An export is refused while a sequence runs (tests/test_pages_after_sequence.py); once it has ended its run is reported,
-    cancelled or not. (Up to 0.61.0 the report showed the sequence run in progress.)"""
+    cancelled or not. (Up to 0.6y the report showed the sequence run in progress.)"""
     step = lambda name, **kw: dict({"name": name, "meas": "thd", "base": "defaults", "settings": {"thd": {"level": -20.0, "fft": 8192}}}, **kw)  # noqa: E731
     rid = ctl.save_recipe({"name": "Live", "session": {"dut": "device"}, "steps": [step("First look"), step("Second look", ask="Turn it up, then Continue.")]},
                           None, "replace")["id"]
@@ -644,7 +644,7 @@ def test_no_report_is_made_while_a_sequence_runs(ctl):
     for kw in ({"scope": "all"}, {"scope": "shown"}, {"recipe_run": q}):
         with pytest.raises(ApiError) as e:
             RP.make_report(ctl, "csv", **kw)
-        assert (e.value.status, e.value.code, e.value.message) == (409, "busy", "A test sequence is running. Export when it has ended.")
+        assert (e.value.status, e.value.code, e.value.message) == (409, "busy", "A test sequence is running. You can export when it has ended.")
     assert not [p for p in ctl.session.reports_dir().rglob("*") if p.is_file()]
     ctl.cancel_job(j["id"])
     ctl.wait_job(j["id"], 120)

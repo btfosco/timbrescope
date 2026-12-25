@@ -1879,7 +1879,7 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
 
 
 def saved_only(record: Optional[dict]) -> dict:
-    """The settings that a run itself saved, under today's keys: its record's, but for what a recalculation saved by 0.61.0 or earlier
+    """The settings that a run itself saved, under today's keys: its record's, but for what a recalculation saved by 0.6y or earlier
     filled in with the program's defaults because the run it came from had not saved it (its `assumed` lists each with the
     value; one moved since by the rules that tie it to a change is how it was read, and is its own)."""
     record = record or {}
