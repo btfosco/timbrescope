@@ -476,7 +476,8 @@ def test_a_live_view_of_noise_carries_its_presentation(monkeypatch):
     import threading
     c.lock = threading.RLock()
     c.live, c.frozen = Lv(), None
-    c.settings = {"limits": {"on": False}, "moreLimits": None}
+    c.settings = {"limits": {"on": False}, "moreLimits": None, "noise": {"grade": "Level"}}
+    c.session, c._no_project = None, {}                 # (no project: the noise limit's metric is the page's)
     got = Controller.live_latest(c, 0)
     assert got["present"]["measurement"] == "noise" and got["present"]["kind"] == "tables"
     assert r.get("present") is None                     # (the live result itself is left as it was)

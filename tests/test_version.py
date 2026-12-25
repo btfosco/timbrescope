@@ -22,4 +22,5 @@ def test_the_change_log_heads_with_this_version():
 
 def test_build_label_is_a_short_commit_or_none():
     b = app.app_build()
-    assert b is None or re.match(r"[0-9a-f]{7}( modified)?( on \S+)?$", b), b
+    # (seven digits, or as many more as git needs to tell this commit from another)
+    assert b is None or re.match(r"[0-9a-f]{7,40}( modified)?( on \S+)?$", b), b
