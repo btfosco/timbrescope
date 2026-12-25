@@ -1057,6 +1057,36 @@ def test_live_record_ends_with_the_stream_it_records(ctl):
     assert rec["done"] and "unplugged" in rec["why"] and len(wav(rec["path"])[1]) > 0
 
 
+def test_live_record_on_a_disk_that_fills_ends_and_says_why(ctl):
+    numbered(ctl)
+    ctl.qa.transport.realtime = True
+    ctl.live_start("noise")
+    assert until(lambda: ctl.live_latest(0) is not None)
+    with disk_for(44 + 8 * 20000 + 3):
+        ctl.live_record(2)
+        assert until(lambda: ctl.live.recording()["done"], 10), ctl.live.recording()
+    rec = ctl.state()["live"]["recording"]
+    assert "could not be written" in rec["why"] and len(wav(rec["path"])[1]) == 20000 and rec["seconds"] == 0.42
+    assert ctl.live.error is None and ctl.live.public()["running"]               # continuous mode itself goes on
+    time.sleep(1.0)                                                             # (its file is named by the second)
+    ctl.live_record(0.5)
+    assert until(lambda: ctl.live.recording()["done"], 10) and ctl.live.recording()["why"] is None
+
+
+def test_live_record_waits_for_blocks_that_take_long_to_fill(ctl, monkeypatch):
+    """A block of 65536 frames takes 1.37 s to fill, longer than twice the 0.5 s asked for (and the 0.1 s allowed here for
+    the usual 10 s): the time limit takes the first block's length and the settling time in."""
+    from app.controller import LiveBench
+    monkeypatch.setattr(LiveBench, "RECORD_EXTRA_S", 0.1)
+    ctl.patch_settings({"noise": {"fft": 65536, "avg": 1, "liveHop": "Every block"}})
+    ctl.qa.transport.realtime = True
+    ctl.live_start("noise")
+    ctl.live_record(0.5)                                                          # (before the first block)
+    assert until(lambda: ctl.live.recording()["done"], 8)
+    rec = ctl.live.recording()
+    assert (rec["seconds"], rec["why"], rec["pieces"]) == (0.5, None, 1)
+
+
 # -- over HTTP, and in the command-line client -----------------------------------------------------------------------------------
 
 @pytest.fixture

@@ -47,7 +47,6 @@ from . import APP_VERSION, CONFIG_DIR, app_build
 from . import baseline as BL
 from . import canned
 from . import capture as CP
-from .capture import wav_header as _wav_header
 from . import terms as TM
 from . import engine as E
 from . import idle as _idle
@@ -1270,25 +1269,31 @@ class LiveBench:
     # -- the stream recorder: what the inputs hear, to a WAV file --------------------------------------------------------
     def start_recording(self, path: Path, seconds: float) -> dict:
         path.parent.mkdir(parents=True, exist_ok=True)
-        f = open(path, "wb")
-        f.write(_wav_header(self.qa.sample_rate, 0))
-        self.rec = rec = {"path": str(path), "file": f, "frames": 0, "want": int(seconds * self.qa.sample_rate), "done": False,
-                          "seconds": float(seconds), "next": None, "pieces": 0, "why": None}
-        limit = self.RECORD_TIMES * float(seconds) + self.RECORD_EXTRA_S
+        self.rec = rec = {"path": str(path), "file": CP.WavFile(path, self.qa.sample_rate), "frames": 0,
+                          "want": int(seconds * self.qa.sample_rate), "done": False, "seconds": float(seconds), "next": None,
+                          "pieces": 0, "why": None}
+        limit = self.RECORD_TIMES * float(seconds) + self.RECORD_EXTRA_S + self._first_block_s()
         rec["timer"] = timer = threading.Timer(limit, self._record_limit, args=(rec, limit))
         timer.daemon = True
         timer.start()
         return self.recording()
 
     # Only blocks that are analysed are recorded, so a recording fills slower than the time it is asked for, and where few
-    # blocks are (or none: the range hunting, the clock settling) it could go on for minutes: it ends once this many times
-    # the seconds asked, and this many seconds more, have passed, with what it has
+    # blocks are (or none: the range hunting) it could go on for minutes: it ends once this many times the seconds asked,
+    # this many seconds more and the time that the first block can take have passed, with what it has
     RECORD_TIMES, RECORD_EXTRA_S = 2.0, 10.0
+
+    def _first_block_s(self) -> float:
+        """The longest that a block can take to come, s: its own length (22 s for 1M points at 48 kHz), the lead-in, and
+        the waits for the inputs, for the device and for the analyzer's clock to settle."""
+        qa, g = self.qa, self.ctl.settings.get(self.meas) or {}
+        return ((int(g.get("fft") or 0) + E.signals.lead_frames(qa.sample_rate)) / qa.sample_rate + float(qa.settle_s or 0.0)
+                + float(g.get("liveSettle") or 0.0) + qa.clock_settling())
 
     def _record_limit(self, rec: dict, limit: float) -> None:
         with self.ctl.lock:
             if self.rec is rec and not rec["done"]:
-                self.stop_recording(f"after {limit:g} s it still had only {rec['frames'] / self.qa.sample_rate:.1f} s: it holds "
+                self.stop_recording(f"after {limit:.0f} s it still had only {rec['frames'] / self.qa.sample_rate:.1f} s: it holds "
                                     "only the blocks that continuous mode analysed, and too few of them were analysed")
                 self.ctl._bump()
 
@@ -1319,11 +1324,15 @@ class LiveBench:
         take = min(n - first, r["want"] - r["frames"])
         data = np.empty((take, 2), dtype="<f4")
         data[:, 0], data[:, 1] = blk.left[first:first + take], blk.right[first:first + take]
-        r["file"].write(data.tobytes())
-        r["frames"] += take
+        why = None
+        try:
+            r["file"].write(data.tobytes())
+        except OSError as e:
+            why = CP.cannot_write(e)
+        r["frames"] = r["file"].frames
         r["next"] = (blk.segment, blk.frame_start + first + take)
-        if r["frames"] >= r["want"]:
-            self.stop_recording()
+        if why or r["frames"] >= r["want"]:
+            self.stop_recording(why)
         del key
 
     def stop_recording(self, why: Optional[str] = None) -> Optional[dict]:
@@ -1332,12 +1341,14 @@ class LiveBench:
         if r is None or r["done"]:
             return self.recording()
         r["timer"].cancel()
-        r["why"] = None if r["frames"] >= r["want"] else why
-        f = r["file"]
-        f.seek(0)
-        f.write(_wav_header(self.qa.sample_rate, r["frames"]))
-        f.close()
-        r["done"] = True
+        try:
+            r["file"].close()
+        except OSError as e:
+            why = why or CP.cannot_write(e)
+        finally:                                       # (closed, whatever failed: the next recording can start)
+            r["frames"] = r["file"].frames
+            r["why"] = None if r["frames"] >= r["want"] else why
+            r["done"] = True
         self.ctl._log("live", f"Recorded {r['frames'] / self.qa.sample_rate:.1f} s of the inputs to {r['path']}"
                        + (f" (of {r['seconds']:g} s: {r['why']})" if r["why"] else ""))
         return self.recording()

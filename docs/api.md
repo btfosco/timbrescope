@@ -452,10 +452,11 @@ analyses are written, one after another. A block that was dropped, came before t
 a change of input range is missing, and nothing in the file marks the place. `pieces` is the number of separate
 stretches that the file is joined from: 1 means one piece. For a recording in one piece, use `POST /api/v1/capture`
 ([Recording the inputs in one piece](#recording-the-inputs-in-one-piece)). If few blocks are analysed, the file fills more
-slowly than real time. A recording that is still not full after twice the seconds asked for plus 10 s ends with what it
-has (`done` true, `seconds` below `of`), and `why` gives the cause. It also ends if live mode stops or fails. `why` is
-`null` for a full recording and `"Stopped"` after `POST /live/record/stop`. `pieces`, `why` and this time limit are new
-since 0.62.0. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
+slowly than real time. A recording ends with what it has (`done` true, `seconds` below `of`) if it is still not full after a time limit: twice
+the seconds asked for, plus 10 s, plus the time that the first block can take (its length, 21.8 s for 1,048,576 points at
+48 kHz, and the settling times). It also ends if live mode stops or fails, or if the file cannot be written, for example
+because the disk is full. `why` gives the cause. It is `null` for a full recording and `"Stopped"` after
+`POST /live/record/stop`. `pieces`, `why` and this time limit are new since 0.6x. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
 logs (of the app's own log, `events.log`, the open project's lines and the app's own only), settings, the last five runs' records,
 taken together at one moment (a run saved while the zip is written changes none of them), the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
 
