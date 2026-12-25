@@ -1676,7 +1676,7 @@ REASONS = {
                           "Your player converts the files, as set under Player conversion: this reads your player and "
                           "the DAC together."),
     "player-tones": _r("inconclusive", "the player's own tones?", "The flagged block may be the converting player's own tones.",
-                       "The record's other lines, or the player's filter settling at its start or end, can explain the flagged "
+                       "The record's other lines, or your player's filter settling at its start or end, can explain the flagged "
                        "block, so it cannot be told from a break."),
     "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Neither the rate-check tone nor the 997 Hz reference came through.",
@@ -1750,9 +1750,9 @@ REASONS = {
                   "A DSD tone was not decoded, or lost lock for a moment.",
                   "Play DoP untouched: no volume, mixing or resampling in the path."),
     # (the same of a player that converts the files, as stated: what came out of it and the DAC, nothing of a lock)
-    "dsd-hiss": _r("failed", "a hiss, or no tone", "A DSD tone came out as a hiss, with a burst of hiss, or not at all.",
+    "dsd-hiss": _r("failed", "a hiss, or no tone", "A DSD tone came out as a hiss, or not at all.",
                    "A DSD tone came out of your player and the DAC as a hiss, with a burst of hiss, or not at all.",
-                   "Check that the player plays DSD files, then run again."),
+                   "Check that your player plays DSD files, then run again."),
     "decode-unproven": _r("missing", "over the stream's noise", "The decoded noise stands over the stream's own: cause not shown.",
                           "The decoded tone's noise and distortion stand over the stream's own; whose they are is not shown."),
     "dop-level-off": _r("inconclusive", "decoded off its level", "Decoded, but at neither level a DSD-to-PCM offset gives.",

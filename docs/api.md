@@ -3556,16 +3556,31 @@ word length, level and continuity" (with test files: for rate and word length on
 passes every measured check; with `dac.conversion` `"Resampled or converted"`: "The player converts the files: the path's
 rate and word length are read, not judged").
 
+A run whose block check flagged a record keeps it in `record.broken` (a step in time) or `record.glitches`, with the
+words and `flags`: each flag's `kind` (`slip`, `gap` or `glitch`), `block` (from 1), `levelDb` and `stepS` (null where the
+check gives none). A run made by 0.61.0 or before has the words alone.
+
 **A player that converts the files** (`dac.conversion`, test files played by a person): `rate`, the three word-length
 checks, `dop` and `lock and switching` are reported and not judged. Their `word` is `not shown` with the `reason`
 `player-converts` and `figures.converting` true, their other figures as ever, and the window says "not judged"; in the
-result's `checks` they are `ok`. A rate-check tone or a DSD tone that does not come through still fails. In `continuity`
-a record whose block check failed and whose own pilots cannot tell (the records of very low level) is `cannot tell`, not
-flagged: `reasons` gives `player-tones` for it, `figures.playerTones` lists them, and the run's own check
-(`stream.glitch`, `reason` `player-tones`) keeps the readings that hold it, flagged. Every other record is judged as ever.
-The run's record has `playback.conversion` and a note, and its presentation a `pageNote`. The word length read through
-such a player is never carried to later runs as the DAC's. Without a conversion stated, a rate check that saw no image,
-and whose strongest other line is at no rate's image place, fails with the `reason` `image-filtered`.
+result's `checks` they are `ok`. Their `detail` gives what was read (levels, lines, noise) and says nothing of what the DAC
+received. A rate-check tone that does not come through still fails, and so does a DSD tone (`reason` `dsd-hiss`). In
+`continuity` a record whose block check failed is `cannot tell`, not flagged, where each of its flags may be the
+player's own doing: its level change and its time step are both within what the other lines and the noise in that record
+can do to a block, or it is a level flag in the record's first or last block with a time step below one frame and a
+level change of 1 dB at most (the player's filter settling). `reasons` gives `player-tones` for such a record,
+`figures.playerTones` lists them, and the run's own check (`stream.glitch`, `reason` `player-tones`) keeps the readings
+that hold it, flagged. A record with any other flag fails the check as ever. Each record asked has `blockMoves` in
+`figures.parts`: `levelDb` and `stepS` (the bounds, twice what one block can be off), `ratio`, `channel`, `toneDbv`,
+`near` (the lines close to the tone, `hz` and `dbv`), `lineHz` and `lineDbv` (the strongest other line) and `noiseDbv`
+(dB re 1 V RMS). Every reading named after a clause has the departure "the player converts the files before the DAC, so
+this is a reading of the player and the DAC together", so none is named "AES17" alone; a rate the words would call the
+DAC's is "the file's rate"; the DSD filter's response and 3 dB point (`dsdFilter`, `dsdFilterCut`) are withheld, with
+the cause. The run's record has `playback.conversion` and a note, its presentation a `pageNote`, and its CSV the lines
+`Player conversion` and `measured through`. The word length read through such a player is never carried to later runs as
+the DAC's. Without a conversion stated, a rate check that saw no image, and whose strongest other line is at no rate's
+image place, fails with the `reason` `image-filtered`; with neither the rate-check tone nor the reference through,
+whatever else stands there, with `nothing-through`.
 
 ### A DAC result
 
