@@ -86,7 +86,11 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   No output-queue underruns. Registers are written only with the stream stopped, as for single acquisitions: a live
   session stops and restarts the stream to change a range [T].
   Since 0.6x a listening run (Switching transients) keeps 0.8 s of output queued: 19, 38 and 75 transfers in flight at
-  48, 96 and 192 kHz, each with a timeout of 1.6 s (1 s otherwise). This has not been tried on a real analyzer.
+  48, 96 and 192 kHz, each with a timeout of 1.6 s (1 s otherwise). If a transfer is refused while more than the usual
+  5, 10 or 19 are being queued, the stream goes on with those it has. At the end, the queued output (silence) plays out, as
+  in every continuous stream; it is not cancelled. A transfer that has not come back 2 s after it was cancelled is reported.
+  Nothing is done about it: the driver's recovery (stop the stream, then drain both IN endpoints) runs only at open. None
+  of this has been tried on a real analyzer.
 
 ## Balanced and unbalanced
 

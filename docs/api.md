@@ -6035,7 +6035,9 @@ recorded is saved.
 | `lost` | The number of entries in `losses`; 0 if no loss was found. It is a number here. In a recording of the inputs (`POST /api/v1/capture`), `lost` is the list itself |
 | `losses` | The places where frames are missing or may be missing, in the order of the recording. The entries have the same fields as those of a recording's `lost`: `frame`, `frames`, `cause`, `estimated`, `filled`, `withinFrames`, `placeWithinFrames`. See [What `lost` shows](#what-lost-shows) |
 | `lostFrames` | The number of frames missing in all, counted and estimated. An entry whose `frames` is `null` adds nothing |
-| `behindMs` | The furthest that the app fell behind the analyzer during the recording, in milliseconds. It is always given, also if nothing was lost |
+| `behindMs` | The latest that the app read a transfer, in milliseconds. It is always given, also if nothing was lost. See below for what it does not show |
+| `queuedMs` | How long the queue of transfers with the analyzer lasts, in milliseconds: 800, or less if the computer could not queue as many as the app asked for |
+| `stopFailed` | Only if the analyzer's stream could not be stopped after the recording: the cause. `checks` has a warning too. The recording is complete |
 
 - **Counted losses** (`cause` `"short"` or `"writer"`) have silence of the same length in their place, so the times after
   them are right. The analysis leaves this silence out: no pop is found in it, and the resting level and the quietest
@@ -6044,22 +6046,39 @@ recorded is saved.
 - **Estimated losses** (`"stream"` or `"unsettled"`) are listed only. The audio is left as it arrived, so everything after
   such a loss can be in the recording too early by its length: `atS`, `startS`, `duration` and the times in `graph`. The
   app cannot tell a loss from a lasting delay (see [What `lost` shows](#what-lost-shows)).
+- **A peak at an estimated loss.** Audio that is joined where frames were lost can have a step that was not in the signal.
+  If there are estimated losses, each channel has `atJoin`, a list with `"peakAV"`, `"truePeakV"`, both or neither: these
+  peaks were found within `placeWithinFrames` of an estimated loss (or up to 256 frames further away), so they may come
+  from the join and not from the device. The warning says so, and the results page marks them as not judged. `peakV` is a
+  sample that was read, so it is never in the list.
+- **No quiet stretch.** The resting level and the quietest quarter second need a quarter of a second of recording with no
+  silence put in. If there is none, `restV`, `quietRms`, `quietDbv` and `found` are `null`, and the warning says so.
 - If `lost` is not 0, `checks` has a warning. It says how much is missing, at how many places and where the first one is,
   and from what time on the times may be too early.
-- Losses after the last frame of the recording are not counted.
-- `behindMs` compares the time at which the app read each transfer with the time at which it was due according to the
-  earliest arrivals. A loss in the analyzer makes the later transfers late as well, so `behindMs` is then at least its
-  length.
+- Losses after the last frame of the recording are not counted. An estimated loss that may lie on either side of the first
+  or the last frame is listed, with its `frame` moved into the recording and `placeWithinFrames` saying how far from there
+  it may be.
+- `behindMs` shows how late the app read a transfer, compared with the steady line of the arrivals: the earliest arrivals
+  of the last second. The largest value of the recording is given. A loss in the analyzer makes the later transfers late as
+  well, so `behindMs` is then at least its length. The first five transfers of the stream are left out. It does not show
+  a delay that was there from the start. Nor does it show that the part of the app that collects the recording fell
+  behind: if that part's queue is full, there is a counted loss (`"writer"`).
 
 `lost` is also saved in the run's `.npz` file, as before, but its meaning has changed. Up to 0.63.0 it was the number of
 blocks thrown away plus the number of times the stream to the analyzer ran dry. Now three blocks lost in a row are one
 place, and blocks after the end of the recording do not count. The results of a run saved by 0.63.0 or earlier do not have
-these four fields.
+these fields.
 
 A listening run keeps 0.8 s of transfers queued with the analyzer (0.2 s before 0.6x), so that the app can be held up for
-longer before the stream runs dry. It therefore takes about 0.6 s longer to end. **This is not verified on a real
-analyzer**: neither the longer queue, nor what the analyzer does when the stream to it runs dry (pause, drop frames or
+longer before the stream runs dry. It therefore takes about 0.6 s longer to end. If the computer cannot queue that many
+transfers, the run goes on with as many as it took (`queuedMs`), as long as they last 0.2 s. **This is not verified on a
+real analyzer**: neither the longer queue, nor what the analyzer does when the stream to it runs dry (pause, drop frames or
 delay them).
+
+The job's progress says "Starting: don't switch yet" until the recording has begun, and then "Listening: switch the device
+now". If the stream is ended from elsewhere before the time is up, the run is a stopped one: `stopped` is `"cancelled"`, and
+what was recorded is saved. With less than half a second of recording, the job fails. It also fails if the stream has not
+ended after 9 s of waiting. The analyzer then cannot be used for anything else until the stream does end.
 
 ### Wow & flutter (`wf`)
 
