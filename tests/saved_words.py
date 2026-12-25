@@ -50,7 +50,8 @@ OTHER_SENSES = [
                                   r"|\bnone kept \(a held sweep\b|\bkept if it holds a\b|\bthe (?:second|second acquisition) is kept\b|\bread and kept\b"
                                   r"|\bthe last is kept\b|\bmedian is kept\b|\bthe step was kept as read\b|\band kept from a reading that held\b"
                                   r"|\bno point (?:of the response was|is) kept\b|\bthe bound is kept\b|\bkept as bounds\b|\beach kept from its second take\b"
-                                  r"|\bkept, as (?:it|what it(?: found)?) may be the device's\b|\bthat hold it are kept and flagged\b"
+                                  r"|\bkept, as (?:it|what it(?: found)?) may be the device's\b|\bthat (?:hold it|use this record) are kept and flagged\b"
+                                  r"|\bkept, because the (?:cause may be|check can't tell)\b"
                                   r"|\bwithheld, \d+ kept\b|\b(?:\d+|it is|they are) kept; their notes say so\b"
                                   r"|\bthe rating is kept: it is kept only where\b|\bkept within what the load\b|\bThose ranges keep the starting value\b"),
     # a DAC or a path that holds on to bits of the word it is sent

@@ -203,7 +203,7 @@ ROUTE_SENTENCES = {
     "direct": "Path checked for rate, word length, level and continuity.",
     "files": "Path checked for rate and word length only.",
 }
-CONVERTED_SENTENCE = "The player converts the files: the path's rate and word length are read, not judged."
+CONVERTED_SENTENCE = "The player converts the files: the path's sample rate and word length are reported, not judged."
 _ROUTES = {"audio device": "direct", "device": "direct", "simulated": "direct", "direct": "direct",
            "test files": "files", "files": "files"}
 
@@ -410,10 +410,12 @@ def _main_line(part: Part, channel: str):
 # together, so they are given and not judged ("not shown", with the reason CONVERTS); a fault is still a fault
 CONVERTED = "Resampled or converted"            # dac.conversion's value (app.settings.DAC_CONVERSIONS)
 CONVERTS = "player-converts"                    # the reason's code (dac.names.REASONS)
-CONVERTED_WORD_WORDS = "The player converts the files, so these read the player's output, not the DAC's input word."
-CONVERTED_DOP_WORDS = ("The player converts the files, so this reads the player and the DAC together, not the DAC's "
-                       "decoding of the stream as sent.")
-CONVERTED_BLOCK_WORDS = "so a converting player's own tones cannot be told from a disturbed block."      # (after why: player_tones)
+CONVERTED_WORD_WORDS = ("The player converts the files, so this check measures the player's output, not the word length the "
+                        "DAC receives.")
+CONVERTED_DOP_WORDS = ("The player converts the files, so this check measures the player and the DAC together, not the "
+                       "DAC's own decoding of the stream.")
+CONVERTED_BLOCK_WORDS = "so the flagged block may be a disturbance or the effect of the player's own tones."   # (after why: player_tones)
+CONVERTED_RATE_WORDS = "The player resamples the files, as set under Player conversion:"      # (then what was seen)
 BLOCK_MOVE_TIMES = 2.0         # how many times what the other lines and the noise can do to one block a flag may be and
                                # still be theirs (_block_moves). A block is read against others that they move too, at
                                # most the other way, so twice; the seven flags a bench met with a converting player's
@@ -458,27 +460,27 @@ def _toggle_read(figs: Mapping[str, Any]) -> str:
         lv = {int(k): float(v) for k, v in (x.get("levelsDb") or {}).items() if v is not None}
         last, noise = x.get("lastToggleSeen"), {int(k): float(v) for k, v in (x.get("noiseDbfs") or {}).items()}
         if last is None or last not in lv:
-            why = str(x.get("why") or "no toggle of this set could be read")
-            return f"{why[:1].upper()}{why[1:]}." if not lv else f"The toggle of bit {min(lv)} does not stand over the noise."
+            why = str(x.get("why") or "none of the bit toggles could be measured")
+            return f"{why[:1].upper()}{why[1:]}." if not lv else f"The toggle of bit {min(lv)} is not above the noise."
         falls = [lv[k - 1] - lv[k] for k in range(min(lv) + 1, last + 1)]
         lo, hi = (_X.db(f(falls)) if falls else "" for f in (min, max))
-        out = (f"The toggle of bit {last} is seen" if not falls else
-               f"The toggles of bits {min(lv)} to {last} are seen, each {lo if lo == hi else f'{lo} to {hi}'} under the one before")
+        out = (f"The toggle of bit {last} was detected" if not falls else
+               f"The toggles of bits {min(lv)} to {last} were detected, each {lo if lo == hi else f'{lo} to {hi}'} below the one before")
         if last + 1 in lv:
-            out += f"; at bit {last + 1} the reading is {_X.db(lv[last] - lv[last + 1])} under bit {last}'s"
+            out += f". The level at bit {last + 1} is {_X.db(lv[last] - lv[last + 1])} below that at bit {last}"
         if noise:
-            out += f"; the noise of bit {max(noise)}'s record is {_X.db(noise[max(noise)], 'dBFS')} in 20 Hz to 20 kHz"
+            out += f". The noise in the record of bit {max(noise)} is {_X.db(noise[max(noise)], 'dBFS')} from 20 Hz to 20 kHz"
         return out + "."
     band = str(figs.get("band") or "").removeprefix("narrow band: ")
     usb = str(figs.get("usbNote") or "")
-    return (_by_channel(figs, one) + (f" Read in {band}." if band else "") + (f" {usb[:1].upper()}{usb[1:]}." if usb else ""))
+    return (_by_channel(figs, one) + (f" Measured in {band}." if band else "") + (f" {usb[:1].upper()}{usb[1:]}." if usb else ""))
 
 
 def _sublsb_read(w: Mapping[str, Any]) -> str:
     """What the sub-LSB tone came out as on one channel (_sub_way's figures): its level, its harmonics and the noise."""
     sent, way = f"The sub-LSB tone sent at {_X.db(w['sentDbfs'], 'dBFS')}", w.get("way")
     if way == "gone":
-        return f"{sent} is not seen, though at that level it would stand well over the noise."
+        return f"{sent} was not detected, although at that level it should be well above the noise."
     if way == "under the noise":
         return f"{sent} can't be seen over the noise" + (f": {w['why']}." if "why" in w else ".")
     out = sent + (f" came out at {_X.db(w['toneDbfs'], 'dBFS')}" if "toneDbfs" in w else " came through")
@@ -518,7 +520,7 @@ def _dop_read(pc: PathCheck) -> str:
     if f.get("judgedOn"):
         lost = [re.split(r": (?:the DAC lost lock|not locked)", str(t))[0] for t in f.get("lockLostElsewhere") or []]
         looked = list(f.get("lockLookedAt") or [])
-        out += f" Read on {f['judgedOn']}" + (f"; hiss in {', '.join(looked)}: {'; '.join(lost) if lost else 'none'}" if looked else "") + "."
+        out += f" Measured on {f['judgedOn']}" + (f"; hiss in {', '.join(looked)}: {'; '.join(lost) if lost else 'none'}" if looked else "") + "."
     return out
 
 
@@ -671,18 +673,19 @@ def _rate_converted(pc: PathCheck) -> PathCheck:
                                      key=lambda d: d["overNoiseDb"], default={}).get("hz")
     if f.get("imageSeen") and at is None and pc.word == "failed":
         # its own image, and a stronger line at no rate's image place
-        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: a line at {_hz(f['elsewhereHz'])} stands "
-                                          f"over the rate-check tone's image at {_hz(f['imageHz'])} ({tone}).", f)
+        out = PathCheck(pc.name, pc.word, f"{CONVERTED_RATE_WORDS} a line at {_hz(f['elsewhereHz'])} is "
+                                          f"stronger than the rate-check tone's image at {_hz(f['imageHz'])} ({tone}).", f)
     elif f.get("imageSeen") and at is None:
         said = pc.detail[:1].lower() + pc.detail[1:]
-        out = PathCheck(pc.name, pc.word, f"No resampling seen, although the player is set as converting: {said}", f)
+        out = PathCheck(pc.name, pc.word, f"No resampling detected, although Player conversion is set to "
+                                          f"{CONVERTED}: {said}", f)
     elif at is not None:
-        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: an image of the rate-check tone at "
+        out = PathCheck(pc.name, pc.word, f"{CONVERTED_RATE_WORDS} an image of the rate-check tone at "
                                           f"{_hz(at)}, where a converter at another rate puts it ({tone}).", f)
     else:
         others = _image_words([(f["laterImageHz"], f["laterImageV"])] if f.get("laterImageHz") else [],
                               [(d["hz"], d["overNoiseDb"]) for d in f.get("displaced") or []])
-        out = PathCheck(pc.name, pc.word, f"The player resamples, as stated: no image of the rate-check tone detected at "
+        out = PathCheck(pc.name, pc.word, f"{CONVERTED_RATE_WORDS} no image of the rate-check tone detected at "
                                           f"{_hz(f['imageHz'])}{'; ' + others if others else ''} ({tone}).", f)
     return _not_judged(out, "")
 
@@ -845,10 +848,11 @@ def _image_words(later: Sequence[Tuple[float, float]], displaced: Sequence[Tuple
     of _later_images, and the strongest of _displaced under LINE_GONE_DB; "" with neither."""
     out = []
     if later:
-        out.append(f"one was detected at {_hz(max(later, key=lambda q: q[1])[0])}, round a multiple of the rate")
+        out.append(f"an image around a higher multiple of the sample rate was detected at "
+                   f"{_hz(max(later, key=lambda q: q[1])[0])}")
     if displaced:
-        out.append(f"a line at {_hz(max(displaced, key=lambda q: q[1])[0])}, where a converter at another rate would put "
-                   f"one, stands just over the noise")
+        out.append(f"a line at {_hz(max(displaced, key=lambda q: q[1])[0])}, just above the noise, may be the image "
+                   f"from a converter at another sample rate")
     return "; ".join(out)
 
 
@@ -963,10 +967,10 @@ def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str, convert
                          + f" (the tone at {_hz(ft)}"
                          + (f" reads {_X.db(rel, signed=True)} against {ref_w}" if rel is not None else
                             " is under the noise" if not tone_seen else " came through")
-                         + f"; the strongest other line, at {_hz(else_hz)}, "
-                         + (f"is {_X.db(_db(a_t / else_a))} {'under' if a_t >= else_a else 'over'} the tone and "
+                         + f"). The strongest other line, at {_hz(else_hz)}, "
+                         + (f"is {_X.db(_db(a_t / else_a))} {'below' if a_t >= else_a else 'above'} the tone and "
                             if tone_seen else "")
-                         + "is at no rate's image place).", figs, reason="image-filtered")
+                         + "is not at the image frequency of any PCM sample rate.", figs, reason="image-filtered")
     if elsewhere and (else_a > a_img if img_seen else at_place):
         return PathCheck(name, "failed",
                          f"The rate-check tone's image sits at {_hz(else_hz)}, not at {_hz(f_img)}: the path "
@@ -2351,12 +2355,12 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     for k, what in ((len(nc), "could not show a slip of one frame"), (len(nt), "could show no slip at all"),
                     (len(dep), "lie between pilots that depart from where they were expected"),
                     (len(doubt), "have pilots or a block check that could not tell"),
-                    (len(aside), "are not judged for continuity")):
+                    (len(aside), "is not judged for continuity" if len(aside) == 1 else "are not judged for continuity")):
         if k:
             bits.append(f"{k} {what}")
     tones = list(f.get("playerTones") or [])
     if tones:
-        bits.append(f"{len(tones)} hold{'s' if len(tones) == 1 else ''} a disturbed block, or the player's own tones")
+        bits.append(f"{len(tones)} {'has' if len(tones) == 1 else 'have'} a disturbed block or the player's own tones")
     if f.get("leftOut"):
         bits.append(f"{len(f['leftOut'])} left out of the run")
     detail = bits[0][:1].upper() + bits[0][1:] + ("; " + "; ".join(bits[1:]) if bits[1:] else "") + "."
@@ -2510,11 +2514,11 @@ def player_tones(part: Part) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
             return None, got
     said = []
     if moved:
-        said.append(f"The other lines and the noise in this record can move a block by up to {_X.db(got['levelDb'])} and "
-                    f"{_time(got['stepS'])} against those round it, {CONVERTED_BLOCK_WORDS}")
+        said.append(f"The other lines and the noise in this record can shift a block by up to {_X.db(got['levelDb'])} and "
+                    f"{_time(got['stepS'])} from its neighbours, {CONVERTED_BLOCK_WORDS}")
     if settling:
-        said.append(f"The player's filter is still settling at the record's {' and '.join(dict.fromkeys(settling))}, so a step "
-                    f"below one frame there is not judged.")
+        said.append(f"The player's filter is still settling at the record's {' and '.join(dict.fromkeys(settling))}, so a "
+                    f"timing step of less than one frame there is not judged.")
     return " ".join(said), got
 
 
@@ -3303,7 +3307,7 @@ def toggle(inp: MeasInput) -> Result:
         why = (f"at least {n} bits shown in use: {whys}" if whys else
                f"at least {n} bits shown in use, the count past that not found on every channel")
     if converts:                                       # (what was read, and nothing of the word it was dithered to)
-        why = f"no one count on every channel: {read[:1].lower()}{read[1:].rstrip('.')}"
+        why = f"a bit count was not found for every channel: {read[:1].lower()}{read[1:].rstrip('.')}"
     # [design 6.2; AES17 6.7.3 b]: where the noise proves fewer bits kept than the clause's criterion counts, the
     # criterion's count, with the width the noise proves beside it (a path dithered to that width reads the same)
     c = pc.figures.get("bitsByCriterion")

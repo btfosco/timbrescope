@@ -1181,8 +1181,8 @@ def _check_once(x, fs, f, block_s, others, fit, hum, density_v_rthz, single_cloc
                 flags[i] = flag(i, "gap", f"{words}, and its timing is off the rest by {_t(off, True)} "
                                           f"({_text.num(off * rate, 'frames', signed=True)} of "
                                           f"{_text.num(rate / 1000.0, 'kHz')}): a block that differs from its "
-                                          f"neighbours in level and timing; the record doesn't hold the side beyond "
-                                          f"its {side}, so whether the timing stays moved there can't be told",
+                                          f"neighbours in level and timing. Nothing was recorded beyond the record's "
+                                          f"{side}, so a lasting shift in timing cannot be ruled out",
                                 stepS=off)
                 continue
             flags[i] = flag(i, "gap", f"{words}: a block that differs from its neighbours")

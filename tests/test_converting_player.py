@@ -55,9 +55,12 @@ WRITTEN = ("The player plays each file as written, at its own rate and word leng
 CONVERTED = ("The player converts each file before the DAC (oversampling, sample-rate conversion or conversion to DSD), "
              "with no volume control or other effects between it and the DAC.")
 RUN_LINE = "Measured through a converting player: the readings are of the player and the DAC together."
-WORD_SAID = "The player converts the files, so these read the player's output, not the DAC's input word."
-BLOCK_SAID = "so a converting player's own tones cannot be told from a disturbed block."
-DOP_SAID = "The player converts the files, so this reads the player and the DAC together, not the DAC's decoding of the stream as sent."
+WORD_SAID = ("The player converts the files, so this check measures the player's output, not the word length the DAC "
+             "receives.")
+BLOCK_SAID = "so the flagged block may be a disturbance or the effect of the player's own tones."
+DOP_SAID = ("The player converts the files, so this check measures the player and the DAC together, not the DAC's own "
+            "decoding of the stream.")
+RESAMPLES = "The player resamples the files, as set under Player conversion: "
 DEPARTS = "the player converts the files before the DAC, so this is a reading of the player and the DAC together"
 PLAYER = {"idle": [(334.8, -97.5), (669.6, -97.5), (1004.4, -97.5)], "sideband": (1153.0, -123.0)}
 
@@ -109,7 +112,7 @@ def test_the_dac_page_has_the_row_under_playback_mode_for_files_a_person_plays_a
     assert [x["hint"] for x in names if "dac.conversion" in (x.get("keys") or ())] == ["Whether the player changes the files before the DAC."]
     topic = json.loads((HERE.parent / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["dac_conversion"]
     assert topic["title"] == "Player conversion" and topic["paras"][0].startswith(
-        "Whether the player changes the files before the DAC: oversampling, sample-rate conversion or PCM to DSD.")
+        "Whether the player changes the files before the DAC, by oversampling, sample-rate conversion or conversion of PCM to DSD.")
 
 
 # -- 2: the hookup -------------------------------------------------------------------------------------------------------
@@ -193,12 +196,12 @@ def test_a_missing_image_is_said_as_seen_and_reported_not_judged_where_the_conve
     was = _checks("path.rate", oversampled, BY_HAND).checks[0]
     assert (was.word, was.reason) == ("failed", "image-filtered")
     assert was.detail == ("No image of the rate-check tone detected at 22.1 kHz: the path filtered or resampled the signal (the tone "
-                          "at 22 kHz reads −0.122 dB against the reference at 997 Hz; the strongest other line, at 23.15 kHz, "
-                          "is 123 dB under the tone and is at no rate's image place).")
+                          "at 22 kHz reads −0.122 dB against the reference at 997 Hz). The strongest other line, at 23.15 kHz, "
+                          "is 123 dB below the tone and is not at the image frequency of any PCM sample rate.")
     assert not was.figures["imageSeen"] and abs(was.figures["elsewhereHz"] - 23151.9) < 3.0
     now = _checks("path.rate", oversampled, STATED).checks[0]
     assert (now.word, now.reason) == ("not shown", "player-converts")
-    assert now.detail == ("The player resamples, as stated: no image of the rate-check tone detected at 22.1 kHz (the tone at 22 kHz "
+    assert now.detail == (RESAMPLES + "no image of the rate-check tone detected at 22.1 kHz (the tone at 22 kHz "
                           "reads −0.122 dB against the reference at 997 Hz).")
     said = NM.describe("rate", now.word, now.reason)
     assert (said["word"], said["label"]) == ("not judged", "missing")
@@ -209,7 +212,7 @@ def test_the_image_where_the_rate_puts_it_says_that_no_resampling_was_seen():
     was, now = (_checks("path.rate", parts, d).checks[0] for d in (BY_HAND, STATED))
     assert was.word == "confirmed" and was.detail.startswith("The image of the rate-check tone sits 102.2 Hz above it, at 22.1 kHz")
     assert (now.word, now.reason) == ("not shown", "player-converts")
-    assert now.detail.startswith("No resampling seen, although the player is set as converting: the image of the rate-check tone "
+    assert now.detail.startswith("No resampling detected, although Player conversion is set to Resampled or converted: the image of the rate-check tone "
                                  "sits 102.2 Hz above it, at 22.1 kHz, where a converter at the signal's rate, ")
 
 
@@ -219,7 +222,7 @@ def test_an_image_at_another_rate_s_place_keeps_its_words_and_is_as_stated_where
     assert was.word == "failed" and was.reason is None
     assert was.detail.startswith("The rate-check tone's image sits at 26 kHz, not at 22.1 kHz: the path resampled the signal (")
     assert now.word == "not shown" and now.detail.startswith(
-        "The player resamples, as stated: an image of the rate-check tone at 26 kHz, where a converter at another rate puts it (")
+        RESAMPLES + "an image of the rate-check tone at 26 kHz, where a converter at another rate puts it (")
 
 
 NEITHER = "Neither the rate-check tone at 22 kHz nor the 997 Hz reference came through."
@@ -260,20 +263,20 @@ def test_a_candidate_image_is_named_where_no_first_image_is_detected():
     late = _rate_of(1.0, 0.1, [(23152.0, 1e-3), (2 * 44100 - ft, 1e-4)])
     was, now = (_checks("path.rate", late, d).checks[0] for d in (BY_HAND, STATED))
     assert (was.word, was.reason) == ("failed", "image-filtered") and "laterImageHz" not in was.figures
-    assert was.detail.startswith("No image of the rate-check tone detected at 22.1 kHz; one was detected at 66.2 kHz, round a "
-                                 "multiple of the rate (the tone at 22 kHz reads ")
-    assert "the path filtered or resampled" not in was.detail and "the strongest other line, at 23.15 kHz, is 60 dB under" in was.detail
+    assert was.detail.startswith("No image of the rate-check tone detected at 22.1 kHz; an image around a higher "
+                                 "multiple of the sample rate was detected at 66.2 kHz (the tone at 22 kHz reads ")
+    assert "the path filtered or resampled" not in was.detail and "The strongest other line, at 23.15 kHz, is 60 dB below" in was.detail
     assert now.word == "not shown" and now.detail.startswith(
-        "The player resamples, as stated: no image of the rate-check tone detected at 22.1 kHz; one was detected at 66.2 kHz, "
-        "round a multiple of the rate (the tone at 22 kHz reads ")
+        RESAMPLES + "no image of the rate-check tone detected at 22.1 kHz; an image around a higher multiple of the "
+        "sample rate was detected at 66.2 kHz (the tone at 22 kHz reads ")
     rec = PC._Rec(_rate_of(1.0, 0.1)["ratecheck"], "L")
     near = math.sqrt(rec.noise(48000 - ft) * 10 ** 1.8)                          # 18 dB over the noise: between the thresholds
     faint = _rate_of(1.0, 0.1, [(23152.0, 1e-3), (48000 - ft, near)])
-    line = "a line at 26 kHz, where a converter at another rate would put one, stands just over the noise"
+    line = "a line at 26 kHz, just above the noise, may be the image from a converter at another sample rate"
     was, now = (_checks("path.rate", faint, d).checks[0] for d in (BY_HAND, STATED))
     assert was.word == "failed" and was.detail.startswith(f"No image of the rate-check tone detected at 22.1 kHz; {line} (the tone at ")
     assert now.word == "not shown" and now.detail.startswith(
-        f"The player resamples, as stated: no image of the rate-check tone detected at 22.1 kHz; {line} (the tone at ")
+        RESAMPLES + f"no image of the rate-check tone detected at 22.1 kHz; {line} (the tone at ")
 
 
 INPUT_WORDS = ("DAC decodes", "locked", "lost lock", "the path", "a path", "bits in use", "in use of", "rounds", "floors", "truncat",
@@ -295,8 +298,8 @@ def test_the_word_length_is_a_reading_of_the_player_s_output_never_the_dac_s_inp
         for r in now.readings:
             assert WORD_SAID in r.notes and not [w for w in INPUT_WORDS if w in " ".join((r.reason or "",) + r.notes[2:])], r
     toggles = said["path.toggle"].detail
-    assert "The toggles of bits 12 to 16 are seen, each 6" in toggles and " at bit 17 the reading is " in toggles, toggles
-    assert "the noise of bit 16's record is " in toggles and "Read in one bin of " in toggles
+    assert "The toggles of bits 12 to 16 were detected, each 6" in toggles and " below the one before. The level at bit 17 is " in toggles, toggles
+    assert " below that at bit 16. The noise in the record of bit 16 is " in toggles and "from 20 Hz to 20 kHz. Measured in one bin of " in toggles
     # 16 bits kept by flooring: the tone under one bit comes out as a square wave, its third harmonic 9.5 dB lower
     assert re.search(r"The sub-LSB tone sent at −\d+(\.\d+)? dBFS came out at −\d+(\.\d+)? dBFS, its third harmonic 9\.\d+ dB lower\.$",
                      said["path.sublsb"].detail), said["path.sublsb"].detail
@@ -304,7 +307,7 @@ def test_the_word_length_is_a_reading_of_the_player_s_output_never_the_dac_s_inp
     row = {"family": "wordlength", "label": "missing"}
     from app import present_check as PCK
     got = {"dac": {"results": [{"checks": [dict(said["path.toggle"].to_json(), evidence={"family": "wordlength"})]}]}}
-    assert PCK.found(row, [], got) == "toggles seen to bit 16"
+    assert PCK.found(row, [], got) == "toggles detected down to bit 16"
     failed = _checks("path.toggle", parts, dict(BY_HAND, rate=48000)).checks[0]
     stated = _checks("path.toggle", parts, dict(STATED, rate=48000)).checks[0]
     assert failed.word == "failed" and failed.figures["bitsInUse"] == 16
@@ -323,7 +326,7 @@ def test_dop_is_reported_not_judged_but_a_hiss_still_fails(dsd_stream):
     for pc in (now.checks[0], lock):
         assert (pc.word, pc.reason) == ("not shown", "player-converts")
         assert re.match(re.escape(DOP_SAID) + r" L: the tone at −?0(\.\d+)? dBFS, THD\+N −\d", pc.detail), pc.detail
-        assert "the stream as sent: THD+N −" in pc.detail and pc.detail.endswith(" Read on dsd:t0.")
+        assert "the stream as sent: THD+N −" in pc.detail and pc.detail.endswith(" Measured on dsd:t0.")
         assert not [w for w in INPUT_WORDS if w in pc.detail[len(DOP_SAID):]], pc.detail
     for name in ("path.dop", "dsd.s11_lock"):
         assert _checks(name, hiss, dsd, l2_v=2.0).checks[0].word == "failed", name
@@ -340,8 +343,8 @@ def test_a_dsd_filter_is_not_worked_out_from_a_modulator_that_is_the_player_s(ds
     assert was.series and any(r.key == "dsdFilterCut" and not r.is_dash for r in was.readings)
     now = _checks("dsd.s6_filter", parts, dict(dsd, conversion=CONVERTS))
     assert not now.series and {(r.key, r.channel) for r in now.readings} == {(k, c) for k in ("dsdFilter", "dsdFilterCut") for c in "LR"}
-    assert {r.reason for r in now.readings} == {"the player converts the files, so the noise at the filter's input is the player's "
-                                                "own modulator's, not known from the stream as sent"}
+    assert {r.reason for r in now.readings} == {"the player converts the files, so the noise at the filter's input comes from the "
+                                                "player's own modulator and is not known"}
 
 
 # -- what the block check flags: a bench's own seven flags, and real breaks in the same records --------------------------
@@ -362,8 +365,8 @@ BENCH = {
 # (record, kind, block from 1, level change in dB, time step in s), as the run's words gave them
 FLAGS = (("sublsb", "slip", 9, 0.0, 71e-6), ("n1", "gap", 1, -1.26, 29.4e-6), ("n1", "gap", 2, 2.03, 65.3e-6), ("n1", "slip", 4, 0.0, 55.8e-6),
          ("n1", "gap", 11, 1.03, -44.7e-6), ("lowbits:offset", "gap", 10, -0.802, None), ("lowbits:plain", "gap", 1, -0.292, 3.97e-6))
-MOVED = "The other lines and the noise in this record can move a block by up to "
-SETTLES = "The player's filter is still settling at the record's start, so a step below one frame there is not judged."
+MOVED = "The other lines and the noise in this record can shift a block by up to "
+SETTLES = "The player's filter is still settling at the record's start, so a timing step of less than one frame there is not judged."
 
 
 def _record(name, *, move=None, lost=0, down=None, fs=48000, seconds=1.9):
@@ -424,7 +427,7 @@ def test_the_bench_s_run_ends_with_no_failed_check_and_the_bounds_are_the_ones_w
     assert _continuity_of(parts, BY_HAND)[1] == ["continuity"]
     pc, refused = _continuity_of(parts, STATED)
     assert pc.word == "cannot tell" and refused == [] and pc.figures["playerTones"] == list(BENCH)
-    assert "4 hold a disturbed block, or the player's own tones" in pc.detail
+    assert "4 have a disturbed block or the player's own tones" in pc.detail
     # by hand, twice 20 log10(1 + a) and asin(a) / (2 pi 997 Hz). n1 on R: 1004.5 Hz 13.95 dB under the tone (a 0.201) and
     # 989.4 Hz 15.25 dB under (0.173); 1026.2 Hz (0.131) is 29 Hz off, a sixteenth of it left: 0.382 with the noise
     for name, ch, a in (("n1", "R", 0.385), ("sublsb", "R", 0.25), ("lowbits:offset", "L", 0.183), ("lowbits:plain", "R", 0.003)):
@@ -436,8 +439,8 @@ def test_the_bench_s_run_ends_with_no_failed_check_and_the_bounds_are_the_ones_w
     assert [round(x["hz"]) for x in m["near"]] in ([1004, 989], [1005, 989]) and abs(m["near"][0]["dbv"] + 96.0) < 0.3, m
     row = next(r for r in NM.continuity_rows(pc.figures, pc.reasons) if r[0] == "n1")
     assert row[2].endswith("inconclusive") and row[3].startswith(MOVED) and BLOCK_SAID + " Block 1, block 2, block 4, block 11" in row[3]
-    assert NM.short_finding(pc.figures["parts"]["n1"]["doubts"][0]).startswith("player's tones, or a disturbed block")
-    assert NM.short_finding(SETTLES) == "player's tones, or a disturbed block" and NM.said_words(SETTLES) == SETTLES
+    assert NM.short_finding(pc.figures["parts"]["n1"]["doubts"][0]).startswith("disturbed block or player's own tones")
+    assert NM.short_finding(SETTLES) == "disturbed block or player's own tones" and NM.said_words(SETTLES) == SETTLES
 
 
 @pytest.mark.parametrize("name", sorted(BENCH))
@@ -494,12 +497,67 @@ def test_a_run_keeps_each_flag_s_figures_beside_its_words_and_the_window_s_words
 
 def test_the_note_on_a_reading_names_its_records_in_the_window_s_words():
     from app import present as PR
-    note = ("holds the record of n1; t0, one range up, where the block check flagged a glitch or a converting player's own low-level "
-            "tones (7.3): kept, as the two can't be told apart")
+    note = ("holds the record of n1; t0, one range up, where the block check flagged either a glitch or a converting player's own "
+            "low-level tones (7.3): kept, because the check can't tell which")
     named = {"n1": "a low-level tone in 17-bit words, dithered", "t0": "0 dBFS"}
     for said in (PR._glitch_said(note, named, {"t0": {"up": 18}}), PR._tones_said(note, named, {"t0": {"up": 18}})):
         assert said == ("holds the record of a low-level tone in 17-bit words, dithered and 0 dBFS on the +18 dBV range, which the stream "
-                        "check flagged: kept, as what it found may be the player's own tones or the device's")
+                        "check flagged. The reading is kept, because the cause may be the player's own tones or the device")
+
+
+def test_a_sentence_other_code_reads_is_known_by_it_in_its_words_now_and_in_0_61_0_s():
+    from app import present as PR
+    # the check's own sentence, one record not judged: 0.61.0 kept "1 are not judged", a run made now "1 is not judged"
+    head = "No dropout, repeat or splice in 5 of 10 records, the smallest slip they could show 23.4 ns; "
+    for kept in ("1 are not judged for continuity", "1 is not judged for continuity", "4 are not judged for continuity",
+                 "1 has a disturbed block or the player's own tones", "4 have a disturbed block or the player's own tones"):
+        said = PR._several_said("continuity", head + "2 could not show a slip of one frame; " + kept + ".", {})
+        assert said["cell"] == "2 could not show one frame, " + kept, kept
+        assert said["whyWords"] == "No break in 5 of 10 records; 2 could not show a slip of one frame; " + kept + ".", kept
+    # the note on a reading: counted beside its record's flag, and said in the window's words
+    plain = "holds the record of t0, where the block check flagged a glitch with no slip in the stream (7.3): kept, as it may be the device's"
+    tones = ("holds the record of t0, where the block check flagged either a glitch or a converting player's own low-level tones "
+             "(7.3): kept, because the check can't tell which")
+    for note in (plain, tones):
+        res = {"dac": {"results": [{"procedure": "aes17.thdn", "readings": [{"key": "thdn", "channel": "L", "value": -100.0, "notes": [note]}]}]}}
+        assert PR._touched(res, ["t0"]) == {"withheld": 0, "flagged": 1} and PR._touched(res, ["t20"])["flagged"] == 0, note
+        assert "which the stream check flagged" in PR._glitch_said(note, {"t0": "0 dBFS"}, {}) and NM.said_words(note) == note
+    # the words of a check: the person's own player named, never "the source"
+    for said in (WORD_SAID, DOP_SAID, SETTLES, RESAMPLES + "no image", PC.CONVERTED_SENTENCE,
+                 MOVED + "5.7 dB and 126 µs from its neighbours, " + BLOCK_SAID, "4 have a disturbed block or the player's own tones."):
+        assert NM.said_words(said) == said, said
+    assert NM.short_finding(MOVED + "5.7 dB and 126 µs from its neighbours, " + BLOCK_SAID) == "disturbed block or player's own tones"
+    # what 0.61.0 stored of a player is said as it was
+    assert NM.said_words("The response follows 50/15 µs de-emphasis: the player applies it.").endswith("something in the path applies it.")
+
+
+def test_one_record_is_said_in_the_singular():
+    f = {"parts": {"t20": {}, "n1": {"playerTones": True}, "n": {}}, "checked": ["t20"], "setAside": ["n"], "playerTones": ["n1"]}
+    pc = PC._short_continuity(PC.PathCheck("continuity", "cannot tell", "", f))
+    assert pc.detail == ("No dropout, repeat or splice in 1 of 3 records; 1 is not judged for continuity; 1 has a disturbed block or the "
+                         "player's own tones.")
+    f = dict(f, parts=dict(f["parts"], z={}, k={"playerTones": True}), setAside=["n", "z"], playerTones=["n1", "k"])
+    pc = PC._short_continuity(PC.PathCheck("continuity", "cannot tell", "", f))
+    assert pc.detail.endswith("in 1 of 5 records; 2 are not judged for continuity; 2 have a disturbed block or the player's own tones.")
+
+
+def test_the_low_level_sentences_where_nothing_was_detected():
+    assert PC._toggle_read({"channels": {"L": {}}}) == "None of the bit toggles could be measured."
+    assert PC._toggle_read({"channels": {"L": {"levelsDb": {"12": -100.0}}}}) == "The toggle of bit 12 is not above the noise."
+    assert PC._sublsb_read({"sentDbfs": -110.0, "way": "gone"}) == (
+        "The sub-LSB tone sent at −110 dBFS was not detected, although at that level it should be well above the noise.")
+
+
+def test_what_was_found_of_dsd_through_a_converting_player():
+    from app import present as PR
+    from app import present_check as PCK
+    def found(label, ch, **f):
+        k = {"name": "lock and switching", "figures": dict(f, converting=True, channels={"L": ch}, lockLookedAt=["a", "b"]), "evidence": {"family": "dsdlock"}}
+        return PCK.found({"family": "dsdlock", "label": label}, [], {"dac": {"results": [{"checks": [k]}]}})
+    assert found("failed", {"thdnDb": -60.0, "bursts": [0.2]}) == "1 burst of hiss on 3 tones"
+    assert found("failed", {"thdnDb": -60.0, "bursts": [0.2, 0.9]}) == "2 bursts of hiss on 3 tones"
+    assert found("failed", {"thdnDb": -2.0}) == "hiss with the tone on 3 tones" and found("failed", {}) == "no tone on 3 tones"
+    assert PR._fault("dsdlock", "dsd-hiss", {}) == "Hiss or no tone from DSD"
 
 
 # -- the owner's case, end to end: one capture through the simulated player, read both ways ------------------------------
@@ -587,7 +645,7 @@ def test_a_run_with_the_conversion_stated_says_so_in_its_record_its_page_the_rep
     rec = res["dac"]["record"]
     assert rec["playback"]["player"] == "I play them" and rec["playback"]["conversion"] == CONVERTS
     assert RUN_LINE in rec["notes"] and DA.CONVERTED_RUN_WORDS == RUN_LINE
-    assert res["dac"]["sentence"] == "The player converts the files: the path's rate and word length are read, not judged."
+    assert res["dac"]["sentence"] == "The player converts the files: the path's sample rate and word length are reported, not judged."
     rows = dacviews._record_rows(res, dacviews._Levels(res))
     assert ["Player conversion", CONVERTS] in [[r[0], r[1]] for r in rows]
     p = present.present("dac", {"results": res, "runId": "001", "created": "2026-12-24T12:00:00", "settings": s})
@@ -595,7 +653,7 @@ def test_a_run_with_the_conversion_stated_says_so_in_its_record_its_page_the_rep
     assert [shown[n]["labelWord"] for n in ("DAC runs at the rate sent", "Sub-LSB tone", "Word-length reduction",
                                             "Stream continuity")] == ["not judged"] * 3 + ["inconclusive"]
     why = {k["family"]: k["whyWords"] or k["evidence"]["words"] for k in p["checks"] if k["reason"] == "player-converts"}
-    assert why["rate"].startswith("The player resamples, as stated: no image of the rate-check tone detected at 22.1 kHz (")
+    assert why["rate"].startswith(RESAMPLES + "no image of the rate-check tone detected at 22.1 kHz (")
     assert why["sublsb"] == why["dither"] == WORD_SAID
     flagged = [k for k in p["checks"] if k["reason"] == "player-tones" and k["id"].startswith("stream.glitch")]
     assert flagged and all("dBFS" in k["coverage"] or "sine" in k["coverage"] for k in flagged), [k["coverage"] for k in flagged]
@@ -726,7 +784,7 @@ def test_what_the_check_answers_for_dsd_that_comes_out_as_silence(dsd_stream):
     part = dataclasses.replace(part, capture=cap, grid=R.to_grid(cap, CF.unity(192000, part.spec.rate), 0, part.spec.rate))
     pc = _checks("path.dop", {"dsd:t0": part}, dict(STATED, format="DSD"), l2_v=2.0).checks[0]
     assert (pc.word, pc.reason) == ("failed", "dsd-hiss")
-    assert pc.detail == DOP_SAID + " L: no tone at 997 Hz; R: no tone at 997 Hz. Read on dsd:t0."
+    assert pc.detail == DOP_SAID + " L: no tone at 997 Hz; R: no tone at 997 Hz. Measured on dsd:t0."
 
 
 def _checked(c, res):

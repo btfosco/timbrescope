@@ -310,7 +310,7 @@ def test_a_slip_in_the_first_or_last_block(block):
     assert fl["kind"] == "gap" and fl["frames"] is None
     # half way in: the block reads half the step (1.5 frames) off the rest, the first ahead, the last behind
     assert fl["stepS"] == pytest.approx((1.5 if block == 0 else -1.5) / RATE, rel=0.1), fl
-    assert "a block that differs from its neighbours in level and timing" in fl["words"] and "can't be told" in fl["words"]
+    assert "a block that differs from its neighbours in level and timing" in fl["words"] and "a lasting shift in timing cannot be ruled out" in fl["words"]
     assert ("start" if block == 0 else "end") in fl["words"]
     assert fl["sinceChangeS"] == pytest.approx(1.0 + fl["tS"])
 

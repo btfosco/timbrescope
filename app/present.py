@@ -1972,7 +1972,7 @@ def _several_said(fam: Optional[str], words: str, reasons: Dict[str, Any]) -> Di
             ok_, of = int(m.group(1)), int(m.group(2))
             # (each class as the record counts it: "10 could not show a slip of one frame; 3 could show no slip at all")
             parts = [x.strip().rstrip(".") for x in words.split(";")[1:]
-                     if re.match(r"\s*\d+ (?:could not show|could show no slip|are not judged|holds? a disturbed)", x)]
+                     if re.match(r"\s*\d+ (?:could not show|could show no slip|(?:is|are) not judged|(?:has|have) a disturbed)", x)]
             # (its cell short: "10 could not show one frame, 3 could show no slip at all", never a bare "3 none")
             short = [re.sub(r" could not show a slip of one frame$", " could not show one frame", x) for x in parts]
             cell = ", ".join(short) if parts else "no break shown"
@@ -2046,7 +2046,7 @@ def _fault(fam: Optional[str], reason: Optional[str], f: Dict[str, Any]) -> Opti
     if fam == "rate" and reason == "reference-missing":
         return "997 Hz reference missing"
     if reason == "dsd-hiss":
-        return "Hiss, or no tone, from DSD"
+        return "Hiss or no tone from DSD"
     return PATH_FAULTS.get(fam)
 
 
@@ -2754,7 +2754,7 @@ def _found_words(checks: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> str:
     return "Something that breaks the stream"
 
 
-GLITCH_NOTE = "where the block check flagged a glitch"
+GLITCH_NOTE = re.compile(r"where the block check flagged (?:a|either a) glitch")   # (either: a converting player's run, _TONES_SAID)
 
 
 def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, int]:
@@ -2775,7 +2775,7 @@ def _touched(res: Optional[Dict[str, Any]], labels: Sequence[str]) -> Dict[str, 
             row = (str(p.get("procedure")), str(r.get("key")), str(r.get("channel") or ""))
             if str(r.get("reason") or "").startswith("withheld") and uses(r.get("reason")):
                 held.add(row)
-            elif r.get("value") is not None and any(GLITCH_NOTE in str(n) and uses(n) for n in r.get("notes") or []):
+            elif r.get("value") is not None and any(GLITCH_NOTE.search(str(n)) and uses(n) for n in r.get("notes") or []):
                 flagged.add(row)
     return {"withheld": len(held), "flagged": len(flagged - held)}
 
@@ -2787,14 +2787,14 @@ _GLITCH_SAID = re.compile(r"holds the record of (.+?), where the block check fla
 
 
 # ... and the note of a run through a converting player, whose own tones may be what was flagged
-_TONES_SAID = re.compile(r"holds the record of (.+?), where the block check flagged a glitch or a converting player's own "
-                         r"low-level tones \(7\.3\): kept, as the two can't be told apart")
+_TONES_SAID = re.compile(r"holds the record of (.+?), where the block check flagged either a glitch or a converting player's own "
+                         r"low-level tones \(7\.3\): kept, because the check can't tell which")
 
 
 def _tones_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> str:
     return _TONES_SAID.sub(lambda m: (
         f"holds the record of {' and '.join(record_name(x.strip(), named, ranges) for x in m.group(1).split('; '))}, which "
-        f"the stream check flagged: kept, as what it found may be the player's own tones or the device's"), str(text))
+        f"the stream check flagged. The reading is kept, because the cause may be the player's own tones or the device"), str(text))
 
 
 def _glitch_said(text: str, named: Dict[str, str], ranges: Dict[str, Any]) -> str:

@@ -1666,18 +1666,18 @@ REASONS = {
     "resampled": _r("failed", "path resampled", "The tone's image sits where another rate puts it.",
                     "The rate-check tone's image sits where a converter at another rate puts it.",
                     "Turn off resampling in the playing software or system mixer, then run again."),
-    "image-filtered": _r("failed", "no image of the tone", "No image of the rate-check tone where the rate sent puts it.",
-                         "The path filtered or resampled the signal: no image of the rate-check tone was detected where the "
-                         "rate sent puts it.",
-                         "Turn off resampling. If you play the files on a player that converts them, set Player conversion."),
+    "image-filtered": _r("failed", "no image of the tone", "No image of the rate-check tone at its expected frequency.",
+                         "The path filtered or resampled the signal: no image of the rate-check tone was detected at the "
+                         "frequency expected for the sample rate sent.",
+                         "Turn off resampling. If the player always converts, set Player conversion to Resampled or converted."),
     # a player that converts the files, as the person states it (dac.conversion): what reads the player and the DAC
     # together is given and not judged (dac.pathcheck.converting), said so in place of "not checked"
-    "player-converts": _r("missing", "the player converts", "Reads your player and the DAC together, so it is not judged.",
-                          "Your player converts the files, as set under Player conversion: this reads your player and "
+    "player-converts": _r("missing", "player converts files", "Measures the player and the DAC together, so it is not judged.",
+                          "Player conversion is set to Resampled or converted, so this check measures the player and "
                           "the DAC together."),
-    "player-tones": _r("inconclusive", "the player's own tones?", "The flagged block may be the converting player's own tones.",
-                       "The record's other lines, or your player's filter settling at its start or end, can explain the flagged "
-                       "block, so it cannot be told from a break."),
+    "player-tones": _r("inconclusive", "possibly player's tones", "The flagged block may be the converting player's own tones.",
+                       "The flagged block may be a break in the stream, or come from other lines in the record or the player's "
+                       "filter settling at the record's start or end."),
     "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Check the DAC is chosen, unmuted and wired to the analyzer's inputs."),
@@ -1750,9 +1750,9 @@ REASONS = {
                   "A DSD tone was not decoded, or lost lock for a moment.",
                   "Play DoP untouched: no volume, mixing or resampling in the path."),
     # (the same of a player that converts the files, as stated: what came out of it and the DAC, nothing of a lock)
-    "dsd-hiss": _r("failed", "a hiss, or no tone", "A DSD tone came out as a hiss, or not at all.",
-                   "A DSD tone came out of your player and the DAC as a hiss, with a burst of hiss, or not at all.",
-                   "Check that your player plays DSD files, then run again."),
+    "dsd-hiss": _r("failed", "hiss or no tone", "A DSD tone came out as a hiss, or not at all.",
+                   "The DAC's output for a DSD tone was hiss, the tone with a burst of hiss, or no tone.",
+                   "Check that the player plays DSD files, then run again."),
     "decode-unproven": _r("missing", "over the stream's noise", "The decoded noise stands over the stream's own: cause not shown.",
                           "The decoded tone's noise and distortion stand over the stream's own; whose they are is not shown."),
     "dop-level-off": _r("inconclusive", "decoded off its level", "Decoded, but at neither level a DSD-to-PCM offset gives.",
@@ -2194,8 +2194,8 @@ def _slip_fixed(s: Optional[float]) -> str:
 # seen, never more: a block or period unlike its neighbours, a splice, a slip between the timing tones, a count
 _FINDINGS = (
     (re.compile(r"^the block check flagged a block\b.*"), "a block unlike those round it"),
-    (re.compile(r"^(?:The other lines and the noise in this record can move a block|The player's filter is still settling)\b.*"),
-     "player's tones, or a disturbed block"),
+    (re.compile(r"^(?:The other lines and the noise in this record can shift a block|The player's filter is still settling)\b.*"),
+     "disturbed block or player's own tones"),
     (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a period unlike its neighbours at \1"),
     (re.compile(r"^the predictor finds a splice\b.*"), "a splice in the samples"),
     (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the timing tones"),
@@ -2264,7 +2264,7 @@ def _part_of(key: str) -> str:
 SHORT_WORDS = 200          # a check's words printed whole up to this long; longer, a run kept before they were short
 
 
-_CONVERTING_SAID = re.compile(r"\b[Tt]he player(?:'s filter| converts the files| resamples, as stated| is set as converting)")
+_CONVERTING_SAID = re.compile(r"\b[Tt]he player(?:'s filter|'s own tones| converts the files| resamples the files)")
 
 
 def said_words(text: str) -> str:

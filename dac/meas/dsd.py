@@ -91,8 +91,8 @@ S6_BAND_HZ = 2000.0                         # [design 10.3 S6]: the response is 
                                             # summed); this and the three below are the program's own
 S6_FROM_HZ = 2000.0                         # ... from here up to the capture's reach
 S6_OVER_FLOOR_DB = 10.0                     # ... where the output stands this far over the floor (DAC and analyzer)
-S6_CONVERTED_WORDS = ("the player converts the files, so the noise at the filter's input is the player's own modulator's, "
-                      "not known from the stream as sent")
+S6_CONVERTED_WORDS = ("the player converts the files, so the noise at the filter's input comes from the player's own "
+                      "modulator and is not known")
 S6_POINTS_HZ = (20000.0, 30000.0, 40000.0, 50000.0, 60000.0, 70000.0, 80000.0)   # S6's readings, at the bands nearest
 S6_CUT_DB = -3.0                            # S6: where the DSD filter is 3 dB down
 POLARITY_DOUBT_DEG = 45.0                   # [design 10.3 S9]: f and 2f's phases tell the polarity to 180 degrees; a

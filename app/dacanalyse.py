@@ -2352,13 +2352,13 @@ def analyse(raw: Any, s: dict) -> dict:
     glitch_note = (f"holds the record of {glitch_words}, where the block check flagged a glitch with no slip in the "
                    f"stream (7.3): kept, as it may be the device's")
     if any((n, w) in tones for n, w, _ in glitched):
-        glitch_note = (f"holds the record of {glitch_words}, where the block check flagged a glitch or a converting "
-                       f"player's own low-level tones (7.3): kept, as the two can't be told apart")
+        glitch_note = (f"holds the record of {glitch_words}, where the block check flagged either a glitch or a converting "
+                       f"player's own low-level tones (7.3): kept, because the check can't tell which")
     for n, which, text in glitched:
         if (n, which) in tones:
             pre_checks.append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "reason": "player-tones", "affects": ["*"], "part": n, "text": _W.minus(
                 f"The block check (7.3) flagged the record of {_capture_name(n, which)}: {text.rstrip('.')}. "
-                f"{tones[(n, which)]} The readings that hold it are kept and flagged.")})
+                f"{tones[(n, which)]} The readings that use this record are kept and flagged.")})
             continue
         pre_checks.append({"level": "warn", "id": "stream.glitch", "outcome": "cannot tell", "reason": "glitch", "affects": ["*"], "part": n, "text": _W.minus(
             f"The block check (7.3) flagged the record of {_capture_name(n, which)}: {text.rstrip('.')}. No slip in "

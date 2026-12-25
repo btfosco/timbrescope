@@ -238,12 +238,17 @@ def test_the_readings_a_failed_record_touches_are_counted_for_that_record_and_bo
     assert PR._touched(ux("a")["results"], ["t1"]) == {"withheld": 0, "flagged": 0}
 
 
+# the reasons about a player that converts the files (Player conversion, issue 7): there the player is the thing named
+CONVERTING_PLAYER = ("image-filtered", "player-converts", "player-tones", "dsd-hiss")
+
+
 @pytest.mark.parametrize("name", UX)
 def test_no_role_word_where_a_thing_can_be_named(name):
     p = present(name)
     words = [n["text"] for n in p["notices"]] + [r["do"] for r in p["checkTable"]["run"] + p["checkTable"]["tone"]]
     assert not any(re.search(r"\bthe player\b", w, re.I) for w in words), words
-    assert not any(re.search(r"\bthe player\b", r["do"] + r["why"] + r["tip"], re.I) for r in NM.REASONS.values())
+    assert not any(re.search(r"\bthe player\b", r["do"] + r["why"] + r["tip"], re.I) for code, r in NM.REASONS.items()
+                   if code not in CONVERTING_PLAYER)
     assert "the player" not in NM.said_words("The response follows 50/15 µs de-emphasis (1 kHz): the player applies it.")
 
 
