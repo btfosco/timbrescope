@@ -457,7 +457,7 @@ slowly than real time. A recording has a time limit: twice the seconds requested
 block can take (its length, 21.8 s for 1,048,576 points at 48 kHz, and the settling times). If the recording is not
 complete by then, it ends and what was recorded is saved (`done` true, `seconds` below `of`). It also ends if live mode stops or fails, or if the file cannot be written, for example
 because the disk is full. `why` gives the cause. It is `null` for a complete recording and `"Stopped"` after
-`POST /live/record/stop`. `pieces`, `why` and this time limit are new since 0.6x. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
+`POST /live/record/stop`. `pieces`, `why` and this time limit are new since 0.63.0. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
 logs (of the app's own log, `events.log`, the open project's lines and the app's own only), settings, the last five runs' records,
 taken together at one moment (a run saved while the zip is written changes none of them), the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
 
@@ -6439,7 +6439,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 
 ## Recording the inputs in one piece
 
-Since 0.6x. `POST /api/v1/capture` `{seconds, range?, fill?}` records both inputs to a WAV file in one piece while the
+Since 0.63.0. `POST /api/v1/capture` `{seconds, range?, fill?}` records both inputs to a WAV file in one piece while the
 analyzer only listens. Every frame that the analyzer delivers is written to the file. Nothing is analysed during the
 recording, so analysis cannot cause gaps.
 
