@@ -38,6 +38,8 @@ class Stream:
     long as output keeps coming; put() blocks while `depth` chunks are already queued."""
 
     stats: StreamStats
+    arrived: Optional[float] = None          # time.monotonic() as the chunk the last get() returned was complete
+    stop_failed: Optional[str] = None        # why close() couldn't stop the analyzer's stream; None: it did, or isn't closed
 
     def put(self, chunk: bytes) -> None:
         raise NotImplementedError
@@ -441,7 +443,7 @@ class _UsbStream(Stream):
         self.stats = StreamStats()
         self.free = threading.Semaphore(depth)
         self.cv = threading.Condition()
-        self.inputs: Dict[int, bytes] = {}
+        self.inputs: Dict[int, Tuple[bytes, float]] = {}       # each input chunk, and when it was complete
         self.pending_out = 0
         self.live = set()                     # submitted transfers, kept referenced until they complete
         self.next_put = self.next_get = 0
@@ -464,13 +466,14 @@ class _UsbStream(Stream):
             self.t._ctx.handleEventsTimeout(0.05)
 
     def _done(self, tr) -> None:
+        at = time.monotonic()                 # before any lock: when the transfer was complete, as near as can be told
         ep, idx, status = tr.getEndpoint(), tr.getUserData(), tr.getStatus()
         with self.cv:
             if status != self.usb1.TRANSFER_COMPLETED:
                 if status != self.usb1.TRANSFER_CANCELLED or not self.closed:
                     self.stats.errors.append(status)
             elif ep == P.EP_DATA_IN:
-                self.inputs[idx] = bytes(tr.getBuffer()[:tr.getActualLength()])
+                self.inputs[idx] = (bytes(tr.getBuffer()[:tr.getActualLength()]), at)
             if ep == P.EP_DATA_OUT:
                 self.pending_out -= 1
             self.live.discard(tr)
@@ -515,7 +518,7 @@ class _UsbStream(Stream):
             self._raise_errors()
             if not ok:
                 raise TransferError("no input from the analyzer during a live acquisition")
-            data = self.inputs.pop(self.next_get)
+            data, self.arrived = self.inputs.pop(self.next_get)
             self.next_get += 1
         if len(data) != P.CHUNK_BYTES:
             raise ShortRead(f"a live input chunk came back with {len(data)} bytes", data)
@@ -542,8 +545,8 @@ class _UsbStream(Stream):
             self.t.continuous = False
             try:
                 self.t.write_register(P.REG_STREAM, P.STREAM_STOP)
-            except Exception:
-                pass
+            except Exception as e:            # noqa: BLE001  told, not raised: whoever closes a stream may be ending on an error
+                self.stop_failed = str(e) or type(e).__name__
         finally:
             self.t.continuous = False
             self.stop_pump.set()

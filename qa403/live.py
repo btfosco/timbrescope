@@ -362,12 +362,16 @@ class LiveSession:
         except BaseException as e:                       # anything at all: leave the outputs silent and disarmed
             self.error = e
             try:
-                self.qa._after_failed_tone()
+                self._after_error()
             except Exception:
                 pass
         finally:
             self._finished.set()
             self._offer(None)
+
+    def _after_error(self) -> None:
+        """What an error leaves to do (a session that never plays has less: app.capture)."""
+        self.qa._after_failed_tone()
 
     def _offer(self, item: Optional[LiveBlock]) -> None:
         if item is not None and self.wait_when_full:

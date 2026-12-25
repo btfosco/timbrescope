@@ -24,7 +24,7 @@ import math
 import threading
 import contextlib
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -152,10 +152,15 @@ class FakeAnalyzer(Transport):
         self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
         # Frames lost on purpose in a continuous stream, for tests: [(input frame of the stream, frames, how)], none by
         # default, when a stream is what it always was. how: "short", the transfer that frame is in comes back cut off
-        # there (`frames` is at most the rest of it); "dry", the stream's queue runs dry as that transfer is queued, and
-        # as many frames pass before it (counted in StreamStats.underruns, as the real transport sees it); "unseen", the
-        # same with nothing to show for it; "error", that transfer fails, and the stream with it. Each happens once.
+        # there (`frames` is at most the rest of it); "pause", the stream stands still at that frame while as many go by, so
+        # that every transfer from there on is complete that much later; "dry", the same, and the stream's queue is seen
+        # empty as that transfer is queued (StreamStats.underruns); "unseen", as many frames are dropped there, and the
+        # transfers after it come on time with later audio; "error", that transfer fails, and the stream with it. Each
+        # happens once.
         self.lose: List[Tuple[int, int, str]] = []
+        # When the computer notices each transfer of a continuous stream, for tests: (its number, when it was complete, s
+        # after the stream's start) -> when it is noticed. None: at once.
+        self.arrive: Optional[Callable[[int, float], float]] = None
         self.noise = noise
         # The part of each input's own noise power that the two inputs share (a common reference, supply or ground), as a
         # signed fraction from -1 to 1: under nought, in opposite polarity on IN R. Each input's noise keeps its level.
@@ -629,6 +634,9 @@ class _FakeStream(Stream):
         self.closed = False
         self.source_t0 = fake.source_time_s     # an injected source's time at this stream's first frame
         self.passed = 0                         # frames that went by unread (fake.lose): time runs on without them
+        self.paused = 0                         # those of them that the transfers waited for
+        self.opened = time.monotonic()
+        self.arrivals: List[float] = []         # when each of `inputs` was complete, at the sample rate, however it is paced
         self.failed: Optional[int] = None       # chunks still to hand over before the failed one (fake.lose, "error")
         with fake._io:
             fake.write_register(P.REG_STREAM, P.STREAM_START)
@@ -653,22 +661,35 @@ class _FakeStream(Stream):
         lost = [x for x in f.lose if self.frames <= x[0] < self.frames + P.CHUNK_FRAMES] if f.lose else []
         for x in lost:
             f.lose.remove(x)
-            if x[2] in ("dry", "unseen"):
-                self.passed += int(x[1])
-                self.stats.underruns += 1 if x[2] == "dry" else 0
-            elif x[2] == "error":
+            if x[2] == "error":
                 self.failed = len(self.inputs)
-        now = self.frames + self.passed
-        extra = {} if f.source is None else {"source_t0": self.source_t0 + now / fs}
-        data = f._process(chunk, self.delay, self.started, now, self.rng, **extra)
+        data, pos = b"", 0
+        for x in sorted((x for x in lost if x[2] in ("pause", "dry", "unseen")), key=lambda x: x[0]):
+            cut = int(x[0]) - self.frames
+            data += self._part(chunk, pos, cut, fs)
+            pos = cut
+            self.passed += int(x[1])
+            self.paused += int(x[1]) if x[2] != "unseen" else 0
+            self.stats.underruns += 1 if x[2] == "dry" else 0
+        data += self._part(chunk, pos, P.CHUNK_FRAMES, fs)
         for x in lost:
             if x[2] == "short":
                 data = data[:(x[0] - self.frames) * P.FRAME_BYTES]
+        at = (self.frames + P.CHUNK_FRAMES + self.paused) / fs
+        self.arrivals.append(self.opened + (at if f.arrive is None else f.arrive(self.frames // P.CHUNK_FRAMES, at)))
         self.inputs.append(data)
         self.frames += P.CHUNK_FRAMES
         if f.source is not None:            # the source's time base moves on chunk by chunk
             f.source_time_s = self.source_t0 + (self.frames + self.passed) / fs
         self.stats.chunks += 1
+
+    def _part(self, chunk: bytes, a: int, b: int, fs: int) -> bytes:
+        """What comes back for the chunk's frames a to b (all of it, unless frames are lost in it)."""
+        if a >= b:
+            return b""
+        now = self.frames + a + self.passed
+        extra = {} if self.fake.source is None else {"source_t0": self.source_t0 + now / fs}
+        return self.fake._process(chunk[a * P.FRAME_BYTES:b * P.FRAME_BYTES], self.delay, self.started, now, self.rng, **extra)
 
     def get(self, timeout: float = 2.0) -> bytes:
         self.fake._check()
@@ -678,7 +699,7 @@ class _FakeStream(Stream):
             if self.failed == 0:
                 raise TransferError("USB transfer errors during a live acquisition (simulated)")
             self.failed -= 1
-        data = self.inputs.pop(0)
+        data, self.arrived = self.inputs.pop(0), self.arrivals.pop(0)
         if len(data) != P.CHUNK_BYTES:
             raise ShortRead(f"a live input chunk came back with {len(data)} bytes (simulated)", data)
         return data
@@ -692,7 +713,10 @@ class _FakeStream(Stream):
                 self.fake.source_time_s += self.fake.source_gap_s
             self.fake.streaming = False
             if self.fake.is_open:
-                self.fake.write_register(P.REG_STREAM, P.STREAM_STOP)
+                try:
+                    self.fake.write_register(P.REG_STREAM, P.STREAM_STOP)
+                except Exception as e:          # noqa: BLE001  as the real transport's stream
+                    self.stop_failed = str(e) or type(e).__name__
 
 
 class LoudspeakerDriver:
