@@ -452,8 +452,8 @@ analyses are written, one after another. A block that was dropped, came before t
 a change of input range is missing, and nothing in the file marks the place. `pieces` is the number of separate
 stretches that the file is joined from: 1 means one piece. For a recording in one piece, use `POST /api/v1/capture`
 ([Recording the inputs in one piece](#recording-the-inputs-in-one-piece)). If few blocks are analysed, the file fills more
-slowly than real time. A recording ends with what it has (`done` true, `seconds` below `of`) if it is still not full after a time limit: twice
-the seconds asked for, plus 10 s, plus the time that the first block can take (its length, 21.8 s for 1,048,576 points at
+slowly than real time. A recording ends with what it has (`done` true, `seconds` below `of`) if it is still not full after a
+time limit: twice the seconds asked for, plus 10 s, plus the time that the first block can take (its length, 21.8 s for 1,048,576 points at
 48 kHz, and the settling times). It also ends if live mode stops or fails, or if the file cannot be written, for example
 because the disk is full. `why` gives the cause. It is `null` for a full recording and `"Stopped"` after
 `POST /live/record/stop`. `pieces`, `why` and this time limit are new since 0.6x. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
@@ -6466,7 +6466,7 @@ and afterwards:
 | `why` | If it ended before `of`, the cause (`"Stopped"` for a stop); else `null` |
 | `warning` | What went wrong after the last frame, or `null`: for example that the input range could not be put back |
 | `lost` | The places where frames are missing: `[{frame, frames, cause, estimated, withinFrames}]`, in the order of the file; `[]` if none were found. See [What `lost` shows](#what-lost-shows) |
-| `lostBefore` | The same for a loss found before frame 0; `frame` is then negative, counted back from frame 0. Nothing in the file is affected |
+| `lostBefore` | The same for a loss found before frame 0; `frame` is then negative, counted back from frame 0. The file has no zeros for it. If it lies in the transfer that holds frame 0 (`frame` above -2048), the first few frames of the file (fewer than 2048) can be from before the loss |
 | `startedAt` | The computer's clock time of frame 0: ISO 8601 in UTC, with milliseconds; `null` until its block has arrived |
 | `frames`, `rate`, `inputRange` | The frames written, the sample rate, and the input range in dBV |
 | `job` | The id of its job |
@@ -6477,8 +6477,7 @@ and after a change of input range the wait for the inputs to settle (`settleS`).
 recording first waits for the clock to settle, as a run does.
 
 **It runs as a job** (`kind` `"capture"`). Other jobs, live mode, and changes of the analyzer or the project are refused
-with 409 `busy` until it ends. `POST /api/v1/capture/stop` ends it and answers once the file is closed. If
-the disk needs more than 10 s for that, it answers with `done` false and `closing` true, and the state shows the same until
+with 409 `busy` until it ends. `POST /api/v1/capture/stop` ends it and answers once the file is closed. If the disk needs more than 10 s for that, it answers with `done` false and `closing` true, and the state shows the same until
 the file is closed. With no recording running, it answers 409 `not_recording`. `POST /jobs/{id}/cancel`, `POST /outputs/off`, Stop in the window and a
 withdrawal of the hookup also end it, and the file has what came before.
 
@@ -6522,9 +6521,9 @@ the scatter of the arrivals. Losses shorter than about 1 ms are not found, and w
 higher.
 
 **This is not verified on a real analyzer.** One loss has been measured on a real one: 9216 frames at 192 kHz were missing at
-one place. That is four and a half transfers, so counting transfers would not have shown it. What the analyzer does when the stream to it runs dry (pause, drop frames or
-delay them) is not known. If it only delays them, the app would put zeros where nothing is missing. On the simulated analyzer,
-a pause of 9216 frames at 192 kHz is found with its exact length.
+one place. That is four and a half transfers, so counting transfers would not have shown it. What the analyzer does when the
+stream to it runs dry (pause, drop frames or delay them) is not known. If it only delays them, the app would put zeros where
+nothing is missing. On the simulated analyzer, a pause of 9216 frames at 192 kHz is found with its exact length.
 
 Also:
 
