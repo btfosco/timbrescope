@@ -3,6 +3,106 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.64.0, 25 December 2026: a hookup confirmation is for one project; the sheet describes the steps that run
+
+**What changed.** Two changes to the hookup confirmation that the owner decided on 23 December 2026 (issue #6,
+questions 4 and 5), and what followed from them. No sentence that you tick has changed.
+
+**A hookup confirmation counts only for the project in which the checks were read, and only while that project stays
+open.** Before, the confirmation was tied to the wiring and the checks but not to the project. A script could read the
+checks in one project, open another with the same wiring but different levels, and confirm the second project with the
+key from the first. The key from `GET /hookup` now ends in a random mark. A new mark is made each time a project is
+opened or closed. It says nothing about the project and is never saved. A key read in another project, or before the
+project was closed or opened again, is refused (`409 hookup_changed`). The message gives the reason, and nothing is
+recorded. The analyzer characterisation's own sheet is tied to the open project in the same way. In the window,
+opening, making, copying or closing a project already ended the confirmation. When a confirmation is refused, the
+window now shows the app's reason. If a project is deleted and made again in the same place, a sheet that was open for
+the first one now closes.
+
+**Before a sequence, the hookup sheet describes only the steps that will run.** Before, it described every step,
+including those that were turned off. If step 1 set Signal source to Audio device or File playback and was turned off,
+the sheet said that the DAC played the later steps and the analyzer's outputs played nothing. In fact those steps
+played from the analyzer's outputs. The description now comes from the same check that the run makes before anything
+plays. It says:
+
+- what plays each step, and in which round if that differs;
+- the highest level at the outputs;
+- which steps raise the level gradually;
+- each stop for a load or a change of wiring, in order.
+
+If a step names a preset, the preset's settings are included. The checks to tick, and what the confirmation requires,
+are unchanged.
+
+**A sequence can be confirmed only when its description is on the sheet.** Confirm and run is disabled until the app
+has worked out what the sequence plays. If the app can't, the sheet says why and offers Retry. If anything that
+affects the run changes after the description was shown, the run is refused and the sheet opens again. This covers the
+steps' settings and instructions, the length of a rest, a limit that stops the run, and the analyzer's sample rate. If
+the text under Before it starts changes while the sheet is open, the sheet shows the new text and you must tick Done
+again. If the run leaves out a step, its switch is not shown, and changing that switch does not count as a change.
+
+**Confirm and run waits for a settings change that is still on its way.** Before, on every hookup sheet, if that
+change failed, the hookup was still confirmed and the run still started. Now nothing is confirmed or started. The
+message gives the reason, and a sequence's sheet also shows it and offers Retry. The same happens if the app does not
+answer the change within 30 seconds. After that, Confirm and run works again, as does closing the project. If the app
+does not answer the request for the description within 30 seconds, the sheet says so and offers Retry. Stop, pressed
+while Confirm and run is waiting or while Run is still reading the hookup, starts nothing.
+
+**The sheet says when the sequence can't run to the end with this hookup.** Before, if a step played from the
+analyzer's outputs in a project set up for a DAC, or the other way round, you found out only when the run was refused
+or stopped at that step. The same happened in a project set up for a DAC when a Noise & hum step had Signal source set
+to Generator and the run then stopped for the splitter, an instruction, a load or the wiring, or came to a later step
+that plays through the DAC. The sheet now names the step and says what to do, and Confirm and run is disabled. It does
+the same if the run would certainly be refused for another reason, such as a level that needs a load when none is
+entered on the Project page.
+
+**How far readings move.** No reading changes.
+
+**What programs read now.**
+
+- `GET /hookup`: `key` ends in `|project <mark>`, or in `|no project <mark>` if no project is open. The key in the
+  project's log has no mark.
+- After a script opens, reopens, makes, copies or imports a project, it must read `GET /hookup` again and have the
+  checks confirmed again, even if the wiring is the same. The same goes for `GET /analyzer/characterisation`. A key
+  saved from an earlier version is refused.
+- `GET /hookup?recipe=<id>` (with `levels` as JSON, `every` and `only`, as `POST /recipes/{id}/run` takes them) adds
+  `recipe`. It says what each step that will run plays and how loud, and what the run stops for. It also has `before`
+  (the text of Before it starts), `blocked` (why the run can't finish) and `plan`. If you send `plan` with the run and
+  the sequence has changed since that description was read, the run is refused (`409 plan_changed`). Without `plan`,
+  the run works as before. In the Python client, `hookup(recipe=…, levels=…, every=…, only=…)` reads it and
+  `run_recipe(…, plan=…)` sends it. On the command line, use `python -m app.client hookup --recipe ID`.
+- `GET /recipes/{id}` also takes `levels` as JSON, as well as `pick.<level>`. In JSON, a choice named "1" and a value
+  of 1 are different.
+
+**Known limits.**
+
+- The sheet does not say whether the DAC has been checked. If it has not, the run is still refused, and the message
+  names the DAC page.
+- If the hookup is already confirmed, the sheet shows only Before it starts, if the sequence has such a text, and no
+  description. If that text changes while it is shown, the sheet does not update. A sequence that can't run through
+  with this hookup is then refused, or stops at the step, as before.
+- If a run stops because a step changed Signal source, the project keeps that step's Signal source, as before.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The sentences that you tick were compared word for word with those of 0.60.0 before and after every change,
+and are the same. The change was examined three times before release. The first examination led to these corrections:
+the project's mark in the key is made at random each time a project is opened, so that two projects can never have the
+same one; the analyzer characterisation's own sheet is tied to the open project too; the mark is not written to the
+project's file; Confirm and run waits for the description of exactly the run that is sent; what the sheet says of
+rounds, rests, levels, loads and presets comes from the run's own check; and the sheet says when a sequence can't run
+to the end with this hookup. The second led to these: the run is also refused if a step's instruction, the length of a
+rest or the analyzer's sample rate changed after the description was shown; a run of some steps again is not refused
+because of a switch of a step that it leaves out; and the loads are listed in the order in which the run asks for
+them. The third, after the build was moved onto 0.60.0, led to these: Confirm and run waits for a settings change that
+is still on its way, and confirms nothing if that change failed; Stop pressed meanwhile starts nothing; and the sheet
+names the step that ends the confirmation part-way. The build was then moved onto 0.63.0, whose sentence for a player
+that converts the test files is unchanged, and the tests of the hookup confirmation and of that sentence were run
+again (435 passed). The new text in the window, the Guide and the documents was proofread, together with the other
+paragraphs of this entry, and 100 sentences were corrected. The whole check ran on the release on a busy computer:
+11,594 tests passed, 1 failed, and all 13 parts of the window's self-test passed; 4 tests had not run when the check's
+two-hour limit ended it. The test that failed expected the key to end without the project's mark, and was corrected.
+Its file and the file with the 4 unfinished tests were then run by themselves (66 passed). The whole check was not
+repeated after that change to a test.
+
 ## Version 0.63.0, 25 December 2026: a recording of the inputs in one piece
 
 **What changed.** A script can now record both inputs in one piece while the analyzer only listens. It sends `POST

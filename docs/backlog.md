@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 25 December 2026, at version 0.63.0.
+Last updated: 25 December 2026, at version 0.64.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,17 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.64.0 (the hookup confirmation per project; the sheet of a sequence); for later, or the owner's:
+    - [ ] with the hookup already confirmed, the short sheet "Before it starts" has no description and does not
+          notice a text that changes while it is shown
+    - [ ] the sheet does not say whether the DAC has been checked (the run is still refused, naming the DAC page)
+    - [ ] the sheet does not name the stops for a splitter, a series resistor or a common-mode connection, nor a
+          step's own instruction
+    - [ ] with a valid Custom level list, Next run and the hookup sheet of a single run name the uniform-step
+          range, not the list
+    - [ ] a confirmation given just before a run that is then refused stays confirmed (as before)
+    - [ ] open for the owner (issue #6): the DAC's and the analyzer's tick sentences in a project whose sequence
+          plays from the other source; a playback device's identifier in the hookup key
   - Left from 0.63.0 (a recording of the inputs in one piece; issue #9); for later, or the bench's:
     - [ ] finding a loss from the arrival times is not verified on a real analyzer (a steady tone at the bench)
     - [ ] continuous mode that only listens still does not check the inputs' limit
@@ -455,15 +466,13 @@ and feedback are queued in issue #6.
     - [ ] a step whose DAC format comes from another step shows the rows of one format only
     - [ ] with no project open, the editor draws every step as it would run in an analyzer project
     - [ ] taking a level away from a step puts in the app's default where no value can be worked out
-    - [ ] the hookup sheet of a sequence still describes steps that are switched off (answered in issue #6,
-          question 5: only the steps that run; built in the next release)
+    - [x] (0.64.0) the hookup sheet of a sequence describes only the steps that will run (issue #6, question 5)
     - [ ] the two stacks of a page can differ much in height
     - [ ] the Reset card of Stepped level sweep is cured with the other sweep pages
   - Left from 0.59.0 (a new project starts with the default settings); for later, or the owner's:
     - [ ] a single Noise & hum run applies a noise limit by the page's Noise limit metric, whatever the limit was
           set as (a sequence's step gives no verdict then): cured with item 6d
-    - [ ] open for the owner (issue #6, question 4): a hookup confirmation read for one project can be sent for
-          another one with the same wiring
+    - [x] (0.64.0) a hookup confirmation counts only for the project it was read in (issue #6, question 4: B)
     - [ ] the empty folder of a new project whose file could not be written stays, and blocks the same name
     - [ ] a DAC check that could not be made refuses that DAC's tests in every project until it is run again or
           the app is quit (the record is by DAC, not by project; clearing it would loosen a refusal)
