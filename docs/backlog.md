@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 25 December 2026, at version 0.64.0.
+Last updated: 25 December 2026, at version 0.65.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,16 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.65.0 (fifteen more pages in the layout of Level & distortion); for later:
+    - [ ] on the sweep pages a Reset is still offered where the default lies beyond the other end of the range
+          (the app refuses it and gives the cause; Reset card resets both)
+    - [ ] a Reset of FFT size can be refused while a very narrow Custom band is set
+    - [ ] the numbers of tones under Sweep points, and in some (i) texts, are nominal, not those of the run
+    - [ ] the (i) of IMD's Stop DUT output level is still to be compared with what the run does
+    - [ ] in a DAC project, Signal source on Wow & flutter has a single choice
+    - [ ] a few texts under the controls still take two or three lines
+    - [ ] a test's stand-in for a run lacks the field that the recording's ticker reads (a warning in the log of
+          `tests/test_saved_runs_reads.py`, no failure)
   - Left from 0.64.0 (the hookup confirmation per project; the sheet of a sequence); for later, or the owner's:
     - [ ] with the hookup already confirmed, the short sheet "Before it starts" has no description and does not
           notice a text that changes while it is shown
@@ -468,7 +478,7 @@ and feedback are queued in issue #6.
     - [ ] taking a level away from a step puts in the app's default where no value can be worked out
     - [x] (0.64.0) the hookup sheet of a sequence describes only the steps that will run (issue #6, question 5)
     - [ ] the two stacks of a page can differ much in height
-    - [ ] the Reset card of Stepped level sweep is cured with the other sweep pages
+    - [x] (0.65.0) the Reset card of Stepped level sweep stores the level list that fits where the level is set
   - Left from 0.59.0 (a new project starts with the default settings); for later, or the owner's:
     - [ ] a single Noise & hum run applies a noise limit by the page's Noise limit metric, whatever the limit was
           set as (a sequence's step gives no verdict then): cured with item 6d
@@ -1380,7 +1390,10 @@ and feedback are queued in issue #6.
       in the window. In this order:
   - [x] (0.58.0) the shared code that every page draws with, and a test that walks every page against the rules
   - [x] (0.60.0) the sequence editor and Level & distortion, complete, as the pattern
-  - [ ] every other page, with its older text shortened in the same pass
+  - [x] (0.65.0) fifteen measurement pages, with their older text shortened in the same pass: the three sweeps,
+        Maximum output, Impedance, Square & triangle response, Data logging, Switching transients, Signal
+        generator, Wow & flutter, Noise & hum, IMD, Crosstalk sweep, CMRR, Output & input impedance
+  - [ ] the pages that are left: the DAC measurements; Project, Signal path, Analyzer, DAC: device and path
   - [ ] the start page, the sheets and the Guide
 - [ ] **6d. The pages put back after a sequence run** (from 0.57.0; issue #6): a run leaves every measurement
       page as it was before the run, with the results still shown as measured

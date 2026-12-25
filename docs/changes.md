@@ -3,6 +3,117 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.65.0, 25 December 2026: fifteen more pages have the layout and wording of Level & distortion
+
+**What changed.** Fifteen more measurement pages now have the layout and wording of Level & distortion. A setting that
+is not at its default has a blue row, and the line under its control names the default and offers a reset: "Default 5
+ms · Reset". Choices have short names, and the line under the control gives the details of the selected one. Each
+setting has an (i) that says what the setting is and what to choose, and the longer explanations are still in the
+Guide, under More. Each card has one short sentence that says what it is for, and settings that belong together are in
+one card.
+
+A setting that was changed since the run on show is still amber. A setting that is both is amber and has both lines. A
+setting that only affects how a result is shown, such as Frequency scale, has no blue row, because Reset card does not
+reset it. Warnings and refusals on these pages are in plain English and give their cause.
+
+**Frequency response, Stepped frequency sweep, Stepped level sweep, Maximum output and Impedance.**
+
+- Averages, and Sweep averages on Frequency response, offer "None" instead of "1: none" and "1: no averaging".
+  Settling tolerance on the two stepped sweeps has the short choices of the sequence editor.
+- The button that deletes a saved path calibration is now called "Remove the calibration".
+- With a DAC as the signal source of a Stepped level sweep, the line Levels is now in the Signal source card. Before,
+  it had a card of its own.
+- The title of the Impedance jig card no longer repeats the resistance that its first row gives. "No jig" is still
+  shown in red if no jig is chosen.
+
+**Square & triangle response, Data logging, Switching transients, Signal generator and Wow & flutter.**
+
+- The settings for how a result is shown are in a card called Display on Data logging, Switching transients, Signal
+  generator and Wow & flutter.
+- Signal generator: the lines under the fields now say what is played. A burst has whole cycles only ("Plays 2 cycles
+  in 5"). A warning says so if a square, triangle or sawtooth wave plays nothing because its frequency is too close to
+  half the sample rate, or if a second tone above half the sample rate folds back to a lower frequency. What is played
+  has not changed.
+- Signal generator: if you choose another file, the line that shows the change names both files without their paths.
+  Two files of the same name are shown with the folders that differ ("A/tone.wav → B/tone.wav").
+- Signal generator: the app refuses the default Burst period while Burst length is as long or longer. The line then
+  names the default without a Reset link, and Reset card resets both.
+- Data logging: the time of one block is now shown under Logging interval instead of in the name of the choice Every
+  block.
+- Switching transients: Analyzer input connections is now in the Acquisition card, beside the input range.
+- Wow & flutter: the input range is now in a card called Analyzer input, which also says how the inputs are connected.
+
+**Noise & hum, IMD, Crosstalk sweep, CMRR and Output & input impedance.**
+
+- If a default does not fit the other end of a pair, such as Start and Stop frequency, the line has no Reset and says
+  what to change first: "Default 7000 Hz · Change Lower tone frequency first". Reset card resets both ends. The
+  default Second load of 4 Ω has no Reset while the first load is also 4 Ω, because a run needs two different loads.
+  Reset card then leaves Second load as it is.
+- Noise & hum: with the averaging type Cross-correlation, the time for a result has a line of its own under Averages.
+- IMD: FFT size, Maximum IMD order and IMD reference have shorter choices, such as "64k", "Standard: 13th" and "Both
+  tones, RMS". The line under each control gives the rest: the block length, the bin width and the window; how far
+  from the high tone the sidebands are counted; and the formula of the reference.
+- IMD: if Maximum IMD order is set to SMPTE RP 120 and you then choose another IMD type, a warning says which orders
+  are counted.
+- Crosstalk sweep: with a DAC as the source, Undriven DUT input is now a row of the Sweep card. Before, it was in a
+  card of its own, hidden among the settings that a DAC run does not use. It says that this channel always carries
+  dither, even if Dither is Off.
+- CMRR: the three lines that say how to wire each pass are shorter. The Guide and the dialog that opens during the run
+  give the details, as before.
+
+**Corrected on the way.**
+
+- Reset stored a default that belonged to other settings. On Stepped level sweep with the level set at the DUT output,
+  it filled the level list with levels in dBV, which are not valid for a list in volts or watts. On Stepped frequency
+  sweep from an external source with Resample to FFT bin Off, it selected the window for Resample to FFT bin On. It
+  now selects Kaiser 14.
+- The default of a level against the generator reference was shown with too few digits: "10.0" for 10.04 dBrG. It now
+  has as many digits as it needs.
+- On Signal generator and Data logging, a WAV file, noise and Off (listen only) have no frequency setting. A frequency
+  that was too high for a tone could therefore stay set without being shown, and the app then refused to reset
+  Waveform, Generator signal or the card. The reset now includes the frequency, and the line says so: "Default Sine at
+  1000 Hz · Reset". The sequence editor does the same.
+- Signal generator: the times of a burst were calculated from the cycles entered and not from the whole cycles that
+  play. For a second tone above half the sample rate, the line under the field gave a frequency that cannot play.
+- Data logging: the time of one block in the line "This run …" was calculated from the present FFT size, not from that
+  of the run. The Guide also said that each logged sample is taken from one block. That is true only with Trigger mode
+  Manual. In a timed log, every block is analysed, and a logged sample combines the blocks of its interval.
+- Square & triangle response: the texts gave 2.83 V peak to peak as the highest level that can be entered, which the
+  app refuses. The highest is 2.828 V.
+- IMD: the Guide now says that a level set at the DUT output sets one generator level for both channels, from the
+  channel with more gain. If a level sweep would have more than 400 steps, or its load is missing, the page says so.
+  Before, it said only "Check the levels."
+- Several other explanations did not match what the program does, among them those of Start generator level on Maximum
+  output, Reference frequency, Noise-floor trace, and Start and Stop frequency of a log sweep.
+
+**Why.** The layout and wording rules of 22 December 2026 now apply to fifteen more pages.
+
+**How far readings move.** No reading changes. What a run plays and measures, the default values, the limits, what the
+app refuses and the hookup confirmation are the same.
+
+**What programs read now.** `POST /api/v1/settings/defaults` resets `tvl.list` and `tvf.win` to the defaults that
+match the settings that they depend on (`defaultWhen` in `GET /api/v1/schema`). Before, it always used the `default`
+of the schema. The default is found and stored in one step, so no change by another program can come between the two.
+No key, value or route is new, and the names of the choices in the window are not the values that a program sends.
+
+**Known limits.**
+
+- On the sweep pages, if the default of a start or stop value lies beyond the other end of the range, the line still
+  offers Reset. The app then refuses it and gives the cause. For example, Start generator level on Maximum output
+  cannot be reset to −30 dBV while Stop generator level is −40 dBV. Reset card resets both.
+- In a DAC project, Signal source on Wow & flutter has a single choice, External source.
+- A few texts under the controls still take two or three lines, because they explain in full what a run does
+  automatically or why a choice is not available.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The pages were built in three groups. Each group was examined before release, and what was found was
+corrected: most of it is listed above under "Corrected on the way". The new text in the window, the Guide and the
+documents was proofread, together with the other paragraphs of this entry, and 124 sentences were corrected. The build
+was then moved onto 0.64.0 without a conflict. The whole check ran on the release: 11,685 tests passed, 2 failed, and
+all 13 parts of the window's self-test passed. The two were one test in two projects. It did not allow the list of
+changed settings to write "64k points" where a control names the size alone, as IMD's now does. The test was corrected
+and its file run again (4 passed). The whole check was not repeated after that change to a test.
+
 ## Version 0.64.0, 25 December 2026: a hookup confirmation is for one project; the sheet describes the steps that run
 
 **What changed.** Two changes to the hookup confirmation that the owner decided on 23 December 2026 (issue #6,
