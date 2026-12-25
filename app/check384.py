@@ -717,8 +717,9 @@ def _stream(ctx) -> Tuple[Dict[str, Any], Dict[str, Optional[float]]]:
             end = int(b.frame_start + len(b.left))
             frames.append(end)
             arrivals.append(float(clock(b)) if clock is not None else float(b.at))
-            if got == want:                     # (the stalls as the last block wanted came, not later)
-                stalls = int(getattr(lv.stats, "underruns", 0) or 0) - stalls0
+            if got == want:                     # (the stalls as the last block wanted was read, not later: the block's own
+                #                                 count, since the stream is read ahead of the blocks)
+                stalls = int(getattr(b, "underruns", getattr(lv.stats, "underruns", 0)) or 0) - stalls0
         # An output queue that ran dry (qa403.transport's underruns): the analyzer streams only while output keeps
         # coming, so its inputs pause with it, and the record has a gap in time though its frames run on. Counted as a
         # loss, each once, as far as the last block wanted.

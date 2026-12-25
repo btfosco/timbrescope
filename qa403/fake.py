@@ -691,7 +691,7 @@ class _FakeStream(Stream):
         extra = {} if self.fake.source is None else {"source_t0": self.source_t0 + now / fs}
         return self.fake._process(chunk[a * P.FRAME_BYTES:b * P.FRAME_BYTES], self.delay, self.started, now, self.rng, **extra)
 
-    def get(self, timeout: float = 2.0) -> bytes:
+    def get(self, timeout: Optional[float] = None) -> bytes:
         self.fake._check()
         if not self.inputs:
             raise RuntimeError("get() before put(): the simulated stream has nothing to return")

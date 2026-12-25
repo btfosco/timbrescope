@@ -1,13 +1,15 @@
-"""An analyzer that loses frames when the computer is late, for the tests of a listening run.
+"""An analyzer that loses frames, or pauses, when the computer is late, for the tests of a listening run.
 
 The simulated analyzer (qa403.fake) makes its data when it is asked for it, so a late reader loses nothing on it. Here the
 real stream of the USB transport (qa403.transport._UsbStream, its threads and its locks) runs over a modelled device whose
 clock never waits: each transfer takes its place in time as it is queued, and what falls due while no transfer is queued
-is gone. THAT THE FRAMES ARE DROPPED IS AN ASSUMPTION ABOUT THE REAL UNIT: it may pause instead, or hold some back; nobody
-has seen what it does. The lengths these tests give are the model's. A transfer that ends longer after it was queued than
-its timeout allows comes back timed out, as libusb's do.
+is gone. Told to (`pauses`), it waits instead: what it sends stays consecutive, and only comes later. WHICH OF THE TWO A
+REAL UNIT DOES IS NOT KNOWN, nor whether it does a third thing: nobody has seen it. The lengths these tests give are the
+model's. A transfer that ends longer after it was queued than its timeout allows comes back timed out, as libusb's do. The
+model can also refuse to queue one (`refuse`), and never give the queued ones back (`stuck`).
 
-Every frame is numbered: its number is in the two inputs' raw values, and numbers() reads it back out of a run's volts."""
+Every frame is numbered: its number is in the two inputs' raw values, and numbers() reads it back out of a run's volts. The
+simulated analyzer numbers its frames the same way with Numbered as its source."""
 import collections
 import ctypes
 import threading
@@ -35,8 +37,15 @@ def encode(first, n=CHUNK):
 class Device:
     """Stands in for usb1, its context and the analyzer's handle."""
 
-    def __init__(self, fs):
+    def __init__(self, fs, pauses=False, refuse=None):
         self.fs, self.lock = fs, threading.Lock()
+        self.pauses = pauses
+        self.refuse = refuse or (lambda ep, k: False)      # (endpoint, the how-manieth submission on it, from 1): not queued
+        self.asked = {P.EP_DATA_IN: 0, P.EP_DATA_OUT: 0}
+        self.sent = {P.EP_DATA_IN: 0, P.EP_DATA_OUT: 0}
+        self.paused = []                        # (number of the first frame after a pause, how many frames long it was)
+        self.stuck = False
+        self.stops = 0                          # times the stream was told to stop
         self.due = []                           # (when, the transfer), in order
         self.ends = {P.EP_DATA_IN: 0.0, P.EP_DATA_OUT: 0.0}
         self.t0 = None
@@ -53,20 +62,30 @@ class Device:
     def queue(self, tr):
         now = time.monotonic()
         with self.lock:
+            self.asked[tr.ep] += 1
+            if self.refuse(tr.ep, self.asked[tr.ep]):
+                raise OSError("no room for another transfer")
             if self.t0 is None:
                 self.t0, self.ends = now, dict.fromkeys(self.ends, now)
             end = self.ends[tr.ep]
             start = max(end, now) if tr.idx else end      # (the first ones are where time begins)
             if tr.ep == P.EP_DATA_IN and start > end:
-                self.lost.append((round((end - self.t0) * self.fs), round((now - end) * self.fs)))
+                a, b = round((end - self.t0) * self.fs), round((start - self.t0) * self.fs)
+                if self.pauses:
+                    self.paused.append((self.sent[tr.ep], b - a))
+                else:
+                    self.lost.append((a, b - a))
             self.ends[tr.ep] = start + CHUNK / self.fs
-            tr.first, tr.out, tr.queued = round((start - self.t0) * self.fs), True, now
+            tr.first, tr.out, tr.queued = self.sent[tr.ep] if self.pauses else round((start - self.t0) * self.fs), True, now
+            self.sent[tr.ep] += CHUNK
             self.timeouts.add(tr.timeout)
             self.due.append((self.ends[tr.ep], tr))
             self.due.sort(key=lambda x: x[0])
 
     def cancel(self, tr):
         with self.lock:
+            if self.stuck:
+                return
             tr.status = self.usb1.TRANSFER_CANCELLED
             self.due = sorted([(0.0 if t is tr else w, t) for w, t in self.due], key=lambda x: x[0])
 
@@ -74,7 +93,7 @@ class Device:
         self.pump_threads.add(threading.current_thread().name)
         now = time.monotonic()
         with self.lock:
-            ready = [x for x in self.due if x[0] <= now]
+            ready = [x for x in self.due if x[0] <= now] if not self.stuck else []
             self.due = self.due[len(ready):]
             wait = min(timeout, self.due[0][0] - now) if self.due else min(timeout, 0.002)
         for when, tr in ready:
@@ -85,7 +104,10 @@ class Device:
         if not ready:
             time.sleep(max(0.0, wait))
 
-    bulkWrite = lambda self, *a: 8  # noqa: E731
+    def bulkWrite(self, ep, data, timeout):
+        self.stops += data == P.pack_write(P.REG_STREAM, P.STREAM_STOP)
+        return 8
+
     bulkRead = lambda self, *a: bytes(4)  # noqa: E731
     getByVendorIDAndProductID = lambda self, *a: self  # noqa: E731
 
@@ -105,6 +127,14 @@ class Transfer:
     getBuffer = lambda self: encode(self.first) if self.ep == P.EP_DATA_IN else SILENCE  # noqa: E731
     getActualLength = lambda self: P.CHUNK_BYTES  # noqa: E731
     isSubmitted = lambda self: self.out  # noqa: E731
+
+
+def heard(lost, first, n):
+    """The numbers of the n frames that come from number `first` on, the `lost` [(number of the first, how many)] never sent."""
+    k = np.arange(first, first + n + sum(m for _, m in lost))
+    for a, m in lost:
+        k = k[(k < a) | (k >= a + m)]
+    return k[:n]
 
 
 # sleeps with the interpreter's lock held: every thread of the program stands still
@@ -128,9 +158,9 @@ class LateReader:
         return self.st.get(*a, **k)
 
 
-def analyzer(fs=FS, late=(), whole=False):
+def analyzer(fs=FS, late=(), whole=False, **how):
     """(a connected QA403 on +42 dBV whose continuous streams are the model's, the list of the modelled devices: one a
-    stream). Registers and single acquisitions are the simulated analyzer's."""
+    stream). Registers and single acquisitions are the simulated analyzer's. how: the Device's own."""
     fake = FakeAnalyzer(realtime=True, noise=False)
     qa = QA403(fake, relock_s=0, sample_rate=fs)
     qa.connect()
@@ -140,7 +170,7 @@ def analyzer(fs=FS, late=(), whole=False):
     devices = []
 
     def open_stream(*a, **k):
-        dev = Device(fs)
+        dev = Device(fs, **how)
         t = T.UsbTransport()
         t._usb1, t._h, t._ctx, t.ping_in_streams = dev.usb1, dev, dev, False
         devices.append(dev)
@@ -149,9 +179,25 @@ def analyzer(fs=FS, late=(), whole=False):
     return qa, devices
 
 
+def units(qa, rng):
+    """A raw value over 4096 for each volt on IN L and IN R."""
+    return [P.FULL_SCALE / (10 ** (db / 20) * 10 ** ((rng - 6) / 20)) / 4096 for db in qa.calibration.adc_db[rng]]
+
+
+class Numbered:
+    """For the simulated analyzer's `source`: every frame carries its number, those it was told to lose counted too."""
+
+    def __init__(self, qa, rng=42):
+        self.unit = dict(zip("LR", units(qa, rng)))
+
+    def volts(self, ch, fs, t0, n):
+        k = np.arange(n) + round(t0 * fs)
+        return (k & 0xFFF if ch == "L" else k >> 12) / self.unit[ch]
+
+
 def numbers(qa, left, right, rng=42):
     """The number of each frame of a run's volts; 0 where a run put silence in."""
-    unit = [P.FULL_SCALE / (10 ** (db / 20) * 10 ** ((rng - 6) / 20)) / 4096 for db in qa.calibration.adc_db[rng]]
+    unit = units(qa, rng)
     low, high = (np.rint(np.asarray(x, float) * u).astype(np.int64) for x, u in zip((left, right), unit))
     return (high << 12) | low
 

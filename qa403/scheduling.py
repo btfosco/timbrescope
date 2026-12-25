@@ -16,26 +16,31 @@ from typing import Iterator
 SWITCH_S = 0.0005
 QOS_CLASS_USER_INTERACTIVE = 0x21                      # <sys/qos.h>
 
-_lock, _sessions, _was = threading.Lock(), 0, 0.0
+_lock, _sessions = threading.Lock(), 0
+_was = _ours = 0.0                                     # the interval before the first session, and the one set for it
 
 
 @contextlib.contextmanager
 def quick_turns() -> Iterator[None]:
     """The interpreter's switch interval at SWITCH_S while any session is in here (it is one figure for the whole process),
-    and what it was again after the last."""
-    global _sessions, _was
-    with _lock:
-        if not _sessions:
-            _was = sys.getswitchinterval()
-            sys.setswitchinterval(SWITCH_S)
-        _sessions += 1
+    and what it was again after the last, unless something else has set it meanwhile: then that stands."""
+    global _sessions, _was, _ours
+    counted = False
     try:
+        with _lock:
+            _sessions += 1
+            counted = True
+            if _sessions == 1:
+                _was = _ours = sys.getswitchinterval()
+                sys.setswitchinterval(SWITCH_S)
+                _ours = sys.getswitchinterval()
         yield
     finally:
-        with _lock:
-            _sessions -= 1
-            if not _sessions:
-                sys.setswitchinterval(_was)
+        if counted:
+            with _lock:
+                _sessions -= 1
+                if not _sessions and sys.getswitchinterval() in (_ours, SWITCH_S):
+                    sys.setswitchinterval(_was)
 
 
 def user_interactive() -> bool:

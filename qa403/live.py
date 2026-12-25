@@ -20,16 +20,17 @@ A session that plays nothing reads in a thread that does nothing else, and a sec
 arithmetic, and no slow reader of the blocks, holds the stream up. One that plays has both in one thread, since what it
 plays next is worked out as the inputs come. Asked to (keep_when_full), a session that plays nothing throws no block away
 and lists what was lost all the same, with its place and length (losses). A tone set on a session that only listened
-starts a new stream (a new segment) that plays."""
+starts a new stream (a new segment) that plays.
+
+The session's end, and a failure, are told beside the blocks and wait for no room among them: the blocks that are ready can
+still be taken after either. The analyzer is the session's until its threads have ended, also where stop() gave up waiting."""
 from __future__ import annotations
 
 import collections
-import contextlib
-import queue
 import threading
 import time
 from dataclasses import dataclass
-from typing import Deque, Iterator, List, Optional, Tuple
+from typing import Callable, Deque, Iterator, List, Optional, Tuple
 
 import numpy as np
 
@@ -38,7 +39,7 @@ from . import scheduling
 from . import signals
 from .arrivals import Losses, Transfer
 from .errors import AboveCeiling, NotArmed, QA403Error, ShortRead, TransferError
-from .transport import STREAM_QUEUE_S, stream_depth
+from .transport import CANCEL_S, GET_S, PLAY_OUT_S, REGISTER_TIMEOUT_MS, STREAM_QUEUE_S, stream_depth
 
 FADE_S = signals.FADE_S            # every change at the outputs is a raised-cosine ramp this long
 TONE_SETTLE_S = 0.05               # blocks within this of a change at the outputs are marked unsettled
@@ -68,6 +69,7 @@ class LiveBlock:
     input_wiring: str
     at: float                      # time.monotonic() when the block was complete
     filled: Tuple[Tuple[int, int], ...] = ()     # frames of it that are silence put in for lost ones: (first, past the last)
+    underruns: int = 0             # stats.underruns as its last transfer was read: the reader may be far past it by now
 
 
 @dataclass
@@ -299,6 +301,48 @@ class _Way:
             return t
 
 
+class _Ready:
+    """The blocks ready for whoever takes them, `most` at the most. The end takes no place among them."""
+
+    def __init__(self, most: int):
+        self._cv = threading.Condition()
+        self._items: Deque[LiveBlock] = collections.deque()
+        self.most, self._over = most, False
+
+    def offer(self, blk: LiveBlock, wait: Callable[[], bool], push: Callable[[], bool]) -> int:
+        """Waits for room while wait() says so. With none, the oldest goes for it if push(), else this one is not taken.
+        Returns how many blocks were thrown away."""
+        with self._cv:
+            self._cv.wait_for(lambda: len(self._items) < self.most or not wait())
+            thrown = 0
+            if len(self._items) >= self.most:
+                if not push():
+                    return 1
+                self._items.popleft()
+                thrown = 1
+            self._items.append(blk)
+            self._cv.notify_all()
+            return thrown
+
+    def end(self) -> None:
+        with self._cv:
+            self._over = True
+            self._cv.notify_all()
+
+    def wake(self) -> None:
+        """What wait() looks at has changed."""
+        with self._cv:
+            self._cv.notify_all()
+
+    def take(self, timeout: float) -> Tuple[Optional[LiveBlock], bool]:
+        """(the next, waited for, or None; whether it is over: no more will come)."""
+        with self._cv:
+            self._cv.wait_for(lambda: self._items or self._over, timeout)
+            blk = self._items.popleft() if self._items else None
+            self._cv.notify_all()
+            return blk, self._over
+
+
 class LiveSession:
     """See the module docstring. Made by QA403.live(), which starts it."""
 
@@ -328,7 +372,7 @@ class LiveSession:
         if not 256 <= self.hop <= self.block:
             raise ValueError("hop is from 256 frames to the block length")
         self.fs = qa.sample_rate
-        self.queue: "queue.Queue[Optional[LiveBlock]]" = queue.Queue(maxsize=max(1, queue_blocks))
+        self.ready = _Ready(max(1, queue_blocks))
         self.wait_when_full = wait_when_full              # only for the simulated analyzer: never stall a real stream
         self.stats = LiveStats()
         self.error: Optional[BaseException] = None
@@ -343,6 +387,10 @@ class LiveSession:
         self._index = 0
         self._losses = Losses(self.fs, P.CHUNK_FRAMES) if keep_when_full else None
         self._spoilt: Optional[BaseException] = None              # what stopped the thread that makes the blocks
+        self._failing = False                                     # the stream has failed: nothing waits for room any more
+        self._left = False                                        # stop() gave up waiting: the analyzer is given back as it ends
+        self.stop_failed: Optional[str] = None                    # why the analyzer's stream couldn't be stopped (Stream.stop_failed)
+        self.queued_s = 0.0                                       # how long the queue in use lasts: ahead_s, or what the analyzer's took
         self._wave = None
         if waveform is not None:
             # any waveform, looped (volts at the device per channel): under the ceiling like a tone, on the output
@@ -408,34 +456,48 @@ class LiveSession:
         block has been read. Raises what stopped the session if it failed."""
         if timeout is None:
             timeout = 5.0 + (self.block + signals.lead_frames(self.fs)) / self.fs + float(getattr(self.qa, "settle_s", 0.0) or 0.0)
-        try:
-            item = self.queue.get(timeout=timeout)
-        except queue.Empty:
-            if self.error is not None:
-                raise self.error
-            if self._finished.is_set():
-                return None
-            raise TransferError(f"no live block within {timeout:.1f} s") from None
-        if item is None:
-            if self.error is not None:
-                raise self.error
+        blk, over = self.ready.take(timeout)
+        if blk is not None:
+            return blk
+        if self.error is not None:
+            raise self.error
+        if over:
             return None
-        return item
+        raise TransferError(f"no live block within {timeout:.1f} s")
 
     def losses(self, frames: int) -> List[dict]:
-        """What is missing in the session's first `frames` frames (keep_when_full; once it has ended, when the last arrivals
-        are judged): entries as a recording's `lost` has them (docs/api.md), the counted ones filled with silence."""
-        return self._losses.upto(frames) if self._losses is not None else []
+        """What is missing in the session's first `frames` frames (keep_when_full): entries as a recording's `lost` has them
+        (docs/api.md), the counted ones filled with silence. For a session that is ending: waits until the last arrivals
+        have been judged."""
+        if self._losses is None:
+            return []
+        if not self._finished.wait(self.ends_within()):
+            raise TransferError(self._not_ended())
+        if self._spoilt is not None:
+            raise self._spoilt
+        return self._losses.upto(frames)
 
     def behind_s(self, frames: int) -> float:
         """The furthest the program was behind the stream in those frames, s (keep_when_full)."""
         return self._losses.behind(frames) if self._losses is not None else 0.0
 
+    def ends_within(self) -> float:
+        """The longest a session takes to end, s: a transfer waited for, then the stream's close (qa403.transport), and a
+        second for the rest."""
+        return GET_S + PLAY_OUT_S + CANCEL_S + REGISTER_TIMEOUT_MS / 1000 + 1.0 + 2 * (self.ahead_s - STREAM_QUEUE_S)
+
+    @staticmethod
+    def _not_ended() -> str:
+        return "the analyzer's stream has not stopped: nothing else can use the analyzer until it does"
+
     def stop(self, timeout: float = 5.0) -> None:
         """Fade out, play a little silence, stop streaming. Safe to call twice. A session that hasn't ended within
-        `timeout` s is made to: the output is disarmed (the session fades out at once on that) and stats.stop_late says so."""
+        `timeout` s is made to: the output is disarmed (the session fades out at once on that) and stats.stop_late says so.
+        One that still hasn't within ends_within() keeps the analyzer (nothing else may use it) until it does, with that
+        as its error, which `with` raises."""
         with self._lock:
             self._stopping = True
+        self.ready.wake()
         th = self._thread
         if th is not None and th is not threading.current_thread():
             th.join(timeout)
@@ -445,7 +507,15 @@ class LiveSession:
                     self.qa.disarm()
                 except Exception:
                     pass
-                th.join(1.0)
+                self._left = True
+                th.join(max(1.0, self.ends_within() - timeout))
+                if th.is_alive():
+                    if self.error is None:
+                        self.error = TransferError(self._not_ended())
+                    return
+        self._give_back()
+
+    def _give_back(self) -> None:
         if self.qa._live is self:
             self.qa._live = None
 
@@ -458,16 +528,29 @@ class LiveSession:
 
     def __exit__(self, *exc) -> None:
         self.stop()
+        if self._left and self.running and exc[0] is None:
+            raise self.error
 
     # -- the session thread ----------------------------------------------------------------------------------------
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._run, name="qa403-live", daemon=True)
-        self._thread.start()
+        th = self._thread = threading.Thread(target=self._run, name="qa403-live", daemon=True)
+        try:
+            th.start()
+        except BaseException:                            # no thread to be had: nothing is left half begun
+            self._thread = None
+            self._finished.set()
+            self.ready.end()
+            self._give_back()
+            raise
 
     def _run(self) -> None:
         scheduling.user_interactive()
-        with scheduling.quick_turns():
-            self._session()
+        try:
+            with scheduling.quick_turns():
+                self._session()
+        finally:
+            if self._left:
+                self._give_back()
 
     def _session(self) -> None:
         try:
@@ -487,54 +570,29 @@ class LiveSession:
                     elif kind == "out":
                         self.qa._set_output_range(value)
         except BaseException as e:                       # anything at all: leave the outputs silent and disarmed
-            self.error = e
+            self._failed(e)
             try:
                 self._after_error()
             except Exception:
                 pass
         finally:
             self._finished.set()
-            self._offer(None)
+            self.ready.end()
+
+    def _failed(self, e: BaseException) -> None:
+        if self.error is None:                           # (the first cause is the cause)
+            self.error = e
 
     def _after_error(self) -> None:
         """What an error leaves to do (a session that never plays has less: app.capture)."""
         self.qa._after_failed_tone()
 
-    def _offer(self, item: Optional[LiveBlock]) -> None:
-        if self.keep_when_full:
-            while not self._stopping:                    # (whoever takes the blocks is waited for, by this thread alone)
-                try:
-                    self.queue.put(item, timeout=0.05)
-                    return
-                except queue.Full:
-                    pass
-            while item is None:                          # stopped: no block is wanted any more, only the end told
-                try:
-                    self.queue.put_nowait(None)
-                    return
-                except queue.Full:
-                    with contextlib.suppress(queue.Empty):
-                        self.queue.get_nowait()
-            return
-        if item is not None and self.wait_when_full:
-            while True:
-                try:
-                    self.queue.put(item, timeout=0.05)
-                    return
-                except queue.Full:
-                    with self._lock:
-                        if self._stopping:
-                            break
-        while True:
-            try:
-                self.queue.put_nowait(item)
-                return
-            except queue.Full:
-                try:
-                    self.queue.get_nowait()
-                    self.stats.dropped += 1
-                except queue.Empty:
-                    pass
+    def _offer(self, blk: LiveBlock) -> None:
+        """A block to whoever takes them. Asked to, it waits for room (this thread alone waits), but never once the session
+        is ending: then a block that finds none is thrown away, or, where the newest are wanted, the oldest."""
+        waits = self.keep_when_full or self.wait_when_full
+        self.stats.dropped += self.ready.offer(blk, lambda: waits and not self._stopping and not self._failing,
+                                               lambda: not self.keep_when_full and not (waits and self._failing))
 
     def _commands(self) -> None:
         """Apply what the other threads asked for; a change that needs registers ends the segment."""
@@ -610,18 +668,36 @@ class LiveSession:
         maker = threading.Thread(target=self._make_blocks, args=(way, self.stats.segments, skip), name="qa403-live-blocks", daemon=True)
         put = got = tail = 0
         dry = set()                                    # the transfers before which the queue was seen empty
+
+        def made() -> None:
+            """No more transfers: the blocks of those that came are made, and their thread has ended."""
+            way.end()
+            if maker.ident is not None:
+                maker.join()
+
+        def failed(e: BaseException) -> None:
+            """Whoever waits is told now, not once the stream has closed."""
+            self._failing = True
+            self.ready.wake()                          # (the thread that makes the blocks may be waiting for room)
+            made()
+            self._failed(e)
+            self.ready.end()
         try:
             maker.start()
             while True:
                 while put - got < depth and tail < TAIL_CHUNKS:
                     self._commands()
-                    tail += self._ending
+                    ending = self._ending
                     before = st.stats.underruns
-                    st.put(silent)
+                    queued = st.put(silent) is not False
                     if st.stats.underruns > before:
                         dry.add(put)
-                    put += 1
-                    self.stats.chunks += 1
+                    if queued:
+                        put += 1
+                        tail += ending
+                        self.stats.chunks += 1
+                    depth = min(depth, st.depth)       # the analyzer's queue may take fewer than asked
+                    self.queued_s = min(self.ahead_s, depth * n / fs)
                 if put == got:
                     break
                 try:
@@ -635,18 +711,26 @@ class LiveSession:
                 way.send(Transfer(got, got * n - skip, data, len(data) // P.FRAME_BYTES,
                                   st.arrived if st.arrived is not None else read, got in dry,
                                   keep=tail < TAIL_CHUNKS,              # ending: the last inputs aren't needed
-                                  read=read if paced else 0.0))
+                                  read=read if paced else 0.0, underruns=self.stats.underruns))
                 got += 1
                 if not paced:
                     way.wait_empty(lambda: self._stopping or self._spoilt is not None)
                 if self._spoilt is not None:
                     raise self._spoilt
+        except BaseException as e:
+            failed(e)
+            raise
         finally:
-            st.close()
-            self.stats.underruns = underruns0 + st.stats.underruns
-            way.end()
-            if maker.ident is not None:
-                maker.join()
+            try:
+                st.close()
+                self.stop_failed = st.stop_failed
+            except BaseException as e:
+                self.stop_failed = str(e) or type(e).__name__
+                failed(e)
+                raise
+            finally:
+                self.stats.underruns = underruns0 + st.stats.underruns
+                made()
         if self._spoilt is not None:
             raise self._spoilt
 
@@ -660,7 +744,7 @@ class LiveSession:
                     break
                 if self._losses is not None:
                     self._losses.feed(t)
-                if not t.keep or self.keep_when_full and self._stopping:      # (stopped: only when it came is of use)
+                if not t.keep or self.keep_when_full and (self._stopping or self._failing):   # (ending: only when it came is of use)
                     continue
                 if t.data is None and self._losses is None:
                     lost = blocks.skip(P.CHUNK_FRAMES)
@@ -674,12 +758,15 @@ class LiveSession:
                 for start in blocks.take(*P.deinterleave_in(data)):
                     while filled and filled[0][1] <= start:
                         filled.popleft()
-                    self._emit(blocks.l, blocks.r, cal_l, cal_r, seg, start, 0, t.read or None,
+                    # (nothing plays in this stretch, whatever has been asked for since)
+                    self._emit(blocks.l, blocks.r, cal_l, cal_r, seg, start, 0, False, t.underruns, t.read or None,
                                tuple((max(0, a - start), min(self.block, b - start)) for a, b in filled if a < start + self.block))
             if self._losses is not None:
                 self._losses.end()
         except BaseException as e:                     # noqa: BLE001  the reading thread ends the session on it
             self._spoilt = e
+            self._failed(e)
+            self.ready.end()                           # told now: that thread sees it only after its next transfer
 
     # -- a segment that plays, or may -------------------------------------------------------------------------------------
     def _segment(self) -> None:
@@ -729,12 +816,15 @@ class LiveSession:
                     # the analyzer's own, or longer for the device (E7); read at each block, so a new value set
                     # while live runs acts from the next change, not from the next segment
                     settle = int(max(TONE_SETTLE_S, float(getattr(self, "settle_s", 0.0) or 0.0)) * fs)
-                    self._emit(blocks.l, blocks.r, cal_l, cal_r, seg, start, settle)
+                    self._emit(blocks.l, blocks.r, cal_l, cal_r, seg, start, settle, self._tone is not None or self._wave is not None,
+                               self.stats.underruns)
         finally:
             st.close()
+            self.stop_failed = st.stop_failed
             self.stats.underruns = underruns0 + st.stats.underruns
 
-    def _emit(self, raw_l, raw_r, cal_l, cal_r, seg, start, settle, at: Optional[float] = None, filled=()) -> None:
+    def _emit(self, raw_l, raw_r, cal_l, cal_r, seg, start, settle, plays: bool, underruns: int, at: Optional[float] = None,
+              filled=()) -> None:
         qa, g, n_blk = self.qa, self._gen, self.block
         peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
         lo, hi = start - LATENCY_MARGIN, start + n_blk
@@ -742,7 +832,7 @@ class LiveSession:
         f, dbv, chans, phase = g.state_at(start + n_blk - 1)     # what played for this block, not what plays now
         if f is None:
             dbv, chans = None, None
-        if (self._tone is not None or self._wave is not None) and qa.armed and hasattr(qa, "_inputs_read"):
+        if plays and qa.armed and hasattr(qa, "_inputs_read"):
             # what plays reached the inputs past what they take: disarmed now, and _commands fades the outputs out
             from .analyzer import input_peaks
             qa._inputs_read(input_peaks(raw_l, raw_r, qa.input_range, (cal_l, cal_r)))
@@ -756,7 +846,7 @@ class LiveSession:
         blk = LiveBlock(self._index, vl, vr, self.fs, seg, start, qa.input_range,
                         qa.output_range if f is not None else None, f, dbv, chans, phase, settled,
                         peak >= 0.999, peak, qa.output_wiring if f is not None else None, qa.input_wiring,
-                        time.monotonic() if at is None else at, filled)
+                        time.monotonic() if at is None else at, filled, underruns)
         self._index += 1
         self.stats.blocks += 1
         self._offer(blk)

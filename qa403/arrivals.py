@@ -24,6 +24,7 @@ class Transfer:
     keep: bool = True            # part of the recording; else it only tells when it came
     late: float = 0.0            # how much later it came than the first one and the sample rate give, s
     read: float = 0.0            # time.monotonic() as the reading thread had it (a listening session's)
+    underruns: int = 0           # the times the stream's queue had been seen empty by then (a listening session's)
 
 
 class Loss(NamedTuple):
@@ -32,6 +33,7 @@ class Loss(NamedTuple):
     within: Optional[int]        # how exact that number is, frames; None: the timing tells nothing
     around: int                  # the loss, or the losses, are within this many frames of the transfer's start
     cause: str = "stream"        # or "unsettled": no steady lateness for as long as transfers are held, `around` frames
+    reach: Optional[Tuple[int, int]] = None      # how far before the start and how far after it, where that is less than `around`
 
 
 class Arrivals:
@@ -169,8 +171,8 @@ class Arrivals:
         q = 0.5 if min(len(after), len(self.known)) >= 5 else 0.95
         spread = max(self._quantile(after, q) - level, self._quantile(self.known, q) - line)
         # it is after the last transfer on time, and not after the first one that is as late as all that follow
-        around = self.n * max(place, max(first, place) + 1 - place)
-        return place, after, Loss(int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs)), around)
+        reach = self.n * place, self.n * (max(first, place) + 1 - place)
+        return place, after, Loss(int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs)), max(reach), reach=reach)
 
     @staticmethod
     def _quantile(xs, q: float) -> float:
@@ -181,7 +183,11 @@ class Losses:
     """What a listening session lost, as entries with the fields of a recording's `lost` (docs/api.md): fed every transfer
     in turn, also those after the last frame wanted, which show what the lateness before them was. Places are counted from
     the session's frame 0. Counted losses ("short", "writer") are filled with silence by the session, so a frame's place is
-    its time; estimated ones ("stream", "unsettled") are only listed, and what follows them stands that much too early."""
+    its time; estimated ones ("stream", "unsettled") are only listed, and what follows them stands that much too early. One
+    that may be in the recording stays in the list, its place moved into it, whichever side of its first or its last frame
+    the transfer begins that it was told from."""
+
+    START = 5                    # transfers: as the stream begins they may come in a bunch, and say nothing of the program
 
     def __init__(self, fs: int, n: int):
         self.fs, self.n = int(fs), int(n)
@@ -207,13 +213,23 @@ class Losses:
         """What is missing in the first `frames` frames, in their order; what came after them doesn't count."""
         out = []
         for e in sorted(self._entries, key=lambda e: e["frame"]):
-            if e["frame"] < frames:
-                e, left = dict(e), frames - e["frame"]
-                if e["filled"]:
-                    e["frames"] = min(e["frames"], left)
-                elif e["cause"] == "unsettled":
-                    e["placeWithinFrames"] = min(e["placeWithinFrames"], left)
-                out.append(e)
+            e = dict(e)
+            before, after = e.pop("reach", None) or (0, 0)
+            at, left = e["frame"], frames - e["frame"]
+            if e["cause"] == "stream":                 # anywhere from `before` frames before its place to `after` behind it
+                if at - before >= frames or at + after <= 0:
+                    continue
+                if at < 0:
+                    e["frame"], e["placeWithinFrames"] = 0, min(at + after, frames)
+                elif left <= 0:
+                    e["frame"], e["placeWithinFrames"] = frames - 1, frames - 1 - max(0, at - before)
+            elif left <= 0:
+                continue
+            elif e["filled"]:
+                e["frames"] = min(e["frames"], left)
+            else:
+                e["placeWithinFrames"] = min(e["placeWithinFrames"], left)
+            out.append(e)
         return out
 
     def behind(self, frames: int) -> float:
@@ -222,11 +238,14 @@ class Losses:
 
     def _lateness(self, t: Transfer) -> None:
         """How late a transfer was when the program had it, against the line of the earliest arrivals. Not the time since it
-        came: with the whole program stopped, that is noticed as late as the transfer is read."""
+        came: with the whole program stopped, that is noticed as late as the transfer is read. The stream's first ones are
+        left out, and so is what the one after them says of them."""
+        if t.k < self.START:
+            return
         came = t.arrived - (t.k + 1) * self.n / self.fs
         line = min(self._line.known, default=came)
         late = max(came, t.read - (t.k + 1) * self.n / self.fs) - line
-        if t.have == self.n:
+        if t.have == self.n and t.k > self.START:
             late = max(late, line - came)              # earlier than all before it: they were late by that
         if t.at + self.n > 0 and late > (self._behind[-1][1] if self._behind else 0.0):
             self._behind.append((t.at, late))
@@ -247,9 +266,10 @@ class Losses:
             self._entries.append(self._entry(at, frames, cause, False, 0, 0))
 
     def _told(self, t: Transfer, loss: Optional[Loss]) -> None:
-        if not t.keep:
-            return
-        if loss is None and t.dry:                     # nothing late after a queue seen empty: fewer frames than can show, if any
+        if not t.keep and (loss is None or loss.frames is None):
+            return                                     # (a loss told from the first one after the end may have been before it)
+        # nothing late after a queue seen empty: fewer frames than can show, if any (one that is counted already is said)
+        if loss is None and t.dry and t.have == self.n and t.data is not None:
             loss = Loss(None, self._line.shows(), self.n)
         if loss is not None:
             self._estimated(t.at, loss)
@@ -266,8 +286,11 @@ class Losses:
             if last is not None and last["cause"] == loss.cause and last["frame"] + last["placeWithinFrames"] == at:
                 last["placeWithinFrames"] += around    # it goes on: one stretch
                 return
+            if at < 0:                                 # all of it before frame 0: it moves no frame of the recording
+                return
         entry = self._entry(at, loss.frames, loss.cause, True, loss.within, around)
+        if loss.cause == "stream":
+            entry["reach"] = loss.reach or (around, around)
         if loss.frames:
             self._estimate = entry
-        if at >= 0:                                    # (before frame 0: it moves no frame of the recording)
-            self._entries.append(entry)
+        self._entries.append(entry)
