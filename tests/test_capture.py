@@ -3,6 +3,7 @@
 
 Demo mode only: a Controller over the simulated analyzer, unpaced unless a test says so. The expected values are written
 out from the arithmetic: a tone of f Hz moves on by 2 pi f B / rate radians from one block of B frames to the next."""
+import contextlib
 import datetime as dt
 import json
 import math
@@ -15,6 +16,7 @@ import pytest
 from app.controller import ApiError, Controller
 from app.store import Store
 from qa403 import protocol as P
+from qa403.errors import TransferError
 from qa403.fake import FakeAnalyzer
 from qa403.transport import stream_depth
 
@@ -309,19 +311,6 @@ def test_a_transfer_that_came_back_short_is_said_and_time_in_the_file_stays_true
     assert abs(gap) < 1e-4                                                       # frame n is still n / rate after frame 0
 
 
-def test_a_queue_that_ran_dry_is_said_with_no_number(ctl):
-    # 700 frames pass unread as the 21st transfer is queued: the transport sees its queue empty, not how much went by
-    ctl.qa.transport.lose = [(20 * CHUNK, 700, "dry")]
-    ctl.capture(2, range=6)
-    rec = ended(ctl)
-    assert rec["frames"] == 96000 and [(e["frames"], "ran dry" in e["cause"]) for e in rec["lost"]] == [(None, True)]
-    a = rec["lost"][0]["frame"]
-    _fs, x = wav(rec["path"])
-    d = np.angle(np.exp(1j * (phases(x[a:a + 8192, 0], 48000, block=8192)[0] - phases(x[a - 8192:a, 0], 48000, block=8192)[0]
-                              - 2 * np.pi * HZ * (8192 + 700) / 48000)))
-    assert abs(d) < 1e-4                                                         # the place is the right one, to the frame
-
-
 def test_what_the_transport_cannot_see_is_not_in_lost(ctl):
     """The limit docs/api.md states: frames the analyzer itself drops, every transfer whole and the queue never empty."""
     ctl.qa.transport.lose = [(20 * CHUNK, 700, "unseen")]
@@ -354,7 +343,7 @@ def test_a_writer_that_falls_behind_is_said_and_the_zeros_are_its_length(ctl, mo
     monkeypatch.setattr(CP.Recorder, "_volts", slow)
     monkeypatch.setattr(CP, "QUEUE_BYTES", 10 * CHUNK * P.FRAME_BYTES)
     ctl.capture(2, range=6)
-    assert until(lambda: ctl.job.recorder is not None and len(ctl.job.recorder.lost) > 0)
+    assert until(lambda: ctl.job.recorder is not None and ctl.job.recorder.streamed.is_set())
     gate.set()
     rec = ended(ctl)
     assert rec["frames"] == 96000 and rec["lost"] and all(e["frames"] > 0 and "writ" in e["cause"] for e in rec["lost"])
@@ -386,7 +375,7 @@ def stream_bytes(fake, chunks, lose=None):
 def test_the_simulated_analyzer_loses_nothing_unless_told_to():
     make = lambda: FakeAnalyzer(source=Tone(), hum=[(50.0, 1e-3)], seed=7)  # noqa: E731
     fake = make()
-    assert fake.lose == []
+    assert fake.lose == [] and fake.arrive is None
     got = stream_bytes(fake, 6)
     # what each chunk was before there was a way to lose any: the same buffer worked out from the same noise, one after
     # another on the source's time base
@@ -397,26 +386,535 @@ def test_the_simulated_analyzer_loses_nothing_unless_told_to():
     assert got == want and len(got) == 6 * P.CHUNK_BYTES
 
 
-# -- when it began --------------------------------------------------------------------------------------------------------
+# -- sample for sample against what the analyzer was made to deliver -------------------------------------------------------
 
-def test_started_at_is_the_clock_time_of_frame_0(ctl, monkeypatch):
-    """The first block is handed over as its last frame has been taken: a stream that takes 0.4 s to get going, then a
-    block's 42.7 ms. Frame 0 is the lead-in (and what is left of the wait after a change of range) after its start."""
-    from qa403.fake import _FakeStream
-    real, at = _FakeStream.get, []
+UNIT = 2e-6                          # volts from one frame's number to the next
 
-    def get(self, timeout=2.0):
-        if not at:
-            time.sleep(0.4)
-            at.append(time.time())
-        return real(self, timeout)
-    monkeypatch.setattr(_FakeStream, "get", get)
-    time.sleep(0.15)                                                              # the last change of range is over
-    assert ctl.capture(0.5)["startedAt"] is None
-    s = ended(ctl)["startedAt"]
-    assert s.endswith("Z") and len(s) == len("2026-12-24T10:00:00.000Z")
-    t0 = dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
-    assert t0 == pytest.approx(at[0] - CHUNK / 48000 + 2048 / 48000, abs=0.02)
+
+class Numbers:
+    """A player whose every sample says which frame it is, on IN L counting up and on IN R counting down at half the size,
+    so that a sample out of its place, or in the other channel, shows. `bursts`: {channel: (first frame, frames, volts)}."""
+
+    def __init__(self, bursts=None):
+        self.start, self.bursts = None, bursts or {}
+
+    def volts(self, ch, fs, t0, n):
+        if self.start is None:
+            self.start = t0
+        k = int(round((t0 - self.start) * fs)) + np.arange(n)
+        v = (k + 1) * UNIT if ch == "L" else -(2 * k + 1) * UNIT / 4
+        if ch in self.bursts:
+            a, m, volts = self.bursts[ch]
+            v = np.where((k >= a) & (k < a + m), volts, v)
+        return v
+
+
+def numbered(c, rate=48000, bursts=None):
+    """The controller's analyzer, on +6 dBV for a while, reading Numbers and nothing else. The frames a stream passes
+    before frame 0 are then the lead-in alone: 2048 at 48 kHz, 8192 at 192 kHz."""
+    if rate != 48000:
+        c.patch_settings({"analyzer": {"rate": rate}})
+    t = c.qa.transport
+    t.source, t.noise, t.hum, t.a2, t.a3, t.input_coupling = Numbers(bursts), False, [], 0.0, 0.0, None
+    c.qa.set_input_range(6)
+    c.qa._input_changed_at -= 10.0
+    return 2048 * rate // 48000
+
+
+def read_numbers(path):
+    """(rate, the number of each frame of the file), -1 where both channels are 0; the two channels must agree."""
+    fs, x = wav(path)
+    x = np.asarray(x, float)
+    left, right = np.rint(x[:, 0] / UNIT).astype(int) - 1, np.rint((-x[:, 1] * 4 / UNIT - 1) / 2).astype(int)
+    right[x[:, 1] == 0] = -1
+    assert np.array_equal(left, right)
+    return fs, left
+
+
+def delivered(total, faults=()):
+    """The numbers of the frames as the stream hands them over, one transfer after another: `faults` as FakeAnalyzer.lose
+    has them. -1: a frame that a short transfer did not bring."""
+    d = np.arange(total)
+    for at, m, how in faults:
+        if how not in ("short", "error"):
+            d[at:] += m
+    for at, m, how in faults:
+        if how == "short":
+            d[at:at + m] = -1
+    return d
+
+
+def holds(rec, skip, faults=()):
+    """The file is, sample for sample, what the stream delivered from frame `skip` on, with zeros where `lost` says that the
+    stream lost frames, and nothing else in it."""
+    fs, got = read_numbers(rec["path"])
+    want = delivered(skip + len(got) + CHUNK, faults)[skip:]
+    for e in rec["lost"]:
+        if e["cause"] == "stream" and e["frames"]:
+            want = np.concatenate([want[:e["frame"]], np.full(e["frames"], -1), want[e["frame"]:]])
+    assert len(got) == rec["frames"] and np.array_equal(got, want[:len(got)])
+    return got
+
+
+def test_the_file_is_what_the_analyzer_delivered_sample_for_sample(ctl):
+    skip = numbered(ctl)
+    ctl.capture(1.23)                                                             # 59040 frames: 28 transfers and a part of one
+    rec = ended(ctl)
+    got = holds(rec, skip)
+    assert rec["frames"] == 59040 and got[0] == 2048 and got[-1] == 2048 + 59039 and rec["lost"] == rec["lostBefore"] == []
+
+
+@pytest.mark.parametrize("place", [100 * CHUNK, 100 * CHUNK + 777])
+def test_frames_the_counts_cannot_show_are_found_by_when_the_transfers_came(ctl, place):
+    """9216 frames (48 ms, four and a half transfers) gone at one place at 192 kHz, every transfer whole and none missing."""
+    skip = numbered(ctl, 192000)
+    faults = [(place, 9216, "pause")]
+    ctl.qa.transport.lose = list(faults)
+    ctl.capture(3)
+    rec = ended(ctl)
+    e, = rec["lost"]
+    assert (e["frame"], e["frames"], e["cause"], e["estimated"]) == (100 * CHUNK - skip, 9216, "stream", True)
+    assert 0 < e["withinFrames"] <= 20 and rec["frames"] == 576000 and rec["done"] and rec["why"] is None
+    got = holds(rec, skip, faults)
+    after = np.arange(e["frame"] + e["frames"] + CHUNK, 576000)                    # (the place is one transfer wide)
+    assert np.array_equal(got[after], after + skip)                              # frame n is n / rate after frame 0 again
+
+
+@pytest.mark.parametrize("rate, frames, found", [(48000, 60, True), (48000, 40, False), (192000, 220, True), (192000, 180, False)])
+def test_the_shortest_loss_it_finds_is_a_millisecond(ctl, rate, frames, found):
+    skip = numbered(ctl, rate)
+    faults = [(60 * CHUNK, frames, "pause")]
+    ctl.qa.transport.lose = list(faults)
+    ctl.capture(4)
+    rec = ended(ctl)
+    assert [x["frames"] for x in rec["lost"]] == ([frames] if found else [])
+    holds(rec, skip, faults)
+
+
+def test_transfers_that_come_late_and_catch_up_are_no_loss(ctl):
+    """The computer busy: nothing noticed for 0.15 s, then two seconds in which every transfer is noticed 3 ms late."""
+    skip = numbered(ctl)
+
+    def arrive(_k, t):
+        if 1.0 <= t < 1.15:
+            return 1.15
+        return t + 0.003 if 2.0 <= t < 4.0 else t
+    ctl.qa.transport.arrive = arrive
+    ctl.capture(7)
+    rec = ended(ctl)
+    assert rec["lost"] == [] and len(holds(rec, skip)) == 7 * 48000
+
+
+def test_scattered_arrivals_give_a_length_true_to_what_it_says(ctl):
+    skip = numbered(ctl, 192000)
+    rng = np.random.default_rng(3)
+    faults = [(150 * CHUNK + 1000, 9216, "pause")]
+    ctl.qa.transport.lose = list(faults)
+    ctl.qa.transport.arrive = lambda _k, t: t * (1 + 40e-6) + rng.exponential(3e-4)
+    ctl.capture(4)
+    rec = ended(ctl)
+    e, = rec["lost"]
+    assert abs(e["frames"] - 9216) <= e["withinFrames"] < 400 and e["frame"] == 150 * CHUNK - skip
+    got = holds(rec, skip, faults)
+    after = np.arange(e["frame"] + e["frames"] + CHUNK, len(got))
+    assert np.abs(got[after] - (after + skip)).max() <= e["withinFrames"]
+
+
+def lines(fs, seconds, lose=(), held=(), scatter=2e-4, ppm=0.0, seed=0):
+    """What the arrivals of a stream give (app.capture.Arrivals): [(transfer, frames, within)]. lose: (transfer, frames);
+    held: (from, to), s, when the computer noticed nothing."""
+    from app.capture import Arrivals, Transfer
+    rng = np.random.default_rng(seed)
+    line, out, late, last = Arrivals(fs, CHUNK), [], 0.0, 0.0
+    seen = []
+    for k in range(int(seconds * fs) // CHUNK):
+        late += sum(m for j, m in lose if j == k) / fs
+        t = ((k + 1) * CHUNK / fs + late) * (1 + ppm * 1e-6) + rng.exponential(scatter)
+        for a, b in held:
+            t = b if a <= t < b else t
+        last = t = max(t, last)
+        out += line.feed(Transfer(k, k * CHUNK, None, CHUNK, t))
+    out += line.end()
+    seen = [x[0].k for x in out]
+    assert seen == list(range(len(seen))) and len(seen) == int(seconds * fs) // CHUNK        # each handed on once, in order
+    return [(x[0].k, *x[1]) for x in out if x[1]]
+
+
+@pytest.mark.parametrize("fs", [48000, 96000, 192000, 384000])
+def test_a_long_recording_with_a_busy_computer_shows_no_loss(fs):
+    held = [(20.0, 20.15), (40.0, 40.1), (40.12, 40.2), (99.95, 100.1)]
+    for seed, ppm in enumerate((-100, 0, 100)):
+        assert lines(fs, 100, held=held, scatter=5e-4, ppm=ppm, seed=seed) == []
+
+
+def test_a_loss_among_scattered_and_held_up_arrivals_is_found_where_it_was():
+    fs = 192000
+    for seed in range(20):
+        (k, frames, within), = lines(fs, 20, lose=[(700, 9216)], scatter=2e-4, ppm=40, seed=seed)
+        assert k == 700 and abs(frames - 9216) <= within < 300
+    # the computer held up for 0.25 s, longer than the 0.2 s the stream has queued: transfers 468 to 486 are noticed all at
+    # once at the end of it, and those that follow come later for good by what the queue did not cover (here 9000 frames)
+    c = CHUNK / fs
+    (k, frames, within), = lines(fs, 20, lose=[(487, 9000)], held=[(468 * c + 1e-4, 487 * c + 9000 / fs)], scatter=1e-5)
+    assert k == 487 and abs(frames - 9000) <= within
+
+
+def test_the_places_a_loss_can_have(ctl):
+    """In the file's first transfer, in the last, and a short transfer with a loss right after it."""
+    skip = numbered(ctl)
+    for faults, want in (([(CHUNK + 300, 5000, "pause")], [(0, 5000, "stream")]),
+                         ([(29 * CHUNK + 5, 5000, "pause")], [(28 * CHUNK, 59040 - 28 * CHUNK, "stream")]),
+                         ([(CHUNK + 48, 2000, "short")], [(48, 2000, "short")]),
+                         ([(29 * CHUNK + 48, 2000, "short")], [(28 * CHUNK + 48, 59040 - 28 * CHUNK - 48, "short")]),
+                         ([(20 * CHUNK + 500, 1548, "short"), (21 * CHUNK, 700, "pause")], [(19 * CHUNK + 500, 1548, "short"), (20 * CHUNK, 700, "stream")]),
+                         ([(20 * CHUNK, 3000, "pause"), (23 * CHUNK + 9, 4000, "pause")], [(19 * CHUNK, 3000, "stream"), (22 * CHUNK + 3000, 4000, "stream")])):
+        ctl.qa.transport.source, ctl.qa.transport.lose = Numbers(), list(faults)
+        ctl.capture(1.23)
+        rec = ended(ctl)
+        assert [(e["frame"], e["frames"], e["cause"]) for e in rec["lost"]] == want and rec["frames"] == 59040, faults
+        holds(rec, skip, faults)
+
+
+def test_a_loss_before_frame_0_is_said_apart(ctl):
+    skip = numbered(ctl, 192000)                                                 # four transfers pass before frame 0
+    faults = [(2 * CHUNK, 5000, "pause")]
+    ctl.qa.transport.lose = list(faults)
+    ctl.capture(1)
+    rec = ended(ctl)
+    assert rec["lost"] == [] and [(e["frame"], e["frames"]) for e in rec["lostBefore"]] == [(-2 * CHUNK, 5000)]
+    holds(rec, skip, faults)
+
+
+def test_lost_is_in_the_order_of_the_file_and_never_past_its_end(ctl):
+    """The queue seen empty as transfer 22 is queued, up to four before it is read: a short transfer 20 comes before it, and
+    a recording that ends at transfer 20 does not have it."""
+    skip = numbered(ctl)
+    faults = [(20 * CHUNK + 500, 1548, "short"), (22 * CHUNK, 700, "dry")]
+    ctl.qa.transport.lose = list(faults)
+    ctl.capture(2)
+    rec = ended(ctl)
+    assert [(e["frame"], e["frames"]) for e in rec["lost"]] == [(19 * CHUNK + 500, 1548), (21 * CHUNK, 700)]
+    holds(rec, skip, faults)
+    ctl.qa.transport.source, ctl.qa.transport.lose = Numbers(), [(20 * CHUNK, 0, "error"), (22 * CHUNK, 700, "dry")]
+    ctl.capture(2)
+    rec = ended(ctl)
+    assert rec["frames"] == 19 * CHUNK and rec["lost"] == []
+
+
+def test_a_queue_seen_empty_with_nothing_late_after_it_is_said_without_a_number(ctl):
+    skip = numbered(ctl)
+    ctl.qa.transport.lose = [(20 * CHUNK, 0, "dry")]
+    ctl.capture(2)
+    rec = ended(ctl)
+    e, = rec["lost"]
+    assert (e["frame"], e["frames"], e["cause"], e["withinFrames"]) == (19 * CHUNK, None, "stream", 48)     # under 1 ms, if any
+    assert len(holds(rec, skip)) == 96000
+
+
+@pytest.mark.parametrize("late", [0.0, 0.3])
+def test_started_at_is_when_frame_0_was_taken(ctl, late):
+    """A settling time that is no whole number of transfers: 0.1 s is 4800 frames, so frame 0 is the 6848th of the stream,
+    in its fourth transfer. That the first transfer was noticed late changes nothing."""
+    numbered(ctl)
+    ctl.qa._input_changed_at = ctl.qa.clock()
+    now = ctl.qa._input_changed_at
+    ctl.qa.clock = lambda: now                                                   # (the change of range was just now)
+    ctl.qa.transport.arrive = lambda k, t: t + late if k == 0 else t
+    opened, real = [], ctl.qa.transport.open_stream
+
+    def open_stream(depth):
+        opened.append(time.time())
+        return real(depth)
+    ctl.qa.transport.open_stream = open_stream
+    ctl.capture(0.5)
+    rec = ended(ctl)
+    assert read_numbers(rec["path"])[1][0] == 6848
+    t0 = dt.datetime.fromisoformat(rec["startedAt"].replace("Z", "+00:00")).timestamp()
+    assert t0 == pytest.approx(opened[0] + 6848 / 48000, abs=0.015)
+
+
+# -- every sample is held to the inputs' limit -------------------------------------------------------------------------------
+
+# 0.5 s is 24000 frames after the 2048 of the lead-in: the last transfer (from frame 24576) is needed up to frame 26048
+@pytest.mark.parametrize("where, channel, frame, kept", [
+    ("before frame 0", "R", 100, 0), ("in the part cut off the last transfer", "L", 26500, 22528),
+    ("in what is drained at the end", "R", 27000, 24000)])
+def test_every_sample_is_held_to_the_limit(ctl, where, channel, frame, kept):
+    confirm(ctl)
+    numbered(ctl, bursts={channel: (frame, 3, 60.0)})
+    ctl.qa.set_input_range(42)
+    ctl.qa._input_changed_at -= 10.0
+    ctl.capture(0.5)
+    rec = ended(ctl)
+    said = (rec["why"] or "") + (rec["warning"] or "")
+    assert rec["frames"] == kept and f"IN {channel} read 60 V peak" in said and (rec["why"] is None) == (kept == 24000)
+    assert ctl.alerts["inputLimit"]["count"] == 1 and ctl.hookup is None and ctl.job.state == "failed" and "60 V peak" in ctl.job.error
+
+
+def test_a_second_trip_without_a_new_confirmation_is_said_again(ctl):
+    confirm(ctl)
+    for n, volts in ((1, 60.0), (2, 70.0)):
+        ctl.qa.transport.source = Tone(peak=1.0, loud=(0.3, volts))
+        ctl.capture(1, range=42)
+        rec = ended(ctl)
+        assert f"{volts:.0f} V peak" in rec["why"] and ctl.alerts["inputLimit"]["count"] == n
+        assert f"{volts:.0f} V peak" in ctl.alerts["inputLimit"]["where"]
+        assert sum(f"{volts:.0f} V peak" in e["text"] and e["kind"] == "hookup" for e in ctl.log()) == 1
+
+
+# -- when something fails ------------------------------------------------------------------------------------------------------
+
+def at_rest(c, range0=6):
+    """Nothing left behind: no stream, no job, the range as it was; and a recording can be made."""
+    t = c.qa.transport
+    assert c.qa._live is None and not t.streaming and c.job.done.is_set() and c.job.state != "running" and c.qa.input_range == range0
+    c.qa._input_changed_at -= 10.0
+    t.source, t.lose = Numbers(), []
+    c.capture(0.5)
+    rec = ended(c)
+    assert rec["frames"] == 24000 and rec["why"] is None and rec["warning"] is None
+    holds(rec, 2048)
+
+
+@pytest.mark.parametrize("name", ["qa403-app-job", "qa403-live", "qa403-app-capture-writer"])
+def test_a_thread_that_cannot_start_leaves_nothing_behind(ctl, monkeypatch, name):
+    numbered(ctl)
+    real = threading.Thread.start
+
+    def start(self):
+        if self.name == name:
+            raise RuntimeError("can't start new thread")
+        real(self)
+    monkeypatch.setattr(threading.Thread, "start", start)
+    if name == "qa403-app-job":
+        e = refused(ctl.capture, 1, range=18)
+        assert e.status == 500 and "can't start new thread" in e.message
+        assert "can't start new thread" in ctl.state()["capture"]["why"]
+    else:
+        ctl.capture(1, range=18)
+        assert "can't start new thread" in ended(ctl, 10)["why"]
+    rec = ctl.state()["capture"]
+    assert rec["done"] and rec["path"] is None and ctl.job.state == "failed" and not list(ctl.session.path.glob("recordings/*.wav"))
+    monkeypatch.setattr(threading.Thread, "start", real)
+    at_rest(ctl)
+
+
+@contextlib.contextmanager
+def disk_for(size):
+    """A disk with room for `size` bytes in a file: a write past it brings what fits, and the next one fails."""
+    import resource
+    was = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, was[1]))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, was)
+
+
+def test_a_disk_that_fills_leaves_a_file_with_all_that_fitted(ctl):
+    skip = numbered(ctl)
+    with disk_for(44 + 8 * 30000 + 3):
+        ctl.capture(2)
+        rec = ended(ctl)
+    assert rec["frames"] == 30000 and "could not be written" in rec["why"] and ctl.job.state == "failed"
+    holds(rec, skip)
+    at_rest(ctl)
+
+
+def test_a_disk_that_fills_in_a_run_of_zeros_counts_what_is_there(ctl):
+    skip = numbered(ctl)
+    faults = [(10 * CHUNK, 30000, "pause"), (12 * CHUNK + 48, 2000, "short")]
+    ctl.qa.transport.lose = list(faults)
+    with disk_for(44 + 8 * 20000 + 5):
+        ctl.capture(2)
+        rec = ended(ctl)
+    assert rec["frames"] == 20000 and "could not be written" in rec["why"]
+    assert [(e["frame"], e["frames"]) for e in rec["lost"]] == [(9 * CHUNK, 20000 - 9 * CHUNK)]     # nothing of what isn't there
+    holds(rec, skip, faults)
+    at_rest(ctl)
+
+
+def test_a_header_that_cannot_be_written_leaves_the_file_as_its_header_says(tmp_path, monkeypatch):
+    import os
+
+    from app.capture import WavFile
+    f, real, left = WavFile(tmp_path / "x.wav", 48000), os.pwrite, [2]
+
+    def pwrite(*a):
+        left[0] -= 1
+        if left[0] < 0:
+            raise OSError(28, "No space left on device")
+        return real(*a)
+    monkeypatch.setattr(os, "pwrite", pwrite)
+    one = np.ones((100, 2), "<f4").tobytes()
+    f.write(one)
+    f.write(one)
+    with pytest.raises(OSError):
+        f.write(one)
+    f.close()
+    assert f.frames == 200 and len(wav(tmp_path / "x.wav")[1]) == 200
+
+
+def stalled(monkeypatch, at=5):
+    """The writer held up at its `at`th transfer, until the event is set."""
+    from app import capture as CP
+    gate, real, calls = threading.Event(), CP.Recorder._volts, []
+
+    def volts(self, *a):
+        calls.append(1)
+        if len(calls) == at:
+            gate.wait(30)
+        return real(self, *a)
+    monkeypatch.setattr(CP.Recorder, "_volts", volts)
+    return gate
+
+
+def test_stop_says_that_the_file_is_not_yet_closed(ctl, monkeypatch):
+    numbered(ctl)
+    gate = stalled(monkeypatch)
+    ctl.SHUTDOWN_WAIT_S = 0.5
+    ctl.qa.transport.realtime = True
+    try:
+        ctl.capture(60, range=18)
+        assert until(lambda: ctl.state()["capture"]["frames"] > 3 * CHUNK)
+        time.sleep(0.3)
+        out = ctl.capture_stop()
+        assert out["done"] is False and out["closing"] is True and ctl.state()["capture"]["closing"] is True
+        assert "writing" in ctl.state()["job"]["progress"]["message"]
+        # the analyzer waits for no disk: its stream is closed and its range is back
+        assert until(lambda: ctl.qa.input_range == 6, 5) and not ctl.qa.transport.streaming and ctl.qa._live is None
+        assert len(wav(out["path"])[1]) == out["frames"]                          # and the file can be read as it is
+    finally:
+        gate.set()
+    rec = ended(ctl)
+    assert rec["closing"] is False and rec["why"] == "Stopped" and rec["frames"] > out["frames"]
+
+
+def test_quitting_with_the_writer_held_up_leaves_a_file_that_can_be_read(tmp_path, monkeypatch):
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Quit")
+    c.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect()
+    skip = numbered(c)
+    c.SHUTDOWN_WAIT_S = 0.5
+    gate = stalled(monkeypatch)
+    try:
+        c.capture(5)
+        assert until(lambda: c.state()["capture"]["frames"] == 4 * CHUNK)
+        path, t0 = c.state()["capture"]["path"], time.monotonic()
+        c.shutdown()
+        assert time.monotonic() - t0 < 5
+        assert np.array_equal(read_numbers(path)[1], np.arange(4 * CHUNK) + skip)
+        assert any("still being written" in e["text"] and path in e["text"] for e in c.log())
+    finally:
+        gate.set()
+        c.job.done.wait(20)
+
+
+@pytest.mark.parametrize("what", ["range", "stop"])
+def test_an_analyzer_that_cannot_be_put_back_is_taken_as_not_connected(ctl, what):
+    confirm(ctl)
+    numbered(ctl)
+    t = ctl.qa.transport
+    real, on = t.write_register, []
+
+    def write(reg, value):
+        if (what == "range" and on and reg == P.REG_INPUT_RANGE) or (what == "stop" and on and (reg, value) == (P.REG_STREAM, P.STREAM_STOP)):
+            raise TransferError(f"register {reg} write failed: a pipe error")
+        if reg == P.REG_STREAM and value == P.STREAM_START:
+            on.append(1)
+        real(reg, value)
+    t.write_register = write
+    ctl.capture(0.5, range=18)
+    rec = ended(ctl)
+    words = {"range": "input range couldn't be put back", "stop": "stream couldn't be stopped"}[what]
+    assert rec["frames"] == 24000 and rec["why"] is None and words in rec["warning"] and "a pipe error" in rec["warning"]
+    assert ctl.job.state == "failed" and words in ctl.job.error and ctl.state()["error"]
+    assert not ctl.status()["connected"] and ctl.hookup is None and refused(ctl.capture, 1).code == "not_connected"
+    assert any(words in e["text"] for e in ctl.log())
+    ctl.connect()
+    numbered(ctl)
+    at_rest(ctl)
+
+
+def test_a_recording_that_fails_plays_nothing_to_recover(ctl):
+    """The short silent block that ends a tone that failed is not needed where nothing played."""
+    numbered(ctl)
+    ctl.qa.transport.lose = [(20 * CHUNK, 0, "error")]
+    ctl.capture(2)
+    ended(ctl)
+    assert ctl.qa.transport.streams == 1
+    at_rest(ctl)
+
+
+# -- the transport's part: when a transfer came, and a stop that failed ------------------------------------------------------------
+
+def usb_stream(stop_fails=False):
+    """The real transport's stream (qa403.transport._UsbStream) over a stand-in for libusb that completes a transfer when
+    told to: (stream, complete(endpoint), done with)."""
+    import collections
+    import types
+
+    from qa403.transport import _UsbStream
+    waiting, due = collections.deque(), collections.deque()
+
+    class Transfer:
+        def setBulk(self, ep, buf, callback, user_data, timeout):
+            self.ep, self.cb, self.idx, self.status = ep, callback, user_data, 0
+
+        def submit(self):
+            waiting.append(self)
+
+        def cancel(self):
+            self.status = 3
+            due.append(self)
+
+        getEndpoint = lambda self: self.ep  # noqa: E731
+        getUserData = lambda self: self.idx  # noqa: E731
+        getStatus = lambda self: self.status  # noqa: E731
+        getBuffer = lambda self: bytes(P.CHUNK_BYTES)  # noqa: E731
+        getActualLength = lambda self: P.CHUNK_BYTES  # noqa: E731
+        isSubmitted = lambda self: self in waiting  # noqa: E731
+
+    def events(_timeout):
+        if due:
+            tr = due.popleft()
+            waiting.remove(tr)
+            tr.cb(tr)
+        else:
+            time.sleep(0.001)
+
+    def write_register(reg, value):
+        if stop_fails and (reg, value) == (P.REG_STREAM, P.STREAM_STOP):
+            raise TransferError("register 8 write failed: a pipe error")
+    usb1 = types.SimpleNamespace(TRANSFER_COMPLETED=0, TRANSFER_CANCELLED=3, TRANSFER_NO_DEVICE=5, USBError=OSError)
+    t = types.SimpleNamespace(_usb1=usb1, _handle=lambda: types.SimpleNamespace(getTransfer=Transfer), _io=threading.RLock(),
+                              _ctx=types.SimpleNamespace(handleEventsTimeout=events), continuous=False, _gone=lambda: False,
+                              write_register=write_register)
+    return _UsbStream(t, 5), lambda ep: due.append(next(x for x in waiting if x.ep == ep and x not in due))
+
+
+def test_a_transfer_is_timed_as_it_completes_not_as_it_is_read():
+    st, complete = usb_stream()
+    st.put(bytes(P.CHUNK_BYTES))
+    st.put(bytes(P.CHUNK_BYTES))
+    t0 = time.monotonic()
+    complete(P.EP_DATA_OUT), complete(P.EP_DATA_IN)
+    time.sleep(0.2)
+    complete(P.EP_DATA_OUT), complete(P.EP_DATA_IN)
+    time.sleep(0.2)
+    st.get()
+    first = st.arrived
+    st.get()
+    assert first - t0 < 0.1 and 0.15 < st.arrived - first < 0.3 and time.monotonic() - st.arrived > 0.15
+    st.close()
+    assert st.stop_failed is None
+
+
+def test_a_stop_that_cannot_be_written_is_told():
+    st, _complete = usb_stream(stop_fails=True)
+    st.close()
+    assert "a pipe error" in st.stop_failed
 
 
 # -- stopping it, and what is refused meanwhile -----------------------------------------------------------------------------
@@ -628,3 +1126,7 @@ def test_the_window_shows_it_as_a_job_and_its_end(app):
     st["capture"].update(lost=[], why="the file could not be written: No space left on device", seconds=0.9, of=2.5)
     assert "It ended before the 2.5 s asked for: the file could not be written: No space left on device." in words(draw(app, "return QA.pages.banners();", st))
     assert rec["done"]
+    st["capture"].update(why=None, seconds=2.5, warning="The input range couldn't be put back: a pipe error.")
+    assert "The input range couldn't be put back: a pipe error." in words(draw(app, "return QA.pages.banners();", st))
+    st["capture"].update(warning=None, lost=[{"frame": 5, "frames": 100, "cause": "short"}, {"frame": 900, "frames": None, "cause": "stream"}])
+    assert "Frames are missing in 1 place. Frames may be missing in 1 more place." in words(draw(app, "return QA.pages.banners();", st))

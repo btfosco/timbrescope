@@ -718,12 +718,12 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_record_stop(self):
         self._json(200, self.ctl.live_record_stop())
 
-    @route("POST", r"/api/v1/capture", "Record both inputs in one piece while the analyzer only listens, as a job (202), to a WAV in the project's recordings folder: every frame its stream delivers, none analysed. {seconds: 0.5 to 600, range?: the input range for it, dBV (0, 6, 12, 18, 24, 30, 36 or 42; the one in force without it), fixed throughout and put back afterwards}. Returns {path, seconds, of, done, why, lost: [{frame, frames, cause}], startedAt, frames, rate, inputRange, job}, which the state carries as capture as it goes on. It starts where continuous mode that only listens does: no hookup confirmation is needed; 409 no_project, not_connected, busy, rate_mismatch, dac_live_not_offered.")
+    @route("POST", r"/api/v1/capture", "Record both inputs in one piece while the analyzer only listens, as a job (202), to a WAV in the project's recordings folder: every frame its stream delivers, none analysed. {seconds: 0.5 to 600, range?: the input range for it, dBV (0, 6, 12, 18, 24, 30, 36 or 42; the one in force without it), fixed throughout and put back afterwards}. Returns {path, seconds, of, done, closing, why, warning, lost: [{frame, frames, cause, estimated, withinFrames}], lostBefore, startedAt, frames, rate, inputRange, job}, which the state carries as capture as it goes on. It starts where continuous mode that only listens does: no hookup confirmation is needed; 409 no_project, not_connected, busy, rate_mismatch, dac_live_not_offered.")
     def post_capture(self):
         b = self._body()
         self._json(202, self.ctl.capture(b.get("seconds"), b.get("range")))
 
-    @route("POST", r"/api/v1/capture/stop", "End the recording of the inputs now: answered once the file is closed with what came before (409 not_recording when none runs).")
+    @route("POST", r"/api/v1/capture/stop", "End the recording of the inputs now: answered once the file is closed with what came before, or after 10 s with done false and closing true if it isn't closed by then (409 not_recording when none runs).")
     def post_capture_stop(self):
         self._json(200, self.ctl.capture_stop())
 

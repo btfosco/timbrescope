@@ -86,8 +86,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/live/peak/reset` | none | Start live mode's peak hold again from the next block. |
 | POST | `/api/v1/live/record` | `seconds` | Record the blocks that live mode analyses, joined, to a WAV in the project's recordings folder: {seconds}. pieces: how many separate stretches the file is joined from (1: one piece); for a recording in one piece, POST /capture. |
 | POST | `/api/v1/live/record/stop` | none | Stop the recording now (it saves what it has). |
-| POST | `/api/v1/capture` | `seconds`, `range` | Record both inputs in one piece while the analyzer only listens, as a job (202), to a WAV in the project's recordings folder: every frame its stream delivers, none analysed. {seconds: 0.5 to 600, range?: the input range for it, dBV (0, 6, 12, 18, 24, 30, 36 or 42; the one in force without it), fixed throughout and put back afterwards}. Returns {path, seconds, of, done, why, lost: [{frame, frames, cause}], startedAt, frames, rate, inputRange, job}, which the state carries as capture as it goes on. It starts where continuous mode that only listens does: no hookup confirmation is needed; 409 no_project, not_connected, busy, rate_mismatch, dac_live_not_offered. |
-| POST | `/api/v1/capture/stop` | none | End the recording of the inputs now: answered once the file is closed with what came before (409 not_recording when none runs). |
+| POST | `/api/v1/capture` | `seconds`, `range` | Record both inputs in one piece while the analyzer only listens, as a job (202), to a WAV in the project's recordings folder: every frame its stream delivers, none analysed. {seconds: 0.5 to 600, range?: the input range for it, dBV (0, 6, 12, 18, 24, 30, 36 or 42; the one in force without it), fixed throughout and put back afterwards}. Returns {path, seconds, of, done, closing, why, warning, lost: [{frame, frames, cause, estimated, withinFrames}], lostBefore, startedAt, frames, rate, inputRange, job}, which the state carries as capture as it goes on. It starts where continuous mode that only listens does: no hookup confirmation is needed; 409 no_project, not_connected, busy, rate_mismatch, dac_live_not_offered. |
+| POST | `/api/v1/capture/stop` | none | End the recording of the inputs now: answered once the file is closed with what came before, or after 10 s with done false and closing true if it isn't closed by then (409 not_recording when none runs). |
 | POST | `/api/v1/diagnostics/bundle` | none | One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping. |
 | POST | `/api/v1/outputs/off` | none | Silence the analyzer now: cancels a running job, stops live and the tone kept between runs. |
 | POST | `/api/v1/live/stop` | none | Stop live mode (the outputs go silent); its last view is held until a run, live or a save (POST /live/keep) takes its place. |
@@ -897,7 +897,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `hookup_incomplete` | 400 | Confirm all … checks (a list of true values, in order). |
 | `hookup_not_confirmed` | 409 | Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm. |
 | `input_limit` | 409 | … just before this confirmation, more than the analyzer's |
-| `internal` | 500 | …: … |
+| `internal` | 500 | The recording of the inputs couldn't start: …. |
 | `invalid_setting` | 400 | No setting …. |
 | `jig_connected` | 409 | The Project page says the impedance jig is connected: only Impedance |
 | `label_setting` | 400 | … (…) is a label saved with the run (what was measured, with what, by whom), not a way of reading the capture: recalculating doesn't change it. |

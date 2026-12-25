@@ -6437,7 +6437,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 
 ## Recording the inputs in one piece
 
-Since 0.62.0. `POST /api/v1/capture` `{seconds, range?}` records both inputs to a WAV file in one piece while the
+Since 0.6x. `POST /api/v1/capture` `{seconds, range?}` records both inputs to a WAV file in one piece while the
 analyzer only listens. Every frame that the analyzer's stream delivers is written as it comes. Nothing is analysed
 meanwhile, so nothing falls behind between two blocks.
 
@@ -6461,9 +6461,12 @@ and afterwards:
 | `path` | The file, in the project's `recordings/`, named `<date>_<time>_inputs.wav`; `null` if it ended with nothing recorded |
 | `seconds`, `of` | How much has been written, and how much was asked for |
 | `done` | True once the file is closed |
+| `closing` | True from the end of the recording until the file is closed: the disk still has data to take |
 | `why` | If it ended before `of`, the cause (`"Stopped"` for a stop); else `null` |
-| `lost` | The places where frames are missing: `[{frame, frames, cause}]`, in the order of the file; `[]` if there are none |
-| `startedAt` | The computer's clock time of frame 0: ISO 8601 in UTC, with milliseconds; `null` until the first block has arrived |
+| `warning` | What went wrong after the last frame, or `null`: for example that the input range could not be put back |
+| `lost` | The places where frames are missing: `[{frame, frames, cause, estimated, withinFrames}]`, in the order of the file; `[]` if none were found. See [What `lost` shows](#what-lost-shows) |
+| `lostBefore` | The same for a loss found before frame 0; `frame` is then negative, counted back from frame 0. Nothing in the file is affected |
+| `startedAt` | The computer's clock time of frame 0: ISO 8601 in UTC, with milliseconds; `null` until its block has arrived |
 | `frames`, `rate`, `inputRange` | The frames written, the sample rate, and the input range in dBV |
 | `job` | The id of its job |
 
@@ -6473,36 +6476,75 @@ and after a change of input range the wait for the inputs to settle (`settleS`).
 recording first waits for the clock to settle, as a run does.
 
 **It runs as a job** (`kind` `"capture"`). Other jobs, live mode, and changes of the analyzer or the project are refused
-with 409 `busy` until it ends. `POST /api/v1/capture/stop` ends it and answers once the file is closed; with no recording
-running, it answers 409 `not_recording`. `POST /jobs/{id}/cancel`, `POST /outputs/off`, Stop in the window and a
+with 409 `busy` until it ends. `POST /api/v1/capture/stop` ends it and answers once the file is closed. If
+the disk needs more than 10 s for that, it answers with `done` false and `closing` true, and the state shows the same until
+the file is closed. With no recording running, it answers 409 `not_recording`. `POST /jobs/{id}/cancel`, `POST /outputs/off`, Stop in the window and a
 withdrawal of the hookup also end it, and the file has what came before.
 
-**An input past its limit ends it.** Every block is held to the limit that a run is held to (40 V peak, item 3 of the
-rules). The recording ends, the file has what came before that block, `why` gives the reading, and the hookup is
-withdrawn. Live mode that only listens does not check this limit. On ranges below +30 dBV the inputs clip before they
-read that much.
+**An input past its limit ends it.** Every sample that the analyzer returns is held to the limit that a run is held to
+(40 V peak, item 3 of the rules), on both inputs, also before frame 0 and after the last frame. The recording ends, the file
+has what came before that block, `why` gives the reading, and the hookup is withdrawn. If the reading came after the last
+frame, the file is complete and `warning` gives the reading. If it happens again before the hookup is confirmed, the log and
+the warning say it again. Live mode that only listens does not check this limit. On ranges below +30 dBV the inputs clip
+before they read that much.
 
-**What `lost` shows.** Frame n was taken n / `rate` seconds after frame 0. Where the number of missing frames is known,
-the file has zeros of the same length in their place, so that the time after them is still right.
+**If something fails**, the file is closed and can be read with what it holds, and the input range is put back.
 
-- A transfer from the analyzer that came back short: the frames it lacks, with zeros in the file.
-- The disk fell behind by more than 64 MB (43 s at 192 kHz): the blocks left out, with zeros in the file.
-- The stream to the analyzer ran dry, because the computer was held up for more than about 0.2 s: frames may have passed
-  unread at this place. How many is not known, so `frames` is `null`, and the file has no zeros there. From there on, the
-  time in the file may be too early by the missing amount.
-- A transfer that failed, or an analyzer that was unplugged, is not in `lost`. It ends the recording with what came
-  before, and `why` says so.
+- If the disk is full, the file has every whole frame that fitted, and `why` says that it could not be written. The length
+  in the file's header is brought up to date with every write.
+- If the app is quit, it waits up to 10 s for the file. If the disk has not taken everything by then, the file can still be
+  read with what is in it.
+- If the input range cannot be put back or the analyzer's stream cannot be stopped, `warning` says so and the job is
+  `failed`. The app then treats the analyzer as not connected and the hookup is withdrawn, as after an unplugging. Connect
+  again to start it afresh.
 
-Frames that the analyzer itself drops, while every transfer arrives whole and on time, cannot be seen: the analyzer has
-no counter of its samples that the app can read. If it matters, record a steady tone with the signal and check that its
-phase does not jump.
+### What `lost` shows
 
-**How accurate `startedAt` is.** The app notes the computer's clock when the first block arrives and subtracts the
-block's length (43 ms at 48 kHz, 11 ms at 192 kHz). The block can only arrive late, by the time it takes to come over USB
-and be handed to the app, so `startedAt` is late rather than early: normally by a few milliseconds, and by more if the
-computer was busy at that moment. This has not been measured on a real analyzer. It does not include an error of the
-computer's clock itself. Over a long recording the analyzer's own clock also drifts against the computer's, by 0.06 ms a
-minute for each part per million that they differ. For exact times, use a signal in the recording.
+Frame n was taken n / `rate` seconds after frame 0. Where frames are missing, the file has zeros of the same length in their
+place, so that the time after them is still right. `cause` is one of:
+
+- `"short"`: a transfer from the analyzer came back short. `frames` is what it lacks. The app takes the next transfer to
+  begin where a whole one would have ended; this has not been verified on a real analyzer.
+- `"writer"`: the disk fell behind by more than 64 MB (43 s at 192 kHz). The blocks left out are counted.
+- `"stream"`: frames went missing between two transfers although each transfer was whole. This is an estimate (`estimated`
+  true): `frame` is the first frame of the transfer where the loss shows, `frames` is its length, and the time after the
+  zeros is right to within `withinFrames`. The loss itself lies somewhere in that transfer of 2048 frames (11 ms at 192 kHz),
+  or a few transfers away if the computer was held up at the same moment.
+
+For the first two, `estimated` is false and `withinFrames` is 0.
+
+**How a `"stream"` loss is found.** The analyzer has no counter of its samples that the app can read. The app therefore notes
+when each transfer arrives. No transfer can arrive before its frames have been taken, so the earliest arrivals lie on a
+straight line, and a busy computer only makes some of them late for a while. If every transfer from one place on is late by the
+same amount for 5 s, or until the recording ends, the app takes that amount as the length of a loss. `withinFrames` comes from
+the scatter of the arrivals. Losses shorter than about 1 ms are not found, and with widely scattered arrivals the limit is
+higher.
+
+**This is not verified on a real analyzer.** One loss has been measured on a real one: 9216 frames at 192 kHz were missing at
+one place. That is four and a half transfers, so counting transfers would not have shown it. What the analyzer does when the stream to it runs dry (pause, drop frames or
+delay them) is not known. If it only delays them, the app would put zeros where nothing is missing. On the simulated analyzer,
+a pause of 9216 frames at 192 kHz is found with its exact length.
+
+Also:
+
+- If the app saw the stream to the analyzer run dry (the computer was held up for more than about 0.2 s) but no transfer was
+  late afterwards, the entry has `frames` `null` and no zeros are written. Fewer than `withinFrames` frames may be missing
+  there.
+- If later arrivals take back part of a loss that was already reported, that part was only delay. The zeros stay, and
+  `withinFrames` grows by that amount.
+- Frames that the analyzer drops cannot be seen if the transfers after them still arrive on time.
+- A transfer that failed, or an analyzer that was unplugged, is not in `lost`. It ends the recording with what came before,
+  and `why` says so.
+
+If the timing matters, record a steady tone with the signal and check that its phase does not jump.
+
+**How accurate `startedAt` is.** The app takes the time at which the transfer with frame 0 arrived, and subtracts the length
+of that transfer from frame 0 to its end. The arrival is noted when the computer is told that the transfer is complete.
+`startedAt` therefore includes the delay of the analyzer's converter and its buffer, the time over USB, and the time until the
+computer notices the transfer. It can be late by these delays, and by more if the computer was busy at that moment. None of
+them has been measured. It does not include an error of the computer's clock itself. Over a long recording the analyzer's own
+clock also drifts against the computer's, by 0.06 ms a minute for each part per million that they differ. For exact times, use
+a signal in the recording.
 
 ## Runs on file, overlays, plots and reports
 

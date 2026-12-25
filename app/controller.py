@@ -13327,12 +13327,21 @@ class Controller:
             self._clear_for_new_run(job.id)
             self._log("job", f"Recording the inputs started: {seconds:g} s at {rate / 1000:g} kHz", job=job.id)
             job.thread = threading.Thread(target=self._capture_main, args=(job,), name="qa403-app-job", daemon=True)
-            job.thread.start()
+            try:
+                job.thread.start()
+            except Exception as e:                     # noqa: BLE001  no thread to be had: nothing has begun, and nothing is left
+                job.thread, job.capture_of["why"] = None, str(e) or type(e).__name__
+                self._capture_end(job, self.qa, "failed", False)
+                job.finished, job.state = _now(), "failed"
+                job.done.set()
+                self._bump()
+                raise ApiError(500, "internal", f"The recording of the inputs couldn't start: {job.capture_of['why']}.") from None
             self._bump()
             return self.capture_info()
 
     def capture_stop(self) -> dict:
-        """End the recording now; the file has what came before. Answered once it is closed."""
+        """End the recording now; the file has what came before. Answered once it is closed, or after SHUTDOWN_WAIT_S with
+        `done` still false and `closing` true where the disk holds the writer up."""
         with self.lock:
             job = self.job
             if job is None or job.kind != "capture" or job.done.is_set():
@@ -13344,20 +13353,23 @@ class Controller:
 
     def capture_info(self) -> Optional[dict]:
         """The last recording of the inputs in the open project, running or ended, as POST /capture answers and the state
-        has it, or None: {path, seconds, of, done, why, lost, startedAt, frames, rate, inputRange, job}."""
+        has it, or None: {path, seconds, of, done, closing, why, warning, lost, lostBefore, startedAt, frames, rate,
+        inputRange, job}."""
         job = self.capture_job
         if job is None or job.session is not self.session or self.session is None:
             return None
         c, r = job.capture_of, job.recorder
         frames, done = (r.frames if r is not None else 0), job.done.is_set()
         return {"path": None if done and not frames else c["path"], "seconds": round(frames / c["rate"], 2), "of": c["of"],
-                "done": done, "why": c["why"] if done else None, "lost": [dict(x) for x in r.lost] if r is not None else [],
+                "done": done, "closing": r is not None and r.streamed.is_set() and not done, "why": c["why"] if done else None,
+                "warning": c.get("warning") if done else None, "lost": [dict(x) for x in r.lost] if r is not None else [],
+                "lostBefore": [dict(x) for x in r.lost_before] if r is not None else [],
                 "startedAt": r.started_at() if r is not None else None, "frames": frames, "rate": c["rate"],
                 "inputRange": c["range"], "job": job.id}
 
     def _capture_main(self, job: Job) -> None:
         qa, c = self.qa, job.capture_of
-        range0, end, lost = qa.input_range, None, False
+        range0, end, lost, rested = qa.input_range, None, False, False
 
         def step(msg, k=0, n=1):
             with self.lock:
@@ -13383,15 +13395,21 @@ class Controller:
                 while not rec.finished.wait(0.1):
                     if asked():
                         rec.end()
-                    at = int(rec.frames / c["rate"])
                     self._capture_clipped(rec, c)
-                    if at != said:
+                    at = int(rec.frames / c["rate"])
+                    if rec.streamed.is_set():          # the analyzer waits for no disk
+                        if not rested:
+                            rested, lost = True, self._capture_rest(qa, rec, range0, c)
+                            step("writing the rest of the file")
+                    elif at != said:
                         said = at
                         step(f"{at} of {c['of']:g} s", at, max(1, int(c["of"])))
                 self._capture_clipped(rec, c)
-                lost = isinstance(rec.error, Unplugged)
-                c["why"] = rec.why
-                end = "failed" if rec.why else None
+                if rec.frames < c["want"]:
+                    c["why"] = rec.why
+                    end = "failed" if rec.why else None
+                elif rec.why:                          # every frame asked for is in the file: what went wrong after them
+                    c["warning"] = " ".join(x for x in (rec.why, c.get("warning")) if x)
             if end is None:
                 full = job.recorder is not None and job.recorder.frames >= c["want"]
                 end = "done" if full or not job.cancel.is_set() else "cancelled"
@@ -13399,16 +13417,42 @@ class Controller:
         except Exception as e:                         # noqa: BLE001  the range, the folder, the stream: said, the job ends
             end, c["why"], lost = "failed", getattr(e, "strerror", None) or str(e) or type(e).__name__, isinstance(e, Unplugged)
         finally:
+            rec = job.recorder
+            if rec is not None and not rec.finished.is_set():      # (a fault here, not its own: ended too)
+                rec.end()
+                rec.finished.wait(self.SHUTDOWN_WAIT_S)
+            if not rested:                             # (before the lock: a change to 0 dBV waits for the inputs)
+                lost = self._capture_rest(qa, rec, range0, c) or lost
+            end = "failed" if c.get("warning") else end or "failed"
             with self.lock:
                 try:
-                    self._capture_end(job, qa, range0, end or "failed", lost)
+                    self._capture_end(job, qa, end, lost)
                 finally:
                     job.finished = _now()
-                    job.state = end or "failed"
+                    job.state = end
                     job.done.set()
                     if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing":
                         self._start_idle(job)          # as at the end of a run, by the same rule (_idle_refusal)
                     self._bump()
+
+    def _capture_rest(self, qa, rec: Optional[CP.Recorder], range0: int, c: dict) -> bool:
+        """After the stream of a recording: the input range as it was. True where the analyzer is to be taken as gone:
+        unplugged, or left in a state that is not known (its stream not stopped, its range not put back: said in
+        c["warning"]). Connecting again starts it afresh."""
+        if (rec is not None and isinstance(rec.error, Unplugged)) or not qa.connected:
+            return True
+        try:
+            if rec is not None and rec.stop_failed:
+                raise RuntimeError(f"The analyzer's stream couldn't be stopped after the recording: {rec.stop_failed}")
+            try:
+                qa.set_input_range(range0)
+            except Exception as e:                     # noqa: BLE001
+                raise RuntimeError("The input range couldn't be put back after the recording: "
+                                   f"{str(e) or type(e).__name__}") from None
+        except RuntimeError as e:
+            c["warning"] = f"{str(e).rstrip('.')}. The analyzer has to be connected again."
+            return True
+        return False
 
     def _capture_clipped(self, rec: CP.Recorder, c: dict) -> None:
         """The warning that an input clipped, once a recording."""
@@ -13417,32 +13461,38 @@ class Controller:
             with self.lock:
                 self._alert("clipped", "the recording of the inputs")
 
-    def _capture_end(self, job: Job, qa, range0: int, end: str, lost: bool) -> None:
-        """(the lock held) After a recording: the analyzer as it was, and what became of the file said."""
+    def _capture_end(self, job: Job, qa, end: str, lost: bool) -> None:
+        """(the lock held) After a recording: what became of the file and of the analyzer said."""
         c, rec = job.capture_of, job.recorder
         frames = rec.frames if rec is not None else 0
         if rec is not None and rec.over is not None:
+            latched = getattr(qa, "input_over", None)
+            again = isinstance(latched, dict) and bool(latched.get("told"))
             self._input_limit_hit(qa, self.CAPTURING, job)         # the alert, the log, the hookup withdrawn
+            if again:                                  # over once more, the hookup not confirmed since the last time: said again
+                self._alert("inputLimit", f"{self.CAPTURING}: {rec.over['read']}")
+                self._log("hookup", f"The hookup is still to be confirmed: {rec.over['read']}, again more than the analyzer's inputs "
+                                    f"take ({E.INPUT_PEAK_LIMIT_V:g} V peak).", job=job.id)
         gone = lost or not qa.connected
         if not gone and self.qa is qa:
-            try:
-                qa.set_input_range(range0)
-                self._driver_from(qa)                  # a change made while it ran reaches the driver now
-            except Exception as e:                     # noqa: BLE001  said, and the job still ends
-                self._log("error", f"The input range couldn't be put back after the recording: {e or type(e).__name__}", job=job.id)
-        if rec is not None and not frames:             # nothing in it: no empty file is left behind
+            self._driver_from(qa)                      # a change made while it ran reaches the driver now
+        if not frames:                                 # nothing in it: no empty file is left behind
             try:
                 Path(c["path"]).unlink()
             except OSError:
                 pass
-        gaps = f"; frames missing in {len(rec.lost)} place{'' if len(rec.lost) == 1 else 's'}" if rec is not None and rec.lost else ""
+        sure = sum(1 for e in rec.lost if e["frames"]) if rec is not None else 0
+        unsure = len(rec.lost) - sure if rec is not None else 0
+        gaps = "".join(f"; frames {word} in {n} place{'' if n == 1 else 's'}" for word, n in (("missing", sure), ("perhaps missing", unsure)) if n)
         what = (f"Recorded {frames / c['rate']:.1f} s of the inputs to {c['path']}{gaps}" if frames else "Nothing of the inputs was recorded")
         if end == "failed":
-            job.error = c["why"]
-            words = f"The recording of the inputs ended early: {c['why']}"
+            job.error = c["why"] or c.get("warning")
+            words = f"The recording of the inputs ended early: {c['why']}" if c["why"] else c["warning"]
             if not gone:                               # (gone: the error line says that the app looks for the analyzer)
                 self.error = words
             self._log("error", words, job=job.id)
+            if c["why"] and c.get("warning"):
+                self._log("error", c["warning"], job=job.id)
         self._log("job", what + (f" (of {c['of']:g} s: {c['why']})" if c["why"] else ""), job=job.id)
         if lost and qa.connected:                      # (else the link's own check found it gone first, and has said so)
             self._lost(qa)
@@ -18023,6 +18073,9 @@ class Controller:
             writing = self.reports_writing > 0 or self._exports > 0    # a report or an archive still writing keeps
                                                                         # the project: not the analyzer
             self._stop_live_and_idle(None)
+            if self.job is not None and self.job.kind == "capture" and not self.job.done.is_set():
+                self._log("app", f"Quitting while a recording was still being written: {self.job.capture_of['path']} has what "
+                                 "is in it so far.")
             if busy:
                 self._log("app", "Quitting with a measurement still ending: the analyzer and the DAC are left to the "
                                  "process's end rather than let go under it.")

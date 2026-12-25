@@ -784,8 +784,8 @@ class Client:
 
     def capture(self, seconds: float, range: Optional[int] = None, wait: bool = False):  # noqa: A002
         """Record both inputs in one piece for `seconds` (0.5 to 600) while the analyzer only listens, to a WAV in the
-        project's recordings folder: {path, seconds, of, done, why, lost, startedAt, frames, rate, inputRange, job}, as
-        the state's capture carries it on. range: the input range for it (dBV), put back afterwards. wait: returns once
+        project's recordings folder: {path, seconds, of, done, closing, why, warning, lost, lostBefore, startedAt, frames,
+        rate, inputRange, job}, as the state's capture carries it on. range: the input range for it (dBV), put back afterwards. wait: returns once
         it has ended."""
         out = self.request("POST", "/api/v1/capture", {k: v for k, v in (("seconds", seconds), ("range", range)) if v is not None})
         if wait:
