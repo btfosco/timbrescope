@@ -3726,8 +3726,9 @@ DSD stream are not built), which is named in the text and in `figures.setAside` 
 samples each DoP word carries for a channel and the least DoP can drop or repeat, not to one DSD sample:
 `figures.parts.<label>.frameS` is that frame in seconds and `frameDsdSamples` 16 (its `periods.<ch>.oneFrameTimes`, how
 far a slip of one frame would stand over what the period comparison flags, is for that frame too, with
-`oneDsdSampleTimes` beside it for one DSD sample; `smallestSlipS`, for any record, is the least slip found to stand out
-there, null where none up to half a period does), and where the record's block check
+`oneDsdSampleTimes` beside it for one DSD sample; `smallestSlipS`, for any record, is the least slip found to trip that
+comparison on this record, tried at places spread over it with what it is held against worked out again each time, null
+where none up to half a period does), and where the record's block check
 could not tell only because its smallest slip was over one DSD sample yet within the carrier frame, nothing else
 flagged, that slip is taken as shown and `blocksOverOwnFrame` is true; the text names the DSD records so held),
 `channels` (left is left), and for DSD `dop` (each channel's decoded tone held against that

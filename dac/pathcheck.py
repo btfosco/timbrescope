@@ -2092,17 +2092,18 @@ def _without_lines(x: np.ndarray, fs: float, freqs: Sequence[float]) -> np.ndarr
 
 def _least_shift(caught, start: float, most: float) -> Optional[float]:
     """The least shift, in frames, that `caught` answers for, looked for from `start` (under which none can be) in steps of
-    SLIP_STEP, so over by a step at most and never under; None where none up to `most` is."""
+    SLIP_STEP, so over by a step at most and never under, `most` itself the last tried; None where none is."""
     s = start
-    while s <= most:
+    while s < most:
         if caught(s):
             return s
         s *= SLIP_STEP
-    return None
+    return most if start <= most and caught(most) else None
 
 
 SLIP_STEP = 1.05                # the program's own ...
-SLIP_AT = (0.25, 0.5, 0.75)     # ... as are the places in a period (shares of it) a slip is tried at
+SLIP_AT = (0.25, 0.5, 0.75)     # ... as are the places in a period (shares of it) a slip is tried at, and the most of the
+SLIP_PERIODS = 16               # record's periods it is tried in, spread evenly
 
 
 def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
@@ -2165,9 +2166,10 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
     # of s frames shifts what follows it by s, so the difference of the periods either side of it holds, at each place,
     # the mean period less itself shifted by s; with every place shown in one of the two differences, the place where
     # that stands highest over its reference decides. Shifted exactly, the mean period being periodic, by one frame of the
-    # DAC's rate; the difference grows no faster than the square of the shift, so where one frame does not show, none under
-    # 1 / sqrt(that) does. The least that does is looked for from there (_least_shift), the slip's own blocks among what each
-    # is held against: in a record of three periods they are half of them and hide a small one
+    # DAC's rate; for a tone under half the rate the difference is at most (pi / 2 times the shift) squared of that, so none
+    # under 2 / pi / sqrt(that) shows. The least that does is never worked out in proportion: slips are tried from there up
+    # (_least_shift), each by the check itself, every median taken again with the slip's own blocks among them: in a record of
+    # three periods they are half of them, and in one of six they may be what raises the median past the slip
     rate = float(getattr(part.spec, "rate", 0) or 0)
     if rate > 0 and np.any(judged):
         y = x[:P * L].reshape(P, L).mean(axis=0)
@@ -2192,25 +2194,39 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
             # sample (from which the smallest slip is worked out) beside it under its own name
             out.update(oneDsdSampleTimes=best, oneFrameTimes=times_for(frame_dsd), frameDsdSamples=frame_dsd)
 
+        # the differences a slip falls between: spread over those whose blocks are all judged, and one where it is split
+        # between two groups of them; the middle one alone where there are none
+        whole = judged.all(axis=1)[group]
+        tried = np.nonzero(whole[:-1] & whole[1:])[0]
+        mid = int(first[min((rows - 1) // 2 + 1, rows - 1)]) - 1 if rows > 1 else 0
+        tried = sorted({int(tried[j]) for j in np.linspace(0, len(tried) - 1, min(len(tried), SLIP_PERIODS)).astype(int)}
+                       | {max(mid, 0)}) if len(tried) else [max(mid, 0)]
+        # (a period's lines within 120 dB of its strongest are shifted, the rest showing nothing; and the blocks are summed cut
+        # where a slip is tried, once for every place: a few hundred shifts of a long period are tried where none is caught)
+        Y, count = np.fft.rfft(y), np.bincount(pos, minlength=k)
+        lines = np.nonzero(np.abs(Y) > 1e-6 * np.max(np.abs(Y)))[0]
+        cuts = np.unique(np.concatenate([starts, [c for q in SLIP_AT if (c := math.ceil(q * L)) < L]]).astype(int))
+
         def caught(frames: float) -> bool:
-            """Whether a slip of that many frames stands out by itself, no help from the noise it adds to, wherever in a
-            period in the middle of the record it falls."""
-            if many > 1:
-                return times_for(frames) >= 1.0 - 1e-9
-            one, i = moved_by(frames), (rows - 1) // 2
+            """Whether a slip of that many frames trips the check by itself, no help from the noise it adds to, wherever it is
+            tried."""
+            d_y = np.zeros(len(Y), dtype=complex)
+            d_y[lines] = Y[lines] * (1.0 - np.exp(-2j * math.pi * lines * frames * (fs / rate) / L))
+            cut = np.add.reduceat(np.fft.irfft(d_y, n=L) ** 2, cuts)
             for q in SLIP_AT:
-                after, slip = np.arange(k) >= q * k, np.zeros(p.shape)
-                slip[i] = one * after                   # the period it falls in against the one before
-                if rows > 1:
-                    slip[i + 1] = one * ~after          # and the one after against it
-                b, r = held_against(p + slip)
-                if not np.any(judged & (slip > (BURST_TIMES * r if b > 0 else 0.0))):
-                    return False
+                after = cuts >= q * L
+                parts = [np.bincount(pos[cuts], weights=cut * m, minlength=k) / count for m in (after, ~after)]
+                for i in tried:
+                    slip = np.zeros(p.shape)
+                    # the period it falls in against the one before, and the one after against it
+                    for j, one in zip((i, i + 1), parts):
+                        if j < n_d:
+                            slip[group[j]] += one / size[group[j]]
+                    b, r = held_against(p + slip)
+                    if not np.any(judged & (slip > (BURST_TIMES * r if b > 0 else r))):
+                        return False
             return True
-        if best >= 1.0 and rows >= PERIOD_SAME_PLACE_MIN:
-            least = 1.0 / math.sqrt(best)       # (so many differences: its own blocks are a small part of the rest)
-        else:
-            least = _least_shift(caught, 1.0 / math.sqrt(best), 0.5 * L * rate / fs) if best > 0 else None
+        least = _least_shift(caught, 2.0 / math.pi / math.sqrt(best), 0.5 * L * rate / fs) if best > 0 else None
         out["smallestSlipS"] = None if least is None else least / rate
     return out
 

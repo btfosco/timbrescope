@@ -67,19 +67,21 @@ def put_back(monkeypatch):
     # the rate check's summary "confirmed" with no word of what it is confirmed for (tests/test_dacfix_pc.py)
     monkeypatch.setattr(PC, "RATE_CONFIRMED_SCOPE", "confirmed")
 
-    # no word of an L2 saved without its input range, as the stand-ins for a DAC check here save it
-    # (tests/test_dacfix_ae_range_pairs.py)
-    on_range, of_run = A.l2_on_range, A._l2_of_run
+    # an L2 saved without its input range, as the stand-ins for a DAC check here save it, taken as read on the 0 dBV range with
+    # no word of it, now not known (tests/test_dacfix_cures.py)
+    saved, basis_of = A.l2_basis_saved, A.l2_basis_of
+    monkeypatch.setattr(A, "l2_basis_saved", lambda record, key: True)
+    monkeypatch.setattr(A, "l2_basis_of", lambda record, key: basis_of(record, key) if saved(record, key) else 0)
 
-    def l2_on_range(*args):
-        v, words = on_range(*args)
-        return v, words.replace("; " + A.L2_RANGE_NOT_SAVED, "")
+    # a level the DAC check saved held against a capture on whatever range it was read on (tests/test_dacfix_cures.py)
+    monkeypatch.setattr(PC, "_saved_on", lambda inp, v, part, key: (v, "", ""))
 
-    def l2_of_run(ctx, ch):
-        v, notes = of_run(ctx, ch)
-        return v, [n for n in notes if n != A.L2_RANGE_NOT_SAVED]
-    monkeypatch.setattr(A, "l2_on_range", l2_on_range)
-    monkeypatch.setattr(A, "_l2_of_run", l2_of_run)
+    # a dynamic range judged against the analyzer's noise alone, now against its harmonics too (tests/test_dacfix_cures.py)
+    def noise_alone(ctx, part, ch, edge, ref_v, weight="none", notch=None):
+        n = ctx.own_noise_v2(part, ch, A.LOW_HZ, edge, weight=weight, notch=notch)
+        return {"own_db": None if n is None else A._S.dr_limits(ref_v, A._db10(n))[0], "kind": "noise",
+                "larger_is_better": True}, []
+    monkeypatch.setattr(A, "own_under_tone", noise_alone)
 
     # nothing said of where the DAC check read its gain, and a run's own ladder held against the earlier check's levels with
     # no word of the ranges the two were read on, which the stand-ins for a DAC check here do not save
@@ -101,6 +103,17 @@ def put_back(monkeypatch):
         return rec
     monkeypatch.setattr(DA, "_base_record", record)
     monkeypatch.setattr(PC, "_on_earlier", lambda inp, vals, now, earlier: (dict(vals), {}))
+
+    # in a run with no ladder, the tone at the earlier check's L1 put on the 0 dBV range's basis with no word of it, now on that
+    # check's own (tests/test_dacfix_ra_level_ranges.py)
+    at_drive = PC._l2_at_drive
+
+    def l2_at_drive(inp, l1_dbfs):
+        with monkeypatch.context() as mp:
+            mp.setattr(PC, "_on_earlier", lambda inp_, vals, now, earlier: ({
+                c: v - (A.l2_step_db({}, A._Ctx(inp_).char, now[""], "") or 0.0) for c, v in vals.items()}, {}))
+            return at_drive(inp, l1_dbfs)
+    monkeypatch.setattr(PC, "_l2_at_drive", l2_at_drive)
 
     # mains hum, out-of-band noise and the overload's shortfall re L2 taken against L2 as it was read, whatever ranges the two
     # were read on, with no word of it (tests/test_dacfix_ra_level_ranges.py, tests/test_dacfix_levels_ranges.py)
