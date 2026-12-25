@@ -432,7 +432,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `recipeFolder`, `recipeUnreadable` | The sequence folder (`null` when the app saves nothing on disk), and the files in it that can't be read as sequences, `[{file, error}]` |
 | `recipeLevels` | The levels the open project saves for its sequences, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for sequences there now and the levels and choices they still offer; `{}` with no project): see [Test sequences](#test-sequences) |
 | `recipeEvery` | The open project's saved ticks "Run at every level in turn", `{id: level name, or false}`, only where one differs from what the sequence's file asks (`{}` with no project): see [Test sequences](#test-sequences) |
-| `recipeSet` | While a sequence runs, the settings that its steps set and nobody has changed since, by group: `{group: {text, recipe, name, step, stepName, job, keys}}` (`text` "Set by the sequence “Line stage”, step 2", `step` from 1; the last step to set any of a group's settings names it). A setting leaves it when it is changed by anyone but a sequence. After the run it has the group `limits` at most, because the run leaves the limits as its steps set them and puts every other setting back (before 0.6x every group stayed); `{}` after a project change |
+| `recipeSet` | While a sequence runs, the settings that its steps set and nobody has changed since, by group: `{group: {text, recipe, name, step, stepName, job, keys}}` (`text` "Set by the sequence “Line stage”, step 2", `step` from 1; the last step to set any of a group's settings names it). A setting leaves it when it is changed by anyone but a sequence. After the run it has the group `limits` at most, because the run leaves the limits as its steps set them and puts every other setting back (before 0.66.0 every group stayed); `{}` after a project change |
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a sequence runs: neither is offered then) |
@@ -865,9 +865,9 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   it yet (a run shown as measured), but for what every page draws its run in with today's settings at once (its units,
   THD's unit, a level's dBr reference and value). While a sequence runs, an item its step set carries `recipe`, "Set by the sequence “Line stage”, step 2" (see the
   state's `recipeSet`). While live readings of a measurement run its `changes` list nothing (every change applies at once).
-  Since 0.6x the `changes` of a measurement have `bySequence`, true, while its run on show was made by a test sequence's step (also as the
+  Since 0.66.0 the `changes` of a measurement have `bySequence`, true, while its run on show was made by a test sequence's step (also as the
   run that it was recalculated from, and also in the project that it was imported from): they list what differs, and none of it can be
-  put on the page (409 `run_of_sequence`, below). It is absent for any other run.
+  applied to the page (409 `run_of_sequence`, below). It is absent for any other run.
 - `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"|"all"}` or `{measurement, group, key}`: puts
   settings of one measurement back to those of the run on show (a live view held after a stop: as it stopped), and only
   what its `changes` list now: where they list nothing (no change, or live readings of it running) nothing changes
@@ -876,7 +876,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   only once the rest is back (Frequency, skipped while the signal is listen-only) goes back with them; `group` and `key` (since 0.17.0): that one
   setting, if listed (the Undo on a changed row in the window); one not listed is taken with nothing changed. The load put
   back alone keeps the rating into the load it is into (`session.ratedLoad` said as it stands); put back by kind, the rating's
-  load goes back too, as the run had it. Since 0.6x every form of it is refused for a run that a test sequence's
+  load goes back too, as the run had it. Since 0.66.0 every form of it is refused for a run that a test sequence's
   step made, 409 `run_of_sequence`, with nothing changed: "This run was made by a test sequence. Its settings can’t be applied
   to the page. To repeat the run, run the sequence again or enter the values shown on the page." The page's settings can
   differ from the run's in many places, and applying only some of the run's would give a mix that neither the run nor the page
@@ -891,7 +891,7 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `stamps`, `liveStopped`) with `reverted` ({group, key} of each put back), `with` and `history` (what the top bar's Undo
   and Redo would now do, as the state's `history` has it: a revert is one step for them). Taking back the last change,
   whatever it was, is `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)); a revert is one step for
-  it. While a sequence runs it answers 409 `busy`. (Up to 0.6y, 409 `set_by_recipe` was returned for a setting that a
+  it. While a sequence runs it answers 409 `busy`. (Up to 0.65.0, 409 `set_by_recipe` was returned for a setting that a
   sequence's step had left on the page.)
   Since 0.30.0 the program plays to a DAC itself through the computer's audio devices (see [The DAC: a digital
   source](#the-dac-a-digital-source)). What a program meets that is new: `GET /audio/devices` lists the devices on a
@@ -1796,7 +1796,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
 project saves which (`noiseLimitAs`, in the same write as the limit). The limit judges only a reading of that metric, in every
 place that judges one: a new run, a sequence's step, live readings, a run analysed again or regraded, the report, the CSV and
 the list of runs. If the reading is of the other metric, because `noise.grade` was changed or because a sequence's step left its
-limit, the limit gives no verdict. (Up to 0.6y a limit of −100 dBV was judged as an SNR of at least −100 dB, which every run
+limit, the limit gives no verdict. (Up to 0.65.0 a limit of −100 dBV was judged as an SNR of at least −100 dB, which every run
 passes.) `ungraded` gives the reason, "The project’s limit is for noise level, not for SNR." or "The project’s limit is for SNR,
 not for noise level.", and so does a step's `notJudged`. Such a run is saved with `limits.noise` null and `limits.noiseFor`
 (`noise level` or `SNR`) in its settings. Limits on other readings are judged as before. A limit sent by `PATCH /settings` is for
@@ -1819,7 +1819,7 @@ page has when the project is opened.
   sequence runs neither is offered (`history.recipe` true, both null) and both answer 409 `busy`. The settings that the
   sequence sets and puts back are not added to the history, so after the run Undo takes back the last change made before it.
   A step that touched a limit the run set keeps only its other settings. A label that you change while the
-  sequence runs is a step as usual. (Up to 0.6y a step from before the run lost every setting that the run set.)
+  sequence runs is a step as usual. (Up to 0.65.0 a step from before the run lost every setting that the run set.)
 - `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` resets those settings to the
   values of a new project, as one step. The default of some settings depends on other settings (`defaultWhen` in `GET /schema`), for
   example a list of levels in volts or watts. Such a setting gets the default that matches the other settings as this call leaves them.
@@ -1904,7 +1904,7 @@ page has when the project is opened.
   without is refused with 409 `level_unmet`). After the run `load`, `loadWatts` and `ratedLoad` are as before it. Only naming
   a load changes the rated load impedance: when `session.load` is changed otherwise (another load named), it goes
   back to 0, so the rating is into that load; changing the rating, its unit or what is connected leaves it as it is (a
-  rating of 50 W into 8 Ω, edited to 60 W in a project where 0.6y or earlier left a step's 4 Ω on the page, is 60 W
+  rating of 50 W into 8 Ω, edited to 60 W in a project where 0.65.0 or earlier left a step's 4 Ω on the page, is 60 W
   into 8 Ω, and the Project page's hint under the rating says so). Naming a load does that even when it is the one the
   page shows: sending `session.load` (unchanged: the window's Rated into button sends it, while the rating is into none,
   −1, or into another load than the one shown), so a step's load never becomes the rating's
@@ -2258,7 +2258,7 @@ window for an outside source read with `tvf.fit` `Window`) is made as if every p
 run, the run and `POST /recipes/check` use the same function.
 
 While a sequence runs, the pages hold the settings of the steps, and `GET /settings` gives them. When the run ends, however
-it ends, every setting but the limits is put back as it was when the run started (up to 0.6y the pages kept the settings of
+it ends, every setting but the limits is put back as it was when the run started (up to 0.65.0 the pages kept the settings of
 the last steps). The settings are put back as one change, with the same effects as a change by hand: the
 hookup's confirmation lapses if it does not cover the settings put back, and the analyzer is connected again if they have
 another sample rate (a sequence for a DAC switches the analyzer to the DAC's `capture` rate). If it can't be connected at that rate, the state's
@@ -2271,7 +2271,7 @@ stay on show as measured, or as you chose to show them during the run, and `chan
 
 #### Settings while a sequence runs
 
-Since 0.6x, from the moment that a run of a sequence is accepted until its ending has put the settings back, stops and rests
+Since 0.66.0, from the moment that a run of a sequence is accepted until its ending has put the settings back, stops and rests
 included, only the run itself writes anything. Every request that writes is refused with 409 `busy`, and is not carried out
 later. The message depends on the request:
 
@@ -2759,7 +2759,7 @@ A step is `{meas, name?, settings?, load?, ask?, askAfterPrevious?, usesPrevious
   levels, Output impedance's side or second load) it is saved as couldn't run, nothing asked for it or played, its
   reason saying what changed and where: "… the preset “Flat” for
   Frequency response was changed while the sequence ran.", "no preset “Flat” for Frequency response: it was taken
-  out while the sequence ran." (since 0.6x only by another program that writes the preset file), or the step that was to connect the
+  out while the sequence ran." (since 0.66.0 only by another program that writes the preset file), or the step that was to connect the
   load and couldn't run. Both checks, the level tokens'
   and this, are made once more as the run copies the page for the measurement, after every stop asked for the step (in
   a round after the first, a step whose note is all it asks, at a level the generator sets, asks it once it is set up), and
@@ -6794,7 +6794,7 @@ million of difference. If you need exact times, record a timing signal.
   within a millionth (`compared` is `to rounding`, else `exactly`).
   `keep: true` stores the result as a new run (`keptAs`, `kept` its line in `GET /runs`) whose record names
   `reanalysedFrom {id, created, appVersion}`, `versions` and what was `changed` (and `ofSequence`, true, where a sequence's step
-  made the recording, since 0.6x); its recording is a byte-for-byte copy and the original's two files are never written. The
+  made the recording, since 0.66.0); its recording is a byte-for-byte copy and the original's two files are never written. The
   settings of a run with `ofSequence` can't be applied to a page. A setting that the original run did not save is not saved
   with the copy either; it is listed in `assumed`. When the project was closed or opened again while the run was being
   analysed, nothing is saved: 409 `project_changed`; when the run went to the trash meanwhile, nothing is saved and no run number is used: 409
@@ -6810,9 +6810,9 @@ million of difference. If you need exact times, record a timing signal.
   does (one step for Undo), so the run shows as it was graded when saved. The limits are the project's either way
   (`changes.limits` says when they differ from the run's). `run` is refused while a measurement runs or the relock is being measured
   (409 `busy`); another value is 400 `bad_request`.
-  Since 0.6x `run` is refused, 409 `run_of_sequence`, with nothing changed, for a run that a test sequence's step made: its
+  Since 0.66.0 `run` is refused, 409 `run_of_sequence`, with nothing changed, for a run that a test sequence's step made: its
   settings are the step's. That is a run whose record has `recipe`, `importedFrom.recipe` or `ofSequence` (a recalculation, or a run
-  imported since 0.6x), and a recalculation of one that an earlier version saved. It opens with `page`, as it was measured and graded.
+  imported since 0.66.0), and a recalculation of one that an earlier version saved. It opens with `page`, as it was measured and graded.
   The window opens a step's run from the sequence's results in this way, and no setting on the page changes.
   **Opening a run** (since 0.11.0): opening a run never analyses its recording on a page built on its presentation
   (Level & distortion, the three stepped sweeps and, since 0.12.0, Noise & hum, IMD and Data
@@ -6979,8 +6979,8 @@ million of difference. If you need exact times, record a timing signal.
   (`Name.qa403`): all of them, or the ones named by the source's numbers. Each copy gets this project's next number,
   keeps its date, settings, results, note, name, notes on its graph (`annotations`) and recordings, and carries `importedFrom {project, id}` in its record
   and in the runs list (a step of a sequence's run there takes its `recipe` with it as `importedFrom.recipe`: its sequence
-  run is the source's, not one of this project's; since 0.6x its record also has `ofSequence`, true, as has that of a recalculation of such
-  a run, so its settings can't be put on a page here either). In a report its page says "Imported from Project A, its r0001 (measured
+  run is the source's, not one of this project's; since 0.66.0 its record also has `ofSequence`, true, as has that of a recalculation of such
+  a run, so its settings can't be applied to a page here either). In a report its page says "Imported from Project A, its r0001 (measured
   there)" under its title, its line in the summary ends "· imported from Project A, its r0001", and its CSV has an
   `imported from` row; nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
   source holds: `{path, from, runs: [{id, meas, created, summary, name, note, verdict, device}]}`. Everything is read
@@ -7071,7 +7071,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   `GET /api/v1/presets/{m}`; `PUT /api/v1/presets/{m}` `{name, settings?, limit?}` saves one, replacing one of that name (40
   per measurement). If `settings` is left out, the settings in force are saved; if given, they are checked as a patch would be
   and not applied. If `limit` is left out, the limit in force is saved; if given, it is checked by itself, with or without
-  `settings` (since 0.6x). `POST /api/v1/presets/{m}/apply` `{name}` → `{changed, ignored}` puts it in force (what no longer
+  `settings` (since 0.66.0). `POST /api/v1/presets/{m}/apply` `{name}` → `{changed, ignored}` puts it in force (what no longer
   fits the app is listed in `ignored`, not applied); `DELETE /api/v1/presets/{m}/{name}`.
 - `PUT /api/v1/runs/{id}/note` `{note}`: a run's note (free text, 2000 characters; empty removes it), in its record,
   the runs list, the report and its CSV.
@@ -7137,7 +7137,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   analysis settings and limits then in force, as the window shows it", "As measured: analysed and graded on …"), as do
   the cover or summary and its CSV's `analysis` row; a run that can't be recalculated is given as measured and says
   why. The response's `analysis` is the one used.
-  A report can't be made while a sequence runs (409 `busy`, since 0.6x). Wait for the end of the run with
+  A report can't be made while a sequence runs (409 `busy`, since 0.66.0). Wait for the end of the run with
   `GET /jobs/{id}/wait`.
   The PDF groups the runs under their sequence run: the first page of a sequence run's runs is headed by it (the sequence,
   its round of how many and its level, its id, when it started and how it ended), each run's page is titled by its
@@ -7641,7 +7641,7 @@ shown to a person.
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a test sequence runs, also every request that writes, but for the few under [Settings while a sequence runs](#settings-while-a-sequence-runs)); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
 | 409 | `settings_not_back` | the settings from before a sequence's run could not be put back: nothing plays, no connection is made and no setting is changed until they are (`POST /settings/put-back`), or the project is opened again |
 | 409 | `nothing_to_put_back` | `POST /settings/put-back` with the settings from before the sequence in force |
-| 409 | `run_of_sequence` | `POST /settings/revert`, or `POST /runs/{id}/open` with `settings: "run"`, of a run that a sequence's step made: its settings are the step's, and can't be put on the page |
+| 409 | `run_of_sequence` | `POST /settings/revert`, or `POST /runs/{id}/open` with `settings: "run"`, of a run that a sequence's step made: its settings are the step's, and can't be applied to the page |
 | 409 | `not_live` | `POST /live/record`, or resetting the peak hold, with live mode off |
 | 409 | `not_recording` | `POST /live/record/stop` or `POST /capture/stop` with nothing recording |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |

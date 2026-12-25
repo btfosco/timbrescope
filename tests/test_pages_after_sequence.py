@@ -1912,7 +1912,7 @@ def test_a_recalculation_of_a_step_s_run_is_the_sequence_s_too(c):
     p = Path(c.session.path) / "runs" / f"{old}.json"
     rec = json.loads(p.read_text(encoding="utf-8"))
     assert rec.pop("ofSequence") is True
-    p.write_text(json.dumps(rec), encoding="utf-8")                # (as 0.6y saved it)
+    p.write_text(json.dumps(rec), encoding="utf-8")                # (as 0.65.0 saved it)
     of_old = RA.for_app(c, old, {"keep": True})["keptAs"]
     assert c.run_record(of_old)["ofSequence"] is True
     for gone in (False, True):
@@ -1947,7 +1947,7 @@ def test_an_imported_run_of_a_step_is_a_sequence_s_run_here_too(c, tmp_path, zip
     again = RA.for_app(c, step, {"keep": True, "settings": {"thd": {"win": "Hann"}}})["keptAs"]
     p = Path(c.session.path) / "runs" / f"{again}.json"
     rec = json.loads(p.read_text(encoding="utf-8"))
-    rec.pop("ofSequence", None)                                    # (as 0.6y saved it: told by the run beside it as it is imported)
+    rec.pop("ofSequence", None)                                    # (as 0.65.0 saved it: told by the run beside it as it is imported)
     p.write_text(json.dumps(rec), encoding="utf-8")
     here = _elsewhere(c, tmp_path, zipped=zipped)
     rec = c.run_record(here[step])
@@ -1958,7 +1958,7 @@ def test_an_imported_run_of_a_step_is_a_sequence_s_run_here_too(c, tmp_path, zip
         c.open_run(rid)
         assert "outW" in [x["key"] for x in c.all_changes()["thd"]["run"]]
         _none_put_on_the_page(c, "thd", rid, ("thd", "outW"), ("session", "load"))
-    # a run of the page, imported: Undo as in 0.6y
+    # a run of the page, imported: Undo as in 0.65.0
     c.open_run(here[page])
     assert "bySequence" not in c.all_changes()["thd"]
     c.revert("thd", group="thd", key="drive")
@@ -2006,7 +2006,7 @@ def test_the_window_says_at_the_head_that_a_sequence_s_run_can_t_be_used_and_has
     assert "This run 2000 Hz → next run 440 Hz" in text(col).replace(" ", " ")
     assert 'data-act="revert-' not in col and text(col).count(CARD) == 1 and "Use this run" not in text(col)
     assert "run-settings" not in a["acts"]                         # (the button is gone, its action too)
-    # an ordinary run: Undo on each row and Undo all, as in 0.6y
+    # an ordinary run: Undo on each row and Undo all, as in 0.65.0
     confirm(c)
     c.wait_job(c.run("thd")["id"], 60)
     c.patch_settings({"thd": {"level": -40.0, "win": "Hann"}})

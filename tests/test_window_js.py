@@ -259,7 +259,7 @@ def test_a_step_whose_run_is_in_the_trash_is_said_not_linked(app):
 
 def test_a_step_s_name_clicked_opens_its_run_and_asks_for_none_of_its_settings_also_while_the_relock_is_measured(app):
     # A step's run opens as it was measured, with the page's settings left as they are, and none of the run's can be put on it. So the window asks nothing that a held analyzer would refuse, and says nothing. (Up to
-    # 0.6y it put the run's analysis settings on the page first.)
+    # 0.65.0 it put the run's analysis settings on the page first.)
     import threading
     c, ctl, tmp = app
     bench(c, ctl)
@@ -642,7 +642,7 @@ def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held
             "because the run was checked against them.") in se
     # each held field says why where it is (its tooltip), and shows its value without a box to type in (class held)
     tip = 'title="Can’t be changed while the sequence Waits runs, because the run was checked against it."'
-    for key in ("session.device", "session.load", "session.rated"):                      # (the name too since 0.6x: the hookup names it)
+    for key in ("session.device", "session.load", "session.rated"):                      # (the name too since 0.66.0: the hookup names it)
         assert re.search(r'<input disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se), key
     assert se.count('<div ' + tip + ' class="field held ') == 3 and se.count('<div ' + tip + ' class="segs held ') == 2
     for key in ("session.dut", "session.ratedUnit"):

@@ -77,7 +77,7 @@ def _project_name(data: dict, fallback: str) -> str:
 
 def of_sequence(record: Optional[dict], read: Callable[[str], dict]) -> bool:
     """Whether a test sequence's step made a run, by its record: its own step (`recipe`), the step it was in the project that it was
-    imported from (`importedFrom.recipe`), or its own word (`ofSequence`: a recalculation, and any run imported since 0.6x). A
+    imported from (`importedFrom.recipe`), or its own word (`ofSequence`: a recalculation, and any run imported since 0.66.0). A
     recalculation saved by an earlier version has none: the run that it was made from is asked (`read`: a record by its number, in
     the project that this one is of), but not for an imported one, whose numbers are another project's."""
     for _ in range(100):

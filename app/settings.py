@@ -1879,7 +1879,7 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict], unused: Sequenc
 
 
 def saved_only(record: Optional[dict]) -> dict:
-    """The settings that a run itself saved, under today's keys: its record's, but for what a recalculation saved by 0.6y or earlier
+    """The settings that a run itself saved, under today's keys: its record's, but for what a recalculation saved by 0.65.0 or earlier
     filled in with the program's defaults because the run it came from had not saved it (its `assumed` lists each with the
     value; one moved since by the rules that tie it to a change is how it was read, and is its own)."""
     record = record or {}
@@ -1897,7 +1897,7 @@ def saved_only(record: Optional[dict]) -> dict:
 
 def read_with(record: Optional[dict]) -> dict:
     """The settings that a page's rows and Undo have a run by, under today's keys: its record's, and for a recalculation what it was read
-    with where the run it was made from had not saved it, too. Its `assumed` lists those, and since 0.6x its settings don't hold them
+    with where the run it was made from had not saved it, too. Its `assumed` lists those, and since 0.66.0 its settings don't hold them
     (saved_only)."""
     record = record or {}
     s = renamed_keys(record.get("settings") or {})
