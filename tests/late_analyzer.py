@@ -40,7 +40,7 @@ class Device:
     def __init__(self, fs, pauses=False, refuse=None):
         self.fs, self.lock = fs, threading.Lock()
         self.pauses = pauses
-        self.refuse = refuse or (lambda ep, k: False)      # (endpoint, the how-manieth submission on it, from 1): not queued
+        self.refuse = refuse or (lambda ep, k: False)      # (endpoint, the how-manieth submission on it, from 1): not queued; or the error for it
         self.asked = {P.EP_DATA_IN: 0, P.EP_DATA_OUT: 0}
         self.sent = {P.EP_DATA_IN: 0, P.EP_DATA_OUT: 0}
         self.paused = []                        # (number of the first frame after a pause, how many frames long it was)
@@ -63,8 +63,9 @@ class Device:
         now = time.monotonic()
         with self.lock:
             self.asked[tr.ep] += 1
-            if self.refuse(tr.ep, self.asked[tr.ep]):
-                raise OSError("no room for another transfer")
+            no = self.refuse(tr.ep, self.asked[tr.ep])
+            if no:
+                raise no if isinstance(no, OSError) else OSError("no room for another transfer")
             if self.t0 is None:
                 self.t0, self.ends = now, dict.fromkeys(self.ends, now)
             end = self.ends[tr.ep]

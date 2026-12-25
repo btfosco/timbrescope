@@ -25,6 +25,7 @@ class Transfer:
     late: float = 0.0            # how much later it came than the first one and the sample rate give, s
     read: float = 0.0            # time.monotonic() as the reading thread had it (a listening session's)
     underruns: int = 0           # the times the stream's queue had been seen empty by then (a listening session's)
+    reach: Optional[Tuple[int, int]] = None      # told of a loss (Loss.around): how far before its start and how far after, frames
 
 
 class Loss(NamedTuple):
@@ -33,7 +34,6 @@ class Loss(NamedTuple):
     within: Optional[int]        # how exact that number is, frames; None: the timing tells nothing
     around: int                  # the loss, or the losses, are within this many frames of the transfer's start
     cause: str = "stream"        # or "unsettled": no steady lateness for as long as transfers are held, `around` frames
-    reach: Optional[Tuple[int, int]] = None      # how far before the start and how far after it, where that is less than `around`
 
 
 class Arrivals:
@@ -171,8 +171,8 @@ class Arrivals:
         q = 0.5 if min(len(after), len(self.known)) >= 5 else 0.95
         spread = max(self._quantile(after, q) - level, self._quantile(self.known, q) - line)
         # it is after the last transfer on time, and not after the first one that is as late as all that follow
-        reach = self.n * place, self.n * (max(first, place) + 1 - place)
-        return place, after, Loss(int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs)), max(reach), reach=reach)
+        reach = held[place].reach = self.n * place, self.n * (max(first, place) + 1 - place)
+        return place, after, Loss(int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs)), max(reach))
 
     @staticmethod
     def _quantile(xs, q: float) -> float:
@@ -272,11 +272,11 @@ class Losses:
         if loss is None and t.dry and t.have == self.n and t.data is not None:
             loss = Loss(None, self._line.shows(), self.n)
         if loss is not None:
-            self._estimated(t.at, loss)
+            self._estimated(t.at, loss, t.reach if loss.frames is not None else None)
         if self._estimate is not None:                 # later transfers took some of it back: that much was delay
             self._estimate["withinFrames"] = max(self._estimate["withinFrames"], int(round(self._line.came_back * self.fs)))
 
-    def _estimated(self, at: int, loss: Loss) -> None:
+    def _estimated(self, at: int, loss: Loss, reach: Optional[Tuple[int, int]]) -> None:
         around = loss.around
         if loss.cause == "unsettled":
             self._estimate = None                      # what comes back now is no part of the loss before
@@ -290,7 +290,7 @@ class Losses:
                 return
         entry = self._entry(at, loss.frames, loss.cause, True, loss.within, around)
         if loss.cause == "stream":
-            entry["reach"] = loss.reach or (around, around)
+            entry["reach"] = reach or (around, around)
         if loss.frames:
             self._estimate = entry
         self._entries.append(entry)

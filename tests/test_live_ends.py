@@ -17,7 +17,7 @@ from qa403 import QA403, scheduling
 from qa403 import live as LV
 from qa403 import protocol as P
 from qa403 import transport as T
-from qa403.errors import QA403Error, TransferError
+from qa403.errors import QA403Error, TransferError, Unplugged
 from qa403.fake import FakeAnalyzer
 from tests import late_analyzer as LA
 
@@ -333,6 +333,15 @@ def test_a_refusal_within_the_usual_queue_or_once_it_was_full_is_the_error_it_wa
         run(lambda e, k: (e, k) == (P.EP_DATA_OUT, at))
 
 
+@pytest.mark.parametrize("ep", [P.EP_DATA_OUT, P.EP_DATA_IN])
+def test_an_analyzer_that_is_gone_is_no_queue_that_is_full(ep):
+    st, _dev = usb_stream(75, 0.8, refuse=lambda e, k: ConnectionError("no such device") if (e, k) == (ep, 40) else False)
+    with pytest.raises(Unplugged):
+        for _ in range(40):
+            st.put(LA.SILENCE)
+    st.close()
+
+
 def test_the_wait_for_a_transfer_is_as_much_longer_as_the_queue(monkeypatch):
     for ahead, seconds in ((T.STREAM_QUEUE_S, 2.0), (0.8, 2.6)):
         st, _dev = usb_stream(75 if ahead > 0.2 else 19, ahead)
@@ -390,7 +399,7 @@ def test_a_block_carries_the_count_of_dry_queues_as_it_stood_then(bench):
     qa, streams = bench
     qa.transport.lose = [(30 * CHUNK, 0, "dry")]
     with qa.live(block=8192, queue_blocks=64) as live:
-        assert until(lambda: streams[0].got > 40)
+        assert until(lambda: streams and streams[0].got > 40)
         got = [live.next_block() for _ in range(9)]
     # block n ends with transfer 4 n + 7 (4 pass before frame 0); the queue of 19 is filled before the first is read, so the
     # count is seen from the read after transfer 30 was queued: 30 - 19 = 11 on

@@ -499,10 +499,10 @@ class _UsbStream(Stream):
                 raise Unplugged("The analyzer was unplugged during a live acquisition.")
             raise TransferError(f"USB transfer errors during a live acquisition (libusb status {sorted(set(errs))})")
 
-    def _fewer(self, queued: int) -> bool:
-        """A transfer was refused with `queued` pairs in flight. While the queue is being filled past the usual depth, it is
-        as deep as it gets, and the stream goes on with that; else False, and it is an error."""
-        if not (self.next_put < self.depth and self.usual <= queued):
+    def _fewer(self, e: Exception, queued: int) -> bool:
+        """A transfer was refused (e) with `queued` pairs in flight. While the queue is being filled past the usual depth, it
+        is as deep as it gets, and the stream goes on with that; else, or with the analyzer gone, False: it is an error."""
+        if isinstance(e, self.usb1.USBErrorNoDevice) or not (self.next_put < self.depth and self.usual <= queued):
             return False
         for _ in range(self.depth - queued):
             self.free.acquire(blocking=False)
@@ -544,7 +544,7 @@ class _UsbStream(Stream):
             with self.cv:
                 self.live.difference_update((t_out, t_in))
                 self.pending_out -= 1
-                fewer = self._fewer(self.pending_out)
+                fewer = self._fewer(e, self.pending_out)
             if fewer:
                 return False
             self.free.release()
@@ -554,7 +554,7 @@ class _UsbStream(Stream):
         except self.usb1.USBError as e:       # (its output is on its way, and gives its place back as it completes)
             with self.cv:
                 self.live.discard(t_in)
-                fewer = self._fewer(self.pending_out - 1)
+                fewer = self._fewer(e, self.pending_out - 1)
             if not fewer:
                 raise self.t._usb_error(e, "queueing a live transfer") from None
             self.owed = t_in
