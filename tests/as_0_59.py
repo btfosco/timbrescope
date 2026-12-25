@@ -1,6 +1,12 @@
 """What versions after 0.59.0 changed on purpose in AES17's figures and in how the analyzer's own is read, put back as
 0.59.0 had it: the runs stored before (tests/char_golden.py, tests/peak_golden.py) are then still compared figure for
-figure and word for word, so nothing else in them has moved. Each change has tests of its own, named here."""
+figure and word for word, so nothing else in them has moved. Each change has tests of its own, named here.
+
+Of the releases in between, 0.60.0, 0.63.0, 0.64.0 and 0.65.0 changed nothing that such a run holds. The other two added what
+the comparisons leave out themselves, and it alone: 0.61.0 the figure sharedNoise of a characterisation
+(tests/char_golden.py's ADDED), 0.62.0 the setting dac.conversion, at its default "None" (tests/test_sequence_page.py's
+_run_whole). A flagged block's words and figures and a rate check that sees no image, which 0.62.0 changed too, are in none
+of these runs."""
 import math
 import re
 
