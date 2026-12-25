@@ -382,8 +382,10 @@ def _run_whole(tmp_path, rid):
             res = dict(rec["results"], channels={c: {k: v for k, v in (x or {}).items() if k != "exact"} if isinstance(x, dict) else x
                                                 for c, x in (rec["results"].get("channels") or {}).items()}) \
                 if isinstance(rec["results"].get("channels"), dict) else rec["results"]
+            # (Player conversion, a setting that 0.51.0 did not have: left out at its default alone, every other key compared)
+            own = dict(rec["settings"], dac={k: v for k, v in rec["settings"]["dac"].items() if (k, v) != ("conversion", "None")})
             runs.append({"meas": rec["meas"], "summary": r.get("summary"), "results": _digest(res),
-                         "verdict": _clean(rec.get("verdict")), "settings": _digest(rec["settings"])})
+                         "verdict": _clean(rec.get("verdict")), "settings": _digest(own)})
     kept = [[{"name": s["name"], "meas": s["meas"], "state": s["state"], "pass": s["pass"], "why": s.get("why"), "summary": s.get("summary")}
              for s in k["steps"] if s["meas"] != "rest"] for k in c.recipe_runs() if k.get("job") == jid]
     c.shutdown()
