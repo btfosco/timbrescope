@@ -358,7 +358,8 @@ def test_n1_the_checks_are_made_from_a_fresh_listing_and_the_key_holds_the_extra
             ctl.settings["analyzer"]["demo"] = False
         info = ctl.hookup_info()
         text = " ".join(info["checks"])
-        assert "A display (HDMI)" in text and "full level" in info["checks"][-1] and info["key"].endswith("|drives")
+        assert "A display (HDMI)" in text and "full level" in info["checks"][-1]
+        assert Controller._key_mark(info["key"])[0].endswith("|drives")        # (the project's mark comes after it)
     finally:
         ctl.shutdown()
 
