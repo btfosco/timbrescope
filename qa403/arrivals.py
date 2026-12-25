@@ -24,7 +24,7 @@ class Transfer:
     keep: bool = True            # part of the recording; else it only tells when it came
     late: float = 0.0            # how much later it came than the first one and the sample rate give, s
     read: float = 0.0            # time.monotonic() as the reading thread had it (a listening session's)
-    underruns: int = 0           # the times the stream's queue had been seen empty by then (a listening session's)
+    underruns: int = 0           # the times the stream's queue had been seen empty before it (a listening session's)
     reach: Optional[Tuple[int, int]] = None      # told of a loss (Loss.around): how far before its start and how far after, frames
 
 
@@ -46,6 +46,7 @@ class Arrivals:
     amount, looks the same: the arrivals can't tell the two apart.
 
     The line is that of the last NEAR_S, so that the two clocks' difference (some 40 parts per million) plays no part.
+    A transfer that comes back short tells nothing: a loss told from the first late one after it may have been in it.
     Only transfers on time make the line and its scatter: one that was held up says nothing of either. No more than `hold`
     transfers are held: where the lateness hasn't settled by then, they are handed on as "unsettled".
     Not verified on a real analyzer: what it does when its stream runs dry is not known."""
@@ -63,6 +64,7 @@ class Arrivals:
         self.hold = min(math.ceil(self.HOLD_S * fs / n), self.HOLD_BYTES // (n * P.FRAME_BYTES))
         self.known: Deque[float] = collections.deque(maxlen=self.near)     # how late the last transfers on time were
         self.held: List[Transfer] = []                                     # late, and not yet known whether for good
+        self.shorts = 0          # the short ones handed on since the last whole one: they tell nothing of a loss in them
         self.came_back = 0.0     # after a loss, how much of it later transfers took back, s: that much was delay
 
     def _line(self) -> Tuple[float, float]:
@@ -128,6 +130,7 @@ class Arrivals:
 
     def _hand_on(self, count: int, out: list, loss: Optional[Loss] = None) -> None:
         for t in self.held[:count]:
+            self.shorts = 0 if self._whole(t) else self.shorts + 1
             if self._whole(t):
                 line, tol = self._line() if self.known else (t.late, 0.0)
                 if loss is None and t.late < line - tol:   # those before it had all been held up: the line begins here
@@ -171,7 +174,7 @@ class Arrivals:
         q = 0.5 if min(len(after), len(self.known)) >= 5 else 0.95
         spread = max(self._quantile(after, q) - level, self._quantile(self.known, q) - line)
         # it is after the last transfer on time, and not after the first one that is as late as all that follow
-        reach = held[place].reach = self.n * place, self.n * (max(first, place) + 1 - place)
+        reach = held[place].reach = self.n * (self.shorts + place), self.n * (max(first, place) + 1 - place)
         return place, after, Loss(int(round((level - line) * self.fs)), max(1, math.ceil(2 * spread * self.fs)), max(reach))
 
     @staticmethod

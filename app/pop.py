@@ -15,7 +15,8 @@ drift for seconds, so listening waits SETTLE_S from the change.
 The run asks its session to throw no block away (qa403.live) and lists what was lost all the same: `losses`, entries as a
 recording of the inputs has them in its `lost`. A loss that was counted has silence in its place, which the analysis leaves
 out; one only estimated from when the transfers came is listed, and what follows it stands that much too early. The audio is
-joined there, and a peak that the join could have made is marked (`atJoin`).
+joined there: a peak that the join could have made is marked (`atJoin`), and so is the duration of a transient that the
+loss may have cut short.
 """
 from __future__ import annotations
 
@@ -203,6 +204,9 @@ def loss_words(losses: List[dict], fs: int, joined: Optional[Dict[str, List[str]
         said = " and ".join(f"the {JOINED[key]}{'' if same else on}" for key, on in at.items()) + (next(iter(at.values())) if same else "")
         text += (f"{said[0].upper()}{said[1:]} {'were' if len(at) > 1 else 'was'} found where the recording may be joined, and "
                  "may come from the join, not from the device. ")
+    if (joined or {}).get("duration"):
+        text += (f"The transient duration on {' and '.join(f'IN {c}' for c in joined['duration'])} was found where part of the recording "
+                 "may be missing. It may be too short. ")
     if not quiet:
         text += ("No quarter second of the recording is whole. The resting level and the quietest quarter second can't be stated, "
                  "and a pop can't be told from the noise. ")
@@ -221,7 +225,9 @@ def _channel(x: np.ndarray, fs: int, load: float, gaps: Spans = (), joins: Spans
     # the true peak, between the samples round the largest, beside it: a switch's edge can be sharper than the inputs'
     # band, and then the band-limited waveform between the samples rings over the voltage there was; the largest sample
     # stays the peak (and what the limit grades)
-    tp = M.true_peak_signed(joined[max(0, i - 256):i + 257])           # with its own sign, not the largest sample's
+    # (with its own sign and its own place, not the largest sample's)
+    tp, i_tp = M.true_peak_signed_at(joined[max(0, i - 256):i + 257])
+    i_tp += max(0, i - 256)
     # the baseline: the quietest stretch of the recording (its RMS), which the pop has to stand clear of
     seg = _quiet_rows(x, fs, gaps)
     quiet = None if seg is None else float(np.sqrt(np.mean((seg - seg.mean(axis=1, keepdims=True)) ** 2, axis=1)).min())
@@ -241,7 +247,7 @@ def _channel(x: np.ndarray, fs: int, load: float, gaps: Spans = (), joins: Spans
            "quietDbv": E.num(20 * math.log10(max(quiet, 1e-12)), 2) if quiet is not None else None,
            "found": bool(abs(pk) > max(10 * quiet, 2e-5)) if quiet is not None else None}        # None: nothing to hold it against
     if joins:
-        out["atJoin"] = [key for key, k in (("peakAV", i_a), ("truePeakV", i)) if any(a <= k <= b for a, b in joins)]
+        out["atJoin"] = [key for key, k in (("peakAV", i_a), ("truePeakV", i_tp)) if any(a - JOIN <= k <= b + JOIN for a, b in joins)]
     if not out["found"]:
         out.update(widthMs=None, energyJ=None, startS=None)
         return out
@@ -257,6 +263,8 @@ def _channel(x: np.ndarray, fs: int, load: float, gaps: Spans = (), joins: Spans
     i0, i1 = int(over[a]), int(over[b])
     out.update(startS=E.num(i0 / fs, 4), widthMs=E.num((i1 - i0 + 1) / fs * 1000, 3),
                energyJ=E.num(float(np.sum(x[i0:i1 + 1] ** 2)) / fs / load, 9) if load > 0 else None)
+    if any(a <= i1 and i0 <= b for a, b in joins):     # what is missing may have been a part of it
+        out["atJoin"].append("duration")
     return out
 
 
@@ -268,7 +276,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     losses = meta.get("losses")
     gaps = [(e["frame"], e["frame"] + e["frames"]) for e in losses or [] if e["filled"]]
     # where an estimated loss may have joined the audio: its place, and as far as it may be off (what is unsettled only follows it)
-    joins = [(e["frame"] - (0 if e["cause"] == "unsettled" else e["placeWithinFrames"]) - JOIN, e["frame"] + e["placeWithinFrames"] + JOIN)
+    joins = [(e["frame"] - (0 if e["cause"] == "unsettled" else e["placeWithinFrames"]), e["frame"] + e["placeWithinFrames"])
              for e in losses or [] if e["estimated"]]
     rest = {c: _resting(raw.arrays[c], fs, gaps) for c in "LR"}
     there = np.ones(len(raw.arrays["L"]), dtype=bool)
@@ -302,7 +310,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     checks = []
     if losses:
         checks.append({"level": "warn", "text": loss_words(losses, fs, {k: [c for c in "LR" if k in chans[c].get("atJoin", ())]
-                                                                          for k in JOINED}, judged)})
+                                                                          for k in (*JOINED, "duration")}, judged)})
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: the peak is larger than this range reads. Choose a higher input "
                                                "range and switch again."})

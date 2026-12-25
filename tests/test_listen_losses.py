@@ -280,6 +280,33 @@ def test_two_short_losses_either_side_of_the_last_frame_are_one_entry_at_the_end
     assert r["lost"] == 1
 
 
+def test_a_loss_inside_a_last_transfer_that_came_back_short_is_listed():
+    """9216 frames lost ten frames into the last transfer wanted, which also comes back cut at frame 500. That transfer's time
+    says nothing; the next one's, late by 48 ms, says that they went since the last whole one that was on time."""
+    a = 191 * CHUNK
+    raw, r, k = told(lose=[(a + 10, 9216, "pause"), (a + 500, 1548, "short")])
+    want = LA.heard([(a + 10, 9216)], SKIP, N)
+    want[a + 500 - SKIP:] = 0
+    assert np.array_equal(k, want)
+    short, e = sorted(raw.meta["losses"], key=lambda e: e["estimated"])
+    assert (short["frame"], short["frames"], short["cause"]) == (a + 500 - SKIP, 1548, "short")
+    assert (e["frames"], e["cause"], e["estimated"], e["filled"]) == (9216, "stream", True, False)
+    assert (e["frame"], e["placeWithinFrames"]) == (N - 1, CHUNK - 1)             # so from the start of that transfer on
+    assert r["lost"] == 2 and r["lostFrames"] == 9216 + 1548
+
+
+def test_a_loss_among_transfers_that_came_back_short_may_be_in_any_of_them():
+    """Two short ones, the loss in the first of them: it shows with the third, and may be anywhere in the three."""
+    a = 100 * CHUNK
+    raw, _r, _k = told(lose=[(a + 10, 9216, "pause"), (a + 500, 1548, "short"), (a + CHUNK + 500, 1548, "short")])
+    e, = [e for e in raw.meta["losses"] if e["estimated"]]
+    assert (e["frame"], e["frames"], e["placeWithinFrames"]) == (a + 2 * CHUNK - SKIP, 9216, 2 * CHUNK)
+    # with one on time after them they say nothing of a later loss
+    raw, _r, _k = told(lose=[(a + 500, 1548, "short"), (a + 2 * CHUNK + 10, 9216, "pause")])
+    e, = [e for e in raw.meta["losses"] if e["estimated"]]
+    assert (e["frame"], e["placeWithinFrames"]) == (a + 2 * CHUNK - SKIP, CHUNK)
+
+
 def test_a_queue_seen_empty_with_nothing_late_is_an_entry_without_a_number():
     raw, r, k = told(lose=[(100 * CHUNK, 0, "dry")])
     assert np.array_equal(k, np.arange(SKIP, SKIP + N))
@@ -470,6 +497,49 @@ def test_the_results_page_marks_a_peak_that_may_be_the_joins():
     assert figs["aPeak"]["standing"] == "not judged" and JOIN not in str(figs["peak"])     # the largest sample is one that was read
     clean = {f["id"]: f for f in PA._pop(POP.analyse(recording(hum=1e-3), ST.defaults()), {})["figures"]}
     assert clean["aPeak"]["standing"] == "below the noise"
+
+
+def test_the_true_peak_is_at_the_join_where_it_is_and_not_where_the_largest_sample_is():
+    """Two pulses 119.5 frames apart, the edge of what the loss may have touched between them (its place, 2048 frames, and
+    256 more). One is 1.0 V, on a sample; the other 1.1 V, half way between two samples of 0.97 V."""
+    edge = 96000 + 2048 + 256
+    for sign, there in ((-1, True), (1, False)):
+        raw = recording()
+        t = np.arange(192000)
+        on, between = edge - 60 * sign, edge + sign * 59.5
+        for c in "LR":
+            raw.arrays[c] = (raw.arrays[c] + np.exp(-((t - on) / 5) ** 2 / 2) + 1.1 * np.exp(-(t - between) ** 2 / 2)).astype(np.float32)
+        raw.meta.update(lost=1, losses=[entry(96000, 2304, True, 20, 2048)], lostFrames=2304, behindMs=48.0, queuedMs=800)
+        L = POP.analyse(raw, ST.defaults())["channels"]["L"]
+        assert L["atS"] == pytest.approx(on / 48000, abs=1e-4) and L["peakV"] == pytest.approx(1.0, abs=1e-3)
+        assert L["truePeakV"] == pytest.approx(1.1, rel=0.01) and ("truePeakV" in L["atJoin"]) is there
+
+
+SHORTER = "The transient duration on IN L and IN R was found where part of the recording may be missing. It may be too short."
+
+
+def test_a_transient_with_a_loss_in_it_may_be_longer_than_it_reads():
+    """A pop that decays by a factor e every 20 ms is under a tenth of its peak after 46 ms. 48 ms go missing 5 ms after it
+    begins: what is left reads 5 ms."""
+    from app import present_analog2 as PA
+    whole = POP.analyse(recording(thump=(1.0, 0.5)), ST.defaults())["channels"]["L"]
+    assert whole["widthMs"] == pytest.approx(46.05, abs=0.1) and "atJoin" not in whole
+    r = POP.analyse(joined(hum=0.0, thump=(1.0, 0.5)), ST.defaults())
+    L = r["channels"]["L"]
+    assert L["widthMs"] == pytest.approx(5.0, abs=0.1) and "duration" in L["atJoin"]
+    text, = [c["text"] for c in r["checks"] if "missing" in c["text"]]
+    assert SHORTER in text
+    figs = {f["id"]: f for f in PA._pop(r, {})["figures"]}
+    for cl in figs["width"]["per"].values():
+        assert (cl["standing"], cl["why"]) == ("not judged", "part of it may be missing") and cl["value"] is not None
+    assert figs["peak"]["standing"] == "measured"
+    # one that is over before the loss, or begins after it, is whole
+    for at in (0.8, 3.0):
+        r = POP.analyse(joined(hum=0.0, thump=(at, 0.5)), ST.defaults())
+        assert "duration" not in r["channels"]["L"]["atJoin"] and "too short" not in str(r["checks"])
+        assert {f["id"]: f for f in PA._pop(r, {})["figures"]}["width"]["standing"] == "measured"
+    # and where no pop was found there is no duration
+    assert "duration" not in POP.analyse(joined(), ST.defaults())["channels"]["L"]["atJoin"]
 
 
 def test_a_pop_beside_silence_is_still_found():

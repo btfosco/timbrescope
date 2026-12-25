@@ -587,7 +587,8 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                     cl.update(standing="not judged", why="no quiet stretch to tell a pop by") if unjudged(x) else \
                         cl.update(standing="below the noise", why="under ten times the quiet")
                 if key and key in (x.get("atJoin") or ()) and cl.get("value") is not None:
-                    cl.update(standing="not judged", why="may come from the join, not from the device")
+                    cl.update(standing="not judged", why="part of it may be missing" if key == "duration" else
+                              "may come from the join, not from the device")
                 out[c] = _clip(cl, clip_why) if clipped and not quiet_too else cl
         return out
 
@@ -619,7 +620,7 @@ def _pop(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if not _ok(x.get("widthMs")):
             return dash("no reading")
         return PR.cell(float(x["widthMs"]), _m(x["widthMs"], 2 if float(x["widthMs"]) < 10 else 1), "ms", "plain", standing="measured")
-    figs.append(_fig("width", "Transient duration", per(width), not none, 3,
+    figs.append(_fig("width", "Transient duration", per(width, key="duration"), not none, 3,
                      detail=[["Read", "from the first sample to the last over a tenth of the peak"]]))
     if load:
         def energy(x, c):
