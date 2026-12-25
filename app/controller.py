@@ -1293,8 +1293,8 @@ class LiveBench:
     def _record_limit(self, rec: dict, limit: float) -> None:
         with self.ctl.lock:
             if self.rec is rec and not rec["done"]:
-                self.stop_recording(f"after {limit:.0f} s it still had only {rec['frames'] / self.qa.sample_rate:.1f} s: it holds "
-                                    "only the blocks that continuous mode analysed, and too few of them were analysed")
+                self.stop_recording(f"only {rec['frames'] / self.qa.sample_rate:.1f} s of blocks were analysed within the time limit "
+                                    f"of {limit:.0f} s")
                 self.ctl._bump()
 
     def recording(self) -> Optional[dict]:
@@ -1455,7 +1455,7 @@ class LiveBench:
         the reader that would have said it leaves it to the stopper."""
         try:
             if self.rec is not None and not self.rec["done"]:
-                self.stop_recording("continuous mode was stopped, or started again by a change of setting")
+                self.stop_recording("continuous mode stopped, or restarted because a setting changed")
         finally:
             self._cancel.set()
             s, self.session = self.session, None
@@ -2231,8 +2231,8 @@ class Controller:
         if getattr(self, "_closing", False):           # shutdown has begun: nothing new starts
             raise ApiError(409, "busy", f"The app is quitting: it doesn't {what} now.")
         if self.job is not None and self.job.kind == "capture" and self.job.state == "running":
-            raise ApiError(409, "busy", f"The inputs are being recorded (job {self.job.id}): wait for the recording or stop it before "
-                                        f"you {what}.")
+            raise ApiError(409, "busy", f"The inputs are being recorded (job {self.job.id}). Wait for the recording to end, or stop "
+                                        f"it, before you {what}.")
         if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
         if self._relocking is not None:
@@ -13301,7 +13301,7 @@ class Controller:
             return out
 
     # -- the inputs recorded in one piece, listening only (app.capture) ---------------------------------------------------
-    CAPTURING = "Recording the inputs"
+    CAPTURING = "the recording of the inputs"
 
     def capture(self, seconds: Any = None, range: Any = None, fill: Any = False) -> dict:  # noqa: A002  (the API's own name for it)
         """Record both inputs in one piece for `seconds`, as a job, the analyzer only listening: every frame its stream
@@ -13313,8 +13313,8 @@ class Controller:
         What played before (continuous mode, the tone between runs) stops first, as it does for a run."""
         seconds = self._record_seconds(seconds)
         if range is not None and (isinstance(range, bool) or not isinstance(range, (int, float)) or range not in P.INPUT_RANGES_DBV):
-            raise ApiError(400, "bad_request", "range is one of the analyzer's input ranges, dBV: "
-                                               + ", ".join(str(r) for r in P.INPUT_RANGES_DBV) + ". Leave it out for the one in force.")
+            raise ApiError(400, "bad_request", "range must be one of the analyzer's input ranges in dBV: "
+                                               + ", ".join(str(r) for r in P.INPUT_RANGES_DBV) + ". Leave it out to use the current input range.")
         if not isinstance(fill, bool):
             raise ApiError(400, "bad_request", "fill must be true or false.")
         with self.lock:
@@ -13323,9 +13323,9 @@ class Controller:
             self._need_idle_analyzer("record the inputs")   # busy first: nothing touched
             self._need_rate_in_force()
             if E.live_digital_words("noise", self.settings):
-                raise ApiError(409, "dac_live_not_offered", "Recording the inputs isn't offered for a DAC fed from a digital source, and neither "
-                                                            f"is continuous mode. The Signal source is {TM.choice_label('dac', 'source', self.settings['dac']['source'])}: "
-                                                            "choose Generator to record while another player feeds the DAC.")
+                raise ApiError(409, "dac_live_not_offered", "The inputs can't be recorded while Signal source is set to "
+                                                            f"{TM.choice_label('dac', 'source', self.settings['dac']['source'])}. To record a DAC "
+                                                            "that another player feeds, set Signal source to Generator.")
             self._need_tone_ok("noise")                # (it plays nothing: no hookup is asked for)
             self._stop_live_and_idle("a recording of the inputs started")
             job = Job(self._next_job_id(), "capture", [])
@@ -13464,7 +13464,7 @@ class Controller:
                 raise RuntimeError("The input range couldn't be put back after the recording: "
                                    f"{str(e) or type(e).__name__}") from None
         except RuntimeError as e:
-            c["warning"] = f"{str(e).rstrip('.')}. The analyzer has to be connected again."
+            c["warning"] = f"{str(e).rstrip('.')}. Connect the analyzer again."
             return True
         return False
 
@@ -13473,7 +13473,7 @@ class Controller:
         if rec.clipped and not c.get("clipped"):
             c["clipped"] = True
             with self.lock:
-                self._alert("clipped", "the recording of the inputs")
+                self._alert("clipped", self.CAPTURING)
 
     def _capture_end(self, job: Job, qa, end: str, lost: bool) -> None:
         """(the lock held) After a recording: what became of the file and of the analyzer said."""

@@ -774,8 +774,9 @@ class Client:
         return self.request("GET", f"/api/v1/runs/{run_id}/steps/{int(i)}")
 
     def live_record(self, seconds: float = 10.0):
-        """Record the blocks that live mode analyses, joined, to a WAV in the project's recordings folder: {seconds}.
-        Its pieces says how many separate stretches the file is joined from; capture() records in one piece."""
+        """Record the blocks that live mode analyses, one after another, to a WAV file in the project's recordings folder:
+        {seconds}. pieces in the answer is the number of separate stretches in the file. To record in one piece, use
+        capture()."""
         return self.request("POST", "/api/v1/live/record", {"seconds": seconds})
 
     def live_record_stop(self):
@@ -783,10 +784,11 @@ class Client:
         return self.request("POST", "/api/v1/live/record/stop", {})
 
     def capture(self, seconds: float, range: Optional[int] = None, wait: bool = False, fill: bool = False):  # noqa: A002
-        """Record both inputs in one piece for `seconds` (0.5 to 600) while the analyzer only listens, to a WAV in the
+        """Record both inputs in one piece for `seconds` (0.5 to 600) while the analyzer only listens, to a WAV file in the
         project's recordings folder: {path, seconds, of, done, closing, why, warning, lost, lostBefore, startedAt, frames,
-        rate, inputRange, job}, as the state's capture carries it on. range: the input range for it (dBV), put back afterwards. wait: returns once
-        it has ended."""
+        rate, inputRange, job}, the same object as the state's capture. range: the input range for the recording in dBV,
+        put back afterwards. wait: return only when the recording has ended. fill: also write zeros for losses that are
+        only estimated from the arrival times."""
         out = self.request("POST", "/api/v1/capture", {k: v for k, v in (("seconds", seconds), ("range", range), ("fill", fill or None)) if v is not None})
         if wait:
             self.wait(out["job"])
@@ -794,7 +796,7 @@ class Client:
         return out
 
     def capture_stop(self):
-        """End the recording of the inputs now: the file has what came before."""
+        """End the recording of the inputs now and save what was recorded."""
         return self.request("POST", "/api/v1/capture/stop", {}, timeout=60)
 
     def diagnostics_bundle(self):
@@ -1343,12 +1345,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, save what is on show as a run")
     p.add_argument("measurement", nargs="?", choices=["thd", "noise"], help="with start: which")
-    p = sub.add_parser("capture", help="record both inputs in one piece to a WAV file, the analyzer only listening")
+    p = sub.add_parser("capture", help="record both inputs in one piece to a WAV file while the analyzer only listens")
     p.add_argument("seconds", type=float, help="how long: 0.5 to 600 s")
-    p.add_argument("--range", type=int, help="the input range for it, dBV: 0, 6, 12, 18, 24, 30, 36 or 42 (left out: the one in force)")
+    p.add_argument("--range", type=int, help="input range for the recording in dBV: 0, 6, 12, 18, 24, 30, 36 or 42 (default: the current range)")
     p.add_argument("--fill", action="store_true", help="also write zeros for losses that are only estimated from the arrival times")
     p.add_argument("--wait", action="store_true", help="wait for it to end")
-    sub.add_parser("capture-stop", help="end the recording now: the file has what came before")
+    sub.add_parser("capture-stop", help="end the recording now and save what was recorded")
     p = sub.add_parser("results", help="the run on show: every reading (without the graph's arrays unless --graph)")
     p.add_argument("measurement", help=ms)
     p.add_argument("--graph", action="store_true", help="include the graph's arrays")

@@ -59,7 +59,7 @@ HEADER = len(wav_header(48000, 0))
 
 def cannot_write(e: BaseException) -> str:
     """Why a recording's file ended, in the system's words."""
-    return f"the file could not be written: {getattr(e, 'strerror', None) or str(e) or type(e).__name__}"
+    return f"the file could not be written ({getattr(e, 'strerror', None) or str(e) or type(e).__name__})"
 
 
 class WavFile:

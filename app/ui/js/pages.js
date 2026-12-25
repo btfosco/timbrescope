@@ -368,7 +368,7 @@
   // where the outcome is told, never the outcome (which runs are saved depends on the kind of run and how far it got);
   // the page then says it from what the job returned (QA.pages.stopped). Since 0.40.0.
   // (the analyzer's characterisation and the 384 kHz check say their own ending: only what the control does)
-  QA.stopSays = (job, cancel) => (job && job.kind === 'capture' ? 'Ends the recording; the file has what came before'
+  QA.stopSays = (job, cancel) => (job && job.kind === 'capture' ? 'Ends the recording and saves what was recorded'
     : job && (job.kind === 'characterise' || job.kind === 'check384') ? (cancel ? 'Cancels it' : 'Stops it')
     : cancel ? 'Cancels it; the page then says what was saved' : 'Stops the run; the page then says what was saved');
   // After a job that was stopped (or a repeat, which only Stop ends): the runs it saved, by id, or that nothing was;
@@ -837,12 +837,12 @@
     if (!j || !QA.jobActive(j) || j.kind === 'characterise') return '';
     return `<div class="over-list">${j.state === 'waiting' && j.prompt ? QA.waitBanner(j) : progressLine(j)}</div>`;
   };
-  // what a recording that ended has to say beside its length: why it is shorter than asked for (not where the person stopped
-  // it), the separate stretches it is joined from, the places where frames are missing, and what went wrong after its end
+  // what a recording that ended has to say beside its length: why it is shorter than requested (not where the person stopped
+  // it), the separate stretches it is made up of, the places where frames are missing, and what went wrong after its end
   const recShort = (rec) => {
     const all = rec.lost || [], n = all.filter((e) => e.frames && !e.estimated).length, m = all.length - n, out = [];
-    if (rec.why && rec.why !== 'Stopped') out.push('It ended before the ' + rec.of + ' s asked for: ' + rec.why.replace(/\.$/, '') + '.');
-    if (rec.pieces > 1) out.push('It is joined from ' + rec.pieces + ' separate stretches.');
+    if (rec.why && rec.why !== 'Stopped') out.push('The recording ended early (' + rec.of + ' s requested): ' + rec.why.replace(/\.$/, '') + '.');
+    if (rec.pieces > 1) out.push('The file is made up of ' + rec.pieces + ' separate stretches.');
     if (n) out.push('Frames are missing in ' + n + (n === 1 ? ' place.' : ' places.'));
     if (m) out.push('Frames may be missing in ' + m + (n ? ' more' : '') + (m === 1 ? ' place.' : ' places.'));
     if (rec.warning) out.push(rec.warning.replace(/\.$/, '') + '.');

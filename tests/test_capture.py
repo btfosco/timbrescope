@@ -1431,8 +1431,8 @@ def test_the_window_shows_it_as_a_job_and_its_end(app):
     assert "Recorded" in said and "of the inputs to recordings/" in said and "No run was saved" not in said and "Reveal in Finder" in said
     st["capture"].update(lost=[{"frame": 5, "frames": 100, "cause": "x"}], why=None, seconds=34.0)
     assert "frames are missing in 1 place" in words(draw(app, "return QA.pages.banners();", st)).lower()
-    st["capture"].update(lost=[], why="the file could not be written: No space left on device", seconds=0.9, of=2.5)
-    assert "It ended before the 2.5 s asked for: the file could not be written: No space left on device." in words(draw(app, "return QA.pages.banners();", st))
+    st["capture"].update(lost=[], why="the file could not be written (No space left on device)", seconds=0.9, of=2.5)
+    assert "The recording ended early (2.5 s requested): the file could not be written (No space left on device)." in words(draw(app, "return QA.pages.banners();", st))
     assert rec["done"]
     st["capture"].update(why=None, seconds=2.5, warning="The input range couldn't be put back: a pipe error.")
     assert "The input range couldn't be put back: a pipe error." in words(draw(app, "return QA.pages.banners();", st))

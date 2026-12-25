@@ -261,8 +261,9 @@ The app enforces these; a script must also respect them in what it asks for.
 3. **High voltage.** Connect nothing over ±40 V (peak, DC included) to the analyzer, except through a divider rated
    for it (one that brings what reaches the analyzer within ±40 V). The app can't see this whole: it is one of the
    hookup checks, and a script must not confirm it for a person. The app's stop (below) is a last resort, not a
-   protection: it reads only what a run that plays, a DAC run or a recording of the inputs (`POST /capture`) captures, only on the +30 dBV ranges and above, and
-   never DC or a voltage common to both input legs (the inputs are AC-coupled and read the difference). The inputs' own
+   protection: it checks the inputs only during a run that plays, a DAC run or a recording of the inputs (`POST /capture`),
+   and only on the +30 dBV range and above. It never detects DC or a voltage common to both input legs (the inputs are
+   AC-coupled and read the difference). The inputs' own
    limits, the hardware's, are 40 V RMS, ±40 V DC and ±56 V of peak and DC together, on every range. The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
    read, but a level given at the generator into a gain not yet measured can't be checked before it plays. The first
    block that reads past 40.46 V peak on an input (40 V and 0.1 dB for the reading, so a level
@@ -448,14 +449,14 @@ them: a sharp step (sample to sample, twelve times the residual's usual step and
 in one to three places of a block, not repeating as distortion does. `POST /api/v1/live/record {seconds}` (0.5 to
 600) records what the inputs hear to a 2-channel 32-bit float WAV (1.0 = 1 V at the device: the calibration applied, any gain before the inputs taken out, so behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input) in the project's `recordings/`;
 `POST /api/v1/live/record/stop` ends it early. **This is not a recording in one piece.** Only the blocks that live mode
-analyses are written, one after another. A block that was dropped, came before the signal had settled or was read during
-a change of input range is missing, and nothing in the file marks the place. `pieces` is the number of separate
-stretches that the file is joined from: 1 means one piece. For a recording in one piece, use `POST /api/v1/capture`
+analyses are written, one after another. Blocks are missing if they were dropped, arrived before the signal had settled, or
+were recorded during a change of input range. Nothing in the file marks where they are missing. `pieces` is the number of
+separate stretches in the file: 1 means one piece. For a recording in one piece, use `POST /api/v1/capture`
 ([Recording the inputs in one piece](#recording-the-inputs-in-one-piece)). If few blocks are analysed, the file fills more
-slowly than real time. A recording ends with what it has (`done` true, `seconds` below `of`) if it is still not full after a
-time limit: twice the seconds asked for, plus 10 s, plus the time that the first block can take (its length, 21.8 s for 1,048,576 points at
-48 kHz, and the settling times). It also ends if live mode stops or fails, or if the file cannot be written, for example
-because the disk is full. `why` gives the cause. It is `null` for a full recording and `"Stopped"` after
+slowly than real time. A recording has a time limit: twice the seconds requested, plus 10 s, plus the time that the first
+block can take (its length, 21.8 s for 1,048,576 points at 48 kHz, and the settling times). If the recording is not
+complete by then, it ends and what was recorded is saved (`done` true, `seconds` below `of`). It also ends if live mode stops or fails, or if the file cannot be written, for example
+because the disk is full. `why` gives the cause. It is `null` for a complete recording and `"Stopped"` after
 `POST /live/record/stop`. `pieces`, `why` and this time limit are new since 0.6x. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
 logs (of the app's own log, `events.log`, the open project's lines and the app's own only), settings, the last five runs' records,
 taken together at one moment (a run saved while the zip is written changes none of them), the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
@@ -6393,8 +6394,8 @@ continuously, and every block is analysed as a run would be, averaged over the l
   `liveHop`, `round` and the analyzer's settings restart the stream.
 - `POST /api/v1/live/stop`.
 
-To record what the inputs hear in one piece, use `POST /api/v1/capture` (below); `POST /api/v1/live/record` joins the
-blocks that live mode analyses.
+To record what the inputs hear in one piece, use `POST /api/v1/capture` (below). `POST /api/v1/live/record` writes
+only the blocks that live mode analyses, one after another.
 
 **Freeze on stop.** When live ends for any reason (`/live/stop`, `/outputs/off`, the hookup withdrawn or lapsing, a
 settings change that stops it, the sample rate or the analyzer changing, connecting or disconnecting, an error), the
@@ -6438,113 +6439,155 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 
 ## Recording the inputs in one piece
 
-Since 0.6x. `POST /api/v1/capture` `{seconds, range?}` records both inputs to a WAV file in one piece while the
-analyzer only listens. Every frame that the analyzer's stream delivers is written as it comes. Nothing is analysed
-meanwhile, so nothing falls behind between two blocks.
+Since 0.6x. `POST /api/v1/capture` `{seconds, range?, fill?}` records both inputs to a WAV file in one piece while the
+analyzer only listens. Every frame that the analyzer delivers is written to the file. Nothing is analysed during the
+recording, so analysis cannot cause gaps.
 
 - `seconds`: 0.5 to 600.
-- `range`: the input range for the recording, in dBV (0, 6, 12, 18, 24, 30, 36 or 42). Without it, the range in force is
-  used (`inputRange` of `GET /status`). The range is fixed for the whole recording and put back afterwards.
+- `range`: the input range for the recording, in dBV (0, 6, 12, 18, 24, 30, 36 or 42). If you leave it out, the current
+  input range is used (`inputRange` in `GET /status`). The range is fixed for the whole recording and put back afterwards.
+- `fill`: `true` to write zeros also for losses that are only estimated from the arrival times of the transfers. The
+  default is `false`. See [What `lost` shows](#what-lost-shows).
 
-**When it may start.** The rule is the one for live mode when it only listens. It needs an open project (409
-`no_project`) and the analyzer connected (409 `not_connected`) at the rate that `analyzer.rate` names (409
+**When it may start.** The conditions are the same as for live mode when it only listens. A project must be open (409
+`no_project`), and the analyzer must be connected (409 `not_connected`) at the sample rate set in `analyzer.rate` (409
 `rate_mismatch`). No job, test sequence or relock measurement may be running (409 `busy`), and `dac.source` must not be a
 digital source (409 `dac_live_not_offered`). No hookup confirmation is needed, because nothing plays. Live mode and the
-tone kept between runs stop first, as they do for a run, and the outputs are sent only zeros. After the recording, the
-tone kept between runs follows the same rule as after a Noise & hum run: it is not started again until the next Level &
-distortion run. The settings and the hookup's confirmation are not changed.
+tone kept between runs stop first, as they do for a run, and the outputs are sent only zeros. After the recording, as
+after a Noise & hum run, the tone kept between runs does not start again until the next Level & distortion run. The
+settings and the hookup's confirmation are not changed.
 
-**The answer** (202) is the recording as it stands. `GET /state` has the same object as `capture`, during the recording
-and afterwards:
+**The answer** (202) describes the current state of the recording. `GET /state` has the same object in its `capture`
+field, during the recording and afterwards:
 
 | Field | What |
 |---|---|
-| `path` | The file, in the project's `recordings/`, named `<date>_<time>_inputs.wav`; `null` if it ended with nothing recorded |
-| `seconds`, `of` | How much has been written, and how much was asked for |
+| `path` | The file, in the project's `recordings/`, named `<date>_<time>_inputs.wav` (with `-2`, `-3` and so on before `.wav` if that name is taken); `null` if it ended with nothing recorded |
+| `seconds`, `of` | The seconds written so far, and the seconds requested |
 | `done` | True once the file is closed |
-| `closing` | True from the end of the recording until the file is closed: the disk still has data to take |
+| `closing` | True from the end of the recording until the file is closed, while the last data is written to the disk |
 | `why` | If it ended before `of`, the cause (`"Stopped"` for a stop); else `null` |
-| `warning` | What went wrong after the last frame, or `null`: for example that the input range could not be put back |
-| `lost` | The places where frames are missing: `[{frame, frames, cause, estimated, withinFrames}]`, in the order of the file; `[]` if none were found. See [What `lost` shows](#what-lost-shows) |
-| `lostBefore` | The same for a loss found before frame 0; `frame` is then negative, counted back from frame 0. The file has no zeros for it. If it lies in the transfer that holds frame 0 (`frame` above -2048), the first few frames of the file (fewer than 2048) can be from before the loss |
-| `startedAt` | The computer's clock time of frame 0: ISO 8601 in UTC, with milliseconds; `null` until its block has arrived |
+| `warning` | What went wrong after the last frame (for example, the input range could not be put back), or `null` |
+| `lost` | The places where frames are missing or may be missing, in the order of the file; `[]` if none were found. See [What `lost` shows](#what-lost-shows) |
+| `lostBefore` | The same for losses found before frame 0. `frame` is negative, counted back from frame 0. The file has no zeros for these losses. If `frame` plus `placeWithinFrames` is above 0, the first frames of the file (up to that number) can be from before the loss |
+| `startedAt` | The computer's clock time of frame 0: ISO 8601 in UTC, with milliseconds; `null` until frame 0 has arrived |
 | `frames`, `rate`, `inputRange` | The frames written, the sample rate, and the input range in dBV |
 | `job` | The id of its job |
 
 The file has the form that `POST /live/record` writes: two channels, 32-bit float, 1.0 = 1 V at the device, at the
-analyzer's sample rate, 384 kHz included where that is offered. Frame 0 comes a little after the call: 43 ms of lead-in,
-and after a change of input range the wait for the inputs to settle (`settleS`). After a change of sample rate, the
-recording first waits for the clock to settle, as a run does.
+analyzer's sample rate, 384 kHz included where that is offered. Frame 0 is recorded a little after the call: after 43 ms
+of lead-in and, if the input range changed, after the time for the inputs to settle (`settleS`). After a change of sample
+rate, the recording first waits for the clock to settle, as a run does.
 
 **It runs as a job** (`kind` `"capture"`). Other jobs, live mode, and changes of the analyzer or the project are refused
-with 409 `busy` until it ends. `POST /api/v1/capture/stop` ends it and answers once the file is closed. If the disk needs more than 10 s for that, it answers with `done` false and `closing` true, and the state shows the same until
-the file is closed. With no recording running, it answers 409 `not_recording`. `POST /jobs/{id}/cancel`, `POST /outputs/off`, Stop in the window and a
-withdrawal of the hookup also end it, and the file has what came before.
+with 409 `busy` until it ends. `POST /api/v1/capture/stop` ends the recording and answers once the file is closed. If this
+takes more than 10 s, the answer has `done` false and `closing` true, and `GET /state` shows the same until the file is
+closed. If nothing is recording, the answer is 409 `not_recording`. `POST /jobs/{id}/cancel`, `POST /outputs/off`, Stop in
+the window and withdrawal of the hookup also end the recording. In every case, what was recorded is saved.
 
-**An input past its limit ends it.** Every sample that the analyzer returns is held to the limit that a run is held to
-(40 V peak, item 3 of the rules), on both inputs, also before frame 0 and after the last frame. The recording ends, the file
-has what came before that block, `why` gives the reading, and the hookup is withdrawn. If the reading came after the last
-frame, the file is complete and `warning` gives the reading. If it happens again before the hookup is confirmed, the log and
-the warning say it again. Live mode that only listens does not check this limit. On ranges below +30 dBV the inputs clip
-before they read that much.
+**An input past its limit ends it.** The limit is the same as for a run (40 V peak, item 3 of the rules). Every sample
+from both inputs is checked, including those before frame 0 and after the last frame. If a sample exceeds the limit, the
+recording ends and the hookup is withdrawn. The file has everything recorded before that block, and `why` gives the
+reading. If the reading came after the last frame, the file is complete and `warning` gives the reading. If an input
+exceeds the limit again before the hookup is confirmed, the log and the window's warning (`alerts.inputLimit`) report it
+again. Live mode that only listens does not check this limit. On ranges below +30 dBV the inputs clip before they read
+that much.
 
-**If something fails**, the file is closed and can be read with what it holds, and the input range is put back.
+**If something fails**, the file is closed and what was recorded can be read. The input range is put back.
 
-- If the disk is full, the file has every whole frame that fitted, and `why` says that it could not be written. The length
-  in the file's header is brought up to date with every write.
-- If the app is quit, it waits up to 10 s for the file. If the disk has not taken everything by then, the file can still be
-  read with what is in it.
+- If the disk is full, the file has every complete frame that fitted, and `why` says that the file could not be written.
+  The length in the file's header is updated with every write.
+- If you quit the app, it waits up to 10 s for the file to be written. If the file is not complete by then, the part
+  already written can still be read.
 - If the input range cannot be put back or the analyzer's stream cannot be stopped, `warning` says so and the job is
-  `failed`. The app then treats the analyzer as not connected and the hookup is withdrawn, as after an unplugging. Connect
-  again to start it afresh.
+  `failed`. The app then treats the analyzer as not connected and withdraws the hookup, as when the analyzer is unplugged.
+  Connect the analyzer again to restart it.
 
 ### What `lost` shows
 
-Frame n was taken n / `rate` seconds after frame 0. Where frames are missing, the file has zeros of the same length in their
-place, so that the time after them is still right. `cause` is one of:
+Frame n was taken n / `rate` seconds after frame 0, except where an entry in `lost` changes that. An entry has these
+fields:
 
-- `"short"`: a transfer from the analyzer came back short. `frames` is what it lacks. The app takes the next transfer to
-  begin where a whole one would have ended; this has not been verified on a real analyzer.
+| Field | What |
+|---|---|
+| `frame` | The place in the file |
+| `frames` | The number of frames that are missing or may be missing; `null` if the app cannot tell |
+| `cause` | `"short"`, `"writer"`, `"stream"` or `"unsettled"` |
+| `estimated` | False if the missing frames were counted. True if the entry is based only on when the transfers arrived |
+| `filled` | True if the file has zeros of the same length at `frame`. False if no zeros were written |
+| `withinFrames` | The uncertainty of `frames`, in frames: 0 if the frames were counted, `null` for `"unsettled"` |
+| `placeWithinFrames` | The uncertainty of `frame`, in frames: 0 if the frames were counted |
+
+**Counted losses.** The file always has zeros in place of these frames, so the time after them is still right.
+
+- `"short"`: a transfer from the analyzer came back short. `frames` is the number of frames missing from it. The app
+  assumes that the next transfer begins where a complete one would have ended. This has not been verified on a real
+  analyzer.
 - `"writer"`: the disk fell behind by more than 64 MB (43 s at 192 kHz). The blocks left out are counted.
-- `"stream"`: frames went missing between two transfers although each transfer was whole. This is an estimate (`estimated`
-  true): `frame` is the first frame of the transfer where the loss shows, `frames` is its length, and the time after the
-  zeros is right to within `withinFrames`. The loss itself lies somewhere in that transfer of 2048 frames (11 ms at 192 kHz),
-  or a few transfers away if the computer was held up at the same moment.
 
-For the first two, `estimated` is false and `withinFrames` is 0.
+**Estimated losses.** The arrival times suggest these. No count confirms them.
 
-**How a `"stream"` loss is found.** The analyzer has no counter of its samples that the app can read. The app therefore notes
-when each transfer arrives. No transfer can arrive before its frames have been taken, so the earliest arrivals lie on a
-straight line, and a busy computer only makes some of them late for a while. If every transfer from one place on is late by the
-same amount for 5 s, or until the recording ends, the app takes that amount as the length of a loss. `withinFrames` comes from
-the scatter of the arrivals. Losses shorter than about 1 ms are not found, and with widely scattered arrivals the limit is
-higher.
+- `"stream"`: from `frame` on, every transfer arrived late by the same amount, for the rest of the recording or for at least
+  5 s. `frames` is that amount, in frames. There are two possible reasons. The analyzer may have lost that many frames. Or
+  nothing was lost, and the computer has been noticing the transfers late since then. The arrival times are the same in
+  both cases.
+- `"unsettled"`: the transfers arrived late, but never by a steady amount. The arrival times therefore show nothing about
+  this part of the recording, and `frames` is `null`. The part begins at `frame` and is `placeWithinFrames` frames long.
 
-**This is not verified on a real analyzer.** One loss has been measured on a real one: 9216 frames at 192 kHz were missing at
-one place. That is four and a half transfers, so counting transfers would not have shown it. What the analyzer does when the
-stream to it runs dry (pause, drop frames or delay them) is not known. If it only delays them, the app would put zeros where
-nothing is missing. On the simulated analyzer, a pause of 9216 frames at 192 kHz is found with its exact length.
+By default, no zeros are written for an estimated loss, and the audio is saved as it arrived (`filled` false). If you send
+`"fill": true`, zeros are written at `frame` for each `"stream"` entry (`filled` true), unless its `frames` is `null`. What
+this means for the audio after `frame` depends on whether frames were really lost:
+
+| | Frames were lost | Nothing was lost |
+|---|---|---|
+| `filled` false | It is in the file `frames` earlier than its time | Its time is right |
+| `filled` true | Its time is right to within `withinFrames` frames | It is in the file `frames` later than its time |
+
+If there are several such entries, these differences add up. `withinFrames` is only the uncertainty of the length. It does
+not say which of the two cases is true.
+
+`placeWithinFrames` is needed because a loss can be anywhere within a transfer. The loss is at most that many frames before
+or after `frame`. The value is never less than one transfer of 2048 frames (11 ms at 192 kHz), and it is larger if the
+computer was busy at that moment. Audio this close to `frame` (or to either end of the zeros) can be from before or after the loss. If
+several losses follow each other within a few transfers, they can share one entry. `frames` is then their total length, and
+`placeWithinFrames` covers all of them.
+
+**How the arrival times are used.** The analyzer has no counter of its samples that the app can read. The app therefore
+notes when each transfer arrives. A transfer cannot arrive before its frames have been sampled, so the earliest arrival
+times lie on a straight line. A busy computer makes some transfers late, but usually only for a short time. If every
+transfer after a certain point is late by the same amount for 5 s, or until the recording ends, the app reports that amount
+as the length of a loss. `withinFrames` is calculated from the scatter of the arrival times. Losses shorter than about 1 ms
+are not found. If the arrival times are widely scattered, the shortest loss that can be found is longer. If the lateness
+does not become steady within 10 s (5.5 s at 384 kHz), the entry is `"unsettled"`.
+
+**This is not verified on a real analyzer.** One loss has been measured on a real analyzer: 9216 frames in a row were
+missing from a recording at 192 kHz. That is four and a half transfers, so counting transfers would not have shown it. What
+the analyzer does when the stream to it runs dry (pause, drop frames or delay them) is not known. If it only delays them,
+the app reports a loss where nothing is missing. On the simulated analyzer, a pause of 9216 frames at 192 kHz is found with
+its exact length.
 
 Also:
 
-- If the app saw the stream to the analyzer run dry (the computer was held up for more than about 0.2 s) but no transfer was
-  late afterwards, the entry has `frames` `null` and no zeros are written. Fewer than `withinFrames` frames may be missing
-  there.
-- If later arrivals take back part of a loss that was already reported, that part was only delay. The zeros stay, and
-  `withinFrames` grows by that amount.
+- The stream to the analyzer can run dry if the computer is busy for more than about 0.2 s. If no transfer is late
+  afterwards, `lost` has a `"stream"` entry with `frames` `null`, and no zeros are written. Up to `withinFrames` frames may
+  be missing there.
+- If later transfers arrive earlier than a reported loss allows, part of that loss was only a delay. Zeros that were
+  written stay in the file, and `withinFrames` is raised to at least the length of that part.
+- If the transfers in the last 0.25 s of a recording are late, but not by a steady amount, this is taken as a delay and is
+  not reported.
 - Frames that the analyzer drops cannot be seen if the transfers after them still arrive on time.
-- A transfer that failed, or an analyzer that was unplugged, is not in `lost`. It ends the recording with what came before,
-  and `why` says so.
+- A failed transfer or an unplugged analyzer ends the recording. The file has everything recorded before it, and `why`
+  gives the cause. There is no entry in `lost`.
 
-If the timing matters, record a steady tone with the signal and check that its phase does not jump.
+If the timing matters, record a steady tone together with the signal, and check that the phase of the tone does not jump.
 
-**How accurate `startedAt` is.** The app takes the time at which the transfer with frame 0 arrived, and subtracts the length
-of that transfer from frame 0 to its end. The arrival is noted when the computer is told that the transfer is complete.
-`startedAt` therefore includes the delay of the analyzer's converter and its buffer, the time over USB, and the time until the
-computer notices the transfer. It can be late by these delays, and by more if the computer was busy at that moment. None of
-them has been measured. It does not include an error of the computer's clock itself. Over a long recording the analyzer's own
-clock also drifts against the computer's, by 0.06 ms a minute for each part per million that they differ. For exact times, use
-a signal in the recording.
+**How accurate `startedAt` is.** The app takes the time at which the transfer containing frame 0 arrived, and subtracts the
+duration from frame 0 to the end of that transfer. The arrival time is the moment at which the computer is notified that
+the transfer is complete. `startedAt` therefore includes the delay of the analyzer's converter and its buffer, the time over
+USB, and the time until the computer notices the transfer. It can be late by the sum of these delays, and by more if the
+computer was busy at that moment. The delays have not been measured. An error of the computer's own clock is not included.
+Over a long recording, the analyzer's clock also drifts relative to the computer's, by 0.06 ms per minute for each part per
+million of difference. If you need exact times, record a timing signal.
 
 ## Runs on file, overlays, plots and reports
 
@@ -7427,7 +7470,7 @@ shown to a person.
 | 409 | `rate_mismatch` | a run, sequence, live start or recording while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a sequence runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
 | 409 | `not_live` | `POST /live/record`, or resetting the peak hold, with live mode off |
-| 409 | `not_recording` | a recording's stop with nothing recording |
+| 409 | `not_recording` | `POST /live/record/stop` or `POST /capture/stop` with nothing recording |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
 | 409 | `session_unreadable` | the project's file can't be read, was changed or damaged, or is from a newer version |
 | 409 | `project_in_use` | the project is held by another running process (another Timbrescope, or a command saving a run in it) |
@@ -7606,7 +7649,7 @@ run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
 recipes | recipe ID [--level NAME=CHOICE ...] [--wait] [--no-show] | recipe-import PATH [--replace] | recipe-export ID PATH
 job ID | points ID [--after N] | wait ID | cancel ID | continue ID --prompt N [--by "who, how"] [--answer TEXT]
 live start thd|noise | live latest | live keep | live stop
-capture SECONDS [--range N] [--wait] | capture-stop
+capture SECONDS [--range N] [--fill] [--wait] | capture-stop
 results M [--graph] | readings M | run-results RUN | run-analyse RUN [--set g.k=v ...] [--keep] | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
 runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | report [pdf|csv|both] | log [--after N]
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
