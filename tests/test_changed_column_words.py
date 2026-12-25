@@ -87,6 +87,7 @@ var fits = function (w, c, unit) {
   var t = c.text.replace(/ \(recommended\)$/, '');
   if (w === t) return true;
   if (/^[−+-]?\d[\d.,]*$/.test(t) && unit && w === t.replace(/^-/, '−') + ' ' + unit) return true;
+  if (/^\d+(?:\.\d+)?[kM]$/.test(t) && w === t + ' points') return true;      // (a control that names a size alone: "64k")
   return [': ', ' · ', ' (', ', '].some(function (cut) { var i = t.indexOf(cut); return i > 0 && (w === t.slice(0, i) || w === t.slice(0, i) + ' points'); });
 };
 var bad = [], n = 0, absent = [], uncompared = 0, base = QA.S.server.settings;
