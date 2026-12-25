@@ -5149,10 +5149,10 @@
    ]
   },
   "check_lost": {
-   "hover": "Whether blocks were lost while the computer fell behind the stream.",
+   "hover": "Whether any of the recording was lost while it listened.",
    "title": "Every block of the listening kept",
    "paras": [
-    "While it listens the computer reads the stream block by block; a block it fell behind on is lost, and a pop in it is missed. Listen again with less running on the computer."
+    "Where the length of a missing part was counted, silence stands in its place, and the times after it are right. Where it is only estimated, from when the parts of the recording arrived, nothing is put in, and the times after it may be too early. A pop in a missing part was missed: listen again with less running on the computer."
    ]
   },
   "check_popfound": {

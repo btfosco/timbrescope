@@ -1254,8 +1254,13 @@ def notices(m: str, table: Dict[str, Any], checks: List[Dict[str, Any]], p: Dict
             head = "No pop stood out of the noise"
             do = "Switch the device while it listens; a small pop may need a more sensitive Input range."
         elif cid == "pop.lost":
-            head = "Blocks of the listening were lost"
-            do = "Listen again with less running on the computer."
+            # (its own words, app.pop.loss_words: how much, at how many places and the first of them; what it means for the
+            # times where they may be off; what to do. Where they are too long together, without the first place)
+            head, _, rest = text.partition(". ")
+            early = re.search(r"times after [\d.]+ s may be .*?too early", rest)
+            do = (f"{early.group(0)[0].upper()}{early.group(0)[1:]}. " if early else "") + "Listen again with less running on the computer."
+            if len(f"{head}. {do}") > PR.NOTICE_MAX:
+                head = re.sub(r", the first [\d.]+ s in$", "", head)
         elif cid == "wave.unsettled":
             head = (named if ins else "An input") + " had not settled when the next edge came"
             do = "A lower square frequency gives it room."

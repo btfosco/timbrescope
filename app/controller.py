@@ -45,6 +45,7 @@ from qa403.fake import FakeAnalyzer, LoudspeakerDriver
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
 from . import APP_VERSION, CONFIG_DIR, app_build
+from . import awake
 from . import baseline as BL
 from . import canned
 from . import capture as CP
@@ -14131,6 +14132,10 @@ class Controller:
                 "inputRange": c["range"], "job": job.id}
 
     def _capture_main(self, job: Job) -> None:
+        with awake.awake("the inputs are being recorded"):
+            self._capture_run(job)
+
+    def _capture_run(self, job: Job) -> None:
         qa, c = self.qa, job.capture_of
         range0, end, lost, rested = qa.input_range, None, False, False
 

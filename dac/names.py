@@ -790,7 +790,7 @@ _SQMAINS = ("sqmains", "Square's harmonics clear of the mains", "Whether the squ
 _EDGE = ("edge", "Stimulus rise time", "How fast the square's own edges rise at this sample rate.")
 _FLATTOP = ("flattop", "Flat top reached before the next edge", "Whether the output settled on its flat top before the next edge.")
 _FLATPEAKS = ("flatpeaks", "Peaks no flatter than the stimulus's", "Whether the triangle's peaks stay flat longer than the stimulus's.")
-_LOST = ("lost", "Every block of the listening kept", "Whether blocks were lost while the computer fell behind the stream.")
+_LOST = ("lost", "Every block of the listening kept", "Whether any of the recording was lost while it listened.")
 _POPFOUND = ("popfound", "A pop stood out of the noise", "Whether anything stood out of the noise while it listened.")
 _STOPPEDRUN = ("stoppedrun", "Ran for the time set", "Whether the run was stopped before the time set.")
 _WFTONE = ("wftone", "A steady test tone heard", "Whether a steady tone near the chosen test tone was heard.")
@@ -832,7 +832,7 @@ UNNAMED_CHECKS.update({
              (re.compile(r"^IN [LR]: the output was still more than 1 % from its flat top"), "wave.unsettled", "not-settled"),
              (re.compile(r"^IN [LR]: the flat top rises towards the next edge"), "wave.top_rises", "top-rises"),
              (re.compile(r"^The (?:left|right) output's peaks are flat for "), "wave.flat_peaks", "peaks-flat")),
-    "pop": ((re.compile(r"^\d+ blocks? of the listening were lost"), "pop.lost", "pop-blocks-lost"), _CLIP,
+    "pop": ((re.compile(r"^Part of the recording (?:is|may be) missing"), "pop.lost", "pop-blocks-lost"), _CLIP,
             (re.compile(r"^Nothing stood out of the noise"), "pop.none", "no-pop"), _STOP),
     "wf": (_CLIP, (re.compile(r"^No steady tone near [\d.]+ Hz on either input"), "wf.no_tone", "no-tone"),
            (re.compile(r"^IN [LR]: the tone was there from "), "wf.stretch", "tone-stretch"),
@@ -877,8 +877,9 @@ INFO.update({
                "gives it room; a top that rises rather than sags is a bass boost or a slow settling.",
     "flatpeaks": "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than "
                  "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks result.",
-    "lost": "While it listens the computer reads the stream block by block; a block it fell behind on is lost, and a pop in "
-            "it is missed. Listen again with less running on the computer.",
+    "lost": "Where the length of a missing part was counted, silence stands in its place, and the times after it are right. "
+            "Where it is only estimated, from when the parts of the recording arrived, nothing is put in, and the times "
+            "after it may be too early. A pop in a missing part was missed: listen again with less running on the computer.",
     "popfound": "A pop is a peak that stands ten times or more over the quietest quarter second. Where none did, nothing "
                 "is given as a pop: switch the device while it listens, or come down a range for a small one.",
     "stoppedrun": "Shown when the run was stopped before the time set. What was read before the stop is saved, with no "
@@ -2336,7 +2337,7 @@ REASONS.update({
     "peaks-flat": _r("inconclusive", "flat peaks", "The peaks stay flat longer than the stimulus's.",
                      "The peaks stay flat longer than the stimulus's: clipping or slew limiting.",
                      "Lower the level, then measure again."),
-    "pop-blocks-lost": _r("inconclusive", "blocks lost", "Blocks of the listening were lost.", "A pop in a lost block was missed.",
+    "pop-blocks-lost": _r("inconclusive", "parts missing", "Part of the recording is missing or may be.", "A pop in a missing part was missed.",
                           "Listen again with less running on the computer."),
     "no-pop": _r("inconclusive", "nothing stood out", "Nothing stood out of the noise while it listened.",
                  "Nothing stood out of the noise while it listened.",

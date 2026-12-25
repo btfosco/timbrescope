@@ -6028,6 +6028,39 @@ envelope (`dt`, `n`, `L`/`R` `{min, max}` per slice) and `zoom {t0, dt, peakS, L
 peak to 250 ms after, in volts. Verdict: the largest |peak| against `limits.pop` (volts). Stopped early, what was
 recorded is saved.
 
+**Lost frames.** Since 0.6x the results also say what is missing from the recording:
+
+| Field | What |
+|---|---|
+| `lost` | The number of entries in `losses`; 0 if no loss was found. It is a number here. In a recording of the inputs (`POST /api/v1/capture`), `lost` is the list itself |
+| `losses` | The places where frames are missing or may be missing, in the order of the recording. The entries have the same fields as those of a recording's `lost`: `frame`, `frames`, `cause`, `estimated`, `filled`, `withinFrames`, `placeWithinFrames`. See [What `lost` shows](#what-lost-shows) |
+| `lostFrames` | The number of frames missing in all, counted and estimated. An entry whose `frames` is `null` adds nothing |
+| `behindMs` | The furthest that the app fell behind the analyzer during the recording, in milliseconds. It is always given, also if nothing was lost |
+
+- **Counted losses** (`cause` `"short"` or `"writer"`) have silence of the same length in their place, so the times after
+  them are right. The analysis leaves this silence out: no pop is found in it, and the resting level and the quietest
+  quarter second are not taken from it. `"writer"` means here that the part of the app that collects the recording fell
+  behind by more than 64 MB (43 s at 192 kHz).
+- **Estimated losses** (`"stream"` or `"unsettled"`) are listed only. The audio is left as it arrived, so everything after
+  such a loss can be in the recording too early by its length: `atS`, `startS`, `duration` and the times in `graph`. The
+  app cannot tell a loss from a lasting delay (see [What `lost` shows](#what-lost-shows)).
+- If `lost` is not 0, `checks` has a warning. It says how much is missing, at how many places and where the first one is,
+  and from what time on the times may be too early.
+- Losses after the last frame of the recording are not counted.
+- `behindMs` compares the time at which the app read each transfer with the time at which it was due according to the
+  earliest arrivals. A loss in the analyzer makes the later transfers late as well, so `behindMs` is then at least its
+  length.
+
+`lost` is also saved in the run's `.npz` file, as before, but its meaning has changed. Up to 0.63.0 it was the number of
+blocks thrown away plus the number of times the stream to the analyzer ran dry. Now three blocks lost in a row are one
+place, and blocks after the end of the recording do not count. The results of a run saved by 0.63.0 or earlier do not have
+these four fields.
+
+A listening run keeps 0.8 s of transfers queued with the analyzer (0.2 s before 0.6x), so that the app can be held up for
+longer before the stream runs dry. It therefore takes about 0.6 s longer to end. **This is not verified on a real
+analyzer**: neither the longer queue, nor what the analyzer does when the stream to it runs dry (pause, drop frames or
+delay them).
+
 ### Wow & flutter (`wf`)
 
 How steadily a turntable or a tape transport turns, from a steady test tone (`wf.carrier`: 3150 Hz, IEC 386 / DIN
