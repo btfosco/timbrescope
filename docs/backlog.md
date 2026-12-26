@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 25 December 2026, at version 0.66.0.
+Last updated: 25 December 2026, at version 0.67.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,16 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.67.0 (a listening run that keeps up and says what it lost; issue #10); for later, or the bench's:
+    - [ ] not verified on a real analyzer: the longer queue of transfers, the shorter one where it is refused, and
+          what the unit does when its queue runs dry (the bench's acceptance check)
+    - [ ] transfers that do not come back when a stream is closed are reported, and nothing recovers the
+          connection until the analyzer is opened again
+    - [ ] "Energy into" a load is too small for a transient with a gap in it, and is not marked as the duration is
+    - [ ] continuous mode started again keeps the earlier session's count of dry queues, so the first interruption
+          after it may not start the average again
+    - [ ] the check is still named "Every block of the listening kept"
+    - [ ] a hold-up longer than 0.8 s still loses frames (listed as an estimated loss)
   - Left from 0.66.0 (the pages put back after a sequence run; the settings locked during it); for later, or the
     owner's:
     - [ ] open for the owner (issue #6, question 15): a run made by a sequence shows its settings but can't apply

@@ -3,6 +3,137 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.67.0, 25 December 2026: a listening run keeps up with the analyzer, and says what it lost
+
+**What changed.** Switching transients listens to the inputs for the time you set. If the computer was busy, parts of
+the recording could be missing, and nothing on the results page said so. The run now keeps up through longer hold-ups,
+and if something is missing all the same, the results page says how much, at how many places and where the first one
+is.
+
+- **The app reads the analyzer in a thread that does nothing else.** What it reads goes into a queue (up to 64 MB, 43
+  s at 192 kHz) for a second thread, which turns it into volts. A listening run never throws a block away because the
+  app was slow to collect it. Before, 0.34 s of delay at 192 kHz was enough to lose one.
+- **A listening run keeps 0.8 s of transfers queued with the analyzer** (0.2 s before). If the whole app is held up
+  for less than that, the stream does not run dry. If the computer cannot queue that many, the run goes on with fewer,
+  but never with less than the 0.2 s that every stream has.
+- **"Switch the device now" appears once the recording has begun.** It used to appear before the stream was open, so a
+  pop in the first moments was not recorded. Until the recording begins, the line now says "Starting: don't switch the
+  device yet".
+- **The app switches between its own threads faster while a stream is open.** On the simulated analyzer, a second
+  thread that computed without a pause used to cause hundreds of gaps. It now causes none.
+- The threads that read the stream ask macOS for a higher quality of service. App Nap is off during a listening run or
+  a recording of the inputs. Nothing is installed for this.
+
+**What the results page says.** If frames are missing, a warning appears, for example: "Part of the recording may be
+missing: 48 ms at 0.76 s. Times after 0.76 s may be 48 ms too early. Run the measurement again. Closing other programs
+may help." The warning about lost blocks has been in the app since 14 November, but because of a mistake it never
+appeared.
+
+**Losses that the app can count** (a transfer that came back short, or the queue full) have silence of the same length
+in their place, so the times after them are right. The analysis leaves the silence out: no pop is found in it, and the
+resting level and the quietest quarter second are not taken from it. Before, a short transfer ended the run with an
+error.
+
+**Losses that only the arrival times suggest** are listed, and the audio is left as it arrived, as in a recording of
+the inputs. The times after such a loss may be too early by its length, and the warning says from what time on. The
+app cannot tell whether frames were lost or the computer only noticed the transfers late.
+
+**Peaks and transients at an estimated loss.** Where frames were lost and nothing was put in, the audio is joined, and
+the join can be a step that was not in the signal. If the A-weighted peak or the largest peak between the samples was
+found there, the warning says that it may come from the gap, and the results page marks that reading as not judged.
+The largest peak is a sample that was read, so it is not affected. If part of the transient may be missing, the
+transient duration is also marked as not judged, and the warning says that it may be too short.
+
+**If too much is missing.** If every stretch between the inserted silence is shorter than a quarter of a second, the
+resting level and the quietest quarter second are not stated, and the page does not say whether there was a pop.
+
+**A run that is cut short.** If the connection to the analyzer is closed before the time is up, the run is saved as
+stopped early, with the warning "Stopped early: what was recorded is saved." Before, it was saved as if it were
+complete. If the stream does not end at all, the run fails with a message, and nothing else can use the analyzer until
+the stream ends. If the recording is complete but the stream could not be stopped cleanly afterwards, the run is saved
+with a warning.
+
+**Closing the connection.** If the analyzer is disconnected while a stream is still running, the app now ends the
+stream first. If the stream does not end, the app no longer closes the connection under it. The connection stays open
+until the stream ends or the app quits, and the log says so.
+
+**Why.** On a real analyzer, listening runs at 192 kHz lost frames while the computer was busy, and one gap was 9216
+frames long (issue #10). The only sign was a number in the run's `.npz` file. It counted some losses several times and
+others not at all, and it included losses after the end of the recording.
+
+**How far readings move.** In a run that lost nothing, no reading moves. In a run with inserted silence, peaks, times
+and levels are measured on the rest of the recording. The readings of saved runs do not change.
+
+**What programs read now.** In the results of `pop`:
+
+- `lost` is the number of places where frames are missing or may be missing. It is still a number, and still in the
+  run's `.npz` file, but its meaning has changed: three blocks lost in a row are 1, not 3, and blocks after the end of
+  the recording do not count. In a recording of the inputs (`POST /capture`), `lost` is the list itself.
+- `losses` is that list, with the same fields as a recording's `lost`.
+- `lostFrames` is the sum of the frames missing at these places, counted and estimated. Places where the number is not
+  known add nothing.
+- `behindMs` is the longest delay with which the app read a transfer, in milliseconds. It is always given, even for a
+  run that lost nothing. The first five transfers of the stream are left out.
+- `queuedMs` is the length of the queue of transfers to the analyzer, in milliseconds. It is 800, or less if the
+  computer could not queue as many transfers.
+- `atJoin`, for each channel of a run with an estimated loss, lists the peaks that may come from the gap (`"peakAV"`,
+  `"truePeakV"`), and `"duration"` if the transient duration may be too short.
+- `stopFailed` gives the reason why the stream could not be stopped after the recording. It is there only in that
+  case.
+- `restV`, `quietRms`, `quietDbv` and `found` are `null` if too much of the recording is missing to state them.
+
+The results of runs saved by an earlier version do not have the new fields. The job's progress is now reported at most
+four times a second. Before, it was reported for every block, 23 times a second at 192 kHz.
+
+**Other pages.** Continuous mode, Data logging, Wow & flutter and a sweep from an outside source also read in a thread
+of their own when they only listen. They still keep 0.2 s queued, and a slow computer still costs them blocks, as
+before. In the driver, setting a tone on a session that has only listened now always starts a new stream. The app
+never does this. The 384 kHz check now counts how often the stream ran dry only up to the last block that it uses. If
+the app's own processing fails while a page listens, the page now shows that error at once. Before, it waited and then
+reported that no block came in time. If the stream runs dry in continuous mode, the average now starts again with the
+first block that reaches past the interruption. Before, it could start again a few blocks too early, and the average
+then held blocks from both sides of it.
+
+**Recordings of the inputs.** If transfers came back short just before an estimated loss, `placeWithinFrames` now
+covers them too, because the loss may be in one of them.
+
+**Known limits.**
+
+- Tested on the simulated analyzer only. These things are new for a real one: the longer queue (19, 38 and 75
+  transfers in each direction at 48, 96 and 192 kHz, where it was 5, 10 and 19), a timeout of 1.6 s for each of these
+  transfers (it was 1 s), a stream that goes on with fewer transfers if the computer refuses more, the wait for each
+  input transfer before the next pair is queued, a connection that stays open if the stream does not end, and the
+  higher quality of service of the threads that talk to it.
+- What a real analyzer does when the stream to it runs dry is not known: it may drop frames, pause or delay them.
+  Dropping and pausing were both simulated. If it pauses, no frame is missing, but the arrival times look the same, so
+  the app still says that part of the recording may be missing.
+- If transfers do not come back when the stream is closed, the app reports it, but does nothing to recover the
+  connection.
+- It is not known what held the app up when the computer was not busy. Load from other programs alone did not cause a
+  loss in the tests.
+- A hold-up longer than 0.8 s still loses frames. They are then listed as an estimated loss.
+- A listening run takes about 0.6 s longer to end, because the queued transfers are played out (as silence).
+- Sweeps and the captures of the DAC check use a different path and are not changed (issue #11).
+
+**Not verified on a real analyzer.** This applies to the new points under Known limits. It is also not verified that
+`behindMs` stays near 0 in a clean run, or that the losses seen at the bench are gone.
+
+**Checked.** Built and tested on the simulated analyzer and on a modelled device that loses or delays what is read too
+late: no analyzer was used and no sound was played. The change was examined three times before release. The first
+examination led to these corrections: stopping and failing no longer wait for room in a queue; a loss at the very
+start or end of the recording is listed; a transfer that the computer refuses is taken back, and a longer queue that
+is refused becomes a shorter one; one event is listed once; a length that is only a bound is called "up to"; and a
+peak found at a gap is marked. The second led to these: the shorter queue never holds a pair too many; an unplugged
+analyzer is reported as unplugged; the connection is not closed under a stream that is still open; a loss inside the
+last transfer is listed; and a transient with a gap in it is marked. The new text in the window, the Guide and the
+documents was proofread, together with the other paragraphs of this entry, and 64 sentences were corrected. The whole
+check ran on the release: 12,000 tests passed, 5 failed, and all 13 parts of the window's self-test passed. Two of the
+five were faults in new text: the explanation of the check "Every block of the listening kept" had six sentences where
+a check's explanation has at most three, and the API guide used a phrase that is the retired name of a setting. Both
+were corrected. The other three depend on timing and failed on the busy computer. The five files and seven more that
+read the corrected words were then run by themselves: 850 tests passed, and one walk through a page ran out of time on
+the busy computer and passed when run alone. The whole check was not repeated after that change to three sentences.
+
 ## Version 0.66.0, 25 December 2026: after a test sequence, every page has the settings it had before
 
 **What changed.** When the run of a test sequence ends, every setting is as it was when the run started: the settings
