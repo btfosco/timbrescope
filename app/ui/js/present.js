@@ -959,6 +959,8 @@
     + (p.source === 'dac' && (p.record || []).length ? `<div class="detail-sub">The other readings, procedure by procedure</div>${sharedHtml(page, p)}${scrollBox(sectionsHtml(page, p.record, p.recordShared), 'The other readings')}` : '');
   P.stepsOpen = (page) => { const o = ui('presentDetail', page); return !!(o && o.run === runOf(page) && o.fig === '#steps'); };
   const everyOpen = P.everyOpen = (page) => { const o = ui('presentDetail', page); return (o && o.run === runOf(page) && o.fig === '*') || (!o && !!(QA.S.ui.tilesAll || {})[page]); };
+  // (how many of the run's recordings were made a second time, after lost frames: app.lost.repeated_words)
+  const againSaid = (p) => (p.repeated ? ' · ' + escNb(p.repeated) : '');
   const detailHtml = (page, p, tiles) => {
     const open = ui('presentDetail', page);
     if (p.kind === 'sweep' && P.stepsOpen(page)) {
@@ -967,12 +969,12 @@
     }
     if (tabled(p) && everyOpen(page)) {
       const then = p.kind === 'sweep' ? QA.lowerFirst(stepsTitle(p)) : (p.tables || []).map((t) => QA.lowerFirst(t.title.split(',')[0])).join(', ');
-      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${everySweepHtml(page, p)}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${(p.figures || []).length} figures${then ? ', then ' + esc(then) : ''}${againSaid(p)}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${everySweepHtml(page, p)}</section>`;
     }
     if (everyOpen(page)) {
       // (a row of typed words, marked where made, is no result: not counted)
       const n = p.source === 'dac' ? (p.record || []).reduce((a, s) => a + (s.rows || []).filter((r, i) => !/^\s/.test(r[0]) && (s.typed || []).indexOf(i) < 0).length, 0) : tiles.length;
-      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
+      return `<section class="detail" aria-label="All results"><div class="card-head"><h2 class="hd"><b>All results of the run</b></h2><span class="muted" style="font-size: 12px">${n} ${p.source === 'dac' ? 'readings, procedure by procedure' : 'cards'}${againSaid(p)}</span><span class="grow"></span><button type="button" class="x" data-act="present-detail" data-fig="*" aria-label="Close all results">×</button></div>${p.source === 'dac' ? sharedHtml(page, p) : ''}${scrollBox(recordHtml(page, p, tiles), 'All results')}</section>`;
     }
     if (!open || open.run !== runOf(page)) return '';
     const f = (p.figures || []).find((x) => x.id === open.fig);
@@ -1077,7 +1079,7 @@
     return r.hover ? `<th scope="row" class="what ck-name" tabindex="0" data-tip="${esc(r.hover)}" aria-describedby="${tipId(r.hover)}">${inner}</th>` : `<th scope="row" class="what">${inner}</th>`;
   };
   // (0.52.0, G4) which limits the verdict shown was graded against, from the results' gradedAgainst, as the report and
-  // the CSV say it (app.present.BASIS_WORDS)
+  // the CSV say it (app.present.BASIS_WORDS); nothing where no channel was judged
   const basisOf = (page) => {
     const g = ((QA.S.results || {})[page] || {}).gradedAgainst;
     return g === 'today' ? 'graded against today’s limits' : g === 'saved' ? 'graded against the limits saved with the run' : '';
@@ -1096,7 +1098,7 @@
     });
     const said = [p.stopped ? `<span class="ck-limit">${esc(L.head + ': ' + p.stopped)}</span>` : '']
       .concat(counts.length ? counts : [`<span>${esc(L.head === 'No checks made' ? 'No checks made' : 'Nothing to report: the after-run checks found nothing to say')}</span>`])
-      .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${escNb(L.limit)}${basisOf(page) ? ` <span class="muted">(${esc(basisOf(page))})</span>` : ''}</span>`] : []).filter(Boolean)
+      .concat(L.limit && (p.grade || {}).inForce ? [`<span class="ck-limit">${escNb(L.limit)}${basisOf(page) && (p.grade || {}).state !== 'ungraded' ? ` <span class="muted">(${esc(basisOf(page))})</span>` : ''}</span>`] : []).filter(Boolean)
       .join('<span class="sep" aria-hidden="true"> · </span>');
     const open = P.checksOpen(page);
     const toggle = counts.length ? `<button type="button" class="ck-toggle" data-act="present-checks" aria-expanded="${open}">${open ? 'Hide checks ▴' : 'Show checks ▸'}</button>` : '';

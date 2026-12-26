@@ -1555,15 +1555,10 @@ BASIS = {"saved": "graded against the limits saved with the run", "today": "grad
          "recalculated": "graded against today's limits"}
 
 
-def _basis_of(rec: dict) -> str:
-    return "recalculated" if rec.get("_mode") == "analysed again" else rec.get("_gradedAgainst") or "saved"
-
-
 def _not_judged_line(rec: dict, head: Optional[str] = None) -> str:
-    """(0.52.0, G4) A run not judged, in a line as a graded one is: its run, its measurement, Not judged and the cause,
-    and which limits."""
+    """(0.52.0, G4) A run not judged, in a line as a graded one is: its run, its measurement, Not judged and the cause."""
     what = ST.TITLES[rec["meas"]] if head is None else f"{head} ({ST.TITLES[rec['meas']]})"
-    return W.minus(f"{rec['id']} · {what} · Not judged: {rec['_notJudged']}") + _basis_words({"basis": _basis_of(rec)})
+    return W.minus(f"{rec['id']} · {what} · Not judged: {rec['_notJudged']}")
 
 
 def _basis_words(g: dict) -> str:
@@ -1657,7 +1652,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
 
         def run_line(rec, pad=""):
             v = rec.get("verdict")
-            verdict = ((f" · Not judged: {rec['_notJudged']}" + _basis_words({"basis": _basis_of(rec)})) if rec.get("_notJudged") else "") \
+            verdict = (f" · Not judged: {rec['_notJudged']}" if rec.get("_notJudged") else "") \
                 if v is None else (" · PASS" if v["pass"] else " · FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})" \
                 + (" · recalculated, against today's limits" if rec.get("_mode") == "analysed again" else
                    " · graded against today's limits" if rec.get("_gradedAgainst") == "today" else "")

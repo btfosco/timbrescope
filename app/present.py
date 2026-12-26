@@ -157,6 +157,9 @@ def _present(m: str, got: Dict[str, Any], mode: str = "as measured", limits: Opt
     if out["stopped"] == FLOOR_CANCELLED:             # every step was read: only the floor after them is left out
         out["stopped"], out["floorOnly"] = "stopped during the noise floor, after every step: the floor trace is left out", True
     out["line"] = _line(out, res)
+    again = LO.repeated_words(res)
+    if again:                                          # (said beside the count of All results, no warning)
+        out["repeated"] = again
     out["headline"] = headline(out)
     inf = inferred_of(m, got)
     if inf:                                            # (a setting its record does not hold, as it was made: inferred)

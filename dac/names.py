@@ -884,9 +884,10 @@ INFO.update({
     "flatpeaks": "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than "
                  "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks result.",
     "acqlost": "If part of a recording may be missing, the app makes that recording again: this check appears if the second one may "
-               "have a gap too, or if it could not be made again, for example because a DAC plays its test file only once. The "
-               "results are shown, but the run is not judged against limits, and neither are the checks of a DAC run that "
-               "need the whole recording. Run the measurement again: closing other programs may help.",
+               "have a gap too, or if it could not be made again, for example because a DAC plays its test file only once, or "
+               "because the first one overloaded. The results are shown, but the run is not judged against limits, and neither "
+               "are the checks of a DAC run that need the whole recording. Run the measurement again: closing other programs "
+               "may help.",
     "lost": "A missing part that the app could count is filled with silence of the same length, so the times after it are "
             "right. A part that it could only estimate from the arrival times of the data is not filled, and the times "
             "after it may be too early. A peak found at such a gap may come from the gap and not from the device.",

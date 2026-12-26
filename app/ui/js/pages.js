@@ -2914,6 +2914,9 @@
       const p = part(c.failed.part);
       out = { cls: 'failed', state: `Failed ${QA.fmtDay(p.made, true)}` };
       lines.push((p.name ? p.name + ': ' : '') + c.failed.words + '.');
+    } else if (q.state === 'notJudged' || d.state === 'notJudged') {
+      out = { cls: 'none', state: 'Not judged', dac: q.state !== 'notJudged' };
+      lines.push(`Part ${q.state === 'notJudged' ? '1 of 2 (nothing playing)' : '2 of 2 (with a DAC)'}: part of a recording may be missing. Run it again. Closing other programs may help.`);
     } else if (q.state === 'otherFirmware' || d.state === 'otherFirmware') {
       out = { cls: 'outOfDate', state: 'Checked with other firmware' };
       lines.push('It counts as not checked: characterise again.');
@@ -3169,7 +3172,7 @@
     const on = (p) => p.enabled && !(blocked && CH_PLAYS[p.key]) && (p.key !== 'check384' || !!(eff.unbalanced || eff.balanced || eff.shorted));
     const bw = (C.baselines || []).find((x) => x.wiring === sh.baselineWiring);
     // beside the 384 kHz check's tick: its part with nothing playing as saved (the tick reads that part again)
-    const quiet384 = () => { const q = (((C.check384 || {}).parts) || []).find((x) => x.key === 'quiet') || {}; return q.state === 'passed' ? `Passed ${QA.fmtDay(q.made, true)}.` : q.state === 'failed' ? `Failed ${QA.fmtDay(q.made, true)}.` : q.state === 'otherFirmware' ? 'Checked with other firmware.' : 'Not checked yet.'; };
+    const quiet384 = () => { const q = (((C.check384 || {}).parts) || []).find((x) => x.key === 'quiet') || {}; return q.state === 'passed' ? `Passed ${QA.fmtDay(q.made, true)}.` : q.state === 'failed' ? `Failed ${QA.fmtDay(q.made, true)}.` : q.state === 'notJudged' ? 'Not judged: part of a recording may be missing.' : q.state === 'otherFirmware' ? 'Checked with other firmware.' : 'Not checked yet.'; };
     // beside a part: each rate's state, as the card says it (every part is read at every rate)
     const perRate = (rows) => (rows || []).map((x) => chKhz(x.rate) + ': ' + QA.lowerFirst(QA.charRateItem(x).state)).join('; ') + '.';
     const beside = (p) => (p.key === 'unbalanced' || p.key === 'balanced' ? perRate((((C.chars || {})[p.key]) || {}).dac)

@@ -2647,7 +2647,7 @@
    "title": "384 kHz sample rate",
    "hover": "Frequencies up to 192 kHz, offered once both check parts pass.",
    "paras": [
-    "Capture at 384 kHz reaches 192 kHz, for a DAC’s output above the audio band. It is the fourth choice of Analyzer sample rate, 384 kHz · capture only, and it is always shown. You can choose it only for an analyzer whose own 384 kHz check has passed in both parts, with the firmware it runs now. Until then it is greyed out, and the line under it says why: not checked on this analyzer, its check failed, or the check was made with other firmware.",
+    "Capture at 384 kHz reaches 192 kHz, for a DAC’s output above the audio band. It is the fourth choice of Analyzer sample rate, 384 kHz · capture only, and it is always shown. You can choose it only for an analyzer whose own 384 kHz check has passed in both parts, with the firmware it runs now. Until then it is greyed out, and the line under it says why: not checked on this analyzer, its check failed or was not judged, or the check was made with other firmware.",
     "Capture only: the analyzer’s outputs stay silent at 384 kHz, so only the measurements that listen run there (Noise & hum, Level & distortion with its signal off, Switching transients, and the DAC measurements, where this computer plays to the DAC). A measurement that plays is refused at that rate; to play again, choose another rate. A run made at 384 kHz is saved with the date of the check it rested on."
    ]
   },
@@ -2857,7 +2857,7 @@
     "A figure given as a range (−81.0 to −78.0 dB: products under the noise could add up to the higher), or as a bound, is held by one rule, the same for every limit: it passes only where the whole range passes, fails only where the whole range fails, and otherwise is not judged, with the cause (“the limit lies inside the range −81.0 to −78.0 dB”). So a range the limit cuts is not judged, Three-tone’s totals included.",
     "A figure under the noise is given as a bound: < −99.9 dB, the level a product must pass to be seen there, rounded up. A < bound under an at most limit passes it, and above it is not judged; a < bound at or under an at least limit fails it.",
     "A limit set on both channels is never passed on one channel’s figure. A fail on either channel is a fail. Otherwise, where a channel the run measured has no figure, or only a bound or a rounding that can’t settle the limit, the run is Not judged: it has no Pass or Fail, and the words beside it name the cause (“Limit not judged: THD+N has no figure on R.”). A channel the run did not measure, as in a project that measures one channel, plays no part.",
-    "The window, the report, the run’s CSV and the API say the same verdict, the same cause and which limits it was graded against: the limits saved with the run, or, after Regrade against current limits, today’s limits. A report or a CSV made while the page shows today’s grading carries today’s.",
+    "The window, the report, the run’s CSV and the API say the same verdict, the same cause and, for a Pass or a Fail, which limits it was graded against: the limits saved with the run, or, after Regrade against current limits, today’s limits. A report or a CSV made while the page shows today’s grading carries today’s.",
     "A run’s Pass or Fail is the one saved with it. A run saved by a version before 0.52.0 was graded by that version’s rules (a figure as printed, a range by its lower end, a Pass on one channel when the other could not be judged, PASS on R), and shows that verdict until you regrade it."
    ]
   },
@@ -5152,7 +5152,7 @@
    "hover": "Whether part of any recording of the run may be missing.",
    "title": "Every recording complete",
    "paras": [
-    "If part of a recording may be missing, the app makes that recording again: this check appears if the second one may have a gap too, or if it could not be made again, for example because a DAC plays its test file only once. The results are shown, but the run is not judged against limits, and neither are the checks of a DAC run that need the whole recording. Run the measurement again: closing other programs may help."
+    "If part of a recording may be missing, the app makes that recording again: this check appears if the second one may have a gap too, or if it could not be made again, for example because a DAC plays its test file only once, or because the first one overloaded. The results are shown, but the run is not judged against limits, and neither are the checks of a DAC run that need the whole recording. Run the measurement again: closing other programs may help."
    ]
   },
   "check_lost": {
@@ -6164,14 +6164,14 @@
    "title": "Part 1 of 2 (nothing playing)",
    "hover": "Inputs shorted: noise, the largest line, lost blocks and the true rate.",
    "paras": [
-    "The 384 kHz check’s first part, with the inputs shorted and nothing playing. Each input range’s noise is read at 192 and at 384 kHz, then 20 s are captured at 384 kHz without a break, for lost blocks and the true rate. It needs no project, and takes about a minute plus the analyzer’s settling after each change of rate."
+    "The 384 kHz check’s first part, with the inputs shorted and nothing playing. Each input range’s noise is read at 192 and at 384 kHz, then 20 s are captured at 384 kHz without a break, for lost blocks and the true rate. If part of a recording may be missing, the part is not judged: run it again. It needs no project, and takes about a minute plus the analyzer’s settling after each change of rate."
    ]
   },
   "check384_dac": {
    "title": "Part 2 of 2 (with a DAC)",
    "hover": "A DAC’s tones read at 192 and 384 kHz must agree.",
    "paras": [
-    "The 384 kHz check’s second part: a DAC this computer plays to, both its channels connected, in a PCM format, checked and confirmed as for any DAC test. A 997 Hz tone, a 19.1 kHz tone and the 997 Hz tone on the left channel alone are read at 192 kHz and then at 384 kHz, and must agree; at 192 kHz every tone must be found. The analyzer’s outputs stay silent: the tones come from the DAC."
+    "The 384 kHz check’s second part: a DAC this computer plays to, both its channels connected, in a PCM format, checked and confirmed as for any DAC test. A 997 Hz tone, a 19.1 kHz tone and the 997 Hz tone on the left channel alone are read at 192 kHz and then at 384 kHz, and must agree; at 192 kHz every tone must be found. If part of a recording may be missing, the part is not judged: run it again. The analyzer’s outputs stay silent: the tones come from the DAC."
    ]
   },
   "c384_noise": {

@@ -1607,17 +1607,16 @@ def view_of(m: str, rec: dict) -> Optional[dict]:
 def verdict_said(view: Optional[dict], rec: Optional[dict] = None) -> str:
     """(0.52.0, G4) A run's verdict in force as its page says it, for its CSV: "PASS", "FAIL: THD+N", "Not judged: THD+N
     has no figure on R.", with the limits it was graded against ("graded against the limits saved with the run" or
-    "graded against today's limits"); "" where no verdict is in force."""
+    "graded against today's limits") where any judged it; "" where no verdict is in force."""
     p = getattr((view or {}).get("page"), "p", None) or {}
     g = p.get("grade") or {}
     if not g.get("inForce"):
         return ""
     if g.get("state") == "ungraded":
-        said = "Not judged" + (f": {g['why']}" if g.get("why") else "")
-    else:
-        word = {"fail": "FAIL", "marginal": "MARGINAL"}.get(str(g.get("overall") or g.get("state")), "PASS")
-        lim = str((p.get("line") or {}).get("limit") or "")
-        said = word + (f": {lim.split(': ', 1)[1]}" if word == "FAIL" and lim.startswith("limit FAIL: ") else "")
+        return "Not judged" + (f": {g['why']}" if g.get("why") else "")
+    word = {"fail": "FAIL", "marginal": "MARGINAL"}.get(str(g.get("overall") or g.get("state")), "PASS")
+    lim = str((p.get("line") or {}).get("limit") or "")
+    said = word + (f": {lim.split(': ', 1)[1]}" if word == "FAIL" and lim.startswith("limit FAIL: ") else "")
     from . import present as PR
     rec = rec or {}
     against = rec.get("_gradedAgainst") or ("today" if rec.get("_mode") == "analysed again" else "saved")

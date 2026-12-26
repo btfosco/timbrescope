@@ -3139,8 +3139,8 @@ value changes; only which verdict a figure gets.
   ([Recordings that lost frames](#recordings-that-lost-frames)).
 - One run, one account: `GET /results/{m}` carries `gradedAgainst`, `saved` (the verdict saved with the run) or `today`
   (analysed again, or regraded on request); the window, the report (its grade's `basis`, `today` for a run regraded on
-  its page) and the run's CSV (its row `verdict`, "PASS", "FAIL: …" or "Not judged: …", with "(graded against the
-  limits saved with the run)" or "(graded against today's limits)") say the same. A report or CSV made while the page
+  its page) and the run's CSV (its row `verdict`: "PASS" or "FAIL: …" with "(graded against the
+  limits saved with the run)" or "(graded against today's limits)", or "Not judged: …" with the cause alone) say the same. A report or CSV made while the page
   shows today's grading carries today's. A run shown as measured keeps the verdict saved with it until you regrade it.
 - A run saved before 0.52.0 keeps the verdict it saved, graded by its version's rules, in the window, the report, the
   CSV and `GET /results/{m}` alike; a regrade (`POST /api/v1/results/{m}/analysis` with `regrade` true, the window's
@@ -4408,16 +4408,18 @@ connected once its own 384 kHz check has passed in both parts with the firmware 
 15 December 2026). `GET /api/v1/analyzer/check384` → `{available, case, words, why, checkedAt, connected, parts,
 tolerances, notMeasured, figureHints, running}`: `case` is `noAnalyzer`, `notChecked` (never run on this unit),
 `partMissing` (one part not run), `failed` (a part saved failed: `words` "Its 384 kHz check failed on 14 Dec 2026"),
+`notJudged` (since 0.6x: part of a recording may be missing in a part saved),
 `otherFirmware` (a part saved with other firmware, or a firmware that can't be read: counts as not made) or `passed`;
 `words` is the case in twelve words at most (what the greyed control says), `why` two or three sentences, and
 `checkedAt` the date of the check availability rests on (`GET /state`'s `capture384` begins the same, its `parts` a dict
 `{quiet, dac}` of each part's state; here `parts` is a list). Each of `parts` (`quiet`, then `dac`) gives `{key, name,
 hint, state, made, madeWords, firmware, rows, notes, head, steps, reads}`: `state` is `none` (not saved, or saved in a
 shape this version can't read), `failed` (saved, but not whole: a figure this version reads missing, or not passed),
+`notJudged` (since 0.6x: part of a recording may be missing; to be run again),
 `otherFirmware` or `passed`; each row `{id, figure,
 where, input, at384, at192, readUnit, value, unit, limit, verdict}`: the figure read at 384 and at 192 kHz (in
 `readUnit`), the figure judged (`value`, in `unit`: their difference, or the reading itself where only 384 kHz reads it),
-its limit in words and its verdict (`pass`, `fail` or `not read`; a row not read is no pass). A part that failed is saved
+its limit in words and its verdict (`pass`, `fail`, `not read` or `not judged`; only `pass` is a pass). A part that failed is saved
 with its rows. `tolerances` lists each limit `{name, figure, value, unit, from}`, `notMeasured` what the check does not
 measure (the response from 86 to 173 kHz, the level calibration beyond its two tones, the rejection above 192 kHz, the
 inputs' absolute polarity at 384 kHz), `figureHints` each figure's hint. `GET /api/v1/analyzer/check384.csv`: the same as
@@ -5033,21 +5035,30 @@ and the results say what happened:
 
 | Field | What |
 |---|---|
-| `acquisitions` | `{"repeated", "withLosses"}`. `repeated` is the number of recordings that were made again. `withLosses` is the number of recordings that the run used although frames may be missing from them. Both are always there, and both are 0 for a clean run |
+| `acquisitions` | `{"repeated", "withLosses"}`. `repeated` is the number of recordings that were made again and used; the window gives it in the heading of "All results" ("1 recording repeated after lost frames"). `withLosses` is the number of recordings that the run used although frames may be missing from them. Both are always there, and both are 0 for a clean run |
 | `losses` | Only if `withLosses` is not 0: the places where frames may be missing. The entries have the same fields as those of a recording's `lost` (`frame`, `frames`, `cause`, `estimated`, `filled`, `withinFrames`, `placeWithinFrames`; see [What `lost` shows](#what-lost-shows)), and `acquisition`, which says which recording it is: `"1 kHz, −10 dBV"`, `"the sweep"`, `"outputs silent"`, `"Tone at −1 dB, one input range up"`. `frame` is counted from the first frame of that recording that the measurement uses |
 
 - **The second recording is made in the same way as the first**: the same signal at the same level, after the same checks
-  (the ceiling, the hookup, the outputs, the inputs' limit). The first recording is thrown away. There is no second
-  recording after Stop, after the outputs were switched off, or after an input went past its limit.
+  (the ceiling, the hookup, the outputs, the inputs' limit). The first recording is thrown away.
+- **The first recording is looked at before the second is made**, as if no frames were missing. There is no second recording
+  after Stop, after the outputs were switched off, if the recording overloaded or an input went past its limit, or if the
+  run would have ended, refused or changed the level because of the first one. A stepped sweep that stops at a THD+N or an
+  IMD you set therefore stops there even if frames are missing from the step.
 - **Some recordings are not made again**, because the second would not be the same:
   - captures of a DAC that plays its signal only once, in step with the recording: test files, signals between two
     pilots, and DSD. A PCM signal that the app plays to an audio device goes on playing, so its capture is made again;
   - recordings timed from a change just made: the attenuator's release (`thd.release` `Measure`), the settling of the input
-    ranges (`noise.settleTime` `Measure`), and, in the analyzer's characterisation, the settling after a change of sample
-    rate and the polarity check.
+    ranges (`noise.settleTime` `Measure`), the sample-rate settling time (`POST /analyzer/relock`), and, in the analyzer's
+    characterisation, the settling after a change of sample rate and the polarity check;
+  - recordings that follow each other evenly so that a drift cancels or a settling shows: the readings of a sweep's step
+    that settles, and the pairs that the characterisation compares two input ranges with. A reading of a step with
+    missing frames is left out, and the step goes on until enough others agree.
 - **All losses here are estimated.** They are found from the arrival times of the transfers and from the times at which
-  the app sent them. Nothing is put in a gap (`filled` is false). `frames` is `null` for a loss just before the end of the
-  recording. Up to `withinFrames` frames may then be missing.
+  the app sent them. Nothing is put in a gap (`filled` is false). `frames` is `null` where only the
+  arrival times are uneven. Up to `withinFrames` frames may then be missing.
+- **What is not reported**: transfers that arrive late just before the end of a recording, and a delay of less than half a
+  transfer (about 5 ms at 192 kHz, 21 ms at 48 kHz) that begins within the first five transfers that a run uses, if the
+  analyzer always had something left to play. A busy computer looks the same.
 - If `withLosses` is not 0, `checks` has a warning (`id` `"run.losses"`), and the results page shows it above the results:
   how much may be missing, where, and in which recording.
 - **Such a run is not judged against limits**: `verdict` is `null`, whether it would pass or fail. If a limit is set for the
@@ -5058,13 +5069,22 @@ and the results say what happened:
   - Stream continuity. Its other recordings are still checked. A slip or a glitch is not reported for the recording;
   - the other path checks that read the recording: the sample rate, the output level, the word length (by toggle, by the
     tone under one LSB and by dither), left and right, DoP and de-emphasis;
+  - the path checks that take their full scale or their reference from the recording, even if their own signal is whole. The
+    same goes for a later run that uses the levels of a device check with a loss: its `dac.record` has `earlierLevelsLost`,
+    and its notes say so;
   - the checks of one recording against itself or against a second one: the two input ranges, FFT against filters, tones
-    plus noise, power against synchronous averaging, resampled against not, the known distortion and the staircase;
+    plus noise, power against synchronous averaging, resampled against not, the known distortion and the staircase. In the
+    two input ranges, no harmonic is then called limited by the analyzer, or clear of it;
   - the clock's timing is not taken from the recording if another one can give it.
 - A loss in a recording whose data is not used does not count: the wait for the inputs to settle, the search for the
-  input range before a DAC capture, and a DAC capture that was replaced by one on another range or with quieter pilots.
-- The analyzer's characterisation and the 384 kHz check have no such fields. They say it in their `notes`. A baseline read
-  from a recording with a loss is saved and flagged.
+  input range, the short recordings that find a level, and any recording that was replaced by one on another range, at
+  another level or with quieter pilots, or that a sweep left out.
+- The analyzer's characterisation has no such fields. It says it in its `notes`. A baseline read from a recording with a loss
+  is saved and flagged. **The 384 kHz check** is not judged if a recording of it may have lost frames: every row's verdict
+  is `not judged`, the part's `state` is `notJudged`, and 384 kHz stays unavailable until that part has been run again and
+  passed. A part that passed before with the same firmware is not replaced.
+- **The sample-rate settling time and a path's gain** are not taken from a recording with a loss: nothing is saved, and the
+  request answers 409 `recording_lost`.
 
 Runs saved before 0.6x do not have these fields. **None of this has been tried on a real analyzer.** As with a recording of
 the inputs, the app cannot tell whether the analyzer lost frames or only paused, so it says "may be missing".
@@ -6230,7 +6250,8 @@ place, and blocks after the end of the recording do not count. The results of a 
 fields.
 
 A listening run keeps 0.8 s of transfers queued with the analyzer (0.2 s before 0.67.0), so that the app can be held up for
-longer before the stream runs dry. It therefore takes about 0.6 s longer to end. If the computer cannot queue that many
+longer before the stream runs dry. It therefore takes about 0.6 s longer to end: a run that you stop ends within about two
+seconds. If the computer cannot queue that many
 transfers, the run goes on with those that were queued (`queuedMs`), if they last at least 0.2 s. **The longer queue is not
 verified on a real analyzer.** It is also not known what a real analyzer does when the stream to it runs dry: it may pause,
 drop frames or delay them.

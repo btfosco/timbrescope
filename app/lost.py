@@ -6,14 +6,15 @@ where, how much at the most, and what to do. A run that has such a record is not
 DAC run's checks don't judge that record (app.dacanalyse)."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from qa403 import acquisitions as A
 
 from . import words as W
 
 CHECK, REASON = "run.losses", "acquisition-lost"
-AGAIN = "Run the measurement again. Closing other programs may help."
+OTHERS = "Closing other programs may help."
+AGAIN = f"Run the measurement again. {OTHERS}"
 UNGRADED = "Part of a recording may be missing."                 # why a limit judges nothing in such a run
 SAID = "Results from it may be wrong. The run is not judged against limits."
 CAPTURES = {"": "", "up": ", one input range up", "again": ", read again"}       # a DAC capture's name after its part's
@@ -45,25 +46,60 @@ def counts(tally: Dict[str, Any]) -> Dict[str, int]:
     return {"repeated": int(tally["repeated"]), "withLosses": int(tally["withLosses"])}
 
 
-def note(tally: Dict[str, Any], since: int = 0) -> Optional[str]:
+def repeated_words(results: Optional[dict]) -> str:
+    """How many of the run's recordings were made a second time, beside its other particulars; "" where none was."""
+    got = (results or {}).get("acquisitions")
+    n = got.get("repeated") if isinstance(got, dict) else 0
+    return f"{n} recording{'s' * (n != 1)} repeated after lost frames" if isinstance(n, int) and n > 0 else ""
+
+
+def note(tally: A.Tally, said: Optional[list] = None) -> Optional[str]:
     """Where what is read is saved as figures rather than as a run (the analyzer's characterisation, the 384 kHz check):
-    a note for each record since the first `since` entries of the tally that lost frames, or None."""
-    new = tally["losses"][since:]
-    if not new:
+    a note for the records of the tally that lost frames and are not in `said` yet (they are after), or None."""
+    said = [] if said is None else said
+    records = [a for a in tally.accounts if a.losses and not any(a is b for b in said)]
+    if not records:
         return None
-    places = list(dict.fromkeys((str(e["of"]), e["rate"]) for e in new))
+    said.extend(records)
+    new = [dict(e, of=a.of, rate=a.rate) for a in records for e in a.losses]
     fs = new[0]["rate"]
     of = [dict(e, frame=e["frame"] * fs / e["rate"], frames=e["frames"] and e["frames"] * fs / e["rate"],
                withinFrames=e["withinFrames"] and e["withinFrames"] * fs / e["rate"],
                acquisition=acquisition_words(e["of"], "") + f", {W.sig(e['rate'] / 1000)} kHz sample rate") for e in new]
-    return f"{head(of, len(places), fs)}. Figures read from it may be wrong. Do this part again. Closing other programs may help."
+    return f"{head(of, len(records), fs)}. Figures read from it may be wrong. Do this part again. {OTHERS}"
+
+
+def goes_on(ctx) -> Callable[[Any], bool]:
+    """What a run asks before it plays the same once more for a record that lost frames (qa403.acquisitions.acquiring's
+    `again`): no stop was asked for, and that record read no more at the device than the run may reach there: past it a run
+    stops, or a check says so, and plays nothing more at that level."""
+    def may(rec):
+        from . import engine as E
+        if ctx.should_stop():
+            return False
+        top = E.recorded_top_dbv((rec.left, rec.right), rec.fs)
+        return top is None or top <= E.input_limit_dbv(ctx.settings) + 0.1
+    return may
+
+
+def passes(check: Callable[[Any], Any]) -> Callable[[Any], bool]:
+    """`again` for an acquisition whose record the run holds to `check`, which raises where the run ends there: the same
+    check, asked before the same plays once more."""
+    def may(rec):
+        from . import engine as E
+        try:
+            check(rec)
+        except (E.MeasureError, E.Cancelled):
+            return False
+        return True
+    return may
 
 
 def counted(meas: str, fn):
     """A measurement's acquisition, with the count of its single acquisitions kept in the recording's meta, and none of
-    them taken again once a stop was asked for."""
+    them taken again where the run would not have gone on (goes_on)."""
     def acquire(ctx):
-        with A.counted() as tally, A.acquiring(again=lambda: not ctx.should_stop()):
+        with A.counted() as tally, A.acquiring(again=goes_on(ctx)):
             raw = fn(ctx)
         meta = getattr(raw, "meta", None)
         if isinstance(meta, dict):
