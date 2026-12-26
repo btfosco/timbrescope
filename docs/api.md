@@ -71,6 +71,7 @@ This page says how to use them.
   - [A frequency sweep from an outside source (tvf.source)](#a-frequency-sweep-from-an-outside-source-tvfsource)
   - [Switching transients (pop)](#switching-transients-pop)
   - [Wow & flutter (wf)](#wow--flutter-wf)
+  - [Impulse & step response (impulse)](#impulse--step-response-impulse)
   - [Data logging (trend)](#data-logging-trend)
   - [IMD (imd)](#imd-imd)
   - [IMD, your own pair and the orders read](#imd-your-own-pair-and-the-orders-read)
@@ -384,7 +385,7 @@ The app enforces these; a script must also respect them in what it asks for.
   `wave` (Square & triangle response), `imd` (IMD), `maxout` (Maximum output), `trend` (Data
   logging), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter), and the
   DAC's own: `dac` (DAC: device and path), `nmod` (Noise modulation), `oob` (Out-of-band tests), `lowlevel` (Low-level
-  signals), `jtest` (J-test & jitter). Pages are those plus
+  signals), `jtest` (J-test & jitter), `impulse` (Impulse & step response, since 0.6x). Pages are those plus
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`; with no project open,
   `projects` (the Projects page) and `analyzer` (since 0.54.0, see
   [the window](#the-window-pages-self-test-quitting)).
@@ -519,7 +520,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   409 `capture_only`, so at this rate `noise`, `pop`, `thd` with `wave` `"Off: listen only"`, `trend` with no signal,
   `wf` from an outside source and live listening run. Setting `capture384` back to `"Off"` while the rate is 384000 returns the rate to 192000;
   setting the rate to 384000 while it is off is a 400. Since 0.44.0 a change of `rate` to 48000, 96000 or 192000 that leaves `capture384` out sets it `"Off"` with the rate.
-- The DAC measurements (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`) play digital codes to a DAC and nothing from the
+- The DAC measurements (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `impulse`) play digital codes to a DAC and nothing from the
   analyzer's outputs; `thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd` and `trend` do the same when `dac.source` is `"Audio
   device"` or `"Test files"`. Such a run's results are the generic DAC result: `generic: "dac"`, `summary`, `checks`,
   `channels` (the headline figures, null for a dash), `graph.views` (each `{title, x, y, series}`) and `dac` (the
@@ -543,7 +544,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   as they stand after the clock's gate and a break in the stream: a figure shown as a dash is null there, with no
   reading beside it. On the audio-device route the device check
   and `thd` also play `pcm:t0`, PCM full scale as plain PCM words on the same DoP stream, for the offset; `lowlevel`
-  has a DSD form (the tone from two profiles, and low-level tones), while `xtalk`, `trend`, `nmod` and `jtest` are
+  has a DSD form (the tone from two profiles, and low-level tones), while `xtalk`, `trend`, `nmod`, `jtest` and `impulse` are
   refused in DSD with `dac_not_built`.
 - The state's `dac` block is the DAC as set up: among its fields `silent` (the measurements in which the analyzer plays
   nothing under the settings in force, the one list the window reads), the last `dac` run's `checks`, `l1Dbfs`, `l2V`,
@@ -558,7 +559,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   DAC, as its card gives it, `{runId, created, format, name, per: {channel: {text, unit, where, why}}}` (the response's
   largest departure, from the run's stored result: nothing of its recording read), null where there is none or the
   source is the analyzer's outputs; the Frequency response page of such a project names it.
-- The `dac` settings group (and `nmod`, `oob`, `lowlevel`, `jtest`) holds what a DAC measurement plays, captures and records;
+- The `dac` settings group (and `nmod`, `oob`, `lowlevel`, `jtest`, `impulse`) holds what a DAC measurement plays, captures and records;
   `GET /api/v1/schema` lists them. `dac.capture` `384000` is refused with a 400 while the 384 kHz sample rate is not offered for the analyzer connected
   (its words naming the case), and
   `dac.formats` is checked as it is set: each entry a rate and word length (`48k/24`) or a DSD rate (`DSD64`), a 400 naming
@@ -2097,7 +2098,7 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
 - `POST /api/v1/sequence` `{measurements: [...], show?}` → `202` with the job: the listed measurements one after the
   other, each as its page is set, as one job (kind `sequence`; its runs carry the job's id as `sequence`). `thd`,
   `fr`, `noise`, `tvf`, `tvl`, `xtalk`, `wave`, `imd`, `maxout`, `trend`, `pop`, `gen`, `wf` and the DAC's `dac`, `nmod`,
-  `oob`, `lowlevel` and `jtest` may be listed; `zout`, `cmrr`
+  `oob`, `lowlevel`, `jtest` and `impulse` may be listed; `zout`, `cmrr`
   and `imp` stop for the bench to be changed and none can be in a `/sequence` job (`400 not_in_sequence`): `zout` and `cmrr` run on their own or as a
   step of a saved test sequence, `imp` on its own. No
   list is `400 empty_sequence`. It is a script's shorthand and has no button in the window: steps with settings,
@@ -3512,10 +3513,10 @@ or, for a To, that sweep's own group: a project saved before them still takes ch
 `dac.device` belongs to this computer: an exported setup leaves it out, as it does the Generator's file (`gen.file`)
 where that is a path on this computer (a template saves `gen.file` but not `dac.device`, which stays with the project).
 
-With a digital source the DAC's own measurements (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`) run, and so do `thd`,
+With a digital source the DAC's own measurements (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`, and `impulse` with test files) run, and so do `thd`,
 `noise`, `tvf`, `tvl`, `xtalk`, `imd` and `trend`, as DAC measurements; the others play from the analyzer's outputs
 and are refused (409 `dac_source_set`) until `dac.source` is `"Analyzer outputs"` again. With the analyzer's outputs as
-the source the DAC's own five are refused, 400 `dac_source_needed`. Continuous mode (the routes under `live`) isn't offered for a digital source (409
+the source the DAC's own six are refused, 400 `dac_source_needed`. Continuous mode (the routes under `live`) isn't offered for a digital source (409
 `dac_live_not_offered`). `state.dac.silent` lists the measurements in which the analyzer plays nothing under the
 settings in force; the window takes its list from there.
 
@@ -4054,7 +4055,7 @@ description, seed included, always makes the same codes: `digest` says so.
 ### Test files
 
 `POST /api/v1/dac/testfiles` `{path?, measurements?}` writes the files a set of DAC measurements plays (default `dac`;
-any of `dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`; a part two of
+any of `dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `impulse`, `thd`, `noise`, `tvf`, `tvl`, `xtalk`, `imd`, `trend`; a part two of
 them share is written once, for the longer of their readings) into the folder `path` (a full path; without one, a folder in the project's recordings
 folder named by the format), as the `dac` settings stand: WAV (16 or 24-bit) for PCM, DSF or DSDIFF for DSD as `dac.dsdFile` says. Each file is
 numbered, `0001-zero.wav`, and as long as the longest reading taken from it, and begins with a header the app can hear:
@@ -6403,6 +6404,100 @@ for 5 s or more of measuring time where fewer were counted. `asked` is the liste
 A tone that reads within 0.5 % of the other offered `wf.carrier` (3000 Hz with 3150 chosen, or the reverse) gets a `warn`
 check naming that tone and saying to set Carrier frequency to it; any other speed error over 5 % gets a `warn` check too.
 
+### Impulse & step response (`impulse`)
+
+Since 0.6x. The impulse and step response of a DAC and of whatever plays to it, from one test file that holds a
+logarithmic sweep between two marks. It runs on the test-file route alone (`dac.source` `"Test files"`), played by this
+computer or by the person (`dac.player`), under the DAC hookup, with the analyzer's outputs silent. With `"Audio
+device"` it is refused, 400 `dac_source_needed`, because its signal is one file played whole and an audio-device run
+repeats a short one: `"Test files"` with `dac.player` `"This computer"` plays the file to the same device. In DSD it is
+refused with `dac_not_built`, as `nmod` and `jtest` are; for a player that converts PCM to DSD, set `dac.conversion`.
+
+The calls, in order:
+
+1. `PATCH /api/v1/settings` `{"dac": {"source": "Test files", "player": "I play them", "rate": 44100}, "impulse":
+   {"window": 1.0, "sweeps": 4}}`.
+2. `POST /api/v1/dac/testfiles` `{"measurements": ["impulse"], "path": "/full/path"}` writes the file and its
+   manifest, for a player that needs it beforehand. A run writes its own where none was written.
+3. The hookup (`GET /api/v1/hookup`, `POST /api/v1/hookup/confirm`), and a DAC check in the project.
+4. `POST /api/v1/run` `{"measurement": "impulse"}`. The job stops (`state` `waiting`) for the file: start the player,
+   then `POST /api/v1/jobs/{id}/continue`. The app waits up to 40 s for the file's first sound.
+5. `GET /api/v1/results/impulse`.
+
+| Setting | Values | Default | What it is |
+|---|---|---|---|
+| `impulse.window` | 0.001 to 15 s | 1 | the time read before the peak and after it |
+| `impulse.start` | 5 to 200 Hz | 20 | where the sweep starts; it ends at 0.4999 of the file's rate |
+| `impulse.length` | 0, or 1 to 120 s | 0 | one sweep's length; 0 is automatic: 10 to 60 s, so that the second harmonic's echo lies outside a window of up to 5 s |
+| `impulse.sweeps` | 1, 2, 4, 8, 16 | 1 | sweeps in the file, averaged in time |
+| `impulse.level` | −60 to −1 dBFS | −20 | the sweep's peak level in the file |
+| `impulse.levels` | up to 12 levels, −160 to −3 dB | `-40, -60, -80, -100` | where the ringing is timed; an analysis setting, applied to the run shown without a new measurement |
+| `impulse.view` | `Envelope`, `Envelope, linear time`, `Impulse`, `Step` | `Envelope` | the graph |
+
+`dac.plan.impulse` in `GET /api/v1/state` gives the sweep's length and the file's, `{sweepS, fileS, parts}`, or
+`{refused}` in words. With the defaults the file lasts about 22 s, with a window of 15 s about 110 s. One recording
+holds about 160 s at 192 kHz and half that at 384 kHz, its lead-in included; a file that does not fit is refused before
+anything plays.
+
+The file is a 24-bit WAV with triangular dither whatever `dac.bits` and `dac.dither` say. After the header that every
+test file has: 3 s in which nothing is read, the start mark (997 Hz for 1 s), a silence, the sweep, a silence, the
+sweep and its silence again for each further average, the end mark, and a tail. Every silence is at least the window
+and 0.25 s. The file's entry in `manifest.json` has `layout`: `{rate, windowS, startHz, stopHz, sweepS, sweeps,
+levelDbfs, marks: {hz, levelDbfs, start, end}, sweepAt, silences, seconds}`, each place `{startS, seconds}` from the
+signal's first frame (after the header).
+
+The figures are readings in `dac.results` (`response.impulse_step`), a channel each:
+
+| Key | Unit | What it is |
+|---|---|---|
+| `stepOvershootPct`, `stepRiseUs`, `stepSagPct`, `ringKhz` | %, µs, %, kHz | the step figures as Frequency response gives them |
+| `ringBefore:<level>`, `ringAfter:<level>` | ms | how long before the peak, and after it, the envelope still reaches the level (`ringBefore:-60`). `bound` `"<"`: no longer than a perfect wire reads. A dash with `reason` `below the floor` or `longer than the window` |
+| `envelopeFloor` | dB of the peak | the highest level that the noise alone reaches in the window |
+
+`dac.record.response` holds the same as numbers and what they rest on: `layout`, `windowMs`, `levelsDb`, `sweeps`,
+`bandHz` `{from, fullTo, zeroFrom}` (the band read: from the sweep's start, whole to `fullTo`, nothing from `zeroFrom`:
+images above the band are not part of it), `whole` and `found` (what was lost, played twice or silent between the
+marks; there are then no figures), `marks` (the clock they gave), `own` (a perfect wire's step figures) and
+`channels.{L,R}`: the step figures, `peakV` (the peak a single full-scale sample would give, V), `inverted`, `delayUs`, `floorDb`, `noiseDb` (the noise's RMS), `loweredDb`
+(by how much averaging lowered the floor), `coupling` `{cornerHz, plain}` (the high-pass at the low end, left out of the
+envelope), and:
+
+- `times[]`: `{levelDb, beforeMs, afterMs, beforeWhy, afterWhy, overFloorDb, ownBeforeMs, ownAfterMs, beforeOwn,
+  afterOwn, beforeAtEcho, beforeToleranceMs, afterToleranceMs}`. `overFloorDb` is how far the level stands above the
+  floor; `…ToleranceMs` how far that time may differ from run to run; `own…` what a perfect wire reads.
+- `echoes[]`: `{order, atMs, levelDb, inWindow, fromMs, toMs}`. The harmonic of that order leaves a copy of the
+  response `atMs` before the peak: distortion, not ringing. The copies are left out of the times (`beforeAtEcho` true
+  where a time ends against one).
+
+The views in `graph.views` are `envelope` (its `x.mirror`: time is logarithmic either side of ± that many ms and linear
+between them), `envelopeLinear`, `impulseResponse` and `stepResponse`; the two envelopes have `marks[]` (`{id, x, y,
+name, title, sub, rows, note}`: the floor and each echo in the window).
+
+**How far the figures repeat.** The noise moves a figure by no more than this, over a clock that is off by up to
+100 ppm and drifts:
+
+| The level stands above the floor by | the level read there moves by up to |
+|---|---|
+| 40 dB or more | 0.1 dB |
+| 30 dB | 0.3 dB |
+| 20 dB | 0.8 dB |
+| 10 dB | 2.4 dB |
+| 6 dB | 3.5 dB |
+
+A ringing time moves by what that is in time on the envelope's own slope, which the result gives with each time
+(`beforeToleranceMs`, `afterToleranceMs`). Ten recordings each of a long linear-phase filter (0.2 s either side) and of
+one ringing for 0.01 s (to 1/e) moved it by at most 0.5 % at 40 dB above the floor, 2 % at 30 dB, 6 % at 20 dB and 16 % at
+10 dB. The step figures move with the floor itself:
+
+| `floorDb` | overshoot | rise time | ringing frequency | sag |
+|---|---|---|---|---|
+| −100 dB or lower | ±0.02 % | ±0.1 % of it | ±0.002 kHz | ±0.05 % |
+| −90 dB | ±0.04 % | ±0.3 % of it | ±0.002 kHz | ±0.4 % |
+| −80 dB | ±0.06 % | ±1 % of it | ±0.005 kHz | ±0.7 % |
+
+With the noise in the audio band less than about 55 dB under the sweep the marks can no longer be timed, and the run is
+refused with the mark's name: raise `impulse.level` or lower the noise.
+
 ### Data logging (`trend`)
 
 a data logger: the analyzer streams without a break for `trend.duration` seconds, its
@@ -7438,7 +7533,7 @@ form, `U-` and eight characters, or one that is another unit's serial) is never 
   `impedance`, `phase`, `rx`; maxout: `search`, `burst`; wf: `deviation`, `spectrum`; trend: `level`, `thdn`, `thd`,
   `hz`, `dc`, `balance` (trend's `balance` and `balanceOf` are from the tone's own level with a tone, the band level with Listen, null with one channel; each series' statistics carry `energyMean` beside `mean` and `belowFloor`, the readings with nothing above the floor, whose series value is null; a THD series every reading of which is below the floor has statistics of null but for `belowFloor`; an interval's THD, the worst of its blocks, is gated over them all, so noise alone gives a figure in no more than 0.1 % of readings); cmrr: `cmrr` (with `cmrr.method` `IEC 60268-3, 10 Ω imbalance` the run has four passes, the app stopping for a 10 Ω resistor in the + leg, then the − leg; `cmrr` per step is then the lower of the two imbalance passes, `graph.cmrrBalanced`, `cmrrPlus`, `cmrrMinus` each pass's own, and the result carries `method`); pop: `pop`, `whole`; dac: `checks`, `levels`, `spectrum`, `clock`; nmod: `sigmod`,
   `noisemod`; oob: `spectrum`, `images`, `filter`, `impulse`, `peaks`; lowlevel: `waveform`, `staircase`, `offsets`, `autocorr`,
-  `spectrum`; jtest: `spectrum`, `sidebands`, `skirt` (a view a DAC run holds nothing for says so on the picture);
+  `spectrum`; jtest: `spectrum`, `sidebands`, `skirt`; impulse: `envelope`, `envelopeLinear`, `impulseResponse`, `stepResponse` (a view a DAC run holds nothing for says so on the picture);
   without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
 - `PUT /api/v1/runs/{id}/annotations` `{annotations: [{view, x, y, text}]}`: replace a run's notes on its graph (at
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one
@@ -7800,7 +7895,7 @@ What differs from page to page:
 | Wow & flutter | `wf` | listens only, unless `wf.source` is `"The analyzer"` |
 | Signal generator | `gen` | a file to play is the setting `gen.file`; repeat |
 | Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
-| The DAC's own (device and path, noise modulation, out of band, low-level signals, J-test & jitter) | `dac`, `nmod`, `oob`, `lowlevel`, `jtest` | need `dac.source` `"Audio device"` or `"Test files"`; the analyzer's outputs play nothing |
+| The DAC's own (device and path, noise modulation, out of band, low-level signals, J-test & jitter, impulse & step response) | `dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `impulse` | need `dac.source` `"Audio device"` or `"Test files"`; the analyzer's outputs play nothing |
 | Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |
 | A sweep drawing itself while it runs | | `GET /api/v1/jobs/{id}/points` |
 | Test sequences | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`, `/levels`; `POST /api/v1/recipes/check`, `/recipes/load-preset`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
@@ -8006,7 +8101,7 @@ shown to a person.
 | 500 | `internal`, `analysis_failed` | a bug: the message says what failed |
 | 501 | `not_supported` | (reveal off macOS) |
 | 502 | `analyzer_error`, `live_failed` | the analyzer failed; the outputs are silent |
-| 400 | `dac_source_needed` | a DAC's own measurement (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`) with the analyzer's outputs as the source: set `dac.source` to `"Audio device"` or `"Test files"` |
+| 400 | `dac_source_needed` | a DAC's own measurement (`dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `impulse`) with the analyzer's outputs as the source: set `dac.source` to `"Audio device"` or `"Test files"` (`impulse`: `"Test files"` alone) |
 | 409 | `dac_hookup_not_confirmed` | something would play to the DAC without the DAC hookup confirmed |
 | 409 | `dac_not_checked` | a DAC measurement with no DAC check in the project for the device and format in force (run `POST /dac/check`, or `dac` first in the same job), or its latest DAC check failed a path check other than word length |
 | 409 | `dac_path_not_exact` | the audio device didn't read back as set: `condition` says which (`rate`, `format`, `volume`, `sole_use`, `transport`) |

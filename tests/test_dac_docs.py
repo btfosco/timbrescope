@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HELP = json.loads((ROOT / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
 TOPICS, GUIDES = HELP["topics"], HELP["guides"]
 
-PAGES = ("dac", "nmod", "oob", "lowlevel", "jtest")
+PAGES = ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse")
 # [design 12.7]: the glossary and explanation topics the DAC help adds
 NEW_TOPICS = ("dbfs", "db_sacd", "dop", "digital_zero", "max_input_level", "dac_standing", "dac_path_words",
               "dac_hookup")
@@ -43,7 +43,7 @@ def _new_texts():
 
 
 def _settings_topics():
-    """Every help topic a field of the dac, nmod, oob, lowlevel and jtest groups names."""
+    """Every help topic a field of the dac, nmod, oob, lowlevel, jtest and impulse groups names."""
     keys = set()
     for g in PAGES:
         for name, f in ST.SCHEMA[g].items():
@@ -63,7 +63,7 @@ def test_every_topic_the_settings_and_the_contract_name_has_a_title_and_paragrap
         assert t.get("paras") and all(isinstance(p, str) and len(p) > 10 for p in t["paras"]), k
 
 
-def test_the_five_new_pages_have_guides_in_the_guides_own_form():
+def test_the_dac_only_pages_have_guides_in_the_guides_own_form():
     form = {k for g in GUIDES.values() for k in g}
     assert form == {"what", "steps", "reading"}
     for p in PAGES:
