@@ -22,6 +22,7 @@ import numpy as np
 
 from qa403 import signals
 from qa403 import sweep as SW
+from qa403.acquisitions import acquiring, replaced
 
 from . import engine as E
 from . import headline as HL
@@ -586,8 +587,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         E._set_range(ctx, 42)
         ctx.progress(0, 2, "Setting the input range")
         short = block[(np.arange(2 * lead + n) - lead) % n] * PROBE_FRACTION
-        rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
-        flat_peak = max(float(np.abs(x - x.mean()).max()) * 10 ** (ext[c] / 20) for c, x in (("L", rec.left), ("R", rec.right))) / PROBE_FRACTION
+
+        def flat(rec):
+            return max(float(np.abs(x - x.mean()).max()) * 10 ** (ext[c] / 20) for c, x in (("L", rec.left), ("R", rec.right))) / PROBE_FRACTION
+        with acquiring(counts=False, again=lambda rec: not past_the_line(flat(rec), g["shape"])):
+            rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
+        flat_peak = flat(rec)
     # overshoot is a share of the whole step, so the budget is for the peak the test provokes, not the flat top (a 15 kHz
     # resonance at 80 Vpp peaked at 78 V, past the inputs' rating)
     keep = (f" Keep {'the flat top' if g['shape'] == 'Square' else 'its peak'} under "
@@ -617,6 +622,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         # time up at a level not known; stopped at the clip where a part's rating holds the level
         what = f"The {g['shape'].lower()} wave"
         E.stop_past_or_clipped(s, rec, fs, what, "play it again on a higher input range", reread=True)
+        replaced(rec)
         rng = E.reread_on_top(ctx, play, rng, what)
     arrays = {"L": rec.left.astype(np.float32).reshape(avg, n), "R": rec.right.astype(np.float32).reshape(avg, n),
               "stim": block.astype(np.float32)}

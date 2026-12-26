@@ -23,6 +23,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from qa403 import measure as M          # noqa: E402
 from qa403 import signals               # noqa: E402
+from qa403.acquisitions import acquiring  # noqa: E402
 from qa403.analyzer import QA403        # noqa: E402
 from qa403.fake import FakeAnalyzer     # noqa: E402
 
@@ -55,7 +56,8 @@ def attenuator(args, log) -> dict:
             time.sleep(3.0)
             t_write = time.monotonic()
             qa.set_input_range(b)                         # into 0 dBV the driver goes via +6 dBV (100 ms there)
-            rec = qa.record(n, tone_hz=1000.0, tone_dbv=TONE_DBV, channels="LR")
+            with acquiring(again=False):                  # (timed from the change: over by a second one)
+                rec = qa.record(n, tone_hz=1000.0, tone_dbv=TONE_DBV, channels="LR")
             t_start = time.monotonic() - rec.seconds      # when streaming began
             off = (t_start - t_write) + signals.lead_frames(fs) / fs   # write -> first analysed sample, seconds
             res = {}
@@ -69,6 +71,8 @@ def attenuator(args, log) -> dict:
                            "min_at_s": round(float(t[int(np.argmin(lv))]), 3), "within_0p1db_from_s": round(settled, 3),
                            "windows_db": [round(float(v - final), 2) for v in lv]}
             out[name] = {"from_dbv": a, "to_dbv": b, "block_starts_s": round(off, 3), **res}
+            if rec.losses:
+                log(f"  {name}: part of the recording may be missing, so its times may be wrong")
             log(f"  {name:<24} block starts {off:.3f} s after the write. "
                 + "; ".join(f"{ch}: final {res[ch]['final_dbv']:.2f} dBV, lowest {res[ch]['min_db']:+.2f} dB at "
                             f"{res[ch]['min_at_s']:.2f} s, within 0.1 dB from {res[ch]['within_0p1db_from_s']:.2f} s"
@@ -89,13 +93,14 @@ def relock(args, log) -> dict:
             log(f"  {fs // 1000} kHz (rate {'changed' if changed else 'already set'} at t = 0):")
             while time.monotonic() - t0 < args.seconds:
                 t = time.monotonic() - t0
-                rec = qa.record(131072, tone_hz=1000.0, tone_dbv=0.0, channels="LR")
+                with acquiring(again=False):
+                    rec = qa.record(131072, tone_hz=1000.0, tone_dbv=0.0, channels="LR")
                 r = {ch: M.analyse_tone(x, fs, rec.tone_hz, lo=20.0, hi=20000.0, window_name="hann")
                      for ch, x in (("L", rec.left), ("R", rec.right))}
                 rows.append({"t_s": round(t, 1), **{ch: {"thdn_db": round(r[ch].thdn_db, 2), "thd_db": round(r[ch].thd_db, 2)}
-                                                    for ch in "LR"}})
+                                                    for ch in "LR"}, **({"lost_frames": True} if rec.losses else {})})
                 log(f"    t = {t:5.1f} s   THD+N {r['L'].thdn_db:7.2f} / {r['R'].thdn_db:7.2f} dB   "
-                    f"THD {r['L'].thd_db:7.2f} / {r['R'].thd_db:7.2f} dB")
+                    f"THD {r['L'].thd_db:7.2f} / {r['R'].thd_db:7.2f} dB" + ("   (part of the recording may be missing)" if rec.losses else ""))
                 time.sleep(max(0.0, 4.0 - (time.monotonic() - t0 - t)))
         out[str(fs)] = {"rate_changed": changed, "rows": rows}
     return out

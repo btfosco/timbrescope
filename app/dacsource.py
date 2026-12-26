@@ -57,7 +57,7 @@ from dac import run as _RUN
 from dac.run import Plan
 from dac.signals import exact as _EX
 from dac.signals import tones as _TN
-from qa403.acquisitions import acquiring
+from qa403.acquisitions import acquiring, lossy, replaced
 
 from . import engine as E
 from . import settings as ST
@@ -2112,6 +2112,8 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
         # window's does, with where it was read (app.dacanalyse reads them from the meta into the record)
         if isinstance(levels, dict) and levels.get(k) is not None:
             meta[k] = levels[k]
+    if isinstance(levels, dict) and levels.get("levelsLost"):
+        meta["levelsLost"] = True           # that check's recordings of them may have lost frames
     used = _bits_in_use(levels)
     if used is not None:
         meta["bitsInUse"] = used            # the bits in use [AES17 6.7.3 b] the last device check found, for the
@@ -2994,6 +2996,10 @@ class _FileListener:
         self._pilot_fs: Dict[str, Tuple[float, str, str]] = {}
         self.to_play: List[Tuple[Plan, Any]] = []   # every part of the run, in order, with its signal as sent
         self._learn_signal = False               # the part under way's pilot clipped: its reading gives the full scale
+        self._recs: List[Any] = []               # the play's records that the run counts for a loss, and each of its
+        self._rec_of: Dict[int, Any] = {}        # captures' own record (id of the capture)
+        self._head: Any = None                   # the record a play's header was read in, where it may have lost frames
+        self._moved: List[dict] = []             # that move the place of every further record of the play: those losses
         self._look_due: Any = None               # a record that clipped where the limit can't be seen: a look owed
 
     # -- the analyzer
@@ -3013,6 +3019,8 @@ class _FileListener:
         self._look_before()
         self._look_due = None                    # (none owed, or this record, on a range that shows the limit, is it)
         rec = _inputs_held(self.qa, self.qa.record(int(n)))
+        if getattr(rec, "account", None) is not None:    # (counted for a loss)
+            self._recs.append(rec)
         if _RUN.clipped_blind(self.qa, rec):
             self._look_due = rec
         return rec
@@ -3746,6 +3754,9 @@ class _FileListener:
         rec, _, _, t_first = self._record_timed(_chunks(max(end - k_lo, 2048)))
         k_rec = self._k_of(t_first) if timed and t_first is not None else k_lo   # where it really began
         self._at = k_rec + len(rec.left)
+        if lossy(rec):
+            self._withhold(CLOSING_PILOT_MISSED_WORDS.format(why="part of the recording it is in may be missing"))
+            return
         left_all, right_all = np.asarray(rec.left, float), np.asarray(rec.right, float)
         # [design 8.5]: the closing pilot is looked for in its own interval of the file alone, placed in this record
         # through the header's fit (as near as the record's start is known): a part's own body is often a 997 Hz tone,
@@ -3849,6 +3860,8 @@ class _FileListener:
             lead = LEAD_INS[used] if played else ("", 0.0)
             self._last_rec = None
             self._look_due = None
+            self._recs, self._rec_of = [], {}           # the play's records, and each of its captures' own
+            self._head, self._moved = None, []
             # before it is asked for or played, the peak it will put on the inputs, from the best figure known now
             self._peak_check(plan, sent, "computer" if played else "person", pilot=True)
             if not played:
@@ -3954,6 +3967,7 @@ class _FileListener:
                     self._still_playing(entry, closing=True)
             except _Again as e:
                 self._look_owed()                # (a record of this play clipped where the limit can't be seen)
+                replaced(*self._recs)            # (nothing of this play is used)
                 last_again = e
                 if played:
                     lead = getattr(self, "_lead_played", lead)      # the lead-in it really played
@@ -3973,6 +3987,10 @@ class _FileListener:
             break
         else:
             raise _NotHeard(why, missed)
+        used_recs = [self._rec_of.get(id(c)) for c in (first, up_cap, again_cap) if c is not None]
+        if any(r is not self._head for r in used_recs):
+            used_recs.append(self._head)         # (it says where the others are)
+        replaced(*[r for r in self._recs if not any(r is u for u in used_recs)])
         self.first_t = self._cap_t.get(id(first))
         self._cap_t.clear()
         if played and used > self._lead_from and getattr(self, "_lead_played", ("", 0.0))[1] > 0:
@@ -4310,6 +4328,13 @@ class _FileListener:
         self._hr, self._entry, self._rate, self._at = hr, entry, rate, len(rec.left)
         self._steady = self._steady_frames(entry, sent)
         self._needs_pilots = False
+        if lossy(rec):
+            # a further record is placed from the header by the clock: frames lost in or before the header move it; with no
+            # clock it follows on from this record, and any frames lost here do
+            timed = getattr(self, "_t_span", None) is not None and not getattr(self, "_untimed", False)
+            end = int(math.ceil(hr.capture_frame(float(entry.signal_at)))) if timed else len(rec.left)
+            self._moved = [dict(e) for e in rec.part(0, max(1, min(end, len(rec.left)))).losses]
+            self._head = rec if self._moved else None
         if self._settle > 0:
             # the wait held to the sample: the deadline (_due_k, the same for every further record) rounded up once,
             # and the wait's frames since the analyzer's last change of range (by construction: the change came before
@@ -4323,7 +4348,8 @@ class _FileListener:
             # the first sample at or after the settled signal's start, never one before it
             k0 = max(0, int(math.ceil(hr.capture_frame(float(entry.signal_at + lead)) - 1e-9)))
         if whole and k0 + n_read <= len(rec.left) and self._file_frame(k0 + n_read) <= float(self._steady):
-            cap = self._capture(plan, sent, rec, k0, k0 + n_read, seq, periods, read_s, self._file_frame(k0))
+            cap = self._capture(plan, sent, rec, k0, k0 + n_read, seq, periods, read_s, self._file_frame(k0),
+                                since=max(0, int(hr.capture_frame(0.0))))
             t_span = getattr(self, "_t_span", None)
             self._cap_t[id(cap)] = (None if t_span is None or getattr(self, "_untimed", False)
                                     else t_span + k0 / self.fs)
@@ -4344,7 +4370,8 @@ class _FileListener:
             raise _Again(FILE_ENDED_WORDS.format(number=entry.number), "ended", t,
                          reason="the reading could not be placed whole inside the settled signal")
         rec2, off, k = got
-        cap = self._capture(plan, sent, rec2, off, off + n_read, seq, periods, read_s, self._file_frame(k))
+        cap = self._capture(plan, sent, rec2, off, off + n_read, seq, periods, read_s, self._file_frame(k),
+                            moved=self._moved)
         cap.meta["playedFromWords"] = ESTIMATED_WORDS
         self._cap_t[id(cap)] = getattr(self, "_placed_t", None)
         self._settle_meta(cap, self._cap_t[id(cap)], rec2, off)
@@ -4384,7 +4411,15 @@ class _FileListener:
             return False
         return True
 
-    def _capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from) -> _M.Capture:
+    def _capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from, since=0,
+                 moved=()) -> _M.Capture:
+        """The capture that is frames k0 to k1 of a play's record. `since`: the frame of the record that its place in the
+        file was counted from (its first, where the clock placed it; the file's start as the header was found in it).
+        `moved`: what the header's own record lost that moves that place, told at the capture's start."""
+        cut = rec.part(k0, k1 - k0, since=since)
+        lost = _RUN.lost_of(cut)
+        if moved:
+            lost = {"losses": [dict(e, frame=0) for e in moved] + lost.get("losses", [])}
         left = np.asarray(rec.left, float)[k0:k1]
         right = np.asarray(rec.right, float)[k0:k1]
         since = getattr(rec, "since_change_s", None)
@@ -4395,12 +4430,14 @@ class _FileListener:
                 "steady": None, "steadyWords": PLAYED_ONCE_WORDS.format(lead=_X.num(self._read_lead_s, "s")),
                 "probes": 0, "waitedS": 0.0, "toneSeen": None, "leadS": 0.0, "status": {},
                 "fsCapture": self.fs, "playedFrom": played_from, "mainsHz": self.mains,
-                **_RUN.lost_of(rec, k0, k1 - k0)}
+                **lost}
         if rec.overloaded:
             meta["overloadWords"] = ("The record reached the analyzer's full scale on the "
                                      f"{_X.num(int(rec.input_range), 'dBV', signed=True)} range.")
-        return _M.Capture(fs=self.fs, left=left, right=right, input_range=int(rec.input_range),
-                          overloaded=bool(rec.overloaded), spec=plan.spec, digest=sent.digest, meta=meta)
+        cap = _M.Capture(fs=self.fs, left=left, right=right, input_range=int(rec.input_range),
+                         overloaded=bool(rec.overloaded), spec=plan.spec, digest=sent.digest, meta=meta)
+        self._rec_of[id(cap)] = rec
+        return cap
 
     def _more(self, plan, sent, rng, seq, n_read, periods, read_s, notes):
         """A further record of the same play on range rng ([design 7.2 items 2, 3]: the second range and the first
@@ -4413,7 +4450,7 @@ class _FileListener:
             return None
         rec, off, k = got
         cap = self._capture(plan, sent, rec, off, off + n_read, seq if seq else [int(rng)], periods, read_s,
-                            self._file_frame(k))
+                            self._file_frame(k), moved=self._moved)
         self._cap_t[id(cap)] = getattr(self, "_placed_t", None)
         self._settle_meta(cap, self._cap_t[id(cap)], rec, off)
         return self._stamp(cap, int(round(k)), True, notes)

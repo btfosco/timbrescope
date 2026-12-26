@@ -21,6 +21,7 @@ import numpy as np
 from qa403 import measure as M
 from qa403 import signals
 from qa403 import sweep as SW
+from qa403.acquisitions import replaced
 
 from . import engine as E
 from . import words as W
@@ -74,6 +75,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         rec = qa.record_waveform(n, left=full, right=None)
         if not (rec.overloaded and g["range"] == "Auto" and rng < 42):
             break
+        replaced(rec)
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
     return E.Raw("imp", fs, {"stim": block.astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)},
                  {"f1": f1, "f2": f2, "dbv": dbv, "rs": float(s["session"]["rs"]), "part": s["session"]["device"].strip(),

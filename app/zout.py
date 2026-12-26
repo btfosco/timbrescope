@@ -17,6 +17,7 @@ from typing import List, Optional
 import numpy as np
 
 from qa403 import sweep as SW
+from qa403.acquisitions import acquiring
 from qa403.measure import window
 
 from . import engine as E
@@ -216,7 +217,8 @@ def _acquire_input(ctx: E.Ctx) -> E.Raw:
     drive, gen, gain = E._drive_and_level(ctx, "zout", E.PROBE_HZ, chans)
     if drive is None:
         E._set_range(ctx, 42)
-        rec = qa.record(8192, tone_hz=E.PROBE_HZ, tone_dbv=gen, channels=chans)
+        with acquiring(counts=False):
+            rec = qa.record(8192, tone_hz=E.PROBE_HZ, tone_dbv=gen, channels=chans)
         gain = max(E.M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right)) - gen
     rng = E.auto_range(qa, gen + gain) if g["range"] == "Auto" else int(g["range"])       # the second pass only reads lower
     E._set_range(ctx, rng)
@@ -329,7 +331,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if drive is None:
         # Set by the generator: read the level once at 1 kHz, on +42 dBV, for the range and the power into load 2.
         E._set_range(ctx, 42)
-        rec = qa.record(8192, tone_hz=E.PROBE_HZ, tone_dbv=gen, channels=chans)
+        with acquiring(counts=False):
+            rec = qa.record(8192, tone_hz=E.PROBE_HZ, tone_dbv=gen, channels=chans)
         gain = max(E.M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right)) - gen
     lim, lim_why = E.parts_limit(s)
     if lim is not None and gen + gain > lim + 0.1:

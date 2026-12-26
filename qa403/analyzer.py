@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -120,6 +120,18 @@ class Recording:
     losses: List[dict] = field(default_factory=list)      # where frames of it may be missing, places counted in it, as a
                                           # listening session's losses (docs/api.md); [] for a clean one. Nothing is filled
     repeated: bool = False                # one before it lost frames and was thrown away
+    account: Any = field(default=None, repr=False, compare=False)      # what a run's count holds of it, and that count
+    tally: Any = field(default=None, repr=False, compare=False)        # (acquisitions.made)
+
+    def part(self, first: int, frames: Optional[int] = None, since: Optional[int] = None) -> "Recording":
+        """The `frames` frames from frame `first` on (None: all the rest), where only those are used: the places of its
+        losses are counted there, one that touches none of them is none of its own, and the run's count follows. `since`:
+        the frame the place of that part was worked out from, where it was (arrivals.within)."""
+        last = len(self.left) if frames is None else first + frames
+        out = replace(self, left=self.left[first:last], right=self.right[first:last],
+                      losses=arrivals.within(self.losses, first, len(self.left[first:last]), since))
+        acquisitions.recount(out)
+        return out
 
 
 def input_peaks(raw_l: np.ndarray, raw_r: np.ndarray, input_range: int, cal: Tuple[float, float]) -> Tuple[Tuple[float, bool], ...]:
@@ -712,21 +724,20 @@ class QA403:
               tone_dbv: Optional[float], playing: bool, keep_all: bool = False,
               skip: Optional[int] = None, of: Any = None) -> Recording:
         """One acquisition (_play_once), and where its record lost frames the same once more, that record thrown away: every
-        rule it passed is asked again, from the start. Not after a block past the inputs' limit or with the outputs disarmed
-        since, nor where whoever makes the acquisition says that a second would not be the same (acquisitions.acquiring);
+        rule it passed is asked again, from the start. Not after a block that clipped (its level isn't known) or went past the
+        inputs' limit, or with the outputs disarmed since, nor where whoever makes the acquisition says, with the record
+        before them, that a second would not be the same or that the run would not have played on (acquisitions.acquiring);
         the record is then returned with its losses, as a second one is. `of`: what it is, for the count of those."""
         how = dict(tone_hz=tone_hz, tone_dbv=tone_dbv, playing=playing, keep_all=keep_all, skip=skip)
         rec = self._play_once(n, out_l, out_r, **how)
-        if not rec.losses or not acquisitions.used():
-            return rec
-        if not rec.over_input and (self.armed or not playing) and acquisitions.may_repeat():
-            acquisitions.repeated()
+        if rec.losses and acquisitions.used() and not rec.over_input and not rec.overloaded and (self.armed or not playing) \
+                and acquisitions.may_repeat(rec):
             self._need()
             self._not_live()
+            acquisitions.prepare()
             rec = self._play_once(n, out_l, out_r, **how)
             rec.repeated = True
-        if rec.losses:
-            acquisitions.with_losses(rec.losses, of if of is not None else "signal" if playing else "silence", rec.fs)
+        acquisitions.made(rec, of if of is not None else "signal" if playing else "silence")
         return rec
 
     def _play_once(self, n: int, out_l: np.ndarray, out_r: np.ndarray, tone_hz: Optional[float],

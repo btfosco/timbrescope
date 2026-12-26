@@ -196,13 +196,10 @@ def clipped_blind(qa: Any, rec: Any) -> bool:
             and not shows_limit(qa, int(getattr(rec, "input_range", getattr(qa, "input_range", 0)))))
 
 
-def lost_of(rec: Any, first: int = 0, frames: Optional[int] = None) -> Dict[str, Any]:
-    """{"losses": what record rec may have lost (qa403.analyzer.Recording.losses)} for the meta of a capture that is
-    `frames` of it from its frame `first` on: the places counted there, one before the capture at its start (the capture is
-    placed by what the record holds before it); {} where nothing up to its end was lost."""
-    last = (len(rec.left) - first if frames is None else frames) - 1
-    out = [dict(e, frame=min(max(0, int(e["frame"]) - first), last)) for e in getattr(rec, "losses", None) or []
-           if int(e["frame"]) - first - (0 if e["cause"] == "unsettled" else int(e["placeWithinFrames"])) <= last]
+def lost_of(rec: Any) -> Dict[str, Any]:
+    """{"losses": what record rec may have lost (qa403.analyzer.Recording.losses)} for the meta of its capture; {} where
+    nothing was. A capture that is a part of a record is given that part (Recording.part)."""
+    out = [dict(e) for e in getattr(rec, "losses", None) or []]
     return {"losses": out} if out else {}
 
 
@@ -742,6 +739,7 @@ class Runner:
         self._fs_seen: Dict[str, Dict[str, Tuple[float, float]]] = {}
         self.before_play = before_play
         self._captures = 0
+        self._recs: List[Any] = []
         self._sent: Dict[Tuple[str, Optional[float]], Any] = {}
         self._playing: Optional[str] = None     # the key of what the stream plays now (a feed played once: None)
         self._steady: Dict[str, Any] = {}       # per signal playing: the wait's verdict and the peak last read
@@ -826,17 +824,15 @@ class Runner:
         return acquiring(**how)
 
     @staticmethod
-    def _replaced(rec: Any) -> None:
-        """Before a capture's record is taken anew, on another range or with other pilots: rec, the one before, is not used."""
+    def _replaced(*recs: Any) -> None:
+        """Before a capture's record is taken anew, on another range or with other pilots: those before it are not used."""
         from qa403.acquisitions import replaced
-        replaced(rec)
+        replaced(*recs)
 
-    def _once_more(self) -> bool:
-        """Before a reading's record that lost frames is taken again, while the signal plays on: where the stream stands."""
-        if self.should_stop is not None and self.should_stop():
-            return False
-        self._before = self._frames_now()
-        return True
+    def _once_more(self, rec: Any) -> bool:
+        """Whether a reading's record that lost frames may be taken again, the signal playing on: not once a stop was asked
+        for, nor where rec clipped on a range that can't show the stop point (the look comes first, _record)."""
+        return not (self.should_stop is not None and self.should_stop()) and not clipped_blind(self.qa, rec)
 
     def _look(self, rec: Any, back: Optional[int] = None) -> None:
         def held(got: Any) -> Any:
@@ -893,9 +889,15 @@ class Runner:
                 continue
             break
         start = self._now()
-        since = None if self._disturbed_at is None else start - self._disturbed_at
-        self._before = self._frames_now()
-        with self._acquiring(again=self._once_more if wait else False):
+        since: Optional[float] = None
+
+        def begins() -> None:
+            """The record begins now: the first, and one taken again for lost frames."""
+            nonlocal since
+            since = None if self._disturbed_at is None else self._now() - self._disturbed_at
+            self._before = self._frames_now()
+        begins()
+        with self._acquiring(again=self._once_more if wait else False, before=begins):
             rec = self._record(n)
         acquired = float(self.clock()) - n / float(fs) if self.clock is not None else None
         return rec, {"limitS": self.settle_s if wait else 0.0, "waitedS": start - t, "sinceS": since,
@@ -1185,6 +1187,7 @@ class Runner:
             self._set_range(up, seq)
             self._steady[plan.spec.key()]["peakV"] = self._full_scale_v(up) / 10 ** (_T.RANGE_SPARE_DB / 20.0)
         self._captures += 1
+        self._recs.append(rec)
         played_from = None if isinstance(sent, _M.DsdStream) else self._played_from(int(rec.block_start))
         meta = self._meta(plan, sent, rec, seq, wait, periods, read_s)
         meta["playedFrom"] = played_from
@@ -1309,6 +1312,7 @@ class Runner:
         if got is None or got.get("rec") is not rec:
             got = self._pilot_analysis(rec, codes, rate, n_p, n_sig, guard, pilot_hz)
         self._captures += 1
+        self._recs.append(rec)
         played_once = ("Played once between two pilots: there is no wait for a steady tone, the signal is read clear "
                        "of each pilot's edge.")
         meta = self._meta(plan, sent, rec, seq, {"steady": None, "steadyWords": played_once, "probes": 0, "waitedS": 0.0},
@@ -1456,6 +1460,7 @@ class Runner:
         def captured(which: str = "", range_dbv: Optional[int] = None) -> _M.Capture:
             with self._acquiring(what={"part": plan.name, "which": which}):
                 return self.capture(plan) if range_dbv is None else self.capture(plan, range_dbv)
+        self._recs = []                          # the records of this part's captures (_capture_plain, _capture_pilots)
         first = captured()
         up = again = None
         if plan.ranges == "two":
@@ -1485,6 +1490,7 @@ class Runner:
             # (not where the record may have lost frames: that, and no weak tone, can be why)
             # [design 8.5]: a tone too weak to time is timed by the pilots, as digital zero is; the session's fit from
             # another part stays the last resort (a DSD stream, which is not played between pilots)
+            self._replaced(*self._recs)
             again_part = self.part(dataclasses.replace(plan, pilots=True))
             again_part.capture.meta["retakenWithPilots"] = (
                 "Its own tone was too weak to time the DAC's clock, so the part was taken again between two pilots "

@@ -47,7 +47,6 @@ frequency in its own bin: nothing leaks from the signal into the gaps. In a swee
 worst notch."""
 from __future__ import annotations
 
-import dataclasses
 import functools
 import math
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -57,7 +56,7 @@ import numpy as np
 from qa403 import measure as M
 from qa403 import signals
 from qa403 import sweep as SW
-from qa403.acquisitions import acquiring
+from qa403.acquisitions import acquiring, replaced
 from qa403.errors import NotArmed
 
 from . import engine as E
@@ -2719,7 +2718,13 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         nonlocal rng
         while True:
             try:
-                with acquiring(W.minus(f"{'multitone' if pplan else f'{W.hz(f1)} and {W.hz(f2)}'}, {W.sig(round(lv, 2), 4)} dBV")):
+                def goes_on(rec):
+                    """No louder at the inputs than the sweep may reach, and not where its IMD stop ends it."""
+                    reads = reads_of(rec.part(pre), lv, f1, f2)
+                    if max((r["level"] for r in reads if r["level"] is not None), default=-math.inf) > in_lim + 1e-9:
+                        return False
+                    return not over_stop(reads, lv, not steps and not missing)[1]
+                with acquiring(again=goes_on, what=W.minus(f"{'multitone' if pplan else f'{W.hz(f1)} and {W.hz(f2)}'}, {W.sig(round(lv, 2), 4)} dBV")):
                     rec = watch.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None,
                                                 lines=lines_of(f1, f2))
             except NotArmed:
@@ -2727,11 +2732,39 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     return None
                 raise
             if pre:
-                rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
+                rec = rec.part(pre)
             if not (rec.overloaded and g["range"] == "Auto" and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]):
                 return rec
+            replaced(rec)
             rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1]
             E._set_range(ctx, rng)
+
+    def reads_of(rec, lv, f1, f2):
+        """What each input reads of a block at level lv, gated as analyse() gates it, across the steps and channels."""
+        return [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest,
+                           dict(how, family=len(levels) * len(chans)))
+                for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
+
+    def over_stop(reads, lv, first):
+        """(the worst IMD of the inputs' readings at level lv, whether it ends the sweep). `first`: at the sweep's own first step.
+        Over the limit ends the sweep unless the reading is on its way down, as the level sweep's THD+N stop has it:
+        a multitone or NPR sweep that starts quietly reads the analyzer's noise against a small signal (4 % at
+        -80 dBV on a loopback) and falls a dB a dB as the level rises. The first step may be over, and so may a step
+        reading under the one before by half the level step (SW.STOP_FALLING_DB at most, SW.STOP_FALLING_MIN_DB at
+        least), or one where the last four steps fall more than 0.4 dB a dB; distortion level or rising stops it.
+        The first step is the sweep's own first level (a reading after steps that read a dash or were left out
+        isn't, though it be the first kept), and the step before is the
+        one right before: after a dash there is none to fall from, and a sweep from a dash played on into clipping."""
+        worst = max((r["imd"] for r in reads if r["imd"] is not None), default=None)
+        if stop is None or worst is None:
+            return worst, False
+        before_w = worst_hist[-1] if worst_hist else None
+        recent = (worst_hist + [(float(lv), float(worst))])[-4:]
+        trend = (len(recent) >= 3 and recent[-1][0] - recent[0][0] > 0
+                 and np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0] < -0.4)
+        falling = first or trend or before_w is not None and worst < before_w[1] - min(
+            SW.STOP_FALLING_DB, max(SW.STOP_FALLING_MIN_DB, 0.5 * abs(float(lv) - before_w[0])))
+        return worst, bool(worst > stop and not falling)
 
     def pair_proof(rec, lv, f1, f2):
         """Why the block doesn't hold both tones (None: it does, or can't be told), and each (input, tone)'s proof."""
@@ -2809,6 +2842,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             if why is not None:
                 # the block didn't hold the pair: once more, the tones played RETAKE_DWELL_S longer first; kept if it
                 # holds them, or both takes read the tones alike (the device's own response), else left out
+                replaced(rec)
                 extra = int(math.ceil(SW.RETAKE_DWELL_S * fs / SW.P.CHUNK_FRAMES)) * SW.P.CHUNK_FRAMES
                 tr = (np.arange(len(t) + extra) - lead - extra) / fs
                 try:
@@ -2824,6 +2858,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 first = proofs
                 why, proofs = pair_proof(rec, lv, f1, f2) if not rec.overloaded else (None, {})
                 if why is not None and not SW.takes_agree(first, proofs):
+                    replaced(rec)
                     missing.append({"f": float(across[i][0] if across else f2), "dbv": float(lv), "why": W.minus(why),
                                     **({"target": targets[i]} if drive else {})})
                     before = tuple(f for f, _a in tone_list(lv, f1, f2))
@@ -2841,10 +2876,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         blocks_r.append(rec.right.astype(np.float32))
         steps.append({"dbv": lv, "target": targets[i] if drive else None, "input_range": qa.input_range,
                       "overloaded": rec.overloaded, **({"f": across[i][0], "f1": f1, "f2": f2} if across else {})})
-        # the points drawn as the sweep runs are gated as analyse() gates them, across the measurement's steps and channels
-        reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest,
-                            dict(how, family=len(levels) * len(chans)))
-                 for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
+        reads = reads_of(rec, lv, f1, f2)              # the points drawn as the sweep runs, gated as analyse() gates them
         seen.append({"dbv": lv, "overloaded": rec.overloaded, **dict(zip([c for c in "LR" if c in chans], reads))})
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
         # and the block's RMS, which the load's rating is in: a level is the sine's with the same peak, and DIM's square
@@ -2860,27 +2892,13 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if rec.overloaded:
             stopped = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}"
             break
-        worst = max((r["imd"] for r in reads if r["imd"] is not None), default=None)
+        worst, ends = over_stop(reads, lv, i == 0)
         if worst is None:
             # a dash: what this step read isn't known, so a reading after it is neither falling from it nor the first
             worst_hist.clear()
-        if stop is not None and worst is not None:
-            # Over the limit ends the sweep unless the reading is on its way down, as the level sweep's THD+N stop has it:
-            # a multitone or NPR sweep that starts quietly reads the analyzer's noise against a small signal (4 % at
-            # -80 dBV on a loopback) and falls a dB a dB as the level rises. The first step may be over, and so may a step
-            # reading under the one before by half the level step (SW.STOP_FALLING_DB at most, SW.STOP_FALLING_MIN_DB at
-            # least), or one where the last four steps fall more than 0.4 dB a dB; distortion level or rising stops it.
-            # The first step is the sweep's own first level (a reading after steps that read a dash or were left out
-            # isn't, though it be the first kept), and the step before is the
-            # one right before: after a dash there is none to fall from, and a sweep from a dash played on into clipping.
-            before_w = worst_hist[-1] if worst_hist else None
+        elif stop is not None:
             worst_hist.append((float(lv), float(worst)))
-            recent = worst_hist[-4:]
-            trend = (len(recent) >= 3 and recent[-1][0] - recent[0][0] > 0
-                     and np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0] < -0.4)
-            falling = i == 0 or trend or before_w is not None and worst < before_w[1] - min(
-                SW.STOP_FALLING_DB, max(SW.STOP_FALLING_MIN_DB, 0.5 * abs(float(lv) - before_w[0])))
-            if worst > stop and not falling:
+            if ends:
                 pct = f"{100 * 10 ** (worst / 20):.2g} %"
                 read = (f"NPR fell to {-worst:.1f} dB (IMD {worst:.1f} dB, {pct})" if std == "NPR" else
                         f"{'TD+N' if std == 'Multitone' else 'IMD'} reached {worst:.1f} dB ({pct})")
@@ -2942,16 +2960,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     cancelled, stopped = True, _refine_cancelled(stopped)
                     break
                 if rec.overloaded:
+                    replaced(rec)
                     break                          # not kept: the bracket stays as the sweep's own steps give it
                 if prove is not None:
                     why, proofs = pair_proof(rec, mid, f1, f2)
                     if why is not None:
+                        replaced(rec)
                         break                      # the pair didn't hold: not kept, the bracket as it was
                 if pre:
                     pre_rolls.append(round(pre / fs, 2))
-                reads = [read_block(bl, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (mid / 20) if pplan else None, crest,
-                                    dict(how, family=len(levels) * len(chans)))
-                         for ch, bl in (("L", rec.left), ("R", rec.right)) if ch in chans]
+                reads = reads_of(rec, mid, f1, f2)
                 blocks_l.append(rec.left.astype(np.float32))
                 blocks_r.append(rec.right.astype(np.float32))
                 steps.append({"dbv": mid, "target": round(mid + gain, 4) if drive else None, "input_range": qa.input_range, "overloaded": False})

@@ -17,6 +17,7 @@ import numpy as np
 from qa403 import measure as M
 from qa403 import signals
 from qa403 import sweep as SW
+from qa403.acquisitions import acquiring
 from qa403.errors import NotArmed
 
 from . import engine as E
@@ -251,12 +252,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if g["range"] == "Auto":
             # the range by the peak-as-sine rule with 3 dB of headroom ("the only safe autoranging scheme uses a
             # peak-responding detector", AMH p.13): from the band RMS, hum or a crest riding on the tone could clip it
-            rec = E._record_tone(ctx, n, f, float(g["level"]), chans, False)
+            with acquiring(counts=False):
+                rec = E._record_tone(ctx, n, f, float(g["level"]), chans, False)
             E._set_range(ctx, E.auto_range(qa, E._peak_as_sine_dbv(rec) + 3.0))
     else:
-        E._quiet_range(ctx, g["range"], n)
+        with acquiring(counts=False):
+            E._quiet_range(ctx, g["range"], n)
         if g["range"] == "Auto":                        # ... and 3 dB of headroom over what one block's peak needs
-            rec = qa.record(n)
+            with acquiring(counts=False):
+                rec = qa.record(n)
             E._set_range(ctx, E.auto_range(qa, E._peak_as_sine_dbv(rec) + 3.0))
     kw = dict(tone_hz=f, tone_dbv=float(g["level"]), channels=chans) if tone else {}
     t, cols = [], {c + k: [] for c in "LR" for k in list(KEYS) + ["glitches"]}

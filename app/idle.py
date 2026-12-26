@@ -33,6 +33,7 @@ import numpy as np
 
 from qa403 import protocol as P
 from qa403 import signals
+from qa403.acquisitions import acquiring
 from qa403.analyzer import INPUT_PEAK_LIMIT_V, OVERLOAD_FRACTION
 
 from . import words as W
@@ -725,6 +726,16 @@ class Watch:
             self.stop = hit
             self._raise()
 
+    def _goes_on(self, peak: float, lines, n: Optional[int]):
+        """Asked before the same is played once more for a record that lost frames: the inputs that don't play are read in
+        it first, as _after reads them."""
+        def may(rec) -> bool:
+            if not self.active:
+                return True
+            got = look(self._qa, rec, self.chans, peak, lines(rec), n, prev=self.seen)
+            return not got["bad"] and _first_past({c: v for c, v in got["inputs"].items() if v is not None}, 1.0) is None
+        return acquiring(again=may)
+
     def _after(self, rec, peak: float, lines, n: Optional[int]):
         self.played = peak if self.played is None else max(self.played, peak)
         if not self.active:
@@ -742,8 +753,11 @@ class Watch:
             return self._qa.record(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
         peak = sine_peak(tone_dbv)
         self._hold(peak)
-        rec = self._qa.record(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
-        return self._after(rec, peak, [getattr(rec, "tone_hz", None) or tone_hz], n)
+        def played(rec):
+            return [getattr(rec, "tone_hz", None) or tone_hz]
+        with self._goes_on(peak, played, n):
+            rec = self._qa.record(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        return self._after(rec, peak, played(rec), n)
 
     def record_waveform(self, n, left=None, right=None, lines=None, **kw):
         """`lines`: the played frequencies of a stimulus of steady tones (a pair, a multitone); None reads the block by
@@ -754,5 +768,7 @@ class Watch:
             return self._qa.record_waveform(n, left=left, right=right, **kw)
         peak = max(true_peak(x) for x in played if x.size) if self.active else 1.0
         self._hold(peak)
-        rec = self._qa.record_waveform(n, left=left, right=right, **kw)
-        return self._after(rec, peak, lines, None if kw.get("keep_all") else n)
+        frames = None if kw.get("keep_all") else n
+        with self._goes_on(peak, lambda rec: lines, frames):
+            rec = self._qa.record_waveform(n, left=left, right=right, **kw)
+        return self._after(rec, peak, lines, frames)

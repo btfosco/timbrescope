@@ -19,6 +19,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from qa403 import signals
+from qa403.acquisitions import acquiring
 from qa403.errors import NotArmed
 
 from . import engine as E
@@ -164,7 +165,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         lead = signals.lead_frames(fs)
         m = 8192
         idx = (np.arange(2 * lead + m) - lead) % len(left)
-        rec = qa.record_waveform(m, left=signals.fade_ends(left[idx], fs), right=signals.fade_ends(right[idx], fs))
+        with acquiring(counts=False):
+            rec = qa.record_waveform(m, left=signals.fade_ends(left[idx], fs), right=signals.fade_ends(right[idx], fs))
         pk = max(float(np.max(np.abs(rec.left))), float(np.max(np.abs(rec.right))), 1e-6)
         E._set_range(ctx, E.auto_range(qa, 20 * math.log10(pk / math.sqrt(2)) + 3.0))
     else:

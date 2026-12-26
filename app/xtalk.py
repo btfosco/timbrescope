@@ -9,7 +9,6 @@ read), and a reading not clear of that floor (need) is reported as under it, wit
 that stand above the noise, so Analyzer baseline keeps the loopback curve and device points are given their margin over it."""
 from __future__ import annotations
 
-import dataclasses
 import functools
 import math
 from typing import Dict, List, Optional
@@ -18,7 +17,7 @@ import numpy as np
 
 from qa403 import measure as M
 from qa403 import sweep as SW
-from qa403.acquisitions import acquiring
+from qa403.acquisitions import acquiring, replaced
 
 from . import engine as E
 from .settings import wiring
@@ -162,7 +161,7 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
         # the last, is recorded and its clip said in a check: stopping after the first with no word left the second
         # unread, and the analysis failed looking for it
         up = g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]
-        over, again = False, None
+        over, again, recs = False, None, []
         for k, drv in enumerate("LR"):
             ctx.check()
             ctx.progress(k, 2, f"{drv} driven: sweeping")
@@ -179,7 +178,8 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             with acquiring(_swept(drv)):
                 rec = qa.record_waveform(n + pre, left=x if drv == "L" else None, right=x if drv == "R" else None)
             if pre:
-                rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
+                rec = rec.part(pre)
+            recs.append(rec)
             arrays[drv + "L"], arrays[drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
             over = over or bool(rec.overloaded)
             # the level set at the generator, through a gain not known beforehand, may pass what the load's rating, a
@@ -194,6 +194,7 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
         if again is None:
             break
         drv = again
+        replaced(*recs)                                  # both are swept again
         ctx.progress(0, 2, f"{drv} driven: clipped, read again on the {SW.P.INPUT_RANGES_DBV[-1]:+d} dBV range")
         with acquiring(_swept(drv)):
             rng = E.reread_on_top(ctx, lambda: qa.record_waveform(n, left=sweeps[drv][0] if drv == "L" else None,
@@ -224,7 +225,8 @@ def _probe_range(ctx: E.Ctx, lv: dict) -> int:
     peak = None
     for k, drv in enumerate("LR"):
         ctx.progress(k, 2, f"{drv} driven: a tone at {E.PROBE_HZ:g} Hz for the input range")
-        rec = E._record_tone(ctx, PROBE_FRAMES, E.PROBE_HZ, lv[drv][1], drv, False)
+        with acquiring(counts=False):
+            rec = E._record_tone(ctx, PROBE_FRAMES, E.PROBE_HZ, lv[drv][1], drv, False)
         _stop_past_limit(s, rec, qa.sample_rate, drv, probe=True)
         pk = E._peak_as_sine_dbv(rec)
         peak = pk if peak is None else max(peak, pk)

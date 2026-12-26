@@ -57,7 +57,7 @@ from dac.meas import aes17more as _A17M
 from qa403 import analyzer as _QA
 from qa403 import protocol as _P
 from qa403 import signals as _SIG
-from qa403.acquisitions import acquiring, counted
+from qa403.acquisitions import acquiring, counted, replaced
 
 from . import baseline as BL
 from . import engine as E
@@ -432,7 +432,7 @@ class _Job:
         self.ceiling: Optional[float] = None       # the level the outputs were armed to for the tones (ceilingDbv)
         self.set_rate: Optional[Callable[[int], Any]] = getattr(ctx, "set_rate", None)
         self.tally: Optional[Dict[str, Any]] = None      # what the run's records lost, and how much of it is noted
-        self.noted = 0
+        self.noted: List[Any] = []                       # (the records whose losses a note has said)
 
     @property
     def qa(self):
@@ -443,7 +443,6 @@ class _Job:
         top = self.parent or self
         words = LO.note(top.tally, top.noted) if top.tally is not None else None
         if words:
-            top.noted = len(top.tally["losses"])
             self.note(words)
 
     def progress(self, msg: str) -> None:
@@ -731,6 +730,8 @@ def _tone(job: _Job, rng: int, freq: float, dbv: float, *, pin: Optional[int] = 
         rec = qa.record(blk * TONE_BLOCKS, tone_hz=freq, tone_dbv=dbv, channels=channels, centre_n=blk)
     finally:
         qa.output_pin = was
+    if rec.overloaded:
+        replaced(rec)                    # (every step leaves such a record out: no figure comes of it)
     k = int(round(rec.tone_hz * blk / qa.sample_rate))
     return rec, blk, k
 
@@ -990,6 +991,7 @@ def _noise(job: _Job, back: bool = True, on_rate: Optional[Callable[[int], Any]]
                     row[c] = v
             job.extra["sharedNoise"][f"{rng}|{fs}"] = shared_noise_of(rec)   # (its own figure, beside those that follow)
             if rec.overloaded:
+                replaced(rec)
                 job.note(f"The {_W.num(rng, 'dBV', signed=True)} range overloaded with the inputs shorted at "
                          f"{_W.num(fs / 1000, 'kHz')}: its noise was not saved. Check the shorting caps.")
                 job.failed("noise", f"{_W.num(rng, 'dBV', signed=True)} at {_W.num(fs / 1000, 'kHz')}")
@@ -1140,6 +1142,7 @@ def _imd(job: _Job) -> None:
             finally:
                 qa.output_pin = was
             if rec.overloaded:
+                replaced(rec)
                 continue
             row: Dict[str, Any] = {"range": rng, "underDb": under}
             for c, x in zip(CHANNELS, (rec.left, rec.right)):
@@ -1184,9 +1187,13 @@ def _range_steps(job: _Job) -> None:
                               "readAtDbv": float(tone)})
         job.progress(f"Step from the {_W.num(lo, 'dBV', signed=True)} range to the {_W.num(hi, 'dBV', signed=True)}")
         reads: List[Dict[str, Optional[float]]] = []
+        recs = []
         for which in RANGE_STEP_ORDER:
-            rec, blk, k = _tone(job, lo if which == "lo" else hi, HARMONIC_TONE_HZ, tone)
+            with acquiring(again=False):         # (the four follow on each other evenly, so that a drift cancels)
+                rec, blk, k = _tone(job, lo if which == "lo" else hi, HARMONIC_TONE_HZ, tone)
+            recs.append(rec)
             if rec.overloaded:
+                replaced(*recs)
                 reads = []
                 break
             reads.append({c: _db20(abs(_bins(x, blk)[k])) for c, x in zip(CHANNELS, (rec.left, rec.right))})
@@ -1253,6 +1260,7 @@ def _close_in(job: _Job) -> None:
     finally:
         qa.output_pin = was
     if rec.overloaded:
+        replaced(rec)
         job.note("No close-in skirt: the 20 kHz tone overloaded the input.")
         job.failed("closeIn", "the 20 kHz tone")
         return
@@ -1853,7 +1861,7 @@ def _compose(main: "_Job", own: "_Job", rate: Optional[int] = None) -> "_Job":
 
 def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     """_run, its records' losses noted with the step that read them."""
-    with counted() as tally, acquiring(again=lambda: not getattr(ctx, "should_stop", lambda: False)()):
+    with counted() as tally, acquiring(again=lambda rec: not getattr(ctx, "should_stop", lambda: False)()):
         return _run(ctx, steps, rates, tally)
 
 

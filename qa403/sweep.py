@@ -14,6 +14,7 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 import numpy as np
 
 from . import protocol as P
+from .acquisitions import acquiring, lossy, replaced
 from .errors import AboveCeiling, NotArmed
 from . import measure as M
 from .measure import Spectrum, analyse_tone, analyse_tone_spectrum, average_spectra, spectrum, window
@@ -550,6 +551,42 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         """What a stop on an overloaded block past the stop level adds where a higher range was there to play it on."""
         return ", and wasn't played again on a higher one" if auto and qa.input_range < P.INPUT_RANGES_DBV[-1] else ""
 
+    def thdn_over(readings, lvl, prior):
+        """Whether the THD+N stop ends the sweep at a step that read this at `lvl`, after the steps `prior`: ("unread": it
+        can't be watched, "over" or None, (the worst figure, which it is, THD+N at that input, that input's reading) or None).
+        THD+N in the run's band and weighting, or THD (H2 to H10, to 0.45 of the sample rate, whatever the band;
+        unweighted) where it reads higher: a band or weighting that leaves the harmonics out (a Custom 20 Hz-1.5 kHz
+        under a 1 kHz tone) read THD+N -58 dB at 33 % THD, and the sweep played on 10 dB into hard clipping."""
+        watched = []
+        for r in readings.values():
+            if r.thdn_db is None or not math.isfinite(r.thdn_db):
+                continue
+            thd = r.thd_db if r.thd_db is not None and math.isfinite(r.thd_db) else None
+            watched.append((thd, "THD", r.thdn_db, r) if thd is not None and thd > r.thdn_db else (r.thdn_db, "THD+N", r.thdn_db, r))
+        if stop_thdn_db is None:
+            return None, None
+        if variable == "level" and len(watched) < len(readings):
+            return "unread", None
+        if not watched:
+            return None, None
+        by = max(watched, key=lambda w: w[0])
+        worst = by[0]
+        # Above the limit ends the sweep, unless it is on its way down: a sweep that starts in a device's hum and
+        # hiss reads high at first and falls as the level rises (10 mW into 8 ohms with 3 mV of hum is 1 %), and
+        # used to end at its first step. The first step may be over, and so may any step at least STOP_FALLING_DB
+        # under the one before; distortion that is level or rising over the limit is the device's, and stops it.
+        # falling: against the step before by half the level step (a tenth of a dB at least), or, once three steps are
+        # in, by the trend of the last four (a noisy reading scatters about as much as a small step: 0.25 dB steps in
+        # a device's noise ended the sweep at step 9 on one step's scatter)
+        half_step = 0.5 * abs(float(lvl) - float(prior[-1].level_dbv)) if prior else STOP_FALLING_DB
+        recent = (worst_hist + [(float(lvl), float(worst))])[-4:]
+        trend_falling = False
+        if len(recent) >= 3 and (recent[-1][0] - recent[0][0]) > 0:
+            slope = np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0]      # dB of THD+N per dB of level
+            trend_falling = slope < -0.4                                                 # noise falls about a dB a dB; distortion rises
+        falling = not prior or trend_falling or (worst_before is not None and worst < worst_before - min(STOP_FALLING_DB, max(STOP_FALLING_MIN_DB, half_step)))
+        return ("over" if worst > stop_thdn_db and not (variable == "level" and falling) else None), by
+
     for k, (set_value, freq, lvl) in enumerate(plan):
         seen["step"] = None
         if should_stop is not None and should_stop():
@@ -622,11 +659,20 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # read at 18 Hz forgotten, the 41 Hz step's first move took 1.26 V to 2.48 V into a 2 V rating)
             return max(1.0, last.get("up", rise[0])), min(1.0, max(0.05, last.get("dn", 1.0)))
 
-        def play(lv, dwell):
-            """One block of the step's tone at lv, counted towards the highest level the sweep put out."""
-            if averages == 1:
-                return count(qa.record(nk, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell))
-            return count(qa.record(nk * averages, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell, centre_n=nk))
+        def play(lv, dwell, sighting=False, repeat=True):
+            """One block of the step's tone at lv, counted towards the highest level the sweep put out. Where it lost frames
+            the same is played once more (repeat) only if the sweep would have gone on from it: not past the stop level, nor,
+            for a block at the step's own level, where the THD+N stop ends the sweep there."""
+            def goes_on(rec):
+                count(rec)                             # (it reached the load, whether it is kept or not)
+                top = _block_top_dbv(rec, channels)
+                if stop_level_dbv is not None and top is not None and top > stop_level_dbv + 1e-9:
+                    return False
+                return sighting or stop_thdn_db is None or thdn_over(read(rec, lv)[0], lv, steps)[0] is None
+            with acquiring(again=goes_on if repeat else False, counts=False if sighting else None):
+                if averages == 1:
+                    return count(qa.record(nk, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell))
+                return count(qa.record(nk * averages, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell, centre_n=nk))
 
         def take(lvl, dwell):
             """One acquisition of the step, the tone dwelling `dwell` first: (recording, level played, retried, regulated,
@@ -638,15 +684,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 if r != qa.input_range:
                     qa.set_input_range(r)
 
-            def record(lv):
-                return play(lv, dwell)
+            def record(lv, was=None, repeat=True):
+                """The next block of the step, in place of `was`."""
+                replaced(was)
+                return play(lv, dwell, repeat=repeat)
             rec = record(lvl)
             retried = False
             while again(rec):
                 if should_stop is not None and should_stop():
                     raise _StopNow()                   # Stop: no retry of an overloaded block (the step is dropped)
                 qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-                rec = record(lvl)
+                rec = record(lvl, rec)
                 retried = True
             reg = None
             if regulate is not None and not rec.overloaded:
@@ -732,12 +780,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         r = auto_range(regulate["target"] + max(getattr(qa, "ext_db", (0.0, 0.0))))
                         if r != qa.input_range:
                             qa.set_input_range(r)
-                    rec = record(lvl)
+                    rec = record(lvl, rec)
                     while again(rec):
                         if should_stop is not None and should_stop():
                             raise _StopNow()
                         qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-                        rec = record(lvl)
+                        rec = record(lvl, rec)
                     reg["tries"] += 1
                     reg["ceilingTries"] += int(lvl >= qa.ceiling_dbv - 1e-9)
                     if rec.overloaded:
@@ -745,34 +793,44 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             tries, settled, spread = 1, None, None
             if settle_db is not None and not rec.overloaded:
                 # Settling, as the APx500 does it: measure again until two readings in a row agree on every measured
-                # input's fundamental within settle_db, up to settle_tries acquisitions; keep the last one.
+                # input's fundamental within settle_db, up to settle_tries acquisitions; keep the last one. Each follows
+                # the one before at once, so none is taken again for lost frames: one that lost some is a try that agrees
+                # with none, and is kept only where every try did.
                 settled = False
-                before = _fundamentals(rec, channels)
-                seen = [before]
+                before = None if lossy(rec) else _fundamentals(rec, channels)
+                seen = [] if before is None else [before]
                 recs = [rec]
                 while tries < settle_tries:
                     if should_stop is not None and should_stop():
                         break                          # Stop: no further try (the step is kept as it got, unsettled)
-                    rec = record(lvl)
+                    rec = record(lvl, repeat=False)
                     tries += 1
                     recs.append(rec)
                     if rec.overloaded:
                         break
+                    if lossy(rec):
+                        before = None
+                        continue
                     now = _fundamentals(rec, channels)
                     seen.append(now)
                     # a reading under the floor isn't held to the tolerance (APx's Floor: at -115 dBV, 0.05 dB on noise never
                     # settles and the step timed out; such a step counts as settled on its noise)
-                    if all(abs(a - b) <= settle_db or (settle_floor_dbv is not None and max(a, b) < settle_floor_dbv) for a, b in zip(before, now)):
+                    if before is not None and all(abs(a - b) <= settle_db or (settle_floor_dbv is not None and max(a, b) < settle_floor_dbv) for a, b in zip(before, now)):
                         settled = True
                         break
                     before = now
-                spread = max((max(v[i] for v in seen) - min(v[i] for v in seen)) for i in range(len(seen[0]))) if len(seen) > 1 else 0.0
+                spread = max((max(v[i] for v in seen) - min(v[i] for v in seen)) for i in range(len(seen[0]))) if len(seen) > 1 else None if any(map(lossy, recs)) else 0.0
                 if not settled and settle_pick == "median" and len(recs) > 2 and not rec.overloaded:
                     # AMH p.56's safety valve, by the try nearest the middle: the tries' mean fundamentals, the one nearest
                     # their median kept (the last try is no better than any other once it never settled)
-                    means = [sum(v) / len(v) for v in seen]
-                    med = sorted(means)[len(means) // 2]
-                    rec = recs[min(range(len(means)), key=lambda i: abs(means[i] - med))]
+                    whole = [r for r in recs if not lossy(r)]
+                    if whole:
+                        means = [sum(v) / len(v) for v in seen]
+                        med = sorted(means)[len(means) // 2]
+                        rec = whole[min(range(len(means)), key=lambda i: abs(means[i] - med))]
+                elif lossy(rec) and not rec.overloaded:
+                    rec = next((r for r in reversed(recs) if not lossy(r)), rec)
+                replaced(*[r for r in recs if r is not rec])
             return rec, lvl, retried, reg, tries, settled, spread
 
         def _held_tones(rec, lvl):
@@ -849,13 +907,13 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))
                     if r != qa.input_range:
                         qa.set_input_range(r)
-                got = play(lv, dwell_s)
+                got = play(lv, dwell_s, sighting=True)
                 while again(got):
                     if should_stop is not None and should_stop():
                         raise _StopNow()
                     qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
                     blocks_read += 1
-                    got = play(lv, dwell_s)
+                    got = play(lv, dwell_s, sighting=True)
                 return got
             at = sl                                    # the level of the last block read (Hold Off: it comes up)
             climb = {c: 1.0 for c in channels}        # Hold Off: each input's rise per dB of the generator read so far
@@ -983,6 +1041,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
                 break
             first, first_reg = proofs, reg
+            replaced(rec)
             try:
                 # (from where the first take started, or where it was brought down to: a reading it found past the
                 # stop level is not played again)
@@ -1003,6 +1062,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             readings, proofs = read(rec, lvl)
             why = proof_why(proofs)
             if why is not None and not takes_agree(first, proofs):
+                replaced(rec)
                 missing.append({"f": float(rec.tone_hz), "dbv": float(lvl), "why": why,
                                 **({"regulated": reg or first_reg} if (reg or first_reg) else {})})
                 before = float(rec.tone_hz)
@@ -1050,42 +1110,18 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                    f"above the {limit_reach}: a reading of it overloaded the input on its "
                                    f"+{qa.input_range} dBV range (an overloaded reading reads low){_not_again()}"), "level"
             break
-        read = [r.thdn_db for r in readings.values() if r.thdn_db is not None and math.isfinite(r.thdn_db)]
-        if stop_thdn_db is not None and variable == "level" and len(read) < len(readings):
+        over, by = thdn_over(readings, lvl, steps[:-1])
+        if over == "unread":
             # THD+N read nothing (a dash: a tone too few FFT bins up, or more leakage taken off than is left), so the
             # stop can't watch it: the level goes no higher, rather than on unwatched into clipping
             stopped, reason = (f"THD+N read nothing at step {len(steps)} (a dash in the table: a tone too few FFT bins up "
                                f"reads as one, and a larger FFT reads it), so the {stop_thdn_db:.1f} dB stop limit couldn't "
                                "be watched: the sweep went no higher"), "unread"
             break
-        if stop_thdn_db is not None and read:
-            # THD+N in the run's band and weighting, or THD (H2 to H10, to 0.45 of the sample rate, whatever the band;
-            # unweighted) where it reads higher: a band or weighting that leaves the harmonics out (a Custom 20 Hz-1.5 kHz
-            # under a 1 kHz tone) read THD+N -58 dB at 33 % THD, and the sweep played on 10 dB into hard clipping
-            watched = []
-            for r in readings.values():
-                if r.thdn_db is None or not math.isfinite(r.thdn_db):
-                    continue
-                thd = r.thd_db if r.thd_db is not None and math.isfinite(r.thd_db) else None
-                watched.append((thd, "THD", r.thdn_db, r) if thd is not None and thd > r.thdn_db else (r.thdn_db, "THD+N", r.thdn_db, r))
-            worst, what, worst_thdn, worst_r = max(watched, key=lambda w: w[0])
-            # Above the limit ends the sweep, unless it is on its way down: a sweep that starts in a device's hum and
-            # hiss reads high at first and falls as the level rises (10 mW into 8 ohms with 3 mV of hum is 1 %), and
-            # used to end at its first step. The first step may be over, and so may any step at least STOP_FALLING_DB
-            # under the one before; distortion that is level or rising over the limit is the device's, and stops it.
-            # falling: against the step before by half the level step (a tenth of a dB at least), or, once three steps are
-            # in, by the trend of the last four (a noisy reading scatters about as much as a small step: 0.25 dB steps in
-            # a device's noise ended the sweep at step 9 on one step's scatter)
-            # (this step is steps[-1] by now: the step before is steps[-2])
-            half_step = 0.5 * abs(float(lvl) - float(steps[-2].level_dbv)) if len(steps) > 1 else STOP_FALLING_DB
+        if by is not None:
+            worst, what, worst_thdn, worst_r = by
             worst_hist.append((float(lvl), float(worst)))
-            recent = worst_hist[-4:]
-            trend_falling = False
-            if len(recent) >= 3 and (recent[-1][0] - recent[0][0]) > 0:
-                slope = np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0]      # dB of THD+N per dB of level
-                trend_falling = slope < -0.4                                                 # noise falls about a dB a dB; distortion rises
-            falling = len(steps) == 1 or trend_falling or (worst_before is not None and worst < worst_before - min(STOP_FALLING_DB, max(STOP_FALLING_MIN_DB, half_step)))
-            if worst > stop_thdn_db and not (variable == "level" and falling):
+            if over is not None:
                 besides = ""
                 if what == "THD":
                     # why THD+N read lower, only as far as the readings show it: harmonics THD counted that read

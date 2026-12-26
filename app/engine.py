@@ -18,7 +18,7 @@ from qa403 import measure as M
 from qa403 import protocol as P
 from qa403 import signals
 from qa403 import sweep as SW
-from qa403.acquisitions import acquiring
+from qa403.acquisitions import acquiring, replaced
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
 
 from . import idle as _idle
@@ -1707,7 +1707,8 @@ def reread_on_top(ctx: "Ctx", play: Callable[[], Any], rng: int, what: str) -> i
     ranges = SW.P.INPUT_RANGES_DBV
     ctx.check()
     _set_range(ctx, ranges[-1])
-    rec = play()
+    with acquiring(counts=False):
+        rec = play()
     stop_past_or_clipped(ctx.settings, rec, qa.sample_rate, f"{what}, played again on the {ranges[-1]:+d} dBV range to read its level,",
                          "play it again")
     return max(ranges[ranges.index(rng) + 1], auto_range(qa, _peak_as_sine_dbv(rec)))
@@ -1844,13 +1845,18 @@ def _tone_waves(fs: int, n: int, f: float, dbv: float, chans: str, exact: bool):
 def _record_tone(ctx: Ctx, n: int, f: float, dbv: float, chans: str, exact: bool):
     ctx.check()
     qa = ctx.qa
+
+    def readable(rec):
+        # an input that doesn't play whose samples can't be read: whoever called looks at that first (idle_read)
+        return not _idle.HOLDS or not _idle.look(qa, rec, chans, _idle.sine_peak(dbv), [getattr(rec, "tone_hz", None) or f], n)["bad"]
     if exact:
         left, right, f, _ = _tone_waves(qa.sample_rate, n, f, dbv, chans, True)
-        with acquiring((f, dbv)):
+        with acquiring((f, dbv), again=readable):
             rec = qa.record_waveform(n, left=left, right=right)
         rec.tone_hz, rec.tone_dbv = f, dbv
         return rec
-    return qa.record(n, tone_hz=f, tone_dbv=dbv, channels=chans)
+    with acquiring(again=readable):
+        return qa.record(n, tone_hz=f, tone_dbv=dbv, channels=chans)
 
 
 def _peak_as_sine_dbv(rec) -> float:
@@ -1866,7 +1872,8 @@ def _auto_measure_range(ctx: Ctx, f: Optional[float], dbv: Optional[float], chan
     """Auto range: measure once on +42 dBV (the tone if one plays, else whatever arrives), then the most sensitive
     range whose full scale clears the largest peak by 3 dB."""
     _set_range(ctx, 42)
-    rec = _record_tone(ctx, 8192, f, dbv, chans, exact) if f is not None else ctx.qa.record(8192)
+    with acquiring(counts=False):
+        rec = _record_tone(ctx, 8192, f, dbv, chans, exact) if f is not None else ctx.qa.record(8192)
     return auto_range(ctx.qa, _peak_as_sine_dbv(rec))
 
 
@@ -2223,7 +2230,8 @@ def idle_read(ctx: Ctx, rec, chans: str, level_dbv: float, n: int, replay: Calla
     if seen["bad"]:
         was = ctx.qa.input_range
         _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
-        again = replay()
+        with acquiring(counts=False):
+            again = replay()
         ctx.check()
         seen = _idle.look(ctx.qa, again, chans, _idle.sine_peak(level_dbv), [getattr(again, "tone_hz", None)], n, prev=prev)
         if was in SW.P.INPUT_RANGES_DBV:
@@ -2319,7 +2327,8 @@ def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, pieces: Sequence[di
         bl = np.concatenate([end_faded(bl * gain), post]) if np.any(bl) else None
         br = np.concatenate([end_faded(br * gain), post]) if np.any(br) else None
         total = (len(lp) if s0 is None else 2 * lead + pre + m) + len(post)
-        rec = qa.record_waveform(total - 2 * lead, left=bl, right=br, keep_all=True)
+        with acquiring(counts=False, again=lambda r: _idle.quiet_valid(qa, r, total) is None):
+            rec = qa.record_waveform(total - 2 * lead, left=bl, right=br, keep_all=True)
         ctx.check()
         valid(rec, total)
         return rec
@@ -2345,7 +2354,8 @@ def quiet_first(ctx: Ctx, what: str, dbv: float, chans: str, pieces: Sequence[di
     try:
         # the background: one silent reading on the top range, each input's true peak (what hum or noise there can hide
         # of a crest of the quiet signal)
-        rec = qa.record(_idle.QUIET_FRAMES)
+        with acquiring(counts=False):
+            rec = qa.record(_idle.QUIET_FRAMES)
         ctx.check()
         bad = _idle.quiet_valid(qa, rec, _idle.QUIET_FRAMES)
         if bad is not None:
@@ -2435,7 +2445,8 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
         p = probe_level(target_dbv, below)
         ctx.progress(0, 2, f"Probing the gain: {p:+.1f} dBV at the device")
         n_rung = tone_n(TRIM_FFT, f, qa.sample_rate)
-        rec = _record_tone(ctx, n_rung, f, p, chans, exact)
+        with acquiring(counts=False):                  # (the reading after the rungs gives the gain)
+            rec = _record_tone(ctx, n_rung, f, p, chans, exact)
         if rec.overloaded:
             raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
                                "than the ±40 V (peak, DC included) the analyzer may be given. Nothing louder was played. Disconnect the inputs, then "
@@ -2459,6 +2470,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     n = tone_n(PROBE_FFT, f, qa.sample_rate)
     rec = _record_tone(ctx, n, f, p, chans, exact)
     while rec.overloaded and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]:
+        replaced(rec)
         _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
         rec = _record_tone(ctx, n, f, p, chans, exact)
     ctx.check()
@@ -2626,7 +2638,8 @@ def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: d
         if step >= err - 1e-9:
             return nxt, how
         ctx.progress(1, 2, f"Coming up to the level: {nxt:+.2f} dBV at the device for {d['text']}")
-        rec = _record_tone(ctx, n, f, nxt, chans, exact)
+        with acquiring(counts=False):                  # (the trim's own reading follows)
+            rec = _record_tone(ctx, n, f, nxt, chans, exact)
         ctx.check()
         if rec.overloaded:
             raise MeasureError(f"At {nxt:+.2f} dBV in, coming up to {d['text']} {SW.REGULATE_CAREFUL_DB:g} dB at a time, the output "
@@ -2659,7 +2672,7 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     puts one past the line, each held by what they read last (idle_hold); `gen` itself is the caller's to hold. What
     they read last is left in ctx.idle["last"]."""
     _set_range(ctx, auto_range(ctx.qa, d["targetDbv"]))
-    total, out, thdn, err = 0.0, None, None, 0.0
+    total, out, thdn, err, rec = 0.0, None, None, 0.0, None
     if careful is not None:
         start, climb = _trim_climb(ctx, d, f, chans, exact, careful, gen, seen)
         seen = climb.pop("seen")
@@ -2668,6 +2681,7 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     for k in range(TRIM_TRIES):
         ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
         n_t = tone_n(TRIM_FFT, f, ctx.qa.sample_rate)
+        replaced(rec)                                  # (the level is what the last one reads)
         rec = _record_tone(ctx, n_t, f, gen, chans, exact)
         ctx.check()
         if rec.overloaded:
@@ -2833,12 +2847,13 @@ def acquire_thd(ctx: Ctx) -> Raw:
         ctx.check()
     per = max(1, min(n_avg, MAX_FRAMES // fft, max(1, (1 << 22) // fft)))
     while True:
-        blocks_l, blocks_r, starts, over = [], [], [], False
+        blocks_l, blocks_r, starts, over, recs = [], [], [], False, []
         while len(blocks_l) < n_avg:
             k = min(per, n_avg - len(blocks_l))
             ctx.progress(steps - 1 if not tone or g["xtalk"] == "Off" or chans != "LR" else steps - 3, steps,
                          f"Acquiring {len(blocks_l) + 1}–{len(blocks_l) + k} of {n_avg}")
             rec = _record_tone(ctx, k * fft, f, dbv, chans, exact) if tone else qa.record(k * fft)
+            recs.append(rec)
             over = over or rec.overloaded
             for j in range(k):
                 blocks_l.append(rec.left[j * fft:(j + 1) * fft].astype(np.float32))
@@ -2850,6 +2865,7 @@ def acquire_thd(ctx: Ctx) -> Raw:
         # Auto: a block that clipped after all (a peak the short probe missed) is taken again a range up
         if not (over and g["range"] == "Auto" and _range_up(ctx)):
             break
+        replaced(*recs)
         meta["reranged"] = meta.get("reranged", 0) + 1
     arrays = {"L": np.stack(blocks_l), "R": np.stack(blocks_r)}
     meta.update(input_range=qa.input_range, output_range=qa.output_range if tone else None, overloaded=over,
@@ -2869,6 +2885,7 @@ def acquire_thd(ctx: Ctx) -> Raw:
             _set_range(ctx, auto_range(qa, out - DR_DOWN_DB))
         rec = _record_tone(ctx, fft, f, dbv - DR_DOWN_DB, chans, exact)
         while auto and rec.overloaded and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]:
+            replaced(rec)
             _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
             rec = _record_tone(ctx, fft, f, dbv - DR_DOWN_DB, chans, exact)
         arrays["dL"], arrays["dR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
@@ -3911,6 +3928,7 @@ def _quiet_range(ctx: Ctx, setting, n: int):
         rec = ctx.qa.record(n)
         if not rec.overloaded or r == 42:
             return rec
+        replaced(rec)
         ctx.check()
 
 
@@ -5673,6 +5691,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
         # clipped, so its level isn't known: played once more on the top range, which reads it (stopped there past the
         # limit), then on the range it needs; stopped at the clip where a part's rating holds the level
         stop_past_or_clipped(s, rec, fs, what, "play it again on a higher input range", reread=True)
+        replaced(rec)
         rng = reread_on_top(ctx, play, rng, what)
         ctx.check()
     arrays = {"stim": (period if periodic else block).astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)}
@@ -5749,33 +5768,37 @@ def _fr_probe_range(ctx: Ctx, g: dict, dbv: float, f1: float, f2: float, n: int,
     ctx.check()
     ctx.progress(0, 1, f"Setting the input range: {what[0].lower() + what[1:]} on {SW.P.INPUT_RANGES_DBV[-1]:+d} dBV")
     _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
-    with acquiring(what[0].lower() + what[1:]):
+
+    def held(rec):
+        """Raises where the run ends at this piece, the whole of it not played."""
+        stop_past_or_clipped(s, rec, fs, what, "play the whole of it")
+        # what the whole would reach, from the inputs that read the load (against the right input, IN R reads the device's)
+        ins = [rec.left] + ([rec.right] if g.get("ref") != "Right input" else [])
+        lim = input_limit_dbv(s)
+        part, why = parts_limit(s)
+        limit = why if part is not None and part <= lim + 1e-9 else f"the {lim:+.1f} dBV there that the analyzer's inputs allow"
+        if g["method"] == "Chirp":
+            # the short sweep crosses each frequency too quickly for its own RMS to stand for the whole, which dwells on
+            # each: an inverse-RIAA one read 4 dB under the whole, and a sharp peak in the device's response (a resonance,
+            # Q 8 at 60 Hz) rings up less in it, 3 dB less in its peak. The response the short sweep gives tells both
+            top = _whole_top(full, x[lead:lead + m], ins, fs, n, m // 64, m - m // 4)
+            noun = "sweep"
+        elif noises is not None:
+            per = int(noises.shape[1])
+            j = (at - lead) // (2 * per)                    # the noise whose second time through the block starts with
+            top = _whole_top(full, noises[j], [y[:per] for y in ins], fs, n, per // 2)
+            noun = "noise"
+        else:
+            top = 0.0
+        if top > 0 and 20 * math.log10(top) > lim + 0.1:
+            v = recorded_top_dbv(ins, fs)
+            raise MeasureError(W.minus(f"{what} put {W.volts(10 ** (v / 20), 4)} RMS at the device's output; the whole {noun}, worked "
+                                       f"out from what the device made of it, would put {W.volts(top, 4)} RMS "
+                                       f"({20 * math.log10(top):+.1f} dBV) there, more than {limit}: the run stopped there "
+                                       f"rather than play the whole of it. Lower the level."))
+    with acquiring(what[0].lower() + what[1:], counts=False, again=LO.passes(held)):
         rec = qa.record_waveform(m, left=x if "L" in chans else None, right=x if "R" in chans else None)
-    stop_past_or_clipped(s, rec, fs, what, "play the whole of it")
-    # what the whole would reach, from the inputs that read the load (against the right input, IN R reads the device's)
-    ins = [rec.left] + ([rec.right] if g.get("ref") != "Right input" else [])
-    lim = input_limit_dbv(s)
-    part, why = parts_limit(s)
-    limit = why if part is not None and part <= lim + 1e-9 else f"the {lim:+.1f} dBV there that the analyzer's inputs allow"
-    if g["method"] == "Chirp":
-        # the short sweep crosses each frequency too quickly for its own RMS to stand for the whole, which dwells on
-        # each: an inverse-RIAA one read 4 dB under the whole, and a sharp peak in the device's response (a resonance,
-        # Q 8 at 60 Hz) rings up less in it, 3 dB less in its peak. The response the short sweep gives tells both
-        top = _whole_top(full, x[lead:lead + m], ins, fs, n, m // 64, m - m // 4)
-        noun = "sweep"
-    elif noises is not None:
-        per = int(noises.shape[1])
-        j = (at - lead) // (2 * per)                    # the noise whose second time through the block starts with
-        top = _whole_top(full, noises[j], [y[:per] for y in ins], fs, n, per // 2)
-        noun = "noise"
-    else:
-        top = 0.0
-    if top > 0 and 20 * math.log10(top) > lim + 0.1:
-        v = recorded_top_dbv(ins, fs)
-        raise MeasureError(W.minus(f"{what} put {W.volts(10 ** (v / 20), 4)} RMS at the device's output; the whole {noun}, worked "
-                                   f"out from what the device made of it, would put {W.volts(top, 4)} RMS "
-                                   f"({20 * math.log10(top):+.1f} dBV) there, more than {limit}: the run stopped there "
-                                   f"rather than play the whole of it. Lower the level."))
+    held(rec)
     return auto_range(qa, _peak_as_sine_dbv(rec))
 
 
