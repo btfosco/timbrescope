@@ -436,12 +436,14 @@ class UsbTransport(Transport):
                         pass
             with cv:                        # every transfer that went out has to come back before streaming stops
                 cv.wait_for(lambda: inflight[0] <= 0, 2.0)
-                self.undrained = max(0, inflight[0])
             try:
                 self.write_register(P.REG_STREAM, P.STREAM_STOP)
+                with cv:                    # (any still out: the last they are waited for, the analyzer now told to stop)
+                    cv.wait_for(lambda: inflight[0] <= 0, 0.5)
             finally:
                 stop.set()
                 worker.join()
+                self.undrained = max(0, inflight[0])      # nothing takes them back from here on
                 if notice is not None:
                     notice.close()
         if self.undrained and not (usb1.TRANSFER_NO_DEVICE in errors or self._gone()):

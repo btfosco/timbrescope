@@ -123,8 +123,10 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   - The time at which a transfer was queued is noted after the driver has handed over both the output and the input
     transfer.
   - The thread that reads the transfers asks macOS for a higher quality of service, as in a continuous stream.
-  - If cancelled transfers have not come back within the wait after an acquisition, the acquisition fails, and nothing more
-    is played or recorded on that connection. Disconnect the analyzer, then connect it again.
+  - After a stop the driver waits up to 2 s for the cancelled transfers, tells the analyzer to stop streaming, and waits up to
+    0.5 s more for those still missing. If some have not come back by then, nothing more is played or recorded on that
+    connection. Disconnect the analyzer, then connect it again. Before 0.6x the driver went on in that case. What is new to
+    a real analyzer is this refusal and the 0.5 s; a stop whose transfers come back within 2 s sends it what it always did.
 
   None of this has been tried on a real analyzer.
 

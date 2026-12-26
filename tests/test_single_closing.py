@@ -136,3 +136,48 @@ def test_the_first_reading_of_a_step_that_settles_is_not_made_again(made):
         SW.level_sweep(qa, [-20.0], 1000.0, n=16384, input_range=6, settle_db=0.1, settle_tries=5)
     assert [bool(e["rec"].losses) for e in made] == [True, False, False] and not any(e["rec"].repeated for e in made)
     assert t == {"repeated": 0, "withLosses": 0, "losses": []}
+
+
+# -- transfers that come back late ----------------------------------------------------------------------------------------------------------
+
+class Stuck(LA.Device):
+    """Transfers that stay out from the seventh time the run asks whether to stop; `freed`: until the analyzer is told to."""
+    freed, stop_asks = True, 0
+
+    def bulkWrite(self, ep, data, timeout):
+        if self.freed and data == P.pack_write(P.REG_STREAM, P.STREAM_STOP):
+            self.stuck = False
+        return super().bulkWrite(ep, data, timeout)
+
+    def stop(self):
+        self.stop_asks += 1
+        self.stuck = self.stop_asks > 6
+        return self.stuck
+
+
+def held(freed):
+    dev, t = Stuck(48000), T.UsbTransport()
+    dev.freed = freed
+    t._usb1, t._h, t._ctx, t.ping_in_streams = dev.usb1, dev, dev, False
+    return dev, t
+
+
+def test_transfers_that_come_back_once_the_stream_is_stopped_keep_the_connection():
+    """They stay out for the 2 s that a stop waits for them, and come back once the analyzer is told to stop."""
+    dev, t = held(True)
+    with pytest.raises(Silenced):
+        t.stream(bytes(16 * P.CHUNK_BYTES), 5, stop=dev.stop)
+    assert t.undrained == 0 and len(dev.ended) == len(dev.handed)
+    assert len(t.stream(bytes(8 * P.CHUNK_BYTES), 5)) == 8 * P.CHUNK_BYTES
+
+
+def test_transfers_that_never_come_back_end_the_use_of_the_connection():
+    """The stopped recording says that it was stopped; the next one is refused before anything of it is queued."""
+    dev, t = held(False)
+    with pytest.raises(Silenced):
+        t.stream(bytes(16 * P.CHUNK_BYTES), 5, stop=dev.stop)
+    out, handed = t.undrained, len(dev.handed)
+    assert out > 0
+    with pytest.raises(TransferError, match=f"^{out} USB transfers to the analyzer did not come back"):
+        t.stream(bytes(8 * P.CHUNK_BYTES), 5)
+    assert len(dev.handed) == handed                                             # nothing more is queued
