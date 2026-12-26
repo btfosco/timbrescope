@@ -235,6 +235,7 @@ class Losses:
         for e in sorted(self._entries, key=lambda e: e["frame"]):
             e = dict(e)
             e.pop("dry", None)
+            e.pop("doubt", None)
             before, after = e.pop("reach", None) or (0, 0)
             at, left = e["frame"], frames - e["frame"]
             if e["cause"] == "stream":                 # anywhere from `before` frames before its place to `after` behind it
@@ -257,14 +258,18 @@ class Losses:
             out.append(e)
         return out
 
-    def ran_dry(self, at: int, gap: float, within: float) -> None:
+    def ran_dry(self, at: int, gap: Optional[float], within: float) -> None:
         """The queue is known to have been empty for `gap` s, to within `within` s, before the transfer that begins at frame
-        `at`. Fed before that transfer, whose time and those after it have the gap taken out."""
-        frames, within = int(round(gap * self.fs)), max(1, math.ceil(within * self.fs))
-        if frames < 1:                                 # as long as the queue lasted, to within what can be told
+        `at` (None: it may have been, for `within` s at the most). Fed before that transfer, whose time and those after it
+        have the gap taken out."""
+        frames, within = int(round((gap or 0.0) * self.fs)), max(1, math.ceil(within * self.fs))
+        doubt = gap is None
+        if doubt:
+            frames = None
+        elif frames < 1:                               # as long as the queue lasted, to within what can be told
             frames, within = None, max(1, math.ceil((max(0.0, gap) + Arrivals.TOL_S) * self.fs))
         entry = self._entry(at, frames, "stream", True, within, self.n)
-        entry["reach"], entry["dry"] = (0, (frames or 0) + within), True
+        entry["reach"], entry["dry"], entry["doubt"] = (0, (frames or 0) + within), True, doubt
         self._entries.append(entry)
 
     def leave_out(self, unless: Callable[[dict], bool]) -> None:
@@ -338,9 +343,12 @@ class Losses:
             # the stream took longer than the queue was empty for to come back: one event, one entry
             for e in self._entries:
                 if e.get("dry") and at - entry["reach"][0] <= e["frame"] <= at + entry["reach"][1]:
-                    e["frames"] = (e["frames"] or 0) + loss.frames
-                    e["withinFrames"] += loss.within
-                    e["reach"] = (0, e["frames"] + e["withinFrames"])
+                    if e["doubt"]:                     # (the hand-over's most holds, unless the arrivals show more)
+                        e["withinFrames"] = max(e["withinFrames"], loss.frames + loss.within)
+                    else:
+                        e["frames"] = (e["frames"] or 0) + loss.frames
+                        e["withinFrames"] += loss.within
+                    e["reach"] = (0, (e["frames"] or 0) + e["withinFrames"])
                     self._estimate = e
                     return
         if loss.frames:
@@ -349,33 +357,47 @@ class Losses:
 
 
 CLOCK = 250e-6                   # how far the analyzer's clock may be from the computer's (two crystals: some 40 parts per million)
+HANDED_S = 250e-6                # how far a hand-over's stamp and the end of the transfer before it may be off, against each other: USB
+#                                  ends a transfer on a microframe (every 125 us), and the stamp follows the queueing by less than another
 
 
-def _ran_dry(fs: int, times: Sequence[Tuple[float, float]]) -> Dict[int, Tuple[float, float]]:
+def _ran_dry(fs: int, times: Sequence[Tuple[float, float]]) -> Dict[int, Tuple[Optional[float], float]]:
     """{transfer: (how long the queue had been empty as it was handed over, s, to within what)} of an acquisition, from when
-    each was handed over, at the latest, and when it was seen to be complete.
+    each was handed over, at the latest, and when it was seen to be complete; (None, the most) where it may have been.
 
     A transfer is over one transfer's length after it was handed over or after the one before it was over, whichever is later,
     and never later than it, or any after it less the time those take, was seen to be: `end` is the earliest of the three. So a
     program held up is not taken for a stream that went on, not at the start either, where nothing has come yet; and as each
     arrival on time sets it anew, the two clocks (CLOCK) can't take it away from the stream, however long the record. It is
     later only where three in a row came one transfer's length apart: the analyzer began, or went on, that much later.
-    Within Arrivals.TOL_S of its end the queue counts as empty: the arrivals are no closer than that."""
+    The queue was empty where a transfer was handed over more than HANDED_S after `end`.
+
+    Arrivals that all came late by as much look like an analyzer that began, or went on, late. `low` is the earliest that all
+    handed over can have ended: by the hand-overs, and by the arrivals only where they bear it out over UNSETTLED_S, the time
+    from which a steady lateness counts as the stream's own. A hand-over after `low` and not after `end` is late by the one
+    and in time by the other: the queue may have been empty, for as long as from `low` to it, and that is given where it is
+    half a transfer or more."""
     one = P.CHUNK_FRAMES / fs
     longest, shortest = one * (1 + CLOCK), one * (1 - CLOCK)
     over = [a for _, a in times]                       # each complete at the latest, by itself and by those after it
     for k in range(len(over) - 2, -1, -1):
         over[k] = min(over[k], over[k + 1] - shortest)
-    out: Dict[int, Tuple[float, float]] = {}
+    out: Dict[int, Tuple[Optional[float], float]] = {}
     end, slack = 0.0, 0.0                              # when all handed over so far was over; how much of that is the clocks'
+    low = 0.0                                          # and at the earliest
+    recent: Deque[float] = collections.deque(maxlen=max(Arrivals.AT_LEAST, math.ceil(Arrivals.UNSETTLED_S / one)))
     seen: Deque[float] = collections.deque(maxlen=max(5, math.ceil(Arrivals.NEAR_S / one)))    # how late each was seen
     for k, (queued, arrived) in enumerate(times):
         begun = min(queued, over[k] - shortest)
-        if k and begun > end - Arrivals.TOL_S:
+        if k and begun > end + HANDED_S:
             late = sorted(seen)
-            out[k] = begun - end, slack + (2 * late[len(late) // 2] if late else Arrivals.TOL_S)
+            out[k] = begun - end, (slack + (2 * late[len(late) // 2] if late else Arrivals.TOL_S)
+                                   + (end - low if end - low >= one / 2 else 0.0))
+        elif k and begun - low >= one / 2:
+            out[k] = None, begun - low
         if not k or begun > end:
             end, slack = begun, 0.0
+        low = max(low, begun) + shortest
         end, slack = end + longest, slack + longest - one
         if over[k] <= end:
             end, slack = over[k], 0.0
@@ -383,6 +405,10 @@ def _ran_dry(fs: int, times: Sequence[Tuple[float, float]]) -> Dict[int, Tuple[f
             came = min(times[j][1] + (k - j) * one for j in (k - 2, k - 1, k))
             if came > end:
                 end, slack = min(came, over[k]), 0.0
+        recent.append(arrived - k * shortest)
+        if len(recent) == recent.maxlen:
+            low = max(low, min(recent) + k * shortest)
+        low = min(low, end)
         if arrived - end < one / 2:                    # (one of a bunch after a hold-up says nothing of the scatter)
             seen.append(arrived - end)
     return out
@@ -394,13 +420,15 @@ def of_acquisition(fs: int, times: Sequence[Tuple[float, float]], first: int, fr
     gets, and the places are counted there. Nothing is filled.
 
     Here it is known when each transfer was handed over, so a queue that ran dry is known too (_ran_dry), with its place and
-    its length, wherever in the record it is: that is always told, unless all of it lies in what was thrown away. What the
+    its length, wherever in the record it is: that is always told, unless all of it lies in what was thrown away, and so is
+    a hand-over that the arrivals alone say was in time (frames None: how many may be missing at the most). What the
     arrivals show beyond it, every transfer having been handed over in time, is a loss where it is steady for UNSETTLED_S or
     more up to the record's end, or unsettled for LASTING_S. Not told, since a busy computer looks the same:
     - at the end, transfers that came late for less than that with the queue never empty; so a record shorter than that tells
       of a queue that ran dry and of nothing else;
     - at the start (it is not known how evenly a real analyzer's first transfers come), a steady step before one of the first
-      START transfers: any in the part thrown away, and after that one of less than half a transfer. How late the transfers
+      START transfers: any in the part thrown away, and after that one of less than half a transfer and TOL_S (so few
+      arrivals tell it no closer). How late the transfers
       after it are is measured from when the first was handed over: where the first ones only came early, nothing is
       missing."""
     if not times:
@@ -413,17 +441,17 @@ def of_acquisition(fs: int, times: Sequence[Tuple[float, float]], first: int, fr
         at = k * n - first
         if k in dry:
             found.ran_dry(at, *dry[k])
-            gone += max(0.0, dry[k][0])
+            gone += max(0.0, dry[k][0] or 0.0)
         late.append(arrived - gone - times[0][0] - (k + 1) * one)
         found.feed(Transfer(k, at, b"", n, arrived - gone, keep=at + n > 0 and at < frames, read=arrived - gone))
     found.end()
 
     def told(e: dict) -> bool:
         k = (e["frame"] + first) // n
-        if k > Losses.START:
+        if k >= Losses.START:
             return True
         after = min(late[k:k + found.START * 2], default=0.0)
-        return e["frame"] >= 0 and min(e["frames"] or 0, after * fs) >= n / 2
+        return e["frame"] >= 0 and min(e["frames"] or 0, after * fs) >= n / 2 + Arrivals.TOL_S * fs
     found.leave_out(told)
     return found.upto(frames)
 

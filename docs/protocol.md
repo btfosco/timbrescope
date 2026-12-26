@@ -108,13 +108,18 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   made once more, unless the first recording overloaded or the measurement would have stopped because of it. The analyzer
   can therefore get the same signal twice in a row.
   - An empty queue always counts, at the start and at the end of a recording too. It counts as empty when a transfer was
-    queued after the one before it must have finished. For that, the driver follows the pace at which the analyzer's
-    transfers arrive, as long as it is within 250 ppm of the computer's clock.
+    queued more than 0.25 ms after the one before it must have finished. (USB ends a transfer only every 0.125 ms, and the
+    driver notes the time just after it has queued one: 0.25 ms covers both.) For that, the driver follows the pace at which
+    the analyzer's transfers arrive, as long as it is within 250 ppm of the computer's clock.
+  - If the first arrivals are all late by the same amount, the analyzer may have started late, or the computer may only have
+    noticed them late. The driver believes the first only after 0.25 s of even arrivals. If a transfer is queued before
+    that, half a transfer or more after the earlier ones should have finished, frames may be missing: the driver reports the
+    most that can be.
   - At the end, transfers that only arrive late do not count: a busy computer looks the same.
   - At the start, a steady delay that begins within the first five transfers counts only if it is at least half a transfer
-    long and begins in the part that the measurement uses. A shorter one, or one that begins in the part that is thrown
-    away, does not count if the queue was never empty, because it is not known how evenly the first transfers of a real
-    analyzer arrive.
+    and 1 ms long (6.3 ms at 192 kHz) and begins in the part that the measurement uses. A shorter one, or one that begins in
+    the part that is thrown away, does not count if the queue was never empty, because it is not known how evenly the first
+    transfers of a real analyzer arrive.
   - The time at which a transfer was queued is noted after the driver has handed over both the output and the input
     transfer.
   - The thread that reads the transfers asks macOS for a higher quality of service, as in a continuous stream.

@@ -5055,9 +5055,10 @@ and the results say what happened:
     missing frames is left out, and the step goes on until enough others agree.
 - **All losses here are estimated.** They are found from the arrival times of the transfers and from the times at which
   the app sent them. Nothing is put in a gap (`filled` is false). `frames` is `null` where only the
-  arrival times are uneven. Up to `withinFrames` frames may then be missing.
+  arrival times are uneven, or where the two kinds of time contradict each other. Up to `withinFrames` frames may then be
+  missing.
 - **What is not reported**: transfers that arrive late just before the end of a recording, and a delay of less than half a
-  transfer (about 5 ms at 192 kHz, 21 ms at 48 kHz) that begins within the first five transfers that a run uses, if the
+  transfer and 1 ms (about 6 ms at 192 kHz, 22 ms at 48 kHz) that begins within the first five transfers that a run uses, if the
   analyzer always had something left to play. A busy computer looks the same.
 - If `withLosses` is not 0, `checks` has a warning (`id` `"run.losses"`), and the results page shows it above the results:
   how much may be missing, where, and in which recording.
