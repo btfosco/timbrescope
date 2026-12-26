@@ -218,6 +218,9 @@ def check(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     fs_from = {c: levels.full_scale_from(c) for c in ("L", "R", "")}
     per = {}
     own = [c for c in chs if c in levels.gain_by or c in levels.l2_by]
+    # (beside the other channel's gain, a channel with none takes the run's one output where none was saved by channel, as
+    # the volts beside its levels do)
+    own = [c for c in chs if c in own or (own and levels.full_scale_v(c) is not None)]
 
     def fs_own(c: str) -> Optional[float]:
         if not c or c in levels.gain_by:

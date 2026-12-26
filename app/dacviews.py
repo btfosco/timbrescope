@@ -1007,9 +1007,16 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     # full scale in volts [design 9.1, 12.7], the figure the volts beside every dBFS level are worked out from, and
     # where it came from
     if levels.gain_by or levels.l1 is not None or levels.l2 is not None or "l1Dbfs" in rec or "l2V" in rec:
+        from .present_check import run_channels
         fsv = levels.full_scale_v("")
         fsw = None
-        if fsv is not None:
+        # each channel the run measured beside where its own figure came from: where one has none, or the two came from
+        # different places, each is said on its own, as the volts beside its levels are worked out
+        each = {c: (levels.full_scale_v(c), levels.full_scale_from(c)) for c in run_channels(res or {})}
+        if len({src for _, src in each.values()}) > 1:
+            fsw = "; ".join(f"{_CHANNEL_WORDS[c]} " + (f"{W.volts(v)}, {src}" if v is not None else "not known")
+                            for c, (v, src) in each.items())
+        elif fsv is not None:
             fsw = W.volts(fsv)
             per = {c: levels.full_scale_v(c) for c in ("L", "R") if c in levels.gain_by or c in levels.l2_by}
             if len(per) > 1 and len({round(v, 9) for v in per.values() if v is not None}) > 1:
