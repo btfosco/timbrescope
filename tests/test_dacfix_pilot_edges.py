@@ -64,7 +64,7 @@ def test_frames_lost_between_the_pilots_refuse_the_placing(tmp_path, monkeypatch
     _in_the_record(monkeypatch, change)
     m = _headroom_part(tmp_path, monkeypatch, 0.0).capture.meta
     assert "signalSpan" not in m, m["pilots"]
-    assert "less than was played" in m["pilots"]["why"] and "frames were lost between them" in m["pilots"]["why"], m["pilots"]
+    assert "shorter than it should be between the ends" in m["pilots"]["why"] and "Frames were lost there" in m["pilots"]["why"], m["pilots"]
 
 
 def _pilots(late_s, dips=()):

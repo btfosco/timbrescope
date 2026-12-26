@@ -131,4 +131,4 @@ def test_a_record_without_the_basis_is_not_taken_for_any_ranges(control):
     res = meas.run("aes17.dynamic_range", TA._inp({"t60": t60_high}, analyzer=char, record=old))
     for c in "LR":
         assert dr[c] == pytest.approx(dr_c[c] - STEP_DB, abs=0.01), (c, dr[c], dr_c[c])
-        assert any("(L2) was read on is not known" in d for d in res.reading("dynamicRange", c).departures)
+        assert any("the maximum output level (L2) is not known" in d for d in res.reading("dynamicRange", c).departures)

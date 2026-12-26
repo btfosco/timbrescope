@@ -60,7 +60,7 @@ def test_a_dsd_record_is_held_to_one_carrier_frame(clean):
     assert 1.0 / DSD128 < t60["smallestSlipS"] <= 16.0 / DSD128, t60
     assert "dsd:t60" in f["checked"] and "dsd:t60" not in f["notChecked"], f
     assert pc["word"] == "confirmed", pc["detail"]
-    assert "carrier frame" in pc["detail"] and "16 DSD samples" in pc["detail"], pc["detail"]
+    assert "DoP frame" in pc["detail"] and "16 DSD samples" in pc["detail"], pc["detail"]
     # a PCM record of the same run is still held to its own frame
     assert f["parts"]["pcm:t0"]["frameS"] == pytest.approx(1.0 / CARRIER), f["parts"]["pcm:t0"]
 

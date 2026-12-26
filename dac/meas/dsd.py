@@ -558,14 +558,14 @@ def _pcm_fs_v(inp: MeasInput, ch: str, on: Optional[_M.Part] = None) -> Tuple[Op
         except _Dash as e:
             return None, f"pcm:t0 could not be read: {e.reason}", False, ""
         if not _PC._Rec(p, ch).seen(float(lf.line.freq)):
-            return None, "pcm:t0 could not be read: its tone does not stand over its noise", False, ""
+            return None, "pcm:t0 could not be read: its tone is not above the noise", False, ""
         return _gain_v(lf) / math.sqrt(2.0), "PCM full scale read on pcm:t0, played on the same stream", True, ""
     l2 = None
     if inp.l2_v and inp.l1_dbfs is not None:
         by = (inp.record or {}).get("l2VByChannel")
         by = _PC._per_channel(by) if isinstance(by, dict) else {}
         l2 = by.get(ch) if by else float(inp.l2_v)
-        words, measured = _PC.scale_words("L2 of the device check", float(inp.l1_dbfs))
+        words, measured = _PC.scale_words("L2 of the DAC check", float(inp.l1_dbfs))
     v, how, why = (None, "", "") if l2 and measured else _PC._gain_scale(inp, ch, on)
     if v:
         return v, how, False, why
@@ -574,9 +574,9 @@ def _pcm_fs_v(inp: MeasInput, ch: str, on: Optional[_M.Part] = None) -> Tuple[Op
         return v, words + how, measured, why
     given = _fin(((inp.settings or {}).get("dac") or {}).get("fullScaleV"))
     if given is not None and given > 0:
-        return given, "PCM full scale as given (dac.fullScaleV), not measured", False, ""
-    return None, ("PCM full scale's output is not known in this run: it is read on pcm:t0, which the DSD device check "
-                  "plays on the audio-device route"), False, ""
+        return given, "PCM full scale as entered (Rated full-scale output), not measured", False, ""
+    return None, ("PCM full scale's output is not known in this run: it is read on pcm:t0, which the DAC check of a "
+                  "DSD format plays on the audio-device route"), False, ""
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -908,13 +908,13 @@ def s2_highest(inp: MeasInput) -> Result:
                                 f"THD+N reaches {_W.db(_T.L1_THDN_DB)}"))
                 if comp is not None and comp <= -_T.L1_SHORTFALL_DB:
                     met.append((_cross(prev[0], lvl, prev[2], comp, -_T.L1_SHORTFALL_DB),
-                                f"the output falls {_W.db(_T.L1_SHORTFALL_DB)} short of following"))
+                                f"the output is {_W.db(_T.L1_SHORTFALL_DB)} lower than the input level predicts"))
                 found = min(met, key=lambda q: q[0], default=None)
             prev = (lvl, thdn, comp if comp is not None else math.nan)
         prof_top = max((float((p.sent.figures or {}).get("profile", {}).get("highestDbSacd") or lvl)
                         for lvl, n, p in pts), default=TOP_DB_SACD)
-        notes = ["found the way the maximum input level is found: 1 kHz raised until THD+N reaches −40 dB or the output falls 0.3 dB short of "
-                 "following", _W.minus(f"levels played up to {_W.db(max(levels) if levels else 0.0, 'dB SA-CD', signed=True)}"),
+        notes = ["found the way the maximum input level is found: 1 kHz raised until THD+N reaches −40 dB or the output is 0.3 dB lower "
+                 "than the input level predicts", _W.minus(f"levels played up to {_W.db(max(levels) if levels else 0.0, 'dB SA-CD', signed=True)}"),
                  _W.minus(f"the profiles' measured highest level {_W.db(prof_top, 'dB SA-CD', signed=True)}; the "
                           f"format's {_W.db(TOP_DB_SACD, 'dB SA-CD', signed=True)} (SB D.3.1)")]
         by_prof: Dict[str, List[float]] = {}
@@ -943,10 +943,10 @@ def s2_highest(inp: MeasInput) -> Result:
                                             channel=ch))
             else:
                 res.readings.append(Reading("dsdHighest", label, max(under_gap), "dB SA-CD", channel=ch, bound=">",
-                                            notes=tuple([_W.minus(f"neither reached by the levels read up to "
-                                                                  f"{_W.db(max(under_gap), 'dB SA-CD', signed=True)}: "
-                                                                  f"{why}, so the search stops there: at least "
-                                                                  "this")] + notes)))
+                                            notes=tuple([_W.minus(f"neither limit was reached up to "
+                                                                  f"{_W.db(max(under_gap), 'dB SA-CD', signed=True)}. "
+                                                                  f"{why[:1].upper()}{why[1:]}, so the search stopped "
+                                                                  "there, and the highest level is at least this")] + notes)))
         elif max(levels) >= TOP_DB_SACD - 1e-6:
             res.readings.append(Reading("dsdHighest", label, TOP_DB_SACD, "dB SA-CD", channel=ch,
                                         notes=tuple(["neither reached by the format's highest level: it is that "
@@ -2054,8 +2054,8 @@ def s12_lowpass(inp: MeasInput) -> Result:
             before = gain_before(inp.settings, ch)
             try:
                 if before is None:
-                    raise _Dash("this run did not save whether a gain or an attenuator stood before the analyzer's inputs, so "
-                                "the level at the input is not known")
+                    raise _Dash("this run did not save whether a preamplifier or an attenuator was connected before "
+                                "the analyzer's inputs, so the level at the input is not known")
                 pw = _idle_v2(p, ch, _T.UPPER_BAND_EDGE_HZ, _reach(p))
             except _Dash as e:
                 res.readings.append(_M.dash(f"ultraAtInput:{n}", "Ultrasonic noise at the analyzer's input, re its "
@@ -2069,7 +2069,7 @@ def s12_lowpass(inp: MeasInput) -> Result:
                                            _W.minus(f"the {_W.num(int(p.capture.input_range), 'dBV', signed=True)} "
                                                     f"range, clipping at {_W.db(clip, 'dBV')}"))
                                     + (() if before == 0.0 else (_W.minus(
-                                        f"at the input, behind the {_W.db(before, signed=True)} set before it"),))))
+                                        f"at the analyzer's input, with a Probe / preamp gain of {_W.db(before, signed=True)}"),))))
     if not res.readings:
         res.readings = [_M.dash("ultraAtInput", "Ultrasonic noise at the analyzer's input", "dB",
                                 f"{NOT_MEASURED}; {K3_DEPARTURE}")]

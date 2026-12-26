@@ -41,7 +41,7 @@ def test_a_full_level_tone_on_the_usb_rate_is_refused_for_that_reason(ppm):
     f = _grid_8k()
     e = _refusal(_record(f, ppm, 0.9), f)
     assert e.code == "no_strong_line"                    # the pilots are still taken (dac.run)
-    assert "far enough over the noise" not in e.words, e.words
+    assert "far enough above the noise" not in e.words, e.words
     assert "USB frame rate" in e.words and "8000 Hz" in e.words, e.words
 
 
@@ -54,4 +54,4 @@ def test_a_usb_line_alone_is_still_refused():
 def test_a_weak_tone_still_reads_as_too_weak():
     f = 7993.0
     e = _refusal(_record(f, 20.0, 1e-9), f)
-    assert e.code == "no_strong_line" and "far enough over the noise" in e.words, e.words
+    assert e.code == "no_strong_line" and "far enough above the noise" in e.words, e.words

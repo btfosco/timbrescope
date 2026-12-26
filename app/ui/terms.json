@@ -13421,7 +13421,7 @@
    "kind": "choice",
    "status": "not yet decided",
    "built": true,
-   "hint": "",
+   "hint": "How far the output is below what the gain predicts, at each step of the level ladder.",
    "basis": "",
    "was": [],
    "where": [],

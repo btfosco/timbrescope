@@ -255,7 +255,7 @@ _PLAIN: List[tuple] = [
     (r"\bhave pilots or a block check that could not tell\b", "could not be told either way by their timing tones or block check"),
     (r"\bMaximum input level \((?:L1|by the method of AES17)\)", "Maximum input level"), (r"\bMaximum output level \(L2\)", "Maximum output level"),
     (r"\s*Path checked for [^.]*\.(?=\s*In this run, )", ""),
-    (r"\bpilots\b", "timing tones"), (r"\bpilot\b", "timing tone"),
+    (r"\bpilot(?:s| tones)\b", "timing tones"), (r"\bpilot(?: tone)?\b", "timing tone"),
     (r"\bthe capture was not brought onto the DAC's grid\b", "the recording could not be timed against the DAC's clock"),
     (r"\bnot brought onto the DAC's grid\b", "not timed against the DAC's clock"), (r"\bnot analysed onto the DAC's grid\b", "not analysed against the DAC's clock"),
     (r"\bof " + SEC + r"['’]s third way\b", "of the dither check"),

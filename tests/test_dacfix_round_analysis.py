@@ -55,13 +55,13 @@ def test_the_spreads_across_offsets_are_gated_at_the_highest_tone_played():
 @pytest.mark.parametrize("key", ["offsetTone:7", "offsetThd:7", "offsetNoise:7", "offsetToneSpread", "offsetNoiseSpread"])
 def test_an_offset_tone_not_known_is_a_dash_with_its_reason_never_a_guess(key):
     out, n, _ = _gate([Reading(key, "A reading", -40.0, "dBc", channel="L")], {})
-    assert n == 1 and out[0].is_dash and "tone played on this offset is not known" in out[0].reason, out[0]
+    assert n == 1 and out[0].is_dash and "tone played with this offset is not known" in out[0].reason, out[0]
 
 
 # ---- what a withdrawn reading leaves ---------------------------------------------------------------------------------------
 
 PLAYED = ("AES17 5.1.3: the stimulus is not dithered", "AES17 6.3.3: the tone was played at −40.4 dB re L1 (0 dBFS), not −40 dB",
-          "AES17 6.4.1: the tone's level is not stated, so it is not shown to be −60 dB re L1",
+          "AES17 6.4.1: the tone's level is not stated, so it can't be checked against −60 dB re L1",
           "AES17 6.4.1: the tone is at 1000 Hz, not 997 Hz",
           "AES17 6.4.2: the part read as digital zero carried all-zero codes, not dither alone (3.14)")
 READ = ("AES17 6.3.3: the sweep ends at −70 dB re L1, not −80 dB", "AES17 6.2.3: the sweep starts at 25 Hz, not 20 Hz",
@@ -110,7 +110,7 @@ def test_an_undithered_stimulus_is_said_in_the_runs_notes_where_its_reading_is_w
     if any(what in d for d in standing):
         assert said == [] and any(what in d for ds in rec["departures"].values() for d in ds)
     else:
-        assert said == [f"A reading shown as a dash departs from AES17 in what was played: {what}."], rec["notes"]
+        assert said == [f"The signal played for a reading that is shown as a dash departs from AES17: {what}."], rec["notes"]
 
 
 # ---- an L2 saved without its input range ------------------------------------------------------------------------------------
@@ -130,9 +130,9 @@ def test_an_l2_without_its_range_is_said_in_one_sentence_where_it_is_used(tmp_pa
     out = _notes(raw)
     dr = next(M.Reading.from_json(r) for p in out["results"] for r in p["readings"]
               if r["key"] == "dynamicRange" and r["channel"] == "L")
-    said = [n for n in dr.notes if "did not save the input range" in n]
+    said = [n for n in dr.notes if "did not save its input range" in n]
     assert len(said) == 1 and A.L2_RANGE_NOT_SAVED in said[0], dr.notes
-    assert "from an earlier version" in A.L2_RANGE_NOT_SAVED and "run the DAC check again" in A.L2_RANGE_NOT_SAVED
+    assert "made with an earlier version" in A.L2_RANGE_NOT_SAVED and "run the DAC check again" in A.L2_RANGE_NOT_SAVED
     assert A.L2_NOT_SAVED_DEPARTURE in dr.departures
     run = [n for n in out["record"]["notes"] if "input range" in n]
     assert run == [A.L2_RANGE_NOT_SAVED[0].upper() + A.L2_RANGE_NOT_SAVED[1:] + "."], out["record"]["notes"]
@@ -147,9 +147,9 @@ def test_a_run_that_uses_no_l2_says_nothing_of_its_range(tmp_path):
 
 def test_the_basis_range_is_written_with_its_sign():
     moved, left = A._basis_words([6, 12, 18], [18], 6)
-    assert moved.startswith("levels read on the +12 dBV range put on the +6 dBV range's basis"), moved
+    assert moved.startswith("levels measured on the +12 dBV range corrected to the +6 dBV range"), moved
     assert left.startswith("the step from the +6 dBV range to the +18 dBV range is not characterised"), left
-    assert "on the 0 dBV range's basis" in A._basis_words([6], [])[0]
+    assert "corrected to the 0 dBV range" in A._basis_words([6], [])[0]
 
 
 # ---- the polarity signals' level --------------------------------------------------------------------------------------------

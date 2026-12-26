@@ -599,8 +599,8 @@ def larger_between(points: Dict[float, float], u: float) -> str:
     if u in points or not points or not min(points) < u < max(points):
         return ""
     a, b = max(x for x in points if x < u), min(x for x in points if x > u)
-    return _W.minus(f"The larger of the figures at {_W.db(a)} and {_W.db(b)} under the range: none was measured between "
-                    f"them.")
+    return _W.minus(f"The larger of the figures at {_W.db(a)} and {_W.db(b)} below the range. No level between them was "
+                    f"measured.")
 
 
 def held_nearer_top(held_from: Optional[float], u: float) -> bool:
@@ -730,8 +730,8 @@ class Characterisation:
             return got
         if plain is None or plain["heldNearerTop"]:
             return {**got, "heldFromDb": None, "heldNearerTop": True, "beforeDb": b, "words": _W.minus(
-                f"At this tone's level at the input, and read with nothing before the inputs: behind the "
-                f"{_W.db(b, signed=True)} set before this one it is shown, and nothing is judged against it.")}
+                f"At this tone's input level, measured with nothing connected before the inputs. This input has a Probe / "
+                f"preamp gain of {_W.db(b, signed=True)}, so the figure is shown but not used to judge the reading.")}
         return got if got["dbc"] >= plain["dbc"] else plain
 
     # -- lookups --
@@ -973,8 +973,8 @@ class Characterisation:
 
 
 # why nothing is judged against them where the gain before an input is not in the run's settings
-NOT_PLACED_WORDS = ("The analyzer's own figures are known at its inputs only: this run did not save whether a gain or an "
-                    "attenuator stood before them, so this figure is not judged against them.")
+NOT_PLACED_WORDS = ("This figure is not judged. The analyzer's own figures are known only at its inputs, and this run did not "
+                    "save whether a preamplifier or an attenuator was connected before them.")
 
 
 def own_figures(analyzer: Any, settings: Optional[Dict[str, Any]]) -> Optional[Characterisation]:

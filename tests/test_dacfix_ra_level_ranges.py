@@ -73,7 +73,7 @@ def test_a_level_re_maximum_output_level_is_put_on_its_range(proc, key, plain):
         res = meas.run(proc, _inp({"zero": zero}, settings=SETTINGS, analyzer=char, l2_v=2.0,
                                   record={"l2BasisRange": {"L": basis, "R": basis, "": basis}}))
         r = res.reading(key, "L")
-        return r.value - res.reading(plain, "L").value, [d for d in r.departures if "compared as read" in d], r
+        return r.value - res.reading(plain, "L").value, [d for d in r.departures if "compared without a correction" in d], r
     # 2 V is 6.02 dBV; on +12 dBV the same output reads 0.4 dB more
     assert 20.0 * math.log10(2.0) == pytest.approx(6.0206, abs=1e-4)
     off, deps, r = read(KNOWN, 6)

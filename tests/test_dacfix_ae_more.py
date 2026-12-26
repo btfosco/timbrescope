@@ -59,7 +59,7 @@ def test_a_change_read_on_noise_not_known_is_not_called_the_dacs(lowmod):
     res = M.noise_mod_low(_inp(split, l1_dbfs=0.0, analyzer=char))
     assert _get(res, "noiseModLow", "L").standing.word == "not judged"
     assert changes not in res.summary, res.summary
-    assert "is not known" in res.summary and "whether the DAC's changes is not shown" in res.summary, res.summary
+    assert "is not known" in res.summary and "so the change may not come from the DAC" in res.summary, res.summary
 
 
 @pytest.fixture(scope="module")

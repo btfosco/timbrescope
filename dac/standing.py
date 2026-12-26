@@ -135,9 +135,9 @@ def _against_analyzer(reading_db: float, own_db: Optional[float], kind: str, lar
     partial = kind == "noise" and not harmonics_known
     if partial and margin >= THREE_TIMES_DB:
         return Standing("not judged", None, own_db,
-                        f"The analyzer's noise and the harmonics of its own that are characterised "
-                        f"{'leave' if larger_is_better else 'come to'} {T.db(own_db)}, but not every harmonic of its own in the band is characterised here, so its "
-                        f"own figure is not known and the three-times margin is not shown.")
+                        f"The analyzer's noise and its characterised harmonics alone give {T.db(own_db)}. Not all of its "
+                        f"harmonics in the band are characterised, so its own figure is not known and the three-times "
+                        f"margin can't be checked.")
     if margin >= THREE_TIMES_DB:
         return Standing("verified", margin, own_db,
                         f"{shown_margin(margin)} clear of the analyzer's own, {T.db(own_db)}: verified by the "
@@ -156,10 +156,10 @@ def _against_analyzer(reading_db: float, own_db: Optional[float], kind: str, lar
         lead, tail = _near(margin, "the analyzer's own", beyond)
         if coherent_db is not None and larger_is_better:
             return Standing("limited by the analyzer", margin, own_db,
-                            f"{lead}, {T.db(own_db)}, {tail}: the analyzer's noise and harmonics are part of this figure, "
-                            f"and its harmonics add to the DAC's as vectors and may cancel them, so the DAC's is above "
-                            f"{T.num(_with_coherent(reading_db, coherent_db, True), 'dB', toward=T.DOWN)}, the two summed "
-                            f"as amplitudes.")
+                            f"{lead}, {T.db(own_db)}, {tail}. This figure includes the analyzer's noise and harmonics. Its "
+                            f"harmonics may partly cancel the DAC's, so the DAC's own figure is above "
+                            f"{T.num(_with_coherent(reading_db, coherent_db, True), 'dB', toward=T.DOWN)} (the reading and "
+                            f"those harmonics summed as amplitudes).")
         if coherent_db is not None:
             hi = _with_coherent(reading_db, coherent_db, False)
             return Standing("limited by the analyzer", margin, own_db,

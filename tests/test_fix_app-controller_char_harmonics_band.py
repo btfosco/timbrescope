@@ -48,4 +48,4 @@ def test_a_997_hz_thdn_is_verified_on_a_new_characterisation_and_not_judged_on_a
     assert new.standing.word == "verified", new.standing
     old = {k: {c: {h: v for h, v in r.items() if int(h) <= 10} for c, r in row.items()} for k, row in harmonics.items()}
     was = _thdn(old)
-    assert was.standing.word == "not judged" and "not every harmonic" in was.standing.text, was.standing
+    assert was.standing.word == "not judged" and "Not all of its harmonics in the band are characterised" in was.standing.text, was.standing

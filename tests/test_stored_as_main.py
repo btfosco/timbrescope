@@ -76,8 +76,8 @@ their own figures (Crosstalk's rows, Where IMD reaches 1 %) give that figure in 
 they gave the printed text, present/pages_an_imd_sweep, sweep_ac_xtalk, sweep_aw_xtalk, sweep_old_xtalk and
 words_wa_xtalk: the same value, to its rounding; no flag and no number of main's moved.)
 (Changed on purpose after 0.59.0, the DAC path checks' words: 3 CSV hashes move by words alone, the DSD runs
-present/check_dc_dsd and words_ws_dac, whose DoP reason says "noise stands over the stream's own" (was "noise and
-distortion stand"), and
+present/check_dc_dsd and words_ws_dac, whose DoP reason says "The decoded tone has more noise than the DSD stream
+itself" (was "noise and distortion stand over") and whose full scale is the one "used by the DoP check", and
 words_ws_tvl, whose DSD records "could not see a slip of one DoP frame" (was "a one-sample slip"); no flag and no number
 moved.)"""
 from __future__ import annotations

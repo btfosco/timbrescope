@@ -106,4 +106,4 @@ def test_pilots_that_cannot_show_one_frame_leave_the_block_check_alone(monkeypat
     assert "pair checked by its block check alone" in pc.detail and "half a block" in pc.detail, pc.detail
     assert pc.figures["byBlocksAlone"] == ["pair"], pc.figures
     # and the pilots, which could not show one frame, are not said to have timed it
-    assert "timed by the pilots" not in pc.detail, pc.detail
+    assert "timed with the pilot tones" not in pc.detail, pc.detail

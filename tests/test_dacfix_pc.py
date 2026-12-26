@@ -77,7 +77,7 @@ def test_a_line_on_a_usb_multiple_with_no_image_to_hold_it_against_fails_and_say
     v = 10.0 ** (40.0 / 20.0) * float(np.sqrt(PC._Rec(rc, "L").noise(26000.0)))
     pc = PC.rate(_plus_line(rc, 26000.0, v), ref)
     assert pc.word == "failed", pc.detail
-    assert "USB frame rate" in pc.detail and "can't be ruled out" in pc.detail, pc.detail
+    assert "USB frame rate" in pc.detail and "may be a USB frame-rate line" in pc.detail, pc.detail
 
 
 def test_each_channel_is_read_beside_a_reference_that_drives_it():
@@ -98,8 +98,8 @@ def test_a_confirmed_rate_summary_says_what_is_confirmed():
              "t20": _part("t20", _tone(-20.0, rate=44100), **kw)}
     res = PC.rate(MeasInput(parts=parts, settings={}))
     assert res.checks[0].word == "confirmed", res.checks[0].detail
-    assert res.summary.startswith("rate: confirmed for the signal's rate through the path, not for the converter's own "
-                                  "clock. "), res.summary
+    assert res.summary.startswith("rate: the signal's sample rate through the path is confirmed; the converter's own "
+                                  "clock is not checked. "), res.summary
     assert res.checks[0].detail in res.summary, res.summary
     odd = _plus_line(parts["ratecheck"], 26496.0, 3e-4)
     res = PC.rate(MeasInput(parts=dict(parts, ratecheck=odd), settings={}))
@@ -118,7 +118,7 @@ def test_the_ends_the_block_check_left_unread_are_said_whatever_shows_the_slip()
     assert "did not read t20's first 400 µs and last 700 µs" in pc.detail, pc.detail
     assert pc.figures["parts"]["t20"]["unreadS"] == [0.0004, 0.0007]
     row = NM.continuity_rows(pc.figures, pc.reasons)[0]
-    assert "first 400 µs and last 700 µs not read by the block check" in row[3], row
+    assert "the block check did not read the first 400 µs and last 700 µs" in row[3], row
     whole = PC.continuity([dataclasses.replace(p, blocks=dict(rep, unreadS=[0.0, 0.0]))], StreamStatus())
     assert "did not read" not in whole.detail and "unreadS" not in whole.figures["parts"]["t20"], whole.detail
 
@@ -134,14 +134,14 @@ def test_a_failed_run_still_names_the_records_left_out_of_it():
 def test_continuity_says_what_the_pilots_round_a_record_cannot_show(_pilot_root):  # noqa: F811
     p = _pilot_part(_pilot_root, "zero")
     pc = PC.continuity([p], StreamStatus())
-    assert pc.word == "confirmed" and "timed by the pilots around them: zero" in pc.detail, pc.detail
-    assert "A change between them that came back is not seen" in pc.detail, pc.detail
+    assert pc.word == "confirmed" and "timed with the pilot tones around them: zero" in pc.detail, pc.detail
+    assert "A clock that moved between them and came back is not detected" in pc.detail, pc.detail
     meta = {k: v for k, v in p.capture.meta.items() if k not in ("pilots", "pilotFit")}
     meta["closingPilot"] = {"movedPpm": 0.0}
     files = dataclasses.replace(p, capture=dataclasses.replace(p.capture, meta=meta))
     pc = PC.continuity([files], StreamStatus())
     assert pc.word == "cannot tell", pc.detail
-    assert "moved away and came back between them" in str(pc.figures["parts"]["zero"]["pilots"]["text"]), pc.figures
+    assert "moved between them and came back" in str(pc.figures["parts"]["zero"]["pilots"]["text"]), pc.figures
 
 
 # --------------------------------------------------------------------------------------------------------------- level
@@ -180,7 +180,7 @@ def test_a_count_that_is_a_lower_bound_on_one_channel_is_said_to_be_one(monkeypa
     rd = res.readings[0]
     assert rd.value == 21 and rd.bound == ">", rd
     assert "by channel, L: at least 21 bits, R: 21 bits" in rd.notes, rd.notes
-    assert res.checks[0].detail.startswith("At least 21 bits in use of 24"), res.checks[0].detail
+    assert res.checks[0].detail.startswith("At least 21 of 24 bits are in use."), res.checks[0].detail
     assert _said(f, "failed") == "L at least 21, R 21 of 24 bits shown in use"
 
 
@@ -196,7 +196,7 @@ def test_a_toggle_played_on_one_channel_counts_that_channel_only():
     res = _toggle(parts)
     rd = res.readings[0]
     assert rd.value == 24 and rd.channel == "L", rd
-    assert "on L only" in res.checks[0].detail and "R was not played" in res.checks[0].detail, res.checks[0].detail
+    assert "on channel L only" in res.checks[0].detail and "Channel R was not tested" in res.checks[0].detail, res.checks[0].detail
     assert res.checks[0].figures["channelsPlayed"] == ["L"], res.checks[0].figures
     assert _said(res.checks[0].figures, "confirmed") == "24 of 24 bits shown in use, left channel only"
 
@@ -356,7 +356,7 @@ def test_a_decoded_figure_unlike_the_streams_own_is_named_by_what_was_seen():
     assert _dop_reason(noiseDb=-90.0, thdnDb=-89.0) == "decode-unproven"
     # more distortion alone is not more noise
     assert _dop_reason(thdnDb=-90.0) == "decode-distorted"
-    assert "noise does not" in NM.REASONS["decode-distorted"]["tip"]
+    assert "The noise is not" in NM.REASONS["decode-distorted"]["tip"]
     # a figure of the stream's own missing: nothing is unlike anything
     assert _dop_reason(ownNoiseDb=None) == _dop_reason(ownThdnDb=None) == "decode-own-unknown"
     assert _dop_reason(ownNoiseDb=None, thdnDb=-90.0) == "decode-own-unknown"

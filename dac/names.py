@@ -1330,9 +1330,9 @@ REASONS = {
                         "A figure was read with or without the low-pass, not both."),
     "not-comparable": _r("missing", "not comparable", "The two figures could not be put on the same footing.",
                          "The two figures could not be compared."),
-    "low-line-short-record": _r("inconclusive", "line under 40 Hz", "Only a line under 40 Hz sets the two methods apart.",
-                                "A line under 40 Hz alone sets the two methods apart, and the recording is too short to "
-                                "read it whole by both.", "Raise Acquisition length to 3 s or more, then measure again."),
+    "low-line-short-record": _r("inconclusive", "line under 40 Hz", "The two methods differ only because of a line under 40 Hz.",
+                                "The two methods differ only because of a line under 40 Hz. The recording is too short for "
+                                "both methods to measure that line in full.", "Raise Acquisition length to 3 s or more, then measure again."),
     "few-phases": _r("missing", "too few phases", "Fewer than three phase steps of the added harmonic were read.",
                      "A circle needs three phases or more of the known harmonic."),
     "no-sent-level": _r("missing", "level sent unknown", "The level the added harmonic was sent at is not known.",
@@ -1405,11 +1405,13 @@ REASONS = {
                      "A phase step did not stand clear of the noise."),
     "moved": _r("inconclusive", "DAC drifted", "The first range read again differs: the DAC changed between captures.",
                 "The range read again differs: the DAC moved between captures."),
-    "range-step-unknown": _r("inconclusive", "on two input ranges", "The two levels were read on ranges with no known step between.",
-                             "The two levels compared were read on two input ranges whose step is not characterised.",
+    "range-step-unknown": _r("inconclusive", "on two input ranges", "The step between the two input ranges is not characterised.",
+                             "The two levels were measured on different input ranges, and the step between those ranges is "
+                             "not characterised.",
                              "Characterise the analyzer for these inputs, then measure again."),
     "range-not-saved": _r("inconclusive", "input range not saved", "The last DAC check did not save its input range.",
-                          "The levels compared come from a DAC check of an earlier version, which did not save its input range.",
+                          "At least one of the levels compared comes from a DAC check made with an earlier version, which "
+                          "did not save its input range.",
                           "Run the DAC check again, then measure again."),
     "in-doubt-band": _r("inconclusive", "within repeatability", "The difference is within what repeat readings resolve.",
                         "The difference is within what the repeat can resolve."),
@@ -1694,9 +1696,10 @@ REASONS = {
     "player-tones": _r("inconclusive", "possibly player's tones", "The flagged block may be the converting player's own tones.",
                        "The flagged block may be a break in the stream, or come from other lines in the record or the player's "
                        "filter settling at the record's start or end."),
-    "line-unexplained": _r("failed", "line not explained", "A strong line where neither this rate nor another puts an image.",
-                           "A strong line sits where no standard rate puts the tone's image.",
-                           "Turn off resampling and any other sound in the playing system, then run again."),
+    "line-unexplained": _r("failed", "unexplained line", "A strong line at a frequency where no image is expected.",
+                           "There is a strong line at a frequency that is not an image of the tone at any standard "
+                           "sample rate.",
+                           "Turn off resampling and stop all other sound on the playing system, then run again."),
     "nothing-through": _r("failed", "nothing came through", "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Neither the rate-check tone nor the 997 Hz reference came through.",
                           "Check the DAC is chosen, unmuted and wired to the analyzer's inputs."),
@@ -1721,7 +1724,7 @@ REASONS = {
     "no-image": _r("missing", "no image seen", "The tone came through but no image of it was seen.",
                    "The rate-check tone came through but no image of it was seen: the DAC's filter may remove it."),
     "bits-unproven": _r("inconclusive", "later bits not shown", "The toggles past the bits shown could not be told in use.",
-                        "The toggles past the bits shown could not be told in use: noise, or a USB frame-rate line, hides them."),
+                        "The bits after those shown could not be checked. Noise or a USB frame-rate line hides them."),
     "dithered-word-fits": _r("inconclusive", "a shorter word could fit", "A shorter word with dither would read the same.",
                              "A path that dithers to a shorter word reads the same past the bits shown."),
     "bits-short": _r("failed", "fewer bits in use", "Fewer bits move the output than the word sent.",
@@ -1738,9 +1741,9 @@ REASONS = {
     "level-unsure": _r("inconclusive", "level off, within noise", "The tone's level is off by less than the noise moves it.",
                        "The tone below one bit came out off its level by less than the noise could move it.",
                        "Run again with longer acquisitions to lower the noise."),
-    "tone-level-unknown": _r("inconclusive", "tone's level not known", "The tone came through, but its level can't be told.",
+    "tone-level-unknown": _r("inconclusive", "tone's level not known", "The tone came through, but its level can't be checked.",
                              "The tone below one bit came through, but this channel's full-scale output is not known.",
-                             "Run the full set of path checks, so the channel's full-scale output is read."),
+                             "Run all the path checks to measure this channel's full-scale output."),
     "tone-unseen": _r("inconclusive", "tone under the noise", "The tone sent could not be seen over the noise.",
                       "The tone sent could not be seen over the noise.",
                       "Run again with longer acquisitions to lower the noise."),
@@ -1776,19 +1779,20 @@ REASONS = {
                    "The DAC's output for a DSD tone was hiss, the tone with a burst of hiss, or no tone.",
                    "Check that the player plays DSD files, then run again."),
     "decode-unproven": _r("missing", "over the stream's noise", "The decoded noise stands over the stream's own: cause not shown.",
-                          "The decoded tone's noise stands over the stream's own; where it comes from is not shown."),
-    "decode-distorted": _r("missing", "over the stream's THD+N", "The decoded THD+N stands over the stream's own; its noise does not.",
-                           "The decoded tone's THD+N stands over the stream's own, its noise does not: distortion was added."),
-    "decode-differs": _r("missing", "under the stream's own", "The decoded figures lie under the stream's own.",
-                         "The decoded tone's THD+N or noise is under the stream's own, which nothing added explains."),
+                          "The decoded tone has more noise than the DSD stream itself. The check can't show where it comes from."),
+    "decode-distorted": _r("missing", "THD+N above the stream's", "Decoded THD+N is higher than the stream's own. The noise is not.",
+                           "The decoded tone has a higher THD+N than the DSD stream but no more noise, so distortion was added."),
+    "decode-differs": _r("missing", "below the stream's own", "The decoded THD+N or noise is lower than the stream's own.",
+                         "The decoded tone has a lower THD+N or less noise than the DSD stream itself. Added noise or "
+                         "distortion can't explain that."),
     "decode-own-unknown": _r("missing", "stream's own not known", "The stream's own THD+N or noise is not known here.",
                              "The stream's own THD+N or noise is not known, so the decoded tone's can't be compared with it."),
     "dop-level-off": _r("inconclusive", "decoded off its level", "Decoded, but at neither level a DSD-to-PCM offset gives.",
                         "The decoded tone is at neither level a DSD-to-PCM offset gives: 0 or about −6 dB.",
                         "Check the DAC's DSD volume or gain setting, then run again."),
-    "dop-level-estimated": _r("inconclusive", "full scale not measured", "PCM full scale was estimated or given, not measured.",
-                              "PCM full scale was estimated or given, not measured, so it doesn't show the tone's expected level.",
-                              "Run the PCM check: an input level that reaches full scale there measures it."),
+    "dop-level-estimated": _r("inconclusive", "full scale not measured", "PCM full scale was estimated or entered, not measured.",
+                              "PCM full scale was estimated or entered, not measured, so the tone's expected level is not certain.",
+                              "Run the DAC check with a PCM format. It measures full scale if the maximum input level is 0 dBFS."),
     "dop-level-unknown": _r("missing", "expected level not known", "No full-scale output here, so its expected level is unknown.",
                             "The decoded tone matched the stream, but with no full-scale output its level is not known.",
                             "Run the PCM check of this DAC first, so its full-scale output is known."),
@@ -2186,13 +2190,13 @@ def _continuity_records(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = N
         elif pl.get("word") in PILOT_WORDS and pl.get("word") != "confirmed":
             row = ("failed" if pl["word"] == "failed" else "cannot tell", f"the pilots around {label}: {text}")
         elif codes:
-            # (a DSD record is held to the DoP carrier's frame, not to one of its samples)
+            # (a DSD record is held to one DoP frame, not to one of its samples)
             row = ("cannot tell", "it could not show a slip of one DoP frame, 16 DSD samples"
                    if codes[0] == "coarse-slip" and x.get("frameDsdSamples") else RECORD_WORDS.get(codes[0]) or REASONS.get(codes[0], {}).get("why", "").rstrip("."))
         elif label in checked or pl.get("word") == "confirmed":
             row = ("confirmed", (f"the pilots around {label}: {text}" if pl.get("word") == "confirmed" else "nothing flagged")
                    + (f"; the smallest slip it could show {_slip_words(slip)}" if not pl and slip is not None else "")
-                   + (f"; its {_unread_words(x['unreadS'])} not read by the block check" if not pl and x.get("unreadS") else ""))
+                   + (f"; the block check did not read the {_unread_words(x['unreadS'])}" if not pl and x.get("unreadS") else ""))
         else:
             row = ("unrecorded", "")
         d = (describe("continuity", row[0], codes[0] if codes else None) if row[0] != "unrecorded"

@@ -126,8 +126,8 @@ CHAIN_TRANSITION_HZ = 2.0 * LOW_HZ
 CHAIN_LOW_TRANSITION_HZ = 0.5 * LOW_HZ
 CHAIN_LONG_SHARE = 0.75
 # said of the shorter filter, after its length
-CHAIN_FLAT_FROM = (", flat from {flat} up: the record is too short for one flat from {lo}, and a line under {flat} can "
-                   "make the two methods differ")
+CHAIN_FLAT_FROM = (", flat only from {flat} up (the recording is too short for a filter that is flat from {lo}, so a line "
+                   "under {flat} can make the two methods differ)")
 CHAIN_LOW_LINES = 3        # lines under the chain's flat part taken off, at most, to see whether they alone set the two
                            # methods apart. The program's own choice
 # The weighting's FIR: its curve sampled every CHAIN_WEIGHT_RES_HZ and windowed (Kaiser, this beta), so the curve is
@@ -1607,9 +1607,9 @@ def _set_apart_by_low_lines(inp: MeasInput, name: str, part: _M.Part, ch: str, f
         return None
     if not abs(now["chain"] - now["bands"]) <= CHAIN_AGREE_DB:
         return None
-    return (f"without what lies under {_hz(flat)} (its strongest line at {_hz(at[0])}) they differ by "
-            f"{_db(now['chain'] - now['bands'], signed=True)}; the record is too short for a filter that reads a line "
-            f"there whole, so the two can't be compared")
+    return (f"without the lines below {_hz(flat)} (the strongest is at {_hz(at[0])}), the two methods differ by "
+            f"{_db(now['chain'] - now['bands'], signed=True)}. The recording is too short for a filter that measures such "
+            f"a line in full, so the two can't be compared")
 
 
 def k5_chain(inp: MeasInput) -> Result:

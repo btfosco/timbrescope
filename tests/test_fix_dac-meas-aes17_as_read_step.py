@@ -49,7 +49,7 @@ def test_control_l1_and_l2_with_the_step_characterised_or_on_one_range_do_not(la
                 assert _as_read(ml.reading(key, c)) == [], (key, c, char)
     # the earlier fix stays: the characterised step is taken out, and L2 says the levels were moved
     ml = meas.run("aes17.max_levels", TA._inp(stepped, analyzer=RS._char()))
-    assert any("put on the" in n and "characterised steps" in n for n in ml.reading("l2V", "L").notes)
+    assert any("corrected to the" in n and "characterised steps" in n for n in ml.reading("l2V", "L").notes)
 
 
 def test_dynamic_range_departs_where_l2_and_the_noise_are_compared_as_read():

@@ -905,7 +905,7 @@ def test_a_part_between_pilots_is_timed_by_them(_pilot_root):
     pc = PC.continuity([clean], StreamStatus())
     assert pc.word == "confirmed", pc.detail
     assert pc.figures["byPilots"] == ["zero"] and pc.figures["parts"]["zero"]["pilots"]["word"] == "confirmed"
-    assert pc.figures["smallestSlipS"] < 1.0 / RATE and "timed by the pilots around them: zero" in pc.detail
+    assert pc.figures["smallestSlipS"] < 1.0 / RATE and "timed with the pilot tones around them: zero" in pc.detail
     _evidence_ok(pc)
     n_p = int(round(T.PILOT_S * RATE))
     rep = _pilot_part(_pilot_root, "zero", [fault("repeat", at=n_p + int(0.3 * RATE), count=3)])

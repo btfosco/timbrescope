@@ -107,4 +107,4 @@ def test_without_the_characterised_step_the_figure_is_as_read(parts):
         assert dr_s[c] - dr_c[c] == pytest.approx(STEP_DB, abs=0.01)
     ml = meas.run("aes17.max_levels", TA._inp(stepped))
     r = ml.reading("l2V", "L")
-    assert any("not characterised" in n and "7.2 item 7" in n for n in r.notes), r.notes
+    assert any("not characterised: levels measured there are not corrected" in n for n in r.notes), r.notes

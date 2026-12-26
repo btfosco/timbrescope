@@ -138,7 +138,7 @@ def test_the_analyzers_noise_is_put_at_the_device_through_what_stands_before_eac
 def test_a_run_that_did_not_save_what_stood_before_the_inputs_is_not_judged(zero):
     r = _get(_read(zero, _char(), path=None), "oobNoise", "L")
     assert r.standing.word == "not judged"
-    assert any("did not save whether a gain or an attenuator stood before the inputs" in d for d in r.departures), r.departures
+    assert any("did not save whether a preamplifier or an attenuator was connected" in d for d in r.departures), r.departures
 
 
 def test_the_page_says_what_the_reading_says(zero):
@@ -146,8 +146,8 @@ def test_the_page_says_what_the_reading_says(zero):
     older = characterisation_from({"noise": [{"range": 0, "rate": FS, "L": -116.0, "R": -116.0}]})
     for char, path, word, said in ((_char(), (0.0, 0.0), "verified", "clear of the analyzer's own"),
                                    (_char(density=8e-9), (0.0, 0.0), "limited by the analyzer", ""),
-                                   (older, (0.0, 0.0), "not judged", "made before that figure was read"),
-                                   (_char(), None, "not judged", "did not save whether a gain or an attenuator")):
+                                   (older, (0.0, 0.0), "not judged", "made with a version that did not measure it"),
+                                   (_char(), None, "not judged", "did not save whether a preamplifier or an attenuator")):
         r = rec("dc_oob")
         q = next(q for q in r["results"]["dac"]["results"] if q["procedure"] == "aes17more.oob_noise")
         q["readings"] = [x.to_json() for x in _read(zero, char, path=path).readings]
@@ -157,6 +157,23 @@ def test_the_page_says_what_the_reading_says(zero):
                 assert x["standing"] == word and said in x["whyWhole"], (word, f["id"], x)
                 assert "holds no figure of its own" not in x["whyWhole"], x
         assert p["judgesOwn"] is True
+
+
+def test_the_page_finds_why_the_analyzers_own_is_not_known_by_the_readings_own_words(zero):
+    """The page looks for words of the reading's departure (OWN_NOISE_WHY): each case there is found by its own, and by no
+    other's, so that the two can't drift apart."""
+    from app import present_pages as PP
+    older = characterisation_from({"noise": [{"range": 0, "rate": FS, "L": -116.0, "R": -116.0}]})
+    said = {}
+    for name, char, path in (("older", older, (0.0, 0.0)), ("path", _char(), None), ("never", None, (0.0, 0.0))):
+        for key in ("oobNoise", "oobNoiseReL2"):
+            r = _get(_read(zero, char, path=path), key, "L")
+            got = [PP.OWN_NOISE_CAUSE.match(d) for d in r.departures]
+            text, = [m.group(1) for m in got if m]
+            said.setdefault(name, set()).update(i for i, (find, _) in enumerate(PP.OWN_NOISE_WHY) if find in text)
+    assert all(len(v) == 1 for v in said.values()) and len(set.union(*said.values())) == len(PP.OWN_NOISE_WHY) == 3, said
+    for words in (M.HIGH_NOISE_OLDER, M.HIGH_NOISE_AT_INPUTS, M.HIGH_NOISE_UNKNOWN):
+        assert sum(find in words for find, _ in PP.OWN_NOISE_WHY) == 1, words
 
 
 def test_noise_nearer_the_analyzers_own_is_a_bound(zero):
@@ -170,12 +187,12 @@ def test_noise_nearer_the_analyzers_own_is_a_bound(zero):
 def test_without_the_figure_it_stays_not_judged_and_says_why(zero):
     r = _get(_read(zero, None), "oobNoise", "L")
     assert r.standing.word == "not judged"
-    assert any("is not known" in d and "made before" not in d for d in r.departures), r.departures
+    assert any("is not known" in d and "not characterised for this input range" in d and "did not measure it" not in d for d in r.departures), r.departures
     older = characterisation_from({"noise": [{"range": 0, "rate": FS, "L": -116.0, "R": -116.0}]})
     assert "highNoiseDbv" not in older.to_json()
     r = _get(_read(zero, older), "oobNoise", "L")
     assert r.standing.word == "not judged"
-    assert any("made before" in d and "26 kHz to 86.4 kHz" in d for d in r.departures), r.departures
+    assert any("did not measure it" in d and "26 kHz to 86.4 kHz" in d for d in r.departures), r.departures
 
 
 def test_a_characterisation_without_the_figure_stays_current():

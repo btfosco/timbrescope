@@ -40,7 +40,7 @@ def test_a_line_over_the_image_at_no_rate_s_place_is_unexplained_and_said_in_0_6
     was, now = (r.checks[0] for r in _both("path.rate", parts))
     assert was.word == "failed" and was.figures["unexplained"] is True and was.figures["imageSeen"]
     assert (was.reason or NM.path_reason("rate", was.word, was.figures)) == "line-unexplained"
-    assert "is stronger than the image at 22.1 kHz" in was.detail and "resampled the signal to some other rate, or another signal" in was.detail
+    assert "is stronger than the rate-check tone's image at 22.1 kHz" in was.detail and "resampled the signal to some other rate, or another signal" in was.detail
     assert (now.word, now.reason) == ("not shown", "player-converts")
     assert now.detail.startswith(f"{SAID} a line at 26.5 kHz is stronger than the rate-check tone's image at 22.1 kHz (the tone at 22 kHz ")
 
@@ -54,7 +54,7 @@ def test_no_image_and_a_line_at_no_rate_s_place_has_one_reason_and_the_figure_be
 def test_a_line_that_may_be_usb_s_is_said_so_only_where_the_check_is_judged():
     was, now = (r.checks[0] for r in _both("path.rate", _rate_of(1.0, 0.1, [(48000.0 - FT, 1e-3)])))
     assert was.word == "failed" and was.detail.startswith("The rate-check tone's image sits at 26 kHz, not at 22.1 kHz: the path resampled")
-    assert was.detail.endswith("a USB frame-rate line there can't be ruled out.") and was.figures["usbLineHz"] == pytest.approx(26000.0, abs=5.0)
+    assert was.detail.endswith("so it may be a USB frame-rate line.") and was.figures["usbLineHz"] == pytest.approx(26000.0, abs=5.0)
     assert now.word == "not shown" and now.detail.startswith(f"{SAID} an image of the rate-check tone at 26 kHz, where a converter at another rate puts it (")
     assert "USB" not in now.detail
 
@@ -83,7 +83,7 @@ def test_a_toggle_a_usb_line_could_stand_in_for_is_not_counted_and_is_still_a_le
     pc, rd = now.checks[0], now.readings[0]
     assert (pc.word, pc.reason) == ("not shown", "player-converts")
     assert pc.detail.startswith(PC.CONVERTED_WORD_WORDS + " L: The toggles of bits 12 to 24 were detected, each 5"), pc.detail
-    assert "The noise in the record of bit " in pc.detail and "not stand clear" not in pc.detail, pc.detail
+    assert "The noise in the record of bit " in pc.detail and "not clearly above" not in pc.detail, pc.detail
     assert rd.is_dash and rd.bound is None and rd.reason.startswith("a bit count was not found for every channel: ")
 
 
@@ -111,7 +111,7 @@ def test_the_sub_lsb_tone_s_level_is_corrected_in_0_62_0_s_sentence(basis, moved
     assert rd.value == was.readings[0].value == pytest.approx(-109.6 - moved, abs=0.2)
     assert (pc.word, pc.reason) == ("not shown", "player-converts") and pc.detail.startswith(
         f"{PC.CONVERTED_WORD_WORDS} The sub-LSB tone sent at −110 dBFS came out at −110 dBFS with no harmonic over the noise; the noise is ")
-    assert rd.notes[0] == PC.CONVERTED_WORD_WORDS and any("as read" in n for n in rd.notes) is (basis is None), rd.notes
+    assert rd.notes[0] == PC.CONVERTED_WORD_WORDS and any("compared without a correction" in n for n in rd.notes) is (basis is None), rd.notes
 
 
 # ----------------------------------------------------------------------------------------------------------------- DoP

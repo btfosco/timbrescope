@@ -94,7 +94,7 @@ def test_a_run_with_its_own_ladder_allows_for_the_range_the_earlier_level_was_re
     pc = _level(parts, v * 10.0 ** (-0.4 / 20.0), basis=6, char=known)
     assert pc.word == "confirmed" and pc.figures["channels"]["L"]["earlierDb"] == pytest.approx(0.0, abs=0.01), pc.detail
     pc = _level(parts, v, basis=6)
-    assert pc.word == "cannot tell" and "step between them not characterised" in pc.detail, pc.detail
+    assert pc.word == "cannot tell" and "The step between these ranges is not characterised" in pc.detail, pc.detail
     assert set(pc.reasons.values()) == {"range-step-unknown"}, pc.reasons
     assert _level(parts, v, basis=12).word == "confirmed"        # one range: no step is needed
 
@@ -120,7 +120,7 @@ def test_the_shortfall_at_3_db_over_l1_is_against_l2_on_the_same_range():
     def read(char, basis):
         r = meas.run("aes17more.overload", TM._inp({"over": p}, analyzer=char, l1_dbfs=-6.0, l2_v=l2,
                                                    record={"l2BasisRange": {"": basis}})).reading("overloadShortfall", "L")
-        return r.value, [d for d in r.departures if "compared as read" in d]
+        return r.value, [d for d in r.departures if "compared without a correction" in d]
     known = TA._char(range_steps_db={"6|12": 0.4})
     plain, deps = read(known, 12)
     assert plain == pytest.approx(0.0, abs=0.05) and not deps

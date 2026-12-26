@@ -141,7 +141,7 @@ def test_a_quiet_tone_with_extra_noise_shows_both_and_names_no_cause(streams):
     for ch, info in pc.figures["channels"].items():
         assert info["noiseDb"] - info["ownNoiseDb"] == pytest.approx(3.0, abs=1.0), info
     assert pc.word in ("cannot tell", "not shown"), pc.detail
-    assert "neither 0 nor about −6 dB" in pc.detail and "over the stream's own" in pc.detail, pc.detail
+    assert "neither 0 nor about −6 dB" in pc.detail and "above the stream's own" in pc.detail, pc.detail
     for ch, info in pc.figures["channels"].items():
         assert info["offsetDb"] == pytest.approx(-12.0, abs=0.3), info
     low = pc.detail.lower()
@@ -202,7 +202,7 @@ def test_a_locked_tone_with_extra_noise_names_no_cause(streams):
         assert abs(info["offsetDb"]) < 0.3, info          # at the 0 dB offset: the level is the witness
         assert info["noiseDb"] - info["ownNoiseDb"] == pytest.approx(3.0, abs=1.0), info
     assert pc.word == "not shown", pc.detail
-    assert "over the stream's own" in pc.detail, pc.detail
+    assert "above the stream's own" in pc.detail, pc.detail
     low = pc.detail.lower()
     assert "the dac's or the analyzer's" not in low and "own noise or distortion is over" not in low, pc.detail
 

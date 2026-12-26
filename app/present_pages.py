@@ -2643,11 +2643,13 @@ def _against(r: Dict[str, Any]) -> str:
 # the figures a DAC-only page never judges against the analyzer's own: its characterisation holds no figure for them
 NEVER_JUDGED = ("sigModNoise",)
 NEVER_JUDGED_WHY = PR.NOT_JUDGED_WHY_ONE                # (0.39.0: "not judged" said one way)
-# out-of-band noise not judged says why, from its reading's own departure: (what it says, the same in a card's few words)
+# out-of-band noise not judged says why, from its reading's own departure: (what it says, the same in a card's few words),
+# the first in dac.meas.aes17more's words (HIGH_NOISE_OLDER and its neighbours; tests/test_dacfix_ae_out_of_band_noise.py
+# fails where the two drift apart)
 OWN_NOISE_CAUSE = re.compile(r"^AES17 5\.2\.11: (the analyzer's own noise from .+? to .+? is .+)$")
-OWN_NOISE_WHY = (("made before that figure was read", "an older characterisation, made before this noise was read"),
-                 ("did not save whether a gain", "gain before the inputs not saved with this run"),
-                 ("no characterisation holds it", NEVER_JUDGED_WHY))
+OWN_NOISE_WHY = (("made with a version that did not measure it", "the characterisation is from before this noise was measured"),
+                 ("did not save whether a preamplifier or an attenuator", "gain before the inputs not saved with this run"),
+                 ("it is not characterised for this input range", NEVER_JUDGED_WHY))
 
 
 def _own_noise_said(f: Dict[str, Any], rs: Dict[str, Dict[str, Any]]) -> None:

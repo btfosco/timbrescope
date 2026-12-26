@@ -46,7 +46,7 @@ def put_back(monkeypatch):
     monkeypatch.setattr(K, "CHAIN_FLAT_FROM", "")
 
     # no word of what two pilots can't show, now with a confirmed pilots' check and where continuity names the records
-    # they time (tests/test_dacfix_clock.py, tests/test_dacfix_pc.py)
+    # they time, and "timed by the pilots" for the pilot tones (tests/test_dacfix_clock.py, tests/test_dacfix_pc.py)
     pilot_slip, path_check = BK.pilot_slip, PC.PathCheck
 
     def slip(*args, **kw):
@@ -54,7 +54,8 @@ def put_back(monkeypatch):
         return dict(got, text=got["text"].replace(f" {BK.PILOTS_LIMIT_WORDS}.", ""))
 
     def check(name, word, detail, *args, **kw):
-        return path_check(name, word, detail.replace(f" ({PC.PILOTS_LIMIT_WORDS})", ""), *args, **kw)
+        return path_check(name, word, detail.replace(f" {PC.PILOTS_LIMIT_WORDS}.", "")
+                          .replace("; timed with the pilot tones around them: ", "; timed by the pilots around them: "), *args, **kw)
     monkeypatch.setattr(BK, "pilot_slip", slip)
     monkeypatch.setattr(PC, "PathCheck", check)
 
@@ -135,19 +136,27 @@ def put_back(monkeypatch):
     monkeypatch.setattr(A, "_common_basis", lambda ctx, ranges: 0)
 
     # the words of levels put on, or compared across, input ranges: the range they are on first in the departure and
-    # without its sign in the note, and the design document's section in the departure; now the lower range first, signed,
-    # and no section (tests/test_dacfix_ae_range_pairs.py, tests/test_dacfix_round_analysis.py)
+    # without its sign in the note, and the design document's section in both; now the lower range first, signed, no section,
+    # and other words for the same (tests/test_dacfix_ae_range_pairs.py, tests/test_dacfix_round_analysis.py)
     as_read, basis_words = A._as_read_departures, A._basis_words
 
     def as_read_0_59(compared, unknown, low=None):
         lo = f"+{low} dBV" if low else "0 dBV"
         return [re.sub(rf"between the (.+) and {re.escape(lo)} input", rf"between the {lo} and \1 input", d)
-                .replace("is not characterised, so", "is not characterised (7.2 item 7), so")
+                .replace("is not characterised, so levels measured", "is not characterised (7.2 item 7), so levels read")
+                .replace("are compared without a correction", "are compared as read")
                 for d in as_read(compared, unknown, low)]
     monkeypatch.setattr(A, "_as_read_departures", as_read_0_59)
-    monkeypatch.setattr(A, "_basis_words", lambda ranges, unknown, low=None: [
-        re.sub(rf"(put on the|the step from the) \+{low} dBV", rf"\1 {low} dBV", d) if low else d
-        for d in basis_words(ranges, unknown, low)])
+
+    def basis_words_0_59(ranges, unknown, low=None):
+        out = []
+        for d in basis_words(ranges, unknown, low):
+            d = re.sub(r"^levels measured on the (.+) corrected to the (.+) range for the characterised steps between ranges$",
+                       r"levels read on the \1 put on the \2 range's basis by the characterised steps between ranges (7.2 item 7)", d)
+            d = d.replace("levels measured there are not corrected", "levels read there are as read (7.2 item 7)")
+            out.append(re.sub(rf"(put on the|the step from the) \+{low} dBV", rf"\1 {low} dBV", d) if low else d)
+        return out
+    monkeypatch.setattr(A, "_basis_words", basis_words_0_59)
 
     # the ladder's shortfall on the graph of its THD+N, now a graph of its own (tests/test_dacfix_ae_graph_quantities.py)
     monkeypatch.setattr(A, "SHORTFALL_GRAPH", ("levels", "dB"))

@@ -748,7 +748,7 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
                     what = _other_clock(coincide)
                     note = (f"The line at {_hz(f)} lies on the {what} at {_hz(coincide)}, within a quarter of the "
                             f"record's resolution, at the level it was sent at (within {SENT_LEVEL_DB:g} dB): it "
-                            f"times the DAC's clock, and the {what} may add to it.")
+                            f"is used to time the DAC's clock, and the {what} may affect it.")
                 break
         if r0 is not None:
             break
@@ -759,21 +759,21 @@ def _find_strong(lines: Sequence[_M.Line], chans: Dict[str, _Channel], block_s: 
         b = next(iter(chans.values())).hann().bin_hz
         where = (f"on the {what} at {_hz(h)}, within a quarter of the record's resolution"
                  if abs(at - h) <= AMBIGUOUS_BINS * b else
-                 f"{_text.num(abs(at / h - 1.0) * 1e6, 'ppm')} from the {what} at {_hz(h)}, as near as a USB clock may "
-                 f"be")
+                 f"{_text.num(abs(at / h - 1.0) * 1e6, 'ppm')} from the {what} at {_hz(h)}, within the tolerance of a "
+                 f"USB clock")
         level = ("with no level known to compare it with" if off_db is None else
                  f"{_text.num(off_db, 'dB', signed=True, n=2)} from the level the line was sent at")
         if many == 1:
-            why = "it could be that line alone, so it does not time the DAC's clock"
+            why = "it may be only that line, so it is not used to time the DAC's clock"
         else:
-            why = (f"{many} lines stand where the signal's is looked for, and nothing says which of them is the DAC's, "
-                   f"so none times its clock")
-        raise Refused("no_strong_line", f"The peak found for the signal's line at {_hz(f)} lies {where}, {level}: "
-                                        f"{why}; the ratio is taken from the pilots, or from a stronger part of the "
-                                        f"session, instead.")
+            why = (f"there are {many} lines near the expected frequency, and the app can't tell which one is the DAC's, so "
+                   f"none of them is used to time its clock")
+        raise Refused("no_strong_line", f"The peak found for the signal's line at {_hz(f)} is {where}, {level}. "
+                                        f"{why[:1].upper()}{why[1:]}. The clock ratio is taken from the pilot tones or "
+                                        f"from a stronger part of the session instead.")
     if r0 is None:
-        raise Refused("no_strong_line", "No line of the signal stands far enough over the noise to time the DAC's "
-                                        "clock; the pilots give the ratio instead.")
+        raise Refused("no_strong_line", "No line of the signal is far enough above the noise to time the DAC's "
+                                        "clock. The pilot tones are used instead.")
     strong = []
     placed = None                             # a doubtful line above the reference, found where the ratio puts it
     for ln in lines:
@@ -827,8 +827,8 @@ def fit_report(left: np.ndarray, right: Optional[np.ndarray], fs: int, rate: int
         raise ValueError("block_s must be positive")
     lines = list(lines)
     if not lines:
-        raise Refused("no_strong_line", "The signal has no line to time the DAC's clock by; the pilots give the "
-                                        "ratio instead.")
+        raise Refused("no_strong_line", "No line of the signal can be used to time the DAC's clock. The pilot tones "
+                                        "are used instead.")
     xl = np.asarray(left, dtype=float)
     if xl.ndim != 1:
         raise ValueError("left must be one channel: a 1-D array")

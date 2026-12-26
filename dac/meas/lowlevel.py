@@ -441,8 +441,8 @@ def _zero_unfit(part: Part) -> Optional[str]:
     all-zero codes may mute the DAC or stop its modulator, so nothing seen there is not nothing there."""
     if _A17.dithered_zero(part.spec):
         return None
-    return ("the part played as digital zero carried all-zero codes, not dither alone" if part.spec.kind == "zero" else
-            "the part played as digital zero is not dither alone")
+    return ("digital zero was played as all-zero codes, without dither" if part.spec.kind == "zero" else
+            "the signal played as digital zero is more than dither")
 
 
 def _absent(res: Result, key: str, label: str, unit: str, reason: str) -> Result:
@@ -1689,7 +1689,8 @@ def x15_jitter(inp: MeasInput) -> Result:
             why = "no sideband pair holds every check before being called jitter"
             unfit = _zero_unfit(inp.part("zero")) if inp.has("zero") else "digital zero was not played in this measurement"
             if unfit:
-                why += f"; {unfit}, and nothing is called jitter until nothing remains there"
+                why += (f"; {unfit}. Sidebands are called jitter only if nothing remains at their frequencies at "
+                        "digital zero")
             res.readings.append(_value("jitter", "Sidebands called jitter, the largest, peak",
                                        None if v is None else v * 1e9, UNIT_NS, ch, reason=why, notes=(gate_note,)))
     res.record = {"jitter": rec, "spanHz": JITTER_SPAN_HZ, "note": "peak jitter per pair; skirt totals are RMS"}

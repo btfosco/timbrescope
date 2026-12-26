@@ -39,7 +39,7 @@ def test_a_clauses_level_is_met_within_a_hundredth_of_a_db(off, departs):
 
 
 def test_a_level_not_stated_is_not_shown_to_be_the_clauses():
-    assert _as_asked(None, -6.0) == ["AES17 6.3.5: the pair's level is not stated, so it is not shown to be −6 dB re L1"]
+    assert _as_asked(None, -6.0) == ["AES17 6.3.5: the pair's level is not stated, so it can't be checked against −6 dB re L1"]
 
 
 def test_steps_and_the_top_of_a_level_series_are_held_alike():

@@ -760,10 +760,10 @@ def limited_why(c: Dict[str, Any]) -> Dict[str, Any]:
         # (a channel's own reason kept whole, with the figure it carries: "2.3 dB above the analyzer's own"; that no
         # bound can be given is added to its Detail; the card's few words are the figure's (no_bound_card): fix 3)
         whole = str(c.get("whyWhole") or why).rstrip(". ")
-        if not re.search(r"no bound|may cancel|neither way", whole, re.I):
+        if not re.search(r"no bound|may (?:partly )?cancel|neither way", whole, re.I):
             c["whyWhole"] = whole[:1].upper() + whole[1:] + "; no bound can be given either way."
         return c
-    c["why"] = NO_BOUND_CANCEL if re.search(r"may cancel", str(c.get("whyWhole") or "")) else NO_BOUND_WHY
+    c["why"] = NO_BOUND_CANCEL if re.search(r"may (?:partly )?cancel", str(c.get("whyWhole") or "")) else NO_BOUND_WHY
     return c
 
 
@@ -772,7 +772,7 @@ def no_bound_card(why: str) -> str:
     else that no bound can be given (the page says it once: _present)."""
     if why and len(why.split()) <= CARD_WORDS and "; " not in why and not why.lower().startswith("limited by"):
         return why
-    return NO_BOUND_CANCEL if re.search(r"may cancel", why or "") else NO_BOUND_WHY
+    return NO_BOUND_CANCEL if re.search(r"may (?:partly )?cancel", why or "") else NO_BOUND_WHY
 
 
 # -- the analogue source ------------------------------------------------------------------------------------------------

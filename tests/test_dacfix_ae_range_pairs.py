@@ -33,7 +33,7 @@ def _on(name, level):
 
 
 def _as_read(r):
-    return [d for d in r.departures if d.startswith("AES17 5.2.11: ") and "as read" in d]
+    return [d for d in r.departures if d.startswith("AES17 5.2.11: ") and "without a correction" in d]
 
 
 @pytest.fixture(scope="module")
@@ -84,7 +84,7 @@ def test_the_output_level_against_an_l2_from_the_sweep_rests_on_the_step_between
     assert _as_read(res.reading("thdnOutput:0", "L")) == []
 
 
-OLDER = "did not save the input range"
+OLDER = "did not save its input range"
 
 
 @pytest.mark.parametrize("proc, key, part", [("aes17.dynamic_range", "dynamicRange", "t60"),

@@ -1,4 +1,4 @@
-"""Out-of-band noise [AES17 6.4.3] says the analyzer may supply all of it [AES17 5.2.11]: the analyzer's own noise
+"""Out-of-band noise [AES17 6.4.3] says the analyzer may account for all of it [AES17 5.2.11]: the analyzer's own noise
 from 26 kHz to the capture's reach has no baseline, so neither the level nor the level re L2 can be judged against it.
 Here a silent DAC leaves only the analyzer's noise in the band, and both readings must carry that departure."""
 from dac.meas import aes17more as M
@@ -15,5 +15,5 @@ def test_analyzer_only_ultrasonic_noise_carries_the_accuracy_departure_on_both_r
             r = res.reading(key, ch)
             assert not r.is_dash, (key, r.reason)
             assert r.standing is not None and r.standing.word == "not judged", (key, r.standing)
-            assert any(d.startswith("AES17 5.2.11:") and "may supply all" in d for d in r.departures), \
+            assert any(d.startswith("AES17 5.2.11:") and "may account for all" in d for d in r.departures), \
                 (key, r.departures)

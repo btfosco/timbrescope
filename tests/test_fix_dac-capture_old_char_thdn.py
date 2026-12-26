@@ -53,7 +53,8 @@ def test_an_old_characterisation_never_verifies_or_bounds_a_997_hz_thdn(harmonic
         assert r.standing is not None, (k, r)
         assert r.standing.word in ("not judged", "limited by the analyzer"), (k, under_db, r.standing)
         assert r.bound is None and r.interval is None, (k, under_db, r)
-        assert "not every harmonic" in r.standing.text, (k, r.standing.text)
+        assert ("Not all of its harmonics in the band are characterised" if r.standing.word == "not judged" else
+                "not every harmonic") in r.standing.text, (k, r.standing.text)
     assert got["thdn"].value == pytest.approx(plain.value)
 
 

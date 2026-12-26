@@ -70,7 +70,7 @@ def test_a_pcm_reference_with_no_tone_over_its_noise_gives_no_full_scale(clean, 
     for pc in _both(inp):
         ch = pc.figures["channels"]
         assert ch["L"]["fullScaleV"] == pytest.approx(FULL_V, rel=0.01) and ch["R"]["fullScaleV"] is None, ch
-        assert "withheld: R, pcm:t0 could not be read" in pc.detail and "over its noise" in pc.detail, pc.detail
+        assert "withheld: R, pcm:t0 could not be read" in pc.detail and "its tone is not above the noise" in pc.detail, pc.detail
     off = [r for r in D.s1_reference(inp).readings if r.key == "dsdOffsetDb"]
     assert {r.channel: r.is_dash for r in off} == {"L": False, "R": True}, off
 
@@ -94,7 +94,7 @@ def test_a_full_scale_worked_out_from_the_gain_places_the_tone_and_never_confirm
     inp = _inp(_tones(clean), record=GAIN)
     for pc in _both(inp):
         assert pc.word == "cannot tell", pc.detail
-        assert "estimated from the gain" in pc.detail and "not read at full scale" in pc.detail, pc.detail
+        assert "estimated from the gain" in pc.detail and "not at full scale, where the DAC's output may be lower" in pc.detail, pc.detail
         for x in pc.figures["channels"].values():
             assert x["fullScaleV"] == pytest.approx(2.0, abs=1e-4) and x["fullScaleMeasured"] is False, x
         assert NM.path_reason("dop", pc.word, pc.figures) == "dop-level-estimated"
@@ -117,8 +117,8 @@ def test_an_output_measured_at_full_scale_comes_before_the_gain(clean):
 
 @pytest.mark.parametrize("levels,given,said", (
     # L1 3 dB under full scale, 1.4159 V there: raised by 3 dB, 2 V
-    ({"l2_v": 1.4159, "l1_dbfs": -3.0}, None, "estimated from L2 of the device check at −3 dBFS"),
-    ({}, 2.0, "as given")))
+    ({"l2_v": 1.4159, "l1_dbfs": -3.0}, None, "estimated from L2 of the DAC check at −3 dBFS"),
+    ({}, 2.0, "as entered (Rated full-scale output)")))
 def test_no_other_figure_that_was_not_read_at_full_scale_confirms(clean, levels, given, said):
     inp = _inp(_tones(clean), **levels)
     inp.settings["dac"]["fullScaleV"] = given
@@ -128,7 +128,7 @@ def test_no_other_figure_that_was_not_read_at_full_scale_confirms(clean, levels,
 
 
 @pytest.mark.parametrize("src,said", (
-    ({}, "at a low level it did not save"),
+    ({}, "at a low level (not saved)"),
     ({"gainSource": {"part": "t20", "levelDbfs": -20.0}, "gainBasisRange": 0}, "at −20 dBFS on the 0 dBV input range"),
     # the −20 dBFS tone was not read, so the gain is the ladder's lowest step's
     ({"gainSource": {"part": "ladder:-60", "levelDbfs": -60.0}, "gainBasisRange": 6}, "at −60 dBFS on the +6 dBV input range")))
@@ -187,7 +187,7 @@ def test_each_figure_is_held_against_the_streams_own_by_itself(clean):
     assert pc.word == "not shown", pc.detail
     first = pc.detail.split("; R: ")[0]
     thdn, noise = first.index("THD+N"), first.index("noise −")
-    assert "over the stream's own" in first[thdn:noise] and "under the stream's own" in first[noise:], first
+    assert "above the stream's own" in first[thdn:noise] and "below the stream's own" in first[noise:], first
 
 
 def _silent(kind):
@@ -206,8 +206,8 @@ def noisy(streams):
             "quiet": {n: quiet.part(n, s) for n, s in sil.items()}}
 
 
-@pytest.mark.parametrize("which,over,said", (("same", 0.0, "no more than that floor accounts for"),
-                                             ("quiet", 3.0, "more than that floor accounts for")))
+@pytest.mark.parametrize("which,over,said", (("same", 0.0, "the noise floor explains it"),
+                                             ("quiet", 3.0, "the noise floor does not explain all of it")))
 def test_the_floor_of_the_silent_records_stands_beside_the_noise_and_the_word_stays(clean, noisy, which, over, said):
     parts = {"dsd:t20": noisy["tone"], "pcm:t0": clean["pcm:t0"]}
     was = meas_run("path.dop", _inp(parts)).checks[0]
@@ -218,8 +218,8 @@ def test_the_floor_of_the_silent_records_stands_beside_the_noise_and_the_word_st
         assert set(fls) == {"dsd:silence", "dsd:zero"}, info
         for fl in fls.values():
             assert fl["overSumDb"] == pytest.approx(over, abs=1.0), fl
-    assert said in pc.detail and "added as powers" in pc.detail, pc.detail
-    assert ("no more than that floor" in pc.detail) == (which == "same"), pc.detail
+    assert said in pc.detail and "added (as powers)" in pc.detail, pc.detail
+    assert ("the noise floor explains it" in pc.detail) == (which == "same"), pc.detail
     assert not any(i.get("floors") for i in was.figures["channels"].values()), was.figures
 
 
@@ -229,7 +229,7 @@ def test_s11_and_the_dop_check_say_the_same_of_one_run(clean, noisy):
     for ch in "LR":
         assert [fl["record"] for fl in s11.figures["channels"][ch]["floors"]] == ["dsd:silence", "dsd:zero"], s11.figures
         assert s11.figures["channels"][ch] == pc.figures["channels"][ch]
-    assert "no more than that floor accounts for" in s11.detail, s11.detail
+    assert "the noise floor explains it" in s11.detail, s11.detail
 
 
 # --------------------------------------------------------------------------------------------------- the carrier frame
@@ -237,7 +237,7 @@ def test_s11_and_the_dop_check_say_the_same_of_one_run(clean, noisy):
 def test_a_failed_run_names_the_carrier_frame_its_dsd_records_are_held_to(clean):
     p = dataclasses.replace(clean["dsd:t20"], blocks={"word": "failed", "text": "Failed: x."})
     pc = PC.continuity([p])
-    assert pc.word == "failed" and "one DoP carrier frame, 16 DSD samples" in pc.detail, pc.detail
+    assert pc.word == "failed" and "one DoP frame, 16 DSD samples" in pc.detail, pc.detail
 
 
 def test_a_dsd_records_period_figures_are_for_the_carrier_frame(clean):
@@ -263,7 +263,7 @@ def test_more_than_one_frame_names_the_carrier_frame(native):
     p = Player(_dac(noise_v=1e-4)).part("dsd:t60", _DOP._dsd(-60.0))
     pc = PC._continuity_long([p])
     assert pc.word == "cannot tell", pc.detail
-    assert "more than one DoP carrier frame (16 DSD samples)" in pc.detail, pc.detail
+    assert "more than one DoP frame (16 DSD samples)" in pc.detail, pc.detail
     assert "frame of the DAC's rate" not in pc.detail, pc.detail
     row = NM.continuity_rows(pc.figures, pc.reasons)[0]
     assert "one DoP frame, 16 DSD samples" in row[3] and NM.short_finding(row[3]) == "could not see a slip of one DoP frame", row
@@ -273,7 +273,7 @@ def test_more_than_one_frame_names_the_carrier_frame(native):
 
 @pytest.mark.parametrize("row,level,why", (
     # between 0 and +1 dB SA-CD both limits are crossed: THD+N at +0.8, compression at +0.3
-    ({-20.0: (-90.0, 0.0), 0.0: (-56.0, 0.0), 1.0: (-36.0, -1.0)}, 0.3, "short of following"),
+    ({-20.0: (-90.0, 0.0), 0.0: (-56.0, 0.0), 1.0: (-36.0, -1.0)}, 0.3, "lower than the input level predicts"),
     ({-20.0: (-90.0, 0.0), 0.0: (-44.0, 0.0), 1.0: (-34.0, -0.375)}, 0.4, "THD+N reaches")))
 def test_the_lower_of_two_crossings_in_one_step_is_the_level(monkeypatch, row, level, why):
     res = _HI._run(monkeypatch, {"L": row, "R": row})

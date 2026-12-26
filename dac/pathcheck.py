@@ -965,8 +965,8 @@ def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str, convert
         if img_seen or not _on_usb(f, guard):
             return ""
         figs["usbLineHz"] = f
-        return (f" That is also a multiple of the USB frame rate, and with no image at {_hz(f_img)} to hold the line "
-                f"against, a USB frame-rate line there can't be ruled out.")
+        return (f" This frequency is also a multiple of the USB frame rate. There is no image at {_hz(f_img)} to compare "
+                f"the line with, so it may be a USB frame-rate line.")
     at_place = elsewhere and _image_place(else_hz, rate, ft, guard)
     if elsewhere and not img_seen and not moved and not at_place:
         # no image was seen, and the strongest other line is at no rate's image place for this tone: said as seen, with
@@ -995,9 +995,9 @@ def _ratecheck_read(ratecheck: Part, reference: Optional[Part], ch: str, convert
         # [design 0, rule 2]
         figs["unexplained"] = True
         return PathCheck(name, "failed",
-                         f"A line sits at {_hz(else_hz)}, where neither a converter at the signal's rate nor one at "
-                         f"another standard rate puts an image of the rate-check tone, and it is stronger than the "
-                         f"image at {_hz(f_img)} ({tone_words}): the path resampled the signal to some other rate, or "
+                         f"There is a line at {_hz(else_hz)} that is stronger than the rate-check tone's image at "
+                         f"{_hz(f_img)} ({tone_words}). {_hz(else_hz)} is not an image frequency for the signal's rate "
+                         f"or for any other standard rate. The path resampled the signal to some other rate, or "
                          f"another signal is present.", figs)
     if moved:
         f_m = max(moved, key=lambda q: q[1])[0]
@@ -1440,9 +1440,9 @@ def wordlength_toggle(parts: Mapping[int, Part], bits: int, idle: Sequence[Part]
             # [design 8.3; design 0, rule 2]: the line at its worst, in phase with the toggle
             if line_v and not r.would_see(a - line_v, f):
                 lv = f" ({_X.db(_db(line_v / scale), 'dBFS')} where the check plays no tone)" if scale else ""
-                doubt = doubt or (f"the toggle of bit {k} does not stand clear of the USB frame-rate line at "
-                                  f"{_hz(usb_m or 0.0)}{lv} in its bin, not the DAC's own, and the line alone "
-                                  f"could read so")
+                doubt = doubt or (f"the toggle of bit {k} is not clearly above the USB frame-rate line at "
+                                  f"{_hz(usb_m or 0.0)}{lv} in the same bin. That line does not come from the DAC and "
+                                  f"could look like the toggle")
             fell = k
             if i and dithered_at is None and scale:
                 noise[k] = _toggle_noise_dbfs(r, f, scale)
@@ -1527,13 +1527,13 @@ def wordlength_toggle(parts: Mapping[int, Part], bits: int, idle: Sequence[Part]
         detail = (f"{by_criterion} bits in use of {bits} by the standard's criterion, each toggle falling by about "
                   f"6 dB from the one before; the noise proves {bits_in_use} of them kept: {whys} (read in {narrow}).")
     elif word == "failed":
-        detail = (f"At least {bits_in_use} bits in use of {bits}, the count past that not found on every channel: "
+        detail = (f"At least {bits_in_use} of {bits} bits are in use. More could not be confirmed on every channel: "
                   f"{whys} (read in {narrow}).")
     else:
         detail = f"{bits_in_use} bits shown in use of {bits}; beyond that {whys} (read in {narrow})."
     if len(per) == 1:
         one = next(iter(per))
-        detail += f" The toggles were played on {one} only: {'R' if one == 'L' else 'L'} was not played, and nothing is said of it."
+        detail += f" The toggles were played on channel {one} only. Channel {'R' if one == 'L' else 'L'} was not tested."
     return PathCheck(name, word, detail + usb_w, figs)
 
 
@@ -1689,9 +1689,9 @@ def _sublsb_ch(part: Part, full_scale_v: Optional[float], ch: str, unplaced: Tup
                          f"kept.", w)
     if way == "level not known":
         return PathCheck(name, "cannot tell",
-                         f"The sub-LSB tone sent at {sent} came through with no harmonic over the noise, but "
-                         + (w["why"] if "why" in w else "this channel's own full-scale output is not known in this run")
-                         + ", so whether the tone is at its level is not shown.", w)
+                         f"The sub-LSB tone sent at {sent} came through with no harmonic above the noise, but its level "
+                         f"can't be checked: "
+                         + (w["why"] if "why" in w else "this channel's own full-scale output is not known in this run") + ".", w)
     if way == "square":
         lvl = f" near {_X.db(w['toneDbfs'], 'dBFS')}" if "toneDbfs" in w else ""
         return PathCheck(name, "failed",
@@ -2268,9 +2268,9 @@ NOT_A_SINE_WORDS = ("its signal is not a sine (a square's own harmonics within {
 
 # [design 7.3, 8.5; design errata E19]: on the test-file route the pilots either side of a part lie in separate records,
 # and the time between records is not known there, so the second pilot's phase can't be held against the first's
-FILE_PILOTS_WORDS = ("its pilots, the file's header pilot and its closing pilot, time the DAC's clock but lie in "
-                     "separate records, the time between them not known on the test-file route, so their phases can't "
-                     "show a slip, nor a clock that moved away and came back between them")
+FILE_PILOTS_WORDS = ("its pilot tones, the one in the file's header and the closing one, time the DAC's clock but are in "
+                     "separate recordings, and the time between those is not known on the test-file route, so their "
+                     "phases can't show a slip, or a clock that moved between them and came back")
 # [design 8.5]: what two pilots round a record can't show, said where continuity names the records timed by them
 PILOTS_LIMIT_WORDS = _BK.PILOTS_LIMIT_WORDS
 
@@ -2901,9 +2901,9 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     dop_w = ""
     if held:
         fr = max(dop_frames[lb] for lb in held)
-        dop_w = (f" The DSD record{'s' * (len(held) != 1)} ({', '.join(held)}) {'are' if len(held) != 1 else 'is'} "
-                 f"held to one DoP carrier frame, 16 DSD samples ({_time(fr)}), the least DoP can drop or repeat "
-                 f"(DoP 1.1), not to one DSD sample.")
+        dop_w = (f" The DSD recording{'s' * (len(held) != 1)} ({', '.join(held)}) {'are' if len(held) != 1 else 'is'} "
+                 f"checked for a slip of one DoP frame, 16 DSD samples ({_time(fr)}), the least that DoP can drop or "
+                 f"repeat (DoP 1.1), not of one DSD sample.")
     if failed_words:
         # (why each record was left out is in its row and its figures)
         aside_w = f" Not judged for continuity: {', '.join(set_aside)}." if set_aside else ""
@@ -2912,7 +2912,8 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     # timed by its pilots only where they could show a slip of one frame themselves [design 7.3]
     timed = [p for p in by_pilots if p in checked and p not in pilot_departs
              and (figs["parts"][p]["pilots"].get("smallestSlipS") or math.inf) <= figs["parts"][p]["frameS"]]
-    pilots_w = f"; timed by the pilots around them: {', '.join(timed)} ({PILOTS_LIMIT_WORDS})" if timed else ""
+    pilots_w = f"; timed with the pilot tones around them: {', '.join(timed)}" if timed else ""
+    limit_w = f" {PILOTS_LIMIT_WORDS}." if timed else ""       # (after the result, a sentence of its own)
     periods_w = (f"; checked by their periods (6.2), no tone fit judging them: "
                  f"{', '.join(p for p in by_periods if p in checked)}" if any(p in checked for p in by_periods) else "")
     # [design 7.3; dac.clock.blocks]: the block check vouches only for the places it tried, none within half a block
@@ -2925,7 +2926,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     blocks_w += "".join(f"; the block check did not read {lb}'s {w}" for lb, w in unread.items()
                         if lb in checked and lb not in timed and "not read" not in by_blocks.get(lb, ("",))[0])
     tones_w = "".join(f" {lb}: {w[:1].lower()}{w[1:]}" for lb, w in tones.items())
-    doubt_w = tones_w + ((f" The pilots can't tell for {'; '.join(pilot_doubts)}." if pilot_doubts else "")
+    doubt_w = limit_w + tones_w + ((f" The pilots can't tell for {'; '.join(pilot_doubts)}." if pilot_doubts else "")
                + (f" The block check can't tell for {'; '.join(block_doubts)}." if block_doubts else ""))
     plain = [lb for lb in not_timed if not any(d.startswith(lb + ": ") for d in pilot_doubts + block_doubts)]
     nothing_w = (f" Nothing could show a slip in {', '.join(plain)}: no tone to time, no pilots round it and no "
@@ -2953,11 +2954,11 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
                          f"No dropout, repeat or splice in {', '.join(checked)}{rest}; {slip_words}{pilots_w}"
                          f"{periods_w}{blocks_w}; but {' and '.join(buts)}.{doubt_w}{nothing_w}{dop_w}", figs)
     if slips:
-        # the frame each record was held to: a DSD record's is the DoP carrier's [design 7.3; DoP 1.1 §2]
+        # the frame each record was held to: a DSD record's is one DoP frame [design 7.3; DoP 1.1 §2]
         dsd = [lb for lb in not_checked if lb in dop_frames]
         frame_w = ("one frame of the DAC's rate" if not dsd else
-                   "one DoP carrier frame (16 DSD samples)" if len(dsd) == len(not_checked) else
-                   "one frame (of the DAC's rate for PCM, of the DoP carrier, 16 DSD samples, for DSD)")
+                   "one DoP frame (16 DSD samples)" if len(dsd) == len(not_checked) else
+                   "one frame (PCM: one sample period at the DAC's rate; DSD: one DoP frame of 16 DSD samples)")
         return PathCheck(name, "cannot tell",
                          f"Nothing flagged, but {slip_words}, more than {frame_w}.{doubt_w}"
                          f"{nothing_w}{dop_w}", figs)
@@ -3057,13 +3058,13 @@ def _dop_floor(p: Part, ch: str, tone: float, own_tone_sacd: Optional[float], ow
 
 def _dop_floor_words(fl: Mapping[str, Any], tone_range: Optional[int]) -> str:
     """The comparison of _dop_floor in words."""
-    floor = _X.db(fl["floorDbv"], "dBV") if fl["floorDbv"] is not None else "nothing over its own stream's noise"
+    floor = _X.db(fl["floorDbv"], "dBV") if fl["floorDbv"] is not None else "no higher than its own stream's noise"
     on = (f", on the {_X.num(fl['rangeDbv'], 'dBV', signed=True)} range (the tone's: "
           f"{_X.num(tone_range, 'dBV', signed=True)})" if fl["rangeDbv"] != tone_range else "")
     d = float(fl["overSumDb"])
-    said = ("no more than that floor accounts for" if d <= DOP_MATCH_DB else "more than that floor accounts for")
-    return (f"the noise floor read on {fl['record']} (the DAC's and the analyzer's) is {floor}{on}, which added as powers "
-            f"to the stream's own noise gives {_X.db(fl['sumDb'])}: the decoded noise is {_db2(d)} from that, {said}")
+    said = ("the noise floor explains it" if d <= DOP_MATCH_DB else "the noise floor does not explain all of it")
+    return (f"the noise floor measured with {fl['record']} (the DAC's and the analyzer's) is {floor}{on}. With the stream's "
+            f"own noise added (as powers) it is {_X.db(fl['sumDb'])}. The decoded noise differs from that by {_db2(d)}: {said}")
 
 
 def _own_words(name: str, got: float, own: Optional[float]) -> str:
@@ -3071,8 +3072,8 @@ def _own_words(name: str, got: float, own: Optional[float]) -> str:
     if own is None:
         return f"{name} {_X.db(got)}, the stream's own {name} not known"
     tol = _X.num(DOP_MATCH_DB, "dB")
-    how = (f"over the stream's own {_X.db(own)} by more than {tol}" if got - own > DOP_MATCH_DB else
-           f"under the stream's own {_X.db(own)} by more than {tol}" if own - got > DOP_MATCH_DB else
+    how = (f"more than {tol} above the stream's own {_X.db(own)}" if got - own > DOP_MATCH_DB else
+           f"more than {tol} below the stream's own {_X.db(own)}" if own - got > DOP_MATCH_DB else
            f"within {tol} of the stream's own {_X.db(own)}")
     return f"{name} {_X.db(got)}, {how}"
 
@@ -3187,14 +3188,14 @@ def _dop(part: Part, stream: Optional[DsdStream] = None,
         by_guess = bool(at_level and guess)      # where the estimate puts it, which shows no more than the estimate does
         if by_guess:
             at_level = None
-        level_w = (f"whether the decoded tone is at its expected level can't be told: {guess}" if by_guess else
+        level_w = (f"the level of the decoded tone can't be confirmed: {guess}" if by_guess else
                    f"the decoded tone's level against PCM full scale is not known (no full-scale output in this run), "
                    f"so its expected level is not shown" if at_level is None else
                    f"{tone_w} is {_db2(info['offsetDb'])} from 0 dB SA-CD's place at full scale, neither 0 nor about "
                    f"−6 dB (9.2)")
         if not matched:
             words.append("cannot tell" if at_level is False else "not shown")
-            not_w = "so whether the decoded noise and distortion are the stream's own is not shown"
+            not_w = "so the check can't show that the decoded noise and distortion are only the stream's own"
             # "locked" only where the tone is at its expected level; elsewhere it is decoded (not the hiss of 4.4)
             lk = "locked" if at_level else "decoded"
             # each figure by itself: one may be over the stream's own and the other under it or not known. Under it: no
@@ -3318,13 +3319,14 @@ def scale_words(what: str, level_dbfs: Optional[float]) -> Tuple[str, bool]:
     (FULL_SCALE_SLACK_DB) is one; from a lower level it is an estimate, since a DAC may put out less at full scale than its
     gain there makes; and so it is where the level is not known (None: an L2 whose L1 the record does not hold)."""
     if level_dbfs is None:
-        return f"PCM full scale estimated from {what}, at a maximum input level that is not known", False
+        return f"PCM full scale estimated from {what} (the maximum input level is not known)", False
     if abs(float(level_dbfs)) <= FULL_SCALE_SLACK_DB:
         return f"PCM full scale from {what}", True
     return f"PCM full scale estimated from {what} at {_X.db(float(level_dbfs), 'dBFS')}{NOT_AT_FULL_SCALE}", False
 
 
-NOT_AT_FULL_SCALE = ", not read at full scale, where the DAC may put out less"
+# (a clause: how the level was put on the tone's range can follow it)
+NOT_AT_FULL_SCALE = ", not at full scale, where the DAC's output may be lower"
 
 
 def _part_scale(inp: MeasInput, nm: str, ch: Optional[str]) -> Tuple[Optional[float], str, bool]:
@@ -3355,7 +3357,7 @@ def _l2_from(inp: MeasInput, ch: Optional[str] = None, l1: Optional[float] = Non
                 return (*got, "")
         l2, key = float(inp.l2_v) if inp.l2_v and not by else None, ""
     if l2 and use_l2:
-        words, measured = scale_words("L2 of the device check", l1)
+        words, measured = scale_words("L2 of the DAC check", l1)
         v, how, why = _saved_on(inp, l2 * 10.0 ** (-(l1 or 0.0) / 20.0), on, key)
         return v, words + how, measured, why
     return next(((*got, "") for nm in ("ladder:0", "t0") for got in [_part_scale(inp, nm, ch)] if got[0]),
@@ -3395,8 +3397,8 @@ def gain_scale_words(inp: MeasInput) -> str:
     at, rng = _finite(src.get("levelDbfs")), _finite(src.get("inputRange"))
     if rng is None:
         rng = _finite((inp.record or {}).get("gainBasisRange"))
-    return ("PCM full scale estimated from the gain the device check measured"
-            + (f" at {_X.db(at, 'dBFS')}" if at is not None else " at a low level it did not save")
+    return ("PCM full scale estimated from the gain the DAC check measured"
+            + (f" at {_X.db(at, 'dBFS')}" if at is not None else " at a low level (not saved)")
             + (f" on the {_X.num(int(rng), 'dBV', signed=int(rng) > 0)} input range" if rng is not None else "")
             + NOT_AT_FULL_SCALE)
 
@@ -3443,7 +3445,7 @@ def _proc_rate(inp: MeasInput) -> Result:
     return res
 
 
-RATE_CONFIRMED_SCOPE = "confirmed for the signal's rate through the path, not for the converter's own clock"
+RATE_CONFIRMED_SCOPE = "the signal's sample rate through the path is confirmed; the converter's own clock is not checked"
 
 
 def _missing_channels(part: Part, seen: Mapping[str, float], maker_v: Optional[float], earlier) -> Dict[str, bool]:
@@ -3523,18 +3525,20 @@ def _range_said(r) -> str:
 def _as_read_words(now: Any, saved: bool, basis: Any) -> Tuple[str, str]:
     """Why a level of this run (read on range `now`, None for more than one) and the earlier run's (on `basis`; saved: its
     check saved that) are held against each other as read: (the reason's code, the words)."""
-    here = "read on more than one input range" if now is None else f"read on the {_range_said(now)} input range"
+    here = "measured on more than one input range" if now is None else f"measured on the {_range_said(now)} input range"
     if not saved:
-        return "range-not-saved", (f"{here}, and the earlier DAC check is from an earlier version, which did not save the "
-                                   f"range it read on, so an unmoved level is not shown: run the DAC check again")
+        return "range-not-saved", (f"{here}. The earlier DAC check was made with an earlier version, which did not save its "
+                                   f"input range, so this check can't confirm that the level is unchanged. Run the DAC check "
+                                   f"again")
     return "range-step-unknown", (
-        f"{here} and the earlier run's on {'more than one range' if basis is None else f'the {_range_said(basis)} range'}"
-        f", with the step between them not characterised, so an unmoved level is not shown")
+        f"{here}, and the earlier run's on {'more than one range' if basis is None else f'the {_range_said(basis)} range'}"
+        f". The step between these ranges is not characterised, so this check can't confirm that the level is unchanged")
 
 
 def _across(rng: int, basis: int, step: float) -> str:
     """The characterised step between two input ranges, as applied to a level saved on `basis` and one read on `rng`."""
-    return f"{_X.db(step, signed=True)} between the {_range_said(basis)} and {_range_said(rng)} ranges, as characterised"
+    return (f"{_X.db(step, signed=True)} correction for the characterised step between the {_range_said(basis)} and "
+            f"{_range_said(rng)} input ranges")
 
 
 def _saved_on(inp: MeasInput, v: float, part: Optional[Part], key: Optional[str]) -> Tuple[float, str, str]:
@@ -3551,14 +3555,14 @@ def _saved_on(inp: MeasInput, v: float, part: Optional[Part], key: Optional[str]
         rec, key = {_A17.L2_BASIS_RECORD: {} if g is None else {"": int(g)}}, ""
     step, basis = _A17.l2_step_db(rec, _A17._Ctx(inp).char, rng, key), _A17.l2_basis_of(rec, key)
     if step is None and not _A17.l2_basis_saved(rec, key):
-        return v, (", from a DAC check of an earlier version, which did not save the input range it read on (run the DAC "
-                   "check again)"), "range-not-saved"
+        return v, (", from a DAC check made with an earlier version, which did not save its input range (run the DAC check "
+                   "again)"), "range-not-saved"
     if step is None:
-        return v, (f", and this tone read on the {_range_said(rng)} input range, the step to it from "
-                   + ("the ranges that level rests on" if basis is None else f"the {_range_said(basis)} range")
-                   + " not characterised"), "range-step-unknown"
+        return v, (f", while this tone was measured on the {_range_said(rng)} input range. The step between the "
+                   + (f"ranges used for that level and the {_range_said(rng)} range" if basis is None else
+                      f"{_range_said(basis)} and {_range_said(rng)} ranges") + " is not characterised"), "range-step-unknown"
     return (v * 10.0 ** (step / 20.0),
-            "" if rng == basis else f", put on this tone's input range: {_across(rng, basis, step)}", "")
+            "" if rng == basis else f", corrected for this tone's input range: {_across(rng, basis, step)}", "")
 
 
 def _on_earlier(inp: MeasInput, vals: Mapping[str, float], now: Any,
@@ -3740,14 +3744,14 @@ def _proc_sublsb(inp: MeasInput) -> Result:
     # ... and put on the input range the tone was read on [design 7.2 item 7]
     p = inp.part("sublsb")
     scale = {ch: _scale_from(inp, ch, p) for ch in _driven(p)}
-    pc = _sublsb(p, {ch: s[0] for ch, s in scale.items()}, {ch: (s[3], f"it is held against the {s[1]}") for ch, s in scale.items() if s[3]})
+    pc = _sublsb(p, {ch: s[0] for ch, s in scale.items()}, {ch: (s[3], f"it is compared with the {s[1]}") for ch, s in scale.items() if s[3]})
     converts = converting(_dac_settings(inp))
     if converts:
         pc = _not_judged(pc, CONVERTED_WORD_WORDS, _by_channel(pc.figures, _sublsb_read))
     rd = _fig_reading("subLsbToneDbfs", "Sub-LSB tone as it came out", pc.figures.get("toneDbfs"), "dBFS",
                       "the tone is not seen, or the full-scale output is not known",
                       notes=((CONVERTED_WORD_WORDS,) if converts else ())
-                      + tuple(dict.fromkeys(f"as read against the {s[1]}" for s in scale.values() if s[3])))
+                      + tuple(dict.fromkeys(f"compared without a correction with the {s[1]}" for s in scale.values() if s[3])))
     return _result(proc, pc, [rd])
 
 

@@ -108,7 +108,7 @@ def test_a_figure_that_was_no_limit_at_the_devices_level_is_shown_and_not_judged
     """6 dB over the range's name at the device, 14 dB under it at the input: nothing was judged there before."""
     lb = _at(-20.0).loopback(0, -6.0, 3, "L")
     assert lb["dbc"] == -110.0 and lb["heldNearerTop"] and lb["beforeDb"] == -20.0
-    assert "−20 dB set before this one it is shown" in lb["words"], lb["words"]
+    assert "Probe / preamp gain of −20 dB, so the figure is shown but not used to judge the reading" in lb["words"], lb["words"]
 
 
 # ---- every place that sets a reading against the analyzer's own -------------------------------------------------------------
@@ -164,12 +164,12 @@ def test_ten_db_before_the_input_takes_ten_db_off_the_margin(parts, proc, key, p
 @pytest.mark.parametrize("proc, key, part, make, kw", [c for c in CASES if c[1] not in ("powerLine", "sinad")])
 def test_a_run_that_did_not_save_the_gain_says_so(parts, proc, key, part, make, kw):
     st = meas.run(proc, _put(make({part: parts[part]}, analyzer=_whole(), **kw), None)).reading(key, "L").standing
-    assert "did not save whether a gain or an attenuator stood before them" in st.text, st.text
+    assert "did not save whether a preamplifier or an attenuator was connected before them" in st.text, st.text
 
 
 def test_the_power_line_figure_says_the_gain_was_not_saved(parts):
     r = meas.run("aes17more.power_line", _put(TM._inp({"zero": parts["zero"]}, analyzer=_whole()), None)).reading("powerLine", "L")
-    assert any("did not save whether a gain or an attenuator" in d for d in r.departures), r.departures
+    assert any("did not save whether a preamplifier or an attenuator" in d for d in r.departures), r.departures
 
 
 def test_a_harmonic_behind_an_attenuator_is_judged_by_the_analyzers_at_its_input():
@@ -194,5 +194,5 @@ def test_a_loud_tone_behind_an_attenuator_is_no_easier_to_verify_than_it_was():
     res = meas.run("aes17.thdn_vs_level", _put(TA._inp({"lvl:0": dataclasses.replace(part, name="lvl:0")}, l2=2.0, analyzer=_whole()), -20.0))
     assert res.reading("thdnLevel:0", "L").standing.word in ("not judged", "limited by the analyzer")
     r = meas.run("aes17.thdn", _put(TA._inp({"t1": part}, l2=2.0, analyzer=_whole()), -20.0)).reading("h3", "L")
-    assert r.standing.word == "not judged" and "with nothing before the inputs" in r.standing.text, r.standing
+    assert r.standing.word == "not judged" and "with nothing connected before the inputs" in r.standing.text, r.standing
     assert "held from" not in r.standing.text, r.standing

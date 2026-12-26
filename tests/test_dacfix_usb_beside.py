@@ -48,7 +48,7 @@ CASES = [
 @pytest.mark.parametrize("name,sent,ppm,dbv,other,seconds", CASES, ids=[c[0] for c in CASES])
 def test_two_lines_and_no_level_known_time_nothing(name, sent, ppm, dbv, other, seconds):
     words = _refused([(sent * (1.0 + ppm * 1e-6), dbv), other], sent, dbfs=dbv, seconds=seconds)
-    assert "2 lines stand" in words and "no level known" in words, words
+    assert "There are 2 lines near the expected frequency" in words and "no level known" in words, words
 
 
 @pytest.mark.parametrize("name,sent,ppm,dbv,other,seconds", CASES, ids=[c[0] for c in CASES])
@@ -64,7 +64,7 @@ def test_one_usb_line_alone_is_not_taken_for_a_tone_sent_at_7993_hz():
     """8000.16 Hz is 896 ppm from 7993 Hz and 20 ppm from the USB rate: the tone is absent, and nothing says so but
     that."""
     words = _refused([(8000.16, -60.0)], 7993.0)
-    assert "20 ppm from the USB frame rate" in words and "could be that line alone" in words, words
+    assert "20 ppm from the USB frame rate" in words and "may be only that line" in words, words
 
 
 def test_two_lines_at_the_level_sent_time_nothing():

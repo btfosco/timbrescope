@@ -47,9 +47,9 @@ def test_a_run_made_today_makes_the_claims_frozen_from_0_6_0(tmp_path, monkeypat
         if "top" in want and "top" in got:
             quiet = {c["text"] for c in (rec.get("results") or {}).get("checks") or [] if c.get("outcome") == "noted"}
             assert quiet == {t for _, t in want["top"] if t.startswith("K2 two ranges") and " not shown: " in t}, (name, quiet)
-            # (changed on purpose after 0.59.0: continuity says beside the records timed by the pilots what these can't
-            # show; its level and the rest of its words as they were)
-            got = dict(got, top=[[lv, t.replace(f" ({PILOTS_LIMIT_WORDS})", "")] for lv, t in got["top"]])
+            # (changed on purpose after 0.59.0: continuity says after its result what the pilot tones can't show, and
+            # "pilot tones" for "pilots"; its level and the rest of its words as they were)
+            got = dict(got, top=[[lv, t.replace(f" {PILOTS_LIMIT_WORDS}.", "").replace("timed with the pilot tones around them", "timed by the pilots around them")] for lv, t in got["top"]])
             want = dict(want, top=[["ok" if t in quiet else lv, t] for lv, t in want["top"]])
         for k in want:
             assert got.get(k) == want[k], (name, k)

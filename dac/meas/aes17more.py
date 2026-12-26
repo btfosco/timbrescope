@@ -134,8 +134,16 @@ POWER_LINE_OWN_UNKNOWN = ("AES17 5.2.11: the analyzer's own power-line figure is
 POWER_LINE_OWN_OLDER = ("AES17 5.2.11: the analyzer's own power-line figure is not known: its characterisation was "
                         "made before that figure was read, and a new characterisation (inputs shorted, 7.6) would "
                         "supply it")
-POWER_LINE_OWN_AT_INPUTS = ("AES17 5.2.11: the analyzer's own power-line figure is known at its inputs only: this run did "
-                            "not save whether a gain or an attenuator stood before them")
+POWER_LINE_OWN_AT_INPUTS = ("AES17 5.2.11: the analyzer's own power-line figure is known only at its inputs, and this run "
+                            "did not save whether a preamplifier or an attenuator was connected")
+# why the analyzer's own noise above the audio band is not known, after what it says of it (_own_high_noise): the page finds
+# each again by these words (app.present_pages.OWN_NOISE_WHY)
+HIGH_NOISE_AT_INPUTS = ("is known only at its inputs, because this run did not save whether a preamplifier or an attenuator was "
+                        "connected. It may account for all of this figure")
+HIGH_NOISE_OLDER = ("is not known, so it may account for all of this figure. The characterisation was made with a version that "
+                    "did not measure it. Run the shorted-input step of the characterisation again")
+HIGH_NOISE_UNKNOWN = ("is not known, so it may account for all of this figure: it is not characterised for this input range and "
+                      "capture rate. The shorted-input step of the characterisation measures it")
 BAND_MIN_BINS = 8                # a narrow band is read with bins at least this many to its width, the record allowing
                                  # (the program's own, so a band of fixed width in hertz holds several bins,
                                  # [AES17 B.5.1])
@@ -491,16 +499,13 @@ def _own_high_noise(inp: MeasInput, part: Part, ch: str, lo: float, hi: float) -
     if own is not None:
         return own, None
     if cz is not None and not cz.gain_known(ch):
-        return None, (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
-                      f"{_W.num(hi / 1000.0, 'kHz')} is known at its inputs only, so it may supply all of this figure: "
-                      f"this run did not save whether a gain or an attenuator stood before the inputs")
-    words = (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
-             f"{_W.num(hi / 1000.0, 'kHz')} is not known, so it may supply all of this figure: ")
-    if cz is not None and not cz.high_noise_dbv and cz.own_noise(rng, fs, ch) is not None:
-        return None, words + ("its characterisation was made before that figure was read, and a new characterisation "
-                              "(inputs shorted) would supply it")
-    return None, words + ("no characterisation holds it for this input range and capture rate (characterising the "
-                          "analyzer reads it from its shorted inputs)")
+        why = HIGH_NOISE_AT_INPUTS
+    elif cz is not None and not cz.high_noise_dbv and cz.own_noise(rng, fs, ch) is not None:
+        why = HIGH_NOISE_OLDER
+    else:
+        why = HIGH_NOISE_UNKNOWN
+    return None, (f"AES17 5.2.11: the analyzer's own noise from {_W.num(lo / 1000.0, 'kHz')} to "
+                  f"{_W.num(hi / 1000.0, 'kHz')} {why}")
 
 
 def _l2_here(inp: MeasInput, part: Part, say: str = "") -> Tuple[Optional[float], str, List[str]]:
@@ -559,7 +564,7 @@ def _step_at(inp: MeasInput, part: Part, ch: str, name_db: float, clause: str, w
     sent = _played_dbfs(part, ch)
     v = _re_l1(inp, part, ch) if sent is None else sent - float(inp.l1_dbfs or 0.0)
     if v is None:
-        return float(name_db), [_W.minus(f"AES17 {clause}: the level the {_W.db(name_db)} {what} was sent at is not known")]
+        return float(name_db), [_W.minus(f"AES17 {clause}: the actual level of the {_W.db(name_db)} {what} is not known")]
     if abs(v - name_db) > AS_ASKED_LEVEL_DB:
         return v, [_W.minus(f"AES17 {clause}: the {_W.db(name_db)} {what} was sent at {_A17._off_db(v, name_db)} re L1")]
     return float(name_db) if abs(v - name_db) < 1e-9 else v, []
@@ -594,7 +599,7 @@ def _as_asked(clause: str, what: str, inp: MeasInput, part: Part, *, freq_hz: Op
         by = {c: _re_l1(inp, part, c) for c in _channels(part)}
         stated = getattr(part.spec, "level", None)
         if stated is None:
-            out.append(_W.minus(f"AES17 {clause}: {what}'s level is not stated, so it is not shown to be {_W.db(level_db)} "
+            out.append(_W.minus(f"AES17 {clause}: {what}'s level is not stated, so it can't be checked against {_W.db(level_db)} "
                                 f"re L1"))
         else:
             by = {c: max(v, float(stated) - float(inp.l1_dbfs or 0.0), key=lambda x: abs(x - level_db)) for c, v in by.items()}
@@ -756,14 +761,14 @@ def mod_dist(inp: MeasInput) -> Result:
                 # held from a quieter pair: context only, no limit on the baseline here, so nothing is judged against
                 # it [design 2.2, 11.2]; the figure is shown beside, where it was held from said
                 held_own = float(got["dbc"]) + 10.0 * math.log10(2.0) + 10.0 * math.log10(0.5 * a2 * a2 / ref_p)
-                own_note = (_W.minus(f"the analyzer in loopback, {_W.num(rng, 'dBV')} range, read with nothing before the "
-                            f"inputs: behind the {_W.db(float(got['beforeDb']), signed=True)} set before this one, nothing "
-                            f"judged against it") if got.get("beforeDb") is not None else
+                own_note = (_W.minus(f"the analyzer in loopback, {_W.num(rng, 'dBV')} range, measured with nothing connected before "
+                            f"the inputs. This input has a Probe / preamp gain of "
+                            f"{_W.db(float(got['beforeDb']), signed=True)}, so the figure is not used to judge this reading") if got.get("beforeDb") is not None else
                             f"the analyzer in loopback, {_W.num(rng, 'dBV')} range, known only from a quieter pair "
                             f"(held from {_W.db(float(got['heldFromDb']))} under the range, the pair "
                             f"{_W.db(under)} under it): no limit on its own here, nothing judged against it")
-                margin_words = ("AES17 5.2.11: the analyzer's own baseline was read with nothing before its inputs, not "
-                                "through what is set before this one, so its three-times margin is not shown"
+                margin_words = ("AES17 5.2.11: the analyzer's own baseline was measured with nothing connected before its "
+                                "inputs, unlike this reading, so the three-times margin can't be checked"
                                 if got.get("beforeDb") is not None else
                                 "AES17 5.2.11: the analyzer's own baseline is known here only from a quieter pair, "
                                 "no limit on its own at this level, so its three-times margin is not shown")
@@ -1171,7 +1176,7 @@ def signal_mod_noise(inp: MeasInput) -> Result:
         lvs = [v for v in (part.spec.level, _played_dbfs(part, ch)) if v is not None]
         lv = max(lvs, key=lambda v: abs(float(v) - _TN.SIGMOD_DBFS), default=None)
         if lv is None:
-            ch_deps.append(_W.minus(f"AES17 6.4.4: the tone's level is not stated, so it is not shown to be "
+            ch_deps.append(_W.minus(f"AES17 6.4.4: the tone's level is not stated, so it can't be checked against "
                                     f"{_W.db(_TN.SIGMOD_DBFS, 'dBFS')}"))
         elif abs(lv - _TN.SIGMOD_DBFS) > AS_ASKED_LEVEL_DB:
             ch_deps.append(_W.minus(f"AES17 6.4.4: the tone at {_A17._off_db(lv, _TN.SIGMOD_DBFS, 'dBFS')}, not "
@@ -1451,8 +1456,9 @@ def noise_mod_low(inp: MeasInput) -> Result:
             # [AES17 6.4.5]: a level that gave this band nothing is no part of its ratio, whatever the other bands read
             gap = [_W.db(d) for d, v in zip(used, per[f]) if not v > 0]
             f_deps = [] if not gap else [_W.minus(
-                f"AES17 6.4.5: nothing was read in the band at {_W.num(f, 'Hz')} at {', '.join(gap)} re L1, so its "
-                f"highest over lowest leaves {'that level' if len(gap) == 1 else 'those levels'} out")]
+                f"AES17 6.4.5: nothing was measured in the band at {_W.num(f, 'Hz')} at the level{'' if len(gap) == 1 else 's'} "
+                f"{', '.join(gap)} re L1, so {'that level is' if len(gap) == 1 else 'those levels are'} not included in the "
+                f"ratio of highest to lowest")]
             gap_deps += f_deps
             ratio = (10.0 * math.log10(max(vals) / min(vals))) if len(vals) >= 2 else None
             fkey = f"noiseModLow:{_k(f)}"
@@ -1516,9 +1522,9 @@ def noise_mod_low(inp: MeasInput) -> Result:
                             "levels were read on ranges of different noise and the analyzer's own noise changes with "
                             "level too: whether the DAC's changes is not shown.")
         elif unknown:
-            res.summary += (" The noise read changes with level beyond what unchanging noise would read, but the "
-                            "levels were read on different input ranges or capture rates and the analyzer's own noise "
-                            "is not known on all of them: whether the DAC's changes is not shown.")
+            res.summary += (" The measured noise changes with level more than constant noise would. But the levels were "
+                            "measured on different input ranges or capture rates, and the analyzer's own noise is not "
+                            "known for all of them, so the change may not come from the DAC.")
         elif "limited by the analyzer" in words:
             # the analyzer's unchanging noise can hide a change: never "within" for such a reading
             res.summary += (" The analyzer's own noise is within the three-times margin of the lowest readings, so "
@@ -1693,7 +1699,7 @@ def gain_stability(inp: MeasInput) -> Result:
     some = [ds for ds in asked if ds]
     if some:
         base += some[0] + ([] if len(some) == len(asked) and all(ds == some[0] for ds in some) else [
-            f"AES17 6.2.5: {len(some)} of {len(asked)} readings were not of the clause's tone"])
+            f"AES17 6.2.5: {len(some)} of {len(asked)} readings did not use the tone that the clause specifies"])
     # the readings that could not be read, counted, with each reason (an overload before any other)
     why_out = dict.fromkeys(str(_not_ready(p)) for p in sorted(out.values(), key=lambda p: not p.capture.overloaded))
     lost = f"{len(out)} of {len(out) + len(parts)} readings could not be read: {'; '.join(why_out)}" if out else ""
@@ -1929,9 +1935,9 @@ def oob_noise(inp: MeasInput) -> Result:
         cz = _characterisation(inp)
         before = 0.0 if cz is None else min(cz.before(ch), 0.0)
         own_note = () if own is None else (_W.minus(
-            f"the analyzer's own noise in this band, {_W.db(own, 'dBV')}, read with its inputs shorted on this input range "
-            f"at this capture rate" + (f" and put at the device through the {_W.db(before, signed=True)} set before this "
-                                       f"input" if before else "")),)
+            f"the analyzer's own noise in this band, {_W.db(own, 'dBV')}, measured with its inputs shorted at this input "
+            f"range and capture rate" + (f", and referred to the device with a Probe / preamp gain of "
+                                         f"{_W.db(before, signed=True)}" if before else "")),)
         r = _value(key, label, v, UNIT_DBV, ch, reason="nothing measurable in the band", notes=notes + own_note)
         res.readings.append(_finish(r, "6.4.3", base, in_part=True, own_db=own, kind="noise",
                                     margin_words=unknown))
@@ -2194,7 +2200,7 @@ def overload(inp: MeasInput) -> Result:
                                      if lvl is not None else "the tone was not found", channel=ch))
         else:
             # L2 put on the range this tone was read on; where that step is not characterised the figure says it is as read
-            l2_dbv, words, deps = _l2_here(inp, part, f"L2 {{l2}} plus {_W.db(OVERLOAD_OVER_DB)} less the output")
+            l2_dbv, words, deps = _l2_here(inp, part, f"L2 ({{l2}}) plus {_W.db(OVERLOAD_OVER_DB)}, minus the output")
             res.readings.append(_companion(Reading(key=ckey, label=clabel, value=l2_dbv + OVERLOAD_OVER_DB - lvl,
                                                    unit=UNIT_DB, channel=ch, notes=(words,), departures=tuple(deps)), base))
         notch = _F.Notch(f0=f0, q=q, shape="second-order")

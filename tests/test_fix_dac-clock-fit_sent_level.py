@@ -109,4 +109,4 @@ def test_a_weak_tone_still_reads_as_too_weak_with_the_dacs_level():
     with pytest.raises(Refused) as e:
         F.fit_report(_tone(7993.0, 20.0, 1e-9) + _noise(), None, FS, FS, [_line(7993.0, 1e-9)],
                      full_scale_v=FULL_SCALE_V)
-    assert e.value.code == "no_strong_line" and "far enough over the noise" in e.value.words, e.value.words
+    assert e.value.code == "no_strong_line" and "far enough above the noise" in e.value.words, e.value.words

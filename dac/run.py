@@ -1360,16 +1360,15 @@ class Runner:
                 end1 = _first_pilot_end(left, right, fs, fit, pilot_hz, spans)
                 end2 = _second_pilot_end(left, right, fs, pilot_hz, spans)
                 if end1 is None or end2 is None:
-                    raise ValueError(f"the end of the {'first' if end1 is None else 'second'} pilot could not be found "
-                                     f"in the record, so where the signal lies is not known")
+                    raise ValueError(f"the end of the {'first' if end1 is None else 'second'} pilot tone was not found "
+                                     f"in the recording, so the position of the signal is not known")
                 at = [float(fit.capture_frame(v / rate)) for v in (0, n_sig, n_sig + n_p)]
                 short_s = ((at[2] - at[0]) - (end2 - end1)) / fs
                 if abs(short_s) > PILOT_ENV_BLOCK_S:
                     raise ValueError(
-                        f"from the end of the first pilot to the end of the second the record holds "
-                        f"{_W.num(abs(short_s), 's')} {'less' if short_s > 0 else 'more'} than was played: frames were "
-                        f"{'lost' if short_s > 0 else 'played twice'} between them, so where the signal lies is not "
-                        f"known")
+                        f"the recording is {_W.num(abs(short_s), 's')} {'shorter' if short_s > 0 else 'longer'} than it "
+                        f"should be between the ends of the two pilot tones. Frames were "
+                        f"{'lost' if short_s > 0 else 'played twice'} there, so the position of the signal is not known")
                 edge = (0.5 * PILOT_ENV_BLOCK_S + 0.5 * PILOT_FADE_S) * fs
                 first_ends = max(first_ends, end1 + edge)
                 second_starts = min(second_starts, end2 - (at[2] - at[1]) - edge)

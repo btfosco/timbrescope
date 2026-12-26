@@ -43,7 +43,7 @@ def test_an_earlier_gain_reaches_the_level_check(first):
     assert level["word"] == "confirmed", level
     # an earlier check that did not save them: not confirmed
     _, level = _again(raw, rec, gain, ranges=False)
-    assert level["word"] == "cannot tell" and "did not save the range it read on" in level["detail"], level
+    assert level["word"] == "cannot tell" and "did not save its input range" in level["detail"], level
     # the earlier check's gain 3 dB from this one's, L1 and L2 the same: the check sees it
     moved = {c: v + MOVED_DB for c, v in gain.items()}
     res, level = _again(raw, rec, moved)

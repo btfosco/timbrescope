@@ -712,8 +712,8 @@ _FAMILY_HZ = re.compile(r"^[A-Za-z0-9]+:(-?\d+(?:\.\d+)?)(?::|$)")
 # the offset in LSB, never a frequency, so the tone is their part's own (offset:<LSB>), as sent
 _ON_AN_OFFSET = ("offsetTone", "offsetThd", "offsetNoise")
 _ACROSS_OFFSETS = ("offsetToneSpread", "offsetNoiseSpread")
-OFFSET_TONE_UNKNOWN = ("the frequency of the tone played on this offset is not known, so what the clock's wander puts into "
-                       "the figure can't be worked out")
+OFFSET_TONE_UNKNOWN = ("the frequency of the tone played with this offset is not known, so the effect of the clock's wander on "
+                       "this figure can't be calculated")
 
 
 def _offset_tones(parts: Dict[str, _M.Part]) -> Dict[str, float]:
@@ -1700,7 +1700,7 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
 GAIN_READ_KEYS = (_A17.GAIN_SOURCE_RECORD, _A17.GAIN_BASIS_RECORD)
 
 # a departure of a reading withdrawn (aes17.withdrawn_departures), where no reading that stands departs by it
-WITHDRAWN_PLAYED = "A reading shown as a dash departs from AES17 in what was played: {what}."
+WITHDRAWN_PLAYED = "The signal played for a reading that is shown as a dash departs from AES17: {what}."
 
 _CLAUSE = re.compile(r"^(AES17\s+[0-9][0-9.]*[a-z]?|SB\s+[A-Z0-9.]+|[0-9]+\.[0-9.]+)\s*:")
 

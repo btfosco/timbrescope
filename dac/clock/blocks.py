@@ -1545,8 +1545,9 @@ def gate(sigma_s: float, predicted_s: float, blocks: int, freq_hz: float, *, fig
 # ------------------------------------------------------------------------------------------------------------ pilots
 
 # what two pilots can't show, said wherever a record is timed or checked by them (dac.pathcheck's continuity too)
-PILOTS_LIMIT_WORDS = ("The two pilots give the clock's rate at the start and at the end of the record. A change between "
-                      "them that came back is not seen, and the drift between them is taken as steady")
+PILOTS_LIMIT_WORDS = ("The two pilot tones give the clock's rate at the start and at the end of the recording. A clock that "
+                      "moved between them and came back is not detected, and the drift between them is assumed to be "
+                      "steady")
 
 
 def pilot_slip(phase1: float, phase2: float, predicted: float, freq_hz: float, rate: int, *,

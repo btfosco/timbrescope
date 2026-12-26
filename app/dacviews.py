@@ -572,7 +572,7 @@ _KEY_NAMES = {"thdn": "THD+N", "readback": "read back from the system", "status"
               "header": "file header", "dacLevels": "levels of the last device check", "earlierL2V": "earlier L2",
               "broken": "records with the stream broken (7.3)",
               "l1Dbfs": "L1", "l2V": "L2", "l2VByChannel": "L2 by channel",
-              "gainSource": "the output at full scale worked out from", "gainBasisRange": "input range of the output at full scale",
+              "gainSource": "source of the output at full scale", "gainBasisRange": "input range for the output at full scale",
               # (the output at digital full scale, a run's gain from codes to volts: its figure in dBV)
               "gainDbVfs": "output at full scale", "gainDbVfsByChannel": "output at full scale by channel", "dB": "dB", "dBc": "dBc", "dBFS": "dBFS",
               "dB SA-CD": "dB SA-CD",

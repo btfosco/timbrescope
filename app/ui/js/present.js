@@ -393,7 +393,7 @@
     [/\bMaximum input level \((?:L1|by the method of AES17)\)/g, 'Maximum input level'], [/\bMaximum output level \(L2\)/g, 'Maximum output level'],
     // (a run kept with the sentence of what its route checks, then what this run found: what it found, alone)
     [/\s*Path checked for [^.]*\.(?=\s*In this run, )/g, ''],
-    [/\bpilots\b/g, 'timing tones'], [/\bpilot\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
+    [/\bpilot(?:s| tones)\b/g, 'timing tones'], [/\bpilot(?: tone)?\b/g, 'timing tone'],         // the tones that time a record, as the Guide names them
     // (the program's own word for a recording timed against the DAC's clock: said as that)
     [/\bthe capture was not brought onto the DAC's grid\b/g, "the recording could not be timed against the DAC's clock"],
     [/\bnot brought onto the DAC's grid\b/g, "not timed against the DAC's clock"], [/\bnot analysed onto the DAC's grid\b/g, "not analysed against the DAC's clock"],

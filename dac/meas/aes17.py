@@ -1261,9 +1261,10 @@ def _held_note(ctx: _Ctx, part: _M.Part, ch: str, t: Dict[str, Any]) -> List[str
     hs = ", ".join(str(h) for h, _ in held)
     b = next((float(lb["beforeDb"]) for _, lb in held if lb.get("beforeDb") is not None), None)
     if b is not None:
-        return [_W.minus(f"the analyzer's own harmonic{'s' if len(held) > 1 else ''} {hs} in loopback "
-                         f"{'were' if len(held) > 1 else 'was'} read with nothing before the inputs: behind the "
-                         f"{_W.db(b, signed=True)} set before this one, neither verified nor bounded against")]
+        return [_W.minus(f"the analyzer's own harmonic{'s' if len(held) > 1 else ''} {hs} "
+                         f"{'were' if len(held) > 1 else 'was'} measured in loopback with nothing connected before the "
+                         f"inputs. This input has a Probe / preamp gain of {_W.db(b, signed=True)}, so "
+                         f"{'they are' if len(held) > 1 else 'it is'} not used to judge this reading")]
     far = max(float(lb["heldFromDb"]) for _, lb in held if lb.get("heldFromDb") is not None)
     return [_W.minus(f"the analyzer's own harmonic{'s' if len(held) > 1 else ''} {hs} in loopback "
                      f"{'are' if len(held) > 1 else 'is'} known here only from a quieter tone (held from "
@@ -1336,7 +1337,8 @@ def held_standing(held: Dict[str, Any]) -> _M.Standing:
     """"not judged" against a loopback figure held from a quieter tone (dac.capture.Characterisation.loopback with
     heldNearerTop): the analyzer's own is usually larger nearer the range's top, so the figure is no limit on it here
     and nothing is verified or bounded against it [design 2.2, 11.2]. The figure and where it was held from are said."""
-    return _M.Standing("not judged", None, None, _held_words(held) + ", and this one is not judged against it (11.2).")
+    return _M.Standing("not judged", None, None, _held_words(held) + (
+        "." if held.get("beforeDb") is not None else ", and this one is not judged against it (11.2)."))
 
 
 def with_held(r: Reading, held: Optional[Dict[str, Any]]) -> Reading:
@@ -1353,14 +1355,14 @@ def with_held(r: Reading, held: Optional[Dict[str, Any]]) -> Reading:
 def held_why(held: Dict[str, Any]) -> str:
     """Why a loopback figure is no limit on the analyzer's own here, in a few words (heldNearerTop)."""
     return ("known only from a quieter tone" if held.get("beforeDb") is None else
-            "read with nothing before the inputs, not through what is set before this one")
+            "measured with nothing connected before the inputs, unlike this reading")
 
 
 def _held_words(held: Dict[str, Any]) -> str:
     if held.get("beforeDb") is not None:
-        return _W.minus(f"The analyzer in loopback at this tone's level at the input, {_W.db(float(held['dbc']), 'dBc')}, was "
-                        f"read with nothing before the inputs: behind the {_W.db(float(held['beforeDb']), signed=True)} set "
-                        f"before this one it is shown, no limit on its own here")
+        return _W.minus(f"The analyzer's own harmonic at this input level is {_W.db(float(held['dbc']), 'dBc')} in loopback. It "
+                        f"was measured with nothing connected before the inputs, and this input has a Probe / preamp gain of "
+                        f"{_W.db(float(held['beforeDb']), signed=True)}, so it is shown but not used as a limit")
     return _W.minus(f"The analyzer in loopback is known here only from a quieter tone "
                     f"({_W.db(float(held['dbc']), 'dBc')}, held from {_W.db(float(held['heldFromDb']))} under the range): its own harmonic is usually "
                     f"larger nearer the range's top, so that figure is no limit on it here")
@@ -1690,13 +1692,12 @@ def _basis_words(ranges: Iterable[int], unknown: Iterable[int], low: Optional[in
     out = []
     names = lambda rs: ", ".join(_W.num(r, "dBV", signed=r > 0) for r in rs)
     if moved:
-        out.append(_W.minus(f"levels read on the {names(moved)} range{'s' if len(moved) > 1 else ''} put on the "
-                            f"{names([low])} range's basis by the characterised steps between ranges "
-                            f"(7.2 item 7)"))
+        out.append(_W.minus(f"levels measured on the {names(moved)} range{'s' if len(moved) > 1 else ''} corrected to the "
+                            f"{names([low])} range for the characterised steps between ranges"))
     if unknown:
         out.append(_W.minus(f"the step from the {names([low])} range to the {names(unknown)} "
-                            f"range{'s' if len(unknown) > 1 else ''} is not characterised: levels read there are as "
-                            f"read (7.2 item 7)"))
+                            f"range{'s' if len(unknown) > 1 else ''} is not characterised: levels measured there are "
+                            f"not corrected"))
     return out
 
 
@@ -1711,7 +1712,7 @@ def _as_read_departures(compared: Iterable[int], unknown: Iterable[int], low: Op
         return []
     name = lambda r: _W.num(r, "dBV", signed=r > 0)
     return [_W.minus(f"AES17 5.2.11: the step between the {name(min(low, u))} and {name(max(low, u))} input ranges "
-                     f"is not characterised, so levels read on the {name(u)} range are compared as read")
+                     f"is not characterised, so levels measured on the {name(u)} range are compared without a correction")
             for u in sorted({int(r) for r in unknown} & rs) if u != low]
 
 
@@ -1720,10 +1721,10 @@ L2_AS_READ = _W.minus("AES17 5.2.11: L2 rests on levels read on different ranges
 
 
 # said of an L2 from a record made before its basis (L2_BASIS_RECORD) was saved, and the departure of what is held against it
-L2_RANGE_NOT_SAVED = ("the DAC check that measured the maximum output level (L2) is from an earlier version and did not save "
-                      "the input range it was read on, so it is compared as read (run the DAC check again)")
-L2_NOT_SAVED_DEPARTURE = ("AES17 5.2.11: the input range the maximum output level (L2) was read on is not known, so it is "
-                          "compared as read")
+L2_RANGE_NOT_SAVED = ("the maximum output level (L2) comes from a DAC check made with an earlier version, which did not save its "
+                      "input range, so L2 is compared without a correction (run the DAC check again)")
+L2_NOT_SAVED_DEPARTURE = ("AES17 5.2.11: the input range of the maximum output level (L2) is not known, so L2 is "
+                          "compared without a correction")
 L2_BASIS_RECORD = "l2BasisRange"   # max_levels' record: {channel, and "" for the lower of the two: the range whose
                                     # basis that L2 is on, or None where its steps were read on ranges not put on one}
 
@@ -1965,8 +1966,8 @@ def thdn_vs_level(inp: MeasInput) -> Result:
             # ... and so is one played at another level than its step's [AES17 5.1.4], or at a level not stated
             lvl, ref = ctx.re_l1(part, ch, db)
             if lvl is None:
-                f_off.append(_W.minus(f"the tone's level is not stated, so it is not shown to be the {_W.db(db)} re L1 "
-                                      f"step"))
+                f_off.append(_W.minus(f"the tone's level is not stated, so it can't be checked against the {_W.db(db)} "
+                                      f"re L1 step"))
             elif abs(lvl - db) > LEVEL_TOL_DB + 1e-9:
                 f_off.append(_W.minus(f"the tone was played at {_off_db(lvl, db)} {ref}, not {_W.db(db)}"))
             if not f_off:
@@ -2121,7 +2122,7 @@ def dynamic_range(inp: MeasInput) -> Result:
                         + ctx.level_notes(part) + bnotes + l2notes)
         # [AES17 6.4.1]: the test signal is at -60 dB re the maximum input level
         if lvl is None:
-            deps.append(_W.minus(f"AES17 6.4.1: the tone's level is not stated, so it is not shown to be "
+            deps.append(_W.minus(f"AES17 6.4.1: the tone's level is not stated, so it can't be checked against "
                                  f"{_W.db(-_T.DR_DOWN_DB)} re L1"))
         elif abs(lvl + _T.DR_DOWN_DB) > LEVEL_TOL_DB + 1e-9:
             off = _off_db(lvl, -_T.DR_DOWN_DB)
@@ -2603,7 +2604,7 @@ def polarity(inp: MeasInput) -> Result:
             deps = ctx.run_departures(part, lowpass=False)
             lvl, ref = ctx.re_l1(part)
             if lvl is None:
-                deps.append(_W.minus(f"AES17 6.2.8: the signal's level is not stated, so it is not shown to be "
+                deps.append(_W.minus(f"AES17 6.2.8: the signal's level is not stated, so it can't be checked against "
                                      f"{_W.db(POLARITY_LEVEL_DB)} re L1"))
             elif abs(lvl - POLARITY_LEVEL_DB) > LEVEL_TOL_DB + 1e-9:
                 deps.append(_W.minus(f"AES17 6.2.8: the signal at {_off_db(lvl, POLARITY_LEVEL_DB)} {ref}, not "

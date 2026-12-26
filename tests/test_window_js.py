@@ -4235,8 +4235,11 @@ def test_a_check_s_words_kept_by_an_earlier_run_lose_their_section_number_and_pi
     """Words a DAC run kept before 0.9.2 ("The low-level signals of 6.2's third way", "the pilots around …") read in the
     window's words: the dither check's signals, the timing tones."""
     c, ctl, tmp = app
-    got = run(tmp, c, ctl, "return [QA.present.plain(\"The low-level signals of 6.2's third way: not measured in this run.\"), QA.present.plain('timed by the pilots around them; the second pilot lands')];")
-    assert got == ["The low-level signals of the dither check: not measured in this run.", "timed by the timing tones around them; the second timing tone lands"], got
+    got = run(tmp, c, ctl, "return [QA.present.plain(\"The low-level signals of 6.2's third way: not measured in this run.\"), QA.present.plain('timed by the pilots around them; the second pilot lands'), QA.present.plain('timed with the pilot tones around them; the second pilot tone lands')];")
+    assert got == ["The low-level signals of the dither check: not measured in this run.", "timed by the timing tones around them; the second timing tone lands",
+                   "timed with the timing tones around them; the second timing tone lands"], got
+    from app import shown
+    assert shown._plain0("the pilot tones; a pilot tone; two pilots") == "the timing tones; a timing tone; two timing tones"
 
 
 def test_a_results_reply_for_another_run_is_asked_again_a_few_times_then_said_unreadable_and_an_old_page_never_returns(app):

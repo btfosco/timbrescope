@@ -362,7 +362,7 @@ def test_s2_finds_where_the_output_falls_0_3_db_short_on_the_sweeps_own_parts(sw
             assert res.reading(f"compression:{int(db)}", ch).value == pytest.approx(want, abs=0.05), (db, ch)
         hi = res.reading("dsdHighest", ch)
         assert hi.bound is None and hi.value == pytest.approx(2.5, abs=0.1)
-        assert "short of following" in hi.notes[0]
+        assert "lower than the input level predicts" in hi.notes[0]
         assert any("high-level" in n and "quiet" in n for n in hi.notes)     # the profile change is said
         assert "high-level" in " ".join(res.reading("thdnLevel:3", ch).notes)
     # the record carries the figure for GET /state's dac.l1DbSacd ([design 12.7]'s DAC page)
@@ -615,6 +615,6 @@ def test_a_dop_mismatch_blames_noise_only_where_the_decoded_figures_are_over_the
     assert "noise is over" not in unknown.detail and "not known" in unknown.detail, unknown.detail
     under = PC.dop(part, with_own(thdnDb=0.0, noiseDbSacd=0.0, toneDbSacd=-20.0), FULL_SCALE_V)
     assert under.word == "not shown", under.detail
-    assert "noise is over" not in under.detail and "under the stream's own" in under.detail, under.detail
+    assert "noise is over" not in under.detail and "below the stream's own" in under.detail, under.detail
     noisy = PC.dop(Player(_dac(noise_v=1e-4)).part("dsd:t20", sent), None, FULL_SCALE_V)
-    assert noisy.word == "not shown" and "over the stream's own" in noisy.detail, noisy.detail
+    assert noisy.word == "not shown" and "above the stream's own" in noisy.detail, noisy.detail

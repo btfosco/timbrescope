@@ -106,10 +106,10 @@ def test_the_ultrasonic_noise_is_held_against_the_clip_point_at_the_input(stream
     want = 10.0 * math.log10(float(np.sum(X[(f >= 20000.0) & (f <= 0.45 * FS)]))) - clip
     assert plain.value == pytest.approx(want, abs=0.3)
     up = read({"extL": 20.0, "extR": 0.0})
-    assert up.value == pytest.approx(plain.value + 20.0, abs=1e-9) and any("+20 dB set before it" in n for n in up.notes), up.notes
+    assert up.value == pytest.approx(plain.value + 20.0, abs=1e-9) and any("with a Probe / preamp gain of +20 dB" in n for n in up.notes), up.notes
     assert read({"extL": -20.0, "extR": 0.0}).value == pytest.approx(plain.value - 20.0, abs=1e-9)
     lost = read({})
-    assert lost.is_dash and "did not save whether a gain or an attenuator" in lost.reason, lost
+    assert lost.is_dash and "did not save whether a preamplifier or an attenuator" in lost.reason, lost
 
 
 # ---- 2a: a level saved without its input range -------------------------------------------------------------------------------------
@@ -134,10 +134,10 @@ def test_a_level_saved_without_its_input_range_confirms_nothing(ladder, known):
     l2, g = now.record["l2VByChannel"], {c: now.reading("gainDbVfs", c).value for c in "LR"}
     at0 = {"L": 0, "R": 0, "": 0}
     ok = _level(ladder, char, l2VByChannel=l2, l2BasisRange=at0, gainDbVfsByChannel=g, gainBasisRange=0)
-    assert ok.word == "confirmed" and "as characterised" not in ok.detail, ok.detail
+    assert ok.word == "confirmed" and "characterised step" not in ok.detail, ok.detail
     for kept in ({"l2BasisRange": at0}, {"gainBasisRange": 0}, {}):
         pc = _level(ladder, char, l2VByChannel=l2, gainDbVfsByChannel=g, **kept)
-        assert pc.word == "cannot tell" and "from an earlier version" in pc.detail and "run the DAC check again" in pc.detail, pc.detail
+        assert pc.word == "cannot tell" and "made with an earlier version" in pc.detail and "Run the DAC check again" in pc.detail, pc.detail
         assert set(pc.reasons.values()) == {"range-not-saved"}, pc.reasons
     # moved by more than a range's step could: failed as before
     off = {c: v * 1.2 for c, v in l2.items()}
@@ -147,10 +147,10 @@ def test_a_level_saved_without_its_input_range_confirms_nothing(ladder, known):
 def test_a_figure_re_an_l2_saved_without_its_range_departs(t60):
     def deps(record):
         res = meas.run("aes17.dynamic_range", TA._inp({"t60": t60}, l2=1.0, record=record))
-        return [d for d in res.reading("dynamicRange", "L").departures if "compared as read" in d]
+        return [d for d in res.reading("dynamicRange", "L").departures if "compared without a correction" in d]
     assert deps({"l2BasisRange": {"": 0}}) == []
     got = deps({})
-    assert len(got) == 1 and got[0].startswith("AES17 5.2.11: the input range the maximum output level (L2) was read on is not known"), got
+    assert len(got) == 1 and got[0].startswith("AES17 5.2.11: the input range of the maximum output level (L2) is not known"), got
 
 
 # ---- 2b: a saved level and a capture on another range --------------------------------------------------------------------------------
@@ -179,12 +179,12 @@ def test_the_sub_lsb_tone_is_read_against_the_gain_on_its_own_range(sublsb):
     assert one_range.value == pytest.approx(-110.0, abs=0.2) and pc.figures["way"] == "clean" and not one_range.notes, one_range
     pc, r = read(6, STEP)
     assert r.value == pytest.approx(one_range.value, abs=1e-9) and pc.figures["way"] == "clean", (r.value, pc.detail)
-    for basis, char, says, code in ((6, None, "the step to it from the +6 dBV range not characterised", "range-step-unknown"),
+    for basis, char, says, code in ((6, None, "The step between the +6 dBV and +12 dBV ranges is not characterised", "range-step-unknown"),
                                     (None, STEP, "earlier version", "range-not-saved")):
         pc, r = read(basis, char)
         assert pc.word == "cannot tell" and pc.figures["way"] == "level not known" and says in pc.detail, pc.detail
         assert NM.path_reason("sublsb", pc.word, pc.figures) == code
-        assert any("as read" in n and says in n for n in r.notes), r.notes
+        assert any("compared without a correction" in n and says in n for n in r.notes), r.notes
 
 
 @pytest.fixture(scope="module")
@@ -223,7 +223,7 @@ def test_a_dop_offset_is_read_with_both_levels_on_one_range(streams):
     l2 = 2.0 * 10.0 ** (-0.8 / 20.0)
     for char, l2_v, off, words in ((STEP, l2, 1.2, "cannot tell"), (STEP, 2.0 * 10.0 ** (0.4 / 20.0), 0.0, "confirmed")):
         pcs, r = _dop(p, l2_v, 12, char)
-        assert r.value == pytest.approx(off, abs=0.05) and any("−0.4 dB between the +12 dBV and +6 dBV ranges, as characterised" in n for n in r.notes), r
+        assert r.value == pytest.approx(off, abs=0.05) and any("−0.4 dB correction for the characterised step between the +12 dBV and +6 dBV input ranges" in n for n in r.notes), r
         assert [pc.word for pc in pcs] == [words] * 2, pcs[0].detail
     # by the gain too, which never confirms
     assert _dop(p, 1.0, 12, STEP, l1=-3.0, gain=GAIN_2V - 0.8)[1].value == pytest.approx(1.2, abs=0.05)
@@ -241,7 +241,7 @@ def test_a_dop_offset_is_read_with_both_levels_on_one_range(streams):
 def test_l2_alone_is_no_measured_full_scale(streams):
     p = _DOP.Player(_DOP._dac()).part("dsd:t20", streams["dsd:t20"])
     pc = _dop(p, 2.0, 12, None, l1=None)[0][0]
-    assert pc.word == "cannot tell" and "at a maximum input level that is not known" in pc.detail, pc.detail
+    assert pc.word == "cannot tell" and "the maximum input level is not known" in pc.detail, pc.detail
     assert pc.figures["channels"]["L"]["fullScaleV"] == pytest.approx(2.0) and pc.figures["channels"]["L"]["fullScaleMeasured"] is False
     assert NM.path_reason("dop", pc.word, pc.figures) == "dop-level-estimated"
     assert _dop(p, 2.0, 12, None, l1=0.0)[0][0].word == "confirmed"
@@ -303,8 +303,8 @@ def test_low_level_modulation_is_held_to_the_levels_sent():
 
 
 @pytest.mark.parametrize("n, left, right, says", (
-    (0, 0.0, 0.0, []), (1, -0.2, -0.2, ["the tone at −6.2 dB re L1, not −6 dB", "1 of 3 readings were not of the clause's tone"]),
-    (2, 0.0, -0.02, ["the tone at −6.02 dB re L1 on R, not −6 dB", "1 of 3 readings were not of the clause's tone"])))
+    (0, 0.0, 0.0, []), (1, -0.2, -0.2, ["the tone at −6.2 dB re L1, not −6 dB", "1 of 3 readings did not use the tone that the clause specifies"]),
+    (2, 0.0, -0.02, ["the tone at −6.02 dB re L1 on R, not −6 dB", "1 of 3 readings did not use the tone that the clause specifies"])))
 def test_every_stability_reading_is_held_to_its_level(n, left, right, says):
     base = TM._part("stab:0", TM._sig("sine", freq=997.0, level=-6.0), SimulatedDac(seed=1))
     parts = {f"stab:{k}": dataclasses.replace(base, name=f"stab:{k}", capture=dataclasses.replace(base.capture, meta={"atS": 60.0 * k}))
@@ -388,4 +388,4 @@ def test_the_level_check_names_the_step_it_applied(ladder):
     l2 = {c: v * down for c, v in now.record["l2VByChannel"].items()}
     g = {c: now.reading("gainDbVfs", c).value - 0.4 for c in "LR"}
     pc = _level(parts, STEP, l2VByChannel=l2, l2BasisRange={"L": 6, "R": 6, "": 6}, gainDbVfsByChannel=g, gainBasisRange=6)
-    assert pc.word == "confirmed" and pc.detail.count("+0.4 dB between the +6 dBV and +12 dBV ranges, as characterised") == 4, pc.detail
+    assert pc.word == "confirmed" and pc.detail.count("+0.4 dB correction for the characterised step between the +6 dBV and +12 dBV input ranges") == 4, pc.detail
