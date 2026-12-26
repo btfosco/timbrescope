@@ -2916,7 +2916,8 @@
       lines.push((p.name ? p.name + ': ' : '') + c.failed.words + '.');
     } else if (q.state === 'notJudged' || d.state === 'notJudged') {
       out = { cls: 'none', state: 'Not judged', dac: q.state !== 'notJudged' };
-      lines.push(`Part ${q.state === 'notJudged' ? '1 of 2 (nothing playing)' : '2 of 2 (with a DAC)'}: part of a recording may be missing. Run it again. Closing other programs may help.`);
+      lines.push(/repeat the DAC check$/.test(c.words || '') ? 'Part 2 of 2 (with a DAC): part of a recording may be missing in the DAC check, whose levels it uses. Run DAC: device and path again, then this part.'
+        : `Part ${q.state === 'notJudged' ? '1 of 2 (nothing playing)' : '2 of 2 (with a DAC)'}: part of a recording may be missing. Run it again. Closing other programs may help.`);
     } else if (q.state === 'otherFirmware' || d.state === 'otherFirmware') {
       out = { cls: 'outOfDate', state: 'Checked with other firmware' };
       lines.push('It counts as not checked: characterise again.');

@@ -5083,7 +5083,8 @@ and the results say what happened:
 - The analyzer's characterisation has no such fields. It says it in its `notes`. A baseline read from a recording with a loss
   is saved and flagged. **The 384 kHz check** is not judged if a recording of it may have lost frames: every row's verdict
   is `not judged`, the part's `state` is `notJudged`, and 384 kHz stays unavailable until that part has been run again and
-  passed. A part that passed before with the same firmware is not replaced.
+  passed. A part that passed before with the same firmware is not replaced. The part with a DAC is not judged either if the
+  DAC check whose levels it uses had such a recording: run the DAC check again first.
 - **The sample-rate settling time and a path's gain** are not taken from a recording with a loss: nothing is saved, and the
   request answers 409 `recording_lost`.
 

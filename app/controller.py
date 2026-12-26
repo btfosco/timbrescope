@@ -12604,8 +12604,8 @@ class Controller:
                 CK.keep(self.store, key, part, rec)
                 self._baselines = None
             rec["passed"] = False
-            return (f"The 384 kHz check, {name}: not judged. {rec['notJudged']} Run this part again. Closing other programs "
-                    "may help." + (" The check that passed before still counts." if stands else ""))
+            again = CK.LEVELS_AGAIN if rec["notJudged"] == CK.LOSSY_LEVELS else CK.LOSSY_AGAIN
+            return (f"The 384 kHz check, {name}: not judged. {rec['notJudged']} {again}" + (" The check that passed before still counts." if stands else ""))
         CK.keep(self.store, key, part, rec)
         self._baselines = None
         rec["passed"] = CK.passed(rec, part)
@@ -12734,6 +12734,7 @@ class Controller:
         return CK.record(rows, getattr(ctx.qa, "firmware", None),
                          notes=[f"At 384 kHz the DAC's tones were not read: {unheard384}"] if unheard384 else [],
                          lost=" ".join(x for x in map(LO.note, tallies) if x) or None,
+                         lost_levels=bool(isinstance(levels, dict) and levels.get("levelsLost")),
                          extra={"route": (job.c384_settings.get("dac") or {}).get("source")})
 
     def _characterise_main(self, job: Job, keys: List[str]) -> None:

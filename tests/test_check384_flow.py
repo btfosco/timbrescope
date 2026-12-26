@@ -232,6 +232,29 @@ def test_both_parts_passed_offer_it_nothing_plays_at_384_and_a_run_names_the_che
         c.shutdown()
 
 
+def test_part_two_is_not_judged_by_the_levels_of_a_dac_check_that_may_have_lost_frames(tmp_path, monkeypatch):
+    """The level each input should read is the DAC check's own: with a gap in a recording of that check it may be wrong."""
+    c = _make(tmp_path)
+    try:
+        _dac_ready(c)
+        levels = Controller._dac_levels
+        monkeypatch.setattr(Controller, "_dac_levels", lambda self, *a: dict(levels(self, *a) or {}, levelsLost=True))
+        j = _run(c, "dac")
+        assert j["state"] == "done" and j["results"][0]["passed"] is False, j["results"]
+        why = "Part of a recording may be missing in the DAC check, whose levels this part uses."
+        assert f"not judged. {why} Run DAC: device and path again, then this part." in str(j["results"]), j["results"]
+        part = next(p for p in c.check_384_info()["parts"] if p["key"] == "dac")
+        assert part["state"] == "notJudged" and {r["verdict"] for r in part["rows"]} == {"not judged"} and part["notes"][0].startswith(why)
+        st = c.capture_384_state()
+        assert st["case"] == "notJudged" and st["words"] == "Part 2 of 2 (with a DAC) not judged: repeat the DAC check"
+        assert why in st["why"] and "Closing other programs" not in st["why"]
+        # with the levels of a DAC check without one, the same part counts
+        monkeypatch.setattr(Controller, "_dac_levels", levels)
+        assert _run(c, "dac")["results"][0]["passed"] is True
+    finally:
+        c.shutdown()
+
+
 @pytest.mark.parametrize("fault,part,row", [("noise", "quiet", "noise|20000|0|L"), ("line", "quiet", "line|L"),
                                             ("blocks", "quiet", "blocks"), ("rate", "quiet", "rate"),
                                             ("level", "dac", "level1k|L"), ("hz", "dac", "hz|L"),

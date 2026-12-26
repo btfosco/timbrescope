@@ -321,6 +321,10 @@ def true_rate(arrival_s: Sequence[float], frames: Sequence[int], nominal: int) -
 
 NOT_JUDGED = "not judged"              # a row's verdict in a part that a recording may have lost frames in
 LOSSY = "Part of a recording may be missing."      # why such a part is not judged
+LOSSY_AGAIN = "Run this part again. Closing other programs may help."
+# ... and one whose expected levels are those of a DAC check that such a recording was used in
+LOSSY_LEVELS = "Part of a recording may be missing in the DAC check, whose levels this part uses."
+LEVELS_AGAIN = "Run DAC: device and path again, then this part."
 
 
 def _verdict(ok: Optional[bool]) -> str:
@@ -458,13 +462,15 @@ def passed(part: Optional[Dict[str, Any]], key: Optional[str] = None) -> bool:
 
 
 def record(rows: List[Dict[str, Any]], firmware: Any, notes: Sequence[str] = (), seconds: Optional[float] = None,
-           extra: Optional[Dict[str, Any]] = None, lost: Optional[str] = None) -> Dict[str, Any]:
+           extra: Optional[Dict[str, Any]] = None, lost: Optional[str] = None, lost_levels: bool = False) -> Dict[str, Any]:
     """A part as it is kept: when, with which firmware, its rows and verdict, its notes and what wasn't measured. `lost`:
     what a recording of it may have lost (app.lost.note): the part is then not judged, neither passed nor failed, and none of
-    its rows is ("notJudged": why)."""
-    if lost:
-        rows, notes = [dict(r, verdict=NOT_JUDGED) for r in rows], [lost] + list(notes)
-        extra = dict(extra or {}, notJudged=LOSSY)
+    its rows is ("notJudged": why). `lost_levels`: nor where the levels it was held against are those of a DAC check that
+    used a recording that may have lost some."""
+    if lost or lost_levels:
+        said = ([f"{LOSSY_LEVELS} {LEVELS_AGAIN}"] if lost_levels else []) + ([lost] if lost else [])
+        rows, notes = [dict(r, verdict=NOT_JUDGED) for r in rows], said + list(notes)
+        extra = dict(extra or {}, notJudged=LOSSY_LEVELS if lost_levels else LOSSY)
     out = {"made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "firmware": None if firmware is None else firmware, "rows": rows,
            "passed": bool(rows) and all(r.get("verdict") == "pass" for r in rows),
@@ -546,6 +552,7 @@ WHY = {
               "again once the cause is found.",
     "notJudged": "This analyzer's 384 kHz check was not judged: part of a recording may be missing. Run that part again. "
                  "Closing other programs may help.",
+    "notJudgedLevels": f"This analyzer's 384 kHz check was not judged. {LOSSY_LEVELS} {LEVELS_AGAIN}",
     "otherFirmware": "This analyzer's 384 kHz check was made with other firmware than it runs now (or its firmware "
                      "can't be read), so it counts as not made. Run the check again.",
     "passed": "This analyzer's 384 kHz check passed in both parts with the firmware it runs now: 384 kHz · capture only can "
@@ -572,7 +579,9 @@ def state(parts: Optional[Dict[str, Any]], *, connected: bool, firmware: Any) ->
         case, words = "failed", f"Its 384 kHz check failed on {_day(when)}"
     elif any(v == "notJudged" for v in ps.values()):
         lossy = next(k for k in PARTS if ps[k] == "notJudged")
-        case, words = "notJudged", f"{PART_NAMES[lossy]} not judged: run it again"
+        by_levels = parts[lossy].get("notJudged") == LOSSY_LEVELS
+        case, words = "notJudged", f"{PART_NAMES[lossy]} not judged: {'repeat the DAC check' if by_levels else 'run it again'}"
+        out["why"] = WHY["notJudgedLevels" if by_levels else "notJudged"]
     elif any(v == "otherFirmware" for v in ps.values()):
         case, words = "otherFirmware", "Checked with other firmware"
     elif any(v == "none" for v in ps.values()):
@@ -583,7 +592,7 @@ def state(parts: Optional[Dict[str, Any]], *, connected: bool, firmware: Any) ->
         out["available"] = True
         out["checkedAt"] = max(str(parts[k].get("made") or "") for k in PARTS)
         words = f"Both parts passed by {_day(out['checkedAt'])}"
-    out.update(case=case, words=words, why=WHY[case])
+    out.update(case=case, words=words, why=out.get("why") or WHY[case])
     return out
 
 
