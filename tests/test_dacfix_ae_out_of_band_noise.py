@@ -209,3 +209,28 @@ def test_the_figure_is_merged_and_reaches_each_rates_record_as_the_noise_does(tm
     CH.keep(f, 48000, "unbalanced", fig, unit="unit")
     kept = Characterisation.from_json(CH.kept(f, FS, "unbalanced", unit="unit"))
     assert kept.own_high_noise(0, FS, "L", 26000.0, 86400.0) == pytest.approx(_level(26000.0, 86400.0), abs=0.3)
+
+
+@pytest.mark.parametrize("name", ("dc_oob", "dc_oob_192k", "dc_oob_44k", "dx_oob_drop", "dx_oob_nochar"))
+def test_the_stored_pages_of_main_move_only_by_the_cause_and_the_flag(name):
+    """With the sentence main gave put back on the two cards of out-of-band noise, and the flag that a characterisation
+    judges none of the page's readings, each page is main's, hash for hash."""
+    import json
+    import sys
+    from pathlib import Path
+    from app import present as PR
+    here = Path(__file__).resolve().parent / "fixtures" / "present"
+    sys.path.insert(0, str(here))
+    import make_main_presentations as MK
+    main = json.loads((here / "main_presentations.json").read_text(encoding="utf-8"))
+    n, r = next((n, r) for n, r in MK.fixtures() if n == f"pages_{name}.json.gz")
+    pr = PR.present("oob", MK.got_of(r))
+    cards = [f for f in pr["figures"] if f["id"] in ("oobNoise", "oobNoiseReL2")]
+    assert len(cards) == 2 and pr["judgesOwn"] is True
+    for f in cards:
+        assert set(f["per"]) == {"LR"} and f["per"]["LR"]["whyWhole"] == (
+            "Not judged: the analyzer's own noise from 26 kHz to 86.4 kHz is not known, so it may supply all of this figure.")
+        f["per"]["LR"]["whyWhole"] = ("Not judged: the analyzer's characterisation holds no figure of its own for this "
+                                      "reading, so there is nothing to set beside it.")
+    pr["judgesOwn"] = False
+    assert MK.digest(pr) == main[f"{n}|oob"]

@@ -67,6 +67,11 @@ MEANT: dict = {                                      # "<fixture>|<page>": what 
     # (0.52.0, small points T4e) an analogue Data logging run's `mode` gains `recalc` false and `recalcWhy`: with those two
     # taken out the hash is main's (tests/test_small_points_052.py)
     **{f"pages_{n}.json.gz|trend": "Recalculate offered off, with its cause" for n in ("an_trend", "an_trend_stopped", "ax_trend_hand")},
+    # (the DAC corrections) out-of-band noise not judged gives its reading's own cause in `whyWhole`, on its two cards, and
+    # `judgesOwn` is true, a characterisation now holding a figure for it: with those put back the hash is main's
+    # (tests/test_dacfix_ae_out_of_band_noise.py)
+    **{f"pages_{n}.json.gz|oob": "out-of-band noise not judged, with its reading's own cause"
+       for n in ("dc_oob", "dc_oob_192k", "dc_oob_44k", "dx_oob_drop", "dx_oob_nochar")},
 }
 
 
