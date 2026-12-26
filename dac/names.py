@@ -881,10 +881,9 @@ INFO.update({
                "gives it room; a top that rises rather than sags is a bass boost or a slow settling.",
     "flatpeaks": "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than "
                  "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks result.",
-    "lost": "If the app could count what is missing, it puts silence of the same length in the gap, and the times after it "
-            "are right. If it could only estimate the loss from the arrival times of the data, it puts nothing in, and the "
-            "times after it may be too early. A peak found at such a gap may come from the gap and not from the device. Any pop "
-            "in a missing part was missed. Run the measurement again. Closing other programs may help.",
+    "lost": "A missing part that the app could count is filled with silence of the same length, so the times after it are "
+            "right. A part that it could only estimate from the arrival times of the data is not filled, and the times "
+            "after it may be too early. A peak found at such a gap may come from the gap and not from the device.",
     "notstopped": "The recording is complete, but the app could not stop the analyzer's stream afterwards, or some USB transfers "
                   "did not finish. If the next run fails, unplug the analyzer, plug it back in and connect again.",
     "popfound": "A pop is a peak that stands ten times or more over the quietest quarter second. Where none did, nothing "

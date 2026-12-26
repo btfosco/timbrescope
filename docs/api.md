@@ -6085,7 +6085,7 @@ drop frames or delay them.
 
 The job's progress says "Starting: don't switch the device yet" until the recording has begun, and then "Listening: switch
 the device now". If the connection to the analyzer is closed before the time is up, the run counts as stopped early.
-`stopped` is `"cancelled"`, and what was recorded is saved. If the analyzer is unplugged, the job fails. If less than half a
+`stopped` is `"cancelled"`, and what was recorded is saved. The job fails when the analyzer is unplugged. If less than half a
 second was recorded, the job fails. It also fails if the stream is still running 9 s after the app asked it to stop. Nothing
 else can use the analyzer until the stream ends. This is not the case that `stopFailed` reports. If you disconnect the
 analyzer while the stream is still running, the app waits another 9 s for it. If the stream has still not ended, the log says
