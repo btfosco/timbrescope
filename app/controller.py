@@ -11417,7 +11417,8 @@ class Controller:
                 # [design 7.2 item 7]: the range whose basis each L2 is kept on (aes17.max_levels), so a later run puts
                 # it on its own tone's range by the steps between the two, never twice
                 "l2BasisRange": rec.get("l2BasisRange"),
-                "levelsLost": bool(rec.get("levelsLostIn")),      # (part of a recording they were read from may be missing)
+                # (only where part of a recording they were read from may be missing)
+                **({"levelsLost": True} if rec.get("levelsLostIn") else {}),
                 "gainDbVfs": gain, "gainDbVfsByChannel": by,
                 # the part, level and input range that gain was read at, and the range it is on (aes17.max_levels)
                 "gainSource": rec.get("gainSource"), "gainBasisRange": rec.get("gainBasisRange"),
