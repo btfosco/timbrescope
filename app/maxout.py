@@ -28,9 +28,11 @@ import numpy as np
 
 from qa403 import signals
 from qa403 import sweep as SW
+from qa403.acquisitions import acquiring
 
 from . import engine as E
 from . import idle as _idle
+from . import lost as LO
 from . import words as W
 from .settings import CEILING_DBV, WINDOW_KEYS, ceiling, wiring
 
@@ -825,7 +827,8 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
         while True:
             E._set_range(ctx, rng)
             try:
-                rec = qa.record_waveform(n, left=x if "L" in chans else None, right=x if "R" in chans else None)
+                with acquiring(f"burst, {LO.tone_words(f, lv)}"):
+                    rec = qa.record_waveform(n, left=x if "L" in chans else None, right=x if "R" in chans else None)
             except _idle.Held:
                 return None, None, "unplayed"      # an input that doesn't play would pass the line (app.idle)
             if not (rec.overloaded and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):

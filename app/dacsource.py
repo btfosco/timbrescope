@@ -57,6 +57,7 @@ from dac import run as _RUN
 from dac.run import Plan
 from dac.signals import exact as _EX
 from dac.signals import tones as _TN
+from qa403.acquisitions import acquiring
 
 from . import engine as E
 from . import settings as ST
@@ -2170,7 +2171,8 @@ def _inputs_held(qa: Any, rec: Any) -> Any:
 def _held_record(qa: Any, n: int) -> Any:
     """A record of n frames between a run's readings, held to the inputs' limit (_inputs_held), with the look on a range
     that shows the limit after one that clipped where it can't (dac.run.limit_look)."""
-    rec = _inputs_held(qa, qa.record(n))
+    with acquiring(kept=False):
+        rec = _inputs_held(qa, qa.record(n))
     _RUN.limit_look(qa, rec, lambda got: _inputs_held(qa, got))
     return rec
 
@@ -2732,7 +2734,9 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                     _wait_clock(ctx, clock, stab_first + stab_n * every - stab_late)
                 waited_at = float(clock()) if every > 0 and plan.name.startswith("stab:") else None
                 try:
-                    part, hr = fl.part(plan, entry, sent)
+                    # (the player plays the file on: no record of it is the same over again)
+                    with acquiring(what={"part": plan.name}, again=False):
+                        part, hr = fl.part(plan, entry, sent)
                 except _NotHeard as e:
                     # [design 4.3]: a part never heard is left out, the rest of the measurement taken; a run in which
                     # nothing at all is heard ends (the DAC, or its connections, are not as the hookup says)
@@ -3079,7 +3083,8 @@ class _FileListener:
         n = _chunks(LISTEN_PROBE_S * self.fs)
         took = 0.0
         while True:
-            rec = self._record(n)
+            with acquiring(kept=False):
+                rec = self._record(n)
             took += n / self.fs
             if rec.overloaded and int(self.qa.input_range) != top:
                 self._set_range(top, seq)       # (the highest range shows the limit: the next probe is the look)
@@ -3398,7 +3403,8 @@ class _FileListener:
             piece = int(WAIT_PIECE_S * self.fs)
             while pre > piece:                   # the wait recorded and dropped a piece at a time (a Stop heard)
                 m = _chunks(min(piece, pre - piece))
-                got = self._record(m)
+                with acquiring(kept=False):
+                    got = self._record(m)
                 k += len(got.left)
                 pre = max(0, pre - len(got.left))
             rec = self._record(_chunks(n_read + pre) if pre else n_read)
@@ -3426,7 +3432,8 @@ class _FileListener:
                            k_due + slack - self._k_of(now + lead_s))
                 if left <= piece and self._settle_left_s() <= 0:
                     break
-                self._record(_chunks(max(2048, min(piece, left - piece))))
+                with acquiring(kept=False):
+                    self._record(_chunks(max(2048, min(piece, left - piece))))
             now = self._clock_now()
             k_lo = self._k_of(now + lead_s) - slack
             pre_fr = max(0, need - (int(self.qa.frames_since_change) + lead_f))
@@ -3466,7 +3473,8 @@ class _FileListener:
                 left = k_settled - (self._k_of(now + self._settle_left_s() + lead_s) - slack)
                 if left <= piece:
                     break
-                self._record(_chunks(min(piece, left - piece)))
+                with acquiring(kept=False):
+                    self._record(_chunks(min(piece, left - piece)))
             now = self._clock_now()
             k_lo = self._k_of(now + self._settle_left_s() + lead_s) - slack
         else:
@@ -3732,7 +3740,8 @@ class _FileListener:
                 left = w0 - self._k_of(self._clock_now() + _QS.lead_frames(fs) / float(fs))
                 if left <= piece:
                     break
-                self._record(_chunks(max(2048, min(piece, left - piece))))
+                with acquiring(kept=False):
+                    self._record(_chunks(max(2048, min(piece, left - piece))))
         k_lo = self._k_of(self._clock_now() + _QS.lead_frames(fs) / float(fs)) if timed else float(self._at)
         rec, _, _, t_first = self._record_timed(_chunks(max(end - k_lo, 2048)))
         k_rec = self._k_of(t_first) if timed and t_first is not None else k_lo   # where it really began
@@ -4385,7 +4394,8 @@ class _FileListener:
                 "overload": bool(rec.overloaded), "adcPeakFraction": float(getattr(rec, "adc_peak_fraction", 0.0)),
                 "steady": None, "steadyWords": PLAYED_ONCE_WORDS.format(lead=_X.num(self._read_lead_s, "s")),
                 "probes": 0, "waitedS": 0.0, "toneSeen": None, "leadS": 0.0, "status": {},
-                "fsCapture": self.fs, "playedFrom": played_from, "mainsHz": self.mains}
+                "fsCapture": self.fs, "playedFrom": played_from, "mainsHz": self.mains,
+                **_RUN.lost_of(rec, k0, k1 - k0)}
         if rec.overloaded:
             meta["overloadWords"] = ("The record reached the analyzer's full scale on the "
                                      f"{_X.num(int(rec.input_range), 'dBV', signed=True)} range.")

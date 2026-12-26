@@ -26,6 +26,7 @@ from dac import names as NM
 from . import dacviews as DV
 from . import figs as FG
 from . import limits as LM
+from . import lost as LO
 from . import terms as TM
 from dac import text as T
 
@@ -2959,8 +2960,21 @@ def _line(out: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str
         out["notices"] = PP.notices(out.get("measurement"), table, out.get("checks") or [], out, res or {}, table.pop("names"), again)
     else:
         out["notices"] = _notices(table, out.get("checks") or [], table.pop("names"), out.get("figures") or [], again, res)
-    out["flags"] = _flags(out["notices"])
     rows = table["run"] + table["tone"]
+    lost = LO.notice(out.get("checks") or [], rows, NOTICE_MAX)
+    if lost:
+        # (parts of its recordings that may be missing: one notice on every page, before what only advises)
+        mine = []
+        for n in out["notices"]:
+            if n.get("cause") in (LO.REASON, LO.REASON + "-here"):
+                lost["rows"] += [x for x in n["rows"] if x not in lost["rows"]]      # (the checks not judged for it)
+            elif not n["rows"] or not set(n["rows"]) <= set(lost["rows"]):
+                mine.append(n)
+        bad = [n for n in mine if n["level"] == "bad"]
+        out["notices"] = bad + [lost] + [n for n in mine if n["level"] != "bad"]
+        for r in rows:
+            r["notice"] = r["notice"] or r["id"] in lost["rows"]
+    out["flags"] = _flags(out["notices"])
     said = " · ".join(f"{n} {w}" for w, n in table["counts"].items())
     g = out.get("grade") or {}
     limit = ""

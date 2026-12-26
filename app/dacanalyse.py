@@ -2274,6 +2274,49 @@ _PATH_PARTS = {
 }
 
 
+def _lossy(parts: Dict[str, _M.Part]) -> List[Tuple[str, str]]:
+    """(part, which) of every capture that may have lost frames as the analyzer recorded it (dac.run.lost_of)."""
+    return [(n, which) for n, which, p in _all_parts(parts) if (getattr(p.capture, "meta", None) or {}).get("losses")]
+
+
+# the checks on the measurement that hold a recording's own parts against each other, block by block or two ways, by the
+# codes their names begin with, and the parts of those that name none
+_WHOLE_CHECKS = {"ranges": (), "methods": (), "split": (), "averages": (), "clock": (), "known": ("known",),
+                 "staircase": ("staircase",)}
+
+
+def _lossy_checks(res: Any, name: str, record: Dict[str, Any], parts: Dict[str, _M.Part], lossy: Sequence[Tuple[str, str]]) -> None:
+    """A check made of a recording that may have lost frames is given and not judged (dac.pathcheck.lost_check): every path
+    check that reads the part, and the checks on the measurement that need its recording unbroken (_WHOLE_CHECKS). One
+    whose signals the run did not play says that, as in any run.
+    path.continuity takes its records one by one, and says so itself."""
+    if not lossy or name == "path.continuity" or not getattr(res, "checks", None):
+        return
+    from dac import names as _NM
+    from dac import pathcheck as _PCK
+    gone = list(dict.fromkeys(n for n, _ in lossy))
+    reads = _PATH_PARTS.get("path.dop" if name == "dsd.s11_lock" else name)        # (S11's lock is the DoP check's)
+    out = []
+    for pc in res.checks:
+        if pc.word == "not shown" and _M.NOT_MEASURED in pc.detail:
+            mine = []
+        elif reads is not None:
+            mine = [n for n in gone if reads(n, record)]
+        else:
+            fam = _NM.family(pc.name)[0]
+            at = _NM.code_in(pc.name, parts)
+            mine = ([] if fam not in _WHOLE_CHECKS else [n for n in gone if n == at] if at is not None else
+                    [n for n in gone if n.startswith(_WHOLE_CHECKS[fam] or ("\0",))])
+        out.append(_PCK.lost_check(pc, mine) if mine else pc)
+    res.checks = out
+    if isinstance(res.record, dict) and isinstance(res.record.get("path"), dict):
+        for pc in res.checks:
+            if pc.name in res.record["path"]:
+                res.record["path"][pc.name] = pc.to_json()
+    if reads is not None and any(pc.reason == _PCK.LOST for pc in out):
+        res.summary = "; ".join(f"{pc.name}: {pc.word}. {pc.detail}" for pc in res.checks) or res.summary
+
+
 def _left_out_paths(res: Any, name: str, record: Dict[str, Any]) -> None:
     """A path check whose parts the run left out (record "leftOut") names them and holds for the records it read
     alone (dac.pathcheck.left_out_check)."""
@@ -2347,8 +2390,9 @@ def analyse(raw: Any, s: dict) -> dict:
         # [design 7.3]: a record that slipped or holds a glitch is timed by the break as much as by the clock, so its
         # fit is not carried to the parts after it; nor one with a line on another clock within the record's resolution
         # of a line that timed it [design 8.3]: the line found there could be the other clock's alone (dac.run's rule)
+        # (nor one that may have lost frames as it was captured: a break there is the capture's)
         how = part.capture.meta.get("analysis") or {}
-        if how.get("fit") == "own" and not how.get("unresolvedHz") and part.grid is not None \
+        if how.get("fit") == "own" and not part.capture.meta.get("losses") and not how.get("unresolvedHz") and part.grid is not None \
                 and not _first_unsound(part):
             session = part.grid.fit
 
@@ -2359,8 +2403,14 @@ def analyse(raw: Any, s: dict) -> dict:
     # where there is one
     converts = _PC0.converting(dac)
     tones = _tones_of(parts) if converts else {}
-    broken = _broken(parts, tones)
-    glitched = _glitched(parts, tones)
+    # a capture that may have lost frames shows no break of the stream's, whatever its blocks say, and gives no clock
+    # verdict: its readings stand, and the run says what may be missing (app.lost)
+    lossy = _lossy(parts)
+    for n, w in lossy:
+        if not w:
+            reports[n] = None
+    broken = [x for x in _broken(parts, tones) if x[:2] not in lossy]
+    glitched = [x for x in _glitched(parts, tones) if x[:2] not in lossy]
     broken_first = {n for n, w, _ in broken + glitched if not w}
     # (0.50.0) a part added to a measurement's set after it was first built (app.dacsource.ADDED_PARTS: Three-tone)
     # never times the run: the choice, its offset-only fallback and so the gates are as they were without it, whatever
@@ -2483,6 +2533,7 @@ def analyse(raw: Any, s: dict) -> dict:
             pre_checks.append({"level": "bad", "id": "procedure.failed", "outcome": "failed", "reason": "procedure-failed", "affects": [name], "procedure": name,
                                "text": f"The procedure {name} failed: {type(e).__name__}: {e}."})
         _left_out_paths(res, name, record)
+        _lossy_checks(res, name, record, parts, lossy)
         as_run = list(res.readings)
         summary0 = res.summary
         if (broken or glitched) and (not name.startswith(_UNGATED_FAMILIES) or name in _WITHHELD_PATHS):

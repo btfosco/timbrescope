@@ -57,9 +57,11 @@ from dac.meas import aes17more as _A17M
 from qa403 import analyzer as _QA
 from qa403 import protocol as _P
 from qa403 import signals as _SIG
+from qa403.acquisitions import acquiring, counted
 
 from . import baseline as BL
 from . import engine as E
+from . import lost as LO
 from . import settings as ST
 from . import xcorr as XC
 
@@ -429,12 +431,23 @@ class _Job:
         self.read_rates: List[int] = []
         self.ceiling: Optional[float] = None       # the level the outputs were armed to for the tones (ceilingDbv)
         self.set_rate: Optional[Callable[[int], Any]] = getattr(ctx, "set_rate", None)
+        self.tally: Optional[Dict[str, Any]] = None      # what the run's records lost, and how much of it is noted
+        self.noted = 0
 
     @property
     def qa(self):
         return self.ctx.qa        # read each time: setting the rate may give the job another driver object
 
+    def lost(self) -> None:
+        """What the records read since it was last asked may have lost (qa403.acquisitions), as a note of this step."""
+        top = self.parent or self
+        words = LO.note(top.tally, top.noted) if top.tally is not None else None
+        if words:
+            top.noted = len(top.tally["losses"])
+            self.note(words)
+
     def progress(self, msg: str) -> None:
+        self.lost()
         if self.parent is not None:
             self.parent.progress(msg)
             return
@@ -466,6 +479,7 @@ class _Job:
     def finish(self, step: str) -> None:
         """A step read through: kept as a part of its own, with when and how long (again as more of it is read: each
         rate's noise and wait is saved as it is read)."""
+        self.lost()
         if step not in self.done:
             self.done.append(step)
         self.made[step] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1614,7 +1628,8 @@ def _rate_waits(job: _Job, on_rate: Optional[Callable[[int], Any]] = None) -> No
         try:
             qa.set_input_range(rng)
             changed = getattr(qa, "rate_changed_at", None)
-            rec = qa.record(_chunks(fs * RATE_WAIT_S), tone_hz=HARMONIC_TONE_HZ, tone_dbv=tone, channels="L")
+            with acquiring(again=False):         # (timed from the change of rate just made)
+                rec = qa.record(_chunks(fs * RATE_WAIT_S), tone_hz=HARMONIC_TONE_HZ, tone_dbv=tone, channels="L")
             ended = _clock()
         finally:
             qa.relock_s, qa.output_pin, qa.on_capture = relock, pin, told
@@ -1727,7 +1742,8 @@ def _polarity(job: _Job) -> Optional[Dict[str, Optional[str]]]:
         qa = job.qa
         job.progress(f"Polarity of IN {c}")
         qa.set_input_range(POLARITY_RANGE_DBV)
-        rec = qa.record(_chunks(qa.sample_rate * POLARITY_RECORD_S))
+        with acquiring(again=False):             # (the person holds the cell on within it)
+            rec = qa.record(_chunks(qa.sample_rate * POLARITY_RECORD_S))
         x = np.asarray(x_of(rec), dtype=float)
         x = x - float(np.median(x))
         big = float(np.max(np.abs(x))) if len(x) else 0.0
@@ -1836,6 +1852,12 @@ def _compose(main: "_Job", own: "_Job", rate: Optional[int] = None) -> "_Job":
 
 
 def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
+    """_run, its records' losses noted with the step that read them."""
+    with counted() as tally, acquiring(again=lambda: not getattr(ctx, "should_stop", lambda: False)()):
+        return _run(ctx, steps, rates, tally)
+
+
+def _run(ctx, steps, rates, tally) -> Dict[str, Any]:
     """The guided procedure of [design 7.6] as a job body: asks the person through ctx.pause, measures with ctx.qa,
     and returns the figures as Characterisation JSON (dac.capture.Characterisation.to_json; "mainsDbv", the analyzer's own
     power-line figure, and "highNoiseDbv", its noise above the audio band, from the shorted step's records) with, beside
@@ -1874,6 +1896,7 @@ def run(ctx, steps=None, rates=None) -> Dict[str, Any]:
     give ctx another driver object); without it only the rate in force is read."""
     keys = _selected(steps)
     job = _Job(ctx, keys)
+    job.tally = tally
     qa = job.qa
     rate0 = int(qa.sample_rate)
     wiring = getattr(ctx, "char_wiring", None) or getattr(qa, "input_wiring", "unbalanced")

@@ -57,6 +57,7 @@ import numpy as np
 from qa403 import measure as M
 from qa403 import signals
 from qa403 import sweep as SW
+from qa403.acquisitions import acquiring
 from qa403.errors import NotArmed
 
 from . import engine as E
@@ -2711,15 +2712,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         """The tones at level lv, sample by sample at the times tt."""
         return sum(a * np.sin(2 * np.pi * f * tt) for f, a in tone_list(lv, f1, f2))
 
-    def take(x, pre):
-        """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads; None
+    def take(x, pre, lv, f1, f2):
+        """The block of the tones at level lv, `pre` frames of the signal played ahead of it, the input range moved up while it overloads; None
         when a Stop cut its tone short (the step is dropped, the sweep ends cancelled as a Stop between steps ends it).
         Raises _idle.Held, nothing played, where an input that doesn't play would pass the line."""
         nonlocal rng
         while True:
             try:
-                rec = watch.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None,
-                                            lines=lines_of(f1, f2))
+                with acquiring(W.minus(f"{'multitone' if pplan else f'{W.hz(f1)} and {W.hz(f2)}'}, {W.sig(round(lv, 2), 4)} dBV")):
+                    rec = watch.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None,
+                                                lines=lines_of(f1, f2))
             except NotArmed:
                 if ctx.should_stop():
                     return None
@@ -2793,7 +2795,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         else:
             x = wave(lv, f1, f2, t)
         try:
-            rec = take(x, pre)
+            rec = take(x, pre, lv, f1, f2)
         except _idle.Held as h:
             stopped, held_stop = _idle.stop_words(f"step {i + 1}" if len(levels) > 1 else "the level", h.c, h.v), True
             break
@@ -2810,7 +2812,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 extra = int(math.ceil(SW.RETAKE_DWELL_S * fs / SW.P.CHUNK_FRAMES)) * SW.P.CHUNK_FRAMES
                 tr = (np.arange(len(t) + extra) - lead - extra) / fs
                 try:
-                    rec = take(wave(lv, f1, f2, tr), extra)
+                    rec = take(wave(lv, f1, f2, tr), extra, lv, f1, f2)
                 except _idle.Held as h:
                     stopped, held_stop = _idle.stop_words(f"step {i + 1}" if len(levels) > 1 else "the level", h.c, h.v), True
                     break
@@ -2930,7 +2932,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 else:
                     x = wave(mid, f1, f2, t)
                 try:
-                    rec = take(x, pre)
+                    rec = take(x, pre, mid, f1, f2)
                 except _idle.Held as h:
                     # held for an input that doesn't play: the bracket as the sweep gave it, the hold what the run
                     # says, and nothing more acquired
@@ -2997,7 +2999,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             for k, drv in enumerate("LR"):
                 ctx.check()
                 ctx.progress(k, 3, f"Multitone on {drv} alone: crosstalk")
-                rec = qa.record_waveform(n, left=x if drv == "L" else None, right=x if drv == "R" else None)
+                with acquiring(f"multitone, {'left' if drv == 'L' else 'right'} output alone"):
+                    rec = qa.record_waveform(n, left=x if drv == "L" else None, right=x if drv == "R" else None)
                 raw.arrays["x" + drv + "L"], raw.arrays["x" + drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
         ctx.check()
         ctx.progress(2, 3, "The noise, with nothing playing")

@@ -196,6 +196,16 @@ def clipped_blind(qa: Any, rec: Any) -> bool:
             and not shows_limit(qa, int(getattr(rec, "input_range", getattr(qa, "input_range", 0)))))
 
 
+def lost_of(rec: Any, first: int = 0, frames: Optional[int] = None) -> Dict[str, Any]:
+    """{"losses": what record rec may have lost (qa403.analyzer.Recording.losses)} for the meta of a capture that is
+    `frames` of it from its frame `first` on: the places counted there, one before the capture at its start (the capture is
+    placed by what the record holds before it); {} where nothing up to its end was lost."""
+    last = (len(rec.left) - first if frames is None else frames) - 1
+    out = [dict(e, frame=min(max(0, int(e["frame"]) - first), last)) for e in getattr(rec, "losses", None) or []
+           if int(e["frame"]) - first - (0 if e["cause"] == "unsettled" else int(e["placeWithinFrames"])) <= last]
+    return {"losses": out} if out else {}
+
+
 def limit_look(qa: Any, rec: Any, held: Callable[[Any], Any], changed: Optional[Callable[[], None]] = None,
                back: Optional[int] = None) -> None:
     """After record rec: where it clipped on a range that can't show the stop point, one short record on the lowest range
@@ -206,9 +216,11 @@ def limit_look(qa: Any, rec: Any, held: Callable[[Any], Any], changed: Optional[
         return
     rng0 = int(getattr(rec, "input_range", getattr(qa, "input_range", 0))) if back is None else int(back)
     show = next((r for r in _T.RANGES_DBV if shows_limit(qa, r)), int(_T.RANGES_DBV[-1]))
+    from qa403.acquisitions import acquiring
     qa.set_input_range(int(show))
     try:
-        held(qa.record(_chunks(LIMIT_LOOK_S * float(qa.sample_rate))))
+        with acquiring(kept=False):
+            held(qa.record(_chunks(LIMIT_LOOK_S * float(qa.sample_rate))))
     finally:
         if int(qa.input_range) != rng0 and getattr(qa, "input_over", None) is None:
             qa.set_input_range(rng0)
@@ -801,12 +813,30 @@ class Runner:
         self._look_before()
         self._look_due = None                    # (none owed, or this record, on a range that shows the limit, is it)
         got = self.qa.record(n)
-        self._recorded_s += n / float(self.qa.sample_rate)
+        self._recorded_s += (2 if getattr(got, "repeated", False) else 1) * n / float(self.qa.sample_rate)
         if getattr(got, "over_input", False):
             self._check_inputs()
         if clipped_blind(self.qa, got):
             self._look_due = got
         return got
+
+    @staticmethod
+    def _acquiring(**how: Any) -> Any:
+        from qa403.acquisitions import acquiring
+        return acquiring(**how)
+
+    @staticmethod
+    def _replaced(rec: Any) -> None:
+        """Before a capture's record is taken anew, on another range or with other pilots: rec, the one before, is not used."""
+        from qa403.acquisitions import replaced
+        replaced(rec)
+
+    def _once_more(self) -> bool:
+        """Before a reading's record that lost frames is taken again, while the signal plays on: where the stream stands."""
+        if self.should_stop is not None and self.should_stop():
+            return False
+        self._before = self._frames_now()
+        return True
 
     def _look(self, rec: Any, back: Optional[int] = None) -> None:
         def held(got: Any) -> Any:
@@ -865,7 +895,8 @@ class Runner:
         start = self._now()
         since = None if self._disturbed_at is None else start - self._disturbed_at
         self._before = self._frames_now()
-        rec = self._record(n)
+        with self._acquiring(again=self._once_more if wait else False):
+            rec = self._record(n)
         acquired = float(self.clock()) - n / float(fs) if self.clock is not None else None
         return rec, {"limitS": self.settle_s if wait else 0.0, "waitedS": start - t, "sinceS": since,
                      "acquiredS": acquired}
@@ -886,7 +917,8 @@ class Runner:
                 if left <= 0:
                     return looks
                 self._check_stop()
-                self._record(_chunks(min(left, SETTLE_CHUNK_S) * fs))
+                with self._acquiring(kept=False):
+                    self._record(_chunks(min(left, SETTLE_CHUNK_S) * fs))
                 if self._disturbed_at != base and looks < SETTLE_LOOKS_MOST:
                     looks += 1
                     break                        # disturbed by a look: from it again
@@ -1033,7 +1065,8 @@ class Runner:
         seen = False          # whether any probe held a line over the noise
         while True:
             self._check_stop()
-            rec = self._record(n_probe)
+            with self._acquiring(kept=False):           # (the range and the wait come of it, no figure)
+                rec = self._record(n_probe)
             probes += 1
             waited += n_probe / fs
             peak = self._peak_v(rec)
@@ -1141,6 +1174,7 @@ class Runner:
         rec, settle = None, {}
         for _ in range(RECORD_TRIES):
             self._check_stop()
+            self._replaced(rec)
             self._say(0, 1, f"Capturing {plan.name} on the {_W.num(int(self.qa.input_range), 'dBV', signed=True)} range")
             rec, settle = self._reading_record(n, wait=not isinstance(sent, _M.DsdStream))
             if not rec.overloaded or range_dbv is not None:
@@ -1177,7 +1211,7 @@ class Runner:
         pj = plan.to_json()
         pj["periods"] = periods
         pj["readingS"] = read_s
-        meta = {"plan": pj, "ranges": list(seq), "sinceChangeS": getattr(rec, "since_change_s", None),
+        meta = {"plan": pj, **lost_of(rec), "ranges": list(seq), "sinceChangeS": getattr(rec, "since_change_s", None),
                 "overload": bool(rec.overloaded), "adcPeakFraction": float(getattr(rec, "adc_peak_fraction", 0.0)),
                 "steady": wait.get("steady"), "probes": wait.get("probes", 0), "waitedS": wait.get("waitedS", 0.0),
                 "toneSeen": wait.get("toneSeen"), "leadS": 0.0, "status": self._status(),
@@ -1232,6 +1266,7 @@ class Runner:
             pilot_hz = float(_tone_lines(pilot)[0].freq)
             codes = np.concatenate([_faded(pilot.frames(0, n_p), rate), sig_codes,
                                     _faded(pilot.frames(n_p, n_p), rate)])
+            self._replaced(rec)
             rec, got = self._take_pilots(plan, sent, codes, rate, late_s or 0.0, read_s)
             if got is None and not fixed:              # overloaded: one range up
                 up = _CP.range_up(int(self.qa.input_range))
@@ -1313,7 +1348,8 @@ class Runner:
         self._disturbed()
         self._playing = None          # a feed played once: the next capture plays it again
         self._before = self._frames_now()
-        rec = self._record(n)
+        with self._acquiring(again=False):       # (the feed plays once, in step with it)
+            rec = self._record(n)
         # a feed played once has ended inside its record (the record holds it whole, and PILOT_TAIL_S more): nothing is
         # left to look at after it, so no look is owed, and the run's records are those it took before the look was built
         self._look_due = None
@@ -1417,15 +1453,18 @@ class Runner:
             # a DSD stream plays once: long enough for the wait and every capture of the part (its lead comes first)
             per = record_frames(plan.seconds, _DsdLength(plan.spec), int(self.qa.sample_rate)) / self.qa.sample_rate
             self._dsd_seconds[plan.spec.key()] = (3 if plan.ranges == "two" else 1) * (per + DSD_SPARE_S) + DSD_WAIT_S
-        first = self.capture(plan)
+        def captured(which: str = "", range_dbv: Optional[int] = None) -> _M.Capture:
+            with self._acquiring(what={"part": plan.name, "which": which}):
+                return self.capture(plan) if range_dbv is None else self.capture(plan, range_dbv)
+        first = captured()
         up = again = None
         if plan.ranges == "two":
             sr = _CP.second_range(int(first.input_range), self.characterisation)
             first.meta["secondRange"] = sr
             if sr["up"] is not None:
-                up = self.capture(plan, int(sr["up"]))
+                up = captured("up", int(sr["up"]))
                 up.meta["secondRange"] = sr
-                again = self.capture(plan, int(first.input_range))
+                again = captured("again", int(first.input_range))
         sent = self.sent(plan.spec)
         full_scale = self._full_scale_for(sent)
         if full_scale is not None:
@@ -1439,10 +1478,11 @@ class Runner:
         if info.get("fit") == "own" and part.grid is not None:
             # a line on another clock within the record's resolution of a line that timed the fit could be all that was
             # found there [design 8.3]: the fit times its own part, so marked, but other parts don't inherit it
-            if not info.get("unresolvedHz"):
+            if not info.get("unresolvedHz") and not first.meta.get("losses"):
                 self.session_fit = part.grid.fit
         elif (info.get("ownFitRefused") == "no_strong_line" and not plan.pilots and not self.single_clock
-                and not isinstance(sent, _M.DsdStream) and _tone_lines(sent)):
+                and not isinstance(sent, _M.DsdStream) and _tone_lines(sent) and not first.meta.get("losses")):
+            # (not where the record may have lost frames: that, and no weak tone, can be why)
             # [design 8.5]: a tone too weak to time is timed by the pilots, as digital zero is; the session's fit from
             # another part stays the last resort (a DSD stream, which is not played between pilots)
             again_part = self.part(dataclasses.replace(plan, pilots=True))

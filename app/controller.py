@@ -58,6 +58,7 @@ from . import jsonin
 from . import levels as LV
 from . import older as OL
 from . import limits as LM
+from . import lost as LO
 from . import present as PR
 from . import reads as RD
 from . import recipes as RC
@@ -12650,8 +12651,10 @@ class Controller:
         silent at both)."""
         from . import check384 as CK
         from . import dacsource as DS
+        from qa403.acquisitions import counted
         raws: Dict[int, Any] = {}
         levels: Dict[str, Any] = {}
+        losses: List[str] = []
         unheard384: Optional[str] = None
         for k, fs in enumerate((CK.BESIDE, CK.RATE)):
             progress(k, 2, f"The DAC's tones, read at {fs // 1000} kHz")
@@ -12671,7 +12674,9 @@ class Controller:
                     raise ValueError("The DAC's check, its maximum level, is no longer there for the DAC as set up: nothing "
                                      "was played at " + f"{fs // 1000} kHz and nothing was saved. Run the DAC check, then this part again.")
                 try:
-                    raws[fs] = DS.acquire(dctx, DS.CHECK384)
+                    with counted() as tally:
+                        raws[fs] = DS.acquire(dctx, DS.CHECK384)
+                    losses += [x for x in [LO.note(tally)] if x]
                 except E.Cancelled:
                     raise
                 except E.MeasureError as e:
@@ -12702,7 +12707,7 @@ class Controller:
             raise ValueError("; ".join(why) + ". Nothing was saved.")
         rows = CK.dac_rows(at)
         return CK.record(rows, getattr(ctx.qa, "firmware", None),
-                         notes=[f"At 384 kHz the DAC's tones were not read: {unheard384}"] if unheard384 else (),
+                         notes=losses + ([f"At 384 kHz the DAC's tones were not read: {unheard384}"] if unheard384 else []),
                          extra={"route": (job.c384_settings.get("dac") or {}).get("source")})
 
     def _characterise_main(self, job: Job, keys: List[str]) -> None:
@@ -13586,7 +13591,7 @@ class Controller:
             res = E.ANALYSE[m](raw, snap)
             results[m] = res
             v = LM.grade(m, res, snap["limits"], snap.get("moreLimits"))
-            passed[m] = bool((v or {}).get("pass", True))
+            passed[m] = bool((v or {}).get("pass", True)) and not LO.lossy(res)       # (kept, and flagged)
         qa.input_wiring = getattr(job, "char_wiring", "unbalanced")    # back to the characterisation's own wiring, bare
         with self.lock:
             self._bench_bare(qa, loopback=True)

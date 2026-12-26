@@ -410,6 +410,8 @@ def _main_line(part: Part, channel: str):
 # PCM to DSD), as they state it: the checks of what reaches the DAC bit for bit then read the player and the DAC
 # together, so they are given and not judged ("not shown", with the reason CONVERTS); a fault is still a fault
 CONVERTED = "Resampled or converted"            # dac.conversion's value (app.settings.DAC_CONVERSIONS)
+LOST = "acquisition-lost-here"                  # the reason's code of a check of a record that may have lost frames
+LOST_WORDS = "Part of a recording that this check reads may be missing, so it is not judged."
 CONVERTS = "player-converts"                    # the reason's code (dac.names.REASONS)
 CONVERTED_WORD_WORDS = ("The player converts the files, so this check measures the player's output, not the word length the "
                         "DAC receives.")
@@ -443,6 +445,13 @@ def _not_judged(pc: PathCheck, said: str, read: Optional[str] = None) -> PathChe
     _dop_read)."""
     return PathCheck(pc.name, "not shown", f"{said} {pc.detail if read is None else read}".strip(),
                      dict(pc.figures, converting=True), reason=CONVERTS)
+
+
+def lost_check(pc: PathCheck, parts: Sequence[str]) -> PathCheck:
+    """A check made of the recordings of `parts`, which may have lost frames as the analyzer captured them
+    (qa403.analyzer.Recording.losses): given and not judged, whatever its word was; its figures as read."""
+    return PathCheck(pc.name, "not shown", f"{LOST_WORDS} {pc.detail}".strip(),
+                     dict(pc.figures or {}, lostIn=list(parts)), reason=LOST)
 
 
 def _by_channel(figs: Mapping[str, Any], read: Callable[[Mapping[str, Any]], str]) -> str:
@@ -2497,7 +2506,8 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
         if isinstance(x, Mapping) and x.get("flags"):
             each[lb] = ["flagged"]
     for code, labels in (("pilots-depart", dep), ("set-aside", aside), ("untimed", nt), ("coarse-slip", nc),
-                         ("pilots-unclear", doubt), ("player-tones", list(f.get("playerTones") or []))):
+                         ("pilots-unclear", doubt), ("player-tones", list(f.get("playerTones") or [])),
+                         (LOST, list(f.get("lostIn") or []))):
         for lb in labels:
             if lb not in each or "flagged" not in each[lb]:
                 each.setdefault(lb, []).append(code)       # every reason a record has, kept
@@ -2514,6 +2524,8 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
                     + (f", the smallest slip they could show {_time(slip)}" if slip else ""))
     else:
         bits.append(f"nothing flagged in {n} record{'s' * (n != 1)}")
+    if f.get("lostIn"):
+        bits.append(f"{len(f['lostIn'])} not judged, because part of the recording may be missing")
     for k, what in ((len(nc), "could not show a slip of one frame"), (len(nt), "could show no slip at all"),
                     (len(dep), "lie between pilots that depart from where they were expected"),
                     (len(doubt), "have pilots or a block check that could not tell"),
@@ -2526,9 +2538,10 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     if f.get("leftOut"):
         bits.append(f"{len(f['leftOut'])} left out of the run")
     detail = bits[0][:1].upper() + bits[0][1:] + ("; " + "; ".join(bits[1:]) if bits[1:] else "") + "."
-    # the check's reason: the one its records share, else "several" (each record keeps its own)
+    # the check's reason: the one its records share, else "several" (each record keeps its own); a record set aside keeps
+    # no run from confirmed, so it is no reason beside a lost one
     held = {c for v in each.values() for c in (v if isinstance(v, list) else [v])}
-    code = ("untimed" if pc.word == "not shown" else next(iter(held)) if len(held) == 1 else "several" if held
+    code = (LOST if held - {"set-aside"} == {LOST} else "untimed" if pc.word == "not shown" else next(iter(held)) if len(held) == 1 else "several" if held
             else "partial-records")
     return dataclasses.replace(pc, detail=detail).why(code, each)
 
@@ -2712,6 +2725,8 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     tones: Dict[str, str] = {}           # records whose flagged block a converting player's own tones may be: why (player_tones)
     by_blocks: Dict[str, Tuple[str, bool]] = {}   # records whose slip quoted rests on their block check: what it tried,
                                          # and whether nothing else could show one frame [design 7.3]
+    lost: List[str] = []                 # records that may have lost frames as they were captured: a break there would be
+                                         # the capture's, not the stream's
     set_aside: Dict[str, str] = {}       # records the program itself does not time, no pilots played: why (_set_aside)
     dop_frames: Dict[str, float] = {}    # DSD records, held to one DoP carrier frame: that frame (_frame_of)
     unread: Dict[str, str] = {}          # the ends of a record its block check did not read, in words [design 7.3]
@@ -2719,6 +2734,10 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     for label, part in _records(parts):
         info: Dict[str, Any] = {}
         frame_s, frame_dsd = _frame_of(part)
+        if (getattr(part.capture, "meta", None) or {}).get("losses"):
+            figs["parts"][label] = {"flags": [], "smallestSlipS": None, "frameS": frame_s, "lost": True}
+            lost.append(label)
+            continue
         slip = math.inf
         flags: Dict[str, List[str]] = {}      # what was found -> the channels it was found on
         blocks = part.blocks
@@ -2896,6 +2915,8 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     figs["setAside"] = list(set_aside)
     if tones:
         figs["playerTones"] = list(tones)
+    if lost:
+        figs["lostIn"] = list(lost)
     # [design 7.3; DoP 1.1 §2]: which frame a DSD record was held to, said
     held = [lb for lb in dop_frames if lb not in set_aside]
     dop_w = ""
@@ -2932,12 +2953,14 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     nothing_w = (f" Nothing could show a slip in {', '.join(plain)}: no tone to time, no pilots round it and no "
                  f"periods to compare." if plain else "")
     nothing_w += ("".join(f" Not judged for continuity: {lb}, {why}." for lb, why in set_aside.items()))
+    if lost:
+        nothing_w += f" Not judged: {', '.join(lost)}, where part of the recording may be missing."
     # a set-aside record's block check that could not tell is said, but does not hold the run's word
     block_doubts_held = [d for d in block_doubts if not any(d.startswith(lb + ": ") for lb in set_aside)]
     rest = (f" ({', '.join(not_checked)} could not show a slip of one frame)" if not_checked else "")
     # [design 7.3]: a record that could not show a slip of one frame answers "cannot tell", so a run that holds one is
     # not confirmed on its other records
-    if checked and not not_timed and not not_checked and not pilot_departs and not tones:
+    if checked and not not_timed and not not_checked and not pilot_departs and not tones and not lost:
         flagw = "" if have_status else "; no stream flags on this route"
         return PathCheck(name, "confirmed",
                          f"No dropout, repeat or splice in {', '.join(checked)}{rest}; {slip_words}{pilots_w}{periods_w}{blocks_w}"
@@ -2946,7 +2969,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     if checked:
         # [design 6.2, 7.3; design errata E19]: a pilot departure is cleared only by evidence over the same stretch; a
         # record's periods and predictor read its grid's span alone, not the ends between it and the pilots
-        buts = (["not every record could show a slip"] if not_timed or not_checked or tones else []) + (
+        buts = (["not every record could show a slip"] if not_timed or not_checked or tones or lost else []) + (
             [f"the pilots round {', '.join(pilot_departs)} depart from where the first predicts the second, and "
              f"{'that record' if len(pilot_departs) == 1 else 'those records'}' own periods and samples, read "
              f"inside the pilots' span, can't clear what lies between them and the pilots"] if pilot_departs else [])
@@ -2964,6 +2987,8 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
                          f"{nothing_w}{dop_w}", figs)
     if pilot_doubts or block_doubts_held or tones:
         return PathCheck(name, "cannot tell", f"Nothing flagged.{doubt_w}{nothing_w}{dop_w}", figs)
+    if lost and len(lost) == len(figs["parts"]):
+        return PathCheck(name, "not shown", LOST_WORDS, figs)
     return PathCheck(name, "not shown", "Nothing flagged, and no record here could have shown a slip: none carries a "
                                         "tone strong enough to time, none was played between pilots, and none "
                                         f"repeats often enough for its periods to show one.{doubt_w}{nothing_w}"

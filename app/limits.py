@@ -35,6 +35,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from . import engine as E
+from . import lost as LO
 from . import settings as ST
 from . import terms as TM
 from .compare import _parse
@@ -875,6 +876,13 @@ def _own_unsure(m: str, results: dict, v: dict) -> Dict[str, str]:
 def _graded(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] = None) -> tuple:
     """(the verdict as every limit graded it, or None; {channel: words} where a channel was not judged)."""
     limits = judging_run(m, limits, results)
+    if LO.lossy(results):
+        # (a run that went on with a record that lost frames: nothing in it is held against a limit, pass or fail; said
+        # once, for the run)
+        more = extra or {}
+        held = ((limits or {}).get(m) is not None or any(r.get("meas") == m for r in more.get("rules") or [])
+                or bool((more.get("curves") or {}).get(m)))
+        return None, {"L": LO.UNGRADED} if held else {}
     v = E.verdict(m, results, limits)
     why: Dict[str, str] = {}
     other: Dict[str, str] = {}

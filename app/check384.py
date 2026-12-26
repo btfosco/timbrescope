@@ -38,8 +38,10 @@ from dac import capture as _CP
 from dac import text as _W
 from dac import thresholds as _T
 from qa403 import protocol as _P
+from qa403.acquisitions import acquiring, counted
 
 from . import baseline as BL
+from . import lost as LO
 
 KEY = "check384"                       # its place under the unit's entry in the characterisation's part of the file
 PARTS = ("quiet", "dac")
@@ -630,6 +632,14 @@ def ask(ctx, part: str) -> None:
 
 
 def run_quiet(ctx) -> Dict[str, Any]:
+    """_run_quiet, with a note where a record may have lost frames (the stream's part counts its own)."""
+    with counted() as tally, acquiring(again=lambda: not getattr(ctx, "should_stop", lambda: False)()):
+        rec = _run_quiet(ctx)
+    said = LO.note(tally)
+    return dict(rec, notes=list(rec["notes"]) + [_W.minus(said)]) if said else rec
+
+
+def _run_quiet(ctx) -> Dict[str, Any]:
     """Part A, with nothing playing (the prompt asked first by the caller): ctx.qa (read each time: a change of rate
     gives another driver), ctx.set_rate(rate), ctx.progress(k, n, msg), ctx.should_stop, ctx.block_clock (None: the
     computer's clock at each block's arrival; else block -> seconds on the analyzer's own time base, the simulated

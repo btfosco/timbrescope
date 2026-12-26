@@ -18,9 +18,11 @@ from qa403 import measure as M
 from qa403 import protocol as P
 from qa403 import signals
 from qa403 import sweep as SW
+from qa403.acquisitions import acquiring
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
 
 from . import idle as _idle
+from . import lost as LO
 from . import settings as ST
 from . import words as W
 from . import xcorr as XC
@@ -1844,7 +1846,8 @@ def _record_tone(ctx: Ctx, n: int, f: float, dbv: float, chans: str, exact: bool
     qa = ctx.qa
     if exact:
         left, right, f, _ = _tone_waves(qa.sample_rate, n, f, dbv, chans, True)
-        rec = qa.record_waveform(n, left=left, right=right)
+        with acquiring((f, dbv)):
+            rec = qa.record_waveform(n, left=left, right=right)
         rec.tone_hz, rec.tone_dbv = f, dbv
         return rec
     return qa.record(n, tone_hz=f, tone_dbv=dbv, channels=chans)
@@ -2810,14 +2813,16 @@ def acquire_thd(ctx: Ctx) -> Raw:
         # for about a second after leaving the attenuated ranges)
         ctx.progress(0, steps, "Timing the attenuator's release")
         _set_range(ctx, 42)
-        qa.record(4096, tone_hz=f, tone_dbv=dbv, channels=chans)
+        with acquiring(kept=False):
+            qa.record(4096, tone_hz=f, tone_dbv=dbv, channels=chans)
         wait0 = getattr(qa, "settle_s", None)
         if wait0 is not None:
             qa.settle_s = TIMING_WAIT_S                # the record starts almost at the change, or the release is over before it
         try:
             _set_range(ctx, rng)
             n_rel = min(1 << 19, 1 << int(math.ceil(math.log2(RELEASE_RECORD_S * fs))))
-            rr = qa.record(n_rel, tone_hz=f, tone_dbv=dbv, channels=chans)
+            with acquiring(again=False):               # (timed from the change of range just made: over by a second one)
+                rr = qa.record(n_rel, tone_hz=f, tone_dbv=dbv, channels=chans)
         finally:
             if wait0 is not None:
                 qa.settle_s = wait0
@@ -3961,7 +3966,8 @@ def acquire_noise(ctx: Ctx) -> Raw:
                     # from a change seconds earlier; a neighbouring range first, so it is timed from a change of its own
                     _set_range(ctx, r + 6 if r + 6 in ST.RANGES else r - 6)
                 _set_range(ctx, r)
-                f = qa.record(n_settle)
+                with acquiring(again=not time_settle):     # (timed from the change of range just made: over by a second one)
+                    f = qa.record(n_settle)
                 if time_settle:
                     arrays[f"S{r}L"], arrays[f"S{r}R"] = f.left.astype(np.float32), f.right.astype(np.float32)
                     since[str(r)] = _since_change(f, fs)
@@ -4034,7 +4040,8 @@ def wait_settled(ctx: Ctx, min_s: float, cap_s: float, what: str = "The inputs s
     settled, capped = False, False
     while True:
         ctx.check()
-        rec = qa.record(n)
+        with acquiring(kept=False):                    # (only waited by)
+            rec = qa.record(n)
         xs = [rec.left.astype(float), rec.right.astype(float)]
         now = [(float(x.mean()), float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in xs]
         if last is not None and all(abs(a[0] - b[0]) < WATCH_DC_V and abs(20 * math.log10(max(a[1], 1e-12) / max(b[1], 1e-12))) < WATCH_RMS_DB
@@ -5645,9 +5652,11 @@ def acquire_fr(ctx: Ctx) -> Raw:
         _emphasis_top(ctx, "fr", dbv, f2)
         full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=float(g["fade"]) / 1000.0,
                                         shape=(lambda f: emphasis_db(g, f)) if g.get("emph") == "RIAA inv" else None)
-    def play():
-        return qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
     what = "The noise" if g["method"] == "Noise" else "The sweep"
+
+    def play():
+        with acquiring(what.lower()):
+            return qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
     if g["range"] == "Auto" and drive is None:
         # at the generator's level the device's gain isn't known: a short piece of the stimulus on the top range finds
         # the range, rather than the whole of it played a range at a time up from the generator's level, each at a
@@ -5680,7 +5689,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
             # not played again past the limit, nor after one that clipped, whose level isn't known
             stop_past_or_clipped(s, rec, fs, f"Sweep {k} of {sweeps}", "sweep again")
             ctx.progress(k, sweeps, f"Sweep {k + 1} of {sweeps}")
-            rec = qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
+            with acquiring(f"sweep {k + 1} of {sweeps}"):
+                rec = qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
             over = over or rec.overloaded
             ls.append(rec.left.astype(np.float32))
             rs.append(rec.right.astype(np.float32))
@@ -5739,7 +5749,8 @@ def _fr_probe_range(ctx: Ctx, g: dict, dbv: float, f1: float, f2: float, n: int,
     ctx.check()
     ctx.progress(0, 1, f"Setting the input range: {what[0].lower() + what[1:]} on {SW.P.INPUT_RANGES_DBV[-1]:+d} dBV")
     _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
-    rec = qa.record_waveform(m, left=x if "L" in chans else None, right=x if "R" in chans else None)
+    with acquiring(what[0].lower() + what[1:]):
+        rec = qa.record_waveform(m, left=x if "L" in chans else None, right=x if "R" in chans else None)
     stop_past_or_clipped(s, rec, fs, what, "play the whole of it")
     # what the whole would reach, from the inputs that read the load (against the right input, IN R reads the device's)
     ins = [rec.left] + ([rec.right] if g.get("ref") != "Right input" else [])
@@ -8711,6 +8722,9 @@ for _m in ST.DAC_CAPABLE:
     ACQUIRE[_m], ANALYSE[_m] = _or_digital_acquire(_m, ACQUIRE[_m]), _or_digital_analyse(_m, ANALYSE[_m])
 for _m in ST.DAC_ONLY:
     ACQUIRE[_m], ANALYSE[_m] = _dac_acquire(_m), _dac_analyse(_m)
+# every run counts the acquisitions that lost frames, and says what is missing from those it went on with (app.lost)
+ACQUIRE = {k: LO.counted(k, v) for k, v in ACQUIRE.items()}
+ANALYSE = {k: LO.told(v) for k, v in ANALYSE.items()}
 
 # Live mode is not offered for a digital source at first [design 12.4]: live plays the analyzer's own tone and
 # reads it block by block, which a DAC fed codes is not. The controller refuses it with these words (409

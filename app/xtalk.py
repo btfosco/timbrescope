@@ -18,6 +18,7 @@ import numpy as np
 
 from qa403 import measure as M
 from qa403 import sweep as SW
+from qa403.acquisitions import acquiring
 
 from . import engine as E
 from .settings import wiring
@@ -175,7 +176,8 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             pre = int(math.ceil(rest_s * fs / 2048)) * 2048
             full = sweeps[drv][0]
             x = np.concatenate([np.zeros(pre), full]) if pre else full
-            rec = qa.record_waveform(n + pre, left=x if drv == "L" else None, right=x if drv == "R" else None)
+            with acquiring(_swept(drv)):
+                rec = qa.record_waveform(n + pre, left=x if drv == "L" else None, right=x if drv == "R" else None)
             if pre:
                 rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
             arrays[drv + "L"], arrays[drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
@@ -193,12 +195,17 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             break
         drv = again
         ctx.progress(0, 2, f"{drv} driven: clipped, read again on the {SW.P.INPUT_RANGES_DBV[-1]:+d} dBV range")
-        rng = E.reread_on_top(ctx, lambda: qa.record_waveform(n, left=sweeps[drv][0] if drv == "L" else None,
-                                                               right=sweeps[drv][0] if drv == "R" else None),
-                              rng, f"The sweep on the {'left' if drv == 'L' else 'right'} output")
+        with acquiring(_swept(drv)):
+            rng = E.reread_on_top(ctx, lambda: qa.record_waveform(n, left=sweeps[drv][0] if drv == "L" else None,
+                                                                   right=sweeps[drv][0] if drv == "R" else None),
+                                  rng, f"The sweep on the {'left' if drv == 'L' else 'right'} output")
     return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "restS": round(pre / fs, 2), **_drive_meta(lv), "f1": f1, "f2": f2, "input_range": qa.input_range,
                                        "overloaded": over, "load_ohms": E.load_ohms(s), "out_wiring": w["out"],
                                        "in_wiring": w["in"], "channels": "LR"})
+
+
+def _swept(drv: str) -> str:
+    return f"the sweep on the {'left' if drv == 'L' else 'right'} output"
 
 
 PROBE_FRAMES = 8192             # the tone each output plays alone on the top range before a sweep at the generator's level

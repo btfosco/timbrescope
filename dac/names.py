@@ -109,7 +109,7 @@ def run_check_id(c: Dict[str, Any]) -> Optional[str]:
         if rx.search(str(c.get("text") or "")):
             return cid
     return None
-RUN_CHECKS = {"stream.slip": "continuity", "stream.glitch": "continuity", "procedure.failed": "procedure",
+RUN_CHECKS = {"run.losses": "acqlost", "stream.slip": "continuity", "stream.glitch": "continuity", "procedure.failed": "procedure",
               "reading.limited": "limited", "dac.mute": "mute", "clock.gate": "gate", "not.built": "notbuilt",
               "part.unreadable": "parts", "part.left": "parts",
               # (0.52.0: test files played by hand that were written with other settings, app.dacanalyse)
@@ -790,6 +790,7 @@ _SQMAINS = ("sqmains", "Square's harmonics clear of the mains", "Whether the squ
 _EDGE = ("edge", "Stimulus rise time", "How fast the square's own edges rise at this sample rate.")
 _FLATTOP = ("flattop", "Flat top reached before the next edge", "Whether the output settled on its flat top before the next edge.")
 _FLATPEAKS = ("flatpeaks", "Peaks no flatter than the stimulus's", "Whether the triangle's peaks stay flat longer than the stimulus's.")
+_ACQLOST = ("acqlost", "Every recording complete", "Whether part of any recording of the run may be missing.")
 _LOST = ("lost", "Every block of the listening kept", "Whether any part of the recording is missing.")
 _NOTSTOPPED = ("notstopped", "Stream stopped after the recording", "Whether the analyzer's stream stopped once the recording was complete.")
 _POPFOUND = ("popfound", "A pop stood out of the noise", "Whether anything stood out of the noise while it listened.")
@@ -812,6 +813,7 @@ _MAXHOLD = ("maxhold", "How long each level played", "How long each level of the
 ANALOGUE.update({
     "wave.unheard": _HEARD, "wave.inverted": _INVERTED, "wave.on_mains": _SQMAINS, "wave.edge": _EDGE,      # app.wave.analyse
     "wave.unsettled": _FLATTOP, "wave.top_rises": _FLATTOP, "wave.flat_peaks": _FLATPEAKS,
+    "run.losses": _ACQLOST,                                                                                  # app.lost, every page
     "pop.lost": _LOST, "pop.none": _POPFOUND, "pop.not_stopped": _NOTSTOPPED, "run.stopped": _STOPPEDRUN,     # app.pop.analyse
     "wf.no_tone": _WFTONE, "wf.stretch": _WFTONE, "wf.other_tone": _WFCARRIER, "wf.far_off": _WFCARRIER,     # app.flutter.analyse
     "wf.played": _WFCHECK,
@@ -881,6 +883,10 @@ INFO.update({
                "gives it room; a top that rises rather than sags is a bass boost or a slow settling.",
     "flatpeaks": "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than "
                  "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks result.",
+    "acqlost": "If part of a recording may be missing, the app makes that recording again: this check appears if the second one may "
+               "have a gap too, or if it could not be made again, for example because a DAC plays its test file only once. The "
+               "results are shown, but the run is not judged against limits, and neither are the checks of a DAC run that "
+               "need the whole recording. Run the measurement again: closing other programs may help.",
     "lost": "A missing part that the app could count is filled with silence of the same length, so the times after it are "
             "right. A part that it could only estimate from the arrival times of the data is not filled, and the times "
             "after it may be too early. A peak found at such a gap may come from the gap and not from the device.",
@@ -2065,7 +2071,7 @@ def _codes(v: Any) -> List[str]:
     return [str(x) for x in v] if isinstance(v, (list, tuple)) else [str(v)] if v else []
 
 
-NOT_JUDGED = {"player-converts": "not judged"}    # a reason whose result is given and not judged: its word in place of its label's
+NOT_JUDGED = {"player-converts": "not judged", "acquisition-lost-here": "not judged"}    # a reason whose result is given and not judged: its word in place of its label's
 
 
 def describe(family: Optional[str], word: str, reason: Optional[str], reasons: Optional[Dict[str, Any]] = None
@@ -2147,7 +2153,8 @@ CONTINUITY_HEAD = ["Record", "Channel", "Result", "What was found"]
 RECORD_WORDS = {"untimed": "nothing in it could show a slip: no tone to time, no pilots round it and no periods to compare",
                 "coarse-slip": "it could not show a slip of one frame", "set-aside": "not judged for continuity: a record the "
                 "program does not time, played without pilots", "pilots-depart": "the pilots round it depart from where the "
-                "first predicts the second", "left-out": "left out of the run"}
+                "first predicts the second", "left-out": "left out of the run",
+                "acquisition-lost-here": "part of its recording may be missing"}
 
 
 def _parts_of(f: Dict[str, Any]) -> Dict[str, Any]:
@@ -2277,6 +2284,7 @@ _FINDINGS = (
     (re.compile(r"^it could not show a slip of one DoP frame\b.*"), "could not see a slip of one DoP frame"),
     (re.compile(r"^not judged for continuity\b.*"), "not timed by design"),
     (re.compile(r"^the pilots round it depart\b.*"), "timing tones moved"),
+    (re.compile(r"^part of its recording may be missing\b.*"), "part may be missing"),
 )
 SHORT_FINDING = 60         # a finding this long or shorter says all it has in its few words: nothing more on demand
 
@@ -2411,6 +2419,11 @@ REASONS.update({
     "peaks-flat": _r("inconclusive", "flat peaks", "The peaks stay flat longer than the stimulus's.",
                      "The peaks stay flat longer than the stimulus's: clipping or slew limiting.",
                      "Lower the level, then measure again."),
+    "acquisition-lost": _r("inconclusive", "parts may be missing", "Part of a recording of this run may be missing.",
+                           "Part of a recording may be missing.", "Run the measurement again. Closing other programs may help."),
+    "acquisition-lost-here": _r("missing", "parts may be missing", "Part of its recording may be missing, so it is not judged.",
+                                "Part of the recording that this check reads may be missing.",
+                                "Run the measurement again. Closing other programs may help."),
     "pop-blocks-lost": _r("inconclusive", "parts missing", "Part of the recording is missing or may be missing.",
                           "Any pop in a missing part was missed.", "Run the measurement again. Closing other programs may help."),
     "pop-blocks-maybe": _r("inconclusive", "parts may be missing", "Part of the recording is missing or may be missing.",

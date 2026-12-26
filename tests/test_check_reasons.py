@@ -163,6 +163,10 @@ def test_every_check_this_version_makes_has_a_name_what_it_guards_and_a_scope():
         if cid == "three.mains":
             assert fam == "imdmains" and fam not in NM.FAMILIES and NM.ANALOGUE["imd.three_on_mains"][0] == fam, cid
             continue
+        # (and one belongs to every run, of both kinds: a recording that may have lost frames, app.lost)
+        if cid == "run.losses":
+            assert fam not in NM.FAMILIES and NM.ANALOGUE[cid][0] == fam, cid
+            continue
         assert fam in NM.FAMILIES, cid
     src = (ROOT / "app/dacanalyse.py").read_text(encoding="utf-8")
     for cid in set(re.findall(r'"id": "([a-z.]+)"', src)):
