@@ -394,7 +394,7 @@ def test_a_path_gain_is_not_saved_from_a_lossy_recording(ctl, made):
 
 class Part:
     def __init__(self, name, chans=("L",)):
-        self.name, self.driven = name, chans
+        self.name, self.driven, self.capture = name, chans, types.SimpleNamespace(input_range=0)
 
 
 def judged(name, check, lossy, parts, record=None, **inp):
@@ -406,13 +406,14 @@ def judged(name, check, lossy, parts, record=None, **inp):
 
 def test_a_check_whose_full_scale_comes_from_a_lossy_recording_is_not_judged(monkeypatch):
     monkeypatch.setattr(PCK, "_driven", lambda p: p.driven)
+    monkeypatch.setattr(PCK, "_main_line", lambda p, ch: types.SimpleNamespace(amp=1.0))
     monkeypatch.setattr(PCK, "full_scale_v", lambda p, ch=None: 2.0)
     for name, check, own in (("path.sublsb", "word length (sub-LSB tone)", "sublsb"), ("path.dither", "word length (dither)", "n1")):
         assert not judged(name, check, ["t20"], [own, "t20", "t0"]), name         # this run's t20 is the scale
         assert judged(name, check, ["t0"], [own, "t20", "t0"]), name              # t0 is not used where t20 is there
         assert not judged(name, check, ["t0"], [own, "t0"]), name                 # and is where it isn't
         # the gain this run's own level check read from t20, or an earlier check's from another run
-        gain = {"gainDbVfsByChannel": {"L": 6.0}}
+        gain = {"gainDbVfsByChannel": {"L": 6.0}, "gainBasisRange": 0}
         assert not judged(name, check, ["t20"], [own, "t20"], dict(gain, **{PCK.LEVELS_NOW: {}})), name
         assert judged(name, check, ["t20"], [own, "t20"], gain), name
         assert not judged(name, check, [], [own], dict(gain, earlierLevelsLost=True)), name

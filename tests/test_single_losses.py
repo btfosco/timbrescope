@@ -682,7 +682,11 @@ def test_the_checks_that_need_a_whole_record(monkeypatch):
     from dac import pathcheck as PCK
     from dac.model import MeasInput, PathCheck, Result
     parts = {n: object() for n in ("t0", "t1", "ratecheck", "toggle:17", "n1", "n", "left", "right", "staircase", "known:0")}
-    monkeypatch.setattr(PCK, "_scale_from", lambda inp, ch=None: (None, ()))      # (what a scale comes from: tests/test_single_repeats.py)
+    # (what a check is held against: tests/test_single_repeats.py, tests/test_single_references.py)
+    monkeypatch.setattr(PCK, "_scale_from", lambda inp, ch=None, on=None: (None, "", False, "", ()))
+    monkeypatch.setattr(PCK, "_driven", lambda p: ["L"])
+    monkeypatch.setattr(PCK, "_main_line", lambda p, ch: True if p is parts["t0"] else None)
+    monkeypatch.setattr(PCK, "_dop_tones", lambda inp: [])
 
     def judged(name, check, part, **record):
         res = Result(procedure=name, checks=[PathCheck(check, "failed", "It failed.")])
