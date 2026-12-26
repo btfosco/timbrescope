@@ -570,8 +570,8 @@ _SUFFIX_UNITS = (("DbSacdHz", "dB SA-CD/Hz"), ("DbfsHz", "dBFS/Hz"), ("DbcHz", "
 # Names of record entries that read badly from their keys
 _KEY_NAMES = {"thdn": "THD+N", "readback": "read back from the system", "status": "playback status",
               "header": "file header", "dacLevels": "levels of the last device check", "earlierL2V": "earlier L2",
-              "levelsLostIn": "levels read where part of a recording may be missing",
-              "earlierLevelsLost": "part of a recording may be missing in the last device check",
+              "levelsLostIn": "levels from recordings that may have missing frames",
+              "earlierLevelsLost": "last DAC check: part of a recording may be missing",
               "broken": "records with the stream broken (7.3)",
               "l1Dbfs": "L1", "l2V": "L2", "l2VByChannel": "L2 by channel",
               "gainSource": "source of the output at full scale", "gainBasisRange": "input range for the output at full scale",

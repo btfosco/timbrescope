@@ -3755,7 +3755,7 @@ class _FileListener:
         k_rec = self._k_of(t_first) if timed and t_first is not None else k_lo   # where it really began
         self._at = k_rec + len(rec.left)
         if lossy(rec):
-            self._withhold(CLOSING_PILOT_MISSED_WORDS.format(why="part of the recording it is in may be missing"))
+            self._withhold(CLOSING_PILOT_MISSED_WORDS.format(why="part of its recording may be missing"))
             return
         left_all, right_all = np.asarray(rec.left, float), np.asarray(rec.right, float)
         # [design 8.5]: the closing pilot is looked for in its own interval of the file alone, placed in this record

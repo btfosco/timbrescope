@@ -468,7 +468,7 @@ class Job:
                         d["status"], d["why"] = "not judged", _levels_unjudged(unjudged)
                     elif not vs and nj:
                         # (0.52.0) a limit in force that could not judge a channel: Not judged, with its words
-                        d["status"], d["why"] = "not judged", " ".join(nj[c] for c in sorted(nj))
+                        d["status"], d["why"] = "not judged", W.sentences(nj[c] for c in sorted(nj))
                     elif not vs:
                         d["status"] = "measured"
                         d["why"] = ("No verdict: limits are off for this step." if any(r.get("graded") is False for r in rs)
@@ -670,13 +670,13 @@ def _levels_unjudged(rows: List[dict]) -> str:
     out: List[str] = []
     for r in rows:
         nj = r.get("notJudged") or {}
-        said = " ".join(str(nj[c]) for c in sorted(nj)) if nj else "It has no verdict."
+        said = W.sentences(str(nj[c]) for c in sorted(nj)) if nj else "It has no verdict."
         # (a level's row's summary starts with the level's label: "-30 dBV: …")
         lead = str(r.get("summary") or "").split(": ")[0].strip() if ": " in str(r.get("summary") or "") else ""
         said = f"At {lead}: {said}" if lead else said
         if said not in out:
             out.append(said)
-    return " ".join(out)
+    return W.sentences(out)
 
 
 def _graded(m: str, results: dict, limits: dict, more: Any, marginal: bool = True, incomplete: Any = False) -> Optional[dict]:
@@ -9107,8 +9107,9 @@ class Controller:
                     raise ApiError(409, "no_tone", f"The tone did not arrive on IN {heard_on}, so the clock was not timed."
                                                    " Nothing was saved. Check the loopback.", readings=reads)
                 if outcome == "lost":
-                    raise ApiError(409, "recording_lost", "Part of a recording may be missing, so the clock was not timed. Nothing "
-                                                          f"was saved. Measure it again. {LO.OTHERS}", readings=reads)
+                    raise ApiError(409, "recording_lost",
+                                   "Part of a recording may be missing, so the sample-rate settling time was not measured."
+                                   f" Nothing was saved. Measure it again. {LO.OTHERS}", readings=reads)
                 self._save_relock(qa, qa.info.serial if qa.info else "", rate0, wiring["in"], reads, steady_from)
                 self._relocking = None                     # (the figure saved: the timing is over)
                 self._driver_from(qa)
@@ -12605,7 +12606,7 @@ class Controller:
                 self._baselines = None
             rec["passed"] = False
             again = CK.LEVELS_AGAIN if rec["notJudged"] == CK.LOSSY_LEVELS else CK.LOSSY_AGAIN
-            return (f"The 384 kHz check, {name}: not judged. {rec['notJudged']} {again}" + (" The check that passed before still counts." if stands else ""))
+            return (f"The 384 kHz check, {name}: not judged. {rec['notJudged']} {again}" + (" The earlier pass still counts." if stands else ""))
         CK.keep(self.store, key, part, rec)
         self._baselines = None
         rec["passed"] = CK.passed(rec, part)
@@ -13145,7 +13146,7 @@ class Controller:
             elif outcome == "noTone":
                 job.char_relock[rate] = {"state": "noTone"}
             elif outcome == "lost":
-                job.char_relock[rate] = {"state": "notTimed", "why": "part of a recording may be missing. Time it again"}
+                job.char_relock[rate] = {"state": "notTimed", "why": "part of a recording may be missing. Characterise again"}
             else:
                 try:
                     self._save_relock(qa, serial, rate, getattr(job, "char_wiring", "unbalanced"), reads, steady)
@@ -13387,11 +13388,14 @@ class Controller:
                         dac_st = None
                     w384 = ("part 1 of 2 of the 384 kHz check (nothing playing) passed"
                             + ("; part 2 (with a DAC) had passed, so 384 kHz is offered" if dac_st == "passed"
-                               else "; part 2 (with a DAC) failed when it was last run: Go to the 384 kHz check runs it again"
+                               else "; part 2 (with a DAC) failed when it was last run. "
+                                    "To run it again, choose Go to the 384 kHz check"
                                if dac_st == "failed"
-                               else "; part 2 (with a DAC) was made with other firmware: Go to the 384 kHz check runs it again"
+                               else "; part 2 (with a DAC) was made with other firmware. "
+                                    "To run it again, choose Go to the 384 kHz check"
                                if dac_st == "otherFirmware"
-                               else "; part 2 (with a DAC) was not judged when it was last run: Go to the 384 kHz check runs it again"
+                               else "; part 2 (with a DAC) was not judged when it was last run. "
+                                    "To run it again, choose Go to the 384 kHz check"
                                if dac_st == "notJudged"
                                else "; part 2 (with a DAC) is still to run: Run part 2 (with a DAC) on the Analyzer "
                                     "characterisation card's 384 kHz line"))

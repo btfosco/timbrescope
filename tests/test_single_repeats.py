@@ -458,5 +458,5 @@ def test_the_window_gives_how_many_were_made_again_and_nothing_judged_is_called_
     made.lose = lambda e, before: e["n"] >= 16384
     j = ctl.wait_job(ctl.run("thd")["id"], 90)
     csv = ctl.run_csv(j["runIds"][0]).replace("\r", "")
-    assert "verdict,Not judged: Part of a recording may be missing.\n" in csv and "graded against" not in csv
+    assert "verdict,Not judged: part of a recording may be missing\n" in csv and "graded against" not in csv
 

@@ -186,7 +186,7 @@ def test_nothing_runs_on_a_connection_with_transfers_still_pending():
         t.stream(bytes(16 * P.CHUNK_BYTES), 5, stop=stop)
     handed = len(dev.handed)
     for again in (lambda: t.stream(bytes(8 * P.CHUNK_BYTES), 5), lambda: t.open_stream(lambda n: bytes(n * P.CHUNK_BYTES), 5)):
-        with pytest.raises(TransferError, match="Disconnect the analyzer, then connect it again"):
+        with pytest.raises(TransferError, match="To play or record again, disconnect the analyzer, then connect it again"):
             again()
     assert len(dev.handed) == handed
 

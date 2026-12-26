@@ -411,10 +411,10 @@ def _main_line(part: Part, channel: str):
 # together, so they are given and not judged ("not shown", with the reason CONVERTS); a fault is still a fault
 CONVERTED = "Resampled or converted"            # dac.conversion's value (app.settings.DAC_CONVERSIONS)
 LOST = "acquisition-lost-here"                  # the reason's code of a check of a record that may have lost frames
-LOST_WORDS = "Part of a recording that this check reads may be missing, so it is not judged."
+LOST_WORDS = "This check is not judged: part of a recording that it uses may be missing."
 LAST_CHECK = "last DAC check"                    # ... beside the parts' names: the levels carried from that run
-LOST_LEVELS_WORDS = ("Part of a recording may be missing in the last DAC check, whose levels this check uses, so it is not "
-                     "judged.")
+LOST_LEVELS_WORDS = ("This check is not judged. It uses levels from the last DAC check, and part of a recording in that check "
+                     "may be missing.")
 CONVERTS = "player-converts"                    # the reason's code (dac.names.REASONS)
 CONVERTED_WORD_WORDS = ("The player converts the files, so this check measures the player's output, not the word length the "
                         "DAC receives.")
@@ -2958,7 +2958,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
                  f"periods to compare." if plain else "")
     nothing_w += ("".join(f" Not judged for continuity: {lb}, {why}." for lb, why in set_aside.items()))
     if lost:
-        nothing_w += f" Not judged: {', '.join(lost)}, where part of the recording may be missing."
+        nothing_w += f" Not judged, because part of the recording may be missing: {', '.join(lost)}."
     # a set-aside record's block check that could not tell is said, but does not hold the run's word
     block_doubts_held = [d for d in block_doubts if not any(d.startswith(lb + ": ") for lb in set_aside)]
     rest = (f" ({', '.join(not_checked)} could not show a slip of one frame)" if not_checked else "")

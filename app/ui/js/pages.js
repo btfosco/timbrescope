@@ -2653,7 +2653,7 @@
       const said = x.noVerdict || (s === 'measured' || s === 'not judged' ? x.why : '');
       const no = s === 'measured' || s === 'not judged' ? (said || (x.limitsOff && x.graded !== false ? 'No verdict: limits were off.' : x.graded === false ? 'No verdict: limits are off for this step.'
         // (0.52.0) a limit in force that could not judge a channel: said with its words, never "no limit"
-        : x.ungraded ? 'Not judged: ' + ['L', 'R'].filter((c) => x.ungraded[c]).map((c) => QA.plainWhy(x.ungraded[c])).join(' ') : s === 'not judged' ? 'Not judged.' : 'No verdict: no limit.')) : '';
+        : x.ungraded ? 'Not judged: ' + ['L', 'R'].filter((c) => x.ungraded[c]).map((c) => QA.plainWhy(x.ungraded[c])).reduce((a, w) => (a ? a + (/[.!?]$/.test(a) ? ' ' : '. ') : '') + w, '') : s === 'not judged' ? 'Not judged.' : 'No verdict: no limit.')) : '';
       return esc(QA.unitsWhole(head)) + (no ? ` <span class="muted">· ${esc(no)}</span>` : '') + warned(x);
     };
     // the ticks: the project's for the next run of this sequence, changed while nothing runs; a rest has none (it runs
@@ -2916,7 +2916,7 @@
       lines.push((p.name ? p.name + ': ' : '') + c.failed.words + '.');
     } else if (q.state === 'notJudged' || d.state === 'notJudged') {
       out = { cls: 'none', state: 'Not judged', dac: q.state !== 'notJudged' };
-      lines.push(/repeat the DAC check$/.test(c.words || '') ? 'Part 2 of 2 (with a DAC): part of a recording may be missing in the DAC check, whose levels it uses. Run DAC: device and path again, then this part.'
+      lines.push(/repeat the DAC check$/.test(c.words || '') ? 'Part 2 of 2 (with a DAC) uses levels from the DAC check, and part of a recording in that check may be missing. Run DAC: device and path again, then this part.'
         : `Part ${q.state === 'notJudged' ? '1 of 2 (nothing playing)' : '2 of 2 (with a DAC)'}: part of a recording may be missing. Run it again. Closing other programs may help.`);
     } else if (q.state === 'otherFirmware' || d.state === 'otherFirmware') {
       out = { cls: 'outOfDate', state: 'Checked with other firmware' };

@@ -749,8 +749,9 @@ def test_an_interrupted_settling_times_sweep_leaves_the_waits_saved_before(ctl, 
 
 
 @pytest.mark.parametrize("dac, tail", [
-    ("failed", "; part 2 (with a DAC) failed when it was last run: Go to the 384 kHz check runs it again."),
-    ("otherFirmware", "; part 2 (with a DAC) was made with other firmware: Go to the 384 kHz check runs it again."),
+    ("failed", "; part 2 (with a DAC) failed when it was last run. To run it again, choose Go to the 384 kHz check."),
+    ("otherFirmware", "; part 2 (with a DAC) was made with other firmware. To run it again, choose Go to the 384 kHz check."),
+    ("notJudged", "; part 2 (with a DAC) was not judged when it was last run. To run it again, choose Go to the 384 kHz check."),
     ("passed", "; part 2 (with a DAC) had passed, so 384 kHz is offered.")])
 def test_the_ending_s_384_khz_line_says_what_is_true_of_part_2(ctl, monkeypatch, dac, tail):
     """The closing round, C3: the ending never sends the person to a button the card does not offer."""

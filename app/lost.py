@@ -15,9 +15,9 @@ from . import words as W
 CHECK, REASON = "run.losses", "acquisition-lost"
 OTHERS = "Closing other programs may help."
 AGAIN = f"Run the measurement again. {OTHERS}"
-UNGRADED = "Part of a recording may be missing."                 # why a limit judges nothing in such a run
-SAID = "Results from it may be wrong. The run is not judged against limits."
-CAPTURES = {"": "", "up": ", one input range up", "again": ", read again"}       # a DAC capture's name after its part's
+UNGRADED = "part of a recording may be missing"                  # why a limit judges nothing in such a run
+SAID = "The results may be wrong. This run is not judged against limits."
+CAPTURES = {"": "", "up": ", next higher input range", "again": ", repeat capture"}       # a DAC capture's name after its part's
 # what a waveform was, by the measurement that plays it; where one plays several, it names each itself
 WAVEFORMS = {"fr": "the sweep", "xtalk": "the sweep", "imp": "the sweep", "wave": "the wave", "gen": "the signal"}
 
@@ -66,7 +66,7 @@ def note(tally: A.Tally, said: Optional[list] = None) -> Optional[str]:
     of = [dict(e, frame=e["frame"] * fs / e["rate"], frames=e["frames"] and e["frames"] * fs / e["rate"],
                withinFrames=e["withinFrames"] and e["withinFrames"] * fs / e["rate"],
                acquisition=acquisition_words(e["of"], "") + f", {W.sig(e['rate'] / 1000)} kHz sample rate") for e in new]
-    return f"{head(of, len(records), fs)}. Figures read from it may be wrong. Do this part again. {OTHERS}"
+    return f"{head(of, len(records), fs)}. The figures may be wrong. Run this part again. {OTHERS}"
 
 
 def goes_on(ctx) -> Callable[[Any], bool]:
@@ -144,7 +144,8 @@ def head(losses: List[dict], records: int, fs: int) -> str:
     most = [e["withinFrames"] if e["frames"] is None else e["frames"] for e in losses]
     long = f"up to {_span(sum(most) / fs)}" if None not in most else "an unknown length"
     first, n = losses[0], len(losses)
-    at = f"{first['frame'] / fs:.2f} s ({first['acquisition']})"
+    named = str(first["acquisition"])                  # (a name with brackets of its own is quoted, not put in brackets)
+    at = f"{first['frame'] / fs:.2f} s " + (f'in "{named}"' if "(" in named else f"({named})")
     return ((f"Part of a recording may be missing: {long} at {at}" if n == 1 else
              f"Parts of a recording may be missing: {long} at {n} places, the first at {at}") if records == 1 else
             f"Parts of {records} recordings may be missing: {long} in all, the first at {at}")

@@ -318,8 +318,8 @@ class UsbTransport(Transport):
         analyzer and drains it (_recover)."""
         if self.undrained:
             n = self.undrained
-            raise TransferError(f"{n} USB transfer{'s' if n > 1 else ''} to the analyzer did not come back, so nothing more can be "
-                                "played or recorded on this connection. Disconnect the analyzer, then connect it again.")
+            raise TransferError(f"{n} USB transfer{'s' if n > 1 else ''} did not finish after the analyzer was told to stop. "
+                                "To play or record again, disconnect the analyzer, then connect it again.")
 
     def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
                stop: Optional[Callable[[], bool]] = None, stop_gate=None,

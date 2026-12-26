@@ -790,7 +790,7 @@ _SQMAINS = ("sqmains", "Square's harmonics clear of the mains", "Whether the squ
 _EDGE = ("edge", "Stimulus rise time", "How fast the square's own edges rise at this sample rate.")
 _FLATTOP = ("flattop", "Flat top reached before the next edge", "Whether the output settled on its flat top before the next edge.")
 _FLATPEAKS = ("flatpeaks", "Peaks no flatter than the stimulus's", "Whether the triangle's peaks stay flat longer than the stimulus's.")
-_ACQLOST = ("acqlost", "Every recording complete", "Whether part of any recording of the run may be missing.")
+_ACQLOST = ("acqlost", "Recording completeness", "Whether part of any recording in the run may be missing.")
 _LOST = ("lost", "Every block of the listening kept", "Whether any part of the recording is missing.")
 _NOTSTOPPED = ("notstopped", "Stream stopped after the recording", "Whether the analyzer's stream stopped once the recording was complete.")
 _POPFOUND = ("popfound", "A pop stood out of the noise", "Whether anything stood out of the noise while it listened.")
@@ -883,11 +883,11 @@ INFO.update({
                "gives it room; a top that rises rather than sags is a bass boost or a slow settling.",
     "flatpeaks": "A triangle's peaks are held against the stimulus's own: peaks that stay flat for more of the period than "
                  "the stimulus's are clipping or slew limiting. The figure is on the Flat at the peaks result.",
-    "acqlost": "If part of a recording may be missing, the app makes that recording again: this check appears if the second one may "
-               "have a gap too, or if it could not be made again, for example because a DAC plays its test file only once, or "
-               "because the first one overloaded. The results are shown, but the run is not judged against limits, and neither "
-               "are the checks of a DAC run that need the whole recording. Run the measurement again: closing other programs "
-               "may help.",
+    "acqlost": "If part of a recording may be missing, the app repeats that recording once; this check appears if part of the "
+               "second recording may be missing too, or if the recording could not be repeated (a DAC plays its test file only "
+               "once, and a recording that overloaded is not repeated). The results are shown, but the run is not judged against "
+               "limits, and in a DAC run the checks that need the whole recording are not judged either. Run the measurement "
+               "again: closing other programs may help.",
     "lost": "A missing part that the app could count is filled with silence of the same length, so the times after it are "
             "right. A part that it could only estimate from the arrival times of the data is not filled, and the times "
             "after it may be too early. A peak found at such a gap may come from the gap and not from the device.",
@@ -2420,10 +2420,10 @@ REASONS.update({
     "peaks-flat": _r("inconclusive", "flat peaks", "The peaks stay flat longer than the stimulus's.",
                      "The peaks stay flat longer than the stimulus's: clipping or slew limiting.",
                      "Lower the level, then measure again."),
-    "acquisition-lost": _r("inconclusive", "parts may be missing", "Part of a recording of this run may be missing.",
+    "acquisition-lost": _r("inconclusive", "parts may be missing", "Part of a recording in this run may be missing.",
                            "Part of a recording may be missing.", "Run the measurement again. Closing other programs may help."),
     "acquisition-lost-here": _r("missing", "parts may be missing", "Part of its recording may be missing, so it is not judged.",
-                                "Part of the recording that this check reads may be missing.",
+                                "Part of the recording that this check uses may be missing.",
                                 "Run the measurement again. Closing other programs may help."),
     "pop-blocks-lost": _r("inconclusive", "parts missing", "Part of the recording is missing or may be missing.",
                           "Any pop in a missing part was missed.", "Run the measurement again. Closing other programs may help."),

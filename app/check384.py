@@ -323,7 +323,7 @@ NOT_JUDGED = "not judged"              # a row's verdict in a part that a record
 LOSSY = "Part of a recording may be missing."      # why such a part is not judged
 LOSSY_AGAIN = "Run this part again. Closing other programs may help."
 # ... and one whose expected levels are those of a DAC check that such a recording was used in
-LOSSY_LEVELS = "Part of a recording may be missing in the DAC check, whose levels this part uses."
+LOSSY_LEVELS = "This part uses levels from the DAC check, and part of a recording in that check may be missing."
 LEVELS_AGAIN = "Run DAC: device and path again, then this part."
 
 

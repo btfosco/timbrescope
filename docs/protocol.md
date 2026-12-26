@@ -105,19 +105,20 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   queued, as before. That is now up to 19 output transfers at 192 kHz instead of 5.
   The driver notes when it queues each transfer and when its data arrives. If the queue was empty when a transfer was
   queued, or if every later transfer arrives late by the same amount, frames may be missing. The acquisition is then
-  made once more, unless the first recording overloaded or the measurement would have stopped because of it. The analyzer
+  repeated once, unless the first recording overloaded or the measurement would have stopped because of it. The analyzer
   can therefore get the same signal twice in a row.
-  - An empty queue always counts, at the start and at the end of a recording too. It counts as empty when a transfer was
-    queued more than 0.25 ms after the one before it must have finished. (USB ends a transfer only every 0.125 ms, and the
-    driver notes the time just after it has queued one: 0.25 ms covers both.) For that, the driver follows the pace at which
-    the analyzer's transfers arrive, as long as it is within 250 ppm of the computer's clock.
-  - If the first arrivals are all late by the same amount, the analyzer may have started late, or the computer may only have
-    noticed them late. The driver believes the first only after 0.25 s of even arrivals. If a transfer is queued before
-    that, half a transfer or more after the earlier ones should have finished, frames may be missing: the driver reports the
-    most that can be.
-  - At the end, transfers that only arrive late do not count: a busy computer looks the same.
+  - An empty queue always counts as a possible loss, also at the start and at the end of a recording. The queue counts as
+    empty if a transfer was queued more than 0.25 ms after the one before it must have finished. (USB ends a transfer only
+    every 0.125 ms, and the driver notes the time just after it has queued one: 0.25 ms covers both.) To work out when a
+    transfer must have finished, the driver uses the rate at which the analyzer's transfers arrive, if that rate is within
+    250 ppm of the computer's clock.
+  - If the first arrivals are all late by the same amount, either the analyzer started late or the computer noticed the
+    arrivals late. The driver assumes a late start only after 0.25 s of even arrivals. Until then, if a transfer is queued
+    half a transfer or more after the earlier ones should have finished, frames may be missing. The driver then reports the
+    largest possible loss.
+  - At the end, transfers that only arrive late do not count, because a busy computer has the same effect.
   - At the start, a steady delay that begins within the first five transfers counts only if it is at least half a transfer
-    and 1 ms long (6.3 ms at 192 kHz) and begins in the part that the measurement uses. A shorter one, or one that begins in
+    plus 1 ms long (6.3 ms at 192 kHz) and begins in the part that the measurement uses. A shorter one, or one that begins in
     the part that is thrown away, does not count if the queue was never empty, because it is not known how evenly the first
     transfers of a real analyzer arrive.
   - The time at which a transfer was queued is noted after the driver has handed over both the output and the input
@@ -125,8 +126,8 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   - The thread that reads the transfers asks macOS for a higher quality of service, as in a continuous stream.
   - After a stop the driver waits up to 2 s for the cancelled transfers, tells the analyzer to stop streaming, and waits up to
     0.5 s more for those still missing. If some have not come back by then, nothing more is played or recorded on that
-    connection. Disconnect the analyzer, then connect it again. Before 0.6x the driver went on in that case. What is new to
-    a real analyzer is this refusal and the 0.5 s; a stop whose transfers come back within 2 s sends it what it always did.
+    connection. Disconnect the analyzer, then connect it again. Before 0.6x the driver went on in that case. Only this
+    refusal and the extra 0.5 s are new for a real analyzer. If the transfers come back within 2 s, a stop works as before.
 
   None of this has been tried on a real analyzer.
 

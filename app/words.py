@@ -210,3 +210,11 @@ def mains_nominal(hz: float) -> float:
     """The nominal (50 or 60 Hz) a mains read at `hz` belongs to: the one Mains can be set to, so the one named (a
     family at 50.6 Hz was named "51 Hz" beside a check that said 50)."""
     return min((50.0, 60.0), key=lambda v: abs(v - float(hz)))
+
+
+def sentences(parts) -> str:
+    """Several causes one after the other, each ended by a full stop before the next one; the last as it is given."""
+    out = ""
+    for p in map(str, parts):
+        out += (("" if not out else " " if out[-1] in ".!?" else ". ") + p) if p else ""
+    return out

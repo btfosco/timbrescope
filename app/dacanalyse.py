@@ -1026,7 +1026,7 @@ def _rates_table_now(res: _M.Result) -> None:
 # ---------------------------------------------------------------------------------------------------------------------
 
 CONVERTED_RUN_WORDS = "Measured through a converting player: the readings are of the player and the DAC together."
-LEVELS_LOST_WORDS = ("The DAC's full-scale output and maximum level are the last DAC check's, and part of a recording of that "
+LEVELS_LOST_WORDS = ("The DAC's full-scale output and maximum level come from the last DAC check. Part of a recording in that "
                      "check may be missing. Run DAC: device and path again.")
 _READ_WORDS = {"": "", "up": "one range up", "again": "the first range read again"}
 BROKEN_CAUSE = "for a break in the stream (7.3)"

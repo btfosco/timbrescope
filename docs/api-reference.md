@@ -965,7 +965,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `rate_mismatch` | 409 | The analyzer runs at … kHz but the Analyzer page says |
 | `recipe_exists` | 409 | A sequence of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
-| `recording_lost` | 409 | Part of a recording may be missing, so the clock was not timed. Nothing |
+| `recording_lost` | 409 | Part of a recording may be missing, so the sample-rate settling time was not measured. |
 | `regrade_needs_recalculate` | 409 | Run … was graded by another rule than today's (its noise level or its S/N against |
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the |
 | `run_gone` | 409 | Run … was deleted while the report was made: nothing was written. |

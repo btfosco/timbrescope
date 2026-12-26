@@ -399,7 +399,7 @@ def test_a_sweep_whose_loss_the_repeat_cured_is_an_ordinary_run(ctl):
     assert figures(res) == figures(clean["results"]) and len(figures(res)) > 5
 
 
-WORDS = ("Part of a recording may be missing: up to 62 ms at 0.09 s (632 Hz, −10 dBV). Results from it may be wrong. The run is not "
+WORDS = ("Part of a recording may be missing: up to 62 ms at 0.09 s (632 Hz, −10 dBV). The results may be wrong. This run is not "
          "judged against limits. Run the measurement again. Closing other programs may help.")
 
 
@@ -411,7 +411,7 @@ def test_a_sweep_that_goes_on_with_a_lossy_point_says_where_and_is_not_judged(ct
                               "placeWithinFrames": 2048, "acquisition": "632 Hz, −10 dBV"}]
     k, = lost_checks(res)
     assert (k["level"], k["outcome"], k["text"]) == ("warn", "cannot tell", WORDS)
-    assert r["verdict"] is None and r["ungraded"] == {"L": "Part of a recording may be missing."} == j["results"][0]["notJudged"]
+    assert r["verdict"] is None and r["ungraded"] == {"L": "part of a recording may be missing"} == j["results"][0]["notJudged"]
     assert len(res["steps"]) == len(run(ctl, "tvf")[1]["results"]["steps"])              # every reading is shown
     # the results page: the notice a listening run's loss has, first of those that only advise, and "Not judged"
     p = r["present"]
@@ -419,16 +419,16 @@ def test_a_sweep_that_goes_on_with_a_lossy_point_says_where_and_is_not_judged(ct
     assert n == {"id": "notice:run.losses", "level": "warn", "cause": "run.losses", "action": None, "rows": n["rows"],
                  "head": "Part of a recording may be missing: up to 62 ms at 0.09 s (632 Hz, −10 dBV)",
                  "text": "Part of a recording may be missing: up to 62 ms at 0.09 s (632 Hz, −10 dBV). Run the measurement again. Closing other programs may help."}
-    row, = [x for x in p["checkTable"]["run"] if x["name"] == "Every recording complete"]
+    row, = [x for x in p["checkTable"]["run"] if x["name"] == "Recording completeness"]
     assert n["rows"] == [row["id"]] and row["labelWord"] == "inconclusive"
-    assert p["grade"]["state"] == "ungraded" and p["grade"]["why"] == "Part of a recording may be missing." and p["flags"][0]["text"] == n["head"]
-    assert p["line"]["limit"] == "Limit not judged: Part of a recording may be missing."
+    assert p["grade"]["state"] == "ungraded" and p["grade"]["why"] == "part of a recording may be missing" and p["flags"][0]["text"] == n["head"]
+    assert p["line"]["limit"] == "Limit not judged: part of a recording may be missing"
 
 
 def test_a_limit_that_would_fail_judges_nothing_either_and_without_one_nothing_is_said_of_it(ctl):
     ctl.patch_settings({"limits": {"thd": -200.0}})
     j, r = run(ctl, "thd", [LOSS, LOSS])
-    assert r["verdict"] is None and j["results"][0]["verdict"] is None and r["ungraded"] == {"L": "Part of a recording may be missing."}
+    assert r["verdict"] is None and j["results"][0]["verdict"] is None and r["ungraded"] == {"L": "part of a recording may be missing"}
     assert run(ctl, "thd")[1]["verdict"]["pass"] is False
     lossy = run(ctl, "thd", [LOSS, LOSS])[1]["results"]
     assert LM.ungraded("thd", lossy, {"thd": None, "on": True}) is None
@@ -488,9 +488,9 @@ def test_a_sequence_goes_on_and_its_step_is_not_judged(ctl):
     ctl.qa.transport.lose_in = [dict(LOSS, hz=1000.0), dict(LOSS, hz=1000.0)]
     j = ctl.wait_job(ctl.run_recipe(rid)["id"], 90)
     assert j["state"] == "done", j
-    assert [x.get("notJudged") for x in j["results"]] == [{"L": "Part of a recording may be missing."}, None] and j["results"][1]["verdict"]["pass"]
+    assert [x.get("notJudged") for x in j["results"]] == [{"L": "part of a recording may be missing"}, None] and j["results"][1]["verdict"]["pass"]
     steps = ctl.recipe_runs()[0]["steps"]
-    assert [x["status"] for x in steps] == ["not judged", "passed"] and steps[0]["ungraded"] == {"L": "Part of a recording may be missing."}
+    assert [x["status"] for x in steps] == ["not judged", "passed"] and steps[0]["ungraded"] == {"L": "part of a recording may be missing"}
 
 
 def test_a_record_timed_from_a_change_of_range_is_not_taken_again():
@@ -530,16 +530,24 @@ def entry(frame=8192, frames=3000, within=1, acquisition="1 kHz, −10 dBV"):
 @pytest.mark.parametrize("losses, records, said", [
     ([entry(), entry(48000, 4800)], 1, "Parts of a recording may be missing: up to 162 ms at 2 places, the first at 0.17 s (1 kHz, −10 dBV)"),
     ([entry(), entry(acquisition="2 kHz, −10 dBV")], 2, "Parts of 2 recordings may be missing: up to 125 ms in all, the first at 0.17 s (1 kHz, −10 dBV)"),
+    ([entry(acquisition="Silence (idle noise)")], 1, 'Part of a recording may be missing: up to 62 ms at 0.17 s in "Silence (idle noise)"'),
     ([entry(frames=None, within=480)], 1, "Part of a recording may be missing: up to 10 ms at 0.17 s (1 kHz, −10 dBV)"),
     ([entry(frames=None, within=None)], 1, "Part of a recording may be missing: an unknown length at 0.17 s (1 kHz, −10 dBV)")])
 def test_what_the_warning_says(losses, records, said):
     k = LO.check(losses, records, 48000)
     again = "Run the measurement again. Closing other programs may help."
-    assert k["text"] == f"{said}. Results from it may be wrong. The run is not judged against limits. {again}"
+    assert k["text"] == f"{said}. The results may be wrong. This run is not judged against limits. {again}"
     shown = PR._analogue_check(0, k)
     n = LO.notice([shown], [{"id": "r", "members": [shown["id"]]}], PR.NOTICE_MAX)
     assert len(n["text"]) <= PR.NOTICE_MAX and n["text"].endswith(again) and n["rows"] == ["r"] and n["head"] in said
-    assert shown["name"] == "Every recording complete" and shown["labelWord"] == "inconclusive"
+    assert shown["name"] == "Recording completeness" and shown["labelWord"] == "inconclusive"
+
+
+def test_the_causes_of_several_levels_are_sentences_one_after_the_other():
+    from app.controller import _levels_unjudged
+    rows = [{"summary": f"{lv} dBV: THD+N", "notJudged": {"L": LO.UNGRADED}} for lv in (-30, -10)]
+    assert _levels_unjudged(rows) == ("At -30 dBV: part of a recording may be missing. At -10 dBV: part of a recording may be missing")
+    assert _levels_unjudged(rows + [{"summary": "0 dBV: THD+N"}]).endswith("may be missing. At 0 dBV: It has no verdict.")
 
 
 # -- a DAC run --------------------------------------------------------------------------------------------------------------------
@@ -605,7 +613,7 @@ def test_a_dac_capture_that_stays_lossy_is_shown_and_its_checks_are_not_judged(t
               "two two-clock methods: t1"):
         assert (named[n]["word"], named[n]["reason"]) == ("not shown", "acquisition-lost-here"), n
     assert named["K5 two methods (THD+N, t0)"]["word"] == "confirmed" and named["K5 split against the raw capture (t0)"]["word"] == "confirmed"
-    assert LM.ungraded("thd", res, {"thd": -20.0, "on": True}) == {"L": "Part of a recording may be missing."}
+    assert LM.ungraded("thd", res, {"thd": -20.0, "on": True}) == {"L": "part of a recording may be missing"}
     p = PR.present("thd", {"results": res, "verdict": None, "runId": None})
     assert [n["cause"] for n in p["notices"]].count("run.losses") == 1 and not any("lost-here" in n["cause"] for n in p["notices"])
     row = next(r for r in p["checkTable"]["run"] if r["name"] == "Stream continuity")
@@ -616,7 +624,7 @@ def test_the_reading_one_range_up_is_not_judged_alone(tmp_path):
     _, res, _ = dac_run(tmp_path, "thd", "t0", "up")
     cont = next(k for k in res["dac"]["paths"] if k["name"] == "continuity")
     assert cont["reasons"] == {"t0 one range up": "acquisition-lost-here"}
-    assert res["losses"][0]["acquisition"] == "Tone at 0 dB, one input range up"
+    assert res["losses"][0]["acquisition"] == "Tone at 0 dB, next higher input range"
 
 
 @pytest.mark.parametrize("how", ["drop", "pause"])
@@ -726,8 +734,8 @@ def test_a_characterisation_notes_what_its_records_may_have_lost_with_the_part_t
     fake.lose_in = [dict(at, after=2), dict(at, after=2)]                        # the third record of the noise, and its repeat
     out = CH.run(_Bench(qa), ["shorted"])
     note, = [n for n in out["notes"] if "may be missing" in n]
-    assert note == ("Part of a recording may be missing: up to 50 ms at 0.06 s (outputs silent, 192 kHz sample rate). Figures read from it may "
-                    "be wrong. Do this part again. Closing other programs may help.")
+    assert note == ("Part of a recording may be missing: up to 50 ms at 0.06 s (outputs silent, 192 kHz sample rate). The figures may "
+                    "be wrong. Run this part again. Closing other programs may help.")
     assert note in out["parts"]["shorted"]["notes"]
     fake.lose_in = [dict(at, after=2)]
     assert not any("may be missing" in n for n in CH.run(_Bench(qa), ["shorted"])["notes"])         # (the repeat cured it)

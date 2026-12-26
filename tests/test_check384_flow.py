@@ -241,7 +241,7 @@ def test_part_two_is_not_judged_by_the_levels_of_a_dac_check_that_may_have_lost_
         monkeypatch.setattr(Controller, "_dac_levels", lambda self, *a: dict(levels(self, *a) or {}, levelsLost=True))
         j = _run(c, "dac")
         assert j["state"] == "done" and j["results"][0]["passed"] is False, j["results"]
-        why = "Part of a recording may be missing in the DAC check, whose levels this part uses."
+        why = "This part uses levels from the DAC check, and part of a recording in that check may be missing."
         assert f"not judged. {why} Run DAC: device and path again, then this part." in str(j["results"]), j["results"]
         part = next(p for p in c.check_384_info()["parts"] if p["key"] == "dac")
         assert part["state"] == "notJudged" and {r["verdict"] for r in part["rows"]} == {"not judged"} and part["notes"][0].startswith(why)

@@ -178,6 +178,6 @@ def test_transfers_that_never_come_back_end_the_use_of_the_connection():
         t.stream(bytes(16 * P.CHUNK_BYTES), 5, stop=dev.stop)
     out, handed = t.undrained, len(dev.handed)
     assert out > 0
-    with pytest.raises(TransferError, match=f"^{out} USB transfers to the analyzer did not come back"):
+    with pytest.raises(TransferError, match=f"^{out} USB transfers did not finish after the analyzer was told to stop"):
         t.stream(bytes(8 * P.CHUNK_BYTES), 5)
     assert len(dev.handed) == handed                                             # nothing more is queued
