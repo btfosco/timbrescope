@@ -501,10 +501,10 @@ def test_b_g4_one_run_one_account_in_the_window_the_api_the_report_and_the_csv(t
         assert p["grade"]["state"] == "ungraded" and p["line"]["limit"] == "Limit not judged: " + cause
         # the CSV
         csv = c.run_csv(rid)
-        assert "verdict,Not judged: " + cause + " (graded against the limits saved with the run)" in csv, csv[:3000]
+        assert "verdict,Not judged: " + cause + "\n" in csv.replace("\r", "") and "graded against" not in csv, csv[:3000]
         # the report
         text, out = _report_text(monkeypatch, c, rid)
-        assert "Not judged: " + cause + " · graded against the limits saved with the run" in text, text[:2000]
+        assert "Not judged: " + cause in text and "graded against the limits saved" not in text, text[:2000]
         # Regrade against today's limits, a rule that L fails added: FAIL everywhere, said as today's
         c.set_limit_rules([{"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -200.0}])
         now = c.set_analysis("thd", "as measured", regrade=True, run=rid)

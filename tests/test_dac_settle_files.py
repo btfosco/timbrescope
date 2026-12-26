@@ -611,8 +611,8 @@ def test_every_reading_a_part_can_take_lies_in_its_file_at_the_worst(tmp_path, m
     monkeypatch.setattr(DS, "PLAY_START_S", DS.PLAY_START_MOST_S)
     real_capture, done = DS._FileListener._capture, []
 
-    def capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from):
-        cap = real_capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from)
+    def capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from, **where):
+        cap = real_capture(self, plan, sent, rec, k0, k1, seq, periods, read_s, played_from, **where)
         if not done:
             done.append(1)
             cap = dataclasses.replace(cap, overloaded=True)

@@ -9,6 +9,7 @@ and 192 kHz."""
 import json
 import threading
 import time
+import types
 
 import numpy as np
 import pytest
@@ -148,7 +149,7 @@ def test_an_analyzer_that_pauses_loses_none_and_the_arrivals_look_the_same(whole
 def times(count, fs=48000, depth=None, lost=(), late=(), noticed=()):
     """(handed over, complete) of `count` transfers, the queue `depth` deep: lost {transfer: s that the queue was empty before
     it}; late {transfer: s that it was noticed late}; noticed: as late, and every one after it too."""
-    one, depth = CHUNK / fs, depth or T.stream_depth(fs)
+    one, depth = CHUNK / fs, depth or {48000: 5, 96000: 10, 192000: 19, 384000: 38}[fs]
     lost, late, noticed = dict(lost), dict(late), dict(noticed)
     out, end, shift = [], 100.0, 0.0
     for k in range(count):
@@ -168,10 +169,7 @@ def of(ts, fs=48000, lead=CHUNK, frames=None):
 def test_a_steady_stream_lost_nothing_and_a_busy_computer_that_catches_up_neither():
     assert of(times(200)) == []
     assert of(times(200, late={20: 0.15, 21: 0.11, 60: 0.02, 198: 0.1, 199: 0.06})) == []
-    # a minute at 384 kHz, the two clocks 100 parts per million apart, the arrivals scattered by 0.2 ms
-    rng = np.random.default_rng(3)
-    ts = [(q, a + 1e-4 * (a - 100.0) + abs(rng.normal(0, 2e-4))) for q, a in times(11250, 384000)]
-    assert arrivals.of_acquisition(384000, ts, 8 * CHUNK, (11250 - 16) * CHUNK) == []
+    # (two clocks that differ: tests/test_single_arrivals.py)
 
 
 @pytest.mark.parametrize("fs, lead", [(48000, 1), (192000, 4)])
@@ -183,10 +181,9 @@ def test_a_queue_that_ran_dry_is_told_with_its_place_and_its_length(fs, lead, k)
 
 
 def test_a_loss_near_the_end_is_told_by_when_the_transfer_was_handed_over():
-    """Too few transfers follow it for the arrivals to tell a loss from delay; the bound is what the queue was empty for."""
+    """Too few transfers follow it for the arrivals to tell a loss from delay; the hand-overs tell the length."""
     e, = of(times(20, lost={18: 0.05}))                                          # the block's last transfer, of 20 with the tail
-    assert (e["frame"], e["frames"], e["estimated"], e["placeWithinFrames"]) == (17 * CHUNK, None, True, CHUNK)
-    assert 2400 <= e["withinFrames"] <= 2400 + 49                                # 0.05 s at 48 kHz, and the 1 ms that never shows
+    assert (e["frame"], e["frames"], e["estimated"], e["placeWithinFrames"]) == (17 * CHUNK, 2400, True, CHUNK)     # 0.05 s at 48 kHz
     assert of(times(20, lost={17: 0.05}))[0]["frames"] == 2400                   # (three follow: the arrivals tell the length)
     assert of(times(20, lost={19: 0.05})) == []                                  # before the tail: the block is whole
     # the same two noticed late and no more: handed over in time, so nothing can be missing
@@ -196,7 +193,9 @@ def test_a_loss_near_the_end_is_told_by_when_the_transfer_was_handed_over():
 def test_what_was_thrown_away_is_dropped_and_what_reaches_into_the_block_is_kept_in_it():
     lead = 4
     lost = lambda k: of(times(80, FS, lost={k: 0.05}), FS, lead * CHUNK, 72 * CHUNK)          # noqa: E731
-    assert lost(2) == [] and lost(76) == []                                       # in the lead-in, and after the end
+    short = [of(times(80, FS, lost={k: 0.01}), FS, lead * CHUNK, 72 * CHUNK) for k in (1, 2)]       # 1920 frames
+    assert short == [[], []] and lost(76) == []       # in the lead-in, and after the end
+    assert [e["frame"] for e in lost(2)] == [0]                                   # 9600 frames missing from its third transfer on: into the block
     at = lost(4)
     assert [(e["frame"], e["placeWithinFrames"]) for e in at] == [(0, CHUNK)]     # right before the block's first frame
     # told from the arrivals alone, just before a transfer that was noticed later still: in it, or in the one after it. Where
@@ -261,7 +260,7 @@ def test_the_second_plays_the_same_and_nothing_else():
     assert len(played) == 2 and played[0] == played[1]
 
 
-@pytest.mark.parametrize("gate", ["disarmed", "ceiling", "outputs", "limit"])
+@pytest.mark.parametrize("gate", ["disarmed", "ceiling", "outputs", "limit", "connection", "live"])
 def test_every_gate_is_asked_again_before_the_second(gate):
     """What changes between the two as another thread would change it: right after the first record is back."""
     qa, fake = analyzer()
@@ -277,6 +276,10 @@ def test_every_gate_is_asked_again_before_the_second(gate):
                 qa.arm(-30.0)
             elif gate == "outputs":
                 qa.arm(0.0, channels="R")
+            elif gate == "connection":
+                qa.connected = False
+            elif gate == "live":
+                qa._live = types.SimpleNamespace(running=True, _thread=None)
             else:
                 qa.input_over = {"channel": "L", "peakV": 41.0, "read": "", "words": "past the limit"}
         return rec
@@ -291,8 +294,37 @@ def test_every_gate_is_asked_again_before_the_second(gate):
     else:
         with pytest.raises(Exception) as e:
             qa.record(8 * CHUNK, tone_hz=1000.0, tone_dbv=-10.0)
-        assert type(e.value).__name__ == {"ceiling": "AboveCeiling", "outputs": "NotArmed"}[gate]
+        assert type(e.value).__name__ == {"ceiling": "AboveCeiling", "outputs": "NotArmed", "connection": "NotConnected", "live": "QA403Error"}[gate]
     assert fake.streams == n + 1                                        # nothing played a second time
+
+
+@pytest.mark.parametrize("change", ["scale", "pin"])
+def test_the_second_is_played_by_the_output_settings_of_its_own_moment(change):
+    """An attenuator put after the outputs, or an output range pinned, between the two: the second plays the same at the
+    device, through what is there now."""
+    qa, fake = analyzer()
+    real, ranges = QA403._play_once, []
+
+    def once(self, *a, **k):
+        rec = real(self, *a, **k)
+        ranges.append(rec.output_range)
+        if len(ranges) == 1:
+            if change == "scale":
+                qa.pad_db = 6.0
+            else:
+                qa.output_pin = 18
+        return rec
+    qa._play_once = once.__get__(qa)
+    played, stream = [], fake._stream
+    fake._stream = lambda out: (played.append(np.frombuffer(out, "<i4").astype(float)), stream(out))[1]
+    fake.lose_in = [dict(LOSS)]
+    rec = qa.record(8 * CHUNK, tone_hz=1000.0, tone_dbv=-10.0)
+    assert rec.repeated and len(played) == 2
+    volts = [np.abs(p).max() * 10 ** (r / 20) for p, r in zip(played, ranges)]          # on the output leg, to a constant
+    if change == "scale":
+        assert volts[1] / volts[0] == pytest.approx(10 ** (6 / 20), rel=0.02)            # 6 dB more before 6 dB of attenuation
+    else:
+        assert ranges[0] < 18 == ranges[1] and volts[1] / volts[0] == pytest.approx(1.0, rel=0.02)
 
 
 def test_a_record_past_the_inputs_limit_is_not_taken_again():
@@ -313,10 +345,14 @@ def test_what_is_thrown_away_is_neither_taken_again_nor_counted_and_one_no_forbi
     assert rec.losses and t == {"repeated": 0, "withLosses": 0, "losses": []} and fake.streams == 1
     asked = []
     fake.lose_in = [dict(LOSS)]
-    with A.counted() as t, A.acquiring(again=lambda: asked.append(1) or True), A.acquiring("the sweep", again=False):
+    with A.counted() as t, A.acquiring(again=lambda rec: asked.append(rec) or True), A.acquiring("the sweep", again=False):
         rec = qa.record(8 * CHUNK)
-    assert (t["repeated"], t["withLosses"], t["losses"][0]["of"]) == (0, 1, "the sweep") and fake.streams == 2 and asked == [1]
-    assert A.used() and A.may_repeat()                                 # all of it undone after
+    assert (t["repeated"], t["withLosses"], t["losses"][0]["of"]) == (0, 1, "the sweep") and fake.streams == 2
+    assert A.used() and A.may_repeat(rec)                              # all of it undone after
+    fake.lose_in = [dict(LOSS)]
+    with A.acquiring(again=lambda rec: asked.append(rec) or True), A.acquiring("the sweep"):
+        qa.record(8 * CHUNK)
+    assert fake.streams == 4 and [bool(r.losses) for r in asked] == [True]      # asked once, with the record before it
 
 
 # -- a run ----------------------------------------------------------------------------------------------------------------------
@@ -345,7 +381,7 @@ def run(c, m, lose=()):
 
 
 def lost_checks(res):
-    return [k for k in res["checks"] if k.get("id") == LO.CHECK]
+    return [k for k in res["checks"] if k.get("id") == "run.losses"]
 
 
 AT_ONE = dict(LOSS, hz=640.0)                                          # one of the sweep's points: 632.5 Hz
@@ -375,22 +411,24 @@ def test_a_sweep_that_goes_on_with_a_lossy_point_says_where_and_is_not_judged(ct
                               "placeWithinFrames": 2048, "acquisition": "632 Hz, −10 dBV"}]
     k, = lost_checks(res)
     assert (k["level"], k["outcome"], k["text"]) == ("warn", "cannot tell", WORDS)
-    assert r["verdict"] is None and r["ungraded"] == {"L": LO.UNGRADED} == j["results"][0]["notJudged"]
+    assert r["verdict"] is None and r["ungraded"] == {"L": "Part of a recording may be missing."} == j["results"][0]["notJudged"]
     assert len(res["steps"]) == len(run(ctl, "tvf")[1]["results"]["steps"])              # every reading is shown
     # the results page: the notice a listening run's loss has, first of those that only advise, and "Not judged"
     p = r["present"]
     n = p["notices"][0]
-    assert n == {"id": "notice:run.losses", "level": "warn", "cause": "run.losses", "action": None, "rows": [k2["id"] for k2 in p["checkTable"]["run"] if k2["family"] == "acqlost"],
+    assert n == {"id": "notice:run.losses", "level": "warn", "cause": "run.losses", "action": None, "rows": n["rows"],
                  "head": "Part of a recording may be missing: up to 62 ms at 0.09 s (632 Hz, −10 dBV)",
                  "text": "Part of a recording may be missing: up to 62 ms at 0.09 s (632 Hz, −10 dBV). Run the measurement again. Closing other programs may help."}
-    assert p["grade"]["state"] == "ungraded" and p["grade"]["why"] == LO.UNGRADED and p["flags"][0]["text"] == n["head"]
+    row, = [x for x in p["checkTable"]["run"] if x["name"] == "Every recording complete"]
+    assert n["rows"] == [row["id"]] and row["labelWord"] == "inconclusive"
+    assert p["grade"]["state"] == "ungraded" and p["grade"]["why"] == "Part of a recording may be missing." and p["flags"][0]["text"] == n["head"]
     assert p["line"]["limit"] == "Limit not judged: Part of a recording may be missing."
 
 
 def test_a_limit_that_would_fail_judges_nothing_either_and_without_one_nothing_is_said_of_it(ctl):
     ctl.patch_settings({"limits": {"thd": -200.0}})
     j, r = run(ctl, "thd", [LOSS, LOSS])
-    assert r["verdict"] is None and j["results"][0]["verdict"] is None and r["ungraded"] == {"L": LO.UNGRADED}
+    assert r["verdict"] is None and j["results"][0]["verdict"] is None and r["ungraded"] == {"L": "Part of a recording may be missing."}
     assert run(ctl, "thd")[1]["verdict"]["pass"] is False
     lossy = run(ctl, "thd", [LOSS, LOSS])[1]["results"]
     assert LM.ungraded("thd", lossy, {"thd": None, "on": True}) is None
@@ -402,7 +440,8 @@ def test_every_measurement_counts_and_says_it(ctl):
              "imd": "60.1 Hz and 7 kHz, −6 dBV"}
     ctl.patch_settings({"fr": {"len": 65536, "level": -6.0, "range": 6}})
     for m, said in names.items():
-        res = run(ctl, m, [LOSS, LOSS])[1]["results"]
+        # (the wave's first acquisition is a short one that only finds the level: none of the run's)
+        res = run(ctl, m, [dict(LOSS, after=1)] * 2 if m == "wave" else [LOSS, LOSS])[1]["results"]
         assert res["acquisitions"]["withLosses"] == 1 and len(lost_checks(res)) == 1, m
         if m != "tvl":
             assert [e["acquisition"] for e in res["losses"]] == [said], m
@@ -449,9 +488,9 @@ def test_a_sequence_goes_on_and_its_step_is_not_judged(ctl):
     ctl.qa.transport.lose_in = [dict(LOSS, hz=1000.0), dict(LOSS, hz=1000.0)]
     j = ctl.wait_job(ctl.run_recipe(rid)["id"], 90)
     assert j["state"] == "done", j
-    assert [x.get("notJudged") for x in j["results"]] == [{"L": LO.UNGRADED}, None] and j["results"][1]["verdict"]["pass"]
+    assert [x.get("notJudged") for x in j["results"]] == [{"L": "Part of a recording may be missing."}, None] and j["results"][1]["verdict"]["pass"]
     steps = ctl.recipe_runs()[0]["steps"]
-    assert [x["status"] for x in steps] == ["not judged", "passed"] and steps[0]["ungraded"] == {"L": LO.UNGRADED}
+    assert [x["status"] for x in steps] == ["not judged", "passed"] and steps[0]["ungraded"] == {"L": "Part of a recording may be missing."}
 
 
 def test_a_record_timed_from_a_change_of_range_is_not_taken_again():
@@ -473,8 +512,11 @@ def test_a_record_timed_from_a_change_of_range_is_not_taken_again():
     assert long and raw.meta["acquisitions"] == {"repeated": 0, "withLosses": 1}
 
 
-def test_the_wait_before_a_listening_run_is_no_part_of_its_count(ctl):
+def test_the_wait_before_a_listening_run_is_no_part_of_its_count(ctl, monkeypatch):
+    real, waits = QA403._play_once, []
+    monkeypatch.setattr(QA403, "_play_once", lambda self, *a, **k: (waits.append(real(self, *a, **k)), waits[-1])[1])
     j, r = run(ctl, "pop", [LOSS])
+    assert [len(w.losses) for w in waits if w.losses] == [1] and not any(w.repeated for w in waits)      # it was noticed, and only waited by
     assert r["results"]["acquisitions"] == {"repeated": 0, "withLosses": 0} and r["results"]["losses"] == [] and r["verdict"] is not None
 
 
@@ -492,10 +534,11 @@ def entry(frame=8192, frames=3000, within=1, acquisition="1 kHz, −10 dBV"):
     ([entry(frames=None, within=None)], 1, "Part of a recording may be missing: an unknown length at 0.17 s (1 kHz, −10 dBV)")])
 def test_what_the_warning_says(losses, records, said):
     k = LO.check(losses, records, 48000)
-    assert k["text"] == f"{said}. {LO.SAID} {LO.AGAIN}"
+    again = "Run the measurement again. Closing other programs may help."
+    assert k["text"] == f"{said}. Results from it may be wrong. The run is not judged against limits. {again}"
     shown = PR._analogue_check(0, k)
     n = LO.notice([shown], [{"id": "r", "members": [shown["id"]]}], PR.NOTICE_MAX)
-    assert len(n["text"]) <= PR.NOTICE_MAX and n["text"].endswith(LO.AGAIN) and n["rows"] == ["r"] and n["head"] in said
+    assert len(n["text"]) <= PR.NOTICE_MAX and n["text"].endswith(again) and n["rows"] == ["r"] and n["head"] in said
     assert shown["name"] == "Every recording complete" and shown["labelWord"] == "inconclusive"
 
 
@@ -503,7 +546,8 @@ def test_what_the_warning_says(losses, records, said):
 
 def dac_run(tmp_path, meas, part, which="", times=2, how="drop", **settings):
     """A run of a DAC on the simulated analyzer, the first `times` records of one capture's losing 3000 frames in the
-    reading (`which`: "", "up" or "again"): (raw, results, the captures' names as they were recorded)."""
+    reading (`which`: "", "up" or "again"): (raw, results, the captures' names as they were recorded, each with whether
+    its record was noticed to have lost some)."""
     from tests.test_dac_app_acquire import SLOW, _analyzer, _ctx, _settings
     fake, qa = _analyzer()
     s = _settings(**dict(dict(source="Audio device", device=SLOW, acquisitionS=0.3, checks="Rate, level and continuity"), **settings))
@@ -521,6 +565,14 @@ def dac_run(tmp_path, meas, part, which="", times=2, how="drop", **settings):
     def takes(out, in_flight=None, started=None, stop=None, stop_gate=None, times=None):
         return stream(out, in_flight, started, stop, stop_gate, times)
     fake.stream = takes
+    play = qa._play_once
+
+    def once(*a, **k):
+        n = len(seen)
+        rec = play(*a, **k)
+        seen[n:] = [x + (bool(rec.losses),) for x in seen[n:]]
+        return rec
+    qa._play_once = once
     raw = E.ACQUIRE[meas](_ctx(qa, s, tmp_path))
     return raw, E.ANALYSE[meas](raw, s), seen
 
@@ -531,7 +583,7 @@ def paths(res):
 
 def test_a_dac_capture_that_plays_on_is_taken_again_and_the_run_is_clean(tmp_path):
     raw, res, seen = dac_run(tmp_path, "thd", "t1", times=1)
-    assert seen[:2] == [("t1", ""), ("t1", "")] and res["acquisitions"] == {"repeated": 1, "withLosses": 0}
+    assert seen[:2] == [("t1", "", True), ("t1", "", False)] and res["acquisitions"] == {"repeated": 1, "withLosses": 0}
     assert paths(res)["continuity"][0] == "confirmed" and "losses" not in res
     row = raw.meta["parts"][0]
     assert "losses" not in row["meta"]
@@ -553,7 +605,7 @@ def test_a_dac_capture_that_stays_lossy_is_shown_and_its_checks_are_not_judged(t
               "two two-clock methods: t1"):
         assert (named[n]["word"], named[n]["reason"]) == ("not shown", "acquisition-lost-here"), n
     assert named["K5 two methods (THD+N, t0)"]["word"] == "confirmed" and named["K5 split against the raw capture (t0)"]["word"] == "confirmed"
-    assert LM.ungraded("thd", res, {"thd": -20.0, "on": True}) == {"L": LO.UNGRADED}
+    assert LM.ungraded("thd", res, {"thd": -20.0, "on": True}) == {"L": "Part of a recording may be missing."}
     p = PR.present("thd", {"results": res, "verdict": None, "runId": None})
     assert [n["cause"] for n in p["notices"]].count("run.losses") == 1 and not any("lost-here" in n["cause"] for n in p["notices"])
     row = next(r for r in p["checkTable"]["run"] if r["name"] == "Stream continuity")
@@ -571,7 +623,7 @@ def test_the_reading_one_range_up_is_not_judged_alone(tmp_path):
 def test_a_capture_between_two_pilots_is_not_taken_again(tmp_path, how):
     """The feed plays once, in step with its record."""
     raw, res, seen = dac_run(tmp_path, "dac", "zero", how=how, zero="Dither alone (AES17)", rate=44100, times=99)
-    assert seen.count(("zero", "")) >= 2                      # one after another with lower pilots: the last is kept, and counts
+    assert seen.count(("zero", "", True)) >= 2                # one after another with lower pilots: the last is kept, and counts
     assert res["acquisitions"] == {"repeated": 0, "withLosses": 1} and res["losses"][0]["acquisition"] == "Silence (idle noise)"
     assert [r["name"] for r in raw.meta["parts"] if r["meta"].get("losses")] == ["zero"]
     cont = next(k for k in res["dac"]["paths"] if k["name"] == "continuity")
@@ -582,28 +634,18 @@ def test_a_capture_between_two_pilots_is_not_taken_again(tmp_path, how):
 def test_a_capture_replaced_by_one_with_lower_pilots_takes_its_loss_with_it(tmp_path):
     """The first record of the two only shows that the pilots have to play lower: nothing is read from it."""
     raw, res, seen = dac_run(tmp_path, "dac", "zero", zero="Dither alone (AES17)", times=1)
-    assert seen.count(("zero", "")) >= 2
+    got = [lossy for part, which, lossy in seen if (part, which) == ("zero", "")]
+    assert got[0] is True and got[1:] and not any(got[1:])                                 # noticed in the first alone
     assert res["acquisitions"] == {"repeated": 0, "withLosses": 0} and "losses" not in res
     assert not any(r["meta"].get("losses") for r in raw.meta["parts"])
     cont = next(k for k in res["dac"]["paths"] if k["name"] == "continuity")
     assert cont["word"] == "confirmed"
 
 
-def test_only_the_last_record_counted_is_taken_back():
-    class Rec:
-        losses = [{"frame": 1}, {"frame": 2}]
-    with A.counted() as outside:
-        A.with_losses([{"frame": 9}], "first", 48000)
-        with A.counted() as inside:
-            A.with_losses(Rec.losses, "second", 48000)
-            A.replaced(None)
-            assert inside["withLosses"] == 1 and outside["withLosses"] == 2
-            A.replaced(Rec)
-    assert inside == {"repeated": 0, "withLosses": 0, "losses": []}
-    assert outside["withLosses"] == 1 and [e["frame"] for e in outside["losses"]] == [9]
-
-
-def test_a_test_file_plays_on_so_no_capture_of_it_is_taken_again(tmp_path, monkeypatch):
+@pytest.mark.parametrize("where, told", [("end", None), ("start", 0)])
+def test_a_test_file_plays_on_so_no_capture_of_it_is_taken_again(tmp_path, monkeypatch, where, told):
+    """The -60 dB file is read in two records: the one its header is in, and one on a lower range, placed from the header. Frames
+    lost after the header take nothing from the second one; frames lost before it move its place in the file."""
     from tests import test_dac_file_player as FP
     fake, qa = FP._settling()
     s = FP._settings()
@@ -613,9 +655,12 @@ def test_a_test_file_plays_on_so_no_capture_of_it_is_taken_again(tmp_path, monke
 
     def stream(out, in_flight=None, started=None, stop=None, stop_gate=None, times=None):
         w = A._NOW.what if isinstance(A._NOW.what, dict) else {}
-        if A.used() and w.get("part") == "t60":                      # each record of it that is used, near its end
+        if A.used() and w.get("part") == "t60":
             planted.append(1)
-            fake.lose_in = [{"frame": len(out) // P.FRAME_BYTES - 6 * CHUNK, "frames": 3000}]
+            if where == "end":                                       # each record of it that is used, near its end
+                fake.lose_in = [{"frame": len(out) // P.FRAME_BYTES - 6 * CHUNK, "frames": 3000}]
+            elif len(planted) == 1:                                  # the first alone, before the file plays in it
+                fake.lose_in = [{"frame": 2 * CHUNK, "frames": 3000}]
         return real(out, in_flight, started, stop, stop_gate, times)
     fake.stream = stream
 
@@ -623,21 +668,25 @@ def test_a_test_file_plays_on_so_no_capture_of_it_is_taken_again(tmp_path, monke
         asked.append(details["number"])
         player(details["number"])
     raw = E.ACQUIRE["thd"](FP._ctx(qa, s, tmp_path, pause=pause))
-    assert asked == [1, 2] and planted                                            # each file asked for and played once
-    assert raw.meta["acquisitions"] == {"repeated": 0, "withLosses": len(planted)}
+    assert asked == [1, 2] and len(planted) == 2                                  # each file asked for and played once
+    assert raw.meta["acquisitions"] == {"repeated": 0, "withLosses": 1}
     rows = {r["name"]: r["meta"] for r in raw.meta["parts"]}
-    assert "losses" not in rows["t0"] and rows["t60"]["losses"]
+    assert "losses" not in rows["t0"] and len(rows["t60"]["losses"]) == 1
+    if told is not None:
+        assert rows["t60"]["losses"][0]["frame"] == told
     assert {e["acquisition"] for e in raw.meta["acquisitionLosses"]} == {"Tone at −60 dB"}
 
 
-def test_the_checks_that_need_a_whole_record():
+def test_the_checks_that_need_a_whole_record(monkeypatch):
     """Which checks are not judged, by the part whose record lost frames (the list of docs/api.md)."""
-    from dac.model import PathCheck, Result
-    parts = {n: object() for n in ("t0", "t1", "ratecheck", "t20", "toggle:17", "sublsb", "n1", "n", "left", "right", "staircase", "known:0")}
+    from dac import pathcheck as PCK
+    from dac.model import MeasInput, PathCheck, Result
+    parts = {n: object() for n in ("t0", "t1", "ratecheck", "toggle:17", "n1", "n", "left", "right", "staircase", "known:0")}
+    monkeypatch.setattr(PCK, "_scale_from", lambda inp, ch=None: (None, ()))      # (what a scale comes from: tests/test_single_repeats.py)
 
     def judged(name, check, part, **record):
         res = Result(procedure=name, checks=[PathCheck(check, "failed", "It failed.")])
-        DA._lossy_checks(res, name, record, parts, [(part, "")])
+        DA._lossy_checks(res, name, MeasInput(parts=parts, settings={"dac": {"fullScaleV": 2.0}}, record=record), [(part, "")])
         return res.checks[0].reason != "acquisition-lost-here"
     for name, check, part in (("path.rate", "rate", "ratecheck"), ("path.level", "level", "t0"), ("path.toggle", "word length (toggle)", "toggle:17"),
                               ("path.sublsb", "word length (sub-LSB tone)", "sublsb"), ("path.dither", "word length (dither)", "n1"),
@@ -647,12 +696,12 @@ def test_the_checks_that_need_a_whole_record():
         assert not judged(name, check, part), check
         assert judged(name, check, "staircase" if part != "staircase" else "t1"), check
     res = Result(procedure="path.toggle", checks=[PathCheck("word length (toggle)", "not shown", "The toggle signals: not measured in this run.")])
-    DA._lossy_checks(res, "path.toggle", {}, dict(parts, zero=object()), [("zero", "")])
+    DA._lossy_checks(res, "path.toggle", MeasInput(parts=dict(parts, zero=object()), settings={}), [("zero", "")])
     assert res.checks[0].reason != "acquisition-lost-here"                                    # not played is not lost
     for check in ("readback", "K1 the analyzer's own figure", "K3 with and without a low-pass"):
         assert judged("checks", check, "t1"), check
     said = NM.describe("rate", "not shown", "acquisition-lost-here")
-    assert said["word"] == "not judged" and said["do"] == LO.AGAIN
+    assert said["word"] == "not judged" and said["do"] == "Run the measurement again. Closing other programs may help."
 
 
 # -- the analyzer's characterisation, and the 384 kHz check ----------------------------------------------------------------------------
@@ -693,31 +742,61 @@ def test_a_baseline_read_from_a_lossy_record_is_saved_and_flagged(tmp_path):
         real = []
         keep = c._keep_baseline_of
         c._keep_baseline_of = lambda results, passed, *a, **k: (real.append(dict(passed)), keep(results, passed, *a, **k))[1]
-        play, once = QA403._play_once, [2]
+        play, once, got = QA403._play_once, [2], []
 
         def lossy(self, *a, **k):
-            rec = play(self, *a, **k)
-            if k.get("tone_hz") and A._NOW.tallies and once[0]:       # the first tone of the baseline, and its repeat
+            mine = k.get("tone_hz") and A._NOW.tally is not None and A._NOW.counts and once[0]
+            if mine:                                                 # the first tone the baseline reads, and its repeat
                 once[0] -= 1
-                rec.losses = [{k: v for k, v in entry().items() if k != "acquisition"}]
+                self.transport.lose_in = [dict(LOSS, frame=signals.lead_frames(self.sample_rate) + a[0] // 2)]
+            rec = play(self, *a, **k)
+            if mine:
+                got.append(bool(rec.losses))
             return rec
         QA403._play_once = lossy
         try:
             j, _ = _through(c, _start(c, steps=[], baseline="unbalanced"))
         finally:
             QA403._play_once = play
-        assert j["state"] == "done" and once == [0], j
+        assert j["state"] == "done" and got == [True, True], j
         assert real[0]["thd"] is False and real[0]["noise"] is True
         assert {b["wiring"]: b for b in c.characterisation()["baselines"]}["unbalanced"]["state"] == "flagged"
     finally:
         c.shutdown()
 
 
-def test_the_384_khz_check_notes_it_too(monkeypatch):
-    def quiet(ctx):
-        A.with_losses([{k: v for k, v in entry(frame=38400, frames=19200).items() if k != "acquisition"}], "silence", 384000)
-        return CK.record([], None, ["another"])
-    monkeypatch.setattr(CK, "_run_quiet", quiet)
-    assert CK.run_quiet(_Bench(None))["notes"] == [
-        "another", "Part of a recording may be missing: up to 50 ms at 0.10 s (outputs silent, 384 kHz sample rate). Figures read from it may "
-                   "be wrong. Do this part again. Closing other programs may help."]
+def test_the_384_khz_check_is_not_judged_with_a_lossy_record_and_can_be_run_again(tmp_path):
+    """Its first part, whole, on the simulated analyzer: a record of noise and the one made in its place lose 50 ms. The
+    part passes neither, 384 kHz is not offered for it, and the same part run again without a loss counts."""
+    from tests.test_check384_flow import _run
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "c"), demo=True, fake_realtime=False)
+    try:
+        c.connect()
+        c.qa.settle_s = 0.0
+        at = {"frame": 30 * CHUNK, "frames": 9600}
+        real, lose, got = QA403._play_once, [2], []
+
+        def lossy(self, n, *a, **k):
+            if lose[0] and A._NOW.tally is not None and A.used() and self.sample_rate == 384000 and n > 64 * CHUNK:
+                lose[0] -= 1
+                self.transport.lose_in = [dict(at)]
+                rec = real(self, n, *a, **k)
+                got.append(len(rec.losses))
+                return rec
+            return real(self, n, *a, **k)
+        QA403._play_once = lossy
+        try:
+            j = _run(c, "quiet")
+        finally:
+            QA403._play_once = real
+        assert j["state"] == "done" and got == [1, 1], j
+        info = c.check_384_info()
+        part = next(p for p in info["parts"] if p["key"] == "quiet")
+        assert part["state"] == "notJudged" and part["rows"] and {r["verdict"] for r in part["rows"]} == {"not judged"}
+        assert part["notes"][0].startswith("Part of a recording may be missing: up to ")
+        assert info["available"] is False and info["case"] in ("partMissing", "notJudged") and "failed" not in info["words"]
+        assert _run(c, "quiet")["state"] == "done"
+        part = next(p for p in c.check_384_info()["parts"] if p["key"] == "quiet")
+        assert part["state"] == "passed" and {r["verdict"] for r in part["rows"]} == {"pass"}
+    finally:
+        c.shutdown()
