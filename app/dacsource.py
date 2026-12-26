@@ -4416,8 +4416,7 @@ class _FileListener:
         """The capture that is frames k0 to k1 of a play's record. `since`: the frame of the record that its place in the
         file was counted from (its first, where the clock placed it; the file's start as the header was found in it).
         `moved`: what the header's own record lost that moves that place, told at the capture's start."""
-        cut = rec.part(k0, k1 - k0, since=since)
-        lost = _RUN.lost_of(cut)
+        lost = _RUN.lost_of(rec.part(k0, k1 - k0, since=since)) if lossy(rec) else {}
         if moved:
             lost = {"losses": [dict(e, frame=0) for e in moved] + lost.get("losses", [])}
         left = np.asarray(rec.left, float)[k0:k1]
