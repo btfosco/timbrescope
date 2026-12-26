@@ -39,6 +39,7 @@ import numpy as np
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
 from qa403.errors import NotArmed, OtherUnit, TransferError
 from qa403 import protocol as P
+from qa403.acquisitions import acquiring, lossy, replaced
 from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403 import measure as M
 from qa403.fake import FakeAnalyzer, LoudspeakerDriver
@@ -9105,6 +9106,9 @@ class Controller:
                 if outcome == "noTone":
                     raise ApiError(409, "no_tone", f"The tone did not arrive on IN {heard_on}, so the clock was not timed."
                                                    " Nothing was saved. Check the loopback.", readings=reads)
+                if outcome == "lost":
+                    raise ApiError(409, "recording_lost", "Part of a recording may be missing, so the clock was not timed. Nothing "
+                                                          f"was saved. Measure it again. {LO.OTHERS}", readings=reads)
                 self._save_relock(qa, qa.info.serial if qa.info else "", rate0, wiring["in"], reads, steady_from)
                 self._relocking = None                     # (the figure saved: the timing is over)
                 self._driver_from(qa)
@@ -9159,14 +9163,15 @@ class Controller:
         change. Called without the lock. `stop` ends it (set here too when `holds()` says what it was allowed on no
         longer stands). An input past its limit in a reading ends it at once (NotArmed, the driver's words), as it ends
         any run. ([{t, thdn, dbv, tone}], the figure or None, outcome: "steady", "gaveUp", "noTone" (no reading showed
-        the tone) or "stopped")."""
+        the tone), "lost" (not steady, and some readings left out) or "stopped"). Each reading is timed from the change, so
+        none is taken again for lost frames: one whose record may have lost some is left out."""
         clock = self._relock_clock
         changed = getattr(qa, "rate_changed_at", None)
         t0 = clock() if changed is None else float(changed)
         expect = self.RELOCK_TONE_DBV if expect_dbv is None else float(expect_dbv)
         reads: List[dict] = []
         steady_from = None
-        heard = False
+        heard = lost = False
         pin = qa.output_pin
         qa.output_pin = None                           # the automatic output range for its tone, whatever the page pins
         try:
@@ -9183,7 +9188,8 @@ class Controller:
                     break
                 nxt = clock() + self.RELOCK_POLL_S     # the next reading starts this long after this one starts
                 try:
-                    rec = qa.record(32768, tone_hz=self.RELOCK_TONE_HZ, tone_dbv=self.RELOCK_TONE_DBV, channels=chans)
+                    with acquiring(again=False):
+                        rec = qa.record(32768, tone_hz=self.RELOCK_TONE_HZ, tone_dbv=self.RELOCK_TONE_DBV, channels=chans)
                 except Exception:
                     if stop.is_set():                  # disarmed by Outputs off as it began: stopped, not failed
                         break
@@ -9194,6 +9200,10 @@ class Controller:
                 if getattr(rec, "over_input", False) or over is not None:
                     raise NotArmed((over or {}).get("words") if isinstance(over, dict) else
                                    "An input read past what the analyzer's inputs take: the outputs were stopped.")
+                if lossy(rec):
+                    replaced(rec)
+                    lost = True
+                    continue
                 r = M.analyse_tone((rec.left if "L" in chans else rec.right).astype(float), qa.sample_rate,
                                    rec.tone_hz or self.RELOCK_TONE_HZ, 20.0, 20000.0)
                 v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
@@ -9213,7 +9223,7 @@ class Controller:
             return reads, None, "stopped"
         if steady_from is not None:
             return reads, steady_from, "steady"
-        return reads, None, ("gaveUp" if heard else "noTone")
+        return reads, None, ("lost" if lost else "gaveUp" if heard else "noTone")
 
     def _save_relock(self, qa, serial: str, rate: int, wiring: str, reads: List[dict], steady_from: Optional[float]) -> None:
         """(the lock held) A timed relock saved with the analyzer's baseline for that rate and wiring (a stub where no
@@ -9286,6 +9296,9 @@ class Controller:
                 rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels=w["channels"])
             finally:
                 qa.disarm()
+            if lossy(rec):
+                raise ApiError(409, "recording_lost", f"Part of the recording may be missing, so the {'attenuator' if what == 'pad' else 'gain before the inputs'} was not measured. "
+                                                      f"Nothing was saved. Measure it again. {LO.OTHERS}")
             gains = {}
             for c, x in (("L", rec.left), ("R", rec.right)):
                 if c not in w["channels"]:             # its output silent: nothing to read there
@@ -11404,6 +11417,7 @@ class Controller:
                 # [design 7.2 item 7]: the range whose basis each L2 is kept on (aes17.max_levels), so a later run puts
                 # it on its own tone's range by the steps between the two, never twice
                 "l2BasisRange": rec.get("l2BasisRange"),
+                "levelsLost": bool(rec.get("levelsLostIn")),      # (part of a recording they were read from may be missing)
                 "gainDbVfs": gain, "gainDbVfsByChannel": by,
                 # the part, level and input range that gain was read at, and the range it is on (aes17.max_levels)
                 "gainSource": rec.get("gainSource"), "gainBasisRange": rec.get("gainBasisRange"),
@@ -12571,7 +12585,8 @@ class Controller:
     def _c384_keep(self, job: Job, part: str, rec: dict, fw0: Any) -> str:
         """(the lock held) A part's record kept for the unit that owns the job, and its one line: a cancel at any moment
         before the record is written keeps nothing; nor does another unit or firmware at its end than at its start (the
-        owner's decision of 16 December 2026)."""
+        owner's decision of 16 December 2026). One not judged, for a recording that may have lost frames, never takes the
+        place of a part that passed with this firmware."""
         from . import check384 as CK
         if job.cancel.is_set():
             raise E.Cancelled("cancelled")
@@ -12581,12 +12596,21 @@ class Controller:
             raise ValueError("the analyzer at the end of the part is not the one it started on (another unit, "
                              "or another firmware): nothing was saved")
         rec["firmware"] = fw0
-        CK.keep(self.store, self._c384_key(job.char_unit), part, rec)
+        key, name = self._c384_key(job.char_unit), CK.PART_NAMES[part][0].lower() + CK.PART_NAMES[part][1:]
+        if rec.get("notJudged"):
+            stands = CK.part_state((CK.kept(self.store, key) or {}).get(part), fw0, part) == "passed"
+            if not stands:
+                CK.keep(self.store, key, part, rec)
+                self._baselines = None
+            rec["passed"] = False
+            return (f"The 384 kHz check, {name}: not judged. {rec['notJudged']} Run this part again. Closing other programs "
+                    "may help." + (" The check that passed before still counts." if stands else ""))
+        CK.keep(self.store, key, part, rec)
         self._baselines = None
         rec["passed"] = CK.passed(rec, part)
         verdict = "passed" if rec["passed"] else "failed"
         bad = [r for r in rec.get("rows") or [] if r.get("verdict") != "pass"]
-        return (f"The 384 kHz check, {CK.PART_NAMES[part][0].lower() + CK.PART_NAMES[part][1:]}: {verdict}"
+        return (f"The 384 kHz check, {name}: {verdict}"
                 + (f", {len(bad)} of {len(rec['rows'])} figures not within their limits" if bad else "")
                 + ". Saved for this analyzer.")
 
@@ -12654,7 +12678,7 @@ class Controller:
         from qa403.acquisitions import counted
         raws: Dict[int, Any] = {}
         levels: Dict[str, Any] = {}
-        losses: List[str] = []
+        tallies: List[Any] = []
         unheard384: Optional[str] = None
         for k, fs in enumerate((CK.BESIDE, CK.RATE)):
             progress(k, 2, f"The DAC's tones, read at {fs // 1000} kHz")
@@ -12675,8 +12699,8 @@ class Controller:
                                      "was played at " + f"{fs // 1000} kHz and nothing was saved. Run the DAC check, then this part again.")
                 try:
                     with counted() as tally:
+                        tallies.append(tally)
                         raws[fs] = DS.acquire(dctx, DS.CHECK384)
-                    losses += [x for x in [LO.note(tally)] if x]
                 except E.Cancelled:
                     raise
                 except E.MeasureError as e:
@@ -12707,7 +12731,8 @@ class Controller:
             raise ValueError("; ".join(why) + ". Nothing was saved.")
         rows = CK.dac_rows(at)
         return CK.record(rows, getattr(ctx.qa, "firmware", None),
-                         notes=losses + ([f"At 384 kHz the DAC's tones were not read: {unheard384}"] if unheard384 else []),
+                         notes=[f"At 384 kHz the DAC's tones were not read: {unheard384}"] if unheard384 else [],
+                         lost=" ".join(x for x in map(LO.note, tallies) if x) or None,
                          extra={"route": (job.c384_settings.get("dac") or {}).get("source")})
 
     def _characterise_main(self, job: Job, keys: List[str]) -> None:
@@ -13117,6 +13142,8 @@ class Controller:
                 job.char_relock[rate] = {"state": "demo"}
             elif outcome == "noTone":
                 job.char_relock[rate] = {"state": "noTone"}
+            elif outcome == "lost":
+                job.char_relock[rate] = {"state": "notTimed", "why": "part of a recording may be missing. Time it again"}
             else:
                 try:
                     self._save_relock(qa, serial, rate, getattr(job, "char_wiring", "unbalanced"), reads, steady)
@@ -13362,8 +13389,13 @@ class Controller:
                                if dac_st == "failed"
                                else "; part 2 (with a DAC) was made with other firmware: Go to the 384 kHz check runs it again"
                                if dac_st == "otherFirmware"
+                               else "; part 2 (with a DAC) was not judged when it was last run: Go to the 384 kHz check runs it again"
+                               if dac_st == "notJudged"
                                else "; part 2 (with a DAC) is still to run: Run part 2 (with a DAC) on the Analyzer "
                                     "characterisation card's 384 kHz line"))
+                elif c384["state"] == "saved" and c384.get("notJudged"):
+                    w384 = ("part 1 of 2 of the 384 kHz check (nothing playing) not judged: part of a recording may be missing. "
+                            "Run it again")
                 elif c384["state"] == "saved":
                     w384 = "part 1 of 2 of the 384 kHz check (nothing playing) failed: " + self._c384_worst_words(c384.get("rows"))
                 elif c384["state"] == "notWritten":
@@ -13499,7 +13531,8 @@ class Controller:
                     raise _C384Unsaved()
                 res["passed"] = bool(rec.get("passed"))
                 res["rows"] = copy.deepcopy(rec.get("rows") or [])
-                self._char_led(job, "check384", CK.RATE, "saved", passed=res["passed"], rows=res["rows"])
+                self._char_led(job, "check384", CK.RATE, "saved", passed=res["passed"], rows=res["rows"],
+                               notJudged=rec.get("notJudged"))
                 self._log("job", res["words"], job=job.id)
         except _C384Unsaved:
             pass                                       # (in the ledger already: read, not saved; the run goes on)

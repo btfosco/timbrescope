@@ -1026,6 +1026,8 @@ def _rates_table_now(res: _M.Result) -> None:
 # ---------------------------------------------------------------------------------------------------------------------
 
 CONVERTED_RUN_WORDS = "Measured through a converting player: the readings are of the player and the DAC together."
+LEVELS_LOST_WORDS = ("The DAC's full-scale output and maximum level are the last DAC check's, and part of a recording of that "
+                     "check may be missing. Run DAC: device and path again.")
 _READ_WORDS = {"": "", "up": "one range up", "again": "the first range read again"}
 BROKEN_CAUSE = "for a break in the stream (7.3)"
 
@@ -1670,6 +1672,9 @@ def _base_record(raw: Any, s: dict, dac: Dict[str, Any], parts: Dict[str, _M.Par
             rec["gainDbVfsByChannel"] = by
     if gain is not None or rec.get("gainDbVfsByChannel"):
         rec.update({k: _plain(meta[k]) for k in GAIN_READ_KEYS if meta.get(k) is not None})
+    if meta.get("levelsLost") and (l1 is not None or l2 is not None or gain is not None):
+        rec["earlierLevelsLost"] = True
+        notes.append(LEVELS_LOST_WORDS)
     if meta.get("header") is not None:
         # [design 11.1]: the files' layout, not where on this computer the folder was (a path names the person)
         hdr = _plain(meta["header"])
@@ -2285,23 +2290,51 @@ _WHOLE_CHECKS = {"ranges": (), "methods": (), "split": (), "averages": (), "cloc
                  "staircase": ("staircase",)}
 
 
-def _lossy_checks(res: Any, name: str, record: Dict[str, Any], parts: Dict[str, _M.Part], lossy: Sequence[Tuple[str, str]]) -> None:
+# parts of _PATH_PARTS a check reads only as what it is held against, or not at all: whether it did, dac.pathcheck.held_against
+# says (path.level: all of its parts)
+_HELD_PARTS = {"path.rate": lambda n: n != "ratecheck", "path.level": lambda n: True, "path.toggle": lambda n: n in ("zero", "zero:codes"),
+               "path.channels": lambda n: n == "pcm:t0", "path.dop": lambda n: n == "pcm:t0"}
+
+
+def _lossy_checks(res: Any, name: str, inp: _M.MeasInput, lossy: Sequence[Tuple[str, str]], sweep: Optional[str] = None) -> None:
     """A check made of a recording that may have lost frames is given and not judged (dac.pathcheck.lost_check): every path
-    check that reads the part, and the checks on the measurement that need its recording unbroken (_WHOLE_CHECKS). One
-    whose signals the run did not play says that, as in any run.
+    check that judges the part or takes its full scale or its reference from it (dac.pathcheck.held_against), and the
+    checks on the measurement that need its recording unbroken (_WHOLE_CHECKS); so is one held against the levels of a
+    last DAC check made of such a recording (record "earlierLevelsLost"). One whose signals the run did not play says
+    that, as in any run. A path check reads a part's own capture, never the ones one range up and read again; the DoP
+    checks read those too, and say which records they looked at (dac.pathcheck.dop_looked_at). What the summary counts is
+    counted again, and a harmonic of a two-ranges check not judged keeps no verdict of its own. sweep: the step of the
+    compression sweep that path.level was given as its "t0" (_sweep_level).
     path.continuity takes its records one by one, and says so itself."""
-    if not lossy or name == "path.continuity" or not getattr(res, "checks", None):
+    record, parts = inp.record, inp.parts
+    from_last = bool(record.get("earlierLevelsLost"))
+    if not (lossy or from_last) or name == "path.continuity" or not getattr(res, "checks", None):
         return
     from dac import names as _NM
     from dac import pathcheck as _PCK
     gone = list(dict.fromkeys(n for n, _ in lossy))
-    reads = _PATH_PARTS.get("path.dop" if name == "dsd.s11_lock" else name)        # (S11's lock is the DoP check's)
-    out = []
+    own = {n for n, which in lossy if not which}
+    path = "path.dop" if name == "dsd.s11_lock" else name        # (S11's lock is the DoP check's)
+    reads, held = _PATH_PARTS.get(path), _HELD_PARTS.get(path, lambda n: False)
+    against = _PCK.held_against(name, dataclasses.replace(inp, parts={"t0": parts[sweep]}) if sweep else inp)
+    if sweep:
+        against = tuple(sweep if n == "t0" else n for n in against)
+    against = {n for n in against if n in own or (from_last and n == _PCK.LAST_CHECK)}
+
+    def judges(pc: Any, n: str) -> bool:
+        """Whether path check pc judges a capture of part n that may have lost frames."""
+        looked = _PCK.dop_looked_at(pc.figures or {}) if path == "path.dop" else None
+        if looked is not None:
+            return any(m == n and _PCK.record_label(n, which) in looked for m, which in lossy)
+        return (n in own or path == "path.dop") and reads(n, record) and not held(n)
+    if from_last:
+        gone = gone + [_PCK.LAST_CHECK]
+    was, out = list(res.checks), []
     for pc in res.checks:
         if pc.word == "not shown" and _M.NOT_MEASURED in pc.detail:
             mine = []
         elif reads is not None:
-            mine = [n for n in gone if reads(n, record)]
+            mine = [n for n in gone if n in against or judges(pc, n)]
         else:
             fam = _NM.family(pc.name)[0]
             at = _NM.code_in(pc.name, parts)
@@ -2309,12 +2342,41 @@ def _lossy_checks(res: Any, name: str, record: Dict[str, Any], parts: Dict[str, 
                     [n for n in gone if n.startswith(_WHOLE_CHECKS[fam] or ("\0",))])
         out.append(_PCK.lost_check(pc, mine) if mine else pc)
     res.checks = out
+    if name == "checks.k2_ranges":
+        _harmonics_not_judged(res, parts)
     if isinstance(res.record, dict) and isinstance(res.record.get("path"), dict):
         for pc in res.checks:
             if pc.name in res.record["path"]:
                 res.record["path"][pc.name] = pc.to_json()
     if reads is not None and any(pc.reason == _PCK.LOST for pc in out):
         res.summary = "; ".join(f"{pc.name}: {pc.word}. {pc.detail}" for pc in res.checks) or res.summary
+    elif reads is None:
+        from dac.meas import checks as _CHK
+        res.summary = _CHK.recounted(res, was)
+
+
+def _harmonics_not_judged(res: Any, parts: Dict[str, _M.Part]) -> None:
+    """[design 7.2 item 4]: whether the analyzer limits a harmonic, and whether the DAC moved, is the two-ranges check's
+    verdict: none is left for a part whose check is not judged. The figures stand."""
+    from dac import names as _NM
+    from dac import pathcheck as _PCK
+    for i, pc in enumerate(res.checks):
+        if pc.reason != _PCK.LOST:
+            continue
+        n = _NM.code_in(pc.name, parts)
+        figs = dict(pc.figures)
+        figs["channels"] = {ch: {k: ({h: dict(x, limitedByAnalyzer="not judged") for h, x in v.items()} if k == "harmonics" else v)
+                                 for k, v in row.items() if k != "moved"} if isinstance(row, dict) else row
+                            for ch, row in (figs.get("channels") or {}).items()}
+        res.checks[i] = pc = dataclasses.replace(pc, figures=figs)
+        if isinstance(res.record.get("twoRanges"), dict) and pc.name in res.record["twoRanges"]:
+            res.record["twoRanges"][pc.name] = figs
+        for j, r in enumerate(res.readings):
+            if r.key.startswith("k2Harmonic:") and r.key.split(":", 2)[2] == n:
+                word = r.standing.word if r.standing is not None else None
+                res.readings[j] = dataclasses.replace(
+                    r, standing=None if word == "limited by the analyzer" else r.standing,
+                    notes=tuple(x for x in r.notes if "7.2 item 4" not in x and "limits it is not shown" not in x))
 
 
 def _left_out_paths(res: Any, name: str, record: Dict[str, Any]) -> None:
@@ -2515,6 +2577,11 @@ def analyse(raw: Any, s: dict) -> dict:
         given = inp if ps is parts else dataclasses.replace(inp, parts=ps)
         return _sweep_level(given) if name == "path.level" and meas == "oob" else _MEAS.run(name, given)
 
+    def not_whole(res: _M.Result, name: str, ps: Dict[str, _M.Part]) -> None:
+        """The checks of what read(name, ps) gave, made of a recording that may have lost frames (_lossy_checks)."""
+        _lossy_checks(res, name, inp if ps is parts else dataclasses.replace(inp, parts=ps), lossy,
+                      _sweep_at_l1(ps, inp.l1_dbfs) if name == "path.level" and meas == "oob" else None)
+
     for name in names:
         if name == "path.level" and meas == "oob" and not _sweep_at_l1(parts, l1):
             continue                  # nothing of this run was played at the reference and L1: nothing to hold
@@ -2533,13 +2600,14 @@ def analyse(raw: Any, s: dict) -> dict:
             pre_checks.append({"level": "bad", "id": "procedure.failed", "outcome": "failed", "reason": "procedure-failed", "affects": [name], "procedure": name,
                                "text": f"The procedure {name} failed: {type(e).__name__}: {e}."})
         _left_out_paths(res, name, record)
-        _lossy_checks(res, name, record, parts, lossy)
+        not_whole(res, name, parts)
         as_run = list(res.readings)
         summary0 = res.summary
         if (broken or glitched) and (not name.startswith(_UNGATED_FAMILIES) or name in _WITHHELD_PATHS):
             if broken:
                 try:
                     kept = read(name, sound)
+                    not_whole(kept, name, sound)
                 except Exception:      # noqa: BLE001  without the broken captures it could not run: none stands
                     kept = None
                 res, _ = _withheld(res, kept, withheld_why)
@@ -2633,6 +2701,9 @@ def analyse(raw: Any, s: dict) -> dict:
                 record.pop("l2BasisRange", None)
             # this check's own, None included: an earlier check's levels never stand in for them in the procedures
             # after this one (they are named only as the earlier check's, from the record's dacLevels)
+            of = sorted(n for n, which in lossy if not which and (n == "t20" or n.startswith("ladder:")))
+            if of:
+                record["levelsLostIn"] = of        # (a later run is told, _dac_levels)
             if "l1Dbfs" in res.record:
                 v = res.record.get("l1Dbfs")
                 inp.l1_dbfs = float(v) if v is not None else None

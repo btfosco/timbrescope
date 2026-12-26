@@ -334,6 +334,14 @@ def _worst(words: Sequence[str]) -> str:
     return "cannot tell"
 
 
+def recounted(res: Result, before: Sequence[PathCheck]) -> str:
+    """res's summary once checks of it were given another word: where it was the count of its checks' words (_summary),
+    counted again."""
+    what = res.summary.split(": ")[0]
+    was = dataclasses.replace(res, checks=list(before))
+    return _summary(what, res) if res.summary == _summary(what, was) else res.summary
+
+
 def _summary(what: str, res: Result) -> str:
     if not res.checks:
         dashes = [r for r in res.readings if r.is_dash]

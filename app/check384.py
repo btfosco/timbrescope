@@ -319,6 +319,10 @@ def true_rate(arrival_s: Sequence[float], frames: Sequence[int], nominal: int) -
 
 # --- Rows: one figure per row, with its limit and its verdict ---------------------------------------------------------
 
+NOT_JUDGED = "not judged"              # a row's verdict in a part that a recording may have lost frames in
+LOSSY = "Part of a recording may be missing."      # why such a part is not judged
+
+
 def _verdict(ok: Optional[bool]) -> str:
     return "not read" if ok is None else "pass" if ok else "fail"
 
@@ -454,8 +458,13 @@ def passed(part: Optional[Dict[str, Any]], key: Optional[str] = None) -> bool:
 
 
 def record(rows: List[Dict[str, Any]], firmware: Any, notes: Sequence[str] = (), seconds: Optional[float] = None,
-           extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """A part as it is kept: when, with which firmware, its rows and verdict, its notes and what wasn't measured."""
+           extra: Optional[Dict[str, Any]] = None, lost: Optional[str] = None) -> Dict[str, Any]:
+    """A part as it is kept: when, with which firmware, its rows and verdict, its notes and what wasn't measured. `lost`:
+    what a recording of it may have lost (app.lost.note): the part is then not judged, neither passed nor failed, and none of
+    its rows is ("notJudged": why)."""
+    if lost:
+        rows, notes = [dict(r, verdict=NOT_JUDGED) for r in rows], [lost] + list(notes)
+        extra = dict(extra or {}, notJudged=LOSSY)
     out = {"made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "firmware": None if firmware is None else firmware, "rows": rows,
            "passed": bool(rows) and all(r.get("verdict") == "pass" for r in rows),
@@ -516,13 +525,15 @@ def _day(at: Optional[str]) -> str:
 
 
 def part_state(part: Optional[Dict[str, Any]], firmware: Any, key: Optional[str] = None) -> str:
-    """One part: "none" (not kept, or kept in a shape this version can't read: not made), "otherFirmware", "failed"
-    (kept, but not whole or not passed) or "passed"."""
+    """One part: "none" (not kept, or kept in a shape this version can't read: not made), "otherFirmware", "notJudged" (a
+    recording of it may have lost frames), "failed" (kept, but not whole or not passed) or "passed"."""
     if not _well_formed(part):
         return "none"
     fw = part.get("firmware")
     if firmware is None or firmware == FIRMWARE_UNREAD or fw is None or str(fw) != str(firmware):
         return "otherFirmware"
+    if part.get("notJudged"):
+        return "notJudged"
     return "passed" if passed(part, key) else "failed"
 
 
@@ -533,6 +544,8 @@ WHY = {
     "partMissing": "Both parts of this analyzer's 384 kHz check must pass: one of them has not been run yet.",
     "failed": "This analyzer's 384 kHz check failed: the figures that failed are in its results. Run that part "
               "again once the cause is found.",
+    "notJudged": "This analyzer's 384 kHz check was not judged: part of a recording may be missing. Run that part again. "
+                 "Closing other programs may help.",
     "otherFirmware": "This analyzer's 384 kHz check was made with other firmware than it runs now (or its firmware "
                      "can't be read), so it counts as not made. Run the check again.",
     "passed": "This analyzer's 384 kHz check passed in both parts with the firmware it runs now: 384 kHz · capture only can "
@@ -545,7 +558,7 @@ def state(parts: Optional[Dict[str, Any]], *, connected: bool, firmware: Any) ->
     """Whether 384 kHz capture is available for the analyzer connected, and why: {available, case, words (twelve words
     at most, for the greyed control), why (the (i)'s two or three sentences), checkedAt (the date of the check it rests
     on, when available), parts {quiet, dac}: each part's own state}. case: noAnalyzer, notChecked, partMissing, failed,
-    otherFirmware, passed."""
+    notJudged, otherFirmware, passed."""
     parts = parts or {}
     parts = parts if isinstance(parts, dict) else {}
     ps = {k: part_state(parts.get(k), firmware, k) for k in PARTS}
@@ -557,6 +570,9 @@ def state(parts: Optional[Dict[str, Any]], *, connected: bool, firmware: Any) ->
     elif any(v == "failed" for v in ps.values()):
         when = max(str(parts[k].get("made") or "") for k in PARTS if ps[k] == "failed")
         case, words = "failed", f"Its 384 kHz check failed on {_day(when)}"
+    elif any(v == "notJudged" for v in ps.values()):
+        lossy = next(k for k in PARTS if ps[k] == "notJudged")
+        case, words = "notJudged", f"{PART_NAMES[lossy]} not judged: run it again"
     elif any(v == "otherFirmware" for v in ps.values()):
         case, words = "otherFirmware", "Checked with other firmware"
     elif any(v == "none" for v in ps.values()):
@@ -632,14 +648,12 @@ def ask(ctx, part: str) -> None:
 
 
 def run_quiet(ctx) -> Dict[str, Any]:
-    """_run_quiet, with a note where a record may have lost frames (the stream's part counts its own)."""
-    with counted() as tally, acquiring(again=lambda: not getattr(ctx, "should_stop", lambda: False)()):
-        rec = _run_quiet(ctx)
-    said = LO.note(tally)
-    return dict(rec, notes=list(rec["notes"]) + [_W.minus(said)]) if said else rec
+    """_run_quiet, not judged where a record may have lost frames (the stream's part counts its own)."""
+    with counted() as tally, acquiring(again=lambda rec: not getattr(ctx, "should_stop", lambda: False)()):
+        return _run_quiet(ctx, tally)
 
 
-def _run_quiet(ctx) -> Dict[str, Any]:
+def _run_quiet(ctx, tally) -> Dict[str, Any]:
     """Part A, with nothing playing (the prompt asked first by the caller): ctx.qa (read each time: a change of rate
     gives another driver), ctx.set_rate(rate), ctx.progress(k, n, msg), ctx.should_stop, ctx.block_clock (None: the
     computer's clock at each block's arrival; else block -> seconds on the analyzer's own time base, the simulated
@@ -676,7 +690,7 @@ def _run_quiet(ctx) -> Dict[str, Any]:
     blocks, rate = _stream(ctx)
     rows = quiet_rows(noise, lines, blocks, rate)
     return record(rows, getattr(ctx.qa, "firmware", None), notes,
-                  extra={"blocks": blocks, "rate": rate})
+                  extra={"blocks": blocks, "rate": rate}, lost=LO.note(tally))
 
 
 def _stream(ctx) -> Tuple[Dict[str, Any], Dict[str, Optional[float]]]:
