@@ -171,12 +171,14 @@ class UsbTransport(Transport):
         # turns it off for the rest of that acquisition (_stream), and the keepalive's for the rest of a live session
         # (QA403.keepalive): this switch stays as it is.
         self.ping_in_streams = True
+        self.undrained = 0                # transfers of a single acquisition that never came back: nothing more streams here
 
     # -- open and close ---------------------------------------------------------------------------------------------
     def open(self) -> DeviceInfo:
         import usb1  # imported here so the rest of the package (and its tests) work without libusb
 
         self._usb1 = usb1
+        self.undrained = 0
         try:
             return self._open(usb1)
         except QA403Error:
@@ -311,6 +313,14 @@ class UsbTransport(Transport):
         return self.continuous
 
     # -- streaming --------------------------------------------------------------------------------------------------
+    def _drained(self) -> None:
+        """No stream begins on a connection that still has an acquisition's transfers pending: only opening it anew stops the
+        analyzer and drains it (_recover)."""
+        if self.undrained:
+            n = self.undrained
+            raise TransferError(f"{n} USB transfer{'s' if n > 1 else ''} to the analyzer did not come back, so nothing more can be "
+                                "played or recorded on this connection. Disconnect the analyzer, then connect it again.")
+
     def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
                stop: Optional[Callable[[], bool]] = None, stop_gate=None,
                times: Optional[List[Tuple[float, float]]] = None) -> bytes:
@@ -322,6 +332,7 @@ class UsbTransport(Transport):
                 times: Optional[List[Tuple[float, float]]] = None) -> bytes:
         usb1 = self._usb1
         h = self._handle()
+        self._drained()
         if not out or len(out) % P.CHUNK_BYTES:
             raise ValueError(f"stream length {len(out)} is not a whole number of {P.CHUNK_BYTES}-byte chunks")
         chunks = [out[i:i + P.CHUNK_BYTES] for i in range(0, len(out), P.CHUNK_BYTES)]
@@ -375,6 +386,7 @@ class UsbTransport(Transport):
         notice = StartNotice(started) if started is not None else None
 
         def pump():
+            scheduling.user_interactive()       # (this thread's own, and it ends with the acquisition)
             while not stop.is_set():
                 self._ctx.handleEventsTimeout(0.05)
 
@@ -404,9 +416,9 @@ class UsbTransport(Transport):
                     if stop_asked is not None and stop_asked():
                         free_out.release()
                         raise Silenced(f"stopped at chunk {i} of {len(chunks)}: the outputs were disarmed")
-                    queued[i] = time.monotonic()
                     submit(t_out)
                     submit(t_in)
+                    queued[i] = time.monotonic()        # (held up on the way here: the analyzer had it no later than this)
                 ping_if_due()
             frames = len(out) // P.FRAME_BYTES
             deadline = time.monotonic() + 5 + frames / 48000
@@ -424,6 +436,7 @@ class UsbTransport(Transport):
                         pass
             with cv:                        # every transfer that went out has to come back before streaming stops
                 cv.wait_for(lambda: inflight[0] <= 0, 2.0)
+                self.undrained = max(0, inflight[0])
             try:
                 self.write_register(P.REG_STREAM, P.STREAM_STOP)
             finally:
@@ -431,6 +444,8 @@ class UsbTransport(Transport):
                 worker.join()
                 if notice is not None:
                     notice.close()
+        if self.undrained and not (usb1.TRANSFER_NO_DEVICE in errors or self._gone()):
+            self._drained()
         if errors:
             if usb1.TRANSFER_NO_DEVICE in errors or self._gone():
                 raise Unplugged("The analyzer was unplugged during an acquisition.")
@@ -443,6 +458,7 @@ class UsbTransport(Transport):
         return data
 
     def open_stream(self, depth: int, ahead_s: float = STREAM_QUEUE_S) -> Stream:
+        self._drained()
         return _UsbStream(self, depth, ahead_s)
 
 

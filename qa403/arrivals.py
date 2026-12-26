@@ -6,7 +6,7 @@ from __future__ import annotations
 import collections
 import math
 from dataclasses import dataclass
-from typing import Deque, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Callable, Deque, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -26,7 +26,6 @@ class Transfer:
     late: float = 0.0            # how much later it came than the first one and the sample rate give, s
     read: float = 0.0            # time.monotonic() as the reading thread had it (a listening session's)
     underruns: int = 0           # the times the stream's queue had been seen empty before it (a listening session's)
-    empty: int = 0               # the most frames that can have gone by with the queue empty before it (a single acquisition's)
     reach: Optional[Tuple[int, int]] = None      # told of a loss (Loss.around): how far before its start and how far after, frames
 
 
@@ -36,6 +35,13 @@ class Loss(NamedTuple):
     within: Optional[int]        # how exact that number is, frames; None: the timing tells nothing
     around: int                  # the loss, or the losses, are within this many frames of the transfer's start
     cause: str = "stream"        # or "unsettled": no steady lateness for as long as transfers are held, `around` frames
+
+
+class Entry(dict):
+    """An entry of a single acquisition's losses, with how far before its place and how far after it the frames missing may
+    lie (`reach`), which its placeWithinFrames gives as one figure: for a part cut out of the record (within)."""
+
+    reach: Optional[Tuple[int, int]] = None
 
 
 class Arrivals:
@@ -59,8 +65,14 @@ class Arrivals:
     AT_LEAST = 3                 # transfers that have to follow a loss for it to be one
     UNSETTLED_S = 0.25           # at the end of a recording, what is late for less than this without settling is delay
 
-    def __init__(self, fs: int, n: int):
+    def __init__(self, fs: int, n: int, in_time: bool = False):
+        """`in_time`: every transfer is known to have been handed over before those before it had ended (what went by where
+        one was not is taken out of the times already: of_acquisition). A lateness is then delay unless it is steady (half
+        of what follows within the line's scatter of it) for UNSETTLED_S, and unsettled only from LASTING_S on."""
         self.fs, self.n = int(fs), int(n)
+        self.at_least = max(self.AT_LEAST, math.ceil(self.UNSETTLED_S * fs / n)) if in_time else self.AT_LEAST
+        self.unsettled_s = self.LASTING_S if in_time else self.UNSETTLED_S
+        self.steady = 0.5 if in_time else 0.0          # the share of the transfers after a loss that have to be as late as it
         self.near = max(5, math.ceil(self.NEAR_S * fs / n))
         self.lasting = math.ceil(self.LASTING_S * fs / n)
         self.hold = min(math.ceil(self.HOLD_S * fs / n), self.HOLD_BYTES // (n * P.FRAME_BYTES))
@@ -106,7 +118,7 @@ class Arrivals:
         while self.held and (last or len(self.held) >= self.lasting):
             step = self._step()
             if step is None:
-                if last and len(self.held) < max(self.AT_LEAST, self.UNSETTLED_S * self.fs / self.n):
+                if last and len(self.held) < max(self.at_least, self.unsettled_s * self.fs / self.n):
                     self._hand_on(len(self.held), out)
                 elif last or len(self.held) >= self.hold:
                     self._unsettled(out)
@@ -152,11 +164,13 @@ class Arrivals:
         whole, start = np.flatnonzero(np.isfinite(late)), 0
         while True:
             on = start + np.flatnonzero(late[start:] <= late[start:].min() + tol) if len(whole) else whole
-            if not len(on) or len(held) - on[0] < self.AT_LEAST:
+            if not len(on) or len(held) - on[0] < self.at_least:
                 return None
             if len(on) >= self.AT_LEAST or on[-1] == whole[-1]:
                 break
             start = int(on[-1]) + 1                    # one or two a little late just before the loss: delay
+        if len(on) < self.steady * np.count_nonzero(whole >= on[0]):
+            return None
         first, half = int(on[0]), self.n / self.fs / 2
         after = late[on][:self.near].tolist()
         level = min(after)                             # what all from here on are late by
@@ -194,9 +208,10 @@ class Losses:
 
     START = 5                    # transfers: as the stream begins they may come in a bunch, and say nothing of the program
 
-    def __init__(self, fs: int, n: int):
+    def __init__(self, fs: int, n: int, in_time: bool = False):
         self.fs, self.n = int(fs), int(n)
-        self._line = Arrivals(fs, n)
+        self.in_time = in_time                         # (Arrivals: a single acquisition's)
+        self._line = Arrivals(fs, n, in_time)
         self._entries: List[dict] = []
         self._estimate: Optional[dict] = None          # the entry of the last loss told from the arrivals
         self._behind: List[Tuple[int, float]] = []     # (a transfer's first frame, how late it was, s): each later than any before
@@ -219,6 +234,7 @@ class Losses:
         out = []
         for e in sorted(self._entries, key=lambda e: e["frame"]):
             e = dict(e)
+            e.pop("dry", None)
             before, after = e.pop("reach", None) or (0, 0)
             at, left = e["frame"], frames - e["frame"]
             if e["cause"] == "stream":                 # anywhere from `before` frames before its place to `after` behind it
@@ -234,12 +250,26 @@ class Losses:
                 e["frames"] = min(e["frames"], left)
             else:
                 e["placeWithinFrames"] = min(e["placeWithinFrames"], left)
+            if self.in_time:
+                e = Entry(e)
+                if e["cause"] == "stream":
+                    e.reach = (0 if at < 0 else min(before, e["frame"])), max(0, at + after - e["frame"])
             out.append(e)
         return out
 
-    def leave_out(self, before: int) -> None:
-        """No loss told from the arrivals before this frame."""
-        self._entries = [e for e in self._entries if e["cause"] != "stream" or e["frame"] > before]
+    def ran_dry(self, at: int, gap: float, within: float) -> None:
+        """The queue is known to have been empty for `gap` s, to within `within` s, before the transfer that begins at frame
+        `at`. Fed before that transfer, whose time and those after it have the gap taken out."""
+        frames, within = int(round(gap * self.fs)), max(1, math.ceil(within * self.fs))
+        if frames < 1:                                 # as long as the queue lasted, to within what can be told
+            frames, within = None, max(1, math.ceil((max(0.0, gap) + Arrivals.TOL_S) * self.fs))
+        entry = self._entry(at, frames, "stream", True, within, self.n)
+        entry["reach"], entry["dry"] = (0, (frames or 0) + within), True
+        self._entries.append(entry)
+
+    def leave_out(self, unless: Callable[[dict], bool]) -> None:
+        """No loss told from the arrivals alone unless this says so of its entry."""
+        self._entries = [e for e in self._entries if e["cause"] != "stream" or e.get("dry") or unless(e)]
 
     def behind(self, frames: int) -> float:
         """The furthest the program was behind the stream in the first `frames` frames, s."""
@@ -275,11 +305,15 @@ class Losses:
             self._entries.append(self._entry(at, frames, cause, False, 0, 0))
 
     def _told(self, t: Transfer, loss: Optional[Loss]) -> None:
+        if self.in_time and loss is not None and loss.cause == "unsettled":
+            # (all of it is held against the recording, whichever side of its first frame it begins on)
+            self._estimated(max(0, t.at), loss, None) if loss.around > 0 else None
+            return
         if not t.keep and (loss is None or loss.frames is None):
             return                                     # (a loss told from the first one after the end may have been before it)
         # nothing late after a queue seen empty: fewer frames than can show, if any (one that is counted already is said)
         if loss is None and t.dry and t.have == self.n and t.data is not None:
-            loss = Loss(None, self._line.shows() + t.empty, self.n)
+            loss = Loss(None, self._line.shows(), self.n)
         if loss is not None:
             self._estimated(t.at, loss, t.reach if loss.frames is not None else None)
         if self._estimate is not None:                 # later transfers took some of it back: that much was delay
@@ -300,32 +334,129 @@ class Losses:
         entry = self._entry(at, loss.frames, loss.cause, True, loss.within, around)
         if loss.cause == "stream":
             entry["reach"] = reach or (around, around)
+        if self.in_time and loss.frames:
+            # the stream took longer than the queue was empty for to come back: one event, one entry
+            for e in self._entries:
+                if e.get("dry") and at - entry["reach"][0] <= e["frame"] <= at + entry["reach"][1]:
+                    e["frames"] = (e["frames"] or 0) + loss.frames
+                    e["withinFrames"] += loss.within
+                    e["reach"] = (0, e["frames"] + e["withinFrames"])
+                    self._estimate = e
+                    return
         if loss.frames:
             self._estimate = entry
         self._entries.append(entry)
 
 
+CLOCK = 250e-6                   # how far the analyzer's clock may be from the computer's (two crystals: some 40 parts per million)
+
+
+def _ran_dry(fs: int, times: Sequence[Tuple[float, float]]) -> Dict[int, Tuple[float, float]]:
+    """{transfer: (how long the queue had been empty as it was handed over, s, to within what)} of an acquisition, from when
+    each was handed over, at the latest, and when it was seen to be complete.
+
+    A transfer is over one transfer's length after it was handed over or after the one before it was over, whichever is later,
+    and never later than it, or any after it less the time those take, was seen to be: `end` is the earliest of the three. So a
+    program held up is not taken for a stream that went on, not at the start either, where nothing has come yet; and as each
+    arrival on time sets it anew, the two clocks (CLOCK) can't take it away from the stream, however long the record. It is
+    later only where three in a row came one transfer's length apart: the analyzer began, or went on, that much later.
+    Within Arrivals.TOL_S of its end the queue counts as empty: the arrivals are no closer than that."""
+    one = P.CHUNK_FRAMES / fs
+    longest, shortest = one * (1 + CLOCK), one * (1 - CLOCK)
+    over = [a for _, a in times]                       # each complete at the latest, by itself and by those after it
+    for k in range(len(over) - 2, -1, -1):
+        over[k] = min(over[k], over[k + 1] - shortest)
+    out: Dict[int, Tuple[float, float]] = {}
+    end, slack = 0.0, 0.0                              # when all handed over so far was over; how much of that is the clocks'
+    seen: Deque[float] = collections.deque(maxlen=max(5, math.ceil(Arrivals.NEAR_S / one)))    # how late each was seen
+    for k, (queued, arrived) in enumerate(times):
+        begun = min(queued, over[k] - shortest)
+        if k and begun > end - Arrivals.TOL_S:
+            late = sorted(seen)
+            out[k] = begun - end, slack + (2 * late[len(late) // 2] if late else Arrivals.TOL_S)
+        if not k or begun > end:
+            end, slack = begun, 0.0
+        end, slack = end + longest, slack + longest - one
+        if over[k] <= end:
+            end, slack = over[k], 0.0
+        if k > 1 and all(one / 2 < times[j][1] - times[j - 1][1] < 1.5 * one for j in (k - 1, k)):
+            came = min(times[j][1] + (k - j) * one for j in (k - 2, k - 1, k))
+            if came > end:
+                end, slack = min(came, over[k]), 0.0
+        if arrived - end < one / 2:                    # (one of a bunch after a hold-up says nothing of the scatter)
+            seen.append(arrived - end)
+    return out
+
+
 def of_acquisition(fs: int, times: Sequence[Tuple[float, float]], first: int, frames: int) -> List[dict]:
-    """What a single acquisition lost, as a listening session's `losses`: times, for each of its transfers, when it was
+    """What a single acquisition lost, as a listening session's `losses`: times, for each of its transfers, when it had been
     handed over and when it was complete (time.monotonic()); `frames` frames from its frame `first` on are what its caller
     gets, and the places are counted there. Nothing is filled.
 
-    Here it is known when each transfer was handed over, so a queue that ran dry is known too: a transfer handed over after
-    those before it had ended, by the earliest that they can have. A loss just before the record's end, with too few
-    transfers after it to show, is told by that alone, with no number but the most it can be; and a step in the arrivals as
-    the stream begins is no loss where every transfer had been handed over in time (it is not known how evenly a real
-    analyzer's first transfers come)."""
+    Here it is known when each transfer was handed over, so a queue that ran dry is known too (_ran_dry), with its place and
+    its length, wherever in the record it is: that is always told, unless all of it lies in what was thrown away. What the
+    arrivals show beyond it, every transfer having been handed over in time, is a loss where it is steady for UNSETTLED_S or
+    more up to the record's end, or unsettled for LASTING_S. Not told, since a busy computer looks the same:
+    - at the end, transfers that came late for less than that with the queue never empty; so a record shorter than that tells
+      of a queue that ran dry and of nothing else;
+    - at the start (it is not known how evenly a real analyzer's first transfers come), a steady step before one of the first
+      START transfers: any in the part thrown away, and after that one of less than half a transfer. How late the transfers
+      after it are is measured from when the first was handed over: where the first ones only came early, nothing is
+      missing."""
+    if not times:
+        return []
     n = P.CHUNK_FRAMES
-    found = Losses(fs, n)
-    dry, ends = [], None                               # when what was handed over so far had ended, at the latest
-    for k, (queued, arrived) in enumerate(times):
-        dry.append(ends is not None and queued > ends)
-        over = arrived - (ends if ends is not None else arrived) - n / fs
-        ends = arrived if ends is None else min(arrived, max(ends, queued) + n / fs)
+    one = n / fs
+    found, dry, gone = Losses(fs, n, in_time=True), _ran_dry(fs, times), 0.0
+    late: List[float] = []                             # after the first hand-over and what each transfer takes, s
+    for k, (_, arrived) in enumerate(times):
         at = k * n - first
-        found.feed(Transfer(k, at, b"", n, arrived, dry[k], keep=at + n > 0 and at < frames, read=arrived,
-                            empty=max(0, math.ceil(over * fs)) if dry[k] else 0))
+        if k in dry:
+            found.ran_dry(at, *dry[k])
+            gone += max(0.0, dry[k][0])
+        late.append(arrived - gone - times[0][0] - (k + 1) * one)
+        found.feed(Transfer(k, at, b"", n, arrived - gone, keep=at + n > 0 and at < frames, read=arrived - gone))
     found.end()
-    if not any(dry[:Losses.START + 2]):
-        found.leave_out(Losses.START * n - first)
+
+    def told(e: dict) -> bool:
+        k = (e["frame"] + first) // n
+        if k > Losses.START:
+            return True
+        after = min(late[k:k + found.START * 2], default=0.0)
+        return e["frame"] >= 0 and min(e["frames"] or 0, after * fs) >= n / 2
+    found.leave_out(told)
     return found.upto(frames)
+
+
+def within(losses: Sequence[dict], first: int, frames: int, since: Optional[int] = None) -> List[dict]:
+    """The entries of a record's losses (of_acquisition) that touch the `frames` frames from its frame `first` on, their places
+    counted there: one before that part whose missing frames reach into it, or that may be in it, at its start; one after it
+    that may be in it, at its end. `since`: the frame that part's place was counted from, before it: frames lost
+    between the two move it, so such an entry is told at its start too."""
+    out = []
+    for e in losses:
+        at, around = int(e["frame"]) - first, int(e["placeWithinFrames"])
+        if e["cause"] == "unsettled":                  # anywhere in the `around` frames that follow its place
+            a, b = max(0, at), min(frames, at + around)
+            if since is not None and since - first < at + around <= 0:
+                b = 1
+            if a < b:
+                out.append(Entry(e, frame=a, placeWithinFrames=b - a))
+            continue
+        before, after = getattr(e, "reach", None) or (around, max(around, int(e["frames"] or 0) + int(e["withinFrames"] or 0)))
+        if since is not None and since - first <= at + after and at < 0:
+            after = max(after, 1 - at)
+        if at + after <= 0 and at < 0 or at - before >= frames:
+            continue
+        new = Entry(e, frame=min(max(0, at), frames - 1))
+        if at < 0:
+            new.reach = 0, min(at + after, frames)
+            new["placeWithinFrames"] = new.reach[1]
+        elif at >= frames:
+            new.reach = frames - 1 - max(0, at - before), 0
+            new["placeWithinFrames"] = new.reach[0]
+        else:
+            new.reach = min(before, at), after
+            new["placeWithinFrames"] = min(around, frames)
+        out.append(new)
+    return out

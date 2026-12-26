@@ -105,10 +105,23 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   queued, as before. That is now up to 19 output transfers at 192 kHz instead of 5.
   The driver notes when it queues each transfer and when its data arrives. If the queue was empty when a transfer was
   queued, or if every later transfer arrives late by the same amount, frames may be missing. The acquisition is then
-  made once more. The analyzer can therefore get the same signal twice in a row. A steady
-  delay that starts within the first five transfers does not count as a loss if every transfer was queued in time,
-  because it is not known how evenly the first transfers of a real analyzer arrive. None of this has been tried on a real
-  analyzer.
+  made once more, unless the first recording overloaded or the measurement would have stopped because of it. The analyzer
+  can therefore get the same signal twice in a row.
+  - An empty queue always counts, at the start and at the end of a recording too. It counts as empty when a transfer was
+    queued after the one before it must have finished. For that, the driver follows the pace at which the analyzer's
+    transfers arrive, as long as it is within 250 ppm of the computer's clock.
+  - At the end, transfers that only arrive late do not count: a busy computer looks the same.
+  - At the start, a steady delay that begins within the first five transfers counts only if it is at least half a transfer
+    long and begins in the part that the measurement uses. A shorter one, or one that begins in the part that is thrown
+    away, does not count if the queue was never empty, because it is not known how evenly the first transfers of a real
+    analyzer arrive.
+  - The time at which a transfer was queued is noted after the driver has handed over both the output and the input
+    transfer.
+  - The thread that reads the transfers asks macOS for a higher quality of service, as in a continuous stream.
+  - If cancelled transfers have not come back within the wait after an acquisition, the acquisition fails, and nothing more
+    is played or recorded on that connection. Disconnect the analyzer, then connect it again.
+
+  None of this has been tried on a real analyzer.
 
 ## Balanced and unbalanced
 
