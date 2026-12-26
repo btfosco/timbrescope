@@ -17,6 +17,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from qa403.response import echo_lead
+
 from dac import thresholds as _DT        # pure (math only): the notch's default Q is held there once [design Decision 8]
 
 # Half-width, in bins, of a bin-centred tone's main lobe per window; harmonics and the fundamental are summed over it.
@@ -3166,7 +3168,7 @@ def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length
     0.007 dB on the 131072-frame default)."""
     if not (f2 > f1 > 0) or length <= 0:
         return None
-    d2 = length * np.log(2) / np.log(f2 / f1)
+    d2 = echo_lead(length, 2, f1, f2)
     pre, post = int(d2 / 2), n // 2
     if pre < 0.1 * fs:
         return None
