@@ -57,7 +57,7 @@ from dac import run as _RUN
 from dac.run import Plan
 from dac.signals import exact as _EX
 from dac.signals import tones as _TN
-from qa403.acquisitions import acquiring, lossy, replaced
+from qa403.acquisitions import acquiring, lossy, recount, replaced
 
 from . import engine as E
 from . import settings as ST
@@ -4333,7 +4333,10 @@ class _FileListener:
             # clock it follows on from this record, and any frames lost here do
             timed = getattr(self, "_t_span", None) is not None and not getattr(self, "_untimed", False)
             end = int(math.ceil(hr.capture_frame(float(entry.signal_at)))) if timed else len(rec.left)
-            self._moved = [dict(e) for e in rec.part(0, max(1, min(end, len(rec.left)))).losses]
+            head = rec.part(0, max(1, min(end, len(rec.left))))
+            # (at the start of the reading that they move, there and in the run's count)
+            self._moved = head.losses = [dict(e, frame=0) for e in head.losses]
+            recount(head)
             self._head = rec if self._moved else None
         if self._settle > 0:
             # the wait held to the sample: the deadline (_due_k, the same for every further record) rounded up once,
@@ -4418,7 +4421,7 @@ class _FileListener:
         `moved`: what the header's own record lost that moves that place, told at the capture's start."""
         lost = _RUN.lost_of(rec.part(k0, k1 - k0, since=since)) if lossy(rec) else {}
         if moved:
-            lost = {"losses": [dict(e, frame=0) for e in moved] + lost.get("losses", [])}
+            lost = {"losses": [dict(e) for e in moved] + lost.get("losses", [])}
         left = np.asarray(rec.left, float)[k0:k1]
         right = np.asarray(rec.right, float)[k0:k1]
         since = getattr(rec, "since_change_s", None)

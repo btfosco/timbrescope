@@ -108,3 +108,31 @@ def test_a_level_above_the_ceiling_is_refused_before_the_reading_is_made_again(m
     with pytest.raises(E.MeasureError, match="above the -10.5 dBV ceiling"):
         set_to(-10.5)
     assert len(made) == 1
+
+
+# -- the counts of a sweep's step ---------------------------------------------------------------------------------------------------------
+
+def test_a_stop_before_a_reading_is_taken_on_a_higher_range_leaves_nothing_of_it(made):
+    qa, _ = analyzer()
+    stop = []
+
+    def lose(e, before):
+        if e["dbv"] == -20.0:
+            e["rec"].overloaded = True
+            stop.append(1)
+        return e["dbv"] == -20.0
+    made.lose = lose
+    with A.counted() as t:
+        got = SW.level_sweep(qa, [-40.0, -30.0, -20.0], 1000.0, n=16384, input_range="auto", should_stop=lambda: bool(stop))
+    assert len(got.steps) == 2 and got.stop_reason == "cancelled" and stop
+    assert t == {"repeated": 0, "withLosses": 0, "losses": []}
+
+
+def test_the_first_reading_of_a_step_that_settles_is_not_made_again(made):
+    """The next one follows it at once, as every other: the lossy one agrees with none."""
+    qa, _ = analyzer()
+    made.lose = lambda e, before: before == 0
+    with A.counted() as t:
+        SW.level_sweep(qa, [-20.0], 1000.0, n=16384, input_range=6, settle_db=0.1, settle_tries=5)
+    assert [bool(e["rec"].losses) for e in made] == [True, False, False] and not any(e["rec"].repeated for e in made)
+    assert t == {"repeated": 0, "withLosses": 0, "losses": []}

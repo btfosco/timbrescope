@@ -676,7 +676,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
 
         def take(lvl, dwell):
             """One acquisition of the step, the tone dwelling `dwell` first: (recording, level played, retried, regulated,
-            tries, settled, spread)."""
+            tries, settled, spread). Where a stop or anything else ends it early nothing of it is used, so what its records
+            lost is none of the sweep's."""
+            records = []
+            try:
+                return take_of(lvl, dwell, records)
+            except BaseException:
+                replaced(*records)
+                raise
+
+        def take_of(lvl, dwell, records):
+            """take(), every record it makes put in `records`."""
             if auto:
                 want = (regulate["target"] if regulate is not None else sighted if sighted is not None else
                         lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv))
@@ -684,10 +694,13 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 if r != qa.input_range:
                     qa.set_input_range(r)
 
-            def record(lv, was=None, repeat=True):
-                """The next block of the step, in place of `was`."""
+            def record(lv, was=None, repeat=settle_db is None or regulate is not None):
+                """The next block of the step, in place of `was`. Not made again for lost frames where the readings that have
+                to agree follow it at once: one that lost some agrees with none. A regulated step's is, since it sets the
+                level; they then follow the second one."""
                 replaced(was)
-                return play(lv, dwell, repeat=repeat)
+                records.append(play(lv, dwell, repeat=repeat))
+                return records[-1]
             rec = record(lvl)
             retried = False
             while again(rec):
@@ -1037,11 +1050,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         why = proof_why(proofs)
         if why is not None:
             # the block didn't hold the tone asked for: one more settle (the tone held longer first) and the step again
+            replaced(rec)
             if should_stop is not None and should_stop():
                 stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
                 break
             first, first_reg = proofs, reg
-            replaced(rec)
             try:
                 # (from where the first take started, or where it was brought down to: a reading it found past the
                 # stop level is not played again)

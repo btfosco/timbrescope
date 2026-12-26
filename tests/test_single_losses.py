@@ -674,6 +674,7 @@ def test_a_test_file_plays_on_so_no_capture_of_it_is_taken_again(tmp_path, monke
     assert "losses" not in rows["t0"] and len(rows["t60"]["losses"]) == 1
     if told is not None:
         assert rows["t60"]["losses"][0]["frame"] == told
+        assert [e["frame"] for e in raw.meta["acquisitionLosses"]] == [told]          # one place, in the run's list too
     assert {e["acquisition"] for e in raw.meta["acquisitionLosses"]} == {"Tone at −60 dB"}
 
 
