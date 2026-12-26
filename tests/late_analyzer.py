@@ -1,4 +1,5 @@
-"""An analyzer that loses frames, or pauses, when the computer is late, for the tests of a listening run.
+"""An analyzer that loses frames, or pauses, when the computer is late, for the tests of a listening run and of single
+acquisitions (single: the real UsbTransport._stream over the same modelled device).
 
 The simulated analyzer (qa403.fake) makes its data when it is asked for it, so a late reader loses nothing on it. Here the
 real stream of the USB transport (qa403.transport._UsbStream, its threads and its locks) runs over a modelled device whose
@@ -57,11 +58,19 @@ class Device:
         self.lost = []                          # (number of the first frame lost, how many): the truth
         self.timeouts = set()
         self.pump_threads = set()
+        self.late, self.whole = {}, False       # single(): the program held up before it hands over these pairs, {number: s}
+        self.asked_for = 0                      # getTransfer calls: two a pair
+        self.handed, self.ended = [], []        # (endpoint, number) of each transfer queued, and (.., .., its status) as it ended
         self.usb1 = types.SimpleNamespace(TRANSFER_COMPLETED=0, TRANSFER_CANCELLED=3, TRANSFER_NO_DEVICE=5, USBError=OSError,
                                           USBErrorNoDevice=ConnectionError, USBErrorNotFound=NotFound, USBErrorIO=IOError,
                                           USBErrorPipe=BrokenPipeError)
 
     def getTransfer(self):
+        k, half = divmod(self.asked_for, 2)
+        self.asked_for += 1
+        hold = self.late.pop(k, None) if not half else None
+        if hold:
+            stop_the_program(int(hold * 1e6)) if self.whole else time.sleep(hold)
         return Transfer(self)
 
     def queue(self, tr):
@@ -85,6 +94,7 @@ class Device:
             tr.first, tr.out, tr.queued = self.sent[tr.ep] if self.pauses else round((start - self.t0) * self.fs), True, now
             self.sent[tr.ep] += CHUNK
             self.timeouts.add(tr.timeout)
+            self.handed.append((tr.ep, tr.idx))
             self.due.append((self.ends[tr.ep], tr))
             self.due.sort(key=lambda x: x[0])
 
@@ -106,6 +116,7 @@ class Device:
             tr.out = False
             if tr.status == 0 and when - tr.queued > tr.timeout / 1000:
                 tr.status = TIMED_OUT
+            self.ended.append((tr.ep, tr.idx, tr.status))
             tr.done(tr)
         if not ready:
             time.sleep(max(0.0, wait))
@@ -182,6 +193,30 @@ def analyzer(fs=FS, late=(), whole=False, **how):
         devices.append(dev)
         return LateReader(t.open_stream(*a, **k), late, whole)
     fake.open_stream = open_stream
+    return qa, devices
+
+
+def single(fs=FS, late=(), whole=False, clock=None, **how):
+    """(a connected QA403 on +42 dBV whose single acquisitions are the model's, the list of the modelled devices: one an
+    acquisition). late: in the first acquisition, the program held up before it hands over these pairs of transfers,
+    {number: seconds}; whole: with every thread of it. clock: the sample rate the device really runs at, for one that takes
+    its time. how: the Device's own."""
+    fake = FakeAnalyzer(noise=False)
+    qa = QA403(fake, relock_s=0, sample_rate=fs)
+    qa.connect()
+    qa.set_input_range(42)
+    qa._input_changed_at -= 100
+    qa.settle_s = 0.0
+    devices = []
+
+    def stream(out, in_flight=None, started=None, stop=None, stop_gate=None, times=None):
+        dev = Device(clock or fs, **how)
+        dev.late, dev.whole = dict(late) if not devices else {}, whole
+        t = T.UsbTransport()
+        t._usb1, t._h, t._ctx, t.ping_in_streams = dev.usb1, dev, dev, False
+        devices.append(dev)
+        return t.stream(out, in_flight, started, stop, stop_gate, times)
+    fake.stream = stream
     return qa, devices
 
 

@@ -18,6 +18,9 @@
   produces a burst on both inputs about a second later (docs/protocol.md);
 - after a sample-rate change the converters' clock takes up to ~40 s to settle, and THD+N reads high until it has:
   acquisitions wait out relock_s (clock_settling, wait_for_clock);
+- a block that lost frames, as far as the arrival of its transfers tells (arrivals.of_acquisition), is taken again once,
+  through every one of these rules anew, where that is the same acquisition over again (acquisitions.acquiring); the record
+  returned says what it lost (Recording.losses);
 - the LINK LED is kept lit as QuantAsylum's application keeps it: the scratch register written and read back every
   0.25 s (keepalive), during acquisitions and live streams too; the status registers (USB supply and current,
   temperature) once a second.
@@ -28,11 +31,13 @@ from __future__ import annotations
 import math
 import threading
 import time
-from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from . import acquisitions
+from . import arrivals
 from . import protocol as P
 from . import signals
 from .errors import (AboveCeiling, CaptureOnly, NotArmed, NotConnected, OtherUnit, QA403Error, Silenced, TransferError,
@@ -50,15 +55,18 @@ INPUT_PEAK_LIMIT_V = 40.0       # peak, DC included, on an analyzer input: they 
 INPUT_OVER_DB = 0.1             # a peak more than this over it is past it (40.5 V): a level held at it (sweeps and searches
 INPUT_OVER_MARGIN = 10 ** (INPUT_OVER_DB / 20)   # aim at it exactly) is not; the stop and every check use this one figure
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
-def _takes_stop(transport) -> bool:
-    """Whether a transport's stream() takes `stop` (the program's own transports do; a stand-in may not). Asked each
+def _stream_takes(transport) -> frozenset:
+    """What a transport's stream() takes by name (the program's own transports take it all; a stand-in may not). Asked each
     time: a stream can be replaced on the object or its class at any time."""
     import inspect
     try:
-        ps = inspect.signature(transport.stream).parameters
+        return frozenset(inspect.signature(transport.stream).parameters)
     except (TypeError, ValueError):
-        return False
-    return "stop" in ps and "stop_gate" in ps
+        return frozenset()
+
+
+def _takes_stop(transport) -> bool:
+    return {"stop", "stop_gate"} <= _stream_takes(transport)
 
 
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
@@ -109,6 +117,9 @@ class Recording:
     since_change_s: Optional[float] = None  # from the last input-range change to the stream's start, seconds on the analyzer's
                                             # clock: the block's first frame came this plus block_start / fs after the change
     over_input: bool = False              # an input read past INPUT_PEAK_LIMIT_V in it: the outputs were disarmed after it
+    losses: List[dict] = field(default_factory=list)      # where frames of it may be missing, places counted in it, as a
+                                          # listening session's losses (docs/api.md); [] for a clean one. Nothing is filled
+    repeated: bool = False                # one before it lost frames and was thrown away
 
 
 def input_peaks(raw_l: np.ndarray, raw_r: np.ndarray, input_range: int, cal: Tuple[float, float]) -> Tuple[Tuple[float, bool], ...]:
@@ -695,11 +706,32 @@ class QA403:
             out_l = wave if "L" in channels else silent
             out_r = wave if "R" in channels else silent
         return self._play(n, out_l, out_r, tone_hz=freq, tone_dbv=tone_dbv, playing=tone_hz is not None,
-                          skip=signals.lead_frames(fs) + extra)
+                          skip=signals.lead_frames(fs) + extra, of=None if tone_hz is None else (float(tone_hz), float(tone_dbv)))
 
     def _play(self, n: int, out_l: np.ndarray, out_r: np.ndarray, tone_hz: Optional[float],
               tone_dbv: Optional[float], playing: bool, keep_all: bool = False,
-              skip: Optional[int] = None) -> Recording:
+              skip: Optional[int] = None, of: Any = None) -> Recording:
+        """One acquisition (_play_once), and where its record lost frames the same once more, that record thrown away: every
+        rule it passed is asked again, from the start. Not after a block past the inputs' limit or with the outputs disarmed
+        since, nor where whoever makes the acquisition says that a second would not be the same (acquisitions.acquiring);
+        the record is then returned with its losses, as a second one is. `of`: what it is, for the count of those."""
+        how = dict(tone_hz=tone_hz, tone_dbv=tone_dbv, playing=playing, keep_all=keep_all, skip=skip)
+        rec = self._play_once(n, out_l, out_r, **how)
+        if not rec.losses or not acquisitions.used():
+            return rec
+        if not rec.over_input and (self.armed or not playing) and acquisitions.may_repeat():
+            acquisitions.repeated()
+            self._need()
+            self._not_live()
+            rec = self._play_once(n, out_l, out_r, **how)
+            rec.repeated = True
+        if rec.losses:
+            acquisitions.with_losses(rec.losses, of if of is not None else "signal" if playing else "silence", rec.fs)
+        return rec
+
+    def _play_once(self, n: int, out_l: np.ndarray, out_r: np.ndarray, tone_hz: Optional[float],
+                   tone_dbv: Optional[float], playing: bool, keep_all: bool = False,
+                   skip: Optional[int] = None) -> Recording:
         if n < P.CHUNK_FRAMES or n % P.CHUNK_FRAMES:
             raise ValueError(f"block length {n} must be a multiple of {P.CHUNK_FRAMES} frames")
         fs = self.sample_rate
@@ -754,14 +786,19 @@ class QA403:
         # transport, which another caller could replace or clear), and to none other: not the flush after a failed tone
         started = self.on_started
         kw = {} if started is None else {"started": started}
+        takes = _stream_takes(self.transport)
+        times: List[Tuple[float, float]] = []
+        if "in_flight" in takes:                       # as long in the queue at every rate, playing or not
+            kw["in_flight"] = stream_depth(fs)
+        if "times" in takes:
+            kw["times"] = times
         if playing and not self.capture_only and _takes_stop(self.transport):
             # sound stops when its authorisation goes (Stop, Cancel, Outputs off, a hookup withdrawn, a block past the
             # inputs' limit): the rest of the tone is not handed to the analyzer, chunk by chunk
             kw["stop"] = lambda: self.ceiling_dbv is None or self.input_over is not None
             kw["stop_gate"] = self.arm_gate
         try:
-            data_in = (self.transport.stream(data_out, stream_depth(fs), **kw) if self.capture_only
-                       else self.transport.stream(data_out, **kw))
+            data_in = self.transport.stream(data_out, **kw)
         except Silenced:
             if playing:
                 self._after_failed_tone()
@@ -792,10 +829,12 @@ class QA403:
         # limit_silent, a silent block too: what another source played)
         over = (playing or self.limit_silent) and \
             self._inputs_read(input_peaks(raw_l[keep], raw_r[keep], self.input_range, (adc_l_db, adc_r_db)))
+        first = 0 if keep_all else start               # what is kept, from the stream's frame `first` on
+        losses = arrivals.of_acquisition(fs, times, first, len(left)) if times else []
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,
-                         block_start=0 if keep_all else start, since_change_s=since_change, over_input=over)
+                         block_start=first, since_change_s=since_change, over_input=over, losses=losses)
 
     def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
              channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,

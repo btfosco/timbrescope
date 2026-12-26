@@ -570,7 +570,7 @@ def test_384_khz_is_capture_only_and_has_to_be_asked_for():
     with QA403(quiet, sample_rate=192000, relock_s=0, capture_384=True) as qa:   # the flag alone changes nothing below 384 kHz
         qa.arm(0.0)
         rec = qa.record(16384, tone_hz=1000.0, tone_dbv=-20.0)
-        assert rec.fs == 192000 and quiet.in_flight_asked is None and not qa.capture_only
+        assert rec.fs == 192000 and quiet.in_flight_asked == stream_depth(192000) == 19 and not qa.capture_only
 
 
 def test_a_block_s_start_and_end_are_told_with_how_long_it_should_take():

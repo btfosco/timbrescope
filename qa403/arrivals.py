@@ -1,11 +1,12 @@
-"""Frames a continuous stream lost, by count and by when its transfers came: for the recording of the inputs (app.capture)
-and for a listening session that is asked to throw nothing away (qa403.live, Losses). Nothing here talks to the analyzer."""
+"""Frames a stream lost, by count and by when its transfers came: for the recording of the inputs (app.capture), for a
+listening session that is asked to throw nothing away (qa403.live, Losses) and for a single acquisition (QA403.record,
+of_acquisition). Nothing here talks to the analyzer."""
 from __future__ import annotations
 
 import collections
 import math
 from dataclasses import dataclass
-from typing import Deque, List, NamedTuple, Optional, Tuple
+from typing import Deque, List, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -25,6 +26,7 @@ class Transfer:
     late: float = 0.0            # how much later it came than the first one and the sample rate give, s
     read: float = 0.0            # time.monotonic() as the reading thread had it (a listening session's)
     underruns: int = 0           # the times the stream's queue had been seen empty before it (a listening session's)
+    empty: int = 0               # the most frames that can have gone by with the queue empty before it (a single acquisition's)
     reach: Optional[Tuple[int, int]] = None      # told of a loss (Loss.around): how far before its start and how far after, frames
 
 
@@ -235,6 +237,10 @@ class Losses:
             out.append(e)
         return out
 
+    def leave_out(self, before: int) -> None:
+        """No loss told from the arrivals before this frame."""
+        self._entries = [e for e in self._entries if e["cause"] != "stream" or e["frame"] > before]
+
     def behind(self, frames: int) -> float:
         """The furthest the program was behind the stream in the first `frames` frames, s."""
         return max((s for at, s in self._behind if at < frames), default=0.0)
@@ -273,7 +279,7 @@ class Losses:
             return                                     # (a loss told from the first one after the end may have been before it)
         # nothing late after a queue seen empty: fewer frames than can show, if any (one that is counted already is said)
         if loss is None and t.dry and t.have == self.n and t.data is not None:
-            loss = Loss(None, self._line.shows(), self.n)
+            loss = Loss(None, self._line.shows() + t.empty, self.n)
         if loss is not None:
             self._estimated(t.at, loss, t.reach if loss.frames is not None else None)
         if self._estimate is not None:                 # later transfers took some of it back: that much was delay
@@ -297,3 +303,29 @@ class Losses:
         if loss.frames:
             self._estimate = entry
         self._entries.append(entry)
+
+
+def of_acquisition(fs: int, times: Sequence[Tuple[float, float]], first: int, frames: int) -> List[dict]:
+    """What a single acquisition lost, as a listening session's `losses`: times, for each of its transfers, when it was
+    handed over and when it was complete (time.monotonic()); `frames` frames from its frame `first` on are what its caller
+    gets, and the places are counted there. Nothing is filled.
+
+    Here it is known when each transfer was handed over, so a queue that ran dry is known too: a transfer handed over after
+    those before it had ended, by the earliest that they can have. A loss just before the record's end, with too few
+    transfers after it to show, is told by that alone, with no number but the most it can be; and a step in the arrivals as
+    the stream begins is no loss where every transfer had been handed over in time (it is not known how evenly a real
+    analyzer's first transfers come)."""
+    n = P.CHUNK_FRAMES
+    found = Losses(fs, n)
+    dry, ends = [], None                               # when what was handed over so far had ended, at the latest
+    for k, (queued, arrived) in enumerate(times):
+        dry.append(ends is not None and queued > ends)
+        over = arrived - (ends if ends is not None else arrived) - n / fs
+        ends = arrived if ends is None else min(arrived, max(ends, queued) + n / fs)
+        at = k * n - first
+        found.feed(Transfer(k, at, b"", n, arrived, dry[k], keep=at + n > 0 and at < frames, read=arrived,
+                            empty=max(0, math.ceil(over * fs)) if dry[k] else 0))
+    found.end()
+    if not any(dry[:Losses.START + 2]):
+        found.leave_out(Losses.START * n - first)
+    return found.upto(frames)

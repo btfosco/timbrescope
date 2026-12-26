@@ -30,7 +30,7 @@ import numpy as np
 
 from . import protocol as P
 from .errors import AnalyzerBusy, AnalyzerNotFound, ShortRead, Silenced, TransferError, Unplugged
-from .transport import STREAM_QUEUE_S, DeviceInfo, Stream, StreamStats, Transport
+from .transport import STREAM_QUEUE_S, DeviceInfo, Stream, StreamStats, Transport, stream_depth
 from .sweep import LOOPBACK_DELAY_FRAMES
 
 FD_HALF = 40                        # the fractional part of the delay: a 2 x FD_HALF + 1 tap filter, exact (within 0.0001 dB and
@@ -158,6 +158,12 @@ class FakeAnalyzer(Transport):
         # transfers after it come on time with later audio; "error", that transfer fails, and the stream with it. Each
         # happens once.
         self.lose: List[Tuple[int, int, str]] = []
+        # Frames lost on purpose in single acquisitions, for tests: [{"frame": the frame of the stream, its lead-in counted,
+        # before which the queue is empty, "frames": for how many, "how": "pause" (the default: what comes is as it would have
+        # been, later) or "drop" (as many of the inputs' frames go by unread, and what follows them comes), "hz": only in an
+        # acquisition that plays this tone (as `spoil`), "after": not in the next so many}], none by default. The first that
+        # fits an acquisition is used up by it: for a loss in its repeat too, a second one.
+        self.lose_in: List[dict] = []
         # When the computer notices each transfer of a continuous stream, for tests: (its number, when it was complete, s
         # after the stream's start) -> when it is noticed. None: at once.
         self.arrive: Optional[Callable[[int, float], float]] = None
@@ -306,12 +312,14 @@ class FakeAnalyzer(Transport):
     def is_streaming(self) -> bool:
         return self.streaming
 
-    def stream(self, out: bytes, in_flight: Optional[int] = None, started=None, stop=None, stop_gate=None) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None, started=None, stop=None, stop_gate=None,
+               times: Optional[list] = None) -> bytes:
         """As the real transport's: started (one acquisition's own notice, QA403.on_started) is told once, when the
         samples flow, here at the stream's start on the source's time base; a fault of its own never breaks the
         acquisition. stop: asked before each chunk is handed over, as the real transport asks it (Silenced, nothing more
         sent); on_chunk(i), when set, is told each chunk handed over (a test's count), and a paced simulation takes the
-        chunks' time as they go."""
+        chunks' time as they go. times: each input transfer's, as the real transport gives them, at the sample rate however
+        the simulation is paced; frames are only lost (lose_in) where they are asked for."""
         self.in_flight_asked = in_flight
         with self._io:                    # the acquisition's own, held under the acquisition's lock
             if stop is not None:
@@ -327,11 +335,47 @@ class FakeAnalyzer(Transport):
                         self.chunks_handed = getattr(self, "chunks_handed", 0) + 1
             self._notice = started
             self._stop_paced = stop if self.speed > 0 else None     # paced: asked again as each chunk's time passes
+            lost = self._loses(out) if self.lose_in and times is not None else None
             try:
-                return self._stream(out)
+                if lost is not None and lost.get("how") == "drop":
+                    data = self._with_dropped(out, int(lost["frame"]), int(lost["frames"]))
+                else:
+                    data = self._stream(out)
+                if times is not None:
+                    times.extend(self._times(len(out) // P.CHUNK_BYTES, lost))
+                return data
             finally:
                 self._notice = None
                 self._stop_paced = None
+
+    def _loses(self, out: bytes) -> Optional[dict]:
+        """The entry of lose_in that this acquisition uses up, or None."""
+        found = None
+        for e in self.lose_in:
+            if e.get("after"):
+                e["after"] -= 1
+            elif found is None and (e.get("hz") is None or self._plays_tone(self._played(out), float(e["hz"]))):
+                found = e
+        if found is not None:
+            self.lose_in.remove(found)
+        return found
+
+    def _with_dropped(self, out: bytes, frame: int, frames: int) -> bytes:
+        """What the inputs read as `frames` of them go by unread before the stream's frame `frame` (the outputs, which
+        have nothing more to play than what they were given, silent at the end)."""
+        more = -(-frames // P.CHUNK_FRAMES) * P.CHUNK_BYTES
+        data = self._stream(out + bytes(more))
+        return data[:frame * P.FRAME_BYTES] + data[(frame + frames) * P.FRAME_BYTES:][:len(out) - frame * P.FRAME_BYTES]
+
+    def _times(self, count: int, lost: Optional[dict]) -> List[Tuple[float, float]]:
+        """(when each input transfer was handed over, when it was complete), the queue as deep as the program keeps it, and
+        empty once where frames are lost: up to that transfer nothing more is handed over in time."""
+        fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        depth, one, t0 = stream_depth(fs), P.CHUNK_FRAMES / fs, time.monotonic()
+        k0 = int(lost["frame"]) // P.CHUNK_FRAMES if lost is not None else count
+        late = int(lost["frames"]) / fs if lost is not None else 0.0
+        end = lambda k: t0 + (k + 1) * one + (late if k >= k0 else 0.0)        # noqa: E731
+        return [(max(t0 if k < depth else end(k - depth), t0 + k0 * one + late if k >= k0 else t0), end(k)) for k in range(count)]
 
     def _stream(self, out: bytes) -> bytes:
         notice, self._notice = getattr(self, "_notice", None), None
@@ -570,6 +614,16 @@ class FakeAnalyzer(Transport):
         mid = x[n // 4:3 * n // 4]
         return np.abs(np.fft.rfft(x * np.hanning(n))), fs / n, 20 * np.log10(max(float(np.sqrt(np.mean(mid ** 2))), 1e-12))
 
+    @staticmethod
+    def _plays_tone(played, hz: float) -> bool:
+        """Whether a buffer (_played) plays a tone at hz: a line within half a percent or two bins of it, a tenth of the
+        strongest's height or more."""
+        if played is None:
+            return False
+        mag, bin_hz, _ = played
+        k, w = int(round(hz / bin_hz)), max(2, int(math.ceil(0.005 * hz / bin_hz)))
+        return bool(1 <= k < len(mag) and float(mag[max(1, k - w):k + w + 1].max()) >= 0.1 * float(mag[1:].max()))
+
     def _spoilt(self, out: bytes) -> bytes:
         """The buffer a spoilt acquisition plays in place of `out` (see self.spoil): the first entry whose tone it plays
         (a line within half a percent or two bins of hz, a tenth of the strongest's height or more: either tone of a
@@ -577,13 +631,11 @@ class FakeAnalyzer(Transport):
         got = self._played(out)
         if got is None:
             return out
-        mag, bin_hz, dbv = got
-        top = float(mag[1:].max())
+        dbv = got[2]
         for sp in self.spoil:
             if not sp.get("faults") or (sp.get("dbv") is not None and abs(dbv - sp["dbv"]) > 1.0):
                 continue
-            k, w = int(round(sp["hz"] / bin_hz)), max(2, int(math.ceil(0.005 * sp["hz"] / bin_hz)))
-            if 1 <= k < len(mag) and float(mag[max(1, k - w):k + w + 1].max()) >= 0.1 * top:
+            if self._plays_tone(got, sp["hz"]):
                 fault = sp["faults"].pop(0)
                 if fault == "silent":
                     return bytes(len(out))

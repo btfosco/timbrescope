@@ -17,14 +17,14 @@ REGISTER_TIMEOUT_MS = 1000
 TRANSFER_TIMEOUT_MS = 1000
 _NO_LOCK = __import__("contextlib").nullcontext()
 OUT_IN_FLIGHT = 5                    # as PyQa40x: up to five output transfers queued, one input read per output
-STREAM_QUEUE_S = 0.2                 # a continuous stream keeps at least this much output queued (5 chunks at 48 kHz)
+STREAM_QUEUE_S = 0.2                 # every stream keeps at least this much output queued (5 chunks at 48 kHz)
 GET_S, PLAY_OUT_S, CANCEL_S = 2.0, 2.0, 2.0      # the longest a continuous stream waits, with that much queued: for a transfer, and as
 #                                      it closes for what is queued to play and for what it then cancels
 
 
 def stream_depth(sample_rate: int, ahead_s: float = STREAM_QUEUE_S) -> int:
-    """Output chunks a continuous stream keeps in flight: OUT_IN_FLIGHT at 48 kHz, as for single acquisitions, and
-    enough for STREAM_QUEUE_S at the higher rates, where a chunk lasts 21 or 11 ms. ahead_s: for more than that."""
+    """Output chunks that a single acquisition and a continuous stream keep in flight: OUT_IN_FLIGHT at 48 kHz, and enough
+    for STREAM_QUEUE_S at the higher rates, where a chunk lasts 21 or 11 ms. ahead_s: for more than that."""
     return max(OUT_IN_FLIGHT, math.ceil(ahead_s * sample_rate / P.CHUNK_FRAMES))
 
 
@@ -80,13 +80,15 @@ class Transport:
         raise NotImplementedError
 
     def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
-               stop: Optional[Callable[[], bool]] = None, stop_gate=None) -> bytes:
+               stop: Optional[Callable[[], bool]] = None, stop_gate=None,
+               times: Optional[List[Tuple[float, float]]] = None) -> bytes:
         """Play `out` (whole CHUNK_BYTES chunks) and return the same number of bytes from the inputs. in_flight: how
-        many output chunks to keep queued (OUT_IN_FLIGHT unless given; more at 384 kHz, where a chunk lasts 5 ms).
+        many output chunks to keep queued (OUT_IN_FLIGHT unless given: stream_depth's, for as long at every rate).
         started: told once the samples flow (QA403.on_started), with the frames already past and the time seen. stop:
         asked before each chunk is handed over, while waiting for a free output slot and while the last chunks drain;
         True stops the stream there (Silenced), nothing more sent. stop_gate: a lock held around the last look at stop
-        and the handing over of the chunk (the one a disarm takes)."""
+        and the handing over of the chunk (the one a disarm takes). times: a list to put (when it was handed over, when it
+        was complete) in for each input transfer, on time.monotonic(), once all have come (arrivals.of_acquisition)."""
         raise NotImplementedError
 
     def open_stream(self, depth: int, ahead_s: float = STREAM_QUEUE_S) -> Stream:
@@ -310,18 +312,21 @@ class UsbTransport(Transport):
 
     # -- streaming --------------------------------------------------------------------------------------------------
     def stream(self, out: bytes, in_flight: Optional[int] = None, started: Optional[Callable[..., None]] = None,
-               stop: Optional[Callable[[], bool]] = None, stop_gate=None) -> bytes:
+               stop: Optional[Callable[[], bool]] = None, stop_gate=None,
+               times: Optional[List[Tuple[float, float]]] = None) -> bytes:
         with self._io:
-            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)), started, stop, stop_gate)
+            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)), started, stop, stop_gate, times)
 
     def _stream(self, out: bytes, in_flight: int = OUT_IN_FLIGHT, started: Optional[Callable[..., None]] = None,
-                stop_asked: Optional[Callable[[], bool]] = None, gate=None) -> bytes:
+                stop_asked: Optional[Callable[[], bool]] = None, gate=None,
+                times: Optional[List[Tuple[float, float]]] = None) -> bytes:
         usb1 = self._usb1
         h = self._handle()
         if not out or len(out) % P.CHUNK_BYTES:
             raise ValueError(f"stream length {len(out)} is not a whole number of {P.CHUNK_BYTES}-byte chunks")
         chunks = [out[i:i + P.CHUNK_BYTES] for i in range(0, len(out), P.CHUNK_BYTES)]
         received: List[Optional[bytes]] = [None] * len(chunks)
+        queued, arrived = [0.0] * len(chunks), [0.0] * len(chunks)
         errors: list = []
         free_out = threading.Semaphore(in_flight)
         cv = threading.Condition()
@@ -330,11 +335,12 @@ class UsbTransport(Transport):
         finished = threading.Event()
 
         def done(t):
+            at = time.monotonic()               # first of all: when the transfer was complete, as near as can be told
             ep, idx, status = t.getEndpoint(), t.getUserData(), t.getStatus()
             if status != usb1.TRANSFER_COMPLETED:
                 errors.append(status)
             elif ep == P.EP_DATA_IN:
-                received[idx] = bytes(t.getBuffer()[:t.getActualLength()])
+                received[idx], arrived[idx] = bytes(t.getBuffer()[:t.getActualLength()]), at
                 if idx == 0 and notice is not None:
                     notice.signal(P.CHUNK_FRAMES)  # the first input chunk is back: a stamp and a signal, nothing more
             if ep == P.EP_DATA_OUT:
@@ -398,6 +404,7 @@ class UsbTransport(Transport):
                     if stop_asked is not None and stop_asked():
                         free_out.release()
                         raise Silenced(f"stopped at chunk {i} of {len(chunks)}: the outputs were disarmed")
+                    queued[i] = time.monotonic()
                     submit(t_out)
                     submit(t_in)
                 ping_if_due()
@@ -431,6 +438,8 @@ class UsbTransport(Transport):
         data = b"".join(r for r in received if r is not None)
         if len(data) != len(out):
             raise TransferError(f"received {len(data)} bytes for {len(out)} sent")
+        if times is not None:
+            times.extend(zip(queued, arrived))
         return data
 
     def open_stream(self, depth: int, ahead_s: float = STREAM_QUEUE_S) -> Stream:
