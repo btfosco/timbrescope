@@ -60,3 +60,51 @@ def test_a_computer_that_notices_everything_a_little_later_from_the_start_is_no_
         assert lost == []
         return told(times, 192000)
     assert at(0.006) == [] and at(0.007) == [(4, 1344)]
+
+
+# -- a second one that the caller would have refused ------------------------------------------------------------------------------------
+
+def test_a_probe_that_gives_no_gain_is_not_made_again(made, monkeypatch):
+    qa, _ = analyzer()
+    probe = lambda: E.probe_gain(E.Ctx(qa, E.ST.defaults()), -10.0, 1000.0, "L")                     # noqa: E731
+    probe()
+    n, last = len(made), made[-1]["n"]
+    made.lose = lambda e, before: e["n"] == last and not before
+    del made[:]
+    probe()
+    assert len(made) == n + 1                                                  # one that gives the gain is
+    monkeypatch.setattr(E, "PROBE_NOISY_DB", -300.0)                            # every reading is mostly noise
+    del made[:]
+    with pytest.raises(E.MeasureError, match="no gain to set the level from"):
+        probe()
+    assert len(made) == n
+
+
+def test_a_level_that_the_device_gives_only_by_clipping_is_not_played_again(made):
+    qa, _ = amp(gain_db=20.0, clip_v=1.0)
+    s = amp_settings(drive="Output volts", outV=2.0)
+
+    def refused():
+        del made[:]
+        with pytest.raises(E.MeasureError, match="clipping"):
+            E.acquire_thd(E.Ctx(qa, s))
+        return len(made), made[-1]["dbv"]
+    n, last = refused()
+    made.lose = lambda e, before: e["dbv"] == last
+    assert refused() == (n, last)
+
+
+def test_a_level_above_the_ceiling_is_refused_before_the_reading_is_made_again(made):
+    qa, _ = analyzer()
+    set_to = lambda top: E.trim_level(E.Ctx(qa, E.ST.defaults()), {"targetDbv": -10.0, "text": "0.316 V", "ceilingDbv": top}, -11.0,  # noqa: E731
+                                      1000.0, "L")
+    set_to(0.0)
+    n = len(made)
+    made.lose = lambda e, before: not before
+    del made[:]
+    set_to(0.0)
+    assert len(made) == 2 * n and all(e["rec"].repeated for e in made[1::2])                          # each is made again
+    del made[:]
+    with pytest.raises(E.MeasureError, match="above the -10.5 dBV ceiling"):
+        set_to(-10.5)
+    assert len(made) == 1

@@ -2468,11 +2468,21 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     _set_range(ctx, auto_range(ctx.qa, seen if math.isfinite(seen) else -100.0))
     ctx.progress(1, 2, f"Probing the gain: {p:+.1f} dBV at the device, input {qa.input_range:+d} dBV")
     n = tone_n(PROBE_FFT, f, qa.sample_rate)
-    rec = _record_tone(ctx, n, f, p, chans, exact)
+
+    def tone_of(rec, c):
+        return _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
+
+    def no_gain(t) -> bool:                            # (the refusal below, and so no reading made again for lost frames)
+        return not math.isfinite(t.fundamental_dbv) or not t.thdn_db <= PROBE_NOISY_DB
+
+    def last():
+        with acquiring(again=lambda rec: not any(no_gain(tone_of(rec, c)) for c in chans)):
+            return _record_tone(ctx, n, f, p, chans, exact)
+    rec = last()
     while rec.overloaded and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]:
         replaced(rec)
         _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-        rec = _record_tone(ctx, n, f, p, chans, exact)
+        rec = last()
     ctx.check()
     # what the inputs that don't play took, for the holds of the level set from it (set_level); a reading that
     # overloaded is refused below, as 0.41.0 refuses it, and not read
@@ -2490,8 +2500,8 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             returns[c] = (round(fund - p, 4) if math.isfinite(fund) else float("-inf") if fund == float("-inf") else None)
     gains, outs = {}, {}
     for c in chans:
-        t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
-        if rec.overloaded or not math.isfinite(t.fundamental_dbv) or not t.thdn_db <= PROBE_NOISY_DB:
+        t = tone_of(rec, c)
+        if rec.overloaded or no_gain(t):
             side = "left" if c == "L" else "right"
             if rec.overloaded:
                 why = ", clipped"
@@ -2678,53 +2688,90 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
         seen = climb.pop("seen")
         total, gen = round(start - gen, 4), start
         d["trimMoves"] = climb["moves"]
-    for k in range(TRIM_TRIES):
-        ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
-        n_t = tone_n(TRIM_FFT, f, ctx.qa.sample_rate)
-        replaced(rec)                                  # (the level is what the last one reads)
-        rec = _record_tone(ctx, n_t, f, gen, chans, exact)
-        ctx.check()
-        if rec.overloaded:
-            raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
-                               f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
-        seen = idle_read(ctx, rec, chans, gen, n_t, lambda g_t=gen: _record_tone(ctx, n_t, f, g_t, chans, exact), seen,
-                         f"{gen:+.2f} dBV from the generator") if seen else seen
+
+    def reading(rec) -> Tuple[float, Optional[float], float, float]:
+        """(the output, its THD+N, what is missing to the target, the output's rise per dB of the generator from the reading
+        before, the climb's last at first) of a reading at `gen`."""
         # THD+N from below the tone's second harmonic where that lies under 20 Hz: a 2 to 4 Hz tone's clipping puts most
         # of its harmonics there, and from 20 Hz a device clipping hard read 1.2 % (-38.7 dB) at 2 Hz and ran on
         tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz, lo=trim_lo(rec.tone_hz))
                  for c in chans]
         out = max(t.fundamental_dbv for t in tones)
         thdn = max((t.thdn_db for t in tones if t.thdn_db is not None and math.isfinite(t.thdn_db)), default=None)
-        err = d["targetDbv"] - out
-        if careful is not None and math.isfinite(out):
-            # the output's rise per dB of the generator from the reading before (the climb's last, at first)
-            if gen - climb["lvl"] >= SW.REGULATE_RATE_MIN_DB:
-                climb["rise"] = max(1.0, (out - climb["outDbv"]) / (gen - climb["lvl"]))
-            climb["outDbv"], climb["lvl"] = out, gen
-        if not math.isfinite(err) or abs(err) <= TRIM_TOL_DB or k == TRIM_TRIES - 1:
-            break
-        step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
-        if careful is not None and step > 0:
-            # careful: a correction up no larger than the climb's moves (half the room left under the limit, divided by
-            # the rise read last), and none where that is too small to make: held short, as the shortfall says
-            step = min(step, SW.REGULATE_CAREFUL_DB,
-                       (float(careful["limitDbv"]) - SW.REGULATE_LIMIT_MARGIN_DB - out) / (2 * climb["rise"]))
-            if step < SW.REGULATE_LIMIT_MARGIN_DB / 2:
-                d["trimHeld"] = True
-                break
-            # and none past what the trim without it can reach, nor further into an output that is clipping: the
-            # refusal or the shortfall below says which
-            if thdn is not None and thdn > TRIM_CLIP_THDN_DB:
-                break
-            if drive_ceiling(d) > climb["top"] + 1e-9:
-                step = min(step, climb["top"] - gen)
+        rise = climb["rise"] if careful is not None else 1.0
+        if careful is not None and math.isfinite(out) and gen - climb["lvl"] >= SW.REGULATE_RATE_MIN_DB:
+            rise = max(1.0, (out - climb["outDbv"]) / (gen - climb["lvl"]))
+        return out, thdn, d["targetDbv"] - out, rise
+
+    def onward(rec, k, out, thdn, err, rise) -> Tuple[Optional[float], bool, Optional[str]]:
+        """After the reading `k`: (the next level, None where this was the last; whether the trim is held short there; why the
+        run ends there, else None). Asked of a reading that lost frames before it is made again, too."""
+        held, ended, held_short = None, not math.isfinite(err) or abs(err) <= TRIM_TOL_DB or k == TRIM_TRIES - 1, False
+        if not ended:
+            step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
+            if careful is not None and step > 0:
+                # careful: a correction up no larger than the climb's moves (half the room left under the limit, divided by
+                # the rise read last), and none where that is too small to make: held short, as the shortfall says
+                step = min(step, SW.REGULATE_CAREFUL_DB,
+                           (float(careful["limitDbv"]) - SW.REGULATE_LIMIT_MARGIN_DB - out) / (2 * rise))
                 if step < SW.REGULATE_LIMIT_MARGIN_DB / 2:
-                    break
-        held = at_ceiling(gen + step, drive_ceiling(d))
+                    held_short = ended = True
+                # and none past what the trim without it can reach, nor further into an output that is clipping: the
+                # refusal or the shortfall below says which
+                elif thdn is not None and thdn > TRIM_CLIP_THDN_DB:
+                    ended = True
+                elif drive_ceiling(d) > climb["top"] + 1e-9:
+                    step = min(step, climb["top"] - gen)
+                    ended = step < SW.REGULATE_LIMIT_MARGIN_DB / 2
+        if not ended:
+            held = at_ceiling(gen + step, drive_ceiling(d))
+            if held is None:
+                return None, False, (f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
+                                     f"at the device, above the {drive_ceiling(d):+.1f} dBV ceiling. Nothing louder was played.")
+            if abs(held - gen) >= 1e-9:
+                return held, False, None
+            # (already at the ceiling: nothing more to gain by reading again)
+        short, why = err if math.isfinite(err) else 0.0, None
+        if short > TRIM_SHORT_DB and thdn is not None and thdn > TRIM_CLIP_THDN_DB:
+            why = (f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
+                   f"at {100 * 10 ** (thdn / 20):.3g} % THD+N: it is clipping. Ask for less, or measure its maximum output.")
+        elif short > TRIM_SHORT_DB and thdn is None:
+            # short of the target with no THD+N to say whether it is clipping (a tone too low for even the longest reading
+            # to tell its harmonics apart): refused rather than run on unwatched
+            why = (f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
+                   f"and at {rec.tone_hz:.3g} Hz its THD+N can't be read (the tone too low to tell its harmonics apart), so whether it is "
+                   "clipping can't be told. Ask for less, a higher frequency or a lower sample rate.")
+        return None, held_short, why
+
+    def goes_on(rec, k, n_t) -> bool:
+        """Whether the run goes on from this reading: refused neither here nor by the hold of the next level (idle_hold)."""
+        held, _, why = onward(rec, k, *reading(rec))
+        if why is not None or held is None or not seen:
+            return why is None
+        look = _idle.look(ctx.qa, rec, chans, _idle.sine_peak(gen), [getattr(rec, "tone_hz", None)], n_t, prev=seen)
+        return bool(look["bad"]) or _idle.figure(look, _idle.sine_peak(held)) is None
+
+    for k in range(TRIM_TRIES):
+        ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
+        n_t = tone_n(TRIM_FFT, f, ctx.qa.sample_rate)
+        replaced(rec)                                  # (the level is what the last one reads)
+        with acquiring(again=lambda rec, k=k: goes_on(rec, k, n_t)):
+            rec = _record_tone(ctx, n_t, f, gen, chans, exact)
+        ctx.check()
+        if rec.overloaded:
+            raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
+                               f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
+        seen = idle_read(ctx, rec, chans, gen, n_t, lambda g_t=gen: _record_tone(ctx, n_t, f, g_t, chans, exact), seen,
+                         f"{gen:+.2f} dBV from the generator") if seen else seen
+        out, thdn, err, rise = reading(rec)
+        held, held_short, why = onward(rec, k, out, thdn, err, rise)
+        if careful is not None and math.isfinite(out):
+            climb["rise"], climb["outDbv"], climb["lvl"] = rise, out, gen
+        if held_short:
+            d["trimHeld"] = True
+        if why is not None:
+            raise MeasureError(why)
         if held is None:
-            raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
-                               f"at the device, above the {drive_ceiling(d):+.1f} dBV ceiling. Nothing louder was played.")
-        if abs(held - gen) < 1e-9:                     # already at the ceiling: nothing more to gain by reading again
             break
         # nor up past the line on an input that doesn't play (app.idle)
         idle_hold(ctx, seen, held, f"{d['text']} at the device's output, reached at {held:+.2f} dBV from the generator,",
@@ -2732,15 +2779,6 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
         total += held - gen
         gen = round(float(held), 4)
     short = err if math.isfinite(err) else 0.0
-    if short > TRIM_SHORT_DB and thdn is not None and thdn > TRIM_CLIP_THDN_DB:
-        raise MeasureError(f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
-                           f"at {100 * 10 ** (thdn / 20):.3g} % THD+N: it is clipping. Ask for less, or measure its maximum output.")
-    if short > TRIM_SHORT_DB and thdn is None:
-        # short of the target with no THD+N to say whether it is clipping (a tone too low for even the longest reading
-        # to tell its harmonics apart): refused rather than run on unwatched
-        raise MeasureError(f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
-                           f"and at {rec.tone_hz:.3g} Hz its THD+N can't be read (the tone too low to tell its harmonics apart), so whether it is "
-                           "clipping can't be told. Ask for less, a higher frequency or a lower sample rate.")
     d.update(achievedDbv=round(float(out), 4) if out is not None else None, shortDb=round(float(short), 4), thdnDb=round(float(thdn), 3) if thdn is not None else None,
              trimTries=k + 1)
     ctx.idle["last"] = seen
