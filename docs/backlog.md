@@ -490,7 +490,7 @@ and feedback are queued in issue #6.
     - [ ] finding a loss from the arrival times is not verified on a real analyzer (a steady tone at the bench)
     - [ ] continuous mode that only listens still does not check the inputs' limit
     - [ ] `startedAt` is late by the delays of the converter, USB and the computer, which are not measured
-    - [ ] the same account of lost frames for single acquisitions: sweeps and the DAC check's captures (issue #11)
+    - [x] the same account of lost frames for single acquisitions: sweeps and the DAC check's captures (issue #11)
   - Left from 0.62.0 (a player that converts the test files; issue #7); for later:
     - [ ] a file that the player never played, and that is left out of the run, leaves the DAC check usable
     - [ ] two DACs fed by hand in one project share one DAC check

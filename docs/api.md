@@ -48,6 +48,7 @@ This page says how to use them.
   - [Test files](#test-files)
   - [Characterising the analyzer](#characterising-the-analyzer)
 - [Results](#results)
+  - [Recordings that lost frames](#recordings-that-lost-frames)
   - [Level & distortion (thd)](#level--distortion-thd)
   - [Signal generator (gen)](#signal-generator-gen)
   - [Noise & hum (noise)](#noise--hum-noise)
@@ -3134,6 +3135,8 @@ value changes; only which verdict a figure gets.
   it (its `unsure {L, R}`) and a converter's reading withheld on both channels are not judged. A sequence's step left so
   has no verdict: `status` `not judged`, `pass` null, and `ungraded {L, R}` with the words; a job's result for that run
   carries `notJudged {L, R}`.
+- Since 0.6x a run that used a recording with missing frames is not judged against any limit, whether it would pass or fail
+  ([Recordings that lost frames](#recordings-that-lost-frames)).
 - One run, one account: `GET /results/{m}` carries `gradedAgainst`, `saved` (the verdict saved with the run) or `today`
   (analysed again, or regraded on request); the window, the report (its grade's `basis`, `today` for a run regraded on
   its page) and the run's CSV (its row `verdict`, "PASS", "FAIL: …" or "Not judged: …", with "(graded against the
@@ -5020,6 +5023,51 @@ over its noise, as `run_flags` tests it. With the right input as the reference t
 (`L over R at 1 kHz: +16.41 dB.`), except where IN L reads no signal: then only that is said. With the right input as
 the reference both inputs are read whichever outputs play (IN R at the device's input, IN L at its output), so L over R
 is formed with only the right output playing too.
+
+### Recordings that lost frames
+
+Sweeps, single tones, noise, the captures of a DAC run and most other measurements are made of separate recordings, one
+for each acquisition. If the app is held up for more than about 0.2 s during one of them, the stream to the analyzer runs
+dry, and frames may be missing from the recording. Since 0.6x the app notices this. It makes the recording again, once,
+and the results say what happened:
+
+| Field | What |
+|---|---|
+| `acquisitions` | `{"repeated", "withLosses"}`. `repeated` is the number of recordings that were made again. `withLosses` is the number of recordings that the run used although frames may be missing from them. Both are always there, and both are 0 for a clean run |
+| `losses` | Only if `withLosses` is not 0: the places where frames may be missing. The entries have the same fields as those of a recording's `lost` (`frame`, `frames`, `cause`, `estimated`, `filled`, `withinFrames`, `placeWithinFrames`; see [What `lost` shows](#what-lost-shows)), and `acquisition`, which says which recording it is: `"1 kHz, −10 dBV"`, `"the sweep"`, `"outputs silent"`, `"Tone at −1 dB, one input range up"`. `frame` is counted from the first frame of that recording that the measurement uses |
+
+- **The second recording is made in the same way as the first**: the same signal at the same level, after the same checks
+  (the ceiling, the hookup, the outputs, the inputs' limit). The first recording is thrown away. There is no second
+  recording after Stop, after the outputs were switched off, or after an input went past its limit.
+- **Some recordings are not made again**, because the second would not be the same:
+  - captures of a DAC that plays its signal only once, in step with the recording: test files, signals between two
+    pilots, and DSD. A PCM signal that the app plays to an audio device goes on playing, so its capture is made again;
+  - recordings timed from a change just made: the attenuator's release (`thd.release` `Measure`), the settling of the input
+    ranges (`noise.settleTime` `Measure`), and, in the analyzer's characterisation, the settling after a change of sample
+    rate and the polarity check.
+- **All losses here are estimated.** They are found from the arrival times of the transfers and from the times at which
+  the app sent them. Nothing is put in a gap (`filled` is false). `frames` is `null` for a loss just before the end of the
+  recording. Up to `withinFrames` frames may then be missing.
+- If `withLosses` is not 0, `checks` has a warning (`id` `"run.losses"`), and the results page shows it above the results:
+  how much may be missing, where, and in which recording.
+- **Such a run is not judged against limits**: `verdict` is `null`, whether it would pass or fail. If a limit is set for the
+  measurement, `ungraded` is `{"L": "Part of a recording may be missing."}` (one entry for the whole run), and the page
+  says "Not judged". A sequence's step has the status `not judged`. The readings are still given.
+- **In a DAC run**, the checks that need the whole recording are not judged for a recording with a loss. In
+  `dac.results[].checks` and `dac.paths` they have the word `not shown` and the reason `acquisition-lost-here`. These are:
+  - Stream continuity. Its other recordings are still checked. A slip or a glitch is not reported for the recording;
+  - the other path checks that read the recording: the sample rate, the output level, the word length (by toggle, by the
+    tone under one LSB and by dither), left and right, DoP and de-emphasis;
+  - the checks of one recording against itself or against a second one: the two input ranges, FFT against filters, tones
+    plus noise, power against synchronous averaging, resampled against not, the known distortion and the staircase;
+  - the clock's timing is not taken from the recording if another one can give it.
+- A loss in a recording whose data is not used does not count: the wait for the inputs to settle, the search for the
+  input range before a DAC capture, and a DAC capture that was replaced by one on another range or with quieter pilots.
+- The analyzer's characterisation and the 384 kHz check have no such fields. They say it in their `notes`. A baseline read
+  from a recording with a loss is saved and flagged.
+
+Runs saved before 0.6x do not have these fields. **None of this has been tried on a real analyzer.** As with a recording of
+the inputs, the app cannot tell whether the analyzer lost frames or only paused, so it says "may be missing".
 
 ### Level & distortion (`thd`)
 

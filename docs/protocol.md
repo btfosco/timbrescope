@@ -98,6 +98,17 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   8 s (9 s in a listening run), the driver writes no register and leaves the connection open, and the connection is closed
   when the stream ends. If the app quits before that, the analyzer may go on streaming until it is opened again, when the
   recovery stops it. None of this has been tried on a real analyzer.
+- **Single acquisitions** (sweeps, single tones, the captures of a DAC run) keep 0.2 s of output queued since 0.6x, whether
+  they play or only record: 5, 10 and 19 transfers in flight at 48, 96 and 192 kHz, as in a continuous stream. Before, it was
+  5 at every rate, which is 107 ms at 96 kHz and 53 ms at 192 kHz. At 384 kHz it was 38 already. The timeout of a transfer
+  is still 1 s. If the computer refuses a transfer, the acquisition fails, as before. A stop cancels everything that is
+  queued, as before. That is now up to 19 output transfers at 192 kHz instead of 5.
+  The driver notes when it queues each transfer and when its data arrives. If the queue was empty when a transfer was
+  queued, or if every later transfer arrives late by the same amount, frames may be missing. The acquisition is then
+  made once more. The analyzer can therefore get the same signal twice in a row. A steady
+  delay that starts within the first five transfers does not count as a loss if every transfer was queued in time,
+  because it is not known how evenly the first transfers of a real analyzer arrive. None of this has been tried on a real
+  analyzer.
 
 ## Balanced and unbalanced
 
