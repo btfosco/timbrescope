@@ -132,7 +132,7 @@ class Page:
         # a record's words on the DAC check page, as that page says them (app.present_check), before the shared passes
         from . import present_check as PC
         self.rec_words = PC._rec_words if meas == "dac" else (lambda t: t)
-        self.dac_only = meas in ("nmod", "oob", "lowlevel", "jtest", "dac")
+        self.dac_only = meas in ("nmod", "oob", "lowlevel", "jtest", "impulse", "dac")
 
     # -- small words ----------------------------------------------------------------------------------------------------
     def stim_name(self, sid: Any) -> str:

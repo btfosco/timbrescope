@@ -340,7 +340,8 @@
       + meas('imp', 'Impedance', viaDac ? 'Not for a DAC' : S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + ' through ' + S.session.rs + ' Ω' : 'A part, through a series resistor'),
       // the measurements only a DAC plays [design 12.4]: the device itself and its path are under Hardware
       S.nmod ? meas('nmod', QA.titles.nmod, QA.choiceWord(S.nmod.what)) + meas('oob', QA.titles.oob, S.oob.what) + meas('lowlevel', QA.titles.lowlevel, S.lowlevel.what)
-        + meas('jtest', QA.titles.jtest, 'J-test at ' + S.jtest.bits + ' bits · jitter') : '',
+        + meas('jtest', QA.titles.jtest, 'J-test at ' + S.jtest.bits + ' bits · jitter')
+        + meas('impulse', QA.titles.impulse, '± ' + QA.secs(+S.impulse.window) + ' · ' + (+S.impulse.sweeps > 1 ? S.impulse.sweeps + ' sweeps' : 'one sweep')) : '',
     ];
     const dacTag = (() => { const s = status('dac'); return s ? ` <span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${esc(s[0])}</span>` : ''; })();
     const findBox = `<div class="nav-find"><input id="navFind" data-live type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a page or setting" aria-label="Find a page or setting" autocomplete="off" spellcheck="false"></div>`;
@@ -422,17 +423,20 @@
       // a DAC fed codes [design 12.3]: the computer (or the files) plays them, the DAC's outputs go to the analyzer's
       // inputs, the analyzer's outputs stay unconnected and silent; read at the DAC capture rate
       const dev = QA.dacDevice(S), d = S.dac;
+      // (a page whose signal is one file played whole, 24 bits whatever the DAC page says: one recording holds all of it)
+      const once = QA.DAC_FILES_ONLY.indexOf(page) >= 0, plan = once ? QA.dacPlan(page, S) || {} : {};
       // (since 0.30.0: test files the program plays itself go to the device chosen, with sole use of it)
       const itself = d.source === 'Test files' && d.player !== 'I play them' && ((QA.S.server || {}).dac || {}).computerPlays === 'device';
       // (the route by the setting's own words: File playback, automatic or manual; Audio device)
-      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal source)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'File playback, manual: ' : itself ? 'File playback, automatic, to ' + (dev ? dev.name : 'no playback device chosen') + ' with sole use: ' : 'File playback, automatic, to this computer’s sound output: ') + QA.dacFormat(d) : 'Audio device, ' + (dev ? dev.name : 'none chosen') + ': ' + QA.dacFormat(d);
+      const from = !QA.isDigital(S) ? 'No digital source chosen (Signal source)' : d.source === 'Test files' ? (d.player === 'I play them' ? 'File playback, manual: ' : itself ? 'File playback, automatic, to ' + (dev ? dev.name : 'no playback device chosen') + ' with sole use: ' : 'File playback, automatic, to this computer’s sound output: ') + QA.dacFormat(once ? Object.assign({}, d, { bits: 24 }) : d) : 'Audio device, ' + (dev ? dev.name : 'none chosen') + ': ' + QA.dacFormat(d);
       // (the DAC's outputs and the analyzer's inputs configured differently: said in a word, not as a fault: it can be meant)
       const inBal = w.in === 'balanced', outBal = String(d.output || 'Unbalanced') === 'Balanced';
       const dacIns = 'IN L, R ' + (inBal ? 'balanced' : 'unbalanced') + (inBal !== outBal ? ', unlike the DAC’s outputs' : '') + (+S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '');
       // (the DAC's outputs named as the DAC's: on a row of their own under the computer's, "its" would read as the computer's;
       // the wait for the input to settle said where it acts on files: those this computer plays, PCM, above nought)
       // (the settling time wherever it acts: an audio device, or PCM files this computer plays: QA.dacWait)
-      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, 'acquisitions of ' + QA.sig(+d.acquisitionS) + ' s or longer at ' + QA.hzShort(+d.capture) + (QA.dacWait(S) > 0 ? ' after ' + QA.sig(QA.dacWait(S)) + ' s to settle' : '')];
+      return [from, 'the DAC’s ' + String(d.output || 'Unbalanced').toLowerCase() + ' outputs', dacIns, once ? 'one recording' + (plan.fileS ? ' of ' + QA.secs(plan.fileS) : '') + ' at ' + QA.hzShort(+d.capture)
+        : 'acquisitions of ' + QA.sig(+d.acquisitionS) + ' s or longer at ' + QA.hzShort(+d.capture) + (QA.dacWait(S) > 0 ? ' after ' + QA.sig(QA.dacWait(S)) + ' s to settle' : '')];
     }
     // a page that only listens says what for (an outside source's tones, a switch's pop), as the hookup sheet does
     const quiet = QA.needsTone(page) ? '' : QA.playText(page), listens = /^nothing: (it listens .*)$/.exec(quiet);
@@ -1339,12 +1343,12 @@
       // (the run on show of a page drawn from its presentation: its flags as the page says them, the same words and
       // counts; every other run's as it was kept, an analogue run's included: its kept flags, a level within 1 dB of
       // clipping among them, are what its title line says)
-      // (a DAC's Noise & hum, Intermodulation or Readings over time, and the four pages only a DAC plays: the page's
+      // (a DAC's Noise & hum, Intermodulation or Readings over time, and the pages only a DAC plays: the page's
       // flags, as such a run keeps them now)
       const line = page === 'dac' && pr && pr.present && pr.present.summary ? pr.present.summary.line || {} : null;
       // (the check on show: its mark as its verdict line stands, a failure or a reservation, in that line's words)
       const pf = line ? (line.level === 'bad' || line.level === 'warn' ? [{ level: line.level, text: line.text }] : [])
-        : pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
+        : pr && pr.present && pr.present.flags && pr.present.source === 'dac' && ['noise', 'imd', 'trend', 'nmod', 'oob', 'lowlevel', 'jtest', 'impulse'].indexOf(page) >= 0 ? pr.present.flags.map((x) => ({ level: x.level, text: x.text })) : null;
       // (a check on show that kept no results: no mark of a result it does not show)
       // (E, 0.39.0) the caveats badge's hover: a count and where to look, never the caveats themselves in a hover
       const cavSaid = (r) => { const n = fl(r).length; return n + (n === 1 ? ' caveat' : ' caveats') + ': show this run, then Show checks lists ' + (n === 1 ? 'it' : 'them') + '.'; };

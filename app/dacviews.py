@@ -1327,6 +1327,9 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
     for k, v in rec.items():
         if k in RECORD_READ:
             continue
+        if k == "response" and isinstance(v, dict):
+            rows += _sweep_rows(v)
+            continue
         if k == "readback" and isinstance(v, dict):
             v = {x: y for x, y in v.items() if x != "soleUse"}
         if k == "header" and isinstance(v, dict):
@@ -1341,6 +1344,24 @@ def _record_rows(res: Optional[dict], levels: _Levels) -> List[List[str]]:
         if w:
             rows.append([_words(_key_name(k, top=True)), _words(w), ""])
     return rows
+
+
+def _sweep_rows(v: dict) -> List[List[str]]:
+    """Impulse & step response: the sweep, the band it covers and the DAC's clock as the marks gave it. Its figures are
+    in the tables above, whole in the CSV and in the run."""
+    lay, band, marks = (v.get(k) if isinstance(v.get(k), dict) else {} for k in ("layout", "bandHz", "marks"))
+    out = []
+    window = _finite(v.get("windowMs"))
+    if window is not None:
+        out.append(["Time window", f"{T.num(window / 1000.0, 's')} before the peak and after it", ""])
+    lo, full, zero = (_finite(band.get(k)) for k in ("from", "fullTo", "zeroFrom"))
+    if lo is not None and full is not None and zero is not None:
+        out.append(["Band of the sweep", f"{T.num(lo, 'Hz')} to {T.num(full, 'Hz')}, nothing above {T.num(zero, 'Hz')}", ""])
+    ppm, apart = _finite((marks.get("clock") or {}).get("ppm")), _finite(marks.get("apartS"))
+    if ppm is not None:
+        out.append(["DAC clock by the marks", f"{T.num(ppm, 'ppm', signed=True)} re the analyzer"
+                    + (f", over {T.num(apart, 's')}" if apart is not None else ""), ""])
+    return out
 
 
 def _repeat_words(v: dict) -> str:
@@ -1408,7 +1429,7 @@ _PARAM_WORDS = {"offset_lsb": lambda v: f"offset {v} LSB", "record_s": lambda v:
                 "name": lambda v: __import__("app.dacsource", fromlist=["part_words"]).part_words("pair:" + v)[len("Two tones, "):]}
 _SIGNAL_KINDS = {"lowbits": "low bits", "pair": "two tones", "lowtone": "low-level tone", "sublsb": "tone under one LSB",
                  "ratecheck": "rate check", "jtest": "J-test", "sigmod": "signal modulation tone", "staircase": "staircase",
-                 "toggle": "toggled bits", "multitone": "multitone", "polarity": "polarity", "three-tone": "three tones"}
+                 "toggle": "toggled bits", "multitone": "multitone", "polarity": "polarity", "response": "logarithmic sweep", "three-tone": "three tones"}
 
 
 def _signal_words(desc: str, notes: Sequence[str]) -> str:
@@ -1429,6 +1450,8 @@ def _signal_words(desc: str, notes: Sequence[str]) -> str:
         return "(" + ", ".join(each(kv) for kv in m.group(1).split(", ")) + ")"
     desc = re.sub(r"\(((?:[a-z]+(?:_[a-z]+)* [^(),]*)(?:, [a-z]+(?:_[a-z]+)* [^(),]*)*)\)",
                   lambda m: one(m) if "_" in m.group(1) or re.match(r"(?:hi_hz|lo_hz|periodic|name|offset) ", m.group(1)) else m.group(0), desc)
+    if desc.startswith("response,"):                  # (its notes say the sweep, its frequencies and its times)
+        desc = re.sub(r" \(f1 [^()]*\),", "", desc)
     # (a signal's kind by its name, never the generator's code: "lowbits" is low bits, "pair" two tones)
     desc = re.sub(r"^([a-z]+(?:-[a-z]+)*)(?=,)", lambda m: _SIGNAL_KINDS.get(m.group(1), m.group(1)), desc)
     if any(str(x).startswith("Undithered whatever the spec asks") for x in notes):
@@ -1759,6 +1782,9 @@ def as_driven(s: dict) -> dict:
     return s
 
 
+MIRROR_CORE = 0.5       # an axis logarithmic either side of 0: its linear middle's half width, in decades (graph.js's)
+
+
 def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = None, note: str = "",
          channels: Optional[str] = None, level: Optional[str] = None) -> str:
     """Draw every Series of the view on ax (matplotlib), styled by role: measured solid in its channel's colour, as
@@ -1800,7 +1826,9 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
     # (a title or label a run kept from before 0.24.0, as a graph is named now: the list's name, "vs" for "against")
     title = _words(TM.shown_label(str(meta.get("title") or (series[0].get("label") if series else "") or view)).replace(" against ", " vs ")) + (f" · {note}" if note else "")
     xmeta, ymeta = meta.get("x") or {}, meta.get("y") or {}
-    log_x = bool((isinstance(xmeta, dict) and xmeta.get("log")) or any(s.get("logX") for s in series))
+    # an axis logarithmic either side of 0 (the window's mirrorAxis): signed values, none left out for its sign
+    mirror = _finite(xmeta.get("mirror")) if isinstance(xmeta, dict) else None
+    log_x = not mirror and bool((isinstance(xmeta, dict) and xmeta.get("log")) or any(s.get("logX") for s in series))
     pts = []
     for s in series:
         x = np.array([np.nan if v is None else float(v) for v in (s.get("x") or [])], dtype=float)
@@ -1870,6 +1898,19 @@ def draw(ax, res: dict, view: str, theme: str = "light", part: Optional[str] = N
                 # a few points (a stepped sweep): each marked, so one standing between gaps is still seen
                 style.update(marker="o", markersize=2.5)
             ax.plot(x, y, label=name, **style)
+    if mirror:
+        ax.set_xscale("symlog", linthresh=mirror, linscale=MIRROR_CORE)
+        ax.set_xlim(min(float(np.nanmin(x)) for _, x, _ in pts), max(float(np.nanmax(x)) for _, x, _ in pts))
+        at = [mirror * 10.0 ** k for k in range(12) if mirror * 10.0 ** k <= max(abs(v) for v in ax.get_xlim()) * 1.001]
+        ax.set_xticks([-v for v in reversed(at)] + [0.0] + at)
+        ax.set_xticklabels([f"−{v:g}" for v in reversed(at)] + ["0"] + [f"{v:g}" for v in at])
+    for k in meta.get("marks") or []:                 # (what the run marks on the view, by name)
+        if k.get("channel") and channels and k["channel"] not in channels:
+            continue
+        # (near an edge, its words run inward: never over the axis's figures)
+        across = float(ax.transAxes.inverted().transform(ax.transData.transform((float(k["x"]), 0.0)))[0])
+        ax.annotate(str(k.get("name") or ""), (float(k["x"]), float(k["y"])), textcoords="offset points", xytext=(0, 5),
+                    ha="left" if across < 0.04 else "right" if across > 0.96 else "center", fontsize=7, color=t["muted"], annotation_clip=True)
     if log_x:
         ax.set_xscale("log")
         if all(str(s.get("xUnit") or "Hz") == "Hz" for s in series):

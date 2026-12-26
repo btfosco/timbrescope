@@ -49,6 +49,8 @@ def _made(c, m, after=None):
         c.set(**after)
     if m in ST.DAC_ONLY:
         c.set(dac=QUICK["dac"])
+    if m in ST.DAC_FILES_ONLY:
+        c.set(dac={"source": "Test files", "player": "This computer"})
     if m == "imp":
         c.set(session={"dut": "jig", "device": "a part", "rs": 1000}, path={"mode": "Unbalanced"})
     elif m in ("zout", "maxout"):

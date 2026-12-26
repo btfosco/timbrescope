@@ -156,7 +156,9 @@ DAC_VIEW_MAP = {"dac": {"Checks": "checks", "Levels": "levels", "Compression": "
                 "oob": {"Spectrum": "spectrum", "Images": "images", "Filter": "filter", "Impulse": "impulse", "Peaks": "peaks"},
                 "lowlevel": {"Waveform": "waveform", "Staircase": "staircase", "Offsets": "offsets", "Autocorrelation": "autocorr",
                              "Spectrum": "spectrum"},
-                "jtest": {"Spectrum": "spectrum", "Sidebands": "sidebands", "Skirt": "skirt"}}
+                "jtest": {"Spectrum": "spectrum", "Sidebands": "sidebands", "Skirt": "skirt"},
+                "impulse": {"Envelope": "envelope", "Envelope, linear time": "envelopeLinear", "Impulse": "impulseResponse",
+                            "Step": "stepResponse"}}
 VIEW_MAP.update(DAC_VIEW_MAP)
 VIEWS.update({m: tuple(table.values()) for m, table in DAC_VIEW_MAP.items()})
 

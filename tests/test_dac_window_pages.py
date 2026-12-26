@@ -448,7 +448,7 @@ def test_a_dac_page_with_no_run_shows_no_tile_and_the_check_page_the_dac_as_set_
     # (since 0.13.0 the four other pages, since 0.14.0 the check page too, are drawn from a run's presentation: before a
     # run they show no card, as every page so drawn; the line under the title says what the next run plays, and the
     # check page says the DAC as set now)
-    for m in ("dac", "nmod", "oob", "lowlevel", "jtest"):
+    for m in ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse"):
         assert ans[m]["tiles"] == [] and ans[m]["bad"] == [], m
     assert "The DAC, as set now" in ans["extra"]
     # a figure as dac.text prints it: three significant figures, no exponent, the minus sign, no trailing zeros
@@ -671,10 +671,12 @@ def test_the_self_test_visits_the_new_pages_and_runs_each_from_a_simulated_dac(t
     runs = [n for n in t["demo"] if "from the DAC" in n or n.startswith("DAC: device and path")]
     # the last of the sequence: the seven DAC runs (Intermodulation since 0.52.0), Level & distortion read at two widths among them
     # (since 0.12.0's fix round the step reads Noise & hum, Intermodulation and Readings over time from the DAC too)
-    assert len(runs) == 7 and runs == [n for n in SEQUENCE[-8:] if n in runs] and any(n.startswith("Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280") for n in SEQUENCE[-8:])
+    assert len(runs) == 7 and runs == [n for n in SEQUENCE[-9:] if n in runs] and any(n.startswith("Level & distortion, Noise & hum, Intermodulation and Readings over time at 1280") for n in SEQUENCE[-9:])
     for title in ("DAC: device and path", "Level & distortion", "Intermodulation played from the DAC", "Noise modulation", "Out-of-band tests", "Low-level signals", "J-test & jitter"):
         assert any(n.startswith(title) for n in runs), title
     shard = {n: s for s in t["shards"] for n in s["steps"]}
+    alone = [n for n in t["demo"] if n.startswith("Impulse & step response from a test file")]      # (played as a test file alone)
+    assert len(alone) == 1 and shard[alone[0]]["name"] == "dacmore" and alone[0] in SEQUENCE[-9:]
     assert {shard[n]["name"] for n in runs} == {"dac", "dacmore"}
     assert "hookup confirmed" in shard[runs[0]]["setup"] and "the DAC checked" in shard[runs[3]]["setup"]
     assert all(not n.startswith(("DAC:", "Level & distortion played", "Intermodulation played")) for n in t["hw"])       # never on the real analyzer's sequence

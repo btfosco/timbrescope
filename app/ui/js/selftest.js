@@ -2409,7 +2409,8 @@
   // Out of band plays the peaks test: the out-of-band noise alone has no view, so "every view drawn" proved nothing there,
   // and the peaks test has views, its products and lines beside the headline and parts timed by their pilots
   const DAC_QUICK = { dac: { source: 'Audio device', checks: 'Rate, level and continuity', acquisitionS: 0.25 },
-    nmod: { what: 'Signal modulation (6.4.4)' }, oob: { what: 'Peaks and headroom' }, lowlevel: { what: 'Low-level tone' }, jtest: { bits: 24 } };
+    nmod: { what: 'Signal modulation (6.4.4)' }, oob: { what: 'Peaks and headroom' }, lowlevel: { what: 'Low-level tone' }, jtest: { bits: 24 },
+    impulse: { window: 0.1, length: 1 } };
   const DAC_RUN_MS = 240000;
   // The pages read at the window's two usual sizes, as opened and with everything they hold open (their checks, their
   // first figure's Detail, every reading): nothing runs past the box that holds it (QA.unreadable). A page is added by
@@ -2430,7 +2431,7 @@
   // (Square & triangle, Maximum output, Switching transients, the Signal generator and Wow & flutter: an analogue run's
   // alone, read by every page's readings with the run the sequence made of each on show, opened as the four's are)
   const ANALOG2_PAGES = ['wave', 'maxout', 'pop', 'gen', 'wf'];
-  const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL,
+  const READ_AT_OPEN = { thd: OPEN_SEL, noise: OPEN_SEL, imd: OPEN_SEL, trend: OPEN_SEL, nmod: OPEN_SEL, oob: OPEN_SEL, lowlevel: OPEN_SEL, jtest: OPEN_SEL, impulse: OPEN_SEL,
     fr: ANALOGUE_SEL, zout: ANALOGUE_SEL, imp: ANALOGUE_SEL, cmrr: ANALOGUE_SEL,
     wave: ANALOGUE_SEL, maxout: ANALOGUE_SEL, pop: ANALOGUE_SEL, gen: ANALOGUE_SEL, wf: ANALOGUE_SEL,
     dac: ['#tiles .cs-summary [data-act="present-check"]', '#tiles .pc [data-act="present-detail"]', '#tiles [data-act="present-detail"][data-fig="*"]'] };
@@ -2616,6 +2617,16 @@
         }
         return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views' + more;
       });
+    });
+    def('Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn', async () => {
+      // (played as a test file alone: the source is set for it, and the next step sets its own)
+      await settings({ dac: { source: 'Test files', player: 'This computer' }, impulse: DAC_QUICK.impulse });
+      await until('test files as the source', () => QA.settings().dac.source === 'Test files');
+      await nav('impulse');
+      const r = await runOnce('impulse', DAC_RUN_MS);
+      const t = await presentRead('impulse');
+      if (!t.vs.length) throw new Error('no view to draw');
+      return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views';
     });
     def('J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again', async () => {
       const r = await dacRun('jtest');
@@ -3010,6 +3021,7 @@
         'Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn',
         'Out-of-band tests from the DAC, quick: its cards and checks readable, every view of its result drawn',
         'Low-level signals from the DAC, quick: its cards and checks readable, every view of its result drawn',
+        'Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn',
         'J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again',
       ] },
     };

@@ -1341,6 +1341,9 @@ DAC_FIGS = {
                  ("offsetNoiseSpread", False), ("idleFloor", False), ("truncLines", False)),
     "jtest": (("jtest", True), ("jtestControl", True), ("jitter", True), ("jitterSkirt:hi:*", True),
               ("jitterSkirt:mid:*", False)),
+    # (the ringing times by the level: on the cards the one nearest RING_CARD_DB of those the run asked)
+    "impulse": (("stepOvershootPct", True), ("stepRiseUs", True), ("ringBefore:*", True), ("ringAfter:*", True),
+                ("ringKhz", False), ("stepSagPct", False), ("envelopeFloor", False)),
     # (their DSD forms: what the stream carries above the band, and whose a low-level artefact is)
     "oob/dsd": (("ultra20to50k", True), ("ultra40to100k", True), ("ultraReach", True), ("dsdFilterCut", True),
                 ("ultra20to50kSent", False), ("ultra40to100kSent", False), ("ultraReachSent", False)),
@@ -1381,7 +1384,12 @@ DAC_NAMES = {
     "h2:-60": "Harmonic 2, the lowest level", "h3:-60": "Harmonic 3, the lowest level",
     "jitter": "Sidebands as jitter, the largest", "jitterSkirt:hi:*": "Skirt as jitter, RMS, the high tone",
     "jitterSkirt:mid:*": "Skirt as jitter, RMS, the middle tone",
+    "stepOvershootPct": "Overshoot", "stepRiseUs": "Rise time", "ringBefore:*": "Ringing before the peak",
+    "ringAfter:*": "Ringing after the peak", "ringKhz": "Ringing frequency", "stepSagPct": "Sag",
+    "envelopeFloor": "Noise floor of the envelope",
 }
+RING_CARD_DB = -60.0
+RING_KEY = re.compile(r"^ring(?:Before|After):(-?\d+(?:\.\d+)?)$")
 
 
 def pair_words(name: str) -> str:
@@ -1431,7 +1439,7 @@ PART_ROLES = {"image": "for the images", "sweep0": "at full scale, for compressi
               "hi": "for jitter", "mid": "for jitter", "floor": "for the floor", "trunc": "for truncation"}
 KIND_NAMES = {"sigmod": "the tone at half the upper band-edge", "jtest": "the J-test", "jtest-control": "the J-test's control",
               "lowlevel-undithered": "the low-level tone", "lowlevel": "the low-level tone", "staircase": "the staircase",
-              "noise": "periodic noise", "impulse": "an impulse", "square": "a square wave"}
+              "noise": "periodic noise", "impulse": "an impulse", "square": "a square wave", "irsweep": "the logarithmic sweep"}
 
 
 def dac_only_names(stimuli: List[Dict[str, Any]], res: Dict[str, Any]) -> None:
@@ -1705,6 +1713,8 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
     for i, (want, card) in enumerate(DAC_FIGS.get(f"{m}/dsd") if dsd and f"{m}/dsd" in DAC_FIGS else DAC_FIGS[m]):
         # (a key whose part is named by the run, "jitterSkirt:hi:*": the first reading of it the run kept at one level)
         key = next((k for k in by if re.fullmatch(re.escape(want[:-1]) + r"[^:]+", k)), want) if want.endswith("*") else want
+        if want.endswith("*") and RING_KEY.match(key):
+            key = min((k for k in by if k.startswith(want[:-1])), key=lambda k: abs(float(RING_KEY.match(k).group(1)) - RING_CARD_DB))
         if m == "imd" and key in THREE_IDS.values():
             continue                                   # (Three-tone's: the analogue result's presentation makes them)
         if key == "#largestLine":
@@ -1724,6 +1734,8 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         if not f:
             continue
         f = dict(f, card=card, order=i + 1, name=dac_name(want) if not key.startswith("#") else f["name"])
+        if RING_KEY.match(key):
+            f["name"] += f", to {_m(float(RING_KEY.match(key).group(1)), 0)} dB"
         f.setdefault("detail", [])
         f.setdefault("table", None)
         f.setdefault("rows", [])
@@ -2393,6 +2405,8 @@ def _bound_why(rs: Dict[str, Dict[str, Any]], ch: str, bound: str) -> str:
         return "under the noise there"
     if key == "idleSpectrum":
         return "no line stood out from the noise"
+    if key in ("ringBefore", "ringAfter"):
+        return "no longer than a perfect wire's"
     return "at most this" if bound == "<" else "at least this"
 
 
@@ -2473,7 +2487,7 @@ CARD_TABLE = {"compression": ("compression", "compression"), "headroomClip": (No
               "jtestControl": ("lines", None), "jitter": ("pairs", None), "jitterSkirt": ("skirts", None),
               "staircaseSmallestStep": ("staircase", None), "staircaseWorstError": ("staircase", None),
               "offsetToneSpread": ("offsets", None), "offsetNoiseSpread": ("offsets", None), "idleSpectrum": ("idle", None),
-              "stopAtten": (None, None), "whose": ("whose", "whose")}
+              "stopAtten": (None, None), "whose": ("whose", "whose"), "ringBefore": ("ringing", None), "ringAfter": ("ringing", None)}
 # a card's dash whose reason runs long, said short on the card (the whole reason in its Detail): by the reason's words
 SHORT_WHY = ((re.compile(r"^L1 is .* less than 3 dB"), "maximum input level too near full scale"),
              (re.compile(r"^no sideband pair holds every check"), "no sideband pair passed every check"),
@@ -2607,6 +2621,9 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
                         x.pop("where", None)
         if f.get("table") and f.get("rows"):
             continue
+        if tid in by_id and RING_KEY.match(f["id"]):         # (a ringing time: its level's row)
+            lv = f"{_m(float(RING_KEY.match(f['id']).group(1)), 0)} dB"
+            rows = [i for i, row in enumerate(by_id[tid]["rows"]) if str(row[0]) == lv]
         if tid in by_id and not rows and f["id"] in ACROSS:
             rows = list(range(len(by_id[tid]["rows"])))          # (a figure over every row: every row is it)
         if tid in by_id and not rows and f.get("stimulus") in (names or {}):
@@ -2794,11 +2811,62 @@ def _nmod_hz() -> float:
     return float(AM.NOISE_MOD_FREQ_HZ)
 
 
+def _ringing_tables(res: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Impulse & step response: the ringing times at each level asked, and the echoes that the harmonics leave."""
+    rec = next(((p.get("record") or {}).get("response") for p in (res.get("dac") or {}).get("results") or []
+                if p.get("procedure") == "response.impulse_step"), None) or {}
+    chans = rec.get("channels") or {}
+    by = {c: {float(t["levelDb"]): t for t in (chans.get(c) or {}).get("times") or []} for c in "LR"}
+
+    def time(c: str, lv: float, side: str) -> str:
+        t = by[c].get(lv)
+        if not t:
+            return DASH
+        v = t.get(side + "Ms")
+        if v is None:
+            return "below the floor" if t.get(side + "Why") == "below the floor" else "longer than the window"
+        if t.get(side + "Own"):
+            return "< " + T.num(max(v, t[f"own{side[:1].upper()}{side[1:]}Ms"]), "ms", toward=T.TOWARD["<"])
+        return T.num(v, "ms")
+
+    def least(c: str, lv: float) -> str:
+        t = by[c].get(lv) or {}
+        got = [t[k] for k in ("beforeToleranceMs", "afterToleranceMs") if _ok(t.get(k))]
+        return T.num(max(got), "ms", n=2) if got else DASH
+
+    rows = []
+    for lv in rec.get("levelsDb") or []:
+        lv = float(lv)
+        over = [T.num(by[c][lv]["overFloorDb"], "dB", signed=True) if lv in by[c] else DASH for c in "LR"]
+        rows.append([f"{_m(lv, 0)} dB"] + [time(c, lv, s) for s in ("before", "after") for c in "LR"] + over
+                    + [least(c, lv) for c in "LR"])
+    own = any(str(c).startswith("<") for r in rows for c in r)
+    out = [{"id": "ringing", "title": "Ringing times", "head": ["Level", "L", "R", "L", "R", "L", "R", "L", "R"],
+            "top": [["", 1], ["Before the peak", 2], ["After the peak", 2], ["Over the floor", 2], ["Largest change, run to run", 2]],
+            "numeric": [1, 2, 3, 4, 5, 6, 7, 8], "rows": rows,
+            "note": "<: no longer than a perfect wire reads here." if own else "", "empty": "No ringing time was read."}]
+    seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
+    for c in "LR":
+        for e in (chans.get(c) or {}).get("echoes") or []:
+            seen.setdefault(int(e["order"]), {})[c] = e
+    if seen:
+        out.append({"id": "echoes", "title": "Harmonic echoes", "head": ["Harmonic", "Before the peak", "L", "R", "Note"],
+                    "numeric": [1, 2, 3],
+                    "rows": [[f"H{k}", T.num(next(iter(e.values()))["atMs"], "ms")]
+                             + [T.num(e[c]["levelDb"], "dB") if c in e else "below the floor" if chans.get(c) else DASH for c in "LR"]
+                             + ["In the window, left out of the ringing times" if any(x.get("inWindow") for x in e.values())
+                                else "Outside the window"] for k, e in sorted(seen.items())],
+                    "note": "Distortion, not ringing: the sweep places each harmonic here, before the peak.", "empty": ""})
+    return out
+
+
 def _own_tables(m: str, res: Dict[str, Any], out: Dict[str, Any]) -> List[Dict[str, Any]]:
     """What a page's procedure keeps in its record and no reading carries, as rows: Noise modulation's levels played,
     each with whether it was read and its tone's level as read."""
     if m == "jtest":
         return _jtest_lines(res) + _jitter_pairs(res)
+    if m == "impulse":
+        return _ringing_tables(res)
     if m != "nmod":
         return []
     rec = next(((p.get("record") or {}).get("noiseModLow") for p in (res.get("dac") or {}).get("results") or []
@@ -2963,7 +3031,14 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "whose": ("dac_standing", "How far a harmonic moves from one modulator profile to the other."),
             "h2": ("dac_standing", "The second harmonic of the 1 kHz tone, against the tone."),
             "h3": ("dac_standing", "The third harmonic of the 1 kHz tone, against the tone."),
-            "whoseOffsets": ("dac_standing", "How far an artefact moves with small DC offsets.")}
+            "whoseOffsets": ("dac_standing", "How far an artefact moves with small DC offsets."),
+            "stepOvershootPct": ("card_ir_step", "How far the step goes past its settled level."),
+            "stepRiseUs": ("card_ir_step", "The step's time from 10 to 90 % of its settled level."),
+            "stepSagPct": ("card_ir_step", "How far the step falls back after it has settled."),
+            "ringKhz": ("card_ir_step", "The frequency at which the step rings."),
+            "ringBefore": ("card_ir_times", "How long before the peak the envelope first reaches this level."),
+            "ringAfter": ("card_ir_times", "How long after the peak the envelope last reaches this level."),
+            "envelopeFloor": ("card_ir_floor", "The highest level that noise alone reaches in the window.")}
 
 
 # == the run line's stop, and the notices: one a cause, counted from the run's own record ==================================
@@ -3251,6 +3326,14 @@ CARD_TOPICS = {
     "card_low_dsd": ("Whose artefact, DSD", "The same tone played with two modulator profiles: a harmonic that moves "
                      "from one to the other comes from the stream or the DAC's handling of it; one that stays does not "
                      "depend on the profile. Beside it, each harmonic at each level, against the stream's own."),
+    "card_ir_step": ("The step figures", "Read from the step response as Frequency response reads them. A perfect wire "
+                     "band-limited at half the file's sample rate overshoots and rings too: All results gives its figures "
+                     "beside the DAC's."),
+    "card_ir_times": ("Ringing times", "How far from its peak the envelope of the impulse response still reaches the level, "
+                      "before the peak and after it. The card shows the level nearest −60 dB; the table shows every level. "
+                      "A level under the noise floor has no time."),
+    "card_ir_floor": ("The noise floor", "The noise of the recording's silence, taken through the same calculation as the "
+                      "sweep: the highest level that noise alone reaches in the window. More or longer sweeps lower it."),
     "card_dac_clock": ("The DAC's clock", "The DAC's sample clock against the analyzer's, in parts per million, how it "
                        "drifted, and how far the blocks' timing scatters about the fit."),
 }
@@ -3290,6 +3373,8 @@ CARD_TOPIC_OF = {
     "ultra20to50k": "card_out_dsd", "ultra40to100k": "card_out_dsd", "ultraReach": "card_out_dsd", "ultra20to50kSent": "card_out_dsd",
     "ultra40to100kSent": "card_out_dsd", "ultraReachSent": "card_out_dsd", "dsdFilterCut": "card_out_dsd",
     "whose": "card_low_dsd", "whoseOffsets": "card_low_dsd",
+    "stepOvershootPct": "card_ir_step", "stepRiseUs": "card_ir_step", "stepSagPct": "card_ir_step", "ringKhz": "card_ir_step",
+    "ringBefore": "card_ir_times", "ringAfter": "card_ir_times", "envelopeFloor": "card_ir_floor",
 }
 
 
@@ -3322,5 +3407,6 @@ def card_topics() -> Dict[str, Dict[str, Any]]:
                       "IMD, DAC" if k in ("card_dac_diff", "card_dac_mod", "card_dac_pairs", "card_dac_multi", "card_dac_phase")
                       else "Noise modulation" if k.startswith("card_nmod") else "Out-of-band tests" if k.startswith("card_out")
                       else "Low-level signals" if k.startswith("card_low") else "J-test & jitter" if k.startswith("card_jt")
+                      else "Impulse & step response" if k.startswith("card_ir_")
                       else "Noise & hum, DAC")       # noqa: E731
     return {k: {"title": f"{page(k)}: {t}", "paras": [p]} for k, (t, p) in CARD_TOPICS.items()}

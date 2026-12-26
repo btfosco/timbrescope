@@ -47,7 +47,7 @@ def test_the_empty_set_is_the_measured_set_pcm_and_dsd():
     # Level & distortion's views: those a measured run offers before anything of its own is kept
     assert [v["id"] for v in PR.dac_planned("thd")["views"]] == [v["id"] for v in measured[("thd", False)]["views"] if v["id"] != "kept"]
     # a page a format has no form of, and the stepped sweeps: none (the page's own words stand)
-    for m, dsd in (("trend", True), ("nmod", True), ("jtest", True), ("tvf", False), ("fr", False), ("dac", False)):
+    for m, dsd in (("trend", True), ("nmod", True), ("jtest", True), ("impulse", True), ("tvf", False), ("fr", False), ("dac", False)):
         assert PR.dac_planned(m, dsd=dsd) is None, (m, dsd)
 
 

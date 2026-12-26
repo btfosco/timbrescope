@@ -50,7 +50,7 @@ DACS = [
 ]
 ANALOGUE = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "wf")
 CAPABLE = ("thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend")
-DAC_ONLY = ("dac", "nmod", "oob", "lowlevel", "jtest")
+DAC_ONLY = ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse")
 # states two changes deep, where a row stands only behind another choice
 DEEP = {
     "imd": [(f"IMD type {s}", {**DEVICE, "imd": {"std": s, "mode": m}}) for s in ("Custom", "CCIF", "Multitone", "Three-tone") for m in ("Single", "Sweep", "Frequency")]

@@ -23,7 +23,7 @@ ANALOGUE = re.compile(r"dBV|OUT\+|on both channels|at the device")
 
 def test_the_dac_pages_before_a_run_name_the_route_on_every_route(app):
     c, ctl, tmp = app
-    only = ("dac", "nmod", "oob", "lowlevel", "jtest")
+    only = ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse")
     capable = ("thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend")
     c.set(dac={"source": "Audio device", "device": DEVICE})
     lines, nav = _lines(c, ctl, tmp)

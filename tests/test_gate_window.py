@@ -485,7 +485,7 @@ def test_the_sweep_s_hint_for_a_leaky_window_names_the_recommended_one_the_selec
 def test_every_page_renders_with_no_error_and_nothing_unreadable(app):
     c, ctl, tmp = app
     pages = ["session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout",
-             "trend", "pop", "gen", "imp", "wf", "dac", "nmod", "oob", "lowlevel", "jtest"]
+             "trend", "pop", "gen", "imp", "wf", "dac", "nmod", "oob", "lowlevel", "jtest", "impulse"]
     ans = window(tmp, "var out = {}; " + json.dumps(pages) + ".forEach(function (p) { QA.errors.length = 0; QA.S.server.view.page = p;"
                       " var t = __tilesRead(p); QA.panels(p); QA.pages.extra(p); QA.pages.titlebar();"
                       " out[p] = { errors: QA.errors.slice(), bad: t.bad }; }); return out;", ctl.state(), c.schema())

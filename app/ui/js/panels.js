@@ -1026,7 +1026,7 @@
   };
   const OWN_READS = { thd: 'FFT size and Window', tvf: () => sweepReads('tvf'), xtalk: () => sweepReads('xtalk'), trend: 'Measurement duration and Logging interval', noise: 'Mains frequency',
     // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
-    nmod: 'Test', oob: 'Test', lowlevel: 'Test, its offsets and the tone’s frequency', jtest: 'Word length' };
+    nmod: 'Test', oob: 'Test', lowlevel: 'Test, its offsets and the tone’s frequency', jtest: 'Word length', impulse: 'the test signal and the analysis' };
   // The Stepped frequency sweep's one Signal source row: the project's source (dac.source: the generator, an audio
   // device, file playback) and the sweep's own external source (tvf.source) as four choices. Every choice writes both
   // keys in one change, their own values: External source is dac.source "Analyzer outputs" with tvf.source "Outside
@@ -1070,7 +1070,8 @@
     const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
     const byMe = d.player === 'I play them';
     // (a page that only a DAC plays, with the analyzer's outputs chosen: nothing of it can run)
-    const h = only && QA.DAC_DIGITAL.indexOf(d.source) < 0 ? { warn: 'This page measures a DAC from digital signals: choose an audio device or test files.' } : {};
+    const h = QA.DAC_FILES_ONLY.indexOf(pg) >= 0 && d.source !== 'Test files' ? { warn: 'This page needs a test file, because its signal is one file played whole: choose test files. This computer can play the file to the same DAC.' }
+      : only && QA.DAC_DIGITAL.indexOf(d.source) < 0 ? { warn: 'This page measures a DAC from digital signals: choose an audio device or test files.' } : {};
     const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.pick('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal; a DAC is not measured' },
       { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed to a DAC on this computer as they play' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h)];
     // (since 0.30.0) the program plays test files itself to a device of this computer's, with sole use of it, where it
@@ -1304,7 +1305,7 @@
   const formatLine = (pg) => {
     const d = S.dac;
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
-      S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest') ? { warn: 'This page has no DSD form: choose PCM on the DAC page to run it.' }
+      S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest' || pg === 'impulse') ? { warn: 'This page has no DSD form: choose PCM on the DAC page to run it.' }
         : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? { fact: 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.' }
         // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
         : S.dac.format === 'DSD' && pg === 'imd' ? { fact: 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD; the other pairs, the multitone and Three-tone are PCM only. It takes its format from the DAC page and nothing from this page.' }
@@ -1362,6 +1363,17 @@
       return [signalPanel('jtest'), panel('Test', 'jtest_bits', [R.pick('jtest', 'bits', 'Word length', choicesOf('jtest', 'bits').map((b) => ({ v: b, label: b + ' bits' })), 'jtest_bits',
         cut ? { warn: asked + ' bits asked on a ' + stream + '-bit stream: the ' + stream + '-bit form is played, an adaptation of the 24-bit test, noted with the result.' }
           : asked === 24 ? { fact: 'The J-test as defined: 24 bits.' } : { warn: 'Made at 16 bits: an adaptation of the 24-bit test, noted with the result.' })])];
+    },
+    impulse() {
+      const I = S.impulse, p = QA.dacPlan('impulse', S, cr) || {};
+      return [signalPanel('impulse'),
+        panel('Test signal', 'impulse_signal', [
+          R.inp('impulse', 'window', 'Time window', 's', 'impulse_window'),
+          R.inp('impulse', 'start', 'Start frequency', 'Hz', 'impulse_start'),
+          R.inp('impulse', 'length', 'Sweep length', 's', 'impulse_length', p.refused ? {} : { fact: (+I.length > 0 ? '' : 'Automatic' + (p.sweepS ? ': ' + QA.secs(p.sweepS) : '')) + (p.fileS ? (+I.length > 0 ? 'The' : ' · the') + ' test file lasts ' + QA.secs(p.fileS) : '') }),
+          R.pick('impulse', 'sweeps', 'Sweep averages', choicesOf('impulse', 'sweeps'), 'impulse_sweeps'),
+          R.inp('impulse', 'level', 'DAC peak level', 'dBFS', 'impulse_level', p.refused ? { bad: p.refused } : {})]),
+        panel('Analysis', 'impulse_levels', [R.inp('impulse', 'levels', 'Ringing levels', 'dB', 'impulse_levels', QA.parseList(I.levels) ? {} : { bad: NOT_A_NUMBER })])];
     },
     thd(c) {
       const T = S.thd, lv = T.level, lh = c.levelHint(lv);
@@ -2259,7 +2271,7 @@
     let own = pages[pg](common());
     // (a DSD run of Out of band or Low-level signals plays the DSD set of its own: nothing of the page's Measure is read)
     const dsd = QA.isDigital(S) && S.dac.format === 'DSD';
-    const noDsd = dsd && (pg === 'nmod' || pg === 'jtest');              // (app/dacsource.py refuses DSD on these two)
+    const noDsd = dsd && (pg === 'nmod' || pg === 'jtest' || pg === 'impulse');              // (app/dacsource.py refuses DSD on these)
     const unused = QA.isDigital(S) && (dsd && DSD_UNUSED[pg] ? DSD_UNUSED[pg] : DAC_UNUSED[pg]);
     // (a page only the analyzer's generator plays, on a converter project: none of its settings is read there; kept, one
     // line that says so, opened on demand)

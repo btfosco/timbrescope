@@ -738,7 +738,7 @@ def _registry_ids():
         for src in ("Audio device", "Test files"):
             s = copy.deepcopy(s0)
             s["dac"].update(format=fmt, source=src)
-            for m in ("dac", "thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend", "nmod", "oob", "lowlevel", "jtest"):
+            for m in ("dac", "thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend", "nmod", "oob", "lowlevel", "jtest", "impulse"):
                 try:
                     names.update(p.name for p in DS.plans(m, s, l1_dbfs=0.0, input_bits=24))
                 except Exception:                       # (a page with no DSD form refuses: it plays nothing)
@@ -768,7 +768,7 @@ CLASSES = [
     ("code", re.compile(r"\b[a-z]+(?:[A-Z][a-z0-9]+)+\b")),            # camelCase: gainRaw, cmrrBalanced
     ("code", re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")),               # snake_case: answer_needed, full_scale
     ("code", re.compile(r"\b[a-z][A-Za-z]*:(?:-?\d|[a-z]+:)")),         # a series or part key: thdn:997, lvl:-60, dsd:f:
-    ("code", re.compile(r"\b(?:dac|thd|noise|imd|fr|tvf|tvl|xtalk|run|pop|wf|wave|maxout|gen|zout|imp|cmrr|trend|nmod|oob|lowlevel|jtest|path|session|analyzer)\.[a-z][A-Za-z_]+\b")),
+    ("code", re.compile(r"\b(?:dac|thd|noise|imd|fr|tvf|tvl|xtalk|run|pop|wf|wave|maxout|gen|zout|imp|cmrr|trend|nmod|oob|lowlevel|jtest|impulse|path|session|analyzer)\.[a-z][A-Za-z_]+\b")),
     ("code", re.compile(r"\bsim-[a-z0-9]")),                            # a device's id where it has a name
     ("code", re.compile(r"(?<![\w:-])(?:dsd:|pcm:)?t\d{1,3}\b")),       # a tone's code: t60, dsd:t20, pcm:t0
     ("code", _REGISTRY),                                                 # a part's name in the program's registry: sigmod, pcm:t0

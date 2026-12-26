@@ -43,7 +43,7 @@ GOOD = {
     "wf": "For scale (rules of thumb): a good turntable reads under 0.05 % weighted (peak, two sigma); 0.1 % is fair; above 0.2 % is heard on held piano notes. "
           "A cassette deck is good under 0.1 %, a reel-to-reel under 0.05 %. A test record's own centre hole and warps add a few hundredths.",
     # the DAC's own measurements: a DAC's figures carry their standing beside them and no yardstick [design 11.3, 11.2]
-    "dac": "", "nmod": "", "oob": "", "lowlevel": "", "jtest": "",
+    "dac": "", "nmod": "", "oob": "", "lowlevel": "", "jtest": "", "impulse": "",
 }
 # an input impedance's own rules of thumb (Output & input impedance run on a device's input)
 GOOD_ZOUT_INPUT = ("For scale (rules of thumb): a line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). "

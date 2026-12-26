@@ -407,12 +407,14 @@ window.QA = (() => {
   QA.termState = (name) => (QA.terms.state || {})[name] || '';
   QA.termChoice = (g, k, v) => { const n = QA.terms.choice[g + '.' + k + '|' + v]; return n === undefined ? String(v) : n; };
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle response', imd: 'IMD', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Data logging', cmrr: 'CMRR', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
-    dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out-of-band tests', lowlevel: 'Low-level signals', jtest: 'J-test & jitter',
+    dac: 'DAC: device and path', nmod: 'Noise modulation', oob: 'Out-of-band tests', lowlevel: 'Low-level signals', jtest: 'J-test & jitter', impulse: 'Impulse & step response',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
-  // the last five measure a DAC fed digital codes (the app's DAC_ONLY): their pages draw the generic result (QA.DAC_ONLY)
+  // the last six measure a DAC fed digital codes (the app's DAC_ONLY): their pages draw the generic result (QA.DAC_ONLY)
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf',
-    'dac', 'nmod', 'oob', 'lowlevel', 'jtest'];
-  QA.DAC_ONLY = ['dac', 'nmod', 'oob', 'lowlevel', 'jtest'];
+    'dac', 'nmod', 'oob', 'lowlevel', 'jtest', 'impulse'];
+  QA.DAC_ONLY = ['dac', 'nmod', 'oob', 'lowlevel', 'jtest', 'impulse'];
+  // (of them, those played as a test file alone: the app's DAC_FILES_ONLY)
+  QA.DAC_FILES_ONLY = ['impulse'];
   // the app's DAC_CAPABLE and DAC_DIGITAL: these pages play digital codes to a DAC when dac.source is a digital one
   QA.DAC_CAPABLE = ['thd', 'noise', 'tvf', 'tvl', 'xtalk', 'imd', 'trend'];
   QA.DAC_DIGITAL = ['Audio device', 'Test files'];
@@ -1035,7 +1037,7 @@ window.QA = (() => {
     if (inp) {
       const u = /data-unit="([^"]*)"/.exec(inp[1]), shown = /value="([^"]*)"/.exec(inp[1]), add = /data-add="([^"]*)"/.exec(inp[1]);
       if (!shown || shown[1] === '') return null;
-      return QA.unesc(shown[1]).replace(/^-/, '−') + (u ? ' ' + (add ? 'dBrG' : QA.unesc(u[1])) : '');
+      return QA.unesc(shown[1]).replace(/(^|, ?)-(?=[\d.])/g, '$1−') + (u ? ' ' + (add ? 'dBrG' : QA.unesc(u[1])) : '');
     }
     return null;
   };

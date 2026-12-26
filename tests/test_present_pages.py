@@ -649,7 +649,9 @@ def test_each_card_s_i_is_two_or_three_sentences_about_that_figure_and_the_guide
     import test_present_dacpages as DP
     for name in DP.ALL:
         used |= {f["topic"] for f in DP.pres(name)["figures"]}
-    assert set(PP.CARD_TOPICS) - used <= {"card_imd_tones"}, set(PP.CARD_TOPICS) - used
+    # (Impulse & step response's, opened by a run of its own: tests/test_dac_response_run.py)
+    own = {"card_ir_step", "card_ir_times", "card_ir_floor"}
+    assert set(PP.CARD_TOPICS) - used - own <= {"card_imd_tones"}, set(PP.CARD_TOPICS) - used
 
 
 def test_two_faults_are_two_notices_counted_and_named_by_their_fault_most_severe_first():

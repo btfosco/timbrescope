@@ -274,7 +274,7 @@ def test_with_no_check_on_show_the_page_says_the_dac_as_set_now_and_why_nothing_
     assert "Not checked" in ex                                         # the state's words: run the DAC check
 
 
-def test_the_navigator_lists_the_dac_page_under_hardware_and_the_four_others_under_measurements(app):
+def test_the_navigator_lists_the_dac_page_under_hardware_and_the_others_under_measurements(app):
     c, ctl, tmp = app
     _plant(c, ctl)
     nav = window_js(tmp, BODY_DAC, ctl.state(), c.schema())["nav"]
@@ -282,7 +282,7 @@ def test_the_navigator_lists_the_dac_page_under_hardware_and_the_four_others_und
     assert 'data-page="analyzer"' in hw and 'data-page="signal"' in hw and 'data-page="dac"' in hw
     assert "Sharp-filter DAC · PCM 48 kHz 24-bit" in hw
     meas = nav[nav.index(">Measurements<"):]
-    for p in ("nmod", "oob", "lowlevel", "jtest"):
+    for p in ("nmod", "oob", "lowlevel", "jtest", "impulse"):
         assert f'data-page="{p}"' in meas and f'data-page="{p}"' not in hw
     assert 'data-page="dac"' not in meas
     # with the analyzer's outputs, the DAC is not in use and says so
@@ -611,11 +611,11 @@ def test_every_guide_topic_the_dac_pieces_name_is_in_the_guide(app):
     c, ctl, tmp = app
     _plant(c, ctl)
     c.set(dac={"format": "DSD", "device": "sim-dsd"})
-    body = ("var out = [QA.pages.extra('dac')]; ['dac', 'nmod', 'oob', 'lowlevel', 'jtest', 'thd', 'tvf'].forEach(function (p) {"
+    body = ("var out = [QA.pages.extra('dac')]; ['dac', 'nmod', 'oob', 'lowlevel', 'jtest', 'impulse', 'thd', 'tvf'].forEach(function (p) {"
             " QA.S.server.view.page = p; out.push(QA.panels(p)); }); QA.S.server.settings.dac.format = 'PCM'; out.push(QA.panels('dac')); return out.join('');")
     out = window_js(tmp, body, ctl.state(), c.schema())
     topics = set(re.findall(r'data-topic="([^"]+)"', out))
-    assert {"dac_source", "dac_device", "dac_format", "dac_dsd_rate", "dac_rate", "dac_capture", "dac_answers", "nmod_what", "jtest_bits"} <= topics
+    assert {"dac_source", "dac_device", "dac_format", "dac_dsd_rate", "dac_rate", "dac_capture", "dac_answers", "nmod_what", "jtest_bits", "impulse_window", "impulse_levels"} <= topics
     assert sorted(t for t in topics if t not in HELP["topics"]) == []
 
 

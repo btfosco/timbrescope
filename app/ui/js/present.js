@@ -89,7 +89,7 @@
     if (lab) QA.set(page, 'view', lab);
   };
   // (present.DAC_ONLY, and the DAC check page beside them: a view chosen of its run alone, its readings compact)
-  P.dacOnly = (page) => ['nmod', 'oob', 'lowlevel', 'jtest', 'dac'].indexOf(page) >= 0;
+  P.dacOnly = (page) => ['nmod', 'oob', 'lowlevel', 'jtest', 'impulse', 'dac'].indexOf(page) >= 0;
   const ui = (k, page) => { const u = QA.S.ui[k] || (QA.S.ui[k] = {}); return page === undefined ? u : u[page]; };
   // a page whose readings are rows of tables: the stepped sweeps (their steps), Noise & hum, Intermodulation and Readings
   // over time (their lines, products and readings); its cards' detail and every reading are its own, never a tile's
@@ -431,7 +431,7 @@
   const dbfs = (v) => { const x = Math.round(v * 100) / 100 + 0; return (x > 0 ? '+' : x < 0 ? '−' : '') + String(Math.abs(x)) + ' dBFS'; };
   const underL1 = (v, l1) => (Number.isFinite(l1) ? dbfs(l1 + v) : v === 0 ? 'the maximum input level' : String(Math.abs(v)) + ' dB ' + (v < 0 ? 'under' : 'over') + ' the maximum input level');
   // a part of a DAC run by its plain words (app.dacsource._SIMPLE_PART_WORDS, the same: a test holds them equal)
-  P.PART_WORDS = {"left": "Left channel", "right": "Right channel", "ratecheck": "Rate check", "zero": "Silence (idle noise)", "zero:codes": "Silence (all-zero codes)", "silence": "Silence (DSD silence pattern)", "sublsb": "Tone under one LSB", "n1": "Word length, dithered at N + 1 bits", "n": "Word length, dithered at N bits", "lowbits:offset": "Low bits, on an offset", "lowbits:plain": "Low bits", "sigmod": "Signal modulation noise", "noise:periodic": "Out-of-band noise", "wide": "One high tone, seen wide", "peaks:ref": "Peaks between samples, reference", "impulse": "Impulse", "square": "Square wave", "over": "Over full scale", "lowtone": "Low-level tone", "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control", "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone", "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair", "threetone": "Three tones"};
+  P.PART_WORDS = {"left": "Left channel", "right": "Right channel", "ratecheck": "Rate check", "zero": "Silence (idle noise)", "zero:codes": "Silence (all-zero codes)", "silence": "Silence (DSD silence pattern)", "sublsb": "Tone under one LSB", "n1": "Word length, dithered at N + 1 bits", "n": "Word length, dithered at N bits", "lowbits:offset": "Low bits, on an offset", "lowbits:plain": "Low bits", "sigmod": "Signal modulation noise", "noise:periodic": "Out-of-band noise", "wide": "One high tone, seen wide", "peaks:ref": "Peaks between samples, reference", "impulse": "Impulse", "square": "Square wave", "over": "Over full scale", "lowtone": "Low-level tone", "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor under a tone", "trunc": "Truncation", "irsweep": "Impulse and step sweep", "jtest": "J-test", "jtest:control": "J-test, its control", "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone", "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair", "threetone": "Three tones"};
   const PART_RX = new RegExp('\\b(record of|read on|played on|on part|part) (?:(dsd|pcm):)?(' + Object.keys(P.PART_WORDS).sort((x, y) => y.length - x.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\w-]|:\\S)', 'g');
   // (and a part named alone between a check's word and what was found: "failed: sigmod: the block check …")
   const PART_ALONE = new RegExp('(: )(?:(dsd|pcm):)?(' + Object.keys(P.PART_WORDS).filter((k) => /[:\d]|^[a-z]+[a-z]{3,}$/.test(k) && !/^(?:left|right|zero|silence|impulse|square|staircase|floor|over|wide|slow|multitone)$/.test(k)).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=: )', 'g');
@@ -470,7 +470,7 @@
   // results where they are to hand (res: the results, or the page's entry holding them), a page only a DAC plays, a
   // page no DAC plays or a device named; else null (an older entry not shown: not said)
   P.runDac = (r, res) => {
-    const x = res && res.results && !res.dac ? res.results : res, ONLY = (QA.DAC_ONLY || ['dac', 'nmod', 'oob', 'lowlevel', 'jtest']);
+    const x = res && res.results && !res.dac ? res.results : res, ONLY = (QA.DAC_ONLY || ['dac', 'nmod', 'oob', 'lowlevel', 'jtest', 'impulse']);
     const CAP = (QA.DAC_CAPABLE || ['thd', 'noise', 'tvf', 'tvl', 'xtalk', 'imd', 'trend']);
     return r.dac === true || ONLY.indexOf(r.meas) >= 0 ? true : x ? !!x.dac
       : CAP.indexOf(r.meas) < 0 || r.dut === 'device' || r.dut === 'jig' ? false : null;

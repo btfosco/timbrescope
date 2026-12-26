@@ -31,7 +31,7 @@ from . import terms as TM
 from dac import text as T
 
 V = 2
-DAC_ONLY = ("nmod", "oob", "lowlevel", "jtest")         # the measurement pages only a DAC plays (not its check page)
+DAC_ONLY = ("nmod", "oob", "lowlevel", "jtest", "impulse")    # the measurement pages only a DAC plays (not its check page)
 CHECK = ("dac",)                                          # the DAC check page, "DAC: device and path" (app.present_check)
 ANALOGUE_ONLY = ("fr", "zout", "imp", "cmrr")             # pages only the analyzer's generator plays (app.present_analog)
 PAGES = ("thd", "tvf", "tvl", "xtalk", "noise", "imd", "trend") + DAC_ONLY + CHECK + ANALOGUE_ONLY     # the pages the window draws from `present`
@@ -1584,7 +1584,7 @@ SECTION_PLAIN = {"X14 jtest": "The J-test", "X15 jitter": "Sidebands and skirts 
                  "X7 staircase": "The staircase", "X8 offset": "The tone on an offset", "X8 idle tones": "Idle tones",
                  "X27 truncation": "Truncation", "X9 wide": "A high tone, seen wide", "X10 filter": "The reconstruction filter",
                  "X11 impulse": "Impulse and step", "X12 peaks": "Intersample peaks (ISP)", "X13 folding": "Aliased harmonics",
-                 "X25 compression": "Compression against frequency", "X23 repeat": "Repeatability",
+                 "X25 compression": "Compression against frequency", "X23 repeat": "Repeatability", "Impulse step": "Impulse and step response",
                  "S5 ultrasonic": "DSD: noise above the band", "S6 filter": "DSD: the low-pass filter",
                  "S12 lowpass": "DSD: readings with and without the low-pass", "S15 above band": "DSD: what the stream carries above the band",
                  "S13 whose": "DSD: whose low-level noise", "S14 low level": "DSD: low-level linearity",

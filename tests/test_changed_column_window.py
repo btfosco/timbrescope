@@ -15,7 +15,7 @@ from test_window_js import app, bench, window_js, window_js_async  # noqa: E402,
 from app import settings as ST  # noqa: E402
 
 PAGES = ["thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf",
-         "dac", "nmod", "oob", "lowlevel", "jtest"]
+         "dac", "nmod", "oob", "lowlevel", "jtest", "impulse"]
 
 
 def item(g, k, was, **more):

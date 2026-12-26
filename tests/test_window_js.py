@@ -1825,7 +1825,7 @@ def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_u
 
 # -- the self-test's shards (python -m app --smoke) ---------------------------------------------------------------------------
 PAGES = ["page " + p for p in ("session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr",
-                               "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf", "dac", "nmod", "oob", "lowlevel", "jtest")]
+                               "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf", "dac", "nmod", "oob", "lowlevel", "jtest", "impulse")]
 # The demo sequence's steps as they were when it was split into shards (17 Nov 2026), in its order: a step added to it, or
 # renamed, is added here too, and to a shard.
 SEQUENCE = [
@@ -1931,6 +1931,7 @@ SEQUENCE = [
     "Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn",
     "Out-of-band tests from the DAC, quick: its cards and checks readable, every view of its result drawn",
     "Low-level signals from the DAC, quick: its cards and checks readable, every view of its result drawn",
+    "Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn",
     "J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again",
 ]
 # The steps that watch the clock: their shards run at real time
@@ -1962,7 +1963,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 125        # (Three-tone's own steps, on the analogue and on a DAC's Intermodulation page, since 0.52.0; the Test sequences table's ticks and statuses, since 0.52.0; a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 127        # (Impulse & step response, its page and its run from a test file, since it came; Three-tone's own steps, on the analogue and on a DAC's Intermodulation page, since 0.52.0; the Test sequences table's ticks and statuses, since 0.52.0; a saved run's recording read off the window's path, two steps, since the saved-runs build; the DAC's five pages visited, and run from a simulated DAC, since 23 Nov 2026; the hookup drawn at four widths; Level & distortion read at two widths; the four analogue-only pages read with a run on show, since 0.15.0)
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:

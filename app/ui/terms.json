@@ -1536,7 +1536,8 @@
     "maxout.start",
     "tvf.start",
     "xtalk.start",
-    "zout.start"
+    "zout.start",
+    "impulse.start"
    ],
    "labelOnlyWas": [
     "From"
@@ -1585,13 +1586,15 @@
    "keys": [
     "fr.len",
     "imp.len",
-    "xtalk.len"
+    "xtalk.len",
+    "impulse.length"
    ],
    "labelOnlyWas": [
     "Length"
    ],
    "hintsByKey": {
-    "xtalk.len": "A longer sweep has a lower noise floor."
+    "xtalk.len": "A longer sweep has a lower noise floor.",
+    "impulse.length": "With 0, the length follows from the time window."
    }
   },
   {
@@ -5010,7 +5013,8 @@
     "tvf.avg",
     "tvl.avg",
     "wave.avg",
-    "gen.avg"
+    "gen.avg",
+    "impulse.sweeps"
    ],
    "value": 8
   },
@@ -5889,7 +5893,8 @@
     "trend.every",
     "gen.avg",
     "gen.rta",
-    "gen.scopeMs"
+    "gen.scopeMs",
+    "impulse.sweeps"
    ],
    "value": 1
   },
@@ -5916,7 +5921,8 @@
     "maxout.hold",
     "trend.every",
     "gen.avg",
-    "gen.scopeMs"
+    "gen.scopeMs",
+    "impulse.sweeps"
    ],
    "value": 2
   },
@@ -5937,7 +5943,8 @@
     "tvf.avg",
     "tvl.avg",
     "wave.avg",
-    "gen.avg"
+    "gen.avg",
+    "impulse.sweeps"
    ],
    "value": 4
   },
@@ -5961,7 +5968,8 @@
     "wave.avg",
     "gen.avg",
     "dac.bits",
-    "jtest.bits"
+    "jtest.bits",
+    "impulse.sweeps"
    ],
    "value": 16
   },
@@ -7638,7 +7646,8 @@
     "tvl.show",
     "wave.view",
     "wf.view",
-    "zout.show"
+    "zout.show",
+    "impulse.view"
    ],
    "labelOnlyWas": [
     "Show"
@@ -8368,7 +8377,8 @@
    "status": "decided",
    "built": true,
    "keys": [
-    "fr.sweeps"
+    "fr.sweeps",
+    "impulse.sweeps"
    ],
    "ids": [
     "n-035"
@@ -8922,7 +8932,8 @@
    "where": [],
    "of": [
     "fr.view",
-    "oob.view"
+    "oob.view",
+    "impulse.view"
    ],
    "value": "Impulse",
    "ids": [
@@ -14638,7 +14649,8 @@
     "app/ui/js/panels.js:881 panel"
    ],
    "hintsByTopic": {
-    "dac_notch": "How the tone is removed, and when a result is shown as a dash."
+    "dac_notch": "How the tone is removed, and when a result is shown as a dash.",
+    "impulse_levels": "The levels at which the ringing is timed."
    }
   },
   {
@@ -14892,7 +14904,10 @@
    ],
    "ids": [
     "n-119"
-   ]
+   ],
+   "hintsByTopic": {
+    "impulse_signal": "The sweep in the test file, and the time measured around it."
+   }
   },
   {
    "name": "Differential and common-mode passes",
@@ -16924,7 +16939,8 @@
    "name": "Step response",
    "kind": "choice",
    "of": [
-    "fr.view"
+    "fr.view",
+    "impulse.view"
    ],
    "value": "Step",
    "status": "decided",
@@ -20382,7 +20398,8 @@
    "basis": "",
    "was": [],
    "where": [
-    "the presentation of thd, view envelope"
+    "the presentation of thd, view envelope",
+    "the presentation of impulse"
    ]
   },
   {
@@ -24414,6 +24431,209 @@
     "dac.emphasis"
    ],
    "value": "Not stated"
+  },
+  {
+   "name": "Impulse & step response",
+   "kind": "page",
+   "hint": "",
+   "basis": "issue 12",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "where": [
+    "app/settings.py TITLES['impulse']"
+   ]
+  },
+  {
+   "name": "Time window",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The time read before the peak and after it.",
+   "basis": "",
+   "was": [],
+   "keys": [
+    "impulse.window"
+   ],
+   "where": [
+    "app/settings.py impulse.window"
+   ]
+  },
+  {
+   "name": "Ringing levels",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "Levels below the peak at which the ringing is timed.",
+   "basis": "",
+   "was": [],
+   "keys": [
+    "impulse.levels"
+   ],
+   "where": [
+    "app/settings.py impulse.levels"
+   ]
+  },
+  {
+   "name": "DAC peak level",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The peak level of the sweep in the test file.",
+   "basis": "",
+   "was": [],
+   "keys": [
+    "impulse.level"
+   ],
+   "where": [
+    "app/settings.py impulse.level"
+   ]
+  },
+  {
+   "name": "Envelope",
+   "kind": "choice",
+   "hint": "",
+   "basis": "issue 12: the envelope of the impulse response, REW \"Envelope (ETC)\"",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "impulse.view"
+   ],
+   "value": "Envelope"
+  },
+  {
+   "name": "Envelope, linear time",
+   "kind": "choice",
+   "hint": "",
+   "basis": "issue 12: the same on a linear time axis",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "impulse.view"
+   ],
+   "value": "Envelope, linear time"
+  },
+  {
+   "name": "Rise time",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The step's time from 10 to 90 % of its settled level.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Sag",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "How far the step falls back after it has settled.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Ringing frequency",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The frequency at which the step rings.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Ringing before the peak",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "How long the response rings before its peak.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Ringing after the peak",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "How long the response rings after its peak.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Ringing before the peak, to {level}",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "How long before its peak the response reaches this level.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Ringing after the peak, to {level}",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "How long after its peak the response reaches this level.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Noise floor of the envelope",
+   "kind": "result",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The highest level that noise alone reaches in the window.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Envelope, linear time",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The same envelope with time on a linear scale.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
+  },
+  {
+   "name": "Step response",
+   "kind": "view",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "The output for a step in, against time.",
+   "basis": "",
+   "was": [],
+   "where": [
+    "the presentation of impulse"
+   ]
   }
  ],
  "choiceLines": [

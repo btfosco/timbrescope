@@ -81,9 +81,9 @@ var drawn = function (pg, s, g, k, v) {
   return got;
 };
 // what the column may write for a control's own words: the name whole, or cut where it explains itself, a bare number
-// with its unit, an FFT size with "points"; a field's figure (a minus sign for a hyphen) with its unit
+// with its unit, an FFT size with "points"; a field's figure, or its list of them (a minus sign for a hyphen) with its unit
 var fits = function (w, c, unit) {
-  if (c.kind === 'field') return w === (c.text.replace(/^-/, '−') + (c.unit ? ' ' + c.unit : '')) || (c.text === '' && /^(none|empty)$/.test(w));
+  if (c.kind === 'field') return w === (c.text.replace(/(^|, )-(?=\d)/g, '$1−') + (c.unit ? ' ' + c.unit : '')) || (c.text === '' && /^(none|empty)$/.test(w));
   var t = c.text.replace(/ \(recommended\)$/, '');
   if (w === t) return true;
   if (/^[−+-]?\d[\d.,]*$/.test(t) && unit && w === t.replace(/^-/, '−') + ' ' + unit) return true;

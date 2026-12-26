@@ -6430,6 +6430,91 @@
    "paras": [
     "When this project was created, and how many runs it holds."
    ]
+  },
+  "impulse_signal": {
+   "title": "Test signal",
+   "paras": [
+    "The test file holds a mark, a silence, a logarithmic sweep, a silence and a second mark. The marks are short 997 Hz tones. They give the time between the DAC’s clock and the analyzer’s, so the two need no common clock, and they show whether any part of the recording was lost or played twice.",
+    "The file is a 24-bit WAV file with triangular dither, at the DAC page’s sample rate, whatever Word length and Dither are set to there. Its own noise then lies under the result."
+   ]
+  },
+  "impulse_window": {
+   "hover": "The time shown and read, before the peak and after it.",
+   "title": "Time window",
+   "paras": [
+    "How long before the peak of the impulse response, and after it, the envelope is read: 1 ms to 15 s. The silence before and after the sweep is always longer than this, so a longer window makes a longer test file.",
+    "Choose a window that is longer than the ringing. A linear-phase filter rings as long before the peak as after it. Where the ringing at a level reaches the end of the window, the result is “longer than the window”.",
+    "The echoes of the harmonics lie before the peak. With an automatic sweep length they lie outside a window of up to 5 s; a longer window holds some of them, the second harmonic’s about 5.5 s before the peak. They are marked on the graph and left out of the ringing times."
+   ]
+  },
+  "impulse_levels": {
+   "hover": "The levels at which the ringing times are read.",
+   "title": "Ringing levels",
+   "paras": [
+    "Up to 12 levels, in dB relative to the peak of the impulse response, separated by commas. For each level the result gives two times: how long before the peak the envelope first reaches the level, and how long after the peak it last does.",
+    "A level under the noise floor has no time: the result is “below the floor”. Every time has the level’s distance above the floor beside it, because a time read close to the floor changes more from run to run.",
+    "A changed list is applied to the run shown, without a new measurement."
+   ]
+  },
+  "impulse_sweeps": {
+   "hover": "How many sweeps the file holds and the result averages.",
+   "title": "Sweep averages",
+   "paras": [
+    "The test file holds this many sweeps, one after another. Their recordings are averaged in time before the response is worked out. Each time the number doubles, the noise floor falls by 3 dB: 4 sweeps lower it by 6 dB, 16 by 12 dB.",
+    "Distortion is the same in every sweep, so the harmonics’ echoes do not fall. The result gives how far the averaging lowered the floor."
+   ]
+  },
+  "impulse_start": {
+   "hover": "Where the sweep starts; it ends just under half the sample rate.",
+   "title": "Start frequency",
+   "paras": [
+    "The frequency at which the sweep starts, 5 to 200 Hz. It ends just under half the file’s sample rate, with a fade at each end.",
+    "Nothing is measured under the start frequency. The response there is filled in with the high-pass that fits the response above it. The envelope leaves out that high-pass, because the slow decay of a coupling capacitor is not the ringing of a filter."
+   ]
+  },
+  "impulse_level": {
+   "hover": "The peak level of the sweep in the test file.",
+   "title": "DAC peak level",
+   "paras": [
+    "The peak level of the sweep in the file, −60 to −1 dBFS. The marks play no higher than the sweep. The project’s limit on what a DAC may play to the analyzer holds here as for every DAC run.",
+    "At −20 dBFS, the default, a player’s oversampling or DSD conversion has room above the peaks. A higher level puts the ringing further above the noise, by one dB for each dB, and the harmonics rise with it."
+   ],
+   "risks": {
+    "impulse.level": "Whatever the DAC drives plays the sweep at this level. Turn down an amplifier that is connected to it."
+   }
+  },
+  "impulse_length": {
+   "hover": "How long one sweep lasts.",
+   "title": "Sweep length",
+   "paras": [
+    "How long one sweep lasts, 1 to 120 s. With 0 the length is automatic, 10 to 60 s: it follows from the time window, so that the echo of the second harmonic lies outside a window of up to 5 s.",
+    "A longer sweep has a lower noise floor, 3 dB for each doubling, and puts the harmonics’ echoes further before the peak. One recording holds about 160 s with the analyzer at 192 kHz, half that at 384 kHz. A sweep that does not fit is refused, with the figures."
+   ]
+  },
+  "impulse_view": {
+   "hover": "What the graph draws.",
+   "title": "Graph",
+   "paras": [
+    "Envelope: the size of the impulse response in dB of its peak, with time on a logarithmic scale before the peak and after it. The noise floor is a dashed line, and the floor and each harmonic’s echo in the window are marked. Envelope, linear time: the same, with time on a linear scale. Impulse response and Step response: the first 50 ms or less round the peak."
+   ]
+  },
+  "card_ir_step": {
+   "title": "Impulse & step response: The step figures",
+   "paras": [
+    "Read from the step response as Frequency response reads them. A perfect wire band-limited at half the file's sample rate overshoots and rings too: All results gives its figures beside the DAC's."
+   ]
+  },
+  "card_ir_times": {
+   "title": "Impulse & step response: Ringing times",
+   "paras": [
+    "How far from its peak the envelope of the impulse response still reaches the level, before the peak and after it. The card shows the level nearest −60 dB; the table shows every level. A level under the noise floor has no time."
+   ]
+  },
+  "card_ir_floor": {
+   "title": "Impulse & step response: The noise floor",
+   "paras": [
+    "The noise of the recording's silence, taken through the same calculation as the sweep: the highest level that noise alone reaches in the window. More or longer sweeps lower it."
+   ]
   }
  },
  "guides": {
@@ -6756,6 +6841,24 @@
     "The J-test was made to provoke jitter from the data pattern on a long AES3 or S/PDIF cable. Over USB that cause is absent, so what it shows here is the bit activity reaching the analogue side, named so, not jitter susceptibility.",
     "A sideband is converted to jitter: 500 ps peak to peak on a 20 kHz tone gives each sideband at −96.1 dB. The skirt round a high tone, as jitter, is an upper bound: the analyzer’s own clock is in it too.",
     "Lines of the signal itself, as sent, are taken off the spectrum before anything is read."
+   ]
+  },
+  "impulse": {
+   "what": "The impulse and step response of a DAC together with whatever plays to it: how long its filter rings before and after the peak, and how far a step overshoots. One test file holds a logarithmic sweep between two marks. You play it on any player, or this computer plays it. The analyzer only listens.",
+   "steps": [
+    "Run the DAC page’s check first, and choose File playback as Signal source",
+    "Choose the time window and press Run. To play the file yourself, set Playback mode to Manual: the file is written to the project’s recordings folder, and the program asks for it by its number",
+    "If the player changes the files (an upsampler, or a conversion to DSD), set Player conversion on the DAC page",
+    "Read the ringing times on the cards and in the table, then the envelope"
+   ],
+   "reading": [
+    "The envelope is the size of the impulse response in dB of its peak. The ringing time at −60 dB before the peak is how long before it the envelope first reaches −60 dB; after the peak, how long until it last does. A linear-phase filter rings alike before and after the peak; a minimum-phase filter rings only after it.",
+    "Even a perfect DAC rings, because its band ends at half the sample rate. The result gives what a perfect wire reads here beside the DAC’s figures. A time no longer than that is written with “<”.",
+    "The noise floor is the highest level that noise alone reaches in the window. A level under it is “below the floor”, never a number. A higher DAC peak level, a longer sweep or more sweep averages lower it.",
+    "Harmonic distortion leaves echoes before the peak, at places the sweep decides: they are not ringing. They are marked on the graph and left out of the times. A longer sweep moves them further from the peak.",
+    "How far a time changes from run to run depends on how far its level stands above the floor: the level read there moves by up to 0.1 dB at 40 dB above the floor, 0.8 dB at 20 dB and 2.4 dB at 10 dB. The table gives the change in ms for each time. With the floor at −100 dB or lower the overshoot moves by up to 0.02 %, the rise time by 0.1 % of itself and the ringing frequency by 0.002 kHz; with it at −80 dB, by 0.06 %, 1 % and 0.005 kHz.",
+    "What is measured is the whole path: the player, the DAC and its analogue output, up to half the file’s sample rate. The images above it are not part of it: Out-of-band tests measures those. The time from pressing play to the sound is not part of it either.",
+    "None of these is a measurement of AES17-2020."
    ]
   }
  },

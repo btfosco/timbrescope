@@ -59,6 +59,29 @@
     }
     return { lo, hi, log: true, ticks, fmt, map: (v) => (Math.log(v) - L0) / (L1 - L0), inv: (t) => Math.exp(L0 + t * (L1 - L0)) };
   };
+  // A time axis either side of 0 on a logarithmic scale: linear within `core` of 0, a decade a step beyond it on both
+  // sides (matplotlib's symlog with linscale MIRROR_CORE, as app/dacviews.py draws the same view).
+  const MIRROR_CORE = 0.5;
+  const mirrorAxis = (lo, hi, core, fmt) => {
+    const at = (v) => (Math.abs(v) <= core ? (v / core) * MIRROR_CORE : Math.sign(v) * (MIRROR_CORE + Math.log10(Math.abs(v) / core)));
+    const back = (u) => (Math.abs(u) <= MIRROR_CORE ? (u / MIRROR_CORE) * core : Math.sign(u) * core * Math.pow(10, Math.abs(u) - MIRROR_CORE));
+    const a = at(lo), b = at(hi), ticks = [], close = b - a < 4;
+    const say = (v) => (fmt ? fmt(v) : String(v));
+    if (lo > -core && hi < core) return Object.assign(linAxis(lo, hi, niceStep(hi - lo, 7)), { mirror: core, fmt });
+    if (lo <= 0 && hi >= 0) ticks.push({ v: 0, major: true, strong: true, label: '0' });
+    for (let d = core; d <= Math.max(Math.abs(lo), Math.abs(hi)) * 1.001; d *= 10) {
+      for (let k = 1; k <= 9; k++) {
+        [-1, 1].forEach((s) => {
+          const v = s * +(k * d).toPrecision(6);
+          if (v < lo * (lo < 0 ? 1.001 : 0.999) || v > hi * (hi > 0 ? 1.001 : 0.999)) return;
+          const major = k === 1 || (close && (k === 2 || k === 5));
+          ticks.push({ v, major, label: major ? say(v) : '' });
+        });
+      }
+    }
+    ticks.sort((p, q) => p.v - q.v);
+    return { lo, hi, log: false, mirror: core, dp: 3, ticks, fmt, map: (v) => (at(v) - a) / (b - a), inv: (t) => back(a + t * (b - a)) };
+  };
   // Distortion in percent: the dB scale kept, labelled in percent, so the axis is logarithmic: a decade every 20 dB,
   // lines at 1, 2 and 5.
   const pctLabel = (db) => String(+(100 * Math.pow(10, db / 20)).toPrecision(2));
@@ -1746,7 +1769,7 @@
     M.zoomDepth = st.length;
     if (!z0) return M;
     const z = sgTurned(M) ? turnBox(z0) : z0;            // (a spectrogram's box is kept as frequency and time)
-    const axis = (a, lo, hi) => (a.log ? logAxis(lo, hi, a.fmt) : a.pct ? pctAxis(lo, hi) : linAxis(lo, hi, niceStep(hi - lo, 7), a.fmt));
+    const axis = (a, lo, hi) => (a.mirror ? mirrorAxis(lo, hi, a.mirror, a.fmt) : a.log ? logAxis(lo, hi, a.fmt) : a.pct ? pctAxis(lo, hi) : linAxis(lo, hi, niceStep(hi - lo, 7), a.fmt));
     const fits = (a, lo, hi) => lo !== null && lo !== undefined && hi !== null && hi !== undefined && isFinite(lo) && isFinite(hi) && hi > lo && (!a.log || lo > 0);
     if (fits(M.x, z.x0, z.x1)) M.x = axis(M.x, z.x0, z.x1);
     if (fits(M.y, z.y0, z.y1)) {
@@ -2147,6 +2170,7 @@
     oob: { Spectrum: 'spectrum', Images: 'images', Filter: 'filter', Impulse: 'impulse', Peaks: 'peaks' },
     lowlevel: { Waveform: 'waveform', Staircase: 'staircase', Offsets: 'offsets', Autocorrelation: 'autocorr', Spectrum: 'spectrum' },
     jtest: { Spectrum: 'spectrum', Sidebands: 'sidebands', Skirt: 'skirt' },
+    impulse: { Envelope: 'envelope', 'Envelope, linear time': 'envelopeLinear', Impulse: 'impulseResponse', Step: 'stepResponse' },
   };
   QA.DAC_VIEW_MAP = DAC_VIEW_MAP;
   // plots.VIEW_MAP for the pages that take a digital source too (settings.DAC_CAPABLE): "" for a page with one view
@@ -2238,7 +2262,9 @@
         return o; };
       all = all.map((s) => (s.way ? inStep(s) : s));
     }
-    const log = !!(V.x && V.x.log) || all.some((s) => s.logX);
+    // (an axis logarithmic either side of 0: its values are signed, so none is left out as one a log axis can't hold)
+    const mirror = V.x && +V.x.mirror > 0 ? +V.x.mirror : 0;
+    const log = !mirror && (!!(V.x && V.x.log) || all.some((s) => s.logX));
     // (one series kept twice, the same key of the same channel, is drawn once; two measurements that happen to coincide
     // are both drawn, named and counted: the caption says how many lie exactly under another)
     all = all.filter((s, i) => !(s.key && all.slice(0, i).some((b) => b.key === s.key && b.channel === s.channel)));
@@ -2259,12 +2285,14 @@
     // (an axis in dB against L1 or L2 is in dB: what it is against, its words say)
     const plainU = (u) => String(u).replace(/ re L[12]$/, '');
     const xUnit = plainU((V.x && V.x.unit) || (all[0] && all[0].xUnit) || ''), yUnit = plainU((V.y && V.y.unit) || (all[0] && all[0].yUnit) || '');
-    const x = log ? logAxis(xLo / 1.12, Math.max(xHi * 1.12, xLo * 2), (v) => (v >= 1000 ? QA.dacFig(v / 1000) + 'k' : QA.dacFig(v, xUnit)))
+    const x = mirror ? mirrorAxis(xLo, xHi, mirror, (v) => QA.dacFig(v)) : log ? logAxis(xLo / 1.12, Math.max(xHi * 1.12, xLo * 2), (v) => (v >= 1000 ? QA.dacFig(v / 1000) + 'k' : QA.dacFig(v, xUnit)))
       : fitAxis(xs, Math.max(Math.abs(xHi) * 1e-3, leastSpan(xUnit)), { n: 8, unitStep: QA.dacStepFor(xUnit), fmt: (v, dp) => dacTick(v, (xHi - xLo) / 8 || 1, xUnit, dp) });
     let y = fitAxis(ys, Math.max(yMax * 0.02, leastSpan(yUnit)), { unitStep: QA.dacStepFor(yUnit), fmt: (v, dp) => dacTick(v, yMax / 6 || 1, yUnit, dp) });
     // (a level against digital full scale: the axis tops out a little over the highest point, never at +50 dBFS)
     const yTop = Math.max.apply(null, ys);
     if (/^dBFS/.test(yUnit) && yTop <= 0 && y.hi > 10) y = linAxis(y.lo, Math.ceil((yTop + 5) / 10) * 10, y.step, y.fmt);
+    // (an envelope in dB of its own peak: from a little over the peak to a little under the lowest drawn, a line each 20 dB)
+    if (page === 'impulse' && yUnit === 'dB') y = linAxis(Math.floor((Math.min.apply(null, ys) - 3) / 20) * 20, 10, 20, y.fmt);
     const M = { kind: 'dac', dacView: name, x, y, xUnit, yUnit, series: [], markers: [] };
     // (fix 2, item 19: an axis in LSB says at which word length, the codes' as played: a 24-bit LSB, never read as a 16-bit one)
     const bitsPlayed = +((((res || {}).dac || {}).record || {}).bits) || 0;
@@ -2305,7 +2333,7 @@
       // (a view of one step quantity reads to the places its column of the table writes it: one reading one way)
       const P0 = V.places || null;
       const at = (v, A, unit, toward, value) => QA.fig.fixed(v, value && P0 ? (toward ? P0.boundDp : P0.dp) : dpOf(A, unit), !!(value && P0 && P0.signed), toward) + (unit ? (unit === '°' ? '' : ' ') + unit : '');
-      const parts = [{ t: log ? QA.dacNum(best, xUnit) : at(best, M.x, xUnit), head: true }];
+      const parts = [{ t: log || mirror ? QA.dacNum(best, xUnit) : at(best, M.x, xUnit), head: true }];
       // (in the legend's order: L→R before R→L)
       const ORDER = { 'L→R': 0, 'R→L': 1 };
       named.slice().sort((a, b) => (ORDER[a.way] === undefined ? -1 : ORDER[a.way]) - (ORDER[b.way] === undefined ? -1 : ORDER[b.way])).forEach((s) => {
@@ -2333,7 +2361,11 @@
     const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
     const yLsb = M.yUnit !== yUnit ? Object.assign({}, V.y, { unit: M.yUnit, label: String((V.y && V.y.label) || '') === yUnit ? M.yUnit : (V.y || {}).label }) : V.y;      // (an LSB axis with its word length)
     const yWords = yq ? axisWords(Object.assign({}, yLsb, { label: yq[1] }), M.yUnit) : axisWords(yLsb, M.yUnit);
-    M.hint = yWords + ' vs ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
+    M.hint = yWords + ' vs ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (mirror ? ' · log scale either side of 0' : log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
+    // (what the run marks on the view, by name: a harmonic's echo, the floor; each opens its own words)
+    const marks = (Array.isArray(V.marks) ? V.marks : []).filter((k) => k && ok(k.x) && ok(k.y) && !(k.channel && !chOn(k.channel)));
+    marks.forEach((k) => M.markers.push({ id: 'v:' + k.id, x: Math.max(M.x.lo, Math.min(M.x.hi, k.x)), y: k.y, name: k.name, prio: +k.prio || 1, inside: true }));
+    if (marks.length) M.markerWords = (mk) => { const k = marks.find((q) => 'v:' + q.id === mk.id) || {}; return { title: k.title || k.name || '', sub: k.sub || '', rows: (k.rows || []).filter((r) => chOn(r.c)), note: k.note || '' }; };
     // (a trace lying exactly under another is named, with the one over it: "L under R")
     const lbl = (s) => s.way || ((s.channel ? s.channel : 'a trace') + (s.role && s.role !== 'measured' ? ' ' + s.role : ''));
     const hiddenSaid = [];
@@ -2691,7 +2723,8 @@
     M.markers.slice().sort((a, b) => b.prio - a.prio || a.x - b.x).forEach((mk) => {
       if (!(mk.x >= M.x.lo && mk.x <= M.x.hi)) return;
       if (M.zoomed && !(mk.y >= M.y.lo && mk.y <= M.y.hi)) return;
-      const x = X(mk.x), y = Math.max(PAD.t + 2, Math.min(PAD.t + ph - 18, Y(mk.y) - 22));
+      // (a named mark near the plot's edge keeps its words inside the plot, off the axis's figures)
+      const x = mk.inside ? Math.max(PAD.l + 30, Math.min(PAD.l + pw - 30, X(mk.x))) : X(mk.x), y = Math.max(PAD.t + 2, Math.min(PAD.t + ph - 18, Y(mk.y) - 22));
       if (placed.some((p) => Math.abs(p.x - x) < 30 && Math.abs(p.y - y) < 16)) return;
       placed.push({ x, y, mk });
     });
@@ -3032,7 +3065,7 @@
     sg: { rgb: sgRgb, span: sgSpan, plan: (g, S, shown) => { const p = sgPlan(g, S, shown); delete p.data; return p; }, colours: SG_COLOURS, grey: SG_GREY },
     // the axes' ticks and words by kind, as every picture of a graph has them too (app/plots.py log_ticks, lin_ticks,
     // pct_ticks follow these, and tests/test_axes_alike.py holds the two alike)
-    axes: { niceStep, linAxis, logAxis, pctAxis },
+    axes: { niceStep, linAxis, logAxis, mirrorAxis, pctAxis },
     // The one conversion of the graph's axes into the plot's data coordinates, as a picture is to draw them: each its
     // range, the unit its data is in, the words of its unit, and its ticks (position and words). An axis drawn as log10
     // on a linear scale (impedance, damping factor) is put back into its unit; a level drawn in another unit or as a

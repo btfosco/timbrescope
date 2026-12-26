@@ -635,7 +635,7 @@ def test_the_old_builders_of_this_page_are_gone():
 def test_the_summary_the_window_draws_is_present_s_own():
     js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "present.js").read_text(encoding="utf-8")
     assert "summaryTableHtml" in js and "asPlayedHtml" in js and "P.dacSetNow" in js
-    assert "'nmod', 'oob', 'lowlevel', 'jtest', 'dac'" in js
+    assert "'nmod', 'oob', 'lowlevel', 'jtest', 'impulse', 'dac'" in js
 
 
 def test_every_reading_names_each_section_and_signal_as_the_page_does_and_the_path_checks_once():
