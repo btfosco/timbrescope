@@ -39,6 +39,8 @@ SLOW = "sim-slow-filter"
 PART_S = 0.15                                      # each part's seconds: short, so the file stays quick
 CHECK_PARTS = ("left", "ladder:0")                 # the DAC check's parts kept: a tone on one channel, and full scale
 # each measurement's choice of what it plays, where it has one: a part of its own without pilots (the quickest)
+# the measurements an audio device plays; the one played as a test file alone is analysed again in its own file's test
+PLAYED = tuple(m for m in ST.DAC_ONLY if m not in ST.DAC_FILES_ONLY)
 WHAT = {"oob": {"what": "One high tone"}, "lowlevel": {"what": "Truncation"}}
 
 
@@ -109,7 +111,7 @@ def kept(tmp_path_factory, native_dir):
                                   "acquisitionS": 0.25}})
         c.patch_settings(WHAT)
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
-        runs = {m: through(c, m) for m in ("dac",) + tuple(m for m in ST.DAC_ONLY if m != "dac")}     # the check first
+        runs = {m: through(c, m) for m in ("dac",) + tuple(m for m in PLAYED if m != "dac")}     # the check first
         c.patch_settings({"dac": {"device": "sim-dsd", "format": "DSD"}})                  # the demo's DSD-capable DAC
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")      # another format: asked again
         dsd = through(c, "dac")
@@ -155,7 +157,7 @@ def again(kept, tmp_path_factory):
 
 
 def test_every_dac_measurement_kept_and_analysed_again_gives_its_stored_figures_exactly(kept, again):
-    assert set(again["runs"]) == set(ST.DAC_ONLY) and list(kept["runs"])[0] == "dac"
+    assert set(again["runs"]) == set(PLAYED) and list(kept["runs"])[0] == "dac"
     for m, (rec, res) in again["runs"].items():
         assert rec["results"]["generic"] == "dac" and rec["appVersion"]
         assert stored(res["results"]) == stored(rec["results"]), m

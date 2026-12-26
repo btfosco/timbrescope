@@ -834,5 +834,5 @@ def test_the_plan_before_run_opens_nothing_plays_nothing_and_is_no_run_s_plan(ct
     monkeypatch.setattr(DS, "plans", lambda *a, **k: (seen.append(a[0]), real(*a, **k))[1])
     digital(ctl, device=SLOW)
     plan = ctl.state()["dac"]["plan"]
-    assert set(plan) == {"tvf", "xtalk", "trend"} and plan["tvf"]["points"] > 0 and plan["trend"]["samples"] > 0
+    assert set(plan) == {"tvf", "xtalk", "trend", "impulse"} and plan["tvf"]["points"] > 0 and plan["trend"]["samples"] > 0
     assert seen == [] and ctl._dac_held is None

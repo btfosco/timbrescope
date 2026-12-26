@@ -427,11 +427,13 @@ def test_every_page_that_only_a_dac_plays(tmp_path, monkeypatch):
     confirm(c)
     # (what a DAC run reads takes minutes: each a short recording here, its result the one a record of these pages has)
     dac = {"record": {"l1Dbfs": -0.5, "l2V": 2.0, "l2VByChannel": {"L": 2.0, "R": 2.0}}, "paths": [], "sentence": "", "l1Dbfs": -0.5, "l2V": 2.0, "results": []}
-    for m in ST.DAC_ONLY:
+    # (the pages an audio device plays; the one played as a test file alone: tests/test_dac_response_run.py)
+    only = [m for m in ST.DAC_ONLY if m not in ST.DAC_FILES_ONLY]
+    for m in only:
         monkeypatch.setitem(E.ACQUIRE, m, lambda ctx, m=m: E.Raw(m, 192000, {}))
         monkeypatch.setitem(E.ANALYSE, m, lambda raw, s: {"generic": "dac", "summary": "", "checks": [], "channels": {"L": {}, "R": {}}, "dac": copy.deepcopy(dac)})
     before, short = pages(c), {"acquisitionS": 0.25, "settleS": 0.1}
-    order = ["dac"] + [m for m in ST.DAC_ONLY if m != "dac"]
+    order = ["dac"] + [m for m in only if m != "dac"]
     j = through(c, c.run_recipe(seq(c, "DAC pages", [{"meas": m, "name": m, "settings": {"dac": short}} for m in order]), show=False)["id"])
     assert [r["measurement"] for r in j["results"]] == order, j
     assert moved(before, pages(c)) == {}
@@ -1338,7 +1340,9 @@ def plain(v):
     """A saved record less its dates, times taken and versions, its figures at nine figures."""
     if isinstance(v, dict):
         # (Player conversion, a setting that 0.58.1 did not have: left out of the DAC's settings at its default alone)
-        v = {k: ({a: b for a, b in x.items() if (a, b) != ("conversion", "None")} if k == "dac" and isinstance(x, dict) else x) for k, x in v.items()}
+        v = {k: ({a: b for a, b in x.items() if (a, b) != ("conversion", "None")} if k == "dac" and isinstance(x, dict) else x) for k, x in v.items()
+             # (and Impulse & step response's settings, a page that 0.58.1 did not have, at their defaults alone)
+             if not (k == "impulse" and x == ST.defaults()["impulse"])}
         # (the count of recordings that lost frames, which it did not keep: left out where there was none)
         v = {k: x for k, x in v.items() if (k, x) != ("acquisitions", {"repeated": 0, "withLosses": 0})}
         return {k: plain(x) for k, x in v.items() if k not in ("created", "createdUtc", "started", "finished", "at", "appVersion", "version", "build", "when", "tookS", "seconds")}

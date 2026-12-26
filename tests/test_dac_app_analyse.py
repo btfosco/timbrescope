@@ -409,6 +409,8 @@ def test_a_procedure_not_built_is_a_dash_and_the_rest_stands(thd_raw, monkeypatc
 
 def test_procedures_cover_every_key_of_7_6():
     keys = ("dac", "thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend", "nmod", "oob", "lowlevel", "jtest")
+    # (Impulse & step response, played as one file, reads itself: its marks are its clock and its check)
+    assert DA.PROCEDURES["impulse"] == ["response.impulse_step", DA.REPEAT_PROCEDURE]
     for k in keys:
         assert DA.PROCEDURES[k] and DA.PROCEDURES[f"{k}/dsd"], k
         for name in DA.PROCEDURES[k] + DA.PROCEDURES[f"{k}/dsd"]:
@@ -427,7 +429,7 @@ def test_procedures_cover_every_key_of_7_6():
         assert DA.PROCEDURES[k][-1] == "lowlevel.x23_repeat", k
     assert all(n.startswith(("dsd.", "path.", "lowlevel.x18")) for k in keys for n in DA.PROCEDURES[f"{k}/dsd"])
     assert "enob" in DA.HEADLINES["thd"]          # X2's ENOB, with its back-off, in thd's headline [design 12.4]
-    assert DA.NEVER_GATED == {"lowlevel.x14_jtest", "lowlevel.x15_jitter", "lowlevel.x18_clock"}
+    assert DA.NEVER_GATED == {"lowlevel.x14_jtest", "lowlevel.x15_jitter", "lowlevel.x18_clock", "response.impulse_step"}
 
 
 def test_a_failing_procedure_is_a_dash_and_a_bad_check(thd_raw, monkeypatch):

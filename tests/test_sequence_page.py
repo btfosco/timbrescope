@@ -17,6 +17,7 @@ pytest.importorskip("matplotlib")                    # the app's server pulls in
 import app.engine as E  # noqa: E402  (before any measurement module)
 from app import canned  # noqa: E402
 from app import recipes as RC  # noqa: E402
+from app import settings as ST  # noqa: E402
 from app.client import Client, ClientError  # noqa: E402
 from app.controller import ApiError, Controller  # noqa: E402
 from app.server import AppServer  # noqa: E402
@@ -386,6 +387,9 @@ def _run_whole(tmp_path, rid):
             res = {k: v for k, v in res.items() if (k, v) != ("acquisitions", {"repeated": 0, "withLosses": 0})}
             # (Player conversion, a setting that 0.51.0 did not have: left out at its default alone, every other key compared)
             own = dict(rec["settings"], dac={k: v for k, v in rec["settings"]["dac"].items() if (k, v) != ("conversion", "None")})
+            # (and Impulse & step response's settings, a page that 0.51.0 did not have: left out at their defaults alone)
+            if own.get("impulse") == ST.defaults()["impulse"]:
+                own.pop("impulse")
             runs.append({"meas": rec["meas"], "summary": r.get("summary"), "results": _digest(res),
                          "verdict": _clean(rec.get("verdict")), "settings": _digest(own)})
     kept = [[{"name": s["name"], "meas": s["meas"], "state": s["state"], "pass": s["pass"], "why": s.get("why"), "summary": s.get("summary")}

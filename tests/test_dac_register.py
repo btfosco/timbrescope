@@ -31,7 +31,7 @@ from app.store import Store                          # noqa: E402
 from conftest import run_native_dir  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-NEW = ("dac", "nmod", "oob", "lowlevel", "jtest")
+NEW = ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse")
 # a digital run kept short: the quick path checks, the shortest readings the settings allow
 DIGITAL = {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.3}
 QUICK = {"tvf": {"pts": "1"}, "xtalk": {"pts": "1"}, "trend": {"duration": 3.0}}
@@ -97,15 +97,16 @@ def _run(c, m):
 
 def test_the_tables_list_the_same_keys_the_dac_ones_after_the_others():
     assert set(E.ACQUIRE) == set(E.ANALYSE) == set(ST.MEASUREMENTS) == set(plots.VIEWS) == set(plots.VIEW_MAP)
-    assert ST.MEASUREMENTS[-5:] == NEW == ST.DAC_ONLY and ST.MEASUREMENTS[:16][-1] == "wf"
+    assert ST.MEASUREMENTS[-6:] == NEW == ST.DAC_ONLY and ST.MEASUREMENTS[:16][-1] == "wf"
     assert [ST.TITLES[m] for m in NEW] == ["DAC: device and path", "Noise modulation", "Out-of-band tests", "Low-level signals",
-                                         "J-test & jitter"]
+                                         "J-test & jitter", "Impulse & step response"]
     assert set(NEW) <= set(ST.SEQUENCED) and set(NEW) <= set(HL.GOOD) and all(HL.GOOD[m] == "" for m in NEW)
     assert plots.VIEWS["dac"] == ("checks", "levels", "compression", "spectrum", "clock")
     assert plots.VIEWS["nmod"] == ("sigmod", "noisemod")
     assert plots.VIEWS["oob"] == ("spectrum", "images", "filter", "impulse", "peaks")
     assert plots.VIEWS["lowlevel"] == ("waveform", "staircase", "offsets", "autocorr", "spectrum")
     assert plots.VIEWS["jtest"] == ("spectrum", "sidebands", "skirt")
+    assert plots.VIEWS["impulse"] == ("envelope", "envelopeLinear", "impulseResponse", "stepResponse")
     for m in NEW:                                    # every choice of the view setting has its plot, the default first
         f = ST.SCHEMA[m]["view"]
         assert list(plots.VIEW_MAP[m]) == list(f.choices)
@@ -115,7 +116,7 @@ def test_the_tables_list_the_same_keys_the_dac_ones_after_the_others():
             s[m]["view"] = choice
             assert plots.default_view(m, s) == plots.VIEW_MAP[m][choice]
     core = (ROOT / "app" / "ui" / "js" / "core.js").read_text(encoding="utf-8")
-    assert "QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf',\n    'dac', 'nmod', 'oob', 'lowlevel', 'jtest'];" in core
+    assert "QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf',\n    'dac', 'nmod', 'oob', 'lowlevel', 'jtest', 'impulse'];" in core
 
 
 def test_every_run_field_of_the_dac_group_marks_a_digital_run_and_only_the_source_an_analogue_one():

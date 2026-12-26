@@ -121,6 +121,9 @@ def test_plans_follow_76_and_every_signal_can_be_made():
             made.add((p.spec.kind, p.spec.channels))
             sig = signals.make(p.spec)               # every part's description is one the library makes
             assert sig.digest, (meas, p.name)
+            if meas == "impulse":                    # (its file whole, between its lead and its tail)
+                assert p.seconds > sig.layout.end_mark[1] / p.spec.rate - sig.layout.start_mark[0] / p.spec.rate
+                continue
             if p.spec.p("record_s") is None:
                 assert p.seconds == short, (meas, p.name)
             else:

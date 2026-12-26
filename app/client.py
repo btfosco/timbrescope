@@ -1428,8 +1428,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("dac-testfiles", help="write the test files of DAC measurements, and their manifest, for a player at the bench")
     p.add_argument("--path", help="the folder to write them into (the project's recordings folder unless given)")
     p.add_argument("--measurement", action="append", default=None, metavar="M",
-                   help="a DAC measurement whose files to write (dac, nmod, oob, lowlevel, jtest, thd, noise, tvf, tvl, "
-                        "xtalk, imd, trend); as often as wanted; left out: dac")
+                   help="a DAC measurement whose files to write (dac, nmod, oob, lowlevel, jtest, impulse, thd, noise, "
+                        "tvf, tvl, xtalk, imd, trend); as often as wanted; left out: dac")
     p = sub.add_parser("dac-signal", help="a signal description read as sent, no hardware: dac-signal kind=sine rate=48000 bits=24 level=-1")
     p.add_argument("spec", nargs="+", metavar="key=value",
                    help="the description's fields (kind, rate, bits, level, freq, channels, dither, zero, seed, params; "

@@ -29,7 +29,7 @@ QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -6.0, "range
          # the DAC's own measurements: a simulated DAC of the demo plays them (the quick checks, short readings)
          "dac": {"source": "Audio device", "checks": "Rate, level and continuity", "acquisitionS": 0.3},
          "nmod": {"what": "Signal modulation (6.4.4)"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
-         "jtest": {"bits": 24}}
+         "jtest": {"bits": 24}, "impulse": {"window": 0.1, "length": 1.0}}
 
 
 @pytest.fixture
@@ -137,6 +137,8 @@ def test_a_measurement_runs_and_gives_all_its_data_over_http(app, m):
     c.set(**{g: kv for g, kv in QUICK.items() if kv and g in ("analyzer", m)})
     if m in ST.DAC_ONLY:              # a DAC-only measurement plays from the dac group's digital source, set on the dac group
         c.set(dac=QUICK["dac"])
+    if m in ST.DAC_FILES_ONLY:        # ... or, where its signal is one file played whole, from test files
+        c.set(dac={"source": "Test files", "player": "This computer"})
     if m == "imp":
         c.set(session={"dut": "jig", "device": "a part", "rs": 1000}, path={"mode": "Unbalanced"})
     elif m in ("zout", "maxout"):

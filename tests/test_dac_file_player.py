@@ -549,7 +549,7 @@ def test_every_part_any_measurement_plays_has_words_with_no_file_or_colon_in_the
     s = _settings()
     s["oob"]["what"] = "All"
     s["lowlevel"]["what"] = "All"
-    for meas in ("dac", "nmod", "oob", "lowlevel", "jtest", "thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend"):
+    for meas in ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse", "thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend"):
         for p in DS.plans(meas, s, l1_dbfs=-1.0):
             w = DS.part_words(p.name)
             assert w and ":" not in w and "file" not in w.lower() and w != p.name.replace(":", " "), (meas, p.name, w)

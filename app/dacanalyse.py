@@ -123,6 +123,9 @@ PROCEDURES: Dict[str, List[str]] = {
     "lowlevel": ["lowlevel.x6_waveform", "lowlevel.x7_staircase", "lowlevel.x8_offset", "lowlevel.x8_idle_tones",
                  "lowlevel.x27_truncation", "path.continuity"],
     "jtest": ["lowlevel.x14_jtest", "lowlevel.x15_jitter", "path.continuity"],
+    # one part between two marks, which time it and show a break in it: its own check of the stream stands in place of
+    # path.continuity, which looks for the blocks and pilots of a repeated signal
+    "impulse": ["response.impulse_step"],
     # DSD [design 10.3, 12.4], the procedures of dac.meas.dsd: S1 (the output at 0 dB SA-CD and the DSD-to-PCM offset)
     # with the device check and thd; S9 polarity with both; S10 across rates and S11 lock and switching with the device
     # check; S2 and S14 with tvl, S3 with thd and tvf, S4 to S6 with noise (S5, S6 with oob too), S7 with tvf, S8 with
@@ -166,10 +169,13 @@ HEADLINES: Dict[str, List[str]] = {
     "oob": ["oobNoise", "images", "overloadLevel"],
     "lowlevel": [],
     "jtest": [],
+    "impulse": ["stepOvershootPct", "stepRiseUs", "ringKhz"],
 }
 
 # [design 8.4]: the readings about the clock, where what the fit leaves is the result: never gated.
-NEVER_GATED = frozenset({"lowlevel.x14_jtest", "lowlevel.x15_jitter", "lowlevel.x18_clock"})
+NEVER_GATED = frozenset({"lowlevel.x14_jtest", "lowlevel.x15_jitter", "lowlevel.x18_clock",
+                         # (timed by its own marks, whose check withholds it whole where they do not agree)
+                         "response.impulse_step"})
 # The path checks' figures are read on their own terms [design 6.2]: the gate is for the measurements' figures.
 _UNGATED_FAMILIES = ("path.",)
 # ... but path.level reads a full-scale level from the captures as a measurement does, so a break withholds it as it
@@ -235,6 +241,10 @@ DSD_RECORD_KEYS = ("sacdV", "sacdVByChannel", "dsdOffsetDb", "dsdOffsetDbByChann
 MOD_DITHER_NOT_APPLIED = "{v} (not applied: each profile plays its own dither)"
 
 
+# what the impulse and step response found, by channel, in the run's record (dac.meas.response)
+RESPONSE_RECORD = "response"
+
+
 def _mod_dither_words(v: Any) -> Any:
     if v in (None, "") or str(v) == "As profiled":
         return v
@@ -267,13 +277,51 @@ VIEW_TITLES = {"thdn-frequency": "THD+N against frequency", "thdn-level": "THD+N
                "response": "Response", "phase": "Phase", "crosstalk": "Crosstalk", "levels": "Levels",
                "spectrum": "Spectrum", "linearity": "Gain linearity", "sigmod": "Signal modulation noise",
                "noisemod": "Noise modulation", "stability": "Gain stability", "delay": "Group delay",
+               "envelope": "Envelope", "envelopeLinear": "Envelope, linear time",
+               "impulseResponse": "Impulse response", "stepResponse": "Step response",
                "images": "Images", "checks": "Path checks", "clock": "Clock: timing of each block",
                "sidebands": "Lines beside the tone", "skirt": "Skirt as jitter",
                # (a DAC check's shortfall up the ladder, a choice of its Graph setting; and Out-of-band tests' Compression
                # against frequency, under More there: its Graph setting does not list it)
                "compression": "Compression"}
 # a unit whose words depend on the view: a time in the skirt is jitter, not the clock's timing against the fit
-_VIEW_AXIS_WORDS = {("skirt", "ns"): "Jitter RMS, running total", ("skirt", "ns/√Hz"): "Jitter density"}
+_VIEW_AXIS_WORDS = {("skirt", "ns"): "Jitter RMS, running total", ("skirt", "ns/√Hz"): "Jitter density",
+                    ("envelope", "ms"): "Time from the peak", ("envelopeLinear", "ms"): "Time from the peak",
+                    ("envelope", "dB"): "Level re the peak", ("envelopeLinear", "dB"): "Level re the peak",
+                    ("impulseResponse", "ms"): "Time from the peak", ("stepResponse", "ms"): "Time from the peak",
+                    ("impulseResponse", "%"): "Share of the peak", ("stepResponse", "%"): "Share of the settled level"}
+# a time axis that runs either side of 0 on a logarithmic scale is linear this near to it, in its unit
+_MIRROR = {"envelope": 0.1}
+RESPONSE_MARKED = ("envelope", "envelopeLinear")      # the views that mark the floor and the harmonics' echoes
+_ORDINALS = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth"}
+ECHO_WORDS = ("Distortion, not ringing: the sweep places the {n} harmonic's part of the response here, before the peak. "
+              "It is left out of the ringing times.")
+FLOOR_MARK_WORDS = ("The highest level that the noise alone reaches in the window. A ringing level under it has no time.")
+
+
+def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """What the envelope's views mark by name: each harmonic's echo in the window, where it stands highest of the two
+    channels, and the noise floor at the window's end."""
+    chans = rec.get("channels") or {}
+    out: List[Dict[str, Any]] = []
+    top = float(rec.get("windowMs") or 0.0)
+    floors = {c: x.get("floorDb") for c, x in chans.items() if x.get("floorDb") is not None}
+    if floors and top > 0:
+        out.append({"id": "floor", "x": 0.55 * top, "y": max(floors.values()), "name": "Floor", "prio": 2,
+                    "title": "Noise floor", "sub": "", "note": FLOOR_MARK_WORDS,
+                    "rows": [{"c": c, "t": _W.num(v, "dB")} for c, v in floors.items()]})
+    seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
+    for c, x in chans.items():
+        for e in x.get("echoes") or []:
+            if e.get("inWindow") and float(e["atMs"]) <= top:
+                seen.setdefault(int(e["order"]), {})[c] = e
+    for order, by in sorted(seen.items()):
+        best = max(by.values(), key=lambda e: e["levelDb"])
+        n = _ORDINALS.get(order, f"{order}th")
+        out.append({"id": f"H{order}", "x": -float(best["atMs"]), "y": best["levelDb"], "name": f"H{order} echo", "prio": 1,
+                    "title": f"Echo of the {n} harmonic", "sub": _W.num(best["atMs"], "ms") + " before the peak",
+                    "note": ECHO_WORDS.format(n=n), "rows": [{"c": c, "t": _W.num(e["levelDb"], "dB")} for c, e in by.items()]})
+    return out
 _AXIS_WORDS = {"Hz": "Frequency", "s": "Time", "ns": "Timing against the fit", "µs": "Delay", "°": "Phase",
                "dB re L1": "Level re L1", "dB re the total": "Residual re the total", "dB re L2": "Output re L2", "dBFS": "Level", "dB": "Level", "dBc": "Level re the tone",
                "dBV": "Level", "V": "Output", "dB SA-CD": "Level", "ppm": "Offset", "%": "Share"}
@@ -694,6 +742,8 @@ def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], check
     if m.get("retakenWithPilots"):
         notes.append(f"{name}: {m['retakenWithPilots']}")
     info = m.get("analysis") or {}
+    if info.get("fit") == "marks":            # (a signal played once: its procedure times it by the marks in it)
+        return
     if part.grid is None:
         why = _MEAS.grid_why(part)
         notes.append(f"{name}: not brought onto the DAC's grid" + (f": {why}." if why else "."))
@@ -1979,7 +2029,10 @@ def _channels(results: Sequence[_M.Result], headline: Sequence[str],
 def _axis(series: Sequence[_M.Series], which: str, view: str = "") -> Dict[str, Any]:
     unit = next((getattr(s, which + "_unit") for s in series if getattr(s, which + "_unit")), "")
     words = _VIEW_AXIS_WORDS.get((view, unit)) or _AXIS_WORDS.get(unit, unit or "")
-    return {"label": words, "unit": unit, "log": bool(which == "x" and any(s.log_x for s in series))}
+    out = {"label": words, "unit": unit, "log": bool(which == "x" and any(s.log_x for s in series))}
+    if which == "x" and out["log"] and view in _MIRROR:
+        out["mirror"] = _MIRROR[view]
+    return out
 
 
 def _axis_phrase(a: Dict[str, Any]) -> str:
@@ -2749,6 +2802,9 @@ def analyse(raw: Any, s: dict) -> dict:
             figs = _DSDM.rate_figures(results, rate)
             if figs:
                 record["dsdRateFigures"] = _plain(figs)
+    for res in results:
+        if res.procedure == "response.impulse_step" and RESPONSE_RECORD in (res.record or {}):
+            record[RESPONSE_RECORD] = _plain(res.record[RESPONSE_RECORD])
     _two_ranges_answers(record, results, parts)
     paths = [c for res in results for c in res.checks if c.name in _M.PATH_CHECKS]
     record["paths"] = {c.name: c.word for c in paths}
@@ -2778,6 +2834,10 @@ def analyse(raw: Any, s: dict) -> dict:
     channels = _channels(results, headline, bounds)
     named: Dict[int, str] = {}
     views = _views(results, _clock_series(rep0, parts.get(best) if best else None), series_bounds, named)
+    if isinstance(record.get(RESPONSE_RECORD), dict):
+        for v in RESPONSE_MARKED:
+            if v in views:
+                views[v]["marks"] = _response_marks(record[RESPONSE_RECORD])
     return {
         "generic": "dac",
         "summary": _summary(results, headline, sentence, repeat, paths_words),

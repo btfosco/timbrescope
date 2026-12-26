@@ -91,6 +91,13 @@ GROUPS = {
                  "view": ("enum", "view", "Waveform", ("Waveform", "Staircase", "Offsets", "Autocorrelation", "Spectrum"), "lowlevel_view")},
     "jtest": {"bits": ("enum", "run", 24, (24, 16), "jtest_bits"),
               "view": ("enum", "view", "Spectrum", ("Spectrum", "Sidebands", "Skirt"), "jtest_view")},
+    "impulse": {"window": ("number", "run", 1.0, (0.001, 15.0), "impulse_window"),
+                "levels": ("text", "analysis", "-40, -60, -80, -100", (), "impulse_levels"),
+                "sweeps": ("enum", "run", 1, (1, 2, 4, 8, 16), "impulse_sweeps"),
+                "start": ("number", "run", 20.0, (5.0, 200.0), "impulse_start"),
+                "level": ("number", "run", -20.0, (-60.0, -1.0), "impulse_level"),
+                "length": ("number", "run", 0.0, (0.0, 120.0), "impulse_length"),
+                "view": ("enum", "view", "Envelope", ("Envelope", "Envelope, linear time", "Impulse", "Step"), "impulse_view")},
 }
 # what the measurement tables were before this group came: they are registered later, all together
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf")
@@ -142,7 +149,7 @@ def test_the_measurement_tables_are_unchanged():
     assert ST.MEASUREMENTS == MEASUREMENTS + ST.DAC_ONLY
     assert set(ST.TITLES) == set(ST.MEASUREMENTS) and set(ST.SHARED_RUN_KEYS) == set(ST.MEASUREMENTS)
     assert ST.SEQUENCED[:13] == ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop", "gen", "wf")
-    assert ST.DAC_ONLY == ("dac", "nmod", "oob", "lowlevel", "jtest") and all(g in ST.SCHEMA for g in ST.DAC_ONLY)
+    assert ST.DAC_ONLY == ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse") and all(g in ST.SCHEMA for g in ST.DAC_ONLY)
     assert ST.DAC_CAPABLE == ("thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend") and set(ST.DAC_CAPABLE) <= set(ST.MEASUREMENTS)
 
 

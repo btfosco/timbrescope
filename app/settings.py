@@ -49,14 +49,14 @@ WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User", "CCIR-RMS
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
-# The last five measure a DAC fed digital codes (DAC_ONLY, below; [design 12.4]): they play nothing from the analyzer
+# The last six measure a DAC fed digital codes (DAC_ONLY, below; [design 12.4]): they play nothing from the analyzer
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf",
-                "dac", "nmod", "oob", "lowlevel", "jtest")
+                "dac", "nmod", "oob", "lowlevel", "jtest", "impulse")
 # What POST /sequence takes: a list of measurements run one after the other as one job. The ones that stop for the bench
 # to be changed (a load swapped, an input rewired, the jig) run on their own, or as a step of a recipe. The DAC's own
 # measurements change nothing on the bench between them (the same digital source, the analyzer's outputs silent).
 SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop", "gen", "wf",
-             "dac", "nmod", "oob", "lowlevel", "jtest")
+             "dac", "nmod", "oob", "lowlevel", "jtest", "impulse")
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
@@ -88,7 +88,7 @@ TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noi
           "maxout": "Maximum output", "trend": "Data logging", "cmrr": "CMRR", "wf": "Wow & flutter", "pop": "Switching transients", "gen": "Signal generator",
           # the DAC's own measurements [design 12.4]
           "dac": "DAC: device and path", "nmod": "Noise modulation", "oob": "Out-of-band tests", "lowlevel": "Low-level signals",
-          "jtest": "J-test & jitter"}
+          "jtest": "J-test & jitter", "impulse": "Impulse & step response"}
 
 
 class SettingsError(ValueError):
@@ -181,7 +181,7 @@ NEST_MOST = 4                   # a family of sweeps: this many besides the one 
 LISTS: Dict[Tuple[str, str], tuple] = {
     ("tvf", "list"): (1.0, 96000.0, "Hz"), ("tvl", "list"): (-120.0, 1000.0, ""),
     ("tvf", "nest"): (-120.0, 1000.0, "", NEST_MOST), ("tvl", "nest"): (1.0, 96000.0, "Hz", NEST_MOST),
-    ("fr", "marks"): (1.0, 96000.0, "Hz", 12)}
+    ("fr", "marks"): (1.0, 96000.0, "Hz", 12), ("impulse", "levels"): (-160.0, -3.0, "dB", 12)}
 
 
 def B(kind, default, label, topic=""):
@@ -914,7 +914,20 @@ SCHEMA["jtest"] = {
     "bits": E("run", 24, "Word length", (24, 16), "jtest_bits", "bits"),
     "view": E("view", "Spectrum", "Graph", ("Spectrum", "Sidebands", "Skirt"), "jtest_view"),
 }
-DAC_ONLY = ("dac", "nmod", "oob", "lowlevel", "jtest")                       # measurements only a DAC plays [design 12.4]
+# The impulse and step response of a DAC and whatever plays to it, from one logarithmic sweep between two marks, played
+# as a file (dac.signals.response makes it, dac.response reads it; their limits are these)
+IMPULSE_LENGTH_LEAST_S = 1.0
+SCHEMA["impulse"] = {
+    "window": N("run", 1.0, "Time window", 0.001, 15.0, "s", "impulse_window"),
+    "levels": T("-40, -60, -80, -100", "Ringing levels", "impulse_levels", "analysis"),
+    "sweeps": E("run", 1, "Sweep averages", (1, 2, 4, 8, 16), "impulse_sweeps"),
+    "start": N("run", 20.0, "Start frequency", 5.0, 200.0, "Hz", "impulse_start"),
+    "level": N("run", -20.0, "DAC peak level", -60.0, -1.0, "dBFS", "impulse_level"),
+    "length": N("run", 0.0, "Sweep length", 0.0, 120.0, "s", "impulse_length"),
+    "view": E("view", "Envelope", "Graph", ("Envelope", "Envelope, linear time", "Impulse", "Step"), "impulse_view"),
+}
+DAC_ONLY = ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse")            # measurements only a DAC plays [design 12.4]
+DAC_FILES_ONLY = ("impulse",)               # of them, those played as a test file alone: one signal, from end to end
 DAC_CAPABLE = ("thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend")        # existing ones that take a digital source too [design 12.4]
 SETUP_PRIVATE = (("dac", "device"),)        # belongs to this computer: kept in the project, left out of an exported setup [design 12.2]
 
@@ -1162,7 +1175,7 @@ LEVEL_SIDE[("noise", "snrRef")] = "output"           # the S/N is against the de
 # louder than its default (settled); in a new project the two are the same.
 PLAYED_LEVELS = (set(LEVEL_SIDE) - {("noise", "snrRef")}) | {
     ("imd", "tl2"), ("imd", "tl3"), ("dac", "level"), ("tvf", "fileLevel"), ("session", "ceiling"), ("path", "pad"),
-    ("imd", "ratio"), ("gen", "ratio"), ("gen", "down"), ("gen", "depth"), ("lowlevel", "offset"), ("tvf", "nest"), ("tvl", "list")}
+    ("impulse", "level"), ("imd", "ratio"), ("gen", "ratio"), ("gen", "down"), ("gen", "depth"), ("lowlevel", "offset"), ("tvf", "nest"), ("tvl", "list")}
 
 
 def played(group: str, key: str, value: Any) -> float:
@@ -1235,6 +1248,8 @@ def _coerce(group: str, key: str, f: Field, value):
             raise SettingsError(group, key, f"at most {f.hi:g}{(' ' + f.unit) if f.unit else ''} ({what})")
         if (group, key) == ("dac", "seed"):
             return int(v)                              # a seed goes to a generator, which takes a whole number, as its default is
+        if (group, key) == ("impulse", "length") and 0 < v < IMPULSE_LENGTH_LEAST_S:
+            raise SettingsError(group, key, f"0 (automatic) or {IMPULSE_LENGTH_LEAST_S:g} to {f.hi:g} s")
         if (group, key) == ("dac", "inputBits"):
             if 0 < v < DAC_INPUT_BITS_LEAST:
                 raise SettingsError(group, key, f"0 (not entered) or {DAC_INPUT_BITS_LEAST} to {DAC_INPUT_BITS_MOST} bits")

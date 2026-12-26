@@ -72,11 +72,15 @@ __all__ = ["acquire", "plans", "plan_notes", "sink_for", "sink_from_settings", "
 ROUTES = ("Analyzer outputs", "Audio device", "Test files")
 # The measurement keys that need a digital source, and those that take one [design 12.4]. The settings module
 # publishes the same two lists (ST.DAC_ONLY, ST.DAC_CAPABLE); these are the fallback where it does not.
-DAC_ONLY = tuple(getattr(ST, "DAC_ONLY", ("dac", "nmod", "oob", "lowlevel", "jtest")))
+DAC_ONLY = tuple(getattr(ST, "DAC_ONLY", ("dac", "nmod", "oob", "lowlevel", "jtest", "impulse")))
 DAC_CAPABLE = tuple(getattr(ST, "DAC_CAPABLE", ("thd", "noise", "tvf", "tvl", "xtalk", "imd", "trend")))
 
 SOURCE_NEEDED_WORDS = ("{title} measures a DAC fed a digital signal: under Signal source, choose "
                        "Audio device or File playback (the analyzer's own outputs play nothing in it).")
+# a measurement whose signal is played once, from end to end (dac.signals.response): a file, never a stream that repeats
+FILES_NEEDED_WORDS = ("{title} reads one signal played once from its start to its end, and a stream to an audio device "
+                      "repeats its signal: under Signal source, choose File playback. This computer can play the "
+                      "file to the same device, or you play it on any player.")
 NOT_BUILT_WORDS = ("Playing through the computer's audio output waits for its bench trial with a real DAC "
                    "(specification 15.2): it is not built yet. File playback works now: choose File playback under Signal "
                    "source, and the program plays each test file to this computer's sound output itself (or you "
@@ -354,6 +358,7 @@ KNOWN_PHASES_DEG = (0.0, 90.0, 180.0, 270.0)            # at least dac.meas.chec
 
 # The file route [design 4.3]. How the pilot's onset is heard, and every figure below, are the program's own.
 LISTEN_PROBE_S = 0.1                   # the pilot is listened for in probes this long ...
+LISTEN_ONCE_MOST_S = 40.0              # ... and for a signal played once (a player over a network may start 25 s late)
 LISTEN_MOST_S = 20.0                   # ... for at most this long after the person is asked (wall time)
 PILOT_SEEN_HALF_HZ = 30.0              # the pilot counts as heard when the band this wide either side of it ...
 PILOT_SEEN_SHARE = 0.5                 # ... holds at least this share of a probe's power in 20 Hz to 20 kHz
@@ -533,6 +538,7 @@ _SIMPLE_PART_WORDS = {
     "staircase": "Staircase", "slow": "Slow sweep", "slow:under": "Slow sweep under a tone", "floor": "Noise floor "
     "under a tone", "trunc": "Truncation", "jtest": "J-test", "jtest:control": "J-test, its control",
     "pol": "Polarity", "pol:two-tone": "Polarity, two tones", "pol:burst": "Polarity, burst", "multitone": "Multitone",
+    "irsweep": "Impulse and step sweep",
     "pair:hf": "Two tones, high-frequency pair", "pair:mod": "Two tones, modulation pair", "threetone": "Three tones",
 }
 
@@ -638,7 +644,9 @@ _DAC_FALLBACK: Dict[str, Any] = {
     "supply": "", "mainsV": 0.0, "computer": "Not stated", "warmupMin": 0.0, "notchQ": _T.AES17_NOTCH_Q,
     "gateExcessNs": _T.GATE_EXCESS_MAX_S * 1e9, "gateMarginDb": _T.GATE_MARGIN_DB, "formats": "", "view": "Checks"}
 _GROUP_FALLBACK = {"nmod": {"what": "Both"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
-                   "jtest": {"bits": 24}}
+                   "jtest": {"bits": 24},
+                   "impulse": {"window": 1.0, "levels": "-40, -60, -80, -100", "sweeps": 1, "start": 20.0,
+                               "level": -20.0, "length": 0.0}}
 PROFILE_NAMES = {"Quiet": "quiet", "High level": "high-level"}
 
 
@@ -1145,6 +1153,47 @@ def _jtest_plans(P: _Pcm, d, s) -> List[Plan]:
             _idle_zero(P)]
 
 
+RESPONSE_PART = "irsweep"                 # (no plain word: a part's name is worded wherever a sentence holds it)
+RESPONSE_BITS = 24
+
+
+def _response_plans(P: _Pcm, d, s) -> List[Plan]:
+    """The impulse and step response (dac.signals.response): one part, the whole of it one reading. 24 bits and dithered
+    whatever the DAC page's format says, for the floor under the envelope is this signal's own."""
+    from dac import signals as _S
+    from dac.signals import response as _SR
+    g = _group(s, "impulse")
+    p = P.plan(RESPONSE_PART, _SR.KIND, level=float(g["level"]), bits=RESPONSE_BITS, dither="tpdf",
+               windowS=float(g["window"]), sweeps=int(g["sweeps"]), f1=float(g["start"]), lengthS=float(g["length"]))
+    try:
+        lay = _SR.layout(p.spec)
+    except ValueError as e:
+        raise E.MeasureError(f"{_title('impulse')}: {e}.") from None
+    return [dataclasses.replace(p, seconds=lay.reading_s(READ_LEAD_S))]
+
+
+def _plays_once(sent: Any) -> bool:
+    """Whether a signal is played and read once from end to end (dac.signals.response)."""
+    return bool(getattr(sent, "once", False))
+
+
+ONCE_TOO_LONG_WORDS = ("The sweeps and the silences round them last {secs}, and one recording at {rate} holds {most}: "
+                       "choose fewer sweep averages, a shorter window or a shorter sweep{lower}.")
+ONCE_LOWER_WORDS = ", or an analyzer sample rate of 192 kHz"
+
+
+def _once_too_long(plan: Plan, fs: int) -> str:
+    """Why a signal played once cannot be recorded whole at fs, or "": a recording that begins on its header holds the
+    header, the longest wait for a player and its lead-in too."""
+    from dac.files import header as _H
+    room = _RUN.MAX_FRAMES / float(fs) - (PLAY_AFTER_S + PLAY_START_MOST_S + max(x[1] for x in LEAD_INS)
+                                          + _H.header_seconds() + READ_LEAD_S + 1.0)
+    if float(plan.seconds) <= room:
+        return ""
+    return ONCE_TOO_LONG_WORDS.format(secs=_X.num(float(plan.seconds), "s"), rate=_X.num(fs / 1000.0, "kHz"),
+                                      most=_X.num(room, "s"), lower=ONCE_LOWER_WORDS if fs > _T.CAPTURE_RATE_DEFAULT else "")
+
+
 def _unique(ps: Sequence[Plan]) -> List[Plan]:
     seen, out = set(), []
     for p in ps:
@@ -1402,17 +1451,20 @@ def _parts_of(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits
         return _lowlevel_plans(P, d, s)
     if meas == "jtest":
         return _jtest_plans(P, d, s)
+    if meas == "impulse":
+        return _response_plans(P, d, s)
     raise ValueError(f"{meas!r} plays no digital signal: it is not one of {', '.join(DAC_ONLY + DAC_CAPABLE)}")
 
 
-PLANNED = ("tvf", "xtalk", "trend")      # the converter runs whose plan the window shows before Run (plan_summary)
+PLANNED = ("tvf", "xtalk", "trend", "impulse")      # the converter runs whose plan the window shows before Run (plan_summary)
 
 
 def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
     """What a converter run of `meas` will play under settings `s`, for the window before Run, worked out by plans()
     itself (never a second copy of its arithmetic): {"points": n, "parts": k} for a sweep (tvf, xtalk), the tones it plays
     (the sweep's points with what the standard adds, 997 Hz at the response level among them) and the parts played;
-    {"samples": n, "spacingS": s, "parts": k} for Data logging; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
+    {"samples": n, "spacingS": s, "parts": k} for Data logging; {"sweepS": s, "fileS": s, "parts": 1} for the impulse and
+    step response, its one test file's sweep and its whole length; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
     if meas not in PLANNED:
         return None
     try:
@@ -1423,6 +1475,10 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
         d = dac_settings(s)
         st = _stab(s, float(d.get("acquisitionS", _T.ACQUISITION_S_DEFAULT)))
         return {"samples": sum(1 for p in ps if p.name.startswith("stab:")), "spacingS": float(st.step_s), "parts": len(ps)}
+    if meas == "impulse":
+        from dac.signals import response as _SR
+        lay = _SR.layout(ps[0].spec)
+        return {"sweepS": lay.sweep_s, "fileS": lay.seconds, "parts": len(ps)}
     head = ("f:", "dsd:f:") if meas == "tvf" else ("xt:",)
     # (parts: how many the run plays, each a file or a play of its own: the window's time beside the sweep is that many)
     fs = sorted({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None})
@@ -1433,6 +1489,8 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
 XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: the standard's "
                       'undriven channel carries dither, never all-zero codes, which a DAC could mute on.')
 MOVED_WORDS = "{part} plays at {got}: {want} lies over 0.45 of the {rate} rate."
+RESPONSE_BITS_WORDS = ("The file is 24 bits with triangular dither, whatever Word length and Dither are set to: its own "
+                       "noise then lies under what is read.")
 SHORT_PATH_WORDS = ('At {bits} bits, the two dithered word-length parts ask whether the path keeps {less} bits: a '
                     "{bits}-bit stream can't carry the {more}-bit word that asks whether it keeps all {bits} (the "
                     "standard's table is for 16 bits kept).")
@@ -1514,6 +1572,8 @@ def plan_notes(meas: str, s: dict, ps: Sequence[Plan], *, input_bits: Optional[i
             out.append(STAB_SPREAD_WORDS.format(n=STAB_MOST, step=_X.num(st.step_s, "s"), every=_X.num(base, "s"),
                                                 asked=_X.num(st.asked_s, "s")))
     w = int(d["bits"])
+    if meas == "impulse":                      # (one file of its own word length, dithered: nothing below is of it)
+        return out + ([RESPONSE_BITS_WORDS] if w != RESPONSE_BITS or d.get("dither") != "Triangular" else [])
     word = _word(d, input_bits)
     stated = stated_bits(d)
     if word is not None:
@@ -1607,6 +1667,16 @@ def files_settle_s(d: Dict[str, Any]) -> float:
     if d.get("format") == "DSD" or str(d.get("player") or PLAYERS[0]) != PLAYERS[0]:
         return 0.0
     return max(0.0, float(d.get("settleS", ST.DAC_SETTLE_S) or 0.0))
+
+
+def source_refused(meas: str, s: dict) -> str:
+    """Why the source the settings name cannot play a measurement only a DAC plays, or ""."""
+    route = str(dac_settings(s).get("source"))
+    if meas in getattr(ST, "DAC_FILES_ONLY", ()):
+        return "" if route == "Test files" else FILES_NEEDED_WORDS.format(title=_title(meas))
+    if meas in DAC_ONLY and route not in ("Audio device", "Test files"):
+        return SOURCE_NEEDED_WORDS.format(title=_title(meas))
+    return ""
 
 
 def files_weak_pilots(d: Dict[str, Any]) -> bool:
@@ -2075,9 +2145,10 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
     s = ctx.settings
     d = dac_settings(s)
     route = str(d.get("source"))
+    refused = source_refused(meas, s)
+    if refused:
+        raise Refusal(CODE_SOURCE_NEEDED, refused)
     if route not in ("Audio device", "Test files"):
-        if meas in DAC_ONLY:
-            raise Refusal(CODE_SOURCE_NEEDED, SOURCE_NEEDED_WORDS.format(title=_title(meas)))
         raise Refusal(CODE_SOURCE_NEEDED, f"{_title(meas)} plays from the analyzer's own outputs with these settings: "
                                           "there is no digital signal to acquire.")
     levels = getattr(ctx, "dac_levels", None) or {}
@@ -2591,7 +2662,7 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             else:
                 sent = _sent_of(plan, cache_dir)
                 sent = sent if (sent.digest or _M.digest(sent.spec, sent.codes)) == e.digest else None
-            wait = 0.0 if dsd else settle
+            wait = 0.0 if dsd or _plays_once(sent) else settle
             if abs(float(getattr(e, "settle_s", 0.0) or 0.0) - wait) > 1e-9:
                 break
             if sent is None:
@@ -2670,6 +2741,10 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
         # is kept, not where on the computer they were: the raw record goes into the archives a run is shared in
         # [design 11.1]
         meta["header"] = {"manifest": "manifest.json", "reads": {}, "layout": header_layout()}
+        for plan, (entry, sent) in zip(ps, written):
+            why = _once_too_long(plan, int(ctx.qa.sample_rate)) if _plays_once(sent) else ""
+            if why:
+                raise E.MeasureError(why)                  # (before anyone is asked, and before anything plays)
         fl = _FileListener(ctx, characterisation, mains, folder, player=player)
         fl.dc = dict(meta.get("dcWords") or {})
         fl.full_scale_v = fit_full_scale(d, getattr(ctx, "dac_levels", None))
@@ -2682,7 +2757,7 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
             from dac.run import record_frames
             fs = int(ctx.qa.sample_rate)
             for plan, (entry, sent) in zip(ps, written):
-                if isinstance(sent, _M.DsdStream):
+                if isinstance(sent, _M.DsdStream) or _plays_once(sent):
                     continue
                 try:
                     n = record_frames(plan.seconds, sent, fs)
@@ -3513,7 +3588,8 @@ class _FileListener:
         prev = before
         t0 = self._clock_now()
         waited = 0.0
-        while waited < LISTEN_MOST_S:
+        most = LISTEN_ONCE_MOST_S if getattr(self, "_once", False) else LISTEN_MOST_S
+        while waited < most:
             rms, peak, took = self._probe(seq)
             # the time listened, on the acquisition's clock (the probes' round trips and the relays' waits too, not
             # their frames alone)
@@ -3522,8 +3598,8 @@ class _FileListener:
                 return peak
             prev = rms
         if prev is not None:
-            raise Refused(CODE_NOT_HEARD, SAME_TONE_WORDS.format(secs=_X.num(LISTEN_MOST_S, "s")))
-        raise Refused(CODE_NOT_HEARD, f"no pilot in {_X.num(LISTEN_MOST_S, 's')} of listening.")
+            raise Refused(CODE_NOT_HEARD, SAME_TONE_WORDS.format(secs=_X.num(most, "s")))
+        raise Refused(CODE_NOT_HEARD, f"no pilot in {_X.num(most, 's')} of listening.")
 
     def _pilot_clipped(self, rec, hr) -> bool:
         """Whether the record reached the analyzer's full scale within the header's pilot (not merely in the signal
@@ -3698,7 +3774,12 @@ class _FileListener:
         signal is all signal proper, from signalAt to its end."""
         if isinstance(sent, _M.DsdStream):
             return int(sent.bits.shape[0]) - int(sent.lead) - int(sent.tail)
-        return int(entry.signal_frames) - (int(entry.signal_at) - int(entry.header_frames))
+        n = int(entry.signal_frames) - (int(entry.signal_at) - int(entry.header_frames))
+        lay = getattr(sent, "layout", None)
+        if _plays_once(sent) and lay is not None:
+            # (a reading of all of it that began later than this would miss the mark it starts with)
+            n = min(n, lay.begin_by + int(lay.reading_s(READ_LEAD_S) * lay.rate))
+        return n
 
     def _file_frame(self, k: float) -> float:
         """The file frame, counted from the signal's first, playing at capture frame k of the span's time line."""
@@ -3842,11 +3923,13 @@ class _FileListener:
         self._fsv = None if isinstance(sent, _M.DsdStream) else self.full_scale_v
         # the wait for the input to settle: the reading starts at least that long after the signal starts in the file
         # (the file holds that much more signal: dac.sink.files.play_seconds) and after the range last changed
-        # (_further). A DSD stream's file is as it was, and its readings as they were
-        self._settle = 0.0 if isinstance(sent, _M.DsdStream) else max(0.0, float(self.settle_s or 0.0))
+        # (_further). A DSD stream's file is as it was, and its readings as they were; a signal played once has its
+        # own idle time and silences in place of the wait, and its marks in place of the pilots
+        self._settle = 0.0 if isinstance(sent, _M.DsdStream) or _plays_once(sent) else max(0.0, float(self.settle_s or 0.0))
         self._read_lead_s = max(READ_LEAD_S, self._settle)
         why = ""
         dc = self.dc.get(plan.name)
+        self._once = _plays_once(sent)
         self._least = None
         self._learn_signal = False
         last_again: Optional[_Again] = None
@@ -3906,7 +3989,8 @@ class _FileListener:
                 # A PCM part planned between pilots is timed by them whatever its own lines could do, as on the direct
                 # route (dac.run.Runner.capture) [design errata E19]
                 self._planned_pilots = bool(plan.pilots) and not isinstance(sent, _M.DsdStream)
-                self._needs_pilots = self._planned_pilots or not self._own_fit_ok(first, sent, self._rate)
+                self._needs_pilots = not _plays_once(sent) and (self._planned_pilots
+                                                                or not self._own_fit_ok(first, sent, self._rate))
                 self._stamped: List[Tuple[_M.Capture, int]] = []
                 self._stamp(first, k_first, "playedFromWords" in first.meta, notes)
                 retakes = 0
@@ -4090,7 +4174,9 @@ class _FileListener:
             kind, lead_s = "", 0.0
         self._lead_played = (kind, float(lead_s))
         t0 = time.monotonic()
-        allow = float(self._start_s)
+        # (a signal played once: the most from the first play on, for its reading can't be moved later and each play
+        # again costs the whole of it)
+        allow = PLAY_START_MOST_S if _plays_once(sent) else float(self._start_s)
         t: Dict[str, Any] = {"listenS": 0.0, "onsetS": None, "rangeS": None, "recordS": None, "playerS": None,
                              "playerAfterS": None, "pilotHeldS": None, "pilotAtS": None, "range": span_rng,
                              "startAllowS": allow}

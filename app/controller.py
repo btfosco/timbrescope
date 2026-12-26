@@ -6511,11 +6511,9 @@ class Controller:
     @staticmethod
     def _no_dac_source(st: dict, i: int, s: dict) -> Optional[ApiError]:
         """The refusal of a recipe's step (`st`, its place `i`, set up as `s`) that measures a DAC with no DAC as the source, or None."""
-        if st["meas"] not in ST.DAC_ONLY or ST.dac_digital(s):
-            return None
         from . import dacsource as DS
-        return ApiError(400, "dac_source_needed", f"Step {i + 1}, {st['name']}: "
-                        + DS.SOURCE_NEEDED_WORDS.format(title=ST.TITLES.get(st["meas"], st["meas"])), step=i)
+        why = DS.source_refused(st["meas"], s) if st["meas"] in ST.DAC_ONLY else ""
+        return ApiError(400, "dac_source_needed", f"Step {i + 1}, {st['name']}: " + why, step=i) if why else None
 
     def _recipe_dac_start(self, passes: List[dict], plan: List[Tuple[int, int]], dac_runs: list) -> Optional[dict]:
         """(the lock held) A recipe's DAC runs (`dac_runs`: (round, step, key, the step's settings as worked out), from
@@ -10929,10 +10927,12 @@ class Controller:
         self._dac_let_go(why)
 
     def _need_dac_source(self, m: str) -> None:
-        """(the lock held) 400 dac_source_needed: a DAC's own measurement with the analyzer's outputs as the source."""
-        if not ST.dac_digital(self.settings):
-            from . import dacsource as DS
-            raise ApiError(400, "dac_source_needed", DS.SOURCE_NEEDED_WORDS.format(title=ST.TITLES.get(m, m)))
+        """(the lock held) 400 dac_source_needed: a DAC's own measurement with the analyzer's outputs as the source, or one
+        played as a file alone with an audio device as it."""
+        from . import dacsource as DS
+        why = DS.source_refused(m, self.settings)
+        if why:
+            raise ApiError(400, "dac_source_needed", why)
 
     def _need_dac_ok(self, m: str) -> None:
         """(the lock held) A DAC measurement plays only with a digital source (400 dac_source_needed) and the DAC's
