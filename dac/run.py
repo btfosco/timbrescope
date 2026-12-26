@@ -277,9 +277,10 @@ def _kind(sent: Any) -> str:
 
 def reading_periods(seconds: float, sent: Any) -> Tuple[int, float]:
     """(periods, seconds) of the reading: the fewest whole periods of the signal lasting at least `seconds` (two at
-    least for a signal split by its period average [design 8.3]), or (0, seconds) for a signal with no period."""
+    least for a signal split by its period average [design 8.3]), or (0, seconds) for a signal with no period, or one
+    played and read once (dac.signals.response)."""
     rate, period = _rate_period(sent)
-    if period <= 0:
+    if period <= 0 or getattr(sent, "once", False):          # (a signal read once from end to end repeats nothing)
         return 0, float(seconds)
     ps = period / rate
     k = max(1, int(math.ceil(float(seconds) / ps - 1e-9)))
@@ -454,6 +455,10 @@ def analyse_part(name: str, sent: Any, capture: _M.Capture, *, fit: Optional[_M.
     info: Dict[str, Any] = {"fit": None, "why": []}
     meta["analysis"] = info
     spec = capture.spec
+    if getattr(sent, "once", False):
+        # a signal read once from end to end is timed by the marks in it, by the procedure that reads it (dac.response)
+        meta["analysis"] = {"fit": "marks"}
+        return _M.Part(name=name, spec=spec, sent=sent, capture=capture)
     rate, period = _rate_period(sent)
     fs = int(capture.fs)
     lines = _tone_lines(sent)

@@ -207,8 +207,11 @@ def weak_tone(sent: Any, seconds: float, capture_hz: float) -> bool:
     """Whether a PCM signal read for `seconds` and captured at capture_hz may be too weak to time the DAC's clock by its
     own lines [design 8.5]: decided by the lines the fit may time by at that capture rate (dac.clock.fit.can_time_by,
     the fit's own test), as written, not by the signal's peak, which an offset or a code pattern sets without giving
-    the fit anything to time: none of them, or the strongest under WEAK_TIMING_UNDER (see there)."""
+    the fit anything to time: none of them, or the strongest under WEAK_TIMING_UNDER (see there). Never a signal
+    played once, which carries its own marks (dac.signals.response)."""
     from dac.clock.fit import can_time_by
+    if getattr(sent, "once", False):
+        return False
     rate = float(getattr(getattr(sent, "spec", None), "rate", 0) or 0)
     got = [abs(float(ln.amp)) * float(ln.freq) for ln in getattr(sent, "lines", ()) or ()
            if can_time_by(ln, float(capture_hz), rate)]
@@ -228,7 +231,8 @@ def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float
     beside it), so every reading the plan takes lies within the signal: the span's overhang, then for each reading the
     relays' wait in force (relay_s), the wait, the round trips of its pieces, the reading and its spare. `sent`: the
     PcmSignal or DsdStream (its period counts), a dac.run stand-in with spec and period, or None for codes with no
-    period."""
+    period. A signal played once (dac.signals.response) lasts what it lasts, whatever the readings: its own silences
+    hold the margins, and no wait is added to it."""
     from dac import run as _RUN
     if ranges not in _RUN.RANGES:
         raise ValueError(f"ranges {ranges!r}: choose one of {', '.join(_RUN.RANGES)}")
@@ -237,6 +241,8 @@ def play_seconds(seconds: float, sent: Any, ranges: str = "two", settle_s: float
         raise ValueError(f"a reading lasts a positive number of seconds, not {seconds!r}")
     if sent is None:
         raise ValueError("play_seconds needs the signal sent, or a stand-in with its rate and period")
+    if getattr(sent, "once", False):
+        return float(sent.period) / float(sent.spec.rate)
     settle_s = float(settle_s or 0.0)
     if not (math.isfinite(settle_s) and settle_s >= 0):
         raise ValueError(f"the wait for the input to settle is 0 or more seconds, not {settle_s!r}")
@@ -591,6 +597,9 @@ class FileSink(Sink):
         if not (math.isfinite(reading) and reading > 0):
             raise ValueError(f"a reading lasts a positive number of seconds, not {seconds!r}")
         sent = _sent_for_length(sig, rate)
+        once = bool(getattr(sig, "once", False))           # played from end to end, never round again
+        if once:
+            settle_s = 0.0
         if feed.length is not None and not loop:
             n = int(feed.length)
             if seconds is not None and n < reading * rate:
@@ -607,7 +616,7 @@ class FileSink(Sink):
                              "over from one play: play it again for each capture.")
             frames = feed.frames(0, n)
         else:
-            n = int(math.ceil(play_seconds(reading, sent, ranges, settle_s, relay_s) * rate))
+            n = int(sig.period) if once else int(math.ceil(play_seconds(reading, sent, ranges, settle_s, relay_s) * rate))
             if feed.length is not None:                 # a finite feed played round and round
                 idx = np.arange(n) % int(feed.length)
                 frames = feed.frames(0, int(feed.length))[idx]
@@ -642,7 +651,8 @@ class FileSink(Sink):
                 as_sent = None
                 try:
                     from dac import assent as _A
-                    as_sent = _A.as_sent(sig).to_json()
+                    # (a signal played once has no period to read its lines from: its layout says what it holds)
+                    as_sent = None if once else _A.as_sent(sig).to_json()
                 except (ValueError, Refused) as e:
                     notes.append(f"The as-sent figures could not be read: {getattr(e, 'words', None) or e}.")
             else:
@@ -656,7 +666,8 @@ class FileSink(Sink):
                               seconds=reading, format=format_words("wav", rate, width), container="wav", rate=rate,
                               bits=width, signal_bits=sbits, frames=int(data.shape[0]), header_frames=h, signal_at=h,
                               signal_frames=int(n), as_sent=as_sent, notes=tuple(notes), closing_pilot_at=closing,
-                              settle_s=float(settle_s or 0.0))
+                              settle_s=float(settle_s or 0.0),
+                              layout=sig.layout.to_json() if once and getattr(sig, "layout", None) is not None else None)
             self._keep(entry)
         except BaseException:
             if os.path.lexists(staged):

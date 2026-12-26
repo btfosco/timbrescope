@@ -37,7 +37,7 @@ KINDS_PCM = ("sine", "zero", "pair", "polarity-burst", "polarity-two-tone", "sig
              "known-distortion", "pilot",
              "jtest", "jtest-control", "toggle", "sublsb", "lowbits", "lowlevel-undithered", "staircase", "offset-tone",
              "slow-sweep", "peaks-between", "headroom-square", "headroom-mls", "impulse", "square", "noise", "multitone",
-             "three-tone")
+             "three-tone", "response")
 
 FORMATS = ("pcm", "dsd")
 DITHERS = ("tpdf", "off")

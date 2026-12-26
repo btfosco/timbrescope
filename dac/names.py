@@ -43,6 +43,8 @@ READINGS = {
     "dynamicRangeNoNotch": "Dynamic range, no notch", "dynamicRangeUnweighted": "Dynamic range, unweighted",
     "drA": "Dynamic range, A-weighted", "drUnweighted": "Dynamic range, unweighted", "dr468Qp": "Dynamic range, ITU-R 468 quasi-peak",
     "gainMatching": "Gain matching", "polarityBurst": "Polarity, burst", "polarityTwoTone": "Polarity, two tones",
+    "stepOvershootPct": "Overshoot", "stepRiseUs": "Rise time", "stepSagPct": "Sag", "ringKhz": "Ringing frequency",
+    "ringBefore": "Ringing before the peak", "ringAfter": "Ringing after the peak", "envelopeFloor": "Noise floor of the envelope",
     "sinad": "SINAD", "snr": "SNR", "enob": "ENOB", "sfdr": "SFDR", "excessNoise": "Excess noise",
     "floor": "Noise floor", "floorDensity": "Noise spectral density", "foldCandidates": "Aliased harmonics",
     "crosstalkFull": "Crosstalk, the whole band", "fullScaleV": "Full-scale output", "smallestSlipNs": "Smallest slip seen",

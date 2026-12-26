@@ -44,7 +44,7 @@ def _fresh(s):
 def test_kinds_table_is_every_pcm_kind_of_both_modules():
     assert set(S.KINDS) == set(model.KINDS_PCM)
     assert {k for k, m in S.KINDS.items() if m == "tones"} == set(tones.KINDS)
-    assert set(S.KINDS.values()) == {"tones", "exact"}
+    assert set(S.KINDS.values()) == {"tones", "exact", "response"}
     # [AES17 6.3.6]: 41 Hz and 7993 Hz at 4:1; [AES17 6.3.5]: tones 2 kHz apart, the upper at 20 kHz, equal levels
     assert S.AES17_PAIRS["mod"] == (41.0, 7993.0, 4.0) and S.AES17_PAIRS["hf"] == (18000.0, 20000.0, 1.0)
 

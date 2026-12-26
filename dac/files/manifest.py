@@ -17,6 +17,10 @@ from `signalAt`. A PCM file whose part is timed by pilots [design 8.5] ends with
 header's idle, then its pilot), from `closingPilotAt`; a file without one has no such key. A PCM file written for a wait for the analyzer's input to
 settle (dac.settleS) holds that much more signal for each reading taken from one play of it, and says so in
 `settleS`; a file written with no wait has no such key, and a run with another wait writes its set again.
+
+A file whose signal is played and read once from end to end (the sweep of the impulse and step response,
+dac.signals.response) carries `layout`: its level, the sweep's start and stop frequencies and length, the number of
+sweeps, and where its marks, sweeps and silences lie, in seconds from `signalAt`. No other file has the key.
 """
 from __future__ import annotations
 
@@ -76,7 +80,8 @@ class FileEntry:
     WAV, shifted left). frames: the whole file. as_sent: dac.assent.as_sent(...).to_json() for PCM, the stream's own
     figures (DsdStream.figures) for DSD; None with a note when they could not be read. closing_pilot_at: where the
     closing pilot starts [design 8.5], for a file whose part is timed by pilots; None when the file has none. settle_s:
-    the wait for the input to settle the file was written for (dac.sink.files.play_seconds), 0 for none."""
+    the wait for the input to settle the file was written for (dac.sink.files.play_seconds), 0 for none. layout: what a
+    signal played once holds and where (dac.signals.response.Layout.to_json); None for any other."""
     number: int
     name: str
     path: str
@@ -98,6 +103,7 @@ class FileEntry:
     notes: Tuple[str, ...] = ()
     closing_pilot_at: Optional[int] = None
     settle_s: float = 0.0
+    layout: Optional[Dict[str, Any]] = None
 
     def __post_init__(self):
         if self.container not in CONTAINERS:
@@ -124,6 +130,8 @@ class FileEntry:
             out["closingPilotAt"] = int(self.closing_pilot_at)
         if self.settle_s:
             out["settleS"] = float(self.settle_s)
+        if self.layout is not None:
+            out["layout"] = _M._plain(self.layout)
         return out
 
     @staticmethod
@@ -137,7 +145,7 @@ class FileEntry:
                          signal_frames=int(d["signalFrames"]), as_sent=d.get("asSent"),
                          notes=tuple(d.get("notes") or ()),
                          closing_pilot_at=None if d.get("closingPilotAt") is None else int(d["closingPilotAt"]),
-                         settle_s=float(d.get("settleS") or 0.0))
+                         settle_s=float(d.get("settleS") or 0.0), layout=d.get("layout"))
 
 
 @dataclass

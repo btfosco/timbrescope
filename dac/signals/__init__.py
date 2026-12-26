@@ -54,6 +54,7 @@ KINDS: Dict[str, str] = {
     "lowlevel-undithered": "exact", "staircase": "exact", "offset-tone": "exact", "slow-sweep": "exact",
     "peaks-between": "exact", "headroom-square": "exact", "headroom-mls": "exact", "impulse": "exact",
     "square": "exact", "noise": "exact", "multitone": "exact",
+    "response": "response",
 }
 
 # [design 5.1, 10.2 X12]: signals defined to go over full scale between samples. The design names the peaks-between
@@ -63,7 +64,7 @@ KINDS: Dict[str, str] = {
 OVER_FULL_SCALE_KINDS = frozenset({"peaks-between", "headroom-square", "headroom-mls"})
 
 # [design 5.2]: the kinds defined by their exact codes, undithered by definition (the exact module's).
-EXACT_SUBMULTIPLE_OK = frozenset(k for k, m in KINDS.items() if m == "exact")
+EXACT_SUBMULTIPLE_OK = frozenset(k for k, m in KINDS.items() if m in ("exact", "response"))
 
 # [design 5.1]: how far, in LSBs of the signal's word, the true peak of the codes as sent may stand over full scale
 # before the signal is refused: a rounding allowance, well under one LSB, the program's choice. A full-level dithered

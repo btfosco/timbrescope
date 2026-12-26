@@ -19,7 +19,7 @@ from dac.model import MeasInput, Reading, Result
 
 MODULES = {"aes17": "dac.meas.aes17", "aes17more": "dac.meas.aes17more", "spectra": "dac.meas.spectra",
            "lowlevel": "dac.meas.lowlevel", "checks": "dac.meas.checks", "dsd": "dac.meas.dsd",
-           "turnback": "dac.clock.turnback", "path": "dac.pathcheck"}
+           "turnback": "dac.clock.turnback", "path": "dac.pathcheck", "response": "dac.meas.response"}
 
 NOT_BUILT = "not built yet"
 AES17_MODULES = ("aes17", "aes17more")      # the procedures named under AES17-2020 [design 10.1] (run() marks
