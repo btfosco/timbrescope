@@ -253,7 +253,8 @@ def test_the_engine_sends_digital_runs_to_the_dac_modules_and_others_where_they_
     for m in ST.DAC_CAPABLE + ST.DAC_ONLY:
         raw = E.ACQUIRE[m](E.Ctx(qa=None, settings=s))
         res = E.ANALYSE[m](raw, s)
-        assert res == generic                         # no analogue parts checks or step notes added to it
+        # no analogue parts checks or step notes added to it: only the count of its recordings that lost frames
+        assert res == dict(generic, acquisitions={"repeated": 0, "withLosses": 0})
     assert seen == [(k, m) for m in ST.DAC_CAPABLE + ST.DAC_ONLY for k in ("acquire", "analyse")]
     # an analogue run of a DAC-capable measurement never reaches app.dacsource (its own acquisition asks the analyzer)
     seen.clear()

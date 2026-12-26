@@ -24,6 +24,7 @@ from dac.run import Plan
 from dac.sim import presets as PR
 from app import dacanalyse as DA
 from app import dacsource as DS
+from app import engine as E
 from app import reanalyse as RA
 from app import settings as ST
 from app import store as SR
@@ -204,7 +205,7 @@ def test_a_changed_dac_analysis_setting_is_taken_and_a_dac_capture_setting_refus
     assert res["changed"] == [{"setting": "dac.bandEdge", "from": rec["settings"]["dac"]["bandEdge"], "to": edge}]
     assert res["results"]["dac"]["record"]["analysis"]["band"]["hiHz"] == edge
     DA.clear_cache()
-    fresh = DA.analyse(SR.read_capture(sess.path / "runs" / f"{rid}.npz"), res["settings"])
+    fresh = E.ANALYSE["nmod"](SR.read_capture(sess.path / "runs" / f"{rid}.npz"), res["settings"])
     assert stored(fresh) == stored(res["results"])
     for change in ({"dac": {"rate": 96000}}, {"dac": {"capture": 192000}}, {"dac": {"seed": 7}}, {"nmod": {"what": "x"}}):
         with pytest.raises(RA.Refused) as e:
