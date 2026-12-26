@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 25 December 2026, at version 0.67.0.
+Last updated: 26 December 2026, at version 0.68.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,23 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.68.0 (DAC measurements corrected); for later, or the owner's to decide:
+    - [ ] the test of a characterisation that meets another analyzer after a reconnection failed once in the whole
+          check on a busy computer (a register written to the other unit before its serial was read) and passed
+          six times alone: find out whether the program or the test can do that, because it guards a safety rule
+    - [ ] not built, because the only cure makes a check pass more easily (the owner's to decide): stream
+          continuity for a DSD record with no tone on the test-file route; lines of unequal level at multiples of
+          8 kHz taken as one USB comb in the rate check
+    - [ ] a loud tone behind an attenuator: the analyzer's distortion figure at the tone's level at the input is
+          shown but not used to judge the reading
+    - [ ] behind a preamplifier the analyzer's noise is taken at the inputs (the preamplifier's own is not known)
+    - [ ] PCM full scale measured in the same run as the DSD tone is compared with no correction for the input
+          range
+    - [ ] the compression sweep has no 997 Hz step at L1 when L1 is at another level; a sweep that ends short of
+          the band edge only says so
+    - [ ] a USB line that is off its nominal frequency is still fitted at its nominal place; the block check and
+          the pilot tone check remove USB lines only at exactly 1 kHz and 8 kHz
+    - [ ] "device check" in older sentences and clause numbers in brackets in sentences older than this release
   - Left from 0.67.0 (a listening run that keeps up and says what it lost; issue #10); for later, or the bench's:
     - [ ] not verified on a real analyzer: the longer queue of transfers, the shorter one where it is refused, and
           what the unit does when its queue runs dry (the bench's acceptance check)

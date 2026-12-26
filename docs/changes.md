@@ -3,6 +3,204 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.68.0, 26 December 2026: DAC measurements corrected: comparisons, input ranges, path checks, the clock
+
+**What this release is.** Corrections to the DAC measurements, found by examining each of them against AES17 and
+against the others. Most make a reading or a check claim less where it claimed too much: a figure is "verified" only
+against what the analyzer itself contributes at the device, a check is "confirmed" only on what was measured, and a
+name from AES17 is used only for a signal played at that clause's level. What is listed is measured from 0.65.0. The
+hookup confirmation is unchanged.
+
+**What changed for a person measuring a DAC**
+
+**What a reading is compared with**
+
+- **If you set an attenuator, a divider or a preamplifier in the signal path, the analyzer's own noise and distortion
+  are now referred to the device, as the readings are.** With a 20 dB attenuator, the analyzer's own noise referred to
+  the device is 20 dB higher. Before, the app used the noise at the inputs, so it showed "verified" too easily. This
+  applies to every DAC reading that is compared with the analyzer's own: noise, dynamic range, THD+N and its
+  harmonics, SINAD, SNR, modulation distortion, mains hum, out-of-band noise and the DSD readings. With a
+  preamplifier, the app uses the analyzer's noise at the inputs, because the preamplifier's own noise is not known.
+- **Out-of-band noise (AES17-2020, 6.4.3) is now compared with the analyzer's own noise.** The characterisation now
+  also measures the analyzer's noise above the audio band. It uses the shorted-input recordings that it already makes,
+  so there are no extra steps. Out-of-band noise three times (9.54 dB) or more above it is "verified". Less than that,
+  it is "limited by the analyzer" and shown with "<". A characterisation made before this release is still valid.
+  Until you run its shorted-input step again, only out-of-band noise is "not judged", and the page says why.
+- **Dynamic range is now also compared with the analyzer's own distortion**, as THD+N already was. What remains when
+  the −60 dB tone is removed includes the analyzer's harmonics as well as its noise. Before, a figure that came only
+  from the analyzer could be "verified". This applies to every dynamic range: AES17, A-weighted, unweighted and DSD.
+  If one of those harmonics is not characterised at that level, the reading is "not judged".
+- **Ultrasonic noise relative to the input range's clip point (DSD) is now calculated at the analyzer's input.** With
+  a 20 dB preamplifier it was 20 dB too low.
+- **The analyzer's own distortion is taken more cautiously.** Between two characterised levels, the app now uses the
+  larger of the two figures instead of interpolating. If a harmonic was not measured at a characterised level, it is
+  "not known" at that level.
+- **Levels measured on two input ranges are now corrected for the characterised step between those ranges before they
+  are compared.** This applies to the maximum output level (L2); dynamic range; THD+N against output level;
+  out-of-band noise and mains hum relative to L2; the shortfall at 3 dB over the maximum input level; the output level
+  and gain compared with the last DAC check; a DSD tone or sub-LSB tone compared with a level or gain from that check.
+  The output level check shows the correction. If that step is not characterised, or the DAC check was made with an
+  earlier version that did not save its input range, the reading says so and the check shows "cannot tell" instead of
+  "confirmed". Run the DAC check again to save the range.
+
+**Signal path checks**
+
+- **DoP decoding is confirmed only if PCM full scale was measured**, either with this run's full-scale PCM tone or as
+  the DAC check's maximum output level when the maximum input level is full scale. If full scale is calculated from
+  the gain at a low level or taken from the maker's figure, the DSD-to-PCM offset is still shown, marked as estimated
+  or entered, and the check shows "cannot tell". The reason is that a DAC's output at full scale can be lower than its
+  gain predicts.
+- **The DoP decoding and DoP lock checks now use every recording of a DSD tone**, including the one on the next input
+  range and the repeat. Before, a DAC that briefly lost lock in one of those recordings passed.
+- **Each channel is compared with its own level.** If full scale, gain or maximum output level is known for only one
+  channel, the other channel shows a dash in the checks, on the cards and in the volts beside dBFS and dB SA-CD. If
+  the gain is known for only one channel and the run saved one maximum output level for both, the other channel's
+  volts are worked out from that level. In the report, the full-scale row then gives each channel's figure and where
+  it comes from. A sub-LSB tone is no longer called clean if its level can't be checked.
+- **The bit toggle no longer counts a USB line as a bit.** At 48 and 96 kHz the toggled tone is at a multiple of the
+  USB frame rate. Before, a USB line there as strong as the lowest bit was counted as that bit. The check now shows
+  "cannot tell". If the count is only a lower limit, it is shown as "at least", with the count for each channel. If
+  the toggles were played on one channel, the count is for that channel only.
+- **The rate check claims less.** The check still fails if there is a line stronger than the test tone's image at a
+  frequency that is not an image frequency of any standard rate. But the check no longer calls this proof of
+  resampling, because it could be another signal. (Since 0.62.0 this was so only if no image was detected.) If the
+  expected image is not found and the line taken for an image is at a multiple of the USB frame rate, the check adds
+  that it may be a USB frame-rate line. "Confirmed" refers to the sample rate of the signal through the path, not to
+  the converter's own clock.
+- **Stream continuity now lists what it did not check**: the ends of a recording that the block check did not read,
+  and the recordings left out of a failed check. It also says that it can't detect a clock that moved between two
+  pilot tones and came back. DSD recordings are checked for a slip of one DoP frame (16 DSD samples). For a DSD
+  recording or a very short one, the smallest detectable slip was given as far too small. It is now the smallest slip
+  that the check actually detects in that recording, or no figure if there is none.
+- **The compression sweep of the Out-of-band tests checks the output level** against the last DAC check, as the level
+  sweep does.
+- **DoP decoding now says what it found**: more noise than in the DSD stream, more distortion but no more noise,
+  figures lower than the stream's own, or that the stream's own figures are not known. If there is more noise, it also
+  shows the noise floor measured with the silent DSD signals.
+- **With Player conversion set to Resampled or converted**, the checks that are reported but not judged (sample rate,
+  word length, DoP) give the same reasons and text as in 0.62.0. Only a level in them can change, because it is now
+  corrected for the input range of the tone. The other changes in this list also apply: stream continuity, output
+  level, and the noise and distortion readings.
+
+**The clock**
+
+- **A USB line beside the test tone no longer times the DAC's clock.** Noise at the USB frame rates (1 kHz and 8 kHz)
+  follows the computer's clock and can be up to 100 ppm off in either direction. If there is a line there, the app
+  uses the test tone for timing only if its level or frequency identifies it clearly. Otherwise it records the signal
+  again between two pilot tones, uses those for timing, and the run says why.
+- **A wideband signal between pilot tones** (the headroom sequence) is now rejected if samples were lost or repeated
+  between the pilot tones, or if the part to be analysed would overlap one of them. The run gives the reason.
+
+**Names and levels**
+
+- **A measurement carries the name of an AES17 clause only if its signal was played within 0.01 dB of the level in
+  that clause.** This is AES17's accuracy for a digital generator. The limit was 0.5 dB before. It applies to every
+  clause that sets a level, to each channel, and to every reading of gain stability. If the level is not known, the
+  name is not used. The app plays these signals at their exact levels.
+- **Gain non-linearity and low-level noise modulation now use the levels that were sent, not the nominal levels of the
+  steps.** Before, a step sent 0.2 dB too low appeared as 0.2 dB of non-linearity on a linear DAC. The app's own
+  signals are sent at their nominal levels, so their figures do not change.
+- **A sweep now says so if it ends more than 0.05 % short of the band edge.** This is AES17's accuracy for the
+  frequency of a generator. The limit was 1 % before.
+- **The highest usable DSD level is the lower of the two limits**, THD+N and compression. If a level in the search
+  could not be read, the search stops there and the result is "at least" the last level that was read.
+- **The DAC check now shows the level at which it actually measured the gain.** If the −20 dBFS tone could not be
+  read, the gain comes from the lowest step of the level ladder. The DAC check saves that level and the input range
+  with the gain, and later runs use them.
+- **For a reading shown as a dash, the run's notes list only the departures from AES17 in the signal that was
+  played**, such as a signal without dither or at the wrong level. Its other departures are no longer listed.
+
+**Other readings**
+
+- **Tone on an offset (Low-level tests)**: The clock's limit for its distortion and noise is now calculated at the
+  frequency of the tone. Before, they could be shown as dashes even if the DAC's clock was good.
+- **Weighted noise and dynamic range from a short recording** now apply the correct weighting to a line at 20 Hz or a
+  mains line.
+- **The check by two methods** now measures a 20 Hz line in full in recordings of about 2.7 s or more. Shorter
+  recordings still use the earlier filter. If the two methods then differ only because of a line under 40 Hz, the
+  check shows "cannot tell" and recommends a longer Acquisition length.
+- **The DAC page's Graph setting has a new choice, Compression.** It shows how far the output is below what the gain
+  predicts, at each step of the level ladder. Before, this curve was on the THD+N graph of the ladder.
+- **Jitter from sidebands and the DAC's own noise no longer accept all-zero codes as digital zero.** Digital zero must
+  have dither.
+
+**How far readings move**
+
+- If Probe / preamp gain is 0 dB, both channels work and every range step is characterised, THD+N, noise, dynamic
+  range and level do not change when they are "verified", that is 9.54 dB or more above the analyzer's own. A "<"
+  limit that comes from the analyzer's own distortion can rise by up to about 2 dB.
+- With an attenuator, the margin to the analyzer's own noise is smaller by the attenuator's loss. For example, a 25 dB
+  margin becomes 5 dB with a 20 dB attenuator. Distortion is compared with the analyzer's own at the level that the
+  tone has at its input.
+- A clock offset measured with a tone near a USB line could be wrong by up to about 900 ppm. It is now correct, or it
+  is measured with the pilot tones.
+- Weighted noise changes only if there is a line at the bottom of the band. The level of that line can fall by up to
+  1.5 dB with A-weighting.
+- The highest usable DSD level can only fall. Every other check either gives the same answer or a stricter one, with
+  one exception. If two DAC checks used different input ranges and their levels differed by exactly the characterised
+  step between those ranges, the check failed before. It is now confirmed, because the DAC gave the same level.
+  Conversely, a DAC turned down by exactly that step was confirmed before and now fails.
+- The verdict on a dynamic range changes only if the analyzer's own distortion is within 9.54 dB of it or is not
+  characterised at that level. A dynamic range shown as "> …" is lower than before, because the analyzer's harmonics
+  are now included: 0.15 dB lower in a simulated run.
+
+**For programs that read the API or saved runs**
+
+- The record now has `gainSource` `{part, levelDbfs, inputRange}` and `gainBasisRange` beside the gain. `dacLevels`
+  has the same two fields and `l2BasisRange`. In a level check, a channel's `earlierOk` and `gainOk` can be null.
+- `dac.view` can be `Compression`. In a `dac` run `ladderShortfall:L` and `:R` are in the view `compression`. Runs
+  saved with the earlier view names still open.
+- Reason codes: `line-unexplained` (rate), `low-line-short-record` (two methods), `range-step-unknown`,
+  `range-not-saved`, `dop-level-estimated`, `decode-distorted`, `decode-differs`, `decode-own-unknown`,
+  `tone-level-unknown`.
+- DoP and sub-LSB tone: `rangeWhy`, the reason code if a saved level could not be corrected for the tone's input
+  range. DoP figures: `channels.<ch>.fullScaleMeasured`, `floors`, `lockLookedAtFurther`; the offset's procedure saves
+  `record.pcmFullScale`. Sub-LSB tone: `way` can be `level not known`. Bit toggle: `channelsPlayed`, the bound `">"`.
+  Rate: `unexplained` (true too if the `reason` is 0.62.0's `image-filtered`), and `usbLineHz` on a failed check.
+  Continuity: `unreadS`. The overall `makerOk` and `earlierOk` are null if one channel was not compared.
+- On a DSD recording `periods.<ch>.oneFrameTimes` is for one DoP frame, `oneDsdSampleTimes` for one DSD sample, and
+  `periods.<ch>.smallestSlipS` can be null.
+- The characterisation's `figures` have `highNoiseDbv`; the out-of-band procedure's record has `ownDbv` by channel.
+- With `dac.conversion` `Resampled or converted`: `lockLookedAtFurther` is empty, and "Bits in use" is a dash, not a
+  lower bound.
+- An `oob` run can carry a `path.level` result. If a reading is withdrawn, its departures are no longer in the reading
+  or in `record.departures`. Departures in the signal that was played can be in `record.notes`.
+- A run saved earlier keeps its stored results until it is analysed again.
+
+**Known limits**
+
+- The analyzer's distortion was characterised with nothing connected before its inputs. If Probe / preamp gain is not
+  0 dB and the characterisation has no distortion figure to judge against at the tone's level at the device, the
+  figure at the tone's level at the input is shown but not used to judge the reading. A loud tone with an attenuator
+  is the usual case.
+- On the test-file route DoP decoding can be confirmed only after a DAC check whose maximum input level is full scale.
+- DAC checks made before this release did not save the input range their gain was measured on, so the first DAC check
+  made with this version can't confirm the output level. The second one can.
+- If PCM full scale is measured in the same run as the DSD tone, the two are compared without a correction, even if
+  they were measured on different input ranges.
+- A line at a multiple of 8 kHz that is stronger than the lines beside it prevents a "confirmed" rate check, even if
+  it is a USB line.
+- A DAC whose clock is more than 100 ppm off, playing a lone tone close to 8 kHz at a level not yet known, is timed
+  with the pilot tones.
+- The block check and the pilot tone check remove USB lines only at exactly 1 kHz and 8 kHz.
+- To see Compression against frequency in Out-of-band tests, choose it under More.
+- If Player conversion is set to Resampled or converted, a brief loss of lock in the second recording of a DSD tone
+  (one range up, or on the first range again) does not fail the DoP check, as in 0.62.0. If tones were played on one
+  channel at a time only, a dead channel makes the rate check inconclusive.
+
+**Checked.** Built and tested on the simulated analyzer and simulated DACs only: no analyzer was used and no sound was
+played. The corrections were built in five parts. Each part and then the whole were examined several times before
+release, and each examination led to corrections that are part of this entry. The work was then moved onto 0.65.0 and
+onto 0.67.0. The new text in the window, the help and the documents was proofread together with this entry, and 187
+sentences were corrected. Three tests failed afterwards. Two of them expected one channel's level to be used for the
+other, which this release ends. The third showed that the report's full-scale row gave one figure for both channels,
+and that is corrected. The whole check ran on the release's content with two workers while other work kept the
+computer busy: 12,352 tests passed, 1 failed, and 12 of the 13 parts of the window's self-test passed. The failed test
+is about a characterisation that meets another analyzer after a reconnection. Run alone, it passed six times out of
+six, and the failed part of the self-test passed too; this release does not change the code that either of them tests.
+The test guards a safety rule, so the backlog has an item to find out why it can fail on a busy computer. The whole
+check was not repeated.
+
 ## Version 0.67.0, 25 December 2026: a listening run keeps up with the analyzer, and says what it lost
 
 **What changed.** Switching transients listens to the inputs for the time you set. If the computer was busy, parts of
