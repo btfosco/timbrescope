@@ -58,8 +58,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   named `step`), there is one stack.
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
   *Checked by `test_ui_rules_pattern.py`.* On a page, such a fact is a line of the card that it belongs to. For example,
-  when a DAC plays a Stepped level sweep, the line Levels is under Format in the Signal source card, and on the Project page
-  the line Hookup confirmation is the last of the card Device under test.
+  when a DAC plays a Stepped level sweep, the line Levels is under Format in the Signal source card. The card Hookup checks on
+  the Project page is the one exception (the owner's decision of 13 December 2026).
 
 ## 2. Rows
 

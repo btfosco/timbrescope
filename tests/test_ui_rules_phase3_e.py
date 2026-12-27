@@ -3,7 +3,7 @@ browser (tests/browser.py):
 
 - their cards stand in two stacks, each card in the stack that its title names, a card on the whole signal path over both; on
   DAC: device and path only while the settings are under the results, and one stack in the settings column;
-- no card of these pages holds a single read-only fact, and none is empty;
+- no card of these pages holds a single read-only fact, but for Hookup checks, and none is empty;
 - every setting that a card's Reset card puts back on DAC: device and path is marked while it is away from its default; its line names
   the default written out here, which Reset stores. The three other pages have no Reset card, and so no mark;
 - a default that the app would refuse beside the band edge is named without a Reset;
@@ -26,7 +26,7 @@ from browser import Browser, need_browser  # noqa: E402
 
 # the cards of each page: {the stack: titles, in order}
 CARDS = {
-    "session": {"left": ["Project", "Save a copy", "Runs between projects", "Settings & sharing", "Other projects"], "right": ["Device under test"]},
+    "session": {"left": ["Project", "Save a copy", "Runs between projects", "Settings & sharing", "Other projects"], "right": ["Device under test", "Hookup checks"]},
     "signal": {"over": ["Wiring"], "left": ["Generator outputs", "Generator reference", "Device under test"], "right": ["Analyzer inputs", "Pin assignments"]},
     "analyzer": {"left": ["Analyzer characterisation", "Connection", "Front panel"],
                  "right": ["Analyzer sample rate", "384 kHz check", "Generator safety", "Analyzer settling", "Demo mode", "Diagnostics", "Scripts and the API", "Appearance"]},
@@ -155,12 +155,13 @@ def test_the_analyzer_page_with_no_project_open_has_the_two_stacks_under_its_lin
 @need_browser
 @pytest.mark.parametrize("dut", ("none", "device", "jig"))
 def test_no_card_is_empty_or_holds_a_single_read_only_fact(on, dut):
+    """Hookup checks is the one exception: a card of its own for one fact, by the owner's decision of 13 December 2026."""
     on.ctl["an"].patch_settings({"session": {"dut": dut}})
     lone = """const out = []; for (const p of ['session', 'signal', 'analyzer']) { await go(p); for (const c of $$('#panels .panel')) { const rows = c.querySelectorAll('.row').length, does = c.querySelectorAll('.row input, .row select, .row textarea, .row button:not(.info)').length;
-      if (!text(c.querySelector('.card-say'))) out.push([p, text(c.querySelector('b')), 'no sentence']); if (c.dataset.panel !== 'characterise' && !does && rows < 2) out.push([p, text(c.querySelector('b')), rows]); } }
+      if (!text(c.querySelector('.card-say'))) out.push([p, text(c.querySelector('b')), 'no sentence']); if (c.dataset.panel !== 'characterise' && !does && rows < 2 && text(c.querySelector('b')) !== 'Hookup checks') out.push([p, text(c.querySelector('b')), rows]); } }
       await go('session'); const row = $$('#panels .row').find((r) => /^Hookup confirmation/.test(text(r))); return [out, text(row.closest('.panel').querySelector('b')), text(row.querySelector('.text'))];"""
     out, card, said = on("an", lone)
-    assert out == [] and card == "Device under test" and said == "Not confirmed: asked for before anything plays"
+    assert out == [] and card == "Hookup checks" and said == "Not confirmed: asked for before anything plays"
 
 
 # -- the mark -----------------------------------------------------------------------------------------------------------------
