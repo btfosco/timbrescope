@@ -734,8 +734,8 @@ The names of 0.49.0, one thing one name, on a DAC project's Intermodulation page
 **Second-order IMD**, **Third-order IMD**, **Triple beat**, and **Lower tone**, **Middle tone** and **Upper tone**.
 One setting is added, on the DAC page: **Three-tone frequencies** (`dac.threeTones`), its choices named by the tones
 themselves, **9, 10.05 and 20 kHz** (the default tones, those of the in-band three-tone test Robert Cordell proposed
-in 1981, the analogue page's defaults; the window's hints say "the default tones" or "Cordell's in-band test (see the
-help)", and the help topic Three-tone intermodulation says who he is) and **8.6, 9.725 and 19.313 kHz** (all three
+in 1981, the analogue page's defaults; the window's hints say "the default tones" or "Cordell's in-band
+test", and the help topic Three-tone intermodulation says who he is) and **8.6, 9.725 and 19.313 kHz** (all three
 below 0.45 of 44.1 kHz, the low products clear of the multiples of 50 and 60 Hz). The signal is named by its tones and
 level, "9, 10.05 and 20 kHz at −1 dBFS"; its part, as the person who plays the files hears it, "Three tones". Its
 spectrum is the view **Three-tone spectrum**; the run's warning for a product on the mains is the check **Products

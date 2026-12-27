@@ -6559,7 +6559,7 @@
   {
    "name": "9, 10.05 and 20 kHz",
    "kind": "choice",
-   "hint": "The default tones, Cordell's in-band test (see the help).",
+   "hint": "The default tones, Cordell's in-band test.",
    "basis": "the owner's brief for three-tone intermodulation on a DAC project (20 December 2026): the analogue page's Three-tone, after the in-band three-tone test Robert Cordell proposed (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",

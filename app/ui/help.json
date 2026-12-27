@@ -853,7 +853,7 @@
    "hover": "What the analyzer’s three front-panel lights mean.",
    "paras": [
     "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up. The Link light is on while the app is connected to the analyzer.",
-    "Link: on from Connect until the app lets go of the analyzer (Disconnect, quitting, or the analyzer unplugged). The analyzer lights it for a moment each time its scratch register is written, which is what QuantAsylum’s application does (found in qa40x-rs’s recordings of its USB traffic); this app writes and reads it back every quarter of a second, during measurements too, so it stays on."
+    "Link: on from Connect until you press Disconnect, quit the app or unplug the analyzer. The analyzer lights it only for a moment each time the app contacts it. The app does so every quarter of a second, during measurements too, so the light stays on."
    ]
   },
   "cal": {

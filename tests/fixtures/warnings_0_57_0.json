@@ -139,7 +139,7 @@
 {"at": "panels.js 1697", "control": "Range settling time", "when": "0.1 s", "text": ["Quick; the DC is still settling, which shows below 20 Hz."]},
 {"at": "panels.js 1743", "control": "External attenuation", "when": "entered", "text": ["Every level is the device’s, after the attenuator: the analyzer plays", "times the voltage, and can give the device"]},
 {"at": "panels.js 1752", "control": "Divider voltage rating", "when": "entered", "text": ["V RMS is refused. A sweep stops before a step that would exceed it, or right after one that does. A level set at the generator that exceeds it shows in red after the run."]},
-{"at": "panels.js 1752", "control": "Divider voltage rating", "when": "no negative gain", "text": ["Counts once a gain before the inputs is negative.", "Counts once a gain before the inputs is negative."]},
+{"at": "panels.js 1752", "control": "Divider voltage rating (no divider)", "when": "no negative gain", "text": ["Counts once a gain before the inputs is negative.", "Counts once a gain before the inputs is negative."]},
 {"at": "panels.js 1786", "control": "Sweep points", "when": "no tones", "text": ["Check Start frequency and Stop frequency", ", and the number: 400 steps at most."]},
 {"at": "panels.js 1790", "control": "Frequencies", "when": "not a number", "text": ["Something in the list isn’t a number."]},
 {"at": "panels.js 1791", "control": "Spacing", "when": "not used", "text": ["Not used by a DAC run playing DSD: its own octave points.", "Not used: your list is played as written.", "Not used: the ISO frequencies are log-spaced already."]},

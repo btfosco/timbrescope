@@ -1265,7 +1265,7 @@
     const level0 = R.inp('dac', 'level', 'Generator level', 'dBFS', 'dac_level', lw, null, cr ? 'Generator level, dBFS' : '');
     const level = cr ? level0.replace('aria-label="About generator level"', 'aria-label="About generator level, dBFS"') : level0;
     // (0.50.0) the three tones the Intermodulation set's Three-tone plays: a DAC run's setting, so it lives here, PCM only
-    const THREE_SAID = { '9, 10.05 and 20 kHz': 'The default tones, Cordell’s in-band test (see the help); four low products lie on multiples of 50 Hz.',
+    const THREE_SAID = { '9, 10.05 and 20 kHz': 'The default tones, Cordell’s in-band test; four low products lie on multiples of 50 Hz.',
       '8.6, 9.725 and 19.313 kHz': 'All three below 0.45 of 44.1 kHz; the low products clear of the multiples of 50 and 60 Hz.' };
     // (shown, not folded: the IMD page takes it from here)
     const three = dsd ? null : R.pick('dac', 'threeTones', 'Three-tone frequencies', choicesOf('dac', 'threeTones').map((v) => ({ v, label: v, tip: THREE_SAID[v] || v })), 'dac_three_tones',
@@ -1949,7 +1949,7 @@
         panel('Diagnostics', 'diagnostics', [`<div class="row">${partOf('warn', 'Look inside before you send it: it holds your project’s names and notes.')}</div>`,
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make a diagnostics bundle', 'diag-bundle')}</div></div>`]),
         panel('Scripts and the API', 'api_follow', [R.txt('API address', location.origin + '/api/v1', 'var(--text)', 'api'),
-          R.txt('Projects folder', baseName((QA.S.server.app || {}).dataDir), 'var(--text-2)', 'projects_folder', null, reveal((QA.S.server.app || {}).dataDir)), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'app_version'),
+          R.txt('Projects folder', baseName((QA.S.server.app || {}).dataDir), 'var(--text-2)', 'projects_folder', null, reveal((QA.S.server.app || {}).dataDir)), R.txt('Version', (QA.S.server.app || {}).version || '', 'var(--text-2)', 'app_version'),
           actRow('Script and sequence runs', 'follow_runs', 'pref-follow', follows, [{ v: true, label: 'Follow' }, { v: false, label: 'Stay' }], 'follow', 's-h-pref-follow')],
           [follows ? 'Follows' : 'Stays', follows ? 'var(--accent-weak)' : 'transparent', follows ? 'var(--accent)' : 'var(--text-3)']),
         panel('Appearance', 'appearance', [
@@ -1990,7 +1990,7 @@
           R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures'),
           // (0.52.0) one value: the one Output & input impedance and Impedance take off their results (their own setting)
           ((zr, ir) => R.txt('Analyzer input impedance', QA.rinWords(zr) + ', each channel' + (ir !== zr ? '; Impedance takes ' + QA.rinWords(ir) : ''), 'var(--text-3)', 'load'))(+S.zout.rin, +S.imp.rin),
-          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 && (S.path.extL < 0 || S.path.extR < 0) ? { fact: overRating(S.path.extMaxV) } : { [S.path.extMaxV > 0 ? 'warn' : 'fact']: 'Counts once a gain before the inputs is negative.' }, (v) => (v > 0 ? String(v) : '0')),
+          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 && (S.path.extL < 0 || S.path.extR < 0) ? { fact: overRating(S.path.extMaxV) } : { [S.path.extMaxV > 0 ? 'warn' : 'fact']: 'Used only while Probe / preamp gain is negative, as with a divider.' }, (v) => (v > 0 ? String(v) : '0')),
           partsRow('dividers'),
           R.inp('path', 'extL', 'Probe / preamp gain (L)', 'dB', 'ext_in'), R.inp('path', 'extR', 'Probe / preamp gain (R)', 'dB', 'ext_in',
             !(S.path.extL || S.path.extR) ? {} : { fact: QA.sg(-S.path.extL, 1) + ' dB added to results on IN L' + (S.path.extL === S.path.extR ? ' and on IN R' : ', ' + QA.sg(-S.path.extR, 1) + ' dB on IN R') })], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
