@@ -298,7 +298,7 @@ def test_the_report_s_picture_keeps_both_sides_of_the_peak(tmp_path):
     raw, _ = acquired(tmp_path, s)
     res = DA.analyse(raw, s)
     assert res["graph"]["views"]["envelope"]["x"]["mirror"] == DA._MIRROR["envelope"]
-    assert [k["id"] for k in res["graph"]["views"]["envelope"]["marks"]][:1] == ["floor"]
+    assert [k["id"] for k in res["graph"]["views"]["envelope"]["marks"]][:1] == ["envelopeFloor"]
     fig, ax = plt.subplots()
     try:
         DV.draw(ax, res, "envelope")

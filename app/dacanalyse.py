@@ -307,7 +307,7 @@ def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
     top = float(rec.get("windowMs") or 0.0)
     floors = {c: x.get("floorDb") for c, x in chans.items() if x.get("floorDb") is not None}
     if floors and top > 0:
-        out.append({"id": "floor", "x": 0.55 * top, "y": max(floors.values()), "name": "Floor", "prio": 2,
+        out.append({"id": "envelopeFloor", "x": 0.55 * top, "y": max(floors.values()), "name": "Floor", "prio": 2,
                     "title": "Noise floor", "sub": "", "note": FLOOR_MARK_WORDS,
                     "rows": [{"c": c, "t": _W.num(v, "dB")} for c, v in floors.items()]})
     seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
