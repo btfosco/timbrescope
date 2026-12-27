@@ -104,7 +104,9 @@ def test_the_plan_is_one_file_of_24_bits_whatever_the_dac_page_says():
     lay = SR.layout(p.spec)
     assert len(lay.sweeps) == 4 and lay.window_s == 0.1
     got = DS.plan_summary(M, s)
-    assert got == {"sweepS": lay.sweep_s, "fileS": lay.seconds, "parts": 1}
+    assert {k: got[k] for k in ("sweepS", "parts", "captureHz", "tooLong", "secondEchoS")} == {
+        "sweepS": lay.sweep_s, "parts": 1, "captureHz": 192000, "tooLong": None, "secondEchoS": lay.echo_s(2)}
+    assert got["mostSweeps"] == 16
     assert DS.RESPONSE_BITS_WORDS in DS.plan_notes(M, s, [p])
 
 
@@ -131,8 +133,21 @@ def test_the_file_and_its_manifest_at_every_rate(ctl, tmp_path, rate):
     assert raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
     i = raw.index(b"fmt ")
     tag, chans, fs, _, _, bits = struct.unpack("<HHIIHH", raw[i + 8:i + 24])
+    # (what the settings say the file lasts is what the file on disk lasts, its header with it)
+    held = struct.unpack("<I", raw[(at := raw.index(b"data")) + 4:at + 8])[0] / (6.0 * rate)
+    assert DS.plan_summary(M, ctl.settings)["fileS"] == pytest.approx(held, abs=1e-3)
     assert (chans, fs, bits) == (2, rate, 24) and tag in (1, 0xFFFE)
     assert Manifest.read(tmp_path / "files").by_name("irsweep").layout == d
+
+
+def test_the_direction_is_in_the_plan_the_file_s_manifest_and_the_place_of_the_echo(ctl, tmp_path):
+    codes = {}
+    for way in ("Up", "Down"):
+        ctl.patch_settings({M: {"direction": way}})
+        f, = ctl.dac_testfiles(str(tmp_path / way), [M])["files"]
+        assert f["layout"]["direction"] == way
+        codes[way] = f["digest"]
+    assert codes["Up"] != codes["Down"]
 
 
 def test_the_project_s_limits_on_a_level_hold_for_the_file_s():
@@ -147,19 +162,22 @@ def test_the_program_plays_the_file_and_the_run_gives_its_figures(tmp_path):
     res = DA.analyse(raw, s)
     assert [k["name"] for k in res["dac"]["paths"] if k["word"] == "confirmed"] == ["continuity"]
     for ch in "LR":
-        assert reading(res, "stepOvershootPct", ch)["value"] == pytest.approx(9.1, abs=0.3)
-        assert reading(res, "ringKhz", ch)["value"] == pytest.approx(21.1, abs=0.5)
+        assert reading(res, "stepOvershootPct", ch)["value"] == pytest.approx(8.94, abs=0.05)
+        assert reading(res, "ringKhz", ch)["value"] == pytest.approx(21.96, abs=0.05)
         t = reading(res, "ringAfter:-60", ch)
-        assert t["value"] < 1.5 and any("over the floor" in n for n in t["notes"]) and any("run to run" in n for n in t["notes"])
+        assert t["value"] < 1.5 and any("over the floor" in n for n in t["notes"]) and any("another run may read" in n for n in t["notes"])
         assert reading(res, "envelopeFloor", ch)["value"] < -90.0
     rec = res["dac"]["record"]["response"]
-    assert rec["whole"] and rec["sweeps"] == 1 and rec["bandHz"]["from"] == 20.0 and rec["bandHz"]["fullTo"] <= 24000.0
-    assert rec["marks"]["startPpm"] == pytest.approx(rec["marks"]["endPpm"], abs=0.5) and not rec["marks"]["slip"]
+    assert rec["whole"] and rec["sweeps"] == 1 and rec["bandHz"]["from"] == 26.0 and rec["bandHz"]["fullTo"] <= 24000.0
+    assert rec["marks"]["ppm"] == pytest.approx(37.0, abs=0.01)
+    assert rec["marks"]["startPpm"] == pytest.approx(rec["marks"]["endPpm"], abs=0.5) and abs(rec["marks"]["offFrames"]) < 0.01
+    assert all(0 < x["sigmaFrames"] < 0.1 and x["said"] == "whole" for x in rec["marks"]["silences"])
+    assert all(v > 0 for c in rec["channels"].values() for v in c["stepTolerance"].values() if v is not None)
     assert set(PL.DAC_VIEW_MAP[M].values()) <= set(res["graph"]["views"])
     json.dumps(res)
     blocks = DV.report_section(res)
     names = [str(r[0]).strip() for b in blocks for r in b["rows"]]
-    assert {"Time window", "Band of the sweep", "DAC clock by the marks"} <= set(names)
+    assert {"Time window", "Sweep direction", "Band of the response", "DAC clock by the marks", "Timing of the sweeps"} <= set(names)
     # (the figures are the tables' own: the record never lists its stored keys)
     assert not {"own before", "off frames", "times"} & set(names)
     assert "Impulse step" in [b["title"] for b in blocks]      # (the page and the report name it: SECTION_PLAIN)
@@ -189,25 +207,6 @@ def test_a_player_that_converts_to_dsd_leaves_the_marks_and_the_figures(tmp_path
     assert res["dac"]["record"]["response"]["whole"] and reading(res, "stepOvershootPct")["value"] is not None
 
 
-def test_a_file_cut_short_gives_dashes_that_say_what_was_found(tmp_path, monkeypatch):
-    s = settings()
-    raw, _ = acquired(tmp_path, s)
-    real = R._MK.fit_marks
-
-    def slipped(*a, **k):
-        m = real(*a, **k)
-        m.off_s, m.slip = 0.01, True
-        return m
-    monkeypatch.setattr(R._MK, "fit_marks", slipped)
-    # (other levels: the response is worked out again, not taken from what the run itself read)
-    s[M]["levels"] = "-60, -90"
-    res = DA.analyse(raw, s)
-    for k in LEVEL_KEYS + ("stepRiseUs", "envelopeFloor"):
-        r = reading(res, k)
-        assert r["value"] is None and "not whole" in r["reason"], k
-    assert [k["word"] for k in res["dac"]["paths"] if k["name"] == "continuity"] == ["failed"]
-
-
 # ---- the refusals ----------------------------------------------------------------------------------------------------
 
 def test_it_is_refused_with_the_cause_where_no_file_is_played():
@@ -228,13 +227,28 @@ def test_dsd_is_refused_as_for_the_other_pages_that_have_no_dsd_form(ctl):
     assert "DSD" in e.value.message
 
 
-def test_a_file_longer_than_one_recording_holds_is_refused_before_anything_plays():
+def test_a_file_longer_than_one_recording_holds_is_refused_before_it_is_made(tmp_path, monkeypatch):
+    made = []
+    monkeypatch.setattr(DS, "_write_files", lambda *a, **k: made.append(a))
+    with pytest.raises(DS.Refusal) as e:                 # (the stand-in analyzer records at 48 kHz)
+        acquired(tmp_path, settings({"window": 15.0, "sweeps": 16, "length": 0.0}))
+    assert e.value.code == "dac_file_too_long" and "up to 4 sweep averages" in str(e.value) and not made
+    got = DS.plan_summary(M, settings({"window": 1.0, "sweeps": 16, "length": 0.0}))
+    assert got["mostSweeps"] == 8 and "at 192 kHz" in got["tooLong"] and "up to 8 sweep averages" in got["tooLong"]
+    for n, fits in ((8, True), (16, False)):
+        p, = DS.plans(M, settings({"window": 1.0, "sweeps": n, "length": 0.0}))
+        assert (not DS._once_too_long(p, 192000)) == fits
+
+
+def test_the_words_of_a_file_too_long_for_one_recording():
     s = settings({"window": 1.0, "sweeps": 16, "length": 0.0})
     p, = DS.plans(M, s)
     words = DS._once_too_long(p, 192000)
     assert "fewer sweep averages" in words and "sample rate of" not in words and "sample rate of 192 kHz" in DS._once_too_long(p, 384000)
     p, = DS.plans(M, settings({"window": 15.0, "sweeps": 1, "length": 0.0}))
     assert not DS._once_too_long(p, 192000), "the longest window's file fits at the default rate"
+    words = DS._once_too_long(p, 384000)
+    assert "sweep averages" not in words and "a shorter window" in words, "with not one sweep fitting, fewer is no way out"
 
 
 # ---- the run in a project: the page, the report, the API ----------------------------------------------------------------
@@ -309,14 +323,55 @@ def test_the_report_s_picture_keeps_both_sides_of_the_peak(tmp_path):
         plt.close(fig)
 
 
-def test_every_level_has_its_row_and_an_echo_in_the_window_its_own(tmp_path):
-    s = settings({"window": 1.0, "length": 4.0})
-    raw, _ = acquired(tmp_path, s, dac=SimulatedDac(noise_v=3e-6, a2=3e-3))
+@pytest.mark.parametrize("way,side,other", [("Up", "before", "after"), ("Down", "after", "before")])
+def test_an_echo_in_the_window_is_marked_on_its_side_and_no_time_rests_on_it(tmp_path, way, side, other):
+    s = settings({"window": 1.0, "length": 4.0, "direction": way, "levels": "-60, -80, -90"})
+    raw, _ = acquired(tmp_path, s, dac=SimulatedDac(noise_v=3e-7, a2=3e-2))
     res = DA.analyse(raw, s)
-    e = res["dac"]["record"]["response"]["channels"]["L"]["echoes"][0]
-    assert e["order"] == 2 and e["inWindow"]
+    rec = res["dac"]["record"]["response"]
+    L = rec["channels"]["L"]
+    e = L["echoes"][0]
+    assert rec["direction"] == way and e["order"] == 2 and e["inWindow"] and e["side"] == side
+    assert e["atMs"] == pytest.approx(rec["secondEchoMs"], abs=0.2)
+    under = [t for t in L["times"] if t["levelDb"] < e["levelDb"]]
+    assert under, e
+    for t in under:
+        assert t[side + "Ms"] is None and t[side + "Code"] == "distortion" and t[side + "Order"] == 2
+        assert t[other + "Ms"] is not None and t[other + "Code"] is None
+    sign = 1 if side == "after" else -1
     marks = {k["id"]: k for k in res["graph"]["views"]["envelope"]["marks"]}
-    assert marks["H2"]["x"] == pytest.approx(-e["atMs"]) and "not ringing" in marks["H2"]["note"]
+    assert marks["H2"]["x"] == pytest.approx(sign * e["atMs"]) and "cannot tell" in marks["H2"]["note"]
+    at = next(x for x in res["graph"]["views"]["envelope"]["series"] if x["key"] == "envelopeEcho2:L")["x"]
+    assert at == pytest.approx(sorted((sign * e["fromMs"], sign * e["toMs"])))
     p = PR.present(M, {"results": res, "settings": s, "measurement": M})
-    echo = next(t for t in p["tables"] if t["id"] == "echoes")
-    assert echo["rows"][0][0] == "H2" and "left out of the ringing times" in echo["rows"][0][-1]
+    ring, echo = (next(t for t in p["tables"] if t["id"] == k) for k in ("ringing", "echoes"))
+    assert echo["rows"][0][0] == "H2" and side in echo["head"][1].lower()
+    row = next(r for r in ring["rows"] if r[0] == "−90 dB")
+    assert "— (H2 echo)" in row and "one sweep cannot tell it from ringing" in ring["note"]
+
+
+def test_an_echo_that_only_reaches_into_the_window_is_marked_at_the_window_s_end():
+    e = {"order": 2, "side": "before", "atMs": 1005.0, "levelDb": -70.0, "inWindow": True, "fromMs": 990.0, "toMs": 1020.0}
+    rec = {"windowMs": 1000.0, "channels": {"L": {"floorDb": -100.0, "echoes": [e]}}}
+    marks = {k["id"]: k for k in DA._response_marks(rec)}
+    assert marks["H2"]["x"] == -1000.0
+
+
+def test_a_level_that_is_no_whole_number_is_named_as_it_was_asked(tmp_path):
+    s = settings({"levels": "-62.5, -62"})
+    raw, _ = acquired(tmp_path, s)
+    p = PR.present(M, {"results": DA.analyse(raw, s), "settings": s, "measurement": M})
+    ring = next(t for t in p["tables"] if t["id"] == "ringing")
+    assert [r[0] for r in ring["rows"]] == ["−62 dB", "−62.5 dB"]
+    got = [f for f in p["figures"] if f["id"].startswith("ring") and f["id"] != "ringKhz"]
+    assert got and all(f["name"].endswith("to −62 dB") and f["rows"] == [0] for f in got)
+    # what the response covers, and whose filter is in it, stand with the times
+    # (recorded at 48 kHz here, so the band ends where such a recording does)
+    assert "26 Hz to 19.2 kHz" in ring["note"] and "The analyzer's own input filter" in ring["note"]
+
+
+@pytest.mark.parametrize("value,text", [(9.0, "9.00 %"), (9.01, "9.01 %"), (8.996, "9.00 %"), (0.0, "0 %")])
+def test_a_figure_is_written_with_its_zeros_so_two_runs_are_written_alike(value, text):
+    r = {"key": "stepOvershootPct", "label": "Overshoot", "value": value, "unit": "%", "channel": "L"}
+    assert PR._dac_cell(r, None, False)["text"] == text
+    assert DV.cell(r) == text

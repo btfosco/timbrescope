@@ -1735,7 +1735,7 @@ def dac(m: str, res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             continue
         f = dict(f, card=card, order=i + 1, name=dac_name(want) if not key.startswith("#") else f["name"])
         if RING_KEY.match(key):
-            f["name"] += f", to {_m(float(RING_KEY.match(key).group(1)), 0)} dB"
+            f["name"] += f", to {_ring_level(RING_KEY.match(key).group(1))}"
         f.setdefault("detail", [])
         f.setdefault("table", None)
         f.setdefault("rows", [])
@@ -2622,7 +2622,7 @@ def _dac_only_cards(m: str, res: Dict[str, Any], figs: List[Dict[str, Any]], tab
         if f.get("table") and f.get("rows"):
             continue
         if tid in by_id and RING_KEY.match(f["id"]):         # (a ringing time: its level's row)
-            lv = f"{_m(float(RING_KEY.match(f['id']).group(1)), 0)} dB"
+            lv = _ring_level(RING_KEY.match(f["id"]).group(1))
             rows = [i for i, row in enumerate(by_id[tid]["rows"]) if str(row[0]) == lv]
         if tid in by_id and not rows and f["id"] in ACROSS:
             rows = list(range(len(by_id[tid]["rows"])))          # (a figure over every row: every row is it)
@@ -2811,8 +2811,18 @@ def _nmod_hz() -> float:
     return float(AM.NOISE_MOD_FREQ_HZ)
 
 
+def _ring_level(level: Any) -> str:
+    """A ringing level as it was asked for: −60 dB, −62.5 dB."""
+    return f"{float(level):g} dB".replace("-", "−")
+
+
+RINGING_NOTE = "The response covers {band}. The analyzer's own input filter is part of what is read."
+RINGING_WHY = {"belowFloor": "below the floor", "beyondWindow": "longer than the window"}
+
+
 def _ringing_tables(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Impulse & step response: the ringing times at each level asked, and the echoes that the harmonics leave."""
+    from . import dacviews as DV
     rec = next(((p.get("record") or {}).get("response") for p in (res.get("dac") or {}).get("results") or []
                 if p.get("procedure") == "response.impulse_step"), None) or {}
     chans = rec.get("channels") or {}
@@ -2824,39 +2834,51 @@ def _ringing_tables(res: Dict[str, Any]) -> List[Dict[str, Any]]:
             return DASH
         v = t.get(side + "Ms")
         if v is None:
-            return "below the floor" if t.get(side + "Why") == "below the floor" else "longer than the window"
+            k = t.get(side + "Order")
+            return f"{DASH} (H{k} echo)" if k else RINGING_WHY.get(t.get(side + "Code"), str(t.get(side + "Why") or DASH))
         if t.get(side + "Own"):
-            return "< " + T.num(max(v, t[f"own{side[:1].upper()}{side[1:]}Ms"]), "ms", toward=T.TOWARD["<"])
-        return T.num(v, "ms")
+            return "< " + T.num(max(v, t[f"own{side[:1].upper()}{side[1:]}Ms"]), "ms", toward=T.TOWARD["<"], zeros=True)
+        return T.num(v, "ms", zeros=True)
 
-    def least(c: str, lv: float) -> str:
+    def change(c: str, lv: float) -> str:
+        """What another run may read: less and more, of the two sides the larger."""
         t = by[c].get(lv) or {}
-        got = [t[k] for k in ("beforeToleranceMs", "afterToleranceMs") if _ok(t.get(k))]
-        return T.num(max(got), "ms", n=2) if got else DASH
+        less, more = ([t[f"{s}{k}Ms"] for s in ("before", "after") if _ok(t.get(f"{s}{k}Ms"))] for k in ("Less", "More"))
+        return f"−{T.num(max(less), '', n=2, zeros=True).strip()}, +{T.num(max(more), '', n=2, zeros=True).strip()}" if less and more else DASH
 
     rows = []
     for lv in rec.get("levelsDb") or []:
         lv = float(lv)
-        over = [T.num(by[c][lv]["overFloorDb"], "dB", signed=True) if lv in by[c] else DASH for c in "LR"]
-        rows.append([f"{_m(lv, 0)} dB"] + [time(c, lv, s) for s in ("before", "after") for c in "LR"] + over
-                    + [least(c, lv) for c in "LR"])
-    own = any(str(c).startswith("<") for r in rows for c in r)
+        over = [T.num(by[c][lv]["overFloorDb"], "dB", signed=True, zeros=True) if lv in by[c] else DASH for c in "LR"]
+        rows.append([_ring_level(lv)] + [time(c, lv, s) for s in ("before", "after") for c in "LR"] + over
+                    + [change(c, lv) for c in "LR"])
+    notes = ["<: no longer than a perfect wire reads here."] if any(str(c).startswith("<") for r in rows for c in r) else []
+    orders = sorted({int(t[s + "Order"]) for c in "LR" for t in by[c].values() for s in ("before", "after") if t.get(s + "Order")})
+    if orders:
+        side = "after" if rec.get("direction") == "Down" else "before"
+        which = ", ".join(f"H{k} echo" for k in orders)
+        notes.append(f"{which}: distortion of order {', '.join(map(str, orders))} would fall where this time ends, and one sweep cannot tell it "
+                     f"from ringing. With Sweep direction {'Up' if side == 'after' else 'Down'} it falls on the other side of the peak.")
+    if DV.band_of(rec):
+        notes.append(RINGING_NOTE.format(band=DV.band_of(rec)))
     out = [{"id": "ringing", "title": "Ringing times", "head": ["Level", "L", "R", "L", "R", "L", "R", "L", "R"],
-            "top": [["", 1], ["Before the peak", 2], ["After the peak", 2], ["Over the floor", 2], ["Largest change, run to run", 2]],
+            "top": [["", 1], ["Before the peak", 2], ["After the peak", 2], ["Over the floor", 2], ["Change from run to run, ms", 2]],
             "numeric": [1, 2, 3, 4, 5, 6, 7, 8], "rows": rows,
-            "note": "<: no longer than a perfect wire reads here." if own else "", "empty": "No ringing time was read."}]
+            "note": " ".join(notes), "empty": "No ringing time was read."}]
     seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
     for c in "LR":
         for e in (chans.get(c) or {}).get("echoes") or []:
             seen.setdefault(int(e["order"]), {})[c] = e
     if seen:
-        out.append({"id": "echoes", "title": "Harmonic echoes", "head": ["Harmonic", "Before the peak", "L", "R", "Note"],
+        side = str(next(iter(next(iter(seen.values())).values())).get("side") or "before")
+        out.append({"id": "echoes", "title": "Harmonic echoes", "head": ["Harmonic", f"{side.capitalize()} the peak", "L", "R", "Note"],
                     "numeric": [1, 2, 3],
                     "rows": [[f"H{k}", T.num(next(iter(e.values()))["atMs"], "ms")]
-                             + [T.num(e[c]["levelDb"], "dB") if c in e else "below the floor" if chans.get(c) else DASH for c in "LR"]
-                             + ["In the window, left out of the ringing times" if any(x.get("inWindow") for x in e.values())
+                             + [T.num(e[c]["levelDb"], "dB", zeros=True) if c in e else "below the floor" if chans.get(c) else DASH for c in "LR"]
+                             + ["In the window: no ringing time is given that would end here" if any(x.get("inWindow") for x in e.values())
                                 else "Outside the window"] for k, e in sorted(seen.items())],
-                    "note": "Distortion, not ringing: the sweep places each harmonic here, before the peak.", "empty": ""})
+                    "note": f"The sweep places each harmonic's distortion here, {side} the peak. What stands here in the envelope is distortion, "
+                            "ringing or both: one sweep cannot tell.", "empty": ""})
     return out
 
 
@@ -3326,14 +3348,16 @@ CARD_TOPICS = {
     "card_low_dsd": ("Whose artefact, DSD", "The same tone played with two modulator profiles: a harmonic that moves "
                      "from one to the other comes from the stream or the DAC's handling of it; one that stays does not "
                      "depend on the profile. Beside it, each harmonic at each level, against the stream's own."),
-    "card_ir_step": ("The step figures", "Read from the step response as Frequency response reads them. A perfect wire "
-                     "band-limited at half the file's sample rate overshoots and rings too: All results gives its figures "
-                     "beside the DAC's."),
+    "card_ir_step": ("The step figures", "Read from the step response over the whole time window. The settled level is taken where "
+                     "the envelope has fallen under −60 dB for good. A perfect wire band-limited at half the file's sample rate "
+                     "overshoots and rings too: All results gives its figures beside the DAC's. The analyzer's own input filter "
+                     "is part of what is read."),
     "card_ir_times": ("Ringing times", "How far from its peak the envelope of the impulse response still reaches the level, "
                       "before the peak and after it. The card shows the level nearest −60 dB; the table shows every level. "
-                      "A level under the noise floor has no time."),
-    "card_ir_floor": ("The noise floor", "The noise of the recording's silence, taken through the same calculation as the "
-                      "sweep: the highest level that noise alone reaches in the window. More or longer sweeps lower it."),
+                      "A level less than 6 dB over the noise floor has no time, nor has one that would end where a harmonic's "
+                      "echo falls. The analyzer's own input filter is part of what is read."),
+    "card_ir_floor": ("The noise floor", "The noise of the recording's silences, taken through the same calculation as the "
+                      "sweeps: the highest level that noise alone reaches in the window. More or longer sweeps lower it."),
     "card_dac_clock": ("The DAC's clock", "The DAC's sample clock against the analyzer's, in parts per million, how it "
                        "drifted, and how far the blocks' timing scatters about the fit."),
 }

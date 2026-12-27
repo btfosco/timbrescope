@@ -39,7 +39,7 @@ SLOW = "sim-slow-filter"
 PART_S = 0.15                                      # each part's seconds: short, so the file stays quick
 CHECK_PARTS = ("left", "ladder:0")                 # the DAC check's parts kept: a tone on one channel, and full scale
 # each measurement's choice of what it plays, where it has one: a part of its own without pilots (the quickest)
-# the measurements an audio device plays; the one played as a test file alone is analysed again in its own file's test
+# the measurements an audio device plays, on this route; then the one played as a test file alone, on that one
 PLAYED = tuple(m for m in ST.DAC_ONLY if m not in ST.DAC_FILES_ONLY)
 WHAT = {"oob": {"what": "One high tone"}, "lowlevel": {"what": "Truncation"}}
 
@@ -99,6 +99,8 @@ def kept(tmp_path_factory, native_dir):
         ps = plans(meas, s, l1_dbfs=l1_dbfs)
         if meas == "dac" and any(p.name in CHECK_PARTS for p in ps):
             return [Plan(p.name, p.spec, seconds=PART_S, ranges="one", pilots=p.pilots) for p in ps if p.name in CHECK_PARTS]
+        if meas in ST.DAC_FILES_ONLY:                   # (one signal played whole: nothing of it to leave out)
+            return ps
         p = next((x for x in ps if not x.pilots), ps[0])
         return [Plan(p.name, p.spec, seconds=PART_S, ranges="one", pilots=p.pilots)]
     mp.setattr(DS, "plans", few)
@@ -112,7 +114,15 @@ def kept(tmp_path_factory, native_dir):
         c.patch_settings(WHAT)
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
         runs = {m: through(c, m) for m in ("dac",) + tuple(m for m in PLAYED if m != "dac")}     # the check first
-        c.patch_settings({"dac": {"device": "sim-dsd", "format": "DSD"}})                  # the demo's DSD-capable DAC
+        c.patch_settings({"dac": {"source": "Test files"}, "impulse": {"window": 0.1, "length": 1.0, "sweeps": 2}})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")      # another route: asked again
+        # (the check this route asks for first: its outcome alone, for the checks' own plays are the audio device's above)
+        c.session.add_run("dac", c.settings, E.Raw("dac", 192000, {}), {
+            "summary": "", "checks": [], "channels": {"L": {}, "R": {}}, "dac": {
+                "record": {"l1Dbfs": -0.5, "l2V": 1.99, "l2VByChannel": {"L": 1.99, "R": 2.0}}, "clock": {"ppm": 0.0},
+                "paths": [{"name": "rate", "word": "confirmed"}], "sentence": "", "l1Dbfs": -0.5, "l2V": 1.99}}, None)
+        runs.update({m: through(c, m) for m in ST.DAC_FILES_ONLY})
+        c.patch_settings({"dac": {"source": "Audio device", "device": "sim-dsd", "format": "DSD"}})                  # the demo's DSD-capable DAC
         c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")      # another format: asked again
         dsd = through(c, "dac")
         path = c.session.path
@@ -157,7 +167,7 @@ def again(kept, tmp_path_factory):
 
 
 def test_every_dac_measurement_kept_and_analysed_again_gives_its_stored_figures_exactly(kept, again):
-    assert set(again["runs"]) == set(PLAYED) and list(kept["runs"])[0] == "dac"
+    assert set(again["runs"]) == set(ST.DAC_ONLY) and list(kept["runs"])[0] == "dac"
     for m, (rec, res) in again["runs"].items():
         assert rec["results"]["generic"] == "dac" and rec["appVersion"]
         assert stored(res["results"]) == stored(rec["results"]), m
@@ -165,6 +175,13 @@ def test_every_dac_measurement_kept_and_analysed_again_gives_its_stored_figures_
         assert res["sameAsKept"] is True and res["differenceCount"] == 0 and res["assumed"] == []
         assert res["resampler"] in ("compiled", "NumPy reference")
     assert again["made"] == 0 and again["qa"] is None   # no analyzer made or opened: the capture holds everything
+
+
+def test_the_impulse_response_kept_is_read_and_read_again_whole(again):
+    rec, res = again["runs"]["impulse"]
+    a, b = (x["results"]["dac"]["record"]["response"] for x in (rec, res))
+    assert a["whole"] and a["marks"]["ppm"] == pytest.approx(PLANTED_PPM, abs=1.0) and set(a["channels"]) == {"L", "R"}
+    assert a == b
 
 
 def test_the_planted_clock_offset_and_drift_give_the_same_fit_block_report_and_path_words_the_second_time(again):

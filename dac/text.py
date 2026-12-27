@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
-from typing import Optional
+from typing import Any, Optional
 
 MINUS = "−"
 DASH = "—"
@@ -88,13 +88,14 @@ def minus(text: str) -> str:
     return _HYPHEN_FIGURE.sub(MINUS, str(text))
 
 
-def sig(v: float, n: int = 3, signed: bool = False, step: Optional[float] = None, toward: Optional[str] = None) -> str:
+def sig(v: float, n: int = 3, signed: bool = False, step: Optional[float] = None, toward: Optional[str] = None,
+        zeros: bool = False) -> str:
     """A plain figure to n significant figures, with no exponent and no trailing zeros: 3.216 reads 3.22, 0.000398
     reads 0.000398, 5645520 reads 5650000. A minus sign, never a hyphen; signed: a "+" before a positive figure;
     never "−0". A figure that is not finite reads as a dash. step (a power of ten, STEPS): never finer than it, and a
     figure other than nought that rounds to nought at it reads as nought to that step ("0.000" for 0.001), with no
     sign; nought itself (a reference, a level as set) still reads "0". toward: UP or DOWN for a bound or an interval's
-    end, so the figure printed holds v (the module's note)."""
+    end, so the figure printed holds v (the module's note). zeros: the zeros it ends in stay (9.00)."""
     v = float(v)
     if not math.isfinite(v):
         return DASH
@@ -117,7 +118,7 @@ def sig(v: float, n: int = 3, signed: bool = False, step: Optional[float] = None
         dp = cap
         r = _rounded(v, dp, toward)
     t = f"{r:.{max(dp, 0)}f}"
-    if "." in t:
+    if "." in t and not zeros:
         t = t.rstrip("0").rstrip(".")
     if float(t) == 0:
         return "0"
@@ -134,13 +135,22 @@ def _with_unit(figure: str, unit: str) -> str:
     return f"{figure} {unit}"
 
 
-def num(v: Optional[float], unit: str = "", n: int = 3, signed: bool = False, toward: Optional[str] = None) -> str:
+# A reading that is held against another run's is written with its zeros: 9.00 % and 9.01 %, never "9 %" and "9.01 %".
+FULL_KEYS = ("stepOvershootPct", "stepRiseUs", "stepSagPct", "ringKhz", "ringBefore", "ringAfter", "envelopeFloor")
+
+
+def full(key: Any) -> bool:
+    """Whether the reading `key` ("ringBefore:-60") is written with the zeros its figures end in (FULL_KEYS)."""
+    return str(key or "").split(":")[0] in FULL_KEYS
+
+
+def num(v: Optional[float], unit: str = "", n: int = 3, signed: bool = False, toward: Optional[str] = None, zeros: bool = False) -> str:
     """A figure with its unit after it: num(-104.3, "dB") reads "−104 dB", never finer than the unit's step (STEPS:
     num(-8.72e-7, "dB") reads "0.000 dB"). None or a figure that is not finite reads as a bare dash; a reading that
-    carries a reason prints it through dash() instead. toward: as sig's."""
+    carries a reason prints it through dash() instead. toward and zeros: as sig's."""
     if v is None or not math.isfinite(float(v)):
         return DASH
-    return _with_unit(sig(v, n, signed, step_for(unit), toward), unit)
+    return _with_unit(sig(v, n, signed, step_for(unit), toward, zeros), unit)
 
 
 def db(v: Optional[float], unit: str = "dB", n: int = 3, signed: bool = False) -> str:
@@ -148,14 +158,14 @@ def db(v: Optional[float], unit: str = "dB", n: int = 3, signed: bool = False) -
     return num(v, unit, n, signed)
 
 
-def bound(sign: str, v: float, unit: str = "", n: int = 3) -> str:
+def bound(sign: str, v: float, unit: str = "", n: int = 3, zeros: bool = False) -> str:
     """A bound, rounded outward so it holds its figure: bound("<", -120.4, "dBc") reads "< −120 dBc",
     bound(">", -120.4, "dBc") "> −121 dBc"."""
     if sign not in ("<", ">"):
         raise ValueError(f"a bound is '<' or '>', not {sign!r}")
     if v is None or not math.isfinite(float(v)):
         raise ValueError("a bound needs a finite figure")
-    return f"{sign} {num(v, unit, n, toward=TOWARD[sign])}"
+    return f"{sign} {num(v, unit, n, toward=TOWARD[sign], zeros=zeros)}"
 
 
 def dash(reason: Optional[str]) -> str:

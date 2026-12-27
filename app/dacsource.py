@@ -645,8 +645,8 @@ _DAC_FALLBACK: Dict[str, Any] = {
     "gateExcessNs": _T.GATE_EXCESS_MAX_S * 1e9, "gateMarginDb": _T.GATE_MARGIN_DB, "formats": "", "view": "Checks"}
 _GROUP_FALLBACK = {"nmod": {"what": "Both"}, "oob": {"what": "Out-of-band noise"}, "lowlevel": {"what": "Low-level tone"},
                    "jtest": {"bits": 24},
-                   "impulse": {"window": 1.0, "levels": "-40, -60, -80, -100", "sweeps": 1, "start": 20.0,
-                               "level": -20.0, "length": 0.0}}
+                   "impulse": {"window": 1.0, "levels": "-40, -60, -80, -100", "sweeps": 1, "direction": "Up",
+                               "start": 20.0, "level": -20.0, "length": 0.0}}
 PROFILE_NAMES = {"Quiet": "quiet", "High level": "high-level"}
 
 
@@ -1164,7 +1164,8 @@ def _response_plans(P: _Pcm, d, s) -> List[Plan]:
     from dac.signals import response as _SR
     g = _group(s, "impulse")
     p = P.plan(RESPONSE_PART, _SR.KIND, level=float(g["level"]), bits=RESPONSE_BITS, dither="tpdf",
-               windowS=float(g["window"]), sweeps=int(g["sweeps"]), f1=float(g["start"]), lengthS=float(g["length"]))
+               windowS=float(g["window"]), sweeps=int(g["sweeps"]), f1=float(g["start"]), lengthS=float(g["length"]),
+               direction=str(g["direction"]))
     try:
         lay = _SR.layout(p.spec)
     except ValueError as e:
@@ -1177,21 +1178,42 @@ def _plays_once(sent: Any) -> bool:
     return bool(getattr(sent, "once", False))
 
 
-ONCE_TOO_LONG_WORDS = ("The sweeps and the silences round them last {secs}, and one recording at {rate} holds {most}: "
-                       "choose fewer sweep averages, a shorter window or a shorter sweep{lower}.")
+CODE_ONCE_TOO_LONG = "dac_file_too_long"
+ONCE_TOO_LONG_WORDS = ("The marks, the sweeps and the silences round them last {secs}, and one recording at {rate} holds {most}{fit}: "
+                       "choose {fewer}a shorter window or a shorter sweep{lower}.")
+ONCE_FIT_WORDS = ", which is up to {n} sweep averages with this window and this sweep length"
+ONCE_FIT_ONE_WORDS = ", which is one sweep with this window and this sweep length"
 ONCE_LOWER_WORDS = ", or an analyzer sample rate of 192 kHz"
 
 
-def _once_too_long(plan: Plan, fs: int) -> str:
-    """Why a signal played once cannot be recorded whole at fs, or "": a recording that begins on its header holds the
-    header, the longest wait for a player and its lead-in too."""
+def _once_room_s(fs: int) -> float:
+    """The longest reading of a signal played once that one recording at fs holds, s: a recording that begins on its header
+    holds the header, the longest wait for a player and its lead-in too."""
     from dac.files import header as _H
-    room = _RUN.MAX_FRAMES / float(fs) - (PLAY_AFTER_S + PLAY_START_MOST_S + max(x[1] for x in LEAD_INS)
+    return _RUN.MAX_FRAMES / float(fs) - (PLAY_AFTER_S + PLAY_START_MOST_S + max(x[1] for x in LEAD_INS)
                                           + _H.header_seconds() + READ_LEAD_S + 1.0)
+
+
+def _once_most_sweeps(plan: Plan, fs: int) -> int:
+    """The most sweep averages the page offers that fit in one recording at fs with this plan's window and sweep; 0 where not
+    even one does."""
+    from dac.signals import response as _SR
+    room = _once_room_s(fs)
+    fit = [n for n in ST.SCHEMA["impulse"]["sweeps"].choices
+           if _SR.layout(plan.spec.with_(params=dict(plan.spec.params, sweeps=int(n)))).reading_s(READ_LEAD_S) <= room]
+    return int(max(fit, default=0))
+
+
+def _once_too_long(plan: Plan, fs: int) -> str:
+    """Why a signal played once cannot be recorded whole at fs, or ""."""
+    room = _once_room_s(fs)
     if float(plan.seconds) <= room:
         return ""
+    n = _once_most_sweeps(plan, fs)
     return ONCE_TOO_LONG_WORDS.format(secs=_X.num(float(plan.seconds), "s"), rate=_X.num(fs / 1000.0, "kHz"),
-                                      most=_X.num(room, "s"), lower=ONCE_LOWER_WORDS if fs > _T.CAPTURE_RATE_DEFAULT else "")
+                                      most=_X.num(room, "s"), fit="" if n < 1 else ONCE_FIT_ONE_WORDS if n == 1 else ONCE_FIT_WORDS.format(n=n),
+                                      fewer="fewer sweep averages, " if n else "",
+                                      lower=ONCE_LOWER_WORDS if fs > _T.CAPTURE_RATE_DEFAULT else "")
 
 
 def _unique(ps: Sequence[Plan]) -> List[Plan]:
@@ -1463,8 +1485,10 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
     """What a converter run of `meas` will play under settings `s`, for the window before Run, worked out by plans()
     itself (never a second copy of its arithmetic): {"points": n, "parts": k} for a sweep (tvf, xtalk), the tones it plays
     (the sweep's points with what the standard adds, 997 Hz at the response level among them) and the parts played;
-    {"samples": n, "spacingS": s, "parts": k} for Data logging; {"sweepS": s, "fileS": s, "parts": 1} for the impulse and
-    step response, its one test file's sweep and its whole length; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
+    {"samples": n, "spacingS": s, "parts": k} for Data logging; {"sweepS", "fileS", "parts", "captureHz", "mostSweeps", "tooLong", "secondEchoS"}
+    for the impulse and step response: its one test file's sweep and its whole length, header and all, the most sweep
+    averages that fit in one recording at the analyzer's sample rate, why it fits in none (words, or None), and how far from
+    the peak the second harmonic's echo lies; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
     if meas not in PLANNED:
         return None
     try:
@@ -1477,8 +1501,11 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
         return {"samples": sum(1 for p in ps if p.name.startswith("stab:")), "spacingS": float(st.step_s), "parts": len(ps)}
     if meas == "impulse":
         from dac.signals import response as _SR
-        lay = _SR.layout(ps[0].spec)
-        return {"sweepS": lay.sweep_s, "fileS": lay.seconds, "parts": len(ps)}
+        from dac.files import header as _H
+        lay, fs = _SR.layout(ps[0].spec), int(dac_settings(s).get("capture") or _T.CAPTURE_RATE_DEFAULT)
+        return {"sweepS": lay.sweep_s, "fileS": _H.header_seconds() + lay.seconds, "parts": len(ps), "captureHz": fs,
+                "mostSweeps": _once_most_sweeps(ps[0], fs), "tooLong": _once_too_long(ps[0], fs) or None,
+                "secondEchoS": lay.echo_s(2)}
     head = ("f:", "dsd:f:") if meas == "tvf" else ("xt:",)
     # (parts: how many the run plays, each a file or a play of its own: the window's time beside the sweep is that many)
     fs = sorted({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None})
@@ -2700,6 +2727,10 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
         if missing:
             # (the program's own player says which device is missing: dac_device_gone; macOS's, not_built)
             raise Refusal(getattr(player, "check_code", CODE_NOT_BUILT), missing)
+    for p in ps:                                 # (before a file is made, before anyone is asked, before anything plays)
+        why = _once_too_long(p, int(ctx.qa.sample_rate)) if p.name == RESPONSE_PART else ""
+        if why:
+            raise Refusal(CODE_ONCE_TOO_LONG, why)
     folder = getattr(ctx, "dac_files_dir", None)
     lent = getattr(ctx, "sink", None)
     if folder is None and lent is not None:
@@ -2741,10 +2772,6 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
         # is kept, not where on the computer they were: the raw record goes into the archives a run is shared in
         # [design 11.1]
         meta["header"] = {"manifest": "manifest.json", "reads": {}, "layout": header_layout()}
-        for plan, (entry, sent) in zip(ps, written):
-            why = _once_too_long(plan, int(ctx.qa.sample_rate)) if _plays_once(sent) else ""
-            if why:
-                raise E.MeasureError(why)                  # (before anyone is asked, and before anything plays)
         fl = _FileListener(ctx, characterisation, mains, folder, player=player)
         fl.dc = dict(meta.get("dcWords") or {})
         fl.full_scale_v = fit_full_scale(d, getattr(ctx, "dac_levels", None))

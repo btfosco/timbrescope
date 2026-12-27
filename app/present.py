@@ -1736,7 +1736,8 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
         q = "analyzer input's polarity unverified" if unverified else ""
         return cell(float(v), word, "", "word", standing=standing or ("not judged" if unverified else None),
                     why="; ".join(x for x in (q, why) if x), word=word, degrees=float(v))
-    text = (f"{b} " if b else "") + (T.num(float(v), unit, toward=T.TOWARD.get(b)) if not b else T.bound(b, float(v), unit).split(" ", 1)[1])
+    zeros = T.full(r.get("key"))
+    text = (f"{b} " if b else "") + (T.num(float(v), unit, zeros=zeros) if not b else T.bound(b, float(v), unit, zeros=zeros).split(" ", 1)[1])
     vv = levels.volts(float(v), unit, str(r.get("channel") or ""), T.TOWARD.get(b), str(r.get("key") or "")) if unit in DV.LEVEL_UNITS else None
     alt = ((f"{b} " if b else "") + vv) if vv else ""
     if not alt and unit == "dB" and str(r.get("key") or "").split(":")[0] in PCT_KEYS:     # THD and THD+N: % beside dB

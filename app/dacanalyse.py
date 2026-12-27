@@ -294,14 +294,15 @@ _VIEW_AXIS_WORDS = {("skirt", "ns"): "Jitter RMS, running total", ("skirt", "ns/
 _MIRROR = {"envelope": 0.1}
 RESPONSE_MARKED = ("envelope", "envelopeLinear")      # the views that mark the floor and the harmonics' echoes
 _ORDINALS = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth"}
-ECHO_WORDS = ("Distortion, not ringing: the sweep places the {n} harmonic's part of the response here, before the peak. "
-              "It is left out of the ringing times.")
+ECHO_WORDS = ("Distortion of order {k} falls here, {side} the peak, and one sweep cannot tell it from ringing: a ringing time "
+              "that would end here is not given. With Sweep direction {way} it falls on the other side of the peak.")
+ECHO_STRETCH_WORDS = "{lo} to {hi} {side} the peak"
 FLOOR_MARK_WORDS = ("The highest level that the noise alone reaches in the window. A ringing level under it has no time.")
 
 
 def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """What the envelope's views mark by name: each harmonic's echo in the window, where it stands highest of the two
-    channels, and the noise floor at the window's end."""
+    """What the envelope's views mark by name: each harmonic's echo that reaches into the window, at its place or, where that
+    lies outside, at the window's end, where it stands highest of the two channels; and the noise floor at the window's end."""
     chans = rec.get("channels") or {}
     out: List[Dict[str, Any]] = []
     top = float(rec.get("windowMs") or 0.0)
@@ -313,14 +314,18 @@ def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
     seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
     for c, x in chans.items():
         for e in x.get("echoes") or []:
-            if e.get("inWindow") and float(e["atMs"]) <= top:
+            if e.get("inWindow"):
                 seen.setdefault(int(e["order"]), {})[c] = e
     for order, by in sorted(seen.items()):
         best = max(by.values(), key=lambda e: e["levelDb"])
         n = _ORDINALS.get(order, f"{order}th")
-        out.append({"id": f"H{order}", "x": -float(best["atMs"]), "y": best["levelDb"], "name": f"H{order} echo", "prio": 1,
-                    "title": f"Echo of the {n} harmonic", "sub": _W.num(best["atMs"], "ms") + " before the peak",
-                    "note": ECHO_WORDS.format(n=n), "rows": [{"c": c, "t": _W.num(e["levelDb"], "dB")} for c, e in by.items()]})
+        side = str(best.get("side") or "before")
+        lo, hi = min(float(e["fromMs"]) for e in by.values()), max(float(e["toMs"]) for e in by.values())
+        x = min(float(best["atMs"]), top)
+        out.append({"id": f"H{order}", "x": x if side == "after" else -x, "y": best["levelDb"], "name": f"H{order} echo", "prio": 1,
+                    "title": f"Echo of the {n} harmonic", "sub": ECHO_STRETCH_WORDS.format(lo=_W.num(lo, "ms").replace(" ms", ""),
+                                                                                           hi=_W.num(hi, "ms"), side=side),
+                    "note": ECHO_WORDS.format(k=order, side=side, way="Up" if side == "after" else "Down"), "rows": [{"c": c, "t": _W.num(e["levelDb"], "dB")} for c, e in by.items()]})
     return out
 _AXIS_WORDS = {"Hz": "Frequency", "s": "Time", "ns": "Timing against the fit", "µs": "Delay", "°": "Phase",
                "dB re L1": "Level re L1", "dB re the total": "Residual re the total", "dB re L2": "Output re L2", "dBFS": "Level", "dB": "Level", "dBc": "Level re the tone",

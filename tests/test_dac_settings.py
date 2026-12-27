@@ -94,6 +94,7 @@ GROUPS = {
     "impulse": {"window": ("number", "run", 1.0, (0.001, 15.0), "impulse_window"),
                 "levels": ("text", "analysis", "-40, -60, -80, -100", (), "impulse_levels"),
                 "sweeps": ("enum", "run", 1, (1, 2, 4, 8, 16), "impulse_sweeps"),
+                "direction": ("enum", "run", "Up", ("Up", "Down"), "impulse_direction"),
                 "start": ("number", "run", 20.0, (5.0, 200.0), "impulse_start"),
                 "level": ("number", "run", -20.0, (-60.0, -1.0), "impulse_level"),
                 "length": ("number", "run", 0.0, (0.0, 120.0), "impulse_length"),

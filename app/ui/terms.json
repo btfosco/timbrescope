@@ -24475,6 +24475,21 @@
    ]
   },
   {
+   "name": "Sweep direction",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "Whether the sweep’s frequency rises or falls.",
+   "basis": "",
+   "was": [],
+   "keys": [
+    "impulse.direction"
+   ],
+   "where": [
+    "app/settings.py impulse.direction"
+   ]
+  },
+  {
    "name": "DAC peak level",
    "kind": "setting",
    "status": "not yet decided",
@@ -24501,6 +24516,32 @@
     "impulse.view"
    ],
    "value": "Envelope"
+  },
+  {
+   "name": "Up",
+   "kind": "choice",
+   "hint": "",
+   "basis": "issue 12: a logarithmic sweep that rises",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "impulse.direction"
+   ],
+   "value": "Up"
+  },
+  {
+   "name": "Down",
+   "kind": "choice",
+   "hint": "",
+   "basis": "issue 12: a logarithmic sweep that falls",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [
+    "impulse.direction"
+   ],
+   "value": "Down"
   },
   {
    "name": "Envelope, linear time",
@@ -24637,6 +24678,15 @@
   }
  ],
  "choiceLines": [
+  {
+   "of": [
+    "impulse.direction"
+   ],
+   "lines": {
+    "Up": "The harmonics’ echoes lie before the peak.",
+    "Down": "The harmonics’ echoes lie after the peak."
+   }
+  },
   {
    "of": [
     "dac.source"

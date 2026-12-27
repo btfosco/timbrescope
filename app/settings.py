@@ -921,6 +921,7 @@ SCHEMA["impulse"] = {
     "window": N("run", 1.0, "Time window", 0.001, 15.0, "s", "impulse_window"),
     "levels": T("-40, -60, -80, -100", "Ringing levels", "impulse_levels", "analysis"),
     "sweeps": E("run", 1, "Sweep averages", (1, 2, 4, 8, 16), "impulse_sweeps"),
+    "direction": E("run", "Up", "Sweep direction", ("Up", "Down"), "impulse_direction"),
     "start": N("run", 20.0, "Start frequency", 5.0, 200.0, "Hz", "impulse_start"),
     "level": N("run", -20.0, "DAC peak level", -60.0, -1.0, "dBFS", "impulse_level"),
     "length": N("run", 0.0, "Sweep length", 0.0, 120.0, "s", "impulse_length"),

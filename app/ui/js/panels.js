@@ -1371,7 +1371,8 @@
           R.inp('impulse', 'window', 'Time window', 's', 'impulse_window'),
           R.inp('impulse', 'start', 'Start frequency', 'Hz', 'impulse_start'),
           R.inp('impulse', 'length', 'Sweep length', 's', 'impulse_length', p.refused ? {} : { fact: (+I.length > 0 ? '' : 'Automatic' + (p.sweepS ? ': ' + QA.secs(p.sweepS) : '')) + (p.fileS ? (+I.length > 0 ? 'The' : ' · the') + ' test file lasts ' + QA.secs(p.fileS) : '') }),
-          R.pick('impulse', 'sweeps', 'Sweep averages', choicesOf('impulse', 'sweeps'), 'impulse_sweeps'),
+          R.pick('impulse', 'sweeps', 'Sweep averages', choicesOf('impulse', 'sweeps'), 'impulse_sweeps', p.tooLong ? { bad: p.tooLong } : p.mostSweeps ? { fact: 'One recording at ' + QA.hzShort(p.captureHz) + ' holds up to ' + p.mostSweeps + ' with this window and sweep length' } : {}),
+          R.pick('impulse', 'direction', 'Sweep direction', choicesOf('impulse', 'direction'), 'impulse_direction', p.secondEchoS ? { fact: 'The second harmonic’s echo lies ' + QA.secs(p.secondEchoS) + (I.direction === 'Down' ? ' after' : ' before') + ' the peak' } : {}),
           R.inp('impulse', 'level', 'DAC peak level', 'dBFS', 'impulse_level', p.refused ? { bad: p.refused } : {})]),
         panel('Analysis', 'impulse_levels', [R.inp('impulse', 'levels', 'Ringing levels', 'dB', 'impulse_levels', QA.parseList(I.levels) ? {} : { bad: NOT_A_NUMBER })])];
     },
