@@ -3,6 +3,73 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.70.0, 27 December 2026: cards in two stacks on four pages
+
+**What changed.** The cards of the Project, Signal path and Analyzer pages now stand in two stacks, as in the sequence
+editor. A tall card no longer leaves a gap beside it, and a card is wide enough for a label at the left of its
+control. In a window too narrow for two cards side by side, there is one stack. No setting, default, limit or
+measurement has changed, and neither has the hookup confirmation.
+
+**Project.** Project, Save a copy, Runs between projects, Settings & sharing and Other projects are at the left.
+Device under test and Hookup checks are at the right.
+
+**Signal path.** Wiring covers both ends of the path, so its card is above both stacks. Generator outputs, Generator
+reference and Device under test are at the left. Analyzer inputs and Pin assignments are at the right.
+
+**Analyzer.** Analyzer characterisation, Connection and Front panel are at the left. All other cards are at the right.
+The page has the same two stacks with no project open.
+
+**DAC: device and path.**
+
+- The cards are in two stacks only when the settings are below the results: in a narrow window, or with the Guide
+  open. Beside the results, or in the strip above them, the settings are one stack, as on every other measurement
+  page. In two stacks, Signal source, Format and Acquisition are at the left, and Next run is above both.
+- A setting that is not at its default has a blue row, and the line under its control names the default and offers a
+  reset: "Default 1.4 s · Reset". For what you enter about the DAC, such as Warm-up time, the line is "Default empty ·
+  Reset".
+- Some defaults do not work with your other settings. For example, the default PCM sample rate is too low for a sweep
+  that stops at 30 kHz. The line then has no Reset and says what to change, even if that setting is on another page:
+  "Default 48 kHz · To reset, lower Stop frequency on the Stepped frequency sweep page to below 23520 Hz". Reset card
+  still resets the other settings of the card. Previously, the app refused the whole reset.
+- The hover text of Reset card, and the message after the reset, name each setting that is not reset and give the
+  reason. On Output & input impedance, this applies to Second load when its default is the same as the first load.
+- If you reset Room temperature right after you typed a value in °F, the typed value no longer comes back into the
+  box.
+
+**Help for single rows.** On the Project and Analyzer pages, Created, Projects folder, Version, Script and sequence
+runs and Date format now have their own help text. Previously, each opened a general text on another subject. The help
+for Firmware, USB supply and Temperature now gives the normal values. The help for the front-panel lights now covers
+all three lights in its first paragraph. The texts no longer name files or addresses that only a programmer needs. In
+demo mode, USB link shows "Not used in demo mode".
+
+**Other corrections.**
+
+- The Analyzer page with no project open always begins with the line about what a project saves. Previously, if you
+  closed a project from a measurement's page, the calibration table could appear above that line.
+- Under Divider voltage rating, the line for a path without a divider now says when the rating is used. Version shows
+  only the version number.
+
+**Known limits.**
+
+- The Project, Signal path and Analyzer pages have no Reset card, so a setting there has no blue row when it is not at
+  its default.
+- On the Project page, the right stack is short when Loopback or Impedance jig is chosen, which leaves empty space
+  below it. Cards do not move to the other stack to fill the space. In a narrow window with one stack, Device under
+  test and Hookup checks come after Other projects.
+- On DAC: device and path, everything that you enter about the DAC counts as changed from its default, so a fully
+  described DAC has many blue rows.
+- If you press Reset card right after you change a setting, before the app has answered, the app can still refuse the
+  reset, or the message can give a reason that no longer applies.
+- The line "To reset, lower Stop frequency …" does not say when you must lower Start frequency first.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined twice before release, and each examination led to corrections that are part of this entry. The lines that
+name what stands in the way of a default are held to the app's own settings check by a test that walks hand-made and
+random states and fails when that check gains a rule that the window does not know. The new text in the window, the
+help and the documents was proofread together with this entry, and 46 sentences were corrected. The whole check then
+ran on the release's content with two workers: 12,574 tests passed, none failed, and all 13 parts of the window's
+self-test passed.
+
 ## Version 0.69.0, 26 December 2026: recordings with lost frames are repeated or reported
 
 **What changed.** Sweeps, single tones, noise and the captures of a DAC run are made of separate recordings. If the

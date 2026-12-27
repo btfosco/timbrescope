@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 26 December 2026, at version 0.69.0.
+Last updated: 27 December 2026, at version 0.70.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,20 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.70.0 (cards in two stacks on four pages); for later, or the owner's to decide:
+    - [ ] Reset card pressed right after a setting is changed, before the app has answered, can still be refused,
+          or its message can give a reason that no longer applies
+    - [ ] with no audio device listed, Reset card of Signal source keeps the Playback device selection without
+          naming it
+    - [ ] the line "To reset, lower Stop frequency …" does not say when Start frequency must be lowered first; with
+          both sweeps named and Sweep points a custom list, "hidden there" follows the Crosstalk sweep page
+    - [ ] in the narrow settings column a figure and its unit can land on different lines ("23520" / "Hz")
+    - [ ] from a read of the code, not reproduced: Undo after a reset of Signal source can fail in a project saved
+          with 384 kHz capture and reopened with no analyzer connected
+    - [ ] the owner's to decide: on DAC: device and path, a fully described DAC has many blue rows; on the Project
+          page in one stack, Device under test comes after Other projects
+    - [ ] a DAC check by File playback with an Acquisition length of 0.25 s fails "DAC runs at the rate sent" on
+          the simulated DAC (0.3 s and 0.5 s pass; the same in 0.68.0)
   - Left from 0.69.0 (recordings with lost frames are repeated or reported; issue #11); for later, or the bench's:
     - [ ] nothing of it has been tried on a real analyzer: 10 and 19 transfers queued at 96 and 192 kHz, the same
           signal played twice in a row, the extra wait of up to 0.5 s after a stop and the refusal to go on until
