@@ -19,8 +19,9 @@ settle (dac.settleS) holds that much more signal for each reading taken from one
 `settleS`; a file written with no wait has no such key, and a run with another wait writes its set again.
 
 A file whose signal is played and read once from end to end (the sweep of the impulse and step response,
-dac.signals.response) carries `layout`: its level, the sweep's start and stop frequencies and length, the number of
-sweeps, and where its marks, sweeps and silences lie, in seconds from `signalAt`. No other file has the key.
+dac.signals.response) carries `layout`: its level, the sweep's lowest and highest frequencies, its length and
+direction (Up or Down), the number of sweeps, and where its marks, sweeps and silences lie, and the quiet stretch in the
+middle of each silence, in seconds from `signalAt`. No other file has the key.
 """
 from __future__ import annotations
 

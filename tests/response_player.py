@@ -102,9 +102,16 @@ class MinimumPhase(Filter):
         return float(on[-1] + 0.5 * half) / (UP * rate) if on.size else 0.0
 
 
-def play(codes, bits, rate, filt, *, latency_s=0.0, a2=0.0, a3=0.0):
+def only_order(k, size, amp=0.1):
+    """A device that adds the k-th harmonic alone to a sine of amplitude `amp`, `size` times as large as the sine: by the
+    polynomial whose value for cos(u) is cos(k u)."""
+    c = np.polynomial.chebyshev.cheb2poly([0.0] * k + [1.0])
+    return lambda x: x + size * amp * np.polynomial.polynomial.polyval(np.clip(x / amp, -1.5, 1.5), c)
+
+
+def play(codes, bits, rate, filt, *, latency_s=0.0, a2=0.0, a3=0.0, device=None):
     """The DAC's output, in fractions of full scale, at UP x the rate, for codes [n]: (samples, the index of the first
-    frame's instant)."""
+    frame's instant). a2, a3, device: what the DAC's analogue output does to it."""
     x = np.asarray(codes, dtype=np.float64) / float(1 << (bits - 1))
     h, peak = filt.taps(rate)
     fs = UP * rate
@@ -119,18 +126,24 @@ def play(codes, bits, rate, filt, *, latency_s=0.0, a2=0.0, a3=0.0):
     out *= UP / abs(np.sum(h * np.exp(-2j * np.pi * 1000.0 * k / fs)))
     if a2 or a3:
         out = out + a2 * out ** 2 + a3 * out ** 3
+    if device is not None:
+        out = device(out)
     return out, lead + peak + int(round(latency_s * fs))
 
 
 def capture(wave, first, rate, fs, *, ppm=0.0, drift=0.0, volts=2.83, noise_v=0.0, highpass_hz=0.0, start_s=0.0,
-            seconds=None, seed=1, lose=(), mute=()):
+            seconds=None, seed=1, lose=(), mute=(), wander=None, lines=()):
     """The analyzer's record of `wave` (play): its own clock at `fs`, the DAC's clock off by ppm and drifting by drift
     ppm a second. The record starts start_s after the first frame. lose: (at seconds of the signal, frames of the
-    file's rate lost there, negative for played twice); mute: (at seconds, seconds) of silence."""
+    file's rate lost there, negative for played twice); mute: (at seconds, seconds) of silence; wander(s): how far the
+    DAC's clock has run ahead of all that by second s of the record, in seconds; lines: (Hz, volts, phase) of
+    interference on the analyzer's own clock."""
     up = UP * rate
     n = int(round(seconds * fs))
     k = np.arange(n, dtype=np.float64) / fs
     t = start_s + k * (1.0 + ppm * 1e-6) + 0.5 * drift * 1e-6 * k * k          # the DAC's time
+    if wander is not None:
+        t = t + wander(k)
     for at, frames in lose:
         t = np.where(t >= at, t + frames / float(rate), t)
     y = np.zeros(len(wave))
@@ -156,6 +169,8 @@ def capture(wave, first, rate, fs, *, ppm=0.0, drift=0.0, volts=2.83, noise_v=0.
     out *= volts
     for at, s in mute:
         out[(t >= at) & (t < at + s)] = 0.0
+    for hz, v, phase in lines:
+        out = out + v * np.cos(2.0 * np.pi * hz * k + phase)
     if noise_v:
         out = out + np.random.default_rng(seed).normal(0.0, noise_v * math.sqrt(fs / 40000.0), n)
     return out

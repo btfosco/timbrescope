@@ -1,26 +1,32 @@
 """The impulse response of a DAC, with whatever plays to it, from one recording of the signal of dac.signals.response:
-its envelope, the ringing times, the floor under them and the copies a device's harmonics leave.
+its envelope, the ringing times, the floor under them and the places where a device's distortion falls.
 
-What is done, in order [the program's own arrangement of textbook parts]:
+What is done, in order, for each input of the analyzer on its own [the program's own arrangement of textbook parts]:
 
-1. The clock: the two marks give the DAC's time at every frame of the record (dac.clock.marks). Frames lost or played
-   twice between them end the analysis there: the response of such a recording is not the DAC's.
-2. Each sweep, with the window and a little more either side of it, is resampled at the DAC's own instants
-   (dac.clock.resample) and band-limited (band). The sweeps are averaged frame for frame.
-3. The average is divided by the sweep as made, in the frequency domain (linear deconvolution: the transform is long
-   enough for both). The file's codes repeat their spectrum above half the rate, and so the division holds a little
-   way past it: the band ends in a smooth fall that starts at half the rate, not in an edge at it, so the band's own
-   end adds next to no ringing (own_times says how much).
-4. Under the sweep's start nothing was played. There, and for the high-pass of the DAC's and the analyzer's coupling, a
-   first or second-order high-pass is fitted to the response above it (low_end). The impulse and step views hold that
-   high-pass; the envelope has it taken out, since a coupling's slow decay is not a filter's ringing.
-5. The envelope is the analytic signal's magnitude, unsmoothed, of what lies above SPLIT_HZ, plus the size of the
-   response itself under it. (The analytic signal of a response that reaches down to 0 Hz falls only as 1/t, whatever
-   the device: at 10 ms it would stand at −57 dB under a perfect wire.)
-6. The floor is the noise of the recording's silence before the first sweep, its density taken through the same
-   division and band: the RMS of the envelope noise alone would have, and the most it reaches in the window (floorDb).
-7. The k-th harmonic's copy of the response lies echo_lead before it. Those that stand above the floor are listed, and
-   the time each one takes up is left out of the ringing times.
+1. The marks are found (dac.clock.marks), and each sweep, with the window either side of it and not a frame more, is
+   resampled at the DAC's own instants (dac.clock.resample) and band-limited (band).
+2. Each sweep is held against the one that was written (dac.sweepcheck): a stretch that is silent, broken or shifted ends
+   the reading there. The response of such a recording is not the DAC's.
+3. The clock's course is found from the marks and the sweeps together (dac.clock.wander), with how exactly it is known. A
+   sweep that comes later or earlier than it can explain is a slip. The sweeps are resampled on that course, so each
+   lies where it arrived, and averaged frame for frame.
+4. The average is divided by the sweep as written, in the frequency domain (linear deconvolution: the transform is long
+   enough for both). The file's codes repeat their spectrum above half the rate, and so the division holds past it: the
+   band ends in a smooth fall that starts at half the rate and ends at BAND_OVER times it, not in an edge at it, so the
+   band's own end adds next to no ringing (own_times says how much). A bin the sweep hardly excites is not raised by
+   more than WEAK of what its neighbours are (inverse).
+5. Under the sweep's start nothing was played. There, for the impulse and the step, the high-pass that fits the response
+   above it is put in (low_end): a coupling's, first or second-order.
+6. The envelope is the analytic signal's magnitude, 0 dB at the impulse's peak. A response that reaches down to 0 Hz has an
+   analytic signal that falls only as 1/t, whatever the device: at 10 ms it would stand at -57 dB under a perfect wire.
+   So at a time t from the peak the envelope holds what lies above about CYCLES / t: what has gone through CYCLES cycles
+   by then (Envelope), and nothing under the sweep's start. That is all the smoothing there is.
+7. The floor is measured: the quiet stretches of the same recording, one a sweep, at the sweeps' own spacing, go through
+   steps 3 to 6 as the sweeps do. The floor is the most that gives anywhere in the window.
+8. The k-th harmonic's copy of the response lies echo_lead from it. One sweep cannot tell what stands there from the
+   response, so a ringing time that would end there is not given, and says why.
+9. Every figure carries how far it may be out: a ringing time by the envelope's own slope and the floor, the step's
+   figures by reading them again with the recording's own noise added, and with the clock as far off as it may be.
 
 Nothing here knows the DAC, the player or the filter."""
 from __future__ import annotations
@@ -32,35 +38,52 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from dac import model as _M
+from dac import sweepcheck as _CK
 from dac import text as _W
 from dac.clock import marks as _MK
 from dac.clock import resample as _RS
+from dac.clock import wander as _WD
+from dac.clock.wander import told_from
+from dac.errors import Refused
 from dac.signals import response as _SR
 
 LEVELS_DEFAULT = (-40.0, -60.0, -80.0, -100.0)
 LEVEL_RANGE = (-160.0, -3.0)
 LEVELS_MOST = 12
 
-PAD_S = 0.2                 # recorded either side of the window and used with it (a silence is GAP_MORE_S longer)
 BAND_OVER = 1.2             # the band falls from half the rate to this times it ...
 CAPTURE_SHARE = 0.96        # ... and no higher than this share of half the capture rate
-SPLIT_HZ = (2000.0, 400.0)  # the envelope's two parts change over here: the middle, and the width (one sigma)
+WEAK = 0.25                 # a bin of the sweep under this share of its own course is not divided by in full
 LOW_FROM = 1.3              # the response is read from this many times the sweep's start frequency ...
 LOW_BLEND = 1.6             # ... wholly from this many times that
 LOW_FIT_TO = 12.0           # the high-pass is fitted up to this many times the start frequency
 LOW_FIT_LEAST_HZ = 150.0
 LOW_BAD = 0.03              # a fit this far out (relative, RMS) is no plain high-pass
-FLOOR_ODDS = 0.01           # the noise reaches the floor given somewhere in the window about this often
+CYCLES = 5.0                # the envelope at t from the peak holds what lies above this over t (half of it at that)
+CYCLES_WIDE = 0.2           # the rise's width (one sigma) as a share of its middle
+ENV_FIRST_S = 0.00025       # nearer the peak than this the envelope changes over to the whole response
+ENV_LOW = 2.5               # ... and it holds nothing under the sweep's start: its rise is centred no lower than this times it
+CLEAR_DB = 6.0              # a level closer to the floor than this has no time
+HEARD_DB = 26.0             # a response whose peak stands less than this over its own usual size is none
+SLIP_FAR_S = 0.05           # a time between the marks further off than this is a slip without looking any closer
+FLOOR_READS = 4             # the floor is the most of this many arrangements of the quiet stretches
+FLOOR_LEAST_S = 0.05        # a shorter window's floor is read over this
+FADE_S = 0.01
 ORDERS_MOST = 20
 ECHO_NEAR_S = 0.004         # a copy is looked for this near its place
 ECHO_LEAST_S = 0.002        # and takes up at least this either side of it
-VIEW_UP = 4                 # the impulse and step views are read this much finer
+VIEW_UP = 8                 # the impulse and step views are read this much finer
 VIEW_CUT_S = 0.05
-PREDICT_LEAST_S = 0.5       # the check for a dropout compares the recording with the response this far either side
-DROP_BLOCK_S = 0.005
-DROP_OVER_DB = -45.0        # a block departing by more than this of the sweep, and
-DROP_TIMES = 8.0            # by this many times what its neighbours do, is a dropout
+VIEW_S = 0.010              # and shown this far either side of the peak, or the window where that is shorter
+VIEW_POINTS = 4000
+SETTLED_DB = -60.0          # the step has settled where the envelope has fallen under this for good
+RING_OVER_DB = 10.0         # the ring's frequency is read where the envelope stands this far over the floor
+STEP_READS = 8              # the step's figures are read again with this many pieces of the recording's own noise
+STEP_SURE = 4.0             # ... and may differ between two runs by this many times what those scatter
 TRACE_POINTS = 600
+ARRIVALS = 28               # the frequencies at which a sweep's arrival is read
+ARRIVE_TO = 0.2             # ... up to this share of the rate
 
 
 def levels_of(text: Any) -> List[float]:
@@ -77,41 +100,63 @@ def levels_of(text: Any) -> List[float]:
 
 # ------------------------------------------------------------------------------------------------------------ figures
 
+BELOW_FLOOR = "below the floor"
+BEYOND_WINDOW = "beyond the window"
+COPY = "cannot tell: distortion of order {order} would fall here"
+CODES = {BELOW_FLOOR: "belowFloor", BEYOND_WINDOW: "beyondWindow"}
+CODE_COPY = "distortion"
+
+
 @dataclass
 class Times:
     """One level's ringing times on one channel. A time is None where there is none to give: `before_why` and
-    `after_why` then say which ("below the floor", "beyond the window")."""
+    `after_why` then say why (BELOW_FLOOR, BEYOND_WINDOW, or COPY with its order in before_order, after_order). less and
+    more: how much shorter and longer the time may be for the noise; tol: the larger of the two."""
     level_db: float
-    before_s: Optional[float]
-    after_s: Optional[float]
+    before_s: Optional[float] = None
+    after_s: Optional[float] = None
     before_why: str = ""
     after_why: str = ""
+    before_order: Optional[int] = None
+    after_order: Optional[int] = None
     over_floor_db: float = 0.0
     own_before_s: float = 0.0
     own_after_s: float = 0.0
     before_own: bool = False                 # no longer than the measurement's own time at this level
     after_own: bool = False
-    before_echo: bool = False                # the time ends against a harmonic's copy
-    before_tol_s: Optional[float] = None     # how far two runs may differ in it (tolerance_db, _within_s)
-    after_tol_s: Optional[float] = None
+    before_less_s: Optional[float] = None
+    before_more_s: Optional[float] = None
+    after_less_s: Optional[float] = None
+    after_more_s: Optional[float] = None
+
+    @property
+    def before_tol_s(self) -> Optional[float]:
+        return None if self.before_s is None else max(self.before_less_s, self.before_more_s)
+
+    @property
+    def after_tol_s(self) -> Optional[float]:
+        return None if self.after_s is None else max(self.after_less_s, self.after_more_s)
 
     def to_json(self) -> Dict[str, Any]:
+        def code(why, order):
+            return CODE_COPY if order else CODES.get(why)
         return {"levelDb": self.level_db, "beforeMs": _ms(self.before_s), "afterMs": _ms(self.after_s),
                 "beforeWhy": self.before_why or None, "afterWhy": self.after_why or None,
+                "beforeCode": code(self.before_why, self.before_order), "afterCode": code(self.after_why, self.after_order),
+                "beforeOrder": self.before_order, "afterOrder": self.after_order,
                 "overFloorDb": _r(self.over_floor_db, 1), "ownBeforeMs": _ms(self.own_before_s),
                 "ownAfterMs": _ms(self.own_after_s), "beforeOwn": bool(self.before_own),
-                "afterOwn": bool(self.after_own), "beforeAtEcho": bool(self.before_echo),
+                "afterOwn": bool(self.after_own),
+                "beforeLessMs": _ms(self.before_less_s), "beforeMoreMs": _ms(self.before_more_s),
+                "afterLessMs": _ms(self.after_less_s), "afterMoreMs": _ms(self.after_more_s),
                 "beforeToleranceMs": _ms(self.before_tol_s), "afterToleranceMs": _ms(self.after_tol_s)}
-
-
-BELOW_FLOOR = "below the floor"
-BEYOND_WINDOW = "beyond the window"
 
 
 @dataclass
 class Channel:
-    """One channel's response. trace and trace_even: (seconds from
-    the peak, dB of the peak), in steps even in the time's logarithm and in the time; views and step: qa403.response.ir_views'."""
+    """One channel's response. trace and trace_even: (seconds from the peak, dB of the peak), in steps even in the time's
+    logarithm and in the time; views: the impulse and the step for a graph; step: their figures, step_tol how far each may
+    differ between two runs; peak_s: how much later the peak comes than the marks' own tone."""
     channel: str
     peak_s: float
     peak_v: float
@@ -125,21 +170,60 @@ class Channel:
     trace_even: Tuple[np.ndarray, np.ndarray]
     views: Dict[str, Any]
     step: Dict[str, Any]
+    step_tol: Dict[str, Any]
+    settled: Dict[str, Any]
     low: Dict[str, Any]
-    dropouts: List[Dict[str, Any]] = field(default_factory=list)
+    weak_bins: int = 0
+    heard_s: float = 0.0                     # when, in the recording, the peak of a frame played at the signal's first came
+
+
+WHOLE, SLIP, DROPOUT, NO_SIGNAL, NO_MARK, NOISY_MARK = "whole", "slip", "dropout", "noSignal", "noMark", "noisyMark"
+
+
+@dataclass
+class Verdict:
+    """What one channel's recording is: `kind` WHOLE or why there is no response of it, `words` what was found; mark:
+    which one was not found (NO_MARK) or not timed for the noise (NOISY_MARK); marks and timing: what the marks and the clock's course gave; unsure: the silences
+    in which the timing does not tell half a frame."""
+    kind: str
+    words: str = ""
+    mark: str = ""
+    marks: Optional[_MK.MarksFit] = None
+    timing: Dict[str, Any] = field(default_factory=dict)
+    unsure: Tuple[int, ...] = ()
 
 
 @dataclass
 class Response:
-    """What a recording gave. `broken`: words, where the recording is not whole between its marks; channels is then
-    empty."""
+    """What a recording gave. verdicts: each channel's; channels: the response of those that have one. `broken`: words,
+    where frames were lost, played twice or silent on a channel and none has a response."""
     layout: _SR.Layout
-    marks: Optional[_MK.MarksFit]
-    broken: str = ""
+    verdicts: Dict[str, Verdict] = field(default_factory=dict)
     channels: Dict[str, Channel] = field(default_factory=dict)
     band_hz: Tuple[float, float, float] = (0.0, 0.0, 0.0)
     own_step: Dict[str, Any] = field(default_factory=dict)
-    kinds: List[str] = field(default_factory=list)
+
+    @property
+    def broken(self) -> str:
+        if self.channels:
+            return ""
+        return next((v.words for v in self.verdicts.values() if v.kind in (SLIP, DROPOUT)), "")
+
+    @property
+    def marks(self) -> Optional[_MK.MarksFit]:
+        return self.timed.marks if self.timed is not None else None
+
+    @property
+    def timed(self) -> Optional[Verdict]:
+        """The verdict the clock is told by: a channel's with a response, or any whose marks were found."""
+        order = [self.verdicts[c] for c in self.channels] + list(self.verdicts.values())
+        return next((v for v in order if v.marks is not None), None)
+
+    @property
+    def unsure(self) -> bool:
+        """Whether every channel with a response leaves the timing of a silence untold."""
+        got = [self.verdicts[c].unsure for c in self.channels]
+        return bool(got) and all(got)
 
 
 def _r(v: Optional[float], dp: int) -> Optional[float]:
@@ -197,6 +281,22 @@ def band(rate: int, fs: int) -> Tuple[float, float]:
     return lo, hi
 
 
+def inverse(X: np.ndarray, f: np.ndarray, lay: _SR.Layout, amp: float, lo_hz: float, hi_hz: float) -> Tuple[np.ndarray, int]:
+    """(1 / X from lo_hz to hi_hz and 0 elsewhere, how many bins between the sweep's own ends were held back). X: the
+    spectrum of the written sweep of amplitude `amp`, sampled at the file's rate. A sweep's spectrum follows the time it
+    spends at each frequency, amp / 2 sqrt(L / f), and its image above half the rate that of the frequency it mirrors.
+    Where a bin lies under WEAK of that, the division is held to what it gives there, falling with the bin."""
+    L = lay.sweep_s / math.log(lay.f2 / lay.f1)
+    out = np.zeros(len(X), dtype=np.complex128)
+    m = (f >= lo_hz) & (f < hi_hz) & (np.abs(X) > 0)
+    g = np.abs(((f[m] + 0.5 * lay.rate) % lay.rate) - 0.5 * lay.rate)
+    course = 0.5 * amp * lay.rate * np.sqrt(L / np.maximum(g, lay.f1))
+    x = np.abs(X[m])
+    held = np.minimum(1.0, x / (WEAK * course)) ** 2
+    out[m] = held / X[m]
+    return out, int(np.count_nonzero((held < 1.0) & (g >= LOW_FROM * lay.f1) & (f[m] <= lay.f2)))
+
+
 def _low_end(H: np.ndarray, f: np.ndarray, f1: float) -> Dict[str, Any]:
     """The response's low end, fitted from LOW_FROM to LOW_FIT_TO times the sweep's start frequency: 1/H as a constant,
     a delay and a curve (the response above) with terms in 1/(jf) and 1/(jf)^2 (a coupling's high-pass, first or
@@ -230,58 +330,86 @@ def _low_end(H: np.ndarray, f: np.ndarray, f1: float) -> Dict[str, Any]:
 
 
 def _filled(H: np.ndarray, f: np.ndarray, f1: float, low: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
-    """(the response with its high-pass, the response without it), both from 0 Hz up."""
+    """(the response with its high-pass, the response without it), both from 0 Hz up: under LOW_FROM times the sweep's
+    start the high-pass fitted, blended over to what was read by LOW_BLEND times that. Where none fits, what was read at
+    the lowest frequency is held from there down, in both."""
     lo, up = LOW_FROM * f1, LOW_FROM * LOW_BLEND * f1
     s, p = low["scale"], low["p"]
     x = np.clip(np.log(np.maximum(f, 1e-12) / lo) / math.log(up / lo), 0.0, 1.0)
     w = 0.5 - 0.5 * np.cos(np.pi * x)
     n = int(np.searchsorted(f, up)) + 1
+    view = H.copy()
+    if not low["plain"]:
+        near = (f >= lo) & (f <= up)
+        held = np.mean(H[near]).real if np.any(near) else 0.0
+        view[:n] = w[:n] * H[:n] + (1.0 - w[:n]) * held
+        return view, view
     jf = 1j * np.maximum(f[:n], 1e-9)
     above = p[0] + p[3] * jf / s + p[4] * (jf / s) ** 2
-    hp = 1.0 / (1.0 + low["a"] / jf + low["b"] / jf ** 2)
     flat = 1.0 / above
     whole = 1.0 / (above + p[1] * s / jf + p[2] * (s / jf) ** 2)
     whole[f[:n] < 1e-6] = 0.0
-    view, env = H.copy(), H.copy()
     view[:n] = w[:n] * H[:n] + (1.0 - w[:n]) * whole
-    if low["plain"]:
-        jfa = 1j * np.maximum(f, 1e-9)
-        env = env * (1.0 + low["a"] / jfa + low["b"] / jfa ** 2)
-        env[:n] = w[:n] * env[:n] + (1.0 - w[:n]) * flat
-    else:
-        env[:n] = w[:n] * H[:n] + (1.0 - w[:n]) * whole
+    jfa = 1j * np.maximum(f, 1e-9)
+    env = H * (1.0 + low["a"] / jfa + low["b"] / jfa ** 2)
+    env[:n] = w[:n] * env[:n] + (1.0 - w[:n]) * flat
     return view, env
 
 
-def _envelope(E: np.ndarray, f: np.ndarray, n: int) -> np.ndarray:
-    """The envelope of the response with spectrum E (an rfft's bins, of n samples): see the module's step 5."""
-    w = 1.0 - _half_erfc(np.clip((f - SPLIT_HZ[0]) / SPLIT_HZ[1], -5.0, 5.0))
-    low = np.fft.irfft(E * (1.0 - w), n)
-    one = np.zeros(n, dtype=np.complex128)
-    one[:len(E)] = 2.0 * E * w
-    one[0] *= 0.5
-    if n % 2 == 0:
-        one[n // 2] *= 0.5
-    return np.abs(np.fft.ifft(one)) + np.abs(low)
+class Envelope:
+    """The analytic signal of responses of n samples at fo: at a time t from the peak (index 0, negative times at the end)
+    of what lies above about CYCLES / t. It is made of a few analytic signals, each of what lies above a smooth rise an
+    octave lower than the one before (0 to 1 over ten of its widths), that change over to each other as t doubles."""
 
+    def __init__(self, n: int, fo: float, f1: float):
+        self.n, self.fo = int(n), float(fo)
+        self.f = np.arange(self.n // 2 + 1) * (self.fo / self.n)
+        i = np.arange(self.n)
+        self.t = np.minimum(i, self.n - i) / self.fo
+        mids, t = [], ENV_FIRST_S
+        least = ENV_LOW * f1
+        while CYCLES / t > least and t < self.t.max():
+            mids.append(CYCLES / t)
+            t *= 2.0
+        self.mids = mids + [least]
 
-def _split_weight(f: np.ndarray) -> np.ndarray:
-    return 1.0 - _half_erfc(np.clip((f - SPLIT_HZ[0]) / SPLIT_HZ[1], -5.0, 5.0))
+    def _rise(self, mid: float) -> np.ndarray:
+        wide = 5.0 * CYCLES_WIDE * mid
+        return 1.0 - _fall(self.f, max(0.0, mid - wide), mid + wide)
+
+    def of(self, E: np.ndarray) -> np.ndarray:
+        """The analytic signal of the response with spectrum E (an rfft's bins)."""
+        n = self.n
+        x = np.log2(np.maximum(self.t, 1e-9) / ENV_FIRST_S) + 1.0          # 0 to 1: from the whole response to the first
+        out = np.zeros(n, dtype=np.complex128)
+        for k in range(len(self.mids) + 1):
+            last = k == len(self.mids)
+            w = np.clip(1.0 - np.abs(x - k), 0.0, 1.0)
+            if k == 0:
+                w = np.clip(1.0 - x, 0.0, 1.0)
+            if last:
+                w = np.clip(x - (k - 1), 0.0, 1.0)
+            at = np.flatnonzero(w)
+            if not at.size:
+                continue
+            one = np.zeros(n, dtype=np.complex128)
+            one[:len(E)] = 2.0 * E * (self._rise(self.mids[k - 1]) if k else 1.0)
+            one[0] *= 0.5
+            if n % 2 == 0:
+                one[n // 2] *= 0.5
+            w = w * w * (3.0 - 2.0 * w)
+            out[at] += w[at] * np.fft.ifft(one)[at]
+        return out
 
 
 # ------------------------------------------------------------------------------------------------------- the times
 
-def _outer(env: np.ndarray, fo: float, level: float, window: int, side: int,
-           zones: Sequence[Tuple[float, float]] = ()) -> Tuple[Optional[float], bool]:
+def _outer(env: np.ndarray, fo: float, level: float, window: int, side: int) -> Tuple[Optional[float], bool]:
     """(the last instant, seconds from the peak, at which env (peak 1 at index 0, negative times at its end) is above
     `level` on one side (-1 before, 1 after) within `window` samples; whether it is the window's own end). None:
     above it nowhere on that side."""
-    seg = env[1:window + 1] if side > 0 else env[-1:-window - 1:-1]
-    on = seg > level
-    if side < 0:
-        for a, b in zones:                       # (seconds before the peak, the nearer first)
-            on[max(0, int(math.floor(a * fo)) - 1):max(0, int(math.ceil(b * fo)))] = False
-    i = np.flatnonzero(on)
+    seg = env[1:window + 2] if side > 0 else env[-1:-window - 2:-1]
+    i = np.flatnonzero(seg[:window] > level)
     if not i.size:
         return None, False
     k = int(i[-1])
@@ -292,21 +420,46 @@ def _outer(env: np.ndarray, fo: float, level: float, window: int, side: int,
     return (k + 1 + part) / fo, False
 
 
-def own_times(lo: float, hi: float, fo: float, levels: Sequence[float]) -> Tuple[List[float], Dict[str, Any]]:
-    """What this measurement gives a perfect wire: the ringing time at each level (either side alike) and the step
-    figures. A device's time no longer than that is the measurement's own."""
-    from qa403.response import ir_views
-    n = _good(int(0.4 * fo))
-    f = np.fft.rfftfreq(n, 1.0 / fo)
-    H = _fall(f, lo, hi).astype(np.complex128)
-    env = _envelope(H, f, n)
-    env = env / env[0]
-    out = []
-    for lv in levels:
-        t, _ = _outer(env, fo, 10.0 ** (lv / 20.0), n // 2 - 2, 1)
-        out.append(float(t or 0.0))
-    return out, ir_views(*_finer(np.fft.irfft(H, n), fo))[1]
+def own_times(lo: float, hi: float, fo: float, f1: float, levels: Sequence[float]
+              ) -> Tuple[List[float], Dict[str, Any], np.ndarray]:
+    """What this measurement gives a perfect wire: the ringing time at each level (either side alike), the step figures and
+    the envelope after the peak. A device's time no longer than that is the measurement's own."""
+    n = _good(int(2.0 * fo))
+    E = Envelope(n, fo, f1)
+    H = _fall(E.f, lo, hi).astype(np.complex128)
+    a = E.of(H)
+    env = np.abs(a) / abs(a[0])
+    out = [float(_outer(env, fo, 10.0 ** (lv / 20.0), n // 2 - 2, 1)[0] or 0.0) for lv in levels]
+    _, step, _ = step_figures(H, H, None, a, fo, 0.5, -140.0, ())
+    return out, {k: None if v is None else float(v) for k, v in step.items()}, env[:n // 2]
 
+
+# ------------------------------------------------------------------------------------------------------- repeatability
+
+TOLERANCE_LEAST_S = 2e-5       # no time is given closer than about one frame of the file
+
+
+def tolerance_db(over_db: float) -> Tuple[float, float]:
+    """How far the noise can move the envelope at a level `over_db` over the floor, dB: up, where the two add in step, and
+    down, where they subtract. The floor is the most the noise reaches in the window, so these are bounds, not typical
+    errors."""
+    r = 10.0 ** (-float(over_db) / 20.0)
+    return 20.0 * math.log10(1.0 + r), -20.0 * math.log10(max(1.0 - r, 1e-6))
+
+
+def _within_s(env: np.ndarray, fo: float, t: float, level_db: float, floor_db: float, w_n: int, side: int
+              ) -> Tuple[float, float]:
+    """(how much shorter, how much longer) a ringing time t may be for the noise: to where the envelope read crosses the
+    level raised and lowered by what the noise can do to it there (tolerance_db). A steep envelope holds its time closely,
+    a slow one does not: that is the filter's own, so the figure is made from the envelope read."""
+    r = 10.0 ** ((floor_db - level_db) / 20.0)
+    level = 10.0 ** (level_db / 20.0)
+    up, _ = _outer(env, fo, level * (1.0 + r), w_n, side)
+    down, _ = _outer(env, fo, level * max(1.0 - r, 1e-6), w_n, side)
+    return max(TOLERANCE_LEAST_S, t - (up or 0.0)), max(TOLERANCE_LEAST_S, (down or 0.0) - t)
+
+
+# ------------------------------------------------------------------------------------------------------- the step
 
 def _finer(h: np.ndarray, fo: float) -> Tuple[np.ndarray, int]:
     """The response round time 0 (index 0), read VIEW_UP times finer by a band-limited interpolation: (it, its
@@ -320,30 +473,147 @@ def _finer(h: np.ndarray, fo: float) -> Tuple[np.ndarray, int]:
     return np.fft.irfft(out, n) * VIEW_UP, int(round(fo * VIEW_UP))
 
 
-# ------------------------------------------------------------------------------------------------------- repeatability
-
-TOLERANCE_LEAST_S = 2e-5       # no time is given closer than about one frame of the file
-
-
-def tolerance_db(over_db: float) -> float:
-    """How far the noise can move the envelope at a level `over_db` over the floor: the two added in step, dB. The floor
-    is the most the noise reaches in the window, so this is a bound, not a typical error."""
-    return 20.0 * math.log10(1.0 + 10.0 ** (-float(over_db) / 20.0))
+def _summed(H: np.ndarray, n: int) -> np.ndarray:
+    """The samples of a response (index 0 its time 0) weighted so that their running sum is its integral, exactly, at every
+    frequency they hold."""
+    x = 2.0 * np.pi * np.arange(len(H)) / n
+    with np.errstate(divide="ignore", invalid="ignore"):
+        w = np.where(x > 0, (1.0 - np.exp(-1j * x)) / (1j * np.where(x > 0, x, 1.0)), 1.0)
+    return np.fft.irfft(H * w, n)
 
 
-def _within_s(env: np.ndarray, fo: float, t: float, level_db: float, floor_db: float, w_n: int, side: int, zones=()
-              ) -> float:
-    """How far a ringing time t may move for the noise: to where the envelope crosses the level moved by tolerance_db
-    either way (upward alone where the lower one is under the floor). A steep envelope holds its time closely, a slow
-    one does not: that is the filter's own, so the figure is made from the envelope read. Held by
-    tests/test_dac_response_repeat.py."""
-    d = tolerance_db(level_db - floor_db)
-    up, _ = _outer(env, fo, 10.0 ** ((level_db + d) / 20.0), w_n, side, zones)
-    tol = t - (up or 0.0)
-    if level_db - d > floor_db:
-        down, _ = _outer(env, fo, 10.0 ** ((level_db - d) / 20.0), w_n, side, zones)
-        tol = max(tol, (down or 0.0) - t)
-    return max(TOLERANCE_LEAST_S, tol)
+def _sagged(low: Dict[str, Any], t: np.ndarray) -> np.ndarray:
+    """What the high-pass fitted (_low_end: 1 / (1 + a / jf + b / (jf)^2)) has taken from a step of 1 by t seconds after it."""
+    A, B = 2.0 * math.pi * low["a"], (2.0 * math.pi) ** 2 * low["b"]
+    d = np.sqrt(complex(A * A / 4.0 - B))
+    p, q = -A / 2.0 + d, -A / 2.0 - d
+    if abs(p - q) < 1e-6 * (abs(p) + 1e-9):
+        left = (1.0 + p * t) * np.exp(p * t)
+    else:
+        left = (p * np.exp(p * t) - q * np.exp(q * t)) / (p - q)
+    return np.where(t >= 0, 1.0 - np.real(left), 0.0)
+
+
+def _top(y: np.ndarray) -> float:
+    """The largest value of a curve between its points too, by the parabola through the highest three."""
+    j = int(np.argmax(y))
+    if not 0 < j < len(y) - 1:
+        return float(y[j])
+    a, b, c = (float(v) for v in y[j - 1:j + 2])
+    bend = a - 2.0 * b + c
+    return b - 0.125 * (a - c) ** 2 / bend if bend < 0 else b
+
+
+def step_figures(view: np.ndarray, flat: np.ndarray, low: Optional[Dict[str, Any]], a: np.ndarray, fo: float,
+                 window_s: float, floor_db: float, zones: Sequence[Tuple[float, float]], wire: Optional[np.ndarray] = None
+                 ) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    """(the impulse and the step for a graph, their figures, how the step was settled) of a response with its high-pass
+    (view) and without it (flat), both as an rfft's bins on the grid of its analytic signal a (at fo). low: the high-pass
+    (_low_end), None where there is none.
+
+    The step is the integral over the window, from its start. Its settled level is what it stands at where the envelope
+    has fallen under SETTLED_DB for good (or CLEAR_DB over the floor, where that is higher), with a coupling's high-pass
+    taken out, so a filter that rings for seconds is read where it has done with it, and a coupling's sag is not. The sag
+    is what the high-pass takes from the step by 1 to 3 ms after the edge. The ring's frequency is the middle, by power, of
+    what is left of the response once its first ENV_FIRST_S have gone, for as long as it stands RING_OVER_DB over the
+    floor and twice over a perfect wire's own envelope (wire); the zones (s, negative before the peak) are left out of it, as
+    distortion may lie there."""
+    n = len(a)
+    env = np.abs(a) / max(abs(a[0]), 1e-300)
+    w_s = max(float(window_s), VIEW_CUT_S)
+    w_n = min(int(round(w_s * fo)), n // 2 - 2)
+    out: Dict[str, Any] = {"stepRiseUs": None, "stepOvershootPct": None, "stepSagPct": None, "ringKhz": None}
+    h = np.fft.irfft(flat, n)
+    s = np.cumsum(np.concatenate([_summed(flat, n)[-w_n:], _summed(flat, n)[:w_n + 1]]))       # s[w_n]: time 0
+    level_db = max(SETTLED_DB, floor_db + CLEAR_DB)
+    t_set, over = _outer(env, fo, 10.0 ** (level_db / 20.0), w_n, 1)
+    t_set = max(t_set or 0.0, 0.0005)
+    done = not over and t_set < 0.9 * w_s
+    a0 = w_n + int(t_set * fo)
+    settled = float(np.mean(s[a0:])) if done else float(np.mean(s[-max(2, w_n // 10):]))
+    k = min(n // 2, _good(int(VIEW_CUT_S * fo)))
+    # the step near its edge, finer: what it stands at VIEW_CUT_S before, and the integral on from there
+    fine, F = _finer(h, fo)
+    m = len(fine) // 2
+    x = _summed(np.fft.rfft(fine), len(fine)) / VIEW_UP
+    x = np.concatenate([x[-m:], x[:m]])
+    st = (float(s[w_n - k]) if w_n > k else 0.0) + np.cumsum(x) - float(x[0])
+    peak = float(np.max(np.abs(h))) or 1.0
+    ok = settled != 0 and abs(settled) > 0.02 * float(np.max(np.abs(st)))
+    fits = low is not None and low["plain"]
+    views = _views(view, h, st, low if fits else None, settled if ok else (float(np.max(np.abs(st))) or 1.0), peak, m, F, fo,
+                   window_s)
+    how = {"levelDb": round(level_db, 1), "fromMs": _ms(t_set) if done else None, "done": bool(done)}
+    if ok and done:
+        q = st / settled
+        mid = np.flatnonzero((q[:-1] < 0.5) & (q[1:] >= 0.5))
+        top = max(_top(q), float(np.max(s[w_n:])) / settled)
+        if mid.size and top - 1.0 <= 1.0:
+            j = int(mid[np.argmin(np.abs(mid - m))])
+            lo = np.flatnonzero(q[:j + 1] < 0.1)
+            hi = np.flatnonzero(q[j:] >= 0.9)
+            if lo.size and hi.size:
+                i0, i1 = int(lo[-1]), j + int(hi[0]) - 1
+                t10 = i0 + (0.1 - q[i0]) / (q[i0 + 1] - q[i0])
+                t90 = i1 + (0.9 - q[i1]) / (q[i1 + 1] - q[i1])
+                out["stepRiseUs"] = (t90 - t10) / F * 1e6
+                out["stepOvershootPct"] = 100.0 * max(0.0, top - 1.0)
+                if fits:
+                    out["stepSagPct"] = 100.0 * float(np.median(_sagged(low, np.linspace(0.001, 0.003, 201))))
+    out["ringKhz"] = _ring_khz(a, env, fo, w_n, floor_db, zones, wire)
+    return views, out, how
+
+
+def _ring_khz(a: np.ndarray, env: np.ndarray, fo: float, w_n: int, floor_db: float, zones: Sequence[Tuple[float, float]],
+              wire: Optional[np.ndarray]) -> Optional[float]:
+    if wire is None:
+        return None
+    n = len(a)
+    first = max(2, int(math.ceil(ENV_FIRST_S * fo)))
+    level = 10.0 ** (max(floor_db + RING_OVER_DB, -100.0) / 20.0)
+    r = 0.0 + 0.0j
+    held = 0
+    for side in (1, -1):
+        t, _ = _outer(env, fo, level, w_n, side)
+        k = int((t or 0.0) * fo)
+        if k <= first + 8:
+            continue
+        i = np.arange(first, k)
+        keep = np.ones(len(i), bool)
+        near = i < len(wire)
+        keep[near] = env[i[near] if side > 0 else n - i[near]] > 2.0 * wire[i[near]]     # (the band's own end is no ring)
+        for z0, z1 in zones:
+            keep &= ~((side * i / fo >= z0 - 1e-3) & (side * i / fo <= z1 + 1e-3))
+        i = i[keep]
+        held += len(i)
+        p, q = (a[i], a[i + 1]) if side > 0 else (a[n - i - 1], a[n - i])
+        r += complex(np.sum(q * np.conj(p)))
+    if not held or r == 0:
+        return None
+    hz = float(np.angle(r)) / (2.0 * math.pi) * fo
+    # (three cycles of it at least, or it is no ring)
+    return hz / 1000.0 if hz > 0 and held / fo * hz >= 3.0 else None
+
+
+def _views(view: np.ndarray, h: np.ndarray, st: np.ndarray, low: Optional[Dict[str, Any]], settled: float, peak: float, m: int,
+           F: int, fo: float, window_s: float) -> Dict[str, Any]:
+    """The impulse and the step to be drawn, VIEW_S either side of the peak: the step as it is, its high-pass with it, over
+    the settled level the figures are read against. h: the response without its high-pass; st: its step, finer (at F, its
+    edge at m)."""
+    lost = np.zeros(len(st))
+    if low is not None:
+        near = np.concatenate([h[-(m // VIEW_UP):], h[:m // VIEW_UP]])
+        gone = _sagged(low, np.arange(len(near)) / fo)
+        size = _good(2 * len(near))
+        lost = np.fft.irfft(np.fft.rfft(near, size) * np.fft.rfft(gone, size), size)[:len(near)]
+        lost = np.interp(np.arange(len(st)) / VIEW_UP, np.arange(len(near)), lost)
+    hv, _ = _finer(np.fft.irfft(view, len(h)), fo)
+    hv = np.concatenate([hv[-m:], hv[:m]])
+    r = max(8, min(m - 1, int(min(VIEW_S, window_s) * F)))
+    every = max(1, int(math.ceil(2 * r / VIEW_POINTS)))
+    i = np.arange(m - r, m + r + 1, every)
+    return {"t0Ms": -r / F * 1000.0, "dtMs": every / F * 1000.0, "h": [round(float(v), 5) for v in hv[i] / peak],
+            "step": [round(float(v), 5) for v in (st - lost)[i] / settled]}
 
 
 # ------------------------------------------------------------------------------------------------------- the analysis
@@ -357,214 +627,464 @@ def _density(x: np.ndarray, fs: int) -> Tuple[np.ndarray, np.ndarray]:
     return np.fft.rfftfreq(n, 1.0 / fs), np.mean(got, axis=0) * 2.0 / (fs * float(np.sum(w * w)))
 
 
+class _Plan:
+    """What every channel's analysis shares: the grids, the written sweep's inverse, a perfect wire's own figures."""
+
+    def __init__(self, lay: _SR.Layout, fs: int, levels: Sequence[float]):
+        self.lay, self.fs, self.levels = lay, int(fs), list(levels)
+        rate = lay.rate
+        self.lo, self.hi = band(rate, fs)
+        self.fs_g = _RS.grid_rate(rate, fs)
+        self.m_g = self.fs_g // rate
+        self.m_o = min(2, self.m_g)
+        self.fo = float(self.m_o * rate)
+        self.kt = _RS.kernel_table(fs, self.fs_g)
+        self.n_sw = lay.sweeps[0][1] - lay.sweeps[0][0]
+        self.reach = lay.reach
+        self.n_y = self.n_sw + 2 * self.reach                  # frames of the DAC's rate read for a sweep, and no more
+        self.n_b = _good(self.n_y + int(0.02 * rate))          # ... and the length of their transform, zeros after them
+        self.f_b = np.arange(self.n_b * self.m_o // 2 + 1) * (rate / float(self.n_b))
+        self.cut = _fall(self.f_b, self.lo, self.hi)
+        self.n_h = _good(self.n_y + self.n_sw) * self.m_o
+        self.f = np.arange(self.n_h // 2 + 1) * (self.fo / self.n_h)
+        amp = 10.0 ** (lay.level_db / 20.0)
+        stuffed = np.zeros(self.n_h)
+        stuffed[: self.n_sw * self.m_o: self.m_o] = _SR.sweep_wave(lay) * amp
+        X = np.fft.rfft(stuffed)
+        # (a response's sample at fo is fo times the integral's: so that a wire's spectrum is 1)
+        inv, self.weak = inverse(X, self.f, lay, amp, 0.5 * lay.f1, self.hi)
+        self.inv = inv * np.exp(2j * np.pi * self.f * self.reach / rate) / self.m_o
+        # what is kept of a response: the window and, for the copies near it, half as much again
+        self.far_s = max(1.5 * lay.window_s + 0.4, 1.0)
+        self.w_n = max(2, int(round(lay.window_s * self.fo)))
+        half = min(int(self.far_s * self.fo), self.n_h // 2 - 2)
+        self.n = _good(2 * half)
+        self.half = min(self.n // 2, self.n_h // 2)
+        self.E = Envelope(self.n, self.fo, lay.f1)
+        r = max(8, int(0.05 * self.fo))
+        g = np.ones(self.half)
+        g[-r:] = 0.5 + 0.5 * np.cos(np.pi * (np.arange(r) + 0.5) / r)
+        self.gate = g
+        self.own, self.own_step, self.wire = own_times(self.lo, self.hi, self.fo, lay.f1, self.levels)
+
+    def read(self, x: np.ndarray, clock: _M.ClockFit, first: int, n: int, late=None) -> np.ndarray:
+        """n frames of the DAC's rate from the signal's frame `first`, on the grid, each where `late` (us at given
+        instants of the signal) says it came."""
+        t = first / float(self.lay.rate) + np.arange(n * self.m_g, dtype=np.float64) / float(self.fs_g)
+        if late is not None:
+            at = np.linspace(t[0], t[-1], 257)
+            t = t + 1e-6 * np.interp(t, at, late(at))
+        return _RS.resample(x, np.asarray(clock.capture_frame(t), dtype=np.float64), self.kt)
+
+    def banded(self, y: np.ndarray, rest: Optional[float] = None) -> np.ndarray:
+        """A stretch read (n_y frames on the grid) in the band, at fo: what it stands at in silence (its mean where not
+        given) taken off, its ends faded where nothing is read, zeros after it."""
+        y = y - (np.mean(y) if rest is None else rest)
+        r = int(FADE_S * self.fs_g)
+        up = 0.5 - 0.5 * np.cos(np.pi * (np.arange(r) + 0.5) / r)
+        y[:r] *= up
+        y[-r:] *= up[::-1]
+        Y = np.fft.rfft(y, self.n_b * self.m_g)[:len(self.cut)] * self.cut * (self.m_o / self.m_g)
+        if len(Y) < len(self.cut):
+            Y = np.concatenate([Y, np.zeros(len(self.cut) - len(Y))])
+        return np.fft.irfft(Y, self.n_b * self.m_o)
+
+    def response(self, y: np.ndarray) -> np.ndarray:
+        """The spectrum of the response of a banded stretch, time 0 where the written sweep would come without delay."""
+        return np.fft.rfft(y, self.n_h) * self.inv
+
+    def kept(self, H: np.ndarray) -> np.ndarray:
+        """The part of a response round its time 0 that is kept, as a spectrum on the envelope's grid."""
+        h = np.fft.irfft(H, self.n_h)
+        out = np.zeros(self.n)
+        out[:self.half] = h[:self.half] * self.gate
+        out[-self.half:] += h[-self.half:] * self.gate[::-1]
+        return np.fft.rfft(out)
+
+
 def analyse(left: np.ndarray, right: np.ndarray, fs: int, lay: _SR.Layout, played_from: float,
             levels: Sequence[float] = LEVELS_DEFAULT, channels: Sequence[str] = ("L", "R"),
             progress: Optional[Callable[[str], None]] = None) -> Response:
     """The response a recording holds, for the signal laid out by `lay`: played_from the signal's frame at the record's
-    first. Refused "mark_missing" where a mark was not heard."""
-    fs, rate = int(fs), int(lay.rate)
+    first. Each of `channels` is read on its own, from its own marks: nothing on one of them says anything of the other."""
     levels = sorted({float(v) for v in levels}, reverse=True)
-    mk = _MK.fit_marks(left, right, fs, rate, lay.start_mark, lay.end_mark, played_from)
-    lo, hi = band(rate, fs)
-    out = Response(layout=lay, marks=mk, band_hz=(lay.f1, lo, hi))
-    if mk.slip:
-        out.broken = _MK.slip_words(mk)
-        out.kinds.append("slip")
-        return out
-    fs_g = _RS.grid_rate(rate, fs)
-    m_g = fs_g // rate
-    m_o = min(2, m_g)
-    fo = float(m_o * rate)
-    a0, b0 = lay.sweeps[0]
-    pad = int(round((lay.window_s + PAD_S) * rate)) if lay.window_s >= _SR.GAP_LEAST_S else \
-        int(round((_SR.GAP_LEAST_S + PAD_S) * rate))
-    n_sw = b0 - a0
-    n_y = _good(n_sw + 2 * pad)                                # frames of the DAC's rate, the sweep `pad` in
-    kt = _RS.kernel_table(fs, fs_g)
-    f_g = np.arange(n_y * m_o // 2 + 1) * (rate / float(n_y))
-    cut = _fall(f_g, lo, hi)
-    n_t = _good(n_y + n_sw + 2 * pad)
-    n_h = n_t * m_o
-    f = np.arange(n_h // 2 + 1) * (rate / float(n_t))
-    stuffed = np.zeros(n_h)
-    stuffed[: n_sw * m_o: m_o] = _SR.sweep_wave(lay) * 10.0 ** (lay.level_db / 20.0)
-    X = np.fft.rfft(stuffed) * m_o
-    del stuffed
-    use = (f >= 0.5 * lay.f1) & (f < hi)
-    own, out.own_step = own_times(lo, hi, fo, levels)
-    data = {"L": np.asarray(left, dtype=np.float64), "R": np.asarray(right, dtype=np.float64)}
-    q0, q1 = lay.silences[0]
-    guard = int(0.05 * rate)
-    kq = [int(round(float(v))) for v in mk.clock.capture_frame(np.array([(q0 + 2 * guard) / rate, (q1 - guard) / rate]))]
-    names = [c for c in channels if c in data]
-    top = {}
-    for c in names:
-        x = data[c]
+    P = _Plan(lay, int(fs), levels)
+    out = Response(layout=lay, band_hz=(lay.f1, P.lo, P.hi), own_step=P.own_step)
+    for c, x in (("L", left), ("R", right)):
+        if c not in channels:
+            continue
         if progress is not None:
             progress(c)
-        each = []
-        for a, b in lay.sweeps:
-            pos = _RS.positions(mk.clock, fs_g, (a - pad) / float(rate), n_y * m_g)
-            y = _RS.resample(x, pos, kt)
-            Y = np.fft.rfft(y - np.mean(y))[:len(cut)] * cut / m_g * m_o
-            if len(Y) < len(cut):
-                Y = np.concatenate([Y, np.zeros(len(cut) - len(Y))])
-            each.append(np.fft.irfft(Y, n_y * m_o).astype(np.float32))
-        mean = np.mean(np.stack(each), axis=0, dtype=np.float64) if len(each) > 1 else each[0].astype(np.float64)
-        Y = np.fft.rfft(mean, n_h) * np.exp(2j * np.pi * f * pad / rate)
-        H = np.zeros(len(f), dtype=np.complex128)
-        H[use] = Y[use] / X[use]
-        del Y
-        top[c] = _one(c, H, f, fo, n_h, lay, x, fs, kq, X, use, lo, hi, levels, own, each, pad, m_o)
-    if not top:
-        return out
-    # a channel the file drives and the DAC does not play (nothing connected) has no response of its own
-    best = max(ch.peak_v for ch in top.values())
-    out.channels = {c: ch for c, ch in top.items() if ch.peak_v > 1e-3 * best}
-    bad = [d for ch in out.channels.values() for d in ch.dropouts]
-    if bad:
-        first = min(bad, key=lambda d: d["atS"])
-        n = max(len(ch.dropouts) for ch in out.channels.values())
-        out.broken = (f"{n} dropout{'s' * (n != 1)} during the sweep{'s' * (len(lay.sweeps) != 1)}, the first "
-                      f"{_W.num(first['atS'], 's')} after the start mark")
-        out.kinds.append("dropout")
-        out.channels = {}
+        got, out.verdicts[c] = _channel(c, np.asarray(x, dtype=np.float64), P, float(played_from))
+        if got is not None:
+            out.channels[c] = got
     return out
 
 
-def _one(c, H, f, fo, n_h, lay, x, fs, kq, X, use, lo, hi, levels, own, each, pad, m_o) -> Channel:
-    from qa403.response import ir_views
-    w_n = max(2, int(round(lay.window_s * fo)))
-    # the peak, between samples: time 0
-    h = np.fft.irfft(H, n_h)
+def _peak(h: np.ndarray, fo: float) -> Tuple[float, float]:
+    """(when, s, the largest swing of a response (index 0 its time 0) comes, between samples; its sign)."""
+    n = len(h)
     k = int(np.argmax(np.abs(h)))
     near, _ = _finer(np.roll(h, -k), fo)
     span = 2 * VIEW_UP
     cand = np.concatenate([near[-span:], near[:span + 1]])
     j = int(np.argmax(np.abs(cand)))
+    d = 0.0
     if 0 < j < len(cand) - 1:
         y0, y1, y2 = (abs(float(v)) for v in cand[j - 1:j + 2])
         d = 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2) if (y0 - 2.0 * y1 + y2) != 0 else 0.0
+    return ((k if k <= n // 2 else k - n) + (j - span + d) / VIEW_UP) / fo, 1.0 if float(cand[j]) >= 0 else -1.0
+
+
+def _arrivals(h: np.ndarray, t0: float, P: _Plan, span: Tuple[int, int], density, swing: float) -> _WD.Sweep:
+    """When one sweep comes at each of a few frequencies, by the phase of its response there. density: the silence's;
+    swing: the sweep's peak as recorded, V."""
+    lay, fo = P.lay, P.fo
+    r = int(min(0.05, 0.9 * P.reach / lay.rate) * fo)
+    n = _good(max(4 * r, int(0.4 * fo)))
+    k = int(round(t0 * fo))
+    g = np.arange(-r, r)
+    seg = np.zeros(n)
+    seg[g % n] = h[(k + g) % len(h)] * (0.5 + 0.5 * np.cos(np.pi * g / float(r))) ** 0.5
+    f = np.arange(n // 2 + 1) * fo / n
+    G = np.fft.rfft(seg)
+    lo, hi = max(150.0, 4.0 * lay.f1), min(ARRIVE_TO * lay.rate, 0.4 * lay.f2)
+    from dac import thresholds as _T
+    hz0 = float(_T.PILOT_HZ)
+    hz = np.unique(np.concatenate([np.geomspace(lo, hz0, ARRIVALS // 3), np.geomspace(hz0, hi, ARRIVALS - ARRIVALS // 3)]))
+    base = float(np.angle(np.sum(G[(f > 0.8 * hz0) & (f < 1.25 * hz0)])))
+    turned = abs(base) > math.pi / 2.0
+    G = G * (-1.0 if turned else 1.0)
+    m = (f > 0.6 * lo) & (f < 1.3 * hi)
+    ph = np.unwrap(np.angle(G[m]))
+    ph -= 2.0 * math.pi * round(float(np.interp(hz0, f[m], ph)) / (2.0 * math.pi))
+    late = -ph / (2.0 * math.pi * f[m])
+    L = lay.sweep_s / math.log(lay.f2 / lay.f1)
+    fd, S = density
+    out, sig = [], []
+    for v in hz:
+        d = max(0.05 * v, 1.6 * fo / n)
+        q = np.abs(f[m] - v) <= d
+        out.append(k / fo + float(np.mean(late[q])))
+        sig.append(math.sqrt(float(np.interp(v, fd, S)) * v / (max(swing, 1e-12) ** 2 * L * 2.0 * d)) / (2.0 * math.pi * v))
+    rise = L * np.log(hz / lay.f1)
+    at = span[0] / lay.rate + (lay.sweep_s - rise if lay.direction == _SR.DOWN else rise)
+    return _WD.Sweep(at=at, hz=hz, late=1e6 * np.array(out), sigma=1e6 * np.array(sig))
+
+
+def _place(lay: _SR.Layout, g: int) -> str:
+    """A silence by what lies either side of it."""
+    n = len(lay.sweeps)
+
+    def sweep(i):
+        return f"sweep {i}" if n > 1 else "the sweep"
+    if g == 0:
+        return f"between the start mark and {sweep(1)}"
+    return f"between {sweep(n)} and the end mark" if g == n else f"between {sweep(g)} and {sweep(g + 1)}"
+
+
+def slip_words(late_s: float, rate: int, where: str) -> str:
+    """What a slip was, for a person: everything after it came late_s later than the clock says (negative: earlier, for
+    frames were lost)."""
+    n = abs(late_s) * rate
+    k = int(round(n))
+    if abs(n - k) <= max(0.25, 0.01 * n) and k:
+        what = f"{k} frame{'s' * (k != 1)} {'lost' if late_s < 0 else 'played twice'}"
     else:
-        d = 0.0
-    t0 = ((k if k <= n_h // 2 else k - n_h) + (j - span + d) / VIEW_UP) / fo
-    sign = 1.0 if float(cand[j]) >= 0 else -1.0
-    H = H * np.exp(2j * np.pi * f * t0) * sign
-    low = _low_end(H, f, lay.f1)
-    view, flat = _filled(H, f, lay.f1, low)
-    env = _envelope(flat, f, n_h)
-    peak = float(env[0])
-    env /= peak
-    # the noise, through the same division [step 6]
-    fd, S = _density(x[max(0, kq[0]):kq[1]], fs)
-    part = np.zeros(len(f))
-    part[use] = np.interp(f[use], fd, S) * (0.5 * fo) * (_fall(f[use], lo, hi) / np.maximum(np.abs(X[use]), 1e-300)) ** 2
-    part[f < LOW_FROM * lay.f1] = 0.0
-    ws = _split_weight(f)
-    var = float(2.0 / n_h * np.sum(part * (2.0 * ws ** 2 + (1.0 - ws) ** 2)))
-    # (what a sample at fo holds of a density S is S fo / 2; the averaged sweeps hold it over their number)
-    n_sweeps = len(each)
-    rms = math.sqrt(var / n_sweeps) / peak
-    many = max(1.0, 2.0 * lay.window_s * (hi + lo) / 2.0)
-    noise_db = _db(rms)
-    floor_db = noise_db + 10.0 * math.log10(max(1.0, math.log(many / FLOOR_ODDS)))
-    # the harmonics' copies [step 7]
-    echoes, zones = _echoes(env, fo, lay, floor_db, n_h)
+        what = f"{_W.num(abs(late_s) * 1e6, 'µs')} {'lost' if late_s < 0 else 'too many'}"
+    return f"{what} {where}"
+
+
+def _in_sweep(lay: _SR.Layout, i: int, b: _CK.Break) -> str:
+    """A break inside a sweep, in words."""
+    where = f"sweep {i + 1}" if len(lay.sweeps) > 1 else "the sweep"
+    at = f"{_W.num(b.at, 's', n=3)} into {where}"
+    if b.kind == "silent":
+        return f"silent for {_W.num(1000.0 * b.long_s, 'ms', n=3)}, {at}"
+    if b.kind == "slip":
+        return slip_words(b.long_s, lay.rate, at)
+    return f"a break {at}"
+
+
+def _channel(c: str, x: np.ndarray, P: _Plan, played_from: float) -> Tuple[Optional[Channel], Verdict]:
+    lay, fo, rate = P.lay, P.fo, P.lay.rate
+    if not np.any(x) or not np.all(np.isfinite(x)):
+        return None, Verdict(NO_SIGNAL, "no signal")
+    try:
+        mk = _MK.fit_marks(x, P.fs, rate, lay.start_mark, lay.end_mark, played_from)
+    except Refused as e:
+        which = str(e.details.get("mark") or "start")
+        return None, Verdict(NOISY_MARK if e.code == "mark_noisy" else NO_MARK, e.words, mark=which)
+    clock = mk.base_clock()
+    v = Verdict(WHOLE, marks=mk)
+    if abs(mk.off_s) > max(SLIP_FAR_S, 5.0 * mk.off_sigma_s):
+        v.kind, v.words = SLIP, slip_words(-mk.off_s, rate, "between the two marks")
+        return None, v
+    # the silence's own noise
+    q0, q1 = lay.quiets[0]
+    kq = [int(round(float(k))) for k in clock.capture_frame(np.array([q0 / rate, q1 / rate]))]
+    quiet = x[max(0, kq[0]):kq[1]]
+    rest = float(np.mean(quiet))
+    density = _density(quiet, P.fs)
+    in_band = density[0] < P.hi
+    noise = math.sqrt(float(np.sum(density[1][in_band])) * float(density[0][1]))
+    # each sweep as it came
+    read, sweeps, gains = [], [], []
+    r0 = P.reach * P.m_o
+    for i, span in enumerate(lay.sweeps):
+        y = P.banded(P.read(x, clock, span[0] - P.reach, P.n_y), rest)
+        h = np.fft.irfft(P.response(y), P.n_h)
+        near = int((P.reach / rate) * fo)
+        kept = np.concatenate([h[:near], h[-near:]])
+        if _db(float(np.max(np.abs(kept)))) - _db(float(np.median(np.abs(kept)))) < HEARD_DB:
+            v.kind, v.words = NO_SIGNAL, "no signal"
+            return None, v
+        t0, _ = _peak(h, fo)
+        body = y[r0:r0 + P.n_sw * P.m_o + int(0.02 * fo)]
+        found, gain = _CK.check(body, fo, lay, t0, noise)
+        if found:
+            b = found[0]
+            v.kind = SLIP if b.kind == "slip" else DROPOUT
+            if b.kind == "broken" and abs(mk.off_s) >= max(0.5 / rate, 5.0 * mk.off_sigma_s):
+                # (too near the sweep's end for its own phase to say how much: the marks say)
+                b = _CK.Break(at=b.at, kind="slip", long_s=-mk.off_s)
+                v.kind = SLIP
+            v.words = _in_sweep(lay, i, b) + (f", and {len(found) - 1} more" if len(found) > 1 else "")
+            return None, v
+        gains.append(gain)
+        swing = float(np.median(np.abs(gain.g)))
+        sweeps.append(_arrivals(h, t0, P, span, density, swing))
+    for i, b in _CK.compare(gains, fo, noise):
+        v.kind, v.words = DROPOUT, _in_sweep(lay, i, b)
+        return None, v
+    # the clock's course, and the silences
+    base_ratio = float(clock.a[1])
+    marks = []
+    for m in (mk.start, mk.end):
+        there = float(clock.dac_time(m.at))
+        marks.append((there, 1e6 * (there - m.t), 1e6 * m.sigma_s, 1e6 * (base_ratio - m.ratio), 1e6 * m.sigma_ratio))
+    from dac import thresholds as _T
+    way = _WD.course(marks, sweeps, float(_T.PILOT_HZ))
+    frame_us = 1e6 / rate
+    said = _WD.told(way.steps, way.steps_sigma, frame_us)
+    v.timing = {"walkPpm": way.walk, "ratioSigmaPpm": float(np.max(way.ratio_sigma)),
+                "silences": [{"offUs": float(s), "sigmaUs": float(q), "said": w or "whole"}
+                             for s, q, w in zip(way.steps, way.steps_sigma, said)]}
+    if "slip" in said:
+        g = said.index("slip")
+        more = said.count("slip") - 1
+        v.kind = SLIP
+        v.words = slip_words(1e-6 * float(way.steps[g]), rate, _place(lay, g)) + (f", and {more} more" if more else "")
+        return None, v
+    v.unsure = tuple(i for i, w in enumerate(said) if w)
+    # each sweep, and the quiet stretch before it and after it, where it came
+    n_s = len(lay.sweeps)
+    total = None
+    long_q = lay.quiets[0][1] - lay.quiets[0][0]
+    before, after = [], []
+    for i, (a, _) in enumerate(lay.sweeps):
+        def late(t, i=i):
+            return way.late(i, t)
+        y = P.read(x, clock, a - P.reach, P.n_y, late)
+        total = y if total is None else total + y
+        before.append(P.read(x, clock, lay.quiets[i][0], long_q, late))
+        after.append(P.read(x, clock, lay.quiets[i + 1][0], long_q, late))
+    H = P.response(P.banded(total / n_s))
+    t0, sign = _peak(np.fft.irfft(H, P.n_h), fo)
+    turn = np.exp(2j * np.pi * P.f * t0) * sign
+    K = P.kept(H * turn)
+    noises = [P.kept(P.response(P.banded(q)) * turn) for q in _quiets(before, after, P)]
+    got = _one(c, K, noises, _lowered(before, P), P, t0, sign, v)
+    got.heard_s = mk.start.at / P.fs - mk.start.t + t0
+    return got, v
+
+
+def _quiets(before: Sequence[np.ndarray], after: Sequence[np.ndarray], P: _Plan) -> List[np.ndarray]:
+    """Recordings as long as a sweep's made of the quiet stretches alone, averaged as the sweeps are: each stretch lies as
+    far from its sweep as the next sweep's from it, so what repeats in step with the sweeps does so here. An average is
+    laid end to end, turned over by chance and passing into the next by equal powers, as often as a sweep's length
+    needs."""
+    n = P.n_y * P.m_g
+    sets = [np.mean(np.stack(q), axis=0) for q in (before, after)]
+    long = len(sets[0])
+    r = long // 5
+    up = np.sin(0.5 * np.pi * (np.arange(r) + 0.5) / r)
+    w = np.ones(long)
+    w[:r], w[-r:] = up, up[::-1]
+    sets = [(q - np.mean(q)) * w for q in sets]
+    step = long - r
+    rng = np.random.default_rng(12)
+    out = []
+    for k in range(FLOOR_READS if n < 6e6 else 2):
+        y = np.zeros(n + 2 * long)
+        at = int(rng.integers(0, step))
+        i = k
+        while at + long <= len(y):
+            y[at:at + long] += sets[i % 2] * (1.0 if rng.random() < 0.5 else -1.0)
+            at += step
+            i += 1
+        out.append(y[long:long + n])
+    return out
+
+
+def _lowered(quiet: Sequence[np.ndarray], P: _Plan) -> float:
+    """By how much averaging lowered the noise, dB, as measured: the quiet stretches' own power through the sweep's inverse,
+    each on its own against their average."""
+    if len(quiet) < 2:
+        return 0.0
+    n = _good(len(quiet[0]))
+    w = np.hanning(len(quiet[0]) + 2)[1:-1]
+    f = np.arange(n // 2 + 1) * P.fs_g / float(n)
+    m = (f > ENV_LOW * P.lay.f1) & (f < P.hi)
+    weight = f[m] * _fall(f[m], P.lo, P.hi) ** 2                # (a logarithmic sweep's inverse, in power)
+    each = [np.abs(np.fft.rfft((q - np.mean(q)) * w, n)[m]) ** 2 for q in quiet]
+    whole = np.abs(np.fft.rfft((np.mean(np.stack(quiet), axis=0) - np.mean(quiet)) * w, n)[m]) ** 2
+    return 10.0 * math.log10(float(np.sum(np.mean(each, axis=0) * weight)) / max(float(np.sum(whole * weight)), 1e-300))
+
+
+def _one(c: str, K: np.ndarray, noises: Sequence[np.ndarray], lowered: float, P: _Plan, t0: float, sign: float, v: Verdict
+         ) -> Channel:
+    lay, fo, w_n = P.lay, P.fo, P.w_n
+    a = P.E.of(K)
+    peak = float(np.fft.irfft(K, P.n)[0])
+    size = abs(a[0])
+    env = np.abs(a) / size
+    # the noise, as the response is read
+    reach = max(w_n, int(FLOOR_LEAST_S * fo))
+    heard = [np.abs(P.E.of(q)) / size for q in noises]
+    within = [np.concatenate([e[1:reach + 1], e[-reach:]]) for e in heard]
+    floor_db = _db(max(float(np.max(e)) for e in within))
+    noise_db = _db(math.sqrt(float(np.mean([np.mean(e * e) for e in within]))))
+    echoes, zones = _copies(env, P, floor_db)
     times = []
-    for lv, o in zip(levels, own):
-        t = Times(level_db=lv, before_s=None, after_s=None, over_floor_db=lv - floor_db, own_before_s=o, own_after_s=o)
-        if lv <= floor_db:
-            t.before_why = t.after_why = BELOW_FLOOR
-        else:
-            a = 10.0 ** (lv / 20.0)
-            t.before_s, over_b = _outer(env, fo, a, w_n, -1, zones)
-            t.after_s, over_a = _outer(env, fo, a, w_n, 1)
-            t.before_s, t.after_s = t.before_s or 0.0, t.after_s or 0.0
-            t.before_own = bool(t.before_s <= 1.25 * o)
-            t.after_own = bool(t.after_s <= 1.25 * o)
-            t.before_echo = any(abs(t.before_s - z[0]) < 2.0 / fo + 1e-4 for z in zones)
-            t.before_tol_s = _within_s(env, fo, t.before_s, lv, floor_db, w_n, -1, zones)
-            t.after_tol_s = _within_s(env, fo, t.after_s, lv, floor_db, w_n, 1)
-            if over_b:
-                t.before_s, t.before_tol_s, t.before_why = None, None, BEYOND_WINDOW
-            if over_a:
-                t.after_s, t.after_tol_s, t.after_why = None, None, BEYOND_WINDOW
+    for lv, o in zip(P.levels, P.own):
+        t = Times(level_db=lv, over_floor_db=lv - floor_db, own_before_s=o, own_after_s=o)
+        for name, side in (("before", -1), ("after", 1)):
+            if t.over_floor_db < CLEAR_DB:
+                setattr(t, name + "_why", BELOW_FLOOR)
+                continue
+            _time(t, name, side, env, P, floor_db, echoes, o)
         times.append(t)
-    views, step = ir_views(*_finer(np.fft.irfft(view, n_h), fo))
-    got = Channel(channel=c, peak_s=t0, peak_v=peak * m_o, inverted=sign < 0, floor_db=floor_db, noise_db=noise_db,
-                  lowered_db=10.0 * math.log10(n_sweeps), times=times, echoes=echoes, trace=_trace(env, fo, w_n),
-                  trace_even=_trace(env, fo, w_n, even=True), views=views, step=step, low={"cornerHz": low["cornerHz"], "plain": low["plain"], "error": low["error"]})
-    got.dropouts = _dropouts(each, view, f, X, t0 * 1.0, sign, fo, n_h, lay, pad, m_o)
-    return got
+    low = _low_end(K, P.E.f, lay.f1)
+    view, flat = _filled(K, P.E.f, lay.f1, low)
+    views, step, settled = step_figures(view, flat, low, a, fo, lay.window_s, floor_db, zones, P.wire)
+    return Channel(channel=c, peak_s=t0, peak_v=peak * fo / lay.rate, inverted=sign < 0, floor_db=floor_db, noise_db=noise_db,
+                   lowered_db=lowered, times=times, echoes=echoes, trace=_trace(env, fo, w_n),
+                   trace_even=_trace(env, fo, w_n, even=True), views=views, step=_rounded(step),
+                   step_tol=_step_tolerance(K, noises, step, P, floor_db, zones, v), settled=settled,
+                   low={"cornerHz": low["cornerHz"], "plain": low["plain"], "error": low["error"]}, weak_bins=P.weak)
 
 
-def _echoes(env: np.ndarray, fo: float, lay: _SR.Layout, floor_db: float, n_h: int
-            ) -> Tuple[List[Dict[str, Any]], List[Tuple[float, float]]]:
-    """The harmonics' copies above the floor, to the last order that stands over it (two in a row under it end the
-    search), and the stretches (seconds before the peak) they take up."""
-    out, zones, missed = [], [], 0
-    most = n_h - int(round((lay.sweep_s + 0.1) * fo))
+STEP_PLACES = {"stepRiseUs": 2, "stepOvershootPct": 2, "stepSagPct": 2, "ringKhz": 3}
+
+
+def _rounded(step: Dict[str, Any]) -> Dict[str, Any]:
+    # (+ 0.0: no "-0")
+    return {k: None if step.get(k) is None else _r(step[k], d) + 0.0 for k, d in STEP_PLACES.items()}
+
+
+def _step_tolerance(K, noises, step, P: _Plan, floor_db: float, zones, v: Verdict) -> Dict[str, Optional[float]]:
+    """How far each of the step's figures may differ between two runs: STEP_SURE times what they scatter by as the
+    recording's own noise, taken from its quiet stretches, is added to the response, with what the clock's ratio may be
+    out by added; never under half the last place it is given to."""
+    lay = P.lay
+
+    def read(H):
+        low = _low_end(H, P.E.f, lay.f1)
+        view, flat = _filled(H, P.E.f, lay.f1, low)
+        return step_figures(view, flat, low, P.E.of(H), P.fo, lay.window_s, floor_db, zones, P.wire)[1]
+    many = STEP_READS if P.n < 1 << 20 else 4
+    got = []
+    for j in range(many):
+        q = noises[j % len(noises)]
+        shift = int(P.n * (j + 0.5) / many)
+        got.append(read(K + q * np.exp(-2j * np.pi * np.arange(len(q)) * shift / P.n)))
+    # a ratio out by e delays each frequency by e times the time the sweep has run when it gets there
+    e = 2.0 * 1e-6 * float(v.timing.get("ratioSigmaPpm") or 0.0)
+    L = lay.sweep_s / math.log(lay.f2 / lay.f1)
+    f = np.maximum(P.E.f, lay.f1)
+    turned = read(K * np.exp(-2j * np.pi * P.E.f * e * L * np.log(f / (0.25 * lay.rate))))
+    out: Dict[str, Optional[float]] = {}
+    for k, places in STEP_PLACES.items():
+        if step.get(k) is None:
+            out[k] = None
+            continue
+        d = [g[k] - step[k] for g in got if g.get(k) is not None]
+        noise = STEP_SURE * math.sqrt(float(np.mean(np.square(d)))) if d else 0.0
+        slow = abs(turned[k] - step[k]) if turned.get(k) is not None else 0.0
+        out[k] = float(f"{max(noise + slow, 10.0 ** -places):.2g}")
+    return out
+
+
+def _time(t: Times, name: str, side: int, env: np.ndarray, P: _Plan, floor_db: float, echoes, own: float) -> None:
+    """One level's time on one side, into t."""
+    fo, lv = P.fo, t.level_db
+    level = 10.0 ** (lv / 20.0)
+    at, over = _outer(env, fo, level, P.w_n, side)
+    at = at or 0.0
+    # a copy whose place, or whose own ringing at this level, holds the instant: the two cannot be told apart
+    for e in echoes:
+        if e["side"] != name or e["levelDb"] <= lv:
+            continue
+        near, far = _reach_of(env, fo, lv - e["levelDb"], P, side)
+        place = 1e-3 * e["atMs"]
+        # (a copy is shorter or longer than the response by what the device adds after its filter)
+        if place - near - 1e-3 <= at <= place + far + 1e-3 or (place < at <= place + 3.0 * far + 0.01
+                                                               and _joined(env, fo, level, side, place, at)):
+            setattr(t, name + "_why", COPY.format(order=e["order"]))
+            setattr(t, name + "_order", int(e["order"]))
+            return
+    if over:
+        setattr(t, name + "_why", BEYOND_WINDOW)
+        return
+    less, more = _within_s(env, fo, at, lv, floor_db, P.w_n, side)
+    setattr(t, name + "_s", at)
+    setattr(t, name + "_own", bool(at <= 1.25 * own))
+    setattr(t, name + "_less_s", less)
+    setattr(t, name + "_more_s", more)
+
+
+def _joined(env: np.ndarray, fo: float, level: float, side: int, place: float, at: float) -> bool:
+    """Whether the envelope stays above `level` from a copy's top near `place` out to `at`, but for a millisecond."""
+    n = len(env)
+    i = np.arange(max(1, int((place - 0.001) * fo)), min(int(at * fo) + 1, n // 2 - 1))
+    on = np.flatnonzero(env[i if side > 0 else n - i] > level)
+    return bool(on.size) and int(np.max(np.diff(on), initial=0)) <= 0.001 * fo and on[0] <= 0.003 * fo
+
+
+def _reach_of(env: np.ndarray, fo: float, under_db: float, P: _Plan, side: int) -> Tuple[float, float]:
+    """How far a copy of the response is above a level under_db (negative) from its own top: (towards the response, away
+    from it), at least ECHO_LEAST_S."""
+    n = min(P.n // 2 - 2, int(P.far_s * fo))
+    away, _ = _outer(env, fo, 10.0 ** (under_db / 20.0), n, side)
+    towards, _ = _outer(env, fo, 10.0 ** (under_db / 20.0), n, -side)
+    return max(ECHO_LEAST_S, towards or 0.0), max(ECHO_LEAST_S, away or 0.0)
+
+
+def _copies(env: np.ndarray, P: _Plan, floor_db: float) -> Tuple[List[Dict[str, Any]], List[Tuple[float, float]]]:
+    """The places of the harmonics' copies at which the envelope stands above the floor, for every order to ORDERS_MOST that
+    lies in what is kept of the response: before the peak for a sweep that rises, after it for one that falls; and the
+    stretches those take up that reach into the window (s, negative before the peak)."""
+    lay, fo, n = P.lay, P.fo, P.n
+    side = 1 if lay.direction == _SR.DOWN else -1
+    out, zones = [], []
+    r = int(ECHO_NEAR_S * fo)
     for order in range(2, ORDERS_MOST + 1):
         at = _SR.echo_lead(lay.sweep_s, order, lay.f1, lay.f2)
-        i, r = int(round(at * fo)), int(ECHO_NEAR_S * fo)
-        if at >= 0.9 * lay.sweep_s or i + r >= most:
+        i = int(round(at * fo))
+        if i + r >= min(P.half - int(0.05 * fo), n // 2 - 2):
             break
-        seg = env[n_h - i - r:n_h - i + r + 1]
+        seg = env[i - r:i + r + 1] if side > 0 else env[n - i - r:n - i + r + 1]
         level = _db(float(np.max(seg)))
         if level <= floor_db:
-            missed += 1
-            if missed >= 2:
-                break
             continue
-        missed = 0
-        # it is a copy of the response: over the floor for as long as the response is over (floor - level)
-        under = 10.0 ** ((floor_db - level) / 20.0)
-        # (nearer the peak than half the copy's own lead it is the response, not the copy, that is read)
-        reach = max(2, int(0.5 * i))
-        pre, _ = _outer(env, fo, under, reach, -1)
-        post, _ = _outer(env, fo, under, reach, 1)
-        far, nearer = at + max(ECHO_LEAST_S, pre or 0.0), at - max(ECHO_LEAST_S, post or 0.0)
-        zones.append((max(0.0, nearer), far))
-        out.append({"order": order, "atMs": _ms(at), "levelDb": _r(level, 1), "inWindow": bool(nearer < lay.window_s),
-                    "fromMs": _ms(max(0.0, nearer)), "toMs": _ms(far)})
+        near, far = _reach_of(env, fo, floor_db - level, P, side)
+        near, far = min(near, 0.5 * at), min(far, 0.5 * at)
+        if at - near < lay.window_s:
+            zones.append((side * at - (near if side > 0 else far), side * at + (far if side > 0 else near)))
+        out.append({"order": order, "side": "after" if side > 0 else "before", "atMs": _ms(at), "levelDb": _r(level, 1),
+                    "inWindow": bool(at - near < lay.window_s), "fromMs": _ms(at - near), "toMs": _ms(at + far)})
     return out, zones
-
-
-def _dropouts(each, view, f, X, t0, sign, fo, n_h, lay, pad, m_o) -> List[Dict[str, Any]]:
-    """Where a sweep's recording departs from what the response says it should be: each recording against the sweep
-    through the averaged response, cut to the window. A stretch lost, silent or repeated with its timing held stands
-    out of its neighbours there; distortion does not, since it is as large beside it."""
-    keep = int(max(lay.window_s, PREDICT_LEAST_S) * fo)
-    h = np.fft.irfft(view, n_h)
-    ramp = max(1, keep // 8)
-    w = np.zeros(n_h)
-    w[:keep - ramp] = 1.0
-    w[keep - ramp:keep] = 0.5 + 0.5 * np.cos(np.pi * (np.arange(ramp) + 0.5) / ramp)
-    w[1:] = np.maximum(w[1:], w[:0:-1])
-    made = np.fft.irfft(np.fft.rfft(h * w) * X * np.exp(-2j * np.pi * f * (t0 + pad * m_o / fo)) * sign, n_h)
-    n_sw = int(round(lay.sweep_s * fo))
-    a = pad * m_o
-    ref = made[a:a + n_sw]
-    size = math.sqrt(float(np.mean(ref * ref))) or 1e-300
-    hop = max(1, int(round(DROP_BLOCK_S * fo)))
-    skip = int(round(4.0 / lay.f1 * fo / hop)) + 1
-    out = []
-    for i, y in enumerate(each):
-        d = np.asarray(y[a:a + n_sw], dtype=np.float64) - ref
-        n = len(d) // hop
-        b = np.sqrt(np.mean(d[:n * hop].reshape(n, hop) ** 2, axis=1)) / size
-        r = 20
-        idx = np.clip(np.arange(n)[:, None] + np.arange(-r, r + 1)[None, :], 0, n - 1)
-        med = np.median(b[idx], axis=1)
-        hit = np.flatnonzero((b > 10.0 ** (DROP_OVER_DB / 20.0)) & (b > DROP_TIMES * med))
-        hit = hit[(hit >= skip) & (hit < n - 2)]
-        last = None
-        for k in hit:
-            if last is None or k - last > 4:
-                at = lay.sweeps[i][0] / lay.rate + k * hop / fo - lay.start_mark[0] / lay.rate
-                out.append({"sweep": i + 1, "atS": float(at), "departsDb": _r(_db(b[k]), 1)})
-            last = k
-    return out
 
 
 def _trace(env: np.ndarray, fo: float, w_n: int, even: bool = False) -> Tuple[np.ndarray, np.ndarray]:

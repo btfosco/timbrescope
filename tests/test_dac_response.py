@@ -132,7 +132,7 @@ def test_the_floor_falls_by_3_db_as_the_sweeps_double_and_dB_for_dB_with_the_lev
 
 # ---- the harmonics' echoes -------------------------------------------------------------------------------------------
 
-def test_the_echoes_are_placed_marked_and_left_out_of_the_times():
+def test_the_echoes_are_placed_marked_and_no_time_is_read_off_them():
     """a2 x^2 of a sine of amplitude a gives a second harmonic a2 a / 2 of it: at a2 = 0.02 and -20 dBFS, -60 dB. The
     sweep's inverse holds a harmonic at that ratio."""
     sig = made(window=0.6, length=4.0)
@@ -148,8 +148,14 @@ def test_the_echoes_are_placed_marked_and_left_out_of_the_times():
     assert e["levelDb"] == pytest.approx(-60.0 - 20 * math.log10(c.peak_v / 2.83), abs=1.5)
     flat = RP.Linear(0.01)
     assert heard(sig, flat).channels["L"].peak_v == pytest.approx(2.83 * 2 * flat.edge, rel=0.01), "its share of the band"
+    # (the copy stands over -60 and -80 dB before the peak: no time is given that would end on it, and none is shortened)
     for a, b in zip(clean.times, c.times):
-        assert b.before_s == pytest.approx(a.before_s, abs=1e-4), "an echo is no ringing"
+        assert b.after_s == pytest.approx(a.after_s, abs=1e-4), "nothing falls after the peak"
+        if b.level_db > e["levelDb"]:
+            assert b.before_s == pytest.approx(a.before_s, abs=1e-4)
+        else:
+            assert b.before_s is None and b.before_why == R.COPY.format(order=2) and b.before_order == 2
+            assert b.to_json()["beforeCode"] == R.CODE_COPY
 
 
 def test_an_echo_outside_the_window_is_listed_as_outside():
