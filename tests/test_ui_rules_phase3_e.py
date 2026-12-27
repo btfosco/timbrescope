@@ -133,7 +133,7 @@ def test_in_the_strip_over_the_results_the_dac_page_s_cards_follow_one_another(o
 
 @need_browser
 def test_a_folded_card_keeps_its_stack(on):
-    got = on("an", "await go('signal'); $('#panels .panel[data-panel=\"generator\"] .panel-fold').click(); draw(); return stacks();")
+    got = on("an", "await go('signal'); const c = () => $('#panels .panel[data-panel=\"generator\"]'); c().querySelector('.panel-fold').click(); await until(() => c().classList.contains('folded') && c().querySelector('.panel-fold').getAttribute('aria-expanded') === 'false'); return stacks();")
     assert titles(got) == CARDS["signal"]
     side_by_side(got)
 

@@ -1090,6 +1090,7 @@
         $('panels').classList.remove('recipes-page');
         QA.setHTML($('panels'), QA.panels('analyzer'));
         QA.setHTML($('pageExtra'), QA.pages.extra('analyzer'));
+        placePanels();                                             // (after the results, if a measurement's page was the last one drawn)
       }
       ['tilesHead', 'tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
       // asked before quitting; or the analyzer's own figures: its sheet, its readout and its 384 kHz check's, which need

@@ -925,6 +925,9 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 @container page (min-width: 940px) { main.meas :is(.page-stacks, .page-stacks .cr-stacks, .page-stacks .cr-stack) { display: contents; } }
 main.meas .panels > :has(~ .page-stacks) { grid-column: 1 / -1; }
 #app.arr-C main.meas :is(.page-stacks, .page-stacks .cr-stacks, .page-stacks .cr-stack) { display: contents; }
+/* a folded card has its stack's width, as an open one has; in the strip, where the cards stand side by side, only the height of its head */
+:is(.page-stacks, .cr-stack) > .panel.folded { align-self: stretch; }
+#app.arr-C main.meas .page-stacks .panel.folded { align-self: flex-start; }
 .cr-hint { font-size: 11px; line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; } .cr-hint.bad { color: var(--danger); } .cr-f .cr-hint { display: block; }
 .tag.tok { background: var(--ok-weak); color: var(--ok); }
 .field.tok { background: transparent; border-style: dashed; } .field.tok input { color: var(--text-2); }
