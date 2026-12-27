@@ -1977,7 +1977,7 @@ def _several_said(fam: Optional[str], words: str, reasons: Dict[str, Any]) -> Di
             ok_, of = int(m.group(1)), int(m.group(2))
             # (each class as the record counts it: "10 could not show a slip of one frame; 3 could show no slip at all")
             parts = [x.strip().rstrip(".") for x in words.split(";")[1:]
-                     if re.match(r"\s*\d+ (?:could not show|could show no slip|(?:is|are) not judged|(?:has|have) a disturbed)", x)]
+                     if re.match(r"\s*\d+ (?:could not show|could show no slip|(?:is|are) not judged|(?:has|have) a (?:disturbed|small difference))", x)]
             # (its cell short: "10 could not show one frame, 3 could show no slip at all", never a bare "3 none")
             short = [re.sub(r" could not show a slip of one frame$", " could not show one frame", x) for x in parts]
             cell = ", ".join(short) if parts else "no break shown"

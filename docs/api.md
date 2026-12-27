@@ -3827,6 +3827,34 @@ record with any other flag fails the check as usual. Each record tested in this 
 `near` (the lines close to the tone, `hz` and `dbv`), `lineHz` and `lineDbv` (the strongest other line) and `noiseDbv`
 (dB re 1 V RMS).
 
+A record whose period comparison flagged a block (`periods.<ch>.flagged`) is judged by the size of the difference, given
+as the smallest slip that would make the block differ as much. From 100 ns (`PERIOD_SLIP_FAILS_S` in
+`dac/pathcheck.py`) the record fails, as with `"None"`. The bound is a time and not a share of the file's frame, because
+the size of a disturbance in time does not follow the sample rate. It is less than one transport frame or sample of any
+stream a player sends today (0.33 µs for DSD2048 in 32-bit frames or PCM at 3.072 MHz). A smaller difference is
+`cannot tell`, unless the tone's timing shows a lasting shift on either channel, as after a dropout, a repeat or a splice:
+then the record fails too. `reasons` gives `small-departure` for a record that is `cannot tell` in this way, its part has
+`smallDeparture` true and `figures.smallDepartures` lists these records. They do not fail the check, so later DAC
+measurements are not refused. With `"None"`, every flagged block fails, and none of the following fields exist.
+
+- `periods.<ch>.slipS`: the size as a slip, in seconds, of the largest flagged block. It is null, and the record fails, if
+  no slip makes as much, or if the signal has no line to work it out from (an impulse, a gated tone).
+- `periods.<ch>.frameS`: one frame of the file, in seconds (one DoP frame for DSD).
+- `periods.<ch>.judged`: `failed` or `cannot tell`.
+- `periods.<ch>.lastingShift`, on every channel of such a record: `{"available": false, "why"}` if the signal is not one
+  steady tone or the record is too short, else `available` true with these fields:
+  - `shifted`: whether a lasting shift was found. This is a step in the tone's timing over 6 times the largest that the
+    same fit finds at the other places of the record. The timing is read in pieces of about 10 ms, and a clock's offset
+    and drift are fitted with the step.
+  - `shiftS` and `atS`: the step found, positive if the signal comes later after it, and its place in the record, whether
+    or not it counts as a shift. The step is known only to whole cycles of the tone.
+  - `times` and `places`: how many times the largest step elsewhere it is, and how many other places there were.
+  - `noMoreThanS`: the smallest shift that would have been found wherever the slip could lie. It is null if a slip could
+    lie where none can be found.
+  - `at`: the step fitted at the flagged place, `{atS, stepS, noMoreThanS}`. If either of two periods can hold the
+    disturbance, both places are listed, because the comparison shows only that the two differ. The times in `flagged` are
+    those of the later period.
+
 Every reading named after a clause has the departure "the player converts the files before the DAC, so this is a
 reading of the player and the DAC together", so none is named "AES17" alone. Texts that otherwise say "the DAC's rate"
 say "the file's rate". The DSD filter's response and 3 dB point (`dsdFilter`, `dsdFilterCut`) are withheld, with the

@@ -245,7 +245,8 @@ INFO = {
                   "periods unlike their neighbours, a splice in the samples, and the timing tones round a record. "
                   "Failed: something was found in a record, said in its row; results that use the record may be "
                   "withheld or marked, the notice says which; measure again. Inconclusive: a record could not show a "
-                  "slip as small as one sample.",
+                  "slip as small as one sample, or, with a player that converts the files, two of its periods differ by "
+                  "less than a slip of 100 ns would make them.",
     "channels": "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its "
                 "own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on "
                 "both.",
@@ -1703,6 +1704,9 @@ REASONS = {
     "player-tones": _r("inconclusive", "possibly player's tones", "The flagged block may be the converting player's own tones.",
                        "The flagged block may be a break in the stream, or come from other lines in the record or the player's "
                        "filter settling at the record's start or end."),
+    "small-departure": _r("inconclusive", "small period difference", "Two periods differ by less than a slip of 100 ns.",
+                          "Two successive periods differ by less than a slip of 100 ns would make them. Noise or a slow drift "
+                          "can do this."),
     "line-unexplained": _r("failed", "unexplained line", "A strong line at a frequency where no image is expected.",
                            "There is a strong line at a frequency that is not an image of the tone at any standard "
                            "sample rate.",
@@ -2273,6 +2277,8 @@ _FINDINGS = (
     (re.compile(r"^(?:The other lines and the noise in this record can shift a block|The player's filter is still settling)\b.*"),
      "disturbed block or player's own tones"),
     (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a period unlike its neighbours at \1"),
+    (re.compile(r"^Two successive periods differ\b.*? into the record \((L|R)\)\..*"), r"a small difference between periods (\1)"),
+    (re.compile(r"^what follows (\S+ \S+) into the record is shifted by (\S+ \S+).*"), r"a shift of \2 from \1 on"),
     (re.compile(r"^the predictor finds a splice\b.*"), "a splice in the samples"),
     (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the timing tones"),
     (re.compile(r"^the stream reported (.*)"), r"the stream counted \1"),

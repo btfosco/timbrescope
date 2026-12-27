@@ -175,6 +175,20 @@ PREDICT_OWN_UNDER_DB = 40.0    # [design 6.2] continuity: the predictor follows 
                                # whose sent signal's own lines (a square's harmonics) lie together this far under its
                                # tone; a square's edges read as splices (an assumption: smooth harmonics this low raise
                                # the residual's deviation, never a spike)
+PERIOD_SLIP_FAILS_S = 100e-9   # [issue 7] continuity, the player stated as converting the files: a flagged period block fails
+                               # from the power that a slip of this many seconds would give it; a smaller one is a doubt. A
+                               # time, not a share of the file's frame, as the size of a disturbance in time does not follow
+                               # the rate. It is under one transport frame or sample of any stream a player sends today
+                               # (0.33 us: DSD2048 in 32-bit frames, or PCM at 3.072 MHz), and ten times over the block that
+                               # a bench's faultless run had flagged (9.4 ns)
+SHIFT_PIECE_S = 0.010          # ... and the tone's timing is then followed through the record in pieces of about this long, of
+SHIFT_PIECES_MOST = 400        # whole cycles, no more than this many (longer ones in a long record),
+SHIFT_PLACES_LEAST = 20        # with this many other places at least to hold a step in it against
+SHIFT_TIMES = 6.0              # ... a step is a lasting shift over this many times the largest at the other places: of 9600
+                               # records of noise and wander alone, made for this figure, two stood higher (6.1 and 6.3)
+SHIFT_NEAR_PIECES = 3          # ... places this many pieces from it or nearer are not "other"
+SHIFT_ALONE_TIMES = 6.0        # a piece off the median of the five round it by this many robust deviations of the change from
+                               # one piece to the next is a moment's disturbance, not a shift, and is left out
 DOP_MATCH_DB = 1.0             # [design 6.2 DoP, 4.2]: the decoded tone's THD+N and noise match the stream's own within
                                # this (an assumption)
 DOP_UNLOCKED_THDN_DB = -30.0   # [design 4.4]: a DoP stream played as PCM is a hiss near -50 dBFS with the tone about
@@ -2119,16 +2133,53 @@ SLIP_AT = (0.25, 0.5, 0.75)     # ... as are the places in a period (shares of i
 SLIP_PERIODS = 16               # record's periods it is tried in, spread evenly
 
 
-def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
-    """[design 6.2]: each period against the others. Successive periods are differenced, so a one-off change (a dropout,
-    a repeat, a splice, and the shift they leave after them) stands in one or two differences only; each block of a
-    difference is held against the median block and, with PERIOD_SAME_PLACE_MIN differences or more, against the same
-    place in the other differences. What every period carries at the same place (an impulse resampled from a capture
-    rate near the DAC's, whose error depends on where the grid falls) is then not taken for a departure. A period
-    shorter than a block (a tone at a quarter of the rate: four frames) is judged over as many successive differences as
-    make a block: alone, a difference of four frames is a power read from four samples of noise, and among some 67,000
-    of them at 192 kHz one stood ten times over the median on a clean simulated DAC. The program's own check:
-    [design 6.2] asks for "each period of the signal against the mean of all periods"."""
+@dataclasses.dataclass
+class _PeriodBlocks:
+    """The blocks the period comparison [design 6.2] is made of: a channel's record x at fs, P periods of L samples, each
+    difference of two in k blocks of blk samples (pos: the block each place of a period lies in), `many` differences
+    read together where a period is shorter than a block (group: which row each difference is in; first, size: each row's
+    first difference and how many it holds). p[row, block] is the power, judged the blocks that are looked at. p is None
+    where there are too few blocks to compare."""
+    x: np.ndarray
+    fs: float
+    P: int
+    L: int
+    blk: int
+    rows: int
+    k: int
+    many: int
+    pos: Optional[np.ndarray] = None
+    p: Optional[np.ndarray] = None
+    group: Optional[np.ndarray] = None
+    first: Optional[np.ndarray] = None
+    size: Optional[np.ndarray] = None
+    judged: Optional[np.ndarray] = None
+
+    def held_against(self, p: np.ndarray) -> Tuple[float, np.ndarray]:
+        """(the median block, what each block is held against)."""
+        base = float(np.median(p[self.judged]))
+        here = np.median(p, axis=0) if self.rows >= PERIOD_SAME_PLACE_MIN else np.zeros(self.k)
+        return base, np.broadcast_to(np.maximum(base, here)[None, :], p.shape)
+
+    def over(self, base: float, ref: np.ndarray) -> np.ndarray:
+        """The blocks (row, block) that stand over it."""
+        return np.argwhere(self.judged & (self.p > (ref if base <= 0 else BURST_TIMES * ref)))
+
+    def mean_period(self) -> np.ndarray:
+        return self.x[:self.P * self.L].reshape(self.P, self.L).mean(axis=0)
+
+    def moved_by(self, y: np.ndarray, samples: float) -> np.ndarray:
+        """The power that a shift of that many samples gives each place's block, from the mean period y less itself shifted."""
+        kk = np.fft.rfftfreq(self.L) * self.L
+        moved = np.fft.irfft(np.fft.rfft(y) * np.exp(-2j * math.pi * kk * samples / self.L), n=self.L)
+        one = np.bincount(self.pos, weights=(y - moved) ** 2, minlength=self.k) / np.bincount(self.pos, minlength=self.k)
+        # (periods shorter than a block: a slip's shift over one period's worth of places, split at worst evenly between two
+        # groups)
+        return one if self.many == 1 else one / (2.0 * float(np.max(self.size)))
+
+
+def _period_blocks(part: Part, ch: str) -> Optional[_PeriodBlocks]:
+    """The blocks of _period_bursts for one channel; None without two whole periods on the grid."""
     g = part.grid
     if g is None or int(g.periods) < 2 or int(g.period) <= 0:
         return None
@@ -2143,7 +2194,7 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
     n_d = rows
     rows = max(1, n_d // many)            # the last group takes the remainder
     if rows * k < 2 * BURST_EDGE_BLOCKS + 3:
-        return {"flagged": [], "blocks": int(rows * k)}
+        return _PeriodBlocks(x, fs, P, L, blk, rows, k, many)
     pos = np.minimum(np.arange(L) // blk, k - 1)
     p = np.stack([np.bincount(pos, weights=row ** 2, minlength=k) for row in d]) / np.bincount(pos, minlength=k)
     group = np.minimum(np.arange(n_d) // many, rows - 1)
@@ -2156,17 +2207,28 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
     judged[:BURST_EDGE_BLOCKS] = False
     judged[rows * k - BURST_EDGE_BLOCKS:] = False
     judged = judged.reshape(rows, k)
+    return _PeriodBlocks(x, fs, P, L, blk, rows, k, many, pos, p, group, first, size, judged)
 
-    def held_against(p: np.ndarray) -> Tuple[float, np.ndarray]:
-        """(the median block, what each block is held against)."""
-        base = float(np.median(p[judged]))
-        here = np.median(p, axis=0) if rows >= PERIOD_SAME_PLACE_MIN else np.zeros(k)
-        return base, np.broadcast_to(np.maximum(base, here)[None, :], p.shape)
-    base, ref = held_against(p)
-    if base <= 0:
-        hits = np.argwhere(judged & (p > ref))
-    else:
-        hits = np.argwhere(judged & (p > BURST_TIMES * ref))
+
+def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
+    """[design 6.2]: each period against the others. Successive periods are differenced, so a one-off change (a dropout,
+    a repeat, a splice, and the shift they leave after them) stands in one or two differences only; each block of a
+    difference is held against the median block and, with PERIOD_SAME_PLACE_MIN differences or more, against the same
+    place in the other differences. What every period carries at the same place (an impulse resampled from a capture
+    rate near the DAC's, whose error depends on where the grid falls) is then not taken for a departure. A period
+    shorter than a block (a tone at a quarter of the rate: four frames) is judged over as many successive differences as
+    make a block: alone, a difference of four frames is a power read from four samples of noise, and among some 67,000
+    of them at 192 kHz one stood ten times over the median on a clean simulated DAC. The program's own check:
+    [design 6.2] asks for "each period of the signal against the mean of all periods"."""
+    b = _period_blocks(part, ch)
+    if b is None:
+        return None
+    x, fs, P, L, blk, rows, k, many = b.x, b.fs, b.P, b.L, b.blk, b.rows, b.k, b.many
+    if b.p is None:
+        return {"flagged": [], "blocks": int(rows * k)}
+    pos, p, group, first, size, judged, n_d = b.pos, b.p, b.group, b.first, b.size, b.judged, P - 1
+    base, ref = b.held_against(p)
+    hits = b.over(base, ref)
     starts = np.arange(k) * blk
     ends = np.append(starts[1:], L)
     # difference i is period i + 1 less period i: a departure is placed in the later period (a group of them: at its
@@ -2185,19 +2247,11 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
     # three periods they are half of them, and in one of six they may be what raises the median past the slip
     rate = float(getattr(part.spec, "rate", 0) or 0)
     if rate > 0 and np.any(judged):
-        y = x[:P * L].reshape(P, L).mean(axis=0)
-        kk = np.fft.rfftfreq(L) * L
+        y = b.mean_period()
         place = np.maximum(np.max(np.where(judged, ref, 0.0), axis=0), max(base, 1e-30) * 1e-6)
 
-        def moved_by(frames: float) -> np.ndarray:
-            moved = np.fft.irfft(np.fft.rfft(y) * np.exp(-2j * math.pi * kk * frames * (fs / rate) / L), n=L)
-            one = np.bincount(pos, weights=(y - moved) ** 2, minlength=k) / np.bincount(pos, minlength=k)
-            # (periods shorter than a block: a slip's shift over one period's worth of places, split at worst evenly
-            # between two groups)
-            return one if many == 1 else one / (2.0 * float(np.max(size)))
-
         def times_for(frames: float) -> float:
-            times = moved_by(frames) / (BURST_TIMES * place)
+            times = b.moved_by(y, frames * (fs / rate)) / (BURST_TIMES * place)
             times[~np.any(judged, axis=0)] = 0.0
             return float(np.max(times))
         best = out["oneFrameTimes"] = times_for(1)
@@ -2235,13 +2289,156 @@ def _period_bursts(part: Part, ch: str) -> Optional[Dict[str, Any]]:
                     for j, one in zip((i, i + 1), parts):
                         if j < n_d:
                             slip[group[j]] += one / size[group[j]]
-                    b, r = held_against(p + slip)
-                    if not np.any(judged & (slip > (BURST_TIMES * r if b > 0 else r))):
+                    med, r = b.held_against(p + slip)
+                    if not np.any(judged & (slip > (BURST_TIMES * r if med > 0 else r))):
                         return False
             return True
         least = _least_shift(caught, 2.0 / math.pi / math.sqrt(best), 0.5 * L * rate / fs) if best > 0 else None
         out["smallestSlipS"] = None if least is None else least / rate
     return out
+
+
+def _period_size(part: Part, ch: str) -> Dict[str, Any]:
+    """How large the flagged blocks of _period_bursts are, as a slip [issue 7]: {"slipS" (the least shift in seconds that
+    gives a block the power of the one that needs the most; None where no shift does, or where it is not known), "count"
+    (the blocks flagged), "blockS" (a block's length), "at" (where the first lies: the seconds into the record in the later
+    of the two periods compared, and in the earlier one unless the difference after it shows which it is), "spans" ((from,
+    to) in the record, a flagged block each: where a slip that made it would lie)}.
+
+    The shift is worked out from the signal's own lines alone, as they stand in the record's mean period: the noise in it,
+    shifted with them, would add to what a slip makes and have it read too small. For a small shift the power goes as its
+    square, and never faster for a larger one, so a slip worked out by the square is never over the real one: from there it
+    is looked for (_least_shift). A signal with no line to go by (an impulse), or one gated on and off, whose slip would not
+    show in its silence, has no size."""
+    from dac.assent import GATED_KINDS
+    b = _period_blocks(part, ch)
+    hits = b.over(*b.held_against(b.p))
+    starts, t = np.arange(b.k) * b.blk, 1.0 / b.fs
+    ends = np.append(starts[1:], b.L)
+    at_hits, spans = {(int(i), int(j)) for i, j in hits}, []
+    for i, j in hits:
+        # period d + 1 less period d: a slip in the earlier one shows up to where it lies, one in the later from there on
+        d0, d1 = int(b.first[i]), int(b.first[i] + b.size[i] - 1)
+        spans.append((float((d0 * b.L + starts[j]) * t), float(((d1 + 1) * b.L + ends[j]) * t)))
+    i, j = (int(v) for v in hits[0])
+    later = float(((b.first[i] + b.size[i] / 2.0 + 0.5) * b.L + (starts[j] + ends[j]) / 2.0) * t)
+    at = [later] if b.many > 1 or (i + 1, j) in at_hits else [later - b.L * t, later]
+    out = {"slipS": None, "count": int(len(hits)), "blockS": b.blk * t, "at": at, "spans": spans}
+    lines = [ln for ln in getattr(part.sent, "lines", ()) or () if ln.channel == ch and float(ln.amp) > 0 and float(ln.freq) > 0]
+    if not lines or getattr(part.spec, "kind", None) in GATED_KINDS:
+        return out
+    Y = np.fft.rfft(b.mean_period())
+    own = [k for k in (int(round(float(ln.freq) * b.L * t)) for ln in lines) if 0 < k < len(Y)]
+    kept = np.zeros_like(Y)
+    kept[own] = Y[own]
+    y, tiny = np.fft.irfft(kept, n=b.L), 1e-3
+    one = b.moved_by(y, tiny)
+    power = np.array([b.p[i, j] for i, j in hits])
+    with np.errstate(divide="ignore"):
+        each = tiny * np.sqrt(power / one[hits[:, 1]])
+    n = int(np.argmax(each))
+    j = int(hits[n, 1])
+    half = 0.5 * b.fs / float(max(lines, key=lambda ln: float(ln.amp)).freq)         # (half a cycle of its strongest line)
+    if math.isfinite(each[n]):
+        got = _least_shift(lambda s: b.moved_by(y, s)[j] >= power[n], float(each[n]) * (1.0 + 1e-6), half)
+        out["slipS"] = None if got is None else got * t
+    return out
+
+
+def _lasting_shift(part: Part, ch: str, spans: Sequence[Tuple[float, float]] = (), asked: Sequence[float] = ()) -> Dict[str, Any]:
+    """Whether the tone is shifted for good at some place of the record, as it is after a dropout, a repeat or a splice and
+    not after a disturbance that passes [issue 7]. The tone's timing is read in pieces of about SHIFT_PIECE_S, of whole
+    cycles; a constant, a slope and a curvature (what a clock's offset and drift leave, dac.clock.fit) and one step are fitted
+    to it by least squares, the step at every place between two pieces in turn, then finer round the best. The place where the
+    step stands highest over the fit's own noise is held against the other places with that step taken off, so a real shift
+    does not hide itself in what it is held against: over SHIFT_TIMES the largest there it is a shift. A piece whose timing
+    stands alone against the five round it is left out.
+
+    {"available": False, "why"} where the record can't show it, else {"available": True, "shifted", "shiftS" (the step at
+    that place, later being positive), "atS", "times" (how many times the largest elsewhere), "places" (how many others),
+    "noMoreThanS" (the least step that would have been called a shift wherever in `spans` it lay; None where some place in
+    them can't show one), "at" (the step fitted at each of `asked`: {"atS", "stepS", "noMoreThanS"})}. The tone's phase knows a
+    shift only to whole cycles: one of whole cycles is not seen, and a larger one reads less by them."""
+    ln = _one_tone(part, ch)
+    if ln is None:
+        return {"available": False, "why": "its signal is not one steady tone"}
+    g, f = part.grid, float(ln.freq)
+    x, fs = np.asarray(g.left if ch == "L" else g.right, dtype=np.float64), float(g.fs)
+    cycles = max(1, int(round(max(SHIFT_PIECE_S, len(x) / fs / SHIFT_PIECES_MOST) * f)))
+    m = int(round(cycles * fs / f))
+    N = int(math.ceil(len(x) / m))
+    short = {"available": False, "why": "it is too short"}
+    if m < 8 or N < 3 or m > len(x):
+        return short
+    at = np.round(np.linspace(0, len(x) - m, N)).astype(int)         # (they cover the record, ends and all)
+    th = 2.0 * np.pi * f / fs * np.arange(m)
+    c = np.linalg.pinv(np.stack([np.cos(th), np.sin(th), np.ones(m)], axis=1)) @ np.stack([x[a:a + m] for a in at], axis=1)
+    z = (c[0] - 1j * c[1]) * np.exp(-2j * np.pi * ((f * at / fs) % 1.0))
+    if not np.min(np.abs(z)) > 0:
+        return {"available": False, "why": "its tone is not there throughout"}
+    late = -np.unwrap(np.angle(z / z[N // 2])) / (2.0 * np.pi * f)
+    alone = np.abs(late - np.array([np.median(late[max(0, i - 2):i + 3]) for i in range(N)]))
+    ok = alone <= SHIFT_ALONE_TIMES * _PREDICT_SD * float(np.median(np.abs(np.diff(late)))) + 1e-18
+    u = np.linspace(-1.0, 1.0, N)
+    if np.count_nonzero(ok) < 5:
+        return short
+    Q, _ = np.linalg.qr(np.stack([np.ones(N), u, u * u], axis=1)[ok])
+    left = late[ok] - Q @ (Q.T @ late[ok])
+
+    def step_at(places: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """A step of one at each place (samples), what the drift can't follow of it, and its size."""
+        H = np.clip((at[:, None] + m - places[None, :]) / m, 0.0, 1.0)[ok]
+        H = H - Q @ (Q.T @ H)
+        return H, np.sqrt(np.sum(H * H, axis=0))
+    places = at[1:].astype(float)
+    H, size = step_at(places)
+    seen = size > 1e-3
+    size = np.where(seen, size, 1.0)
+    over = np.where(seen, H.T @ left / size, 0.0)
+    best = int(np.argmax(np.abs(over)))
+    # (then between those places, a tenth of a piece at a time: a step within a piece leaves that piece's timing between)
+    fine = places[best] + m * np.linspace(-1.0, 1.0, 21)
+    fine = fine[(fine > at[0]) & (fine < at[-1] + m)]
+    F, wide = step_at(fine)
+    here = np.where(wide > 1e-3, F.T @ left / np.maximum(wide, 1e-3), 0.0)
+    n = int(np.argmax(np.abs(here)))
+    rest = np.where(seen, H.T @ (left - F[:, n] * here[n] / wide[n]) / size, 0.0)
+    others = seen & (np.abs(np.arange(N - 1) - best) > SHIFT_NEAR_PIECES)
+    if np.count_nonzero(others) < SHIFT_PLACES_LEAST:
+        return short
+    ref = max(float(np.max(np.abs(rest[others]))), 1e-18)
+    times = float(abs(here[n]) / ref)
+    out = {"available": True, "shifted": bool(times > SHIFT_TIMES), "shiftS": float(here[n] / wide[n]),
+           "atS": float(fine[n] / fs), "times": times, "places": int(np.count_nonzero(others)), "noMoreThanS": None}
+    if len(spans):
+        a, b = np.array(spans, dtype=float).T * fs
+        inside = np.any((places[:, None] > a[None]) & (places[:, None] < b[None]), axis=1)
+        _, size = step_at(np.unique(np.concatenate([a, b, places[inside]])))
+        if np.min(size) > 1e-3:
+            out["noMoreThanS"] = SHIFT_TIMES * ref / float(np.min(size))
+    if len(asked):
+        H, size = step_at(np.array(asked, dtype=float) * fs)
+        out["at"] = [{"atS": float(t), "stepS": float(v / q ** 2) if q > 1e-3 else None,
+                      "noMoreThanS": float(SHIFT_TIMES * ref / q) if q > 1e-3 else None}
+                     for t, v, q in zip(asked, H.T @ left, size)]
+    return out
+
+
+def _small_words(ch: str, times: float, size: Mapping[str, Any], shift: Mapping[str, Any]) -> str:
+    """What a flagged period block smaller than PERIOD_SLIP_FAILS_S is said to be, with its size and what the tone's timing
+    shows after it (dac.names._FINDINGS knows it by its first words)."""
+    n, least = size["count"], shift.get("noMoreThanS")
+    much = f" by {_X.num(times)} times the usual power" if math.isfinite(times) else ""
+    where = " or ".join(dict.fromkeys(_time(t) for t in size["at"]))
+    said = (f"Two successive periods differ{much} in {n} block{'s' * (n != 1)} of about {_time(round(size['blockS'], 4))}, "
+            f"{'the first ' if n != 1 else ''}{where} into the record ({ch}). That is as much as a slip of {_time(size['slipS'])} would "
+            f"make, and a slip of {_time(PERIOD_SLIP_FAILS_S)} or more fails.")
+    if not shift.get("available"):
+        return f"{said} Whether the signal is shifted after it can't be checked in this record, because {shift.get('why')}."
+    if least is None or least >= size["slipS"]:
+        return (f"{said} A shift of that size that lasts after it can't be ruled out, because the tone's timing varies too much "
+                f"in the rest of the record.")
+    return f"{said} Nothing after it is shifted by more than {_time(least)}."
 
 
 def _predictor_span(part: Part, ch: str) -> Optional[np.ndarray]:
@@ -2503,7 +2700,7 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     checked, nc, nt = list(f.get("checked") or []), list(f.get("notChecked") or []), list(f.get("notTimed") or [])
     dep, aside = list(f.get("pilotDeparts") or []), list(f.get("setAside") or [])
     doubt = [lb for lb, x in parts.items() if isinstance(x, Mapping) and lb not in dep and lb not in aside
-             and not x.get("playerTones") and (
+             and not x.get("playerTones") and not x.get("smallDeparture") and (
         (x.get("pilots") or {}).get("word") == "cannot tell" or x.get("blocks") == "cannot tell")]
     each: Dict[str, Any] = {}
     for lb, x in parts.items():
@@ -2511,6 +2708,7 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
             each[lb] = ["flagged"]
     for code, labels in (("pilots-depart", dep), ("set-aside", aside), ("untimed", nt), ("coarse-slip", nc),
                          ("pilots-unclear", doubt), ("player-tones", list(f.get("playerTones") or [])),
+                         ("small-departure", list(f.get("smallDepartures") or [])),
                          (LOST, list(f.get("lostIn") or []))):
         for lb in labels:
             if lb not in each or "flagged" not in each[lb]:
@@ -2539,6 +2737,9 @@ def _short_continuity(pc: PathCheck) -> PathCheck:
     tones = list(f.get("playerTones") or [])
     if tones:
         bits.append(f"{len(tones)} {'has' if len(tones) == 1 else 'have'} a disturbed block or the player's own tones")
+    few = list(f.get("smallDepartures") or [])
+    if few:
+        bits.append(f"{len(few)} {'has' if len(few) == 1 else 'have'} a small difference between periods")
     if f.get("leftOut"):
         bits.append(f"{len(f['leftOut'])} left out of the run")
     detail = bits[0][:1].upper() + bits[0][1:] + ("; " + "; ".join(bits[1:]) if bits[1:] else "") + "."
@@ -2701,6 +2902,36 @@ def player_tones(part: Part) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
     return " ".join(said), got
 
 
+def _periods_judged(part: Part, frame_s: float, info: Dict[str, Any], flags: Dict[str, List[str]],
+                    sizes: Mapping[str, Dict[str, Any]]) -> List[str]:
+    """The flagged periods of one record where the player is stated as converting the files (converting) [issue 7]: sizes
+    has each flagged channel's (_period_size). A block that only a slip of PERIOD_SLIP_FAILS_S or more would make fails, as
+    every flag does with a player that converts nothing, and so does a smaller one in a record whose tone, on either
+    channel, is shifted for good (_lasting_shift). Any other is a doubt, said with its size: the list returned. A failure
+    goes into flags, and each channel's figures into info["periods"]."""
+    periods, said = info["periods"], []
+    spans = [s for size in sizes.values() for s in size["spans"]]
+    asked = sorted({t for size in sizes.values() for t in size["at"]})
+    shifts = {ch: _lasting_shift(part, ch, spans, asked) for ch in periods}
+    moved = [ch for ch, s in shifts.items() if s.get("shifted")]
+    little = [ch for ch, size in sizes.items() if size["slipS"] is not None and size["slipS"] < PERIOD_SLIP_FAILS_S]
+    for ch, pb in periods.items():
+        pb["lastingShift"] = shifts[ch]
+        if ch not in sizes:
+            continue
+        doubt = ch in little and not moved
+        pb.update(slipS=sizes[ch]["slipS"], frameS=frame_s, judged="cannot tell" if doubt else "failed")
+        if doubt:
+            said.append(_small_words(ch, pb["worstTimes"], sizes[ch], shifts[ch]))
+        else:
+            flags.setdefault(f"a period departs from the periods beside it {_time(pb['flagged'][0])} into the record", []).append(ch)
+    if little and moved:
+        # (said where a size alone would have left a doubt: a larger slip's shift is known only to whole cycles of the tone)
+        s = shifts[max(moved, key=lambda ch: shifts[ch]["times"])]
+        flags.setdefault(f"what follows {_time(s['atS'])} into the record is shifted by {_time(abs(s['shiftS']))}", []).extend(moved)
+    return said
+
+
 def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False) -> PathCheck:
     # [design 6.2] dropouts and data errors, the program's own check: the stream's flags, the block report of
     # [design 7.3], the pilots of [design 8.5] (a part with no tone strong enough to time, [design errata E19]), each
@@ -2727,6 +2958,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
                                          # read inside the pilots' span, can't clear it [design 7.3; design errata E19]
     not_timed: List[str] = []            # records with no smallest slip at all: nothing in them was checked
     tones: Dict[str, str] = {}           # records whose flagged block a converting player's own tones may be: why (player_tones)
+    small: Dict[str, str] = {}           # records of a converting player whose flagged periods are too small for a slip: said
     by_blocks: Dict[str, Tuple[str, bool]] = {}   # records whose slip quoted rests on their block check: what it tried,
                                          # and whether nothing else could show one frame [design 7.3]
     lost: List[str] = []                 # records that may have lost frames as they were captured: a break there would be
@@ -2834,6 +3066,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
             tones[label] = by_tones
         sine = timed_as_sine(part)
         by_period = math.inf             # the smallest slip the period comparison could show on any channel
+        sizes: Dict[str, Dict[str, Any]] = {}     # the player stated as converting: each flagged channel's size as a slip
         for ch in _driven(part):
             if not _judged_by_measurement(part, ch):
                 info.setdefault("notJudged", []).append(ch)
@@ -2841,7 +3074,9 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
             pb = _period_bursts(part, ch)
             if pb is not None:
                 info.setdefault("periods", {})[ch] = pb
-                if pb["flagged"]:
+                if pb["flagged"] and converts:
+                    sizes[ch] = _period_size(part, ch)
+                elif pb["flagged"]:
                     flags.setdefault(f"a period departs from the periods beside it "
                                      f"{_time(pb['flagged'][0])} into the record", []).append(ch)
                 elif pb.get("smallestSlipS") is not None:
@@ -2866,6 +3101,11 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
                         slip = min(slip, frame_s * need / spike)
                         other_slip = min(other_slip, frame_s * need / spike)
                         info.setdefault("oneFrameSpikeTimes", {})[ch] = spike / pr["residualSd"]
+        small_said = _periods_judged(part, frame_s, info, flags, sizes) if sizes else []
+        if small_said:
+            info["smallDeparture"] = True
+            info["doubts"] = small_said + info.get("doubts", [])
+            small[label] = " ".join(small_said)
         # [design 6.2, 7.3]: a part no tone fit judges (a square, the headroom forms, an impulse: not a sine) is judged
         # by its pilots and its periods, and so is one nothing else could time; the periods' figure counts beside the
         # pilots'
@@ -2885,7 +3125,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
         figs["parts"][label] = info
         if found:
             failed_words.append(f"{label}: " + "; ".join(found))
-        if by_tones and not found:
+        if (by_tones or small_said) and not found:
             continue                         # (its word is "cannot tell", whatever slip its periods could show)
         aside = None if found or (math.isfinite(slip) and slip <= frame_s) else _set_aside(part)
         if aside:
@@ -2919,6 +3159,8 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     figs["setAside"] = list(set_aside)
     if tones:
         figs["playerTones"] = list(tones)
+    if small:
+        figs["smallDepartures"] = list(small)
     if lost:
         figs["lostIn"] = list(lost)
     # [design 7.3; DoP 1.1 §2]: which frame a DSD record was held to, said
@@ -2950,7 +3192,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     # quoted; not where the pilots time the whole stretch, nor again where the block check's own words said it
     blocks_w += "".join(f"; the block check did not read {lb}'s {w}" for lb, w in unread.items()
                         if lb in checked and lb not in timed and "not read" not in by_blocks.get(lb, ("",))[0])
-    tones_w = "".join(f" {lb}: {w[:1].lower()}{w[1:]}" for lb, w in tones.items())
+    tones_w = "".join(f" {lb}: {w[:1].lower()}{w[1:]}" for lb, w in list(tones.items()) + list(small.items()))
     doubt_w = limit_w + tones_w + ((f" The pilots can't tell for {'; '.join(pilot_doubts)}." if pilot_doubts else "")
                + (f" The block check can't tell for {'; '.join(block_doubts)}." if block_doubts else ""))
     plain = [lb for lb in not_timed if not any(d.startswith(lb + ": ") for d in pilot_doubts + block_doubts)]
@@ -2964,7 +3206,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     rest = (f" ({', '.join(not_checked)} could not show a slip of one frame)" if not_checked else "")
     # [design 7.3]: a record that could not show a slip of one frame answers "cannot tell", so a run that holds one is
     # not confirmed on its other records
-    if checked and not not_timed and not not_checked and not pilot_departs and not tones and not lost:
+    if checked and not not_timed and not not_checked and not pilot_departs and not tones and not small and not lost:
         flagw = "" if have_status else "; no stream flags on this route"
         return PathCheck(name, "confirmed",
                          f"No dropout, repeat or splice in {', '.join(checked)}{rest}; {slip_words}{pilots_w}{periods_w}{blocks_w}"
@@ -2973,7 +3215,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
     if checked:
         # [design 6.2, 7.3; design errata E19]: a pilot departure is cleared only by evidence over the same stretch; a
         # record's periods and predictor read its grid's span alone, not the ends between it and the pilots
-        buts = (["not every record could show a slip"] if not_timed or not_checked or tones or lost else []) + (
+        buts = (["not every record could show a slip"] if not_timed or not_checked or tones or small or lost else []) + (
             [f"the pilots round {', '.join(pilot_departs)} depart from where the first predicts the second, and "
              f"{'that record' if len(pilot_departs) == 1 else 'those records'}' own periods and samples, read "
              f"inside the pilots' span, can't clear what lies between them and the pilots"] if pilot_departs else [])
@@ -2989,7 +3231,7 @@ def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False)
         return PathCheck(name, "cannot tell",
                          f"Nothing flagged, but {slip_words}, more than {frame_w}.{doubt_w}"
                          f"{nothing_w}{dop_w}", figs)
-    if pilot_doubts or block_doubts_held or tones:
+    if pilot_doubts or block_doubts_held or tones or small:
         return PathCheck(name, "cannot tell", f"Nothing flagged.{doubt_w}{nothing_w}{dop_w}", figs)
     if lost and len(lost) == len(figs["parts"]):
         return PathCheck(name, "not shown", LOST_WORDS, figs)
