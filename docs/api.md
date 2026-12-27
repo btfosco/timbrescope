@@ -6411,7 +6411,8 @@ logarithmic sweep between two marks. It runs on the test-file route alone (`dac.
 computer or by the person (`dac.player`), under the DAC hookup, with the analyzer's outputs silent. With `"Audio
 device"` it is refused, 400 `dac_source_needed`, because its signal is one file played whole and an audio-device run
 repeats a short one: `"Test files"` with `dac.player` `"This computer"` plays the file to the same device. In DSD it is
-refused with `dac_not_built`, as `nmod` and `jtest` are; for a player that converts PCM to DSD, set `dac.conversion`.
+refused: a run with 409 `dac_not_built`, as `nmod` and `jtest` are, and `POST /dac/testfiles` with 400 `bad_plan`. For a
+player that converts PCM to DSD, set `dac.conversion`.
 
 The calls, in order:
 
@@ -6427,76 +6428,128 @@ The calls, in order:
 | Setting | Values | Default | What it is |
 |---|---|---|---|
 | `impulse.window` | 0.001 to 15 s | 1 | the time read before the peak and after it |
-| `impulse.start` | 5 to 200 Hz | 20 | where the sweep starts; it ends at 0.4999 of the file's rate |
-| `impulse.length` | 0, or 1 to 120 s | 0 | one sweep's length; 0 is automatic: 10 to 60 s, so that the second harmonic's echo lies outside a window of up to 5 s |
+| `impulse.start` | 5 to 200 Hz | 20 | where the sweep starts (ends, with `direction` `Down`); its other end is 0.4999 of the file's rate |
+| `impulse.length` | 0, or 1 to 120 s | 0 | one sweep's length; 0 is automatic: 10 to 60 s, so that the second harmonic's echo lies outside a window of up to about 4.5 s |
 | `impulse.sweeps` | 1, 2, 4, 8, 16 | 1 | sweeps in the file, averaged in time |
+| `impulse.direction` | `Up`, `Down` | `Up` | whether the frequency rises or falls: distortion leaves its echoes before the peak with `Up` and after it with `Down` |
 | `impulse.level` | −60 to −1 dBFS | −20 | the sweep's peak level in the file |
 | `impulse.levels` | up to 12 levels, −160 to −3 dB | `-40, -60, -80, -100` | where the ringing is timed; an analysis setting, applied to the run shown without a new measurement |
 | `impulse.view` | `Envelope`, `Envelope, linear time`, `Impulse`, `Step` | `Envelope` | the graph |
 
-`dac.plan.impulse` in `GET /api/v1/state` gives the sweep's length and the file's, `{sweepS, fileS, parts}`, or
-`{refused}` in words. With the defaults the file lasts about 22 s, with a window of 15 s about 110 s. One recording
-holds about 160 s at 192 kHz and half that at 384 kHz, its lead-in included; a file that does not fit is refused before
-anything plays.
+`dac.plan.impulse` in `GET /api/v1/state` says what the settings give, or `{refused}` in words:
+
+| Field | What it is |
+|---|---|
+| `sweepS`, `fileS` | the length of one sweep, and of the whole file with its header, s |
+| `captureHz`, `mostSweeps` | the analyzer's sample rate, and the most sweep averages that fit in one recording at it with this window and sweep length (0: not even one) |
+| `tooLong` | why the file does not fit in one recording, in words; null where it fits |
+| `secondEchoS` | how far from the peak the second harmonic's echo lies, s |
+| `parts` | 1 |
+
+With the defaults the file lasts about 28 s, with a window of 15 s about 145 s. One recording holds about 160 s of the
+signal at 192 kHz and about 75 s at 384 kHz. A run whose file does not fit fails before a file is made and before
+anything plays, with `errorCode` `dac_file_too_long`; `POST /dac/testfiles` writes such a file, so read `tooLong` first.
 
 The file is a 24-bit WAV with triangular dither whatever `dac.bits` and `dac.dither` say. After the header that every
 test file has: 3 s in which nothing is read, the start mark (997 Hz for 1 s), a silence, the sweep, a silence, the
-sweep and its silence again for each further average, the end mark, and a tail. Every silence is at least the window
-and 0.25 s. The file's entry in `manifest.json` has `layout`: `{rate, windowS, startHz, stopHz, sweepS, sweeps,
-levelDbfs, marks: {hz, levelDbfs, start, end}, sweepAt, silences, seconds}`, each place `{startS, seconds}` from the
-signal's first frame (after the header).
+sweep and its silence again for each further average, the end mark, and a tail. A silence is twice the window (at least
+0.25 s) and 1.1 s: a filter that rings for the whole window leaves a quiet stretch of 1 s in the middle of it, from which
+the floor is read. With two or more sweeps it is up to 0.05 s longer, so that lines at multiples of 50 Hz, 60 Hz and 1 kHz
+do not add in step. The file's entry in `manifest.json` has `layout`: `{rate, windowS, startHz, stopHz, sweepS, sweeps,
+direction, levelDbfs, marks: {hz, levelDbfs, start, end}, sweepAt, silences, quiet, seconds}`, each place `{startS,
+seconds}` from the signal's first frame (after the header); `seconds` leaves the header out.
 
 The figures are readings in `dac.results` (`response.impulse_step`), a channel each:
 
 | Key | Unit | What it is |
 |---|---|---|
-| `stepOvershootPct`, `stepRiseUs`, `stepSagPct`, `ringKhz` | %, µs, %, kHz | the step figures as Frequency response gives them |
-| `ringBefore:<level>`, `ringAfter:<level>` | ms | how long before the peak, and after it, the envelope still reaches the level (`ringBefore:-60`). `bound` `"<"`: no longer than a perfect wire reads. A dash with `reason` `below the floor` or `longer than the window` |
-| `envelopeFloor` | dB of the peak | the highest level that the noise alone reaches in the window |
+| `stepOvershootPct`, `stepRiseUs`, `stepSagPct`, `ringKhz` | %, µs, %, kHz | the step figures, of the step over the whole window; its settled level is taken where the envelope has fallen under −60 dB for good, so they are not Frequency response's to the last digit |
+| `ringBefore:<level>`, `ringAfter:<level>` | ms | how long before the peak, and after it, the envelope still reaches the level (`ringBefore:-60`, `ringAfter:-62.5`). `bound` `"<"`: no longer than a perfect wire reads. A dash's `reason` is `below the floor` (less than 6 dB over it), `longer than the window` or `cannot tell: distortion of order k would fall here` |
+| `envelopeFloor` | dB of the peak | the highest level that the noise alone reaches in the window, measured from the recording's own silences |
 
-`dac.record.response` holds the same as numbers and what they rest on: `layout`, `windowMs`, `levelsDb`, `sweeps`,
-`bandHz` `{from, fullTo, zeroFrom}` (the band read: from the sweep's start, whole to `fullTo`, nothing from `zeroFrom`:
-images above the band are not part of it), `whole` and `found` (what was lost, played twice or silent between the
-marks; there are then no figures), `marks` (the clock they gave), `own` (a perfect wire's step figures) and
-`channels.{L,R}`: the step figures, `peakV` (the peak a single full-scale sample would give, V), `inverted`, `delayUs`, `floorDb`, `noiseDb` (the noise's RMS), `loweredDb`
-(by how much averaging lowered the floor), `coupling` `{cornerHz, plain}` (the high-pass at the low end, left out of the
-envelope), and:
+What is read is the whole path: the player, the DAC, its analogue output and **the analyzer's own input filter**, which
+is not taken out.
 
-- `times[]`: `{levelDb, beforeMs, afterMs, beforeWhy, afterWhy, overFloorDb, ownBeforeMs, ownAfterMs, beforeOwn,
-  afterOwn, beforeAtEcho, beforeToleranceMs, afterToleranceMs}`. `overFloorDb` is how far the level stands above the
-  floor; `…ToleranceMs` how far that time may differ from run to run; `own…` what a perfect wire reads.
-- `echoes[]`: `{order, atMs, levelDb, inWindow, fromMs, toMs}`. The harmonic of that order leaves a copy of the
-  response `atMs` before the peak: distortion, not ringing. The copies are left out of the times (`beforeAtEcho` true
-  where a time ends against one).
+`dac.record.response` holds the same as numbers and what they rest on:
+
+- `layout`, `windowMs`, `levelsDb`, `sweeps`, `direction`, `secondEchoMs`.
+- `bandHz` `{from, fullTo, zeroFrom}`: the band read. It starts at 1.3 times `impulse.start`, is whole to half the file's
+  rate (`fullTo`) and falls to nothing at 1.2 times that (`zeroFrom`), or at 0.48 of the analyzer's sample rate where that
+  is lower: what the DAC puts out just above half the rate is part of the response, images further up are not. Null where nothing was read.
+- `whole` and `found`: whether the recording is whole on every channel read, and what was found where it is not, or where
+  a channel was not read (null where there is nothing to say).
+- `marks`: the DAC's clock on the channel timed best: `ppm`, `startPpm`, `endPpm`, `apartS`, `offFrames` (how far the end
+  mark lies from where the start mark's rate puts it, in the file's frames), `offSigmaFrames`, `rmsV` of the two marks,
+  `wanderPpm`, `ppmSigma`, and `silences[]` `{offFrames, sigmaFrames, said}`: for each silence, how far what follows it
+  came from where it was due and how exactly that is known (one standard deviation). Null where no channel's marks were
+  timed.
+- `own`: a perfect wire's step figures `{stepRiseUs, stepOvershootPct}`; null where nothing was read.
+- `channels.{L,R}`: only the channels that were read. A channel that has no signal, whose marks were not found, or whose
+  recording is not whole is left out, and its readings are dashes that say so; the other keeps its figures.
+
+Each channel holds the step figures (null, each, where the step does not settle in the window or no ringing is seen),
+`stepTolerance` with the same four keys, `stepSettled`, `peakV` (the peak a single full-scale sample would give, V),
+`inverted`, `delayUs`, `heardS`, `floorDb`, `noiseDb` (the noise's RMS), `loweredDb` (by how much averaging lowered the
+noise, as measured in the silences), `coupling` `{cornerHz, plain}` (the high-pass at the low end, left out of the
+envelope), `weakBins` (how many frequencies the sweep hardly excites, which are not raised in full), and:
+
+- `times[]`: `{levelDb, beforeMs, afterMs, beforeWhy, afterWhy, beforeCode, afterCode, beforeOrder, afterOrder,
+  overFloorDb, ownBeforeMs, ownAfterMs, beforeOwn, afterOwn, beforeLessMs, beforeMoreMs, afterLessMs, afterMoreMs,
+  beforeToleranceMs, afterToleranceMs}`. A time is null where there is none to give, and `…Code` then says why:
+  `belowFloor`, `beyondWindow` or `distortion`, with the harmonic in `…Order`. `overFloorDb` is how far the level stands
+  above the floor; `…LessMs` and `…MoreMs` how much less and how much more another run may read, `…ToleranceMs` the
+  larger of the two; `own…` what a perfect wire reads.
+- `echoes[]`: `{order, side, atMs, levelDb, inWindow, fromMs, toMs}`, for every order up to 20 at whose place the envelope
+  stands above the floor. The harmonic of that order leaves a copy of the response `atMs` `before` or `after` the peak
+  (`side`), and it takes up `fromMs` to `toMs`. One sweep cannot tell such a copy from ringing at the same place, so no
+  time is given that would end in one.
+
+**A filter longer than the second harmonic's lead.** Where a filter rings for longer than `secondEchoMs`, one run cannot
+time both sides. Run with `direction` `Down` for the ringing before the peak, and with `Up` for the ringing after it.
 
 The views in `graph.views` are `envelope` (its `x.mirror`: time is logarithmic either side of ± that many ms and linear
 between them), `envelopeLinear`, `impulseResponse` and `stepResponse`; the two envelopes have `marks[]` (`{id, x, y,
-name, title, sub, rows, note}`: the floor and each echo in the window).
+name, title, sub, rows, note}`: the floor and each echo that reaches into the window) and, for each such echo, a series
+`envelopeEcho<k>:<channel>` along the floor over the stretch it takes up. The impulse and the step are given for 10 ms
+either side of the peak, or for the window where that is shorter. The envelope is the magnitude of the analytic signal, 0 dB
+at the peak; at a time t from the peak it holds what lies above 5/t (t in s, the figure in Hz), and never what lies under 2.5 times
+`impulse.start`. That is the only smoothing.
 
-**How far the figures repeat.** The noise moves a figure by no more than this, over a clock that is off by up to
-100 ppm and drifts:
+**How far the figures repeat.** Two runs of one filter differ, in the level read at a ringing time, by no more than this
+(91 pairs of recordings compared with each other, with white noise and with steady lines, with one sweep and with four):
 
-| The level stands above the floor by | the level read there moves by up to |
-|---|---|
-| 40 dB or more | 0.1 dB |
-| 30 dB | 0.3 dB |
-| 20 dB | 0.8 dB |
-| 10 dB | 2.4 dB |
-| 6 dB | 3.5 dB |
+| The level stands above the floor by | two runs differ by up to | one run may be out by |
+|---|---|---|
+| 40 dB | 0.1 dB | +0.1, −0.1 dB |
+| 30 dB | 0.2 dB | +0.3, −0.3 dB |
+| 20 dB | 0.5 dB | +0.8, −0.9 dB |
+| 10 dB | 1.6 dB | +2.4, −3.3 dB |
+| 6 dB | 2.5 dB | +3.5, −6.0 dB |
 
-A ringing time moves by what that is in time on the envelope's own slope, which the result gives with each time
-(`beforeToleranceMs`, `afterToleranceMs`). Ten recordings each of a long linear-phase filter (0.2 s either side) and of
-one ringing for 0.01 s (to 1/e) moved it by at most 0.5 % at 40 dB above the floor, 2 % at 30 dB, 6 % at 20 dB and 16 % at
-10 dB. The step figures move with the floor itself:
+A ringing time moves by what that is in time on the envelope's own slope: `beforeLessMs` to `afterMoreMs` give the last
+column of the table in ms for each time. `stepTolerance` is worked out for each run: the step is read again with the recording's
+own noise added, and with the clock as far off as it may be. It was held against pairs of runs with the same kinds of
+noise.
 
-| `floorDb` | overshoot | rise time | ringing frequency | sag |
-|---|---|---|---|---|
-| −100 dB or lower | ±0.02 % | ±0.1 % of it | ±0.002 kHz | ±0.05 % |
-| −90 dB | ±0.04 % | ±0.3 % of it | ±0.002 kHz | ±0.4 % |
-| −80 dB | ±0.06 % | ±1 % of it | ±0.005 kHz | ±0.7 % |
+**Whether the recording is whole** is the check `continuity`. Each sweep must arrive when the marks and the other sweeps say
+it should, and is compared with the sweep as written, for a stretch that is silent, broken or shifted. In
+`dac.paths[]`, its `word` and `reason`:
 
-With the noise in the audio band less than about 55 dB under the sweep the marks can no longer be timed, and the run is
-refused with the mark's name: raise `impulse.level` or lower the noise.
+| Word, code | What it means | Figures |
+|---|---|---|
+| `confirmed` | no loss: the words say how small a loss would have shown | given |
+| `failed`, `slip` or `flagged` | samples lost or repeated, or a silent or broken stretch: `found` says which sweep or silence | none on that channel |
+| `cannot tell`, `timing-coarse` | the noise, or a clock that wanders, leaves the timing too coarse to show a loss of one sample | given |
+| `cannot tell`, `mark-missing` | the start or end mark was not found: play the whole file, with nothing else playing | none |
+| `cannot tell`, `mark-noisy` | a mark is too close to the noise to be timed: raise `impulse.level` | none |
+| `cannot tell`, `no-tone-found` | nothing was heard on either input | none |
+| `cannot tell`, `overloaded` | the analyzer's input was overloaded | none |
+| `not shown`, `acquisition-lost-here` | part of the recording may be missing (`losses` in the result says where) | none |
+
+In each of these the job ends `done`. Where there are no figures every reading is a dash with its reason, `channels` is
+empty, and `bandHz`, `marks` and `own` are null where nothing of them was read. How exactly the sweeps are timed is
+worked out for each run (`marks.silences[].sigmaFrames`): it depends on the noise and on how steady the DAC's clock is. A
+loss inside a silence that is made up again before the next sweep is not found: it changes nothing in the response.
 
 ### Data logging (`trend`)
 
@@ -7895,7 +7948,7 @@ What differs from page to page:
 | Wow & flutter | `wf` | listens only, unless `wf.source` is `"The analyzer"` |
 | Signal generator | `gen` | a file to play is the setting `gen.file`; repeat |
 | Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
-| The DAC's own (device and path, noise modulation, out of band, low-level signals, J-test & jitter, impulse & step response) | `dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `impulse` | need `dac.source` `"Audio device"` or `"Test files"`; the analyzer's outputs play nothing |
+| The DAC's own (device and path, noise modulation, out of band, low-level signals, J-test & jitter, impulse & step response) | `dac`, `nmod`, `oob`, `lowlevel`, `jtest`, `impulse` | need `dac.source` `"Audio device"` or `"Test files"` (`impulse`: `"Test files"` alone); the analyzer's outputs play nothing |
 | Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |
 | A sweep drawing itself while it runs | | `GET /api/v1/jobs/{id}/points` |
 | Test sequences | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`, `/levels`; `POST /api/v1/recipes/check`, `/recipes/load-preset`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
@@ -8111,11 +8164,12 @@ shown to a person.
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
 | 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
+| 409 | `dac_file_too_long` | (`impulse`, inside a job: the job fails with these words and this `errorCode`, since 0.6x) the test file lasts longer than one recording holds at the analyzer's sample rate; no file was made and nothing played (`dac.plan.impulse` in the state says it before a run: `tooLong`, `mostSweeps`) |
 | 409 | `dac_older_test_files` | (test files played by hand, inside a job: the job fails with these words and this `errorCode`, since 0.52.0) a part was played from a set written for the player with other settings: the run stops there, nothing of the part is saved and nothing more is asked for or played; a sequence ends there, no later step running |
 | 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put past 40.46 V peak (40 V and 0.1 dB) on an analyzer input, worked out from the DAC's full scale before it plays (rule 3), though a test file may already have started when its pilot is judged; the whole job ends |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |
 | 400 | `bad_part` | `POST /api/v1/runs/{id}/audio`, `GET .../audio.wav`: a `part` the run doesn't offer (see `parts`), or one whose name no file can take; `POST /api/v1/path/measure`: a `what` other than `pad` or `divider` |
-| 400 | `bad_plan` | `POST /dac/testfiles`: the files of a measurement can't be planned under the `dac` settings in force (the message names the measurement and why) |
+| 400 | `bad_plan` | `POST /dac/testfiles`: the files of a measurement can't be planned under the `dac` settings in force, such as `impulse` in DSD (the message names the measurement and why) |
 | 409 | `files_in_the_way` | `POST /dac/testfiles`: the folder holds a file that isn't this app's own earlier set (a `manifest.json` of someone else's, a file it lists that isn't one of the set's or has changed, or a file under a name the new set would take): the message names it; nothing removed or written |
 | 400 | `bad_signal` | `POST /dac/signal`: a description that can't be made (over full scale, an unknown kind, a field missing) |
 | 409 | `pad_in_the_way` | measuring the input's impedance with a part in the loop |

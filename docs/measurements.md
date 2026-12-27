@@ -44,8 +44,8 @@ Timbrescope names standards. The README has the summary.
 ## DACs
 
 - **DACs** (digital-to-analogue converters), PCM and DSD. Timbrescope sends digital test signals to the DAC, and the
-  analyzer only listens. Five pages serve DACs only (DAC: device and path, Noise modulation, Out-of-band tests,
-  Low-level signals, and J-test & jitter). Level & distortion, Noise & hum, the stepped sweeps, Crosstalk sweep, IMD
+  analyzer only listens. Six pages serve DACs only (DAC: device and path, Noise modulation, Out-of-band tests,
+  Low-level signals, J-test & jitter, and Impulse & step response). Level & distortion, Noise & hum, the stepped sweeps, Crosstalk sweep, IMD
   and Data logging can also measure a DAC. How the signals reach the DAC is in [dac-playback.md](dac-playback.md).
   - **Path check**: every run checks the signal path by measurement. Through an audio device, the check covers rate,
     word length, level and continuity. A run from test files is checked for rate and word length only, because no
@@ -54,6 +54,8 @@ Timbrescope names standards. The README has the summary.
   - **Levels and clock**: the DAC's maximum input and output levels, and its clock against the analyzer's.
   - **Standard measurements and more**: AES17-2020's measurements for converters, plus out-of-band content, the
     filter, low-level signals, noise modulation and the J-test.
+  - **Impulse and step response**: how long the filter rings before and after its peak, and how far a step overshoots,
+    from one test file that this computer or any player plays.
   - **Against the analyzer**: every headline figure is compared with the analyzer's own and reported as verified, or
     as an interval or a bound.
   - **The analyzer's own figures**: click Characterise on the Analyzer page to measure the analyzer's own noise, harmonics,

@@ -827,6 +827,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `window` | Time window | 0.001 … 15 | `1.0` | s | run | always |
 | `levels` | Ringing levels | text, up to 500 characters | `"-40, -60, -80, -100"` |  | analysis | always |
 | `sweeps` | Sweep averages | 1, 2, 4, 8, 16 | `1` |  | run | always |
+| `direction` | Sweep direction | "Up", "Down" | `"Up"` |  | run | always |
 | `start` | Start frequency | 5 … 200 | `20.0` | Hz | run | always |
 | `level` | DAC peak level | -60 … -1 | `-20.0` | dBFS | run | always |
 | `length` | Sweep length | 0 … 120 | `0.0` | s | run | always |
@@ -890,6 +891,7 @@ first message that goes with it, or the usual one where the first is a rarer cas
 | `dac_device_busy` | 409 | Another session has this device open, or sole use of it is held by another program. |
 | `dac_device_gone` | 409 | No device with the identifier … is attached. |
 | `dac_file_not_heard` | 409 | File …, …, was not heard: … |
+| `dac_file_too_long` | 409 | The marks, the sweeps and the silences round them last …, and one recording at … holds …: choose fewer sweep averages, a shorter window or a shorter sweep. |
 | `dac_format_not_offered` | 400 | … does not accept DSD over DoP: choose PCM, or a device that offers DSD. |
 | `dac_hookup_not_confirmed` | 409 | Confirm the DAC hookup before anything plays to the DAC: |
 | `dac_live_not_offered` | 409 | Continuous mode isn't offered for a DAC fed from a digital source. |
