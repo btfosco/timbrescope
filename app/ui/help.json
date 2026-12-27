@@ -6511,13 +6511,13 @@
   "card_ir_step": {
    "title": "Impulse & step response: The step figures",
    "paras": [
-    "Read from the step response over the whole time window. The settled level is taken where the envelope has fallen under −60 dB for good. A perfect wire band-limited at half the file's sample rate overshoots and rings too: All results gives its figures beside the DAC's. The analyzer's own input filter is part of what is read."
+    "Read from the step response over the whole time window; the settled level is taken where the envelope has fallen under −60 dB for good. A perfect wire band-limited at half the file's sample rate overshoots and rings too: All results gives its figures beside the DAC's. The analyzer's own input filter is part of what is read."
    ]
   },
   "card_ir_times": {
    "title": "Impulse & step response: Ringing times",
    "paras": [
-    "How far from its peak the envelope of the impulse response still reaches the level, before the peak and after it. The card shows the level nearest −60 dB; the table shows every level. A level less than 6 dB over the noise floor has no time, nor has one that would end where a harmonic's echo falls. The analyzer's own input filter is part of what is read."
+    "How far from its peak the envelope of the impulse response still reaches the level, before the peak and after it: the card for the level nearest −60 dB, the table for every level. A level less than 6 dB over the noise floor has no time, nor has one that would end where a harmonic's echo falls. The analyzer's own input filter is part of what is read."
    ]
   },
   "card_ir_floor": {

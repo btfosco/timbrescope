@@ -3348,12 +3348,12 @@ CARD_TOPICS = {
     "card_low_dsd": ("Whose artefact, DSD", "The same tone played with two modulator profiles: a harmonic that moves "
                      "from one to the other comes from the stream or the DAC's handling of it; one that stays does not "
                      "depend on the profile. Beside it, each harmonic at each level, against the stream's own."),
-    "card_ir_step": ("The step figures", "Read from the step response over the whole time window. The settled level is taken where "
+    "card_ir_step": ("The step figures", "Read from the step response over the whole time window; the settled level is taken where "
                      "the envelope has fallen under −60 dB for good. A perfect wire band-limited at half the file's sample rate "
                      "overshoots and rings too: All results gives its figures beside the DAC's. The analyzer's own input filter "
                      "is part of what is read."),
     "card_ir_times": ("Ringing times", "How far from its peak the envelope of the impulse response still reaches the level, "
-                      "before the peak and after it. The card shows the level nearest −60 dB; the table shows every level. "
+                      "before the peak and after it: the card for the level nearest −60 dB, the table for every level. "
                       "A level less than 6 dB over the noise floor has no time, nor has one that would end where a harmonic's "
                       "echo falls. The analyzer's own input filter is part of what is read."),
     "card_ir_floor": ("The noise floor", "The noise of the recording's silences, taken through the same calculation as the "

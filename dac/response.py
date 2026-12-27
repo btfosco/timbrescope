@@ -231,7 +231,9 @@ def _r(v: Optional[float], dp: int) -> Optional[float]:
 
 
 def _ms(s: Optional[float]) -> Optional[float]:
-    return None if s is None else float(f"{1000.0 * float(s):.5g}")
+    """Seconds as the record's milliseconds: more figures than a page writes, so that a time read from the record (the
+    table) and one read from the result (the list) round to the same three figures."""
+    return None if s is None else float(f"{1000.0 * float(s):.9g}")
 
 
 def _db(x: float) -> float:

@@ -379,3 +379,11 @@ def test_a_mark_s_ratio_is_read_to_a_thousandth_of_a_ppm():
         m = MK.fit_marks(y, 96000, 48000, lay.start_mark, lay.end_mark, START * 48000)
         for one in (m.start, m.end):
             assert 1e6 * (one.ratio - 1.0) == pytest.approx(ppm, abs=0.002)
+
+
+def test_a_time_reads_the_same_from_the_record_and_from_the_result():
+    from dac import response as R, text as T
+    t = R.Times(-90.0, before_s=0.196504, after_s=0.0124502)
+    j = {"beforeMs": R._ms(t.before_s), "afterMs": R._ms(t.after_s)}
+    assert T.num(j["beforeMs"], "ms") == T.num(1000.0 * t.before_s, "ms") == "197 ms"
+    assert T.num(j["afterMs"], "ms") == T.num(1000.0 * t.after_s, "ms") == "12.5 ms"
