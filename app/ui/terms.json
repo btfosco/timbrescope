@@ -24523,7 +24523,7 @@
    "hint": "",
    "basis": "issue 12: a logarithmic sweep that rises",
    "was": [],
-   "status": "decided",
+   "status": "not yet decided",
    "built": true,
    "of": [
     "impulse.direction"
@@ -24536,7 +24536,7 @@
    "hint": "",
    "basis": "issue 12: a logarithmic sweep that falls",
    "was": [],
-   "status": "decided",
+   "status": "not yet decided",
    "built": true,
    "of": [
     "impulse.direction"

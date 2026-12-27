@@ -216,7 +216,9 @@ def test_a_decided_setting_has_one_name_in_the_schema_and_on_every_row_that_show
 # (and 'state' by one, "Part 1 not run", the 384 kHz line where only its part with a DAC has passed: the fix round)
 # (0.61.0: 'name' raised by exactly one, "Correlated input noise", the characterisation card's row, the term of the
 # cross-spectrum literature, not yet decided by the owner)
-UNDECIDED_MOST = {'button': 3, 'check': 44, 'choice': 368, 'column': 13, 'graph': 7, 'menu': 1, 'name': 5, 'page': 9, 'panel': 21, 'result': 301, 'setting': 65, 'state': 3, 'view': 44}
+# (0.6x: 'setting' raised by exactly one, "Sweep direction", Impulse & step response's, and 'choice' by its two, "Up" and
+# "Down", not yet decided by the owner)
+UNDECIDED_MOST = {'button': 3, 'check': 44, 'choice': 370, 'column': 13, 'graph': 7, 'menu': 1, 'name': 5, 'page': 9, 'panel': 21, 'result': 301, 'setting': 66, 'state': 3, 'view': 44}
 
 
 def test_names_not_yet_decided_only_ever_become_fewer_and_carry_no_new_fault():
