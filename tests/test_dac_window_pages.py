@@ -676,7 +676,7 @@ def test_the_self_test_visits_the_new_pages_and_runs_each_from_a_simulated_dac(t
         assert any(n.startswith(title) for n in runs), title
     shard = {n: s for s in t["shards"] for n in s["steps"]}
     alone = [n for n in t["demo"] if n.startswith("Impulse & step response from a test file")]      # (played as a test file alone)
-    assert len(alone) == 1 and shard[alone[0]]["name"] == "dacmore" and alone[0] in SEQUENCE[-9:]
+    assert len(alone) == 1 and shard[alone[0]]["name"] == "dacfile" and alone[0] in SEQUENCE[-9:]
     assert {shard[n]["name"] for n in runs} == {"dac", "dacmore"}
     assert "hookup confirmed" in shard[runs[0]]["setup"] and "the DAC checked" in shard[runs[3]]["setup"]
     assert all(not n.startswith(("DAC:", "Level & distortion played", "Intermodulation played")) for n in t["hw"])       # never on the real analyzer's sequence

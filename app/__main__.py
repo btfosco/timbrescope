@@ -94,7 +94,7 @@ def _args(argv):
 SMOKE_FAST = 64.0
 SMOKE_SHARDS = {"start": SMOKE_FAST, "live": 1.0, "progress": 1.0, "sweeps": SMOKE_FAST, "more": SMOKE_FAST,
                 "report": SMOKE_FAST, "views": SMOKE_FAST, "recipes": SMOKE_FAST, "readings": SMOKE_FAST, "files": SMOKE_FAST,
-                "window": SMOKE_FAST, "dac": SMOKE_FAST, "dacmore": SMOKE_FAST}
+                "window": SMOKE_FAST, "dac": SMOKE_FAST, "dacmore": SMOKE_FAST, "dacfile": SMOKE_FAST}
 SMOKE_SHARD_TIMEOUT = 300.0         # seconds a shard may take (the longest takes about a minute, all of them at once)
 SMOKE_TIMEOUT = 1500.0              # seconds the whole sequence in one window may take (--smoke-serial)
 SMOKE_HW_TIMEOUT = 900.0            # seconds the analyzer's own sequence may take (--smoke-hw), as it always had

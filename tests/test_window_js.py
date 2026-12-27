@@ -1931,8 +1931,8 @@ SEQUENCE = [
     "Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn",
     "Out-of-band tests from the DAC, quick: its cards and checks readable, every view of its result drawn",
     "Low-level signals from the DAC, quick: its cards and checks readable, every view of its result drawn",
-    "Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn",
     "J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again",
+    "Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn",
 ]
 # The steps that watch the clock: their shards run at real time
 CLOCKED = ["live, Save, Stop",

@@ -9,7 +9,7 @@ What it runs:
      worker as it ends. It changes nothing a test sees. A release check takes no pytest arguments and refuses to run
      with PYTEST_ADDOPTS set: a selection is a partial run, asked for with --partial (the arguments after `--` then
      replace `tests`), and its last line says PARTIAL CHECK, never the release check's words.
-  2. the 13 shards of the window's self-test (python -m app --smoke-shard NAME, the names read from app/__main__.py),
+  2. the 14 shards of the window's self-test (python -m app --smoke-shard NAME, the names read from app/__main__.py),
      each a process of its own: never more than JOBS heavy processes at once. A shard starts in the slot of a test
      worker that has finished (the suite's tail), or after the suite with --shards-after; once the suite has ended, JOBS
      shards at a time. The shards that watch the clock keep real time, as the program has them.

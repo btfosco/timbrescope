@@ -8,7 +8,7 @@ the scripts that run on a real analyzer.
 - **The release check**: `scripts/check.py --jobs 8 --out <folder>` runs the whole test suite (some 9,500 tests),
   then the window's self-test. It takes about 50 minutes and ends with CHECK PASSED or CHECK FAILED.
 - **The window's self-test** (`python -m app --smoke`) clicks through every page of the demo by itself. It runs in
-  13 shards at once and takes about a minute.
+  14 shards at once and takes about a minute.
   - Each shard is a process with a hidden window and a temporary folder of its own, set up with only what its steps
     need.
   - In shards whose steps do not depend on real time, the simulated analyzer runs 64 times faster and produces the

@@ -394,4 +394,4 @@ def test_a_crashed_worker_is_no_free_slot_and_a_failure(tmp_path, capsys):
 def test_the_shard_names_are_the_program_s():
     import check
     from app.__main__ import SMOKE_SHARDS
-    assert check.shard_names() == list(SMOKE_SHARDS) and len(SMOKE_SHARDS) == 13
+    assert check.shard_names() == list(SMOKE_SHARDS) and len(SMOKE_SHARDS) == 14

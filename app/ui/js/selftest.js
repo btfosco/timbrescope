@@ -2495,6 +2495,14 @@
     if (!QA.isGeneric(r.results)) throw new Error('not a DAC’s result: ' + Object.keys(r.results).join(', '));
     return r;
   }
+  // Test files that this computer plays as the source: the hookup asked again, and the DAC checked by that way (0.5 s
+  // each: in 0.25 s of a file the check cannot tell the DAC's rate)
+  async function dacByFile() {
+    await settings({ dac: Object.assign({}, DAC_QUICK.dac, { source: 'Test files', player: 'This computer', acquisitionS: 0.5 }) });
+    await until('test files as the source', () => QA.settings().dac.source === 'Test files');
+    await confirmHookup();
+    await finished(await QA.post('/api/v1/run', { measurement: 'dac', show: false }));
+  }
   // Each view of the result, chosen in the graph's head in turn: drawn, or said to have nothing to draw
   async function dacViewsDrawn() {
     const vs = $$('#graphHead [data-act="dac-view"]').map((b) => b.getAttribute('data-v'));
@@ -2618,19 +2626,22 @@
         return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views' + more;
       });
     });
+    def('J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again', async () => {
+      const r = await dacRun('jtest');
+      const t = await presentRead('jtest');
+      await settings({ dac: { source: 'Analyzer outputs' } });
+      await until('the analyzer’s outputs the source again', () => QA.settings().dac.source === 'Analyzer outputs');
+      await confirmHookup();
+      return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views';
+    });
     def('Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn', async () => {
-      // (played as a test file alone: the source is set for it, and the next step sets its own)
-      await settings({ dac: { source: 'Test files', player: 'This computer' }, impulse: DAC_QUICK.impulse });
-      await until('test files as the source', () => QA.settings().dac.source === 'Test files');
+      // (played as a test file alone: the source set for it, then the analyzer's outputs the source again)
+      if (QA.settings().dac.source !== 'Test files') await dacByFile();
+      await settings({ impulse: DAC_QUICK.impulse });
       await nav('impulse');
       const r = await runOnce('impulse', DAC_RUN_MS);
       const t = await presentRead('impulse');
       if (!t.vs.length) throw new Error('no view to draw');
-      return r.results.summary.split('. ')[0] + ' · ' + t.cards + ' cards, ' + t.vs.length + ' views';
-    });
-    def('J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again', async () => {
-      const r = await dacRun('jtest');
-      const t = await presentRead('jtest');
       await settings({ dac: { source: 'Analyzer outputs' } });
       await until('the analyzer’s outputs the source again', () => QA.settings().dac.source === 'Analyzer outputs');
       await confirmHookup();
@@ -3002,7 +3013,7 @@
         'a note on a run, delete it, Undo, delete, restore from the trash, empty it',
       ] },
       // A DAC's runs are analysed at length (about half a minute each for the check and Level & distortion): the check and
-      // Level & distortion in one shard, the DAC's four pages of its own in another, after a check of their own
+      // Level & distortion in one shard, the DAC's pages of its own in another, after a check of their own
       dac: { setup: ['a project, the demo, a simulated DAC as the source with quick checks, its hookup confirmed',
                      async () => { await bench(); await settings({ dac: DAC_QUICK.dac }); await until('the DAC as the source', () => QA.settings().dac.source === DAC_QUICK.dac.source); await confirmHookup(); }], steps: [
         'DAC: device and path, checked on a simulated DAC through its hookup sheet: its verdict line and summary table first, a row a check in its result word, the cards with the maximum input level and the output there, every view drawn',
@@ -3021,8 +3032,11 @@
         'Noise modulation from the DAC, quick: its cards and checks readable, every view of its result drawn',
         'Out-of-band tests from the DAC, quick: its cards and checks readable, every view of its result drawn',
         'Low-level signals from the DAC, quick: its cards and checks readable, every view of its result drawn',
-        'Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn',
         'J-test & jitter from the DAC, quick: its cards and checks readable, every view drawn, then the analyzer’s outputs the source again',
+      ] },
+      dacfile: { setup: ['a project, the demo, test files that this computer plays as the source with quick checks, its hookup confirmed, the DAC checked',
+                         async () => { await bench(); await dacByFile(); }], steps: [
+        'Impulse & step response from a test file, quick: its cards and checks readable, every view of its result drawn',
       ] },
     };
   }
