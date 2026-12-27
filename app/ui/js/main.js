@@ -1244,14 +1244,14 @@
   QA.on('settings-redo', () => stepSettings('redo'));
   // Reset card and a row's Reset: a change of those settings, in its turn among the others (QA.resetKeys)
   QA.on('panel-defaults', async (t) => {
-    const r = await QA.resetKeys(t.dataset.keys.split(','));
+    const left = t.dataset.left ? ' ' + QA.leftOut(JSON.parse(t.dataset.left), 'was') : '', r = await QA.resetKeys(t.dataset.keys.split(','));
     if (!r || r.liveStopped) return;
-    QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? ' was reset to the default. Undo brings it back.' : 's were reset to the defaults. Undo brings them back.') : t.dataset.title + ' is at its defaults.', 5000);
+    QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? ' was reset to the default. Undo brings it back.' : 's were reset to the defaults. Undo brings them back.') + left : t.dataset.title + ' is at its defaults.' + left, left ? 9000 : 5000);
   });
   // one setting of the page put back to its default (the Reset of its row): as Reset card does for a card's
   QA.on('setting-reset', async (t) => {
     // (with a hidden one that the app would refuse the default for: QA.resetGuard)
-    const { g, k } = t.dataset, G = QA.settings()[g], sch = ((QA.S.schema || {}).groups || {})[g] || {}, keys = [k].concat(QA.resetGuard(g, k, G, +QA.settings().analyzer.rate, QA.defaultIn(g, k, G)).also || []);
+    const { g, k } = t.dataset, G = QA.settings()[g], sch = ((QA.S.schema || {}).groups || {})[g] || {}, keys = [k].concat(QA.resetGuard(g, k, G, +QA.settings().analyzer.rate, QA.defaultIn(g, k, G), QA.settings()).also || []);
     const r = await QA.resetKeys(keys.map((x) => g + '.' + x));
     if (!r || r.liveStopped) return;
     const names = keys.map((x) => (sch[x] || {}).label || 'The setting'), two = names.length > 1;

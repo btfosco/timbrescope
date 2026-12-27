@@ -140,7 +140,7 @@
     if (cr) return cr.mark ? cr.mark(g, k) : null;
     if (idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
     const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]);
-    return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? Object.assign({ kind: 'default', def }, QA.resetGuard(g, k, S[g], +S.analyzer.rate, def)) : null;
+    return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? Object.assign({ kind: 'default', def }, QA.resetGuard(g, k, S[g], +S.analyzer.rate, def, S)) : null;
   };
   // its line under the control. words: the default as the control writes it, with its unit. A default that the app would refuse now is
   // named without a Reset, with why or what to change first, and one that takes a hidden setting with it names that too, "Default Sine at 1000 Hz" (QA.resetGuard)
@@ -647,17 +647,16 @@
   };
   // The settings a panel shows that are its page's own, and whether any is away from its default: for its Defaults button
   const panelKeys = (rows) => {
-    const page = QA.page(), sch = (QA.S.schema && QA.S.schema.groups[page]) || {}, cur = (QA.settings() || {})[page] || {};
+    const page = QA.page(), sch = (QA.S.schema && QA.S.schema.groups[page]) || {}, all = QA.settings() || {}, cur = all[page] || {};
     if (!QA.isMeas(page)) return null;
-    const keys = [], guard = (k) => QA.resetGuard(page, k, cur, +QA.settings().analyzer.rate, QA.defaultIn(page, k, cur));
+    const keys = [], away = (k) => !isAt(page, k, cur[k], QA.defaultIn(page, k, cur));
     // (the Stepped frequency sweep's Signal source row is two settings' one choice: its Undo and Undo all put it back,
     // never a panel's Defaults)
     rows.join('').replace(/<!--source-row-->[\s\S]*?<!--\/source-row-->/g, '').replace(/data-set="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { if (g === page && sch[k] && sch[k].kind !== 'view' && keys.indexOf(k) < 0) keys.push(k); return all; });
     if (!keys.length) return null;
-    // (one whose default no run could use is left as it is)
-    keys.filter((k) => guard(k).left).forEach((k) => keys.splice(keys.indexOf(k), 1));
-    keys.slice().forEach((k) => (guard(k).also || []).forEach((x) => { if (keys.indexOf(x) < 0) keys.push(x); }));      // (a hidden one that the app would refuse the card's reset for)
-    return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => !isAt(page, k, cur[k], QA.defaultIn(page, k, cur))).length };
+    // (one whose default the app would refuse, or no run could use, is left as it is, and the button says so)
+    const r = QA.cardResets(page, keys, cur, +all.analyzer.rate, all);
+    return { keys: r.keys.map((k) => page + '.' + k), away: r.keys.filter(away).length, left: r.left.filter((x) => away(x.k)).map((x) => [sch[x.k].label, x.why]) };
   };
   // "2 changed" on a folded panel's head: how many settings in it changed since the run on show, so a change is never
   // out of sight
@@ -674,7 +673,8 @@
     if (chg) String(html).replace(/ data-chg(?:-ids)?="([^"]+)"/g, (a, v) => { v.split(' ').forEach((id) => { chg.unusedIds[id] = label || 'Not used'; }); return a; });
     return String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
   };
-  const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" aria-label="${esc('Reset card, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Resets this card’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' to the default' + (d.away === 1 ? '' : 's') + '. Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back.' : 'Every setting of this card is at its default'}">Reset card</button>` : ''; };
+  // (what is left out, named with why: on the button, and in the message once it is pressed, main.js)
+  const defaultsBtn = (rows, title) => { const d = panelKeys(rows), left = d && d.left.length ? ' ' + QA.leftOut(d.left, 'is') : ''; return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}"${left ? ` data-left="${esc(JSON.stringify(d.left))}"` : ''} aria-label="${esc('Reset card, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Resets this card’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' to the default' + (d.away === 1 ? '' : 's') + '. Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back.' + esc(left) : left ? 'Every other setting of this card is at its default.' + esc(left) : 'Every setting of this card is at its default'}">Reset card</button>` : ''; };
   // (ids: its rows' settings changed since the run on show; a folded panel says how many in its head, and keeps the ids)
   const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><h2 class="hd"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark" aria-hidden="true">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b>${shut && ids && ids.length ? foldCount(ids, 'in it') : ''}</button></h2>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About the ' + QA.lowerFirst(title) + ' card', { name: title, card: true })}</div>${shut ? '' : QA.sayLine(QA.cardSay(title, topic))}${rows.join('')}</div>`;
   // The head of a page's settings: over a measurement's column its name, and at the right, on every page, Show descriptions
@@ -1170,7 +1170,8 @@
     if (QA.S.ui.tempSaid && !(+S.dac.temperatureC === QA.S.ui.tempSaidC)) { delete QA.S.ui.tempSaid; delete QA.S.ui.tempSaidC; }
     const F = QA.tempUnit() === 'F', h = temperatureHint();
     if (QA.S.ui.tempSaid && !F) h.fact = [QA.S.ui.tempSaid.replace(': ', ' · ') + ' saved'].concat(h.fact || []);
-    const pend = QA.S.ui.tempPending;                  // (the person's °F text, until the app has taken the write)
+    // (the person's °F text, until the app has taken the write, or a newer change of the temperature, a reset among them, takes its place)
+    const pend = QA.S.ui.tempPending && QA.S.ui.tempPending.rev === QA.revOf('dac.temperatureC') ? QA.S.ui.tempPending : null;
     const html = F ? R.inp('dac', 'temperatureC', 'Room temperature', '°F', 'dac_temperature', h, () => (pend ? pend.raw : ''))
       : R.inp('dac', 'temperatureC', 'Room temperature', '°C', 'dac_temperature', h);
     const pick = `<div class="segs temp-unit" role="${idPre === 'hk-' ? 'group' : 'radiogroup'}" aria-label="Room temperature typed in °C or °F" aria-describedby="${under('dac', 'temperatureC', h).ids.join(' ')}">${['C', 'F'].map((u) => `<button type="button" data-act="temp-unit" data-u="${u}" role="radio" aria-checked="${QA.tempUnit() === u}" class="${QA.tempUnit() === u ? 'on' : ''}" title="Type the temperature in °${u}">°${u}</button>`).join('')}</div>`;
@@ -1902,8 +1903,8 @@
           actRow('On startup', 'on_startup', 'pref-open-last', !!(QA.S.server.prefs || P.prefs || {}).openLastAtStart, [{ v: false, label: 'Projects' }, { v: true, label: 'Last project' }], 'openLast', 's-h-startup')]
           .concat(recent.map((x) => `<div class="row"><button type="button" class="nav-item" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small>opened ${esc((x.opened || '').replace('T', ' ').slice(0, 16))}</small></span></button></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Browse / Open Recent Project', 'projects-browse')}${R.button('New project', 'project-close', `${shut}title="${esc(QA.closeTip('Closes this project and shows the Projects page, where you make a new one.'))}"`)}</div></div>`])),
-      ];
         panel('Hookup checks', 'session_check', [R.txt('Hookup confirmation', ((hk) => (hk.confirmed ? 'Hookup confirmed ' + (hk.confirmedAt || '').slice(11, 16) : 'Not confirmed: asked for before anything plays'))(QA.S.server.hookup || {}), 'var(--text)', 'hookup')]),
+      ];
     },
     analyzer(c) {
       const A = S.analyzer, st = QA.S.server.analyzer, c384 = QA.c384State();

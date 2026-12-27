@@ -204,16 +204,16 @@ def test_the_box_for_a_temperature_in_fahrenheit_never_shows_the_stored_figure(o
     """22.2 °C is stored: marked, the °F box stays empty, or holds what is being typed."""
     on.ctl["dc"].patch_settings({"dac": dict(PCM, temperatureC=22.2)})
     got = on("dc", """await go('dac'); const see = () => [rowOf('dac.temperatureC').querySelector('input').value, own(rowOf('dac.temperatureC'))], out = [see()];
-      $('#panels [data-act="temp-unit"][data-u="F"]').click(); await until(() => QA.tempUnit() === 'F'); draw(); out.push(see()); QA.S.ui.tempPending = { raw: '72' }; draw(); out.push(see()); return out;""")
+      $('#panels [data-act="temp-unit"][data-u="F"]').click(); await until(() => QA.tempUnit() === 'F'); draw(); out.push(see()); QA.S.ui.tempPending = { raw: '72', rev: QA.revOf('dac.temperatureC') }; draw(); out.push(see()); return out;""")
     assert got == [[v, "Default not entered · Reset"] for v in ("22.2", "", "72")]
 
 
 # (the state, the setting, the line): 0.45 of the capture rate and, in PCM, half the stream's rate are the highest band edges the app takes
 EDGE = [
     ({"rate": 96000, "bandEdge": 24000}, "rate", "Default 48 kHz · Reset"),
-    ({"rate": 96000, "bandEdge": 24001}, "rate", "Default 48 kHz · Change Upper band-edge frequency first"),
+    ({"rate": 96000, "bandEdge": 24001}, "rate", "Default 48 kHz · Change Upper band-edge frequency (at most 24000 Hz) first"),
     ({"format": "DSD", "bandEdge": 24000}, "format", "Default PCM · Reset"),
-    ({"format": "DSD", "bandEdge": 50000}, "format", "Default PCM · Change Upper band-edge frequency first"),
+    ({"format": "DSD", "bandEdge": 50000}, "format", "Default PCM · Change Upper band-edge frequency (at most 24000 Hz) first: PCM sample rate is 48 kHz"),
     ({"rate": 192000, "bandEdge": 80000}, "bandEdge", "Default 20000 Hz · Reset"),
 ]
 

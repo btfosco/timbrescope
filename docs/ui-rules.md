@@ -179,8 +179,12 @@ past the other, the app refuses it and gives the cause, as it does for a typed v
 IMD, Crosstalk sweep, CMRR and Output & input impedance the line then has no Reset and says what to change first ("Default 7000 Hz ·
 Change Lower tone frequency first"); Reset card resets both ends. The line of Second load names its default without Reset while the
 first load is the same ("Default 4 Ω · The same as the first load"), because no run can use two equal loads, and Reset card leaves
-that setting out. On DAC: device and path, the default rate or format has no Reset while Upper band-edge frequency is above what the
-app allows with it ("Default 48 kHz · Change Upper band-edge frequency first"), and Reset card leaves that setting out. The Project,
+that setting out. On DAC: device and path, a default has no Reset while the app would refuse it, and the line names every setting that
+stands in the way, with the values that the app takes, also if it is on another page or not shown ("Default 48 kHz · Change
+Upper band-edge frequency (at most 24000 Hz) and Stop frequency on the Stepped frequency sweep page (below 23520 Hz) first"). The rules are in `dacStops()` in
+`core.js`; if you add one to `check_consistency` in `app/settings.py` that looks at a setting of the group `dac`, add it there too: a test
+compares the two. Reset card resets what the app takes together (`QA.cardResets()`). What it leaves out is named, with the reason, in the hover text
+of its button and in the message after the reset. The Project,
 Signal path and Analyzer pages have no Reset card, and so no blue mark.
 
 *Checked by `test_ui_rules_pattern.py`, and setting by setting by the `test_ui_rules_phase3_` file of each group of pages.*
