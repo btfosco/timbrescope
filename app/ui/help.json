@@ -166,7 +166,7 @@
    "hover": "The folder that holds this project.",
    "title": "Where it’s saved",
    "paras": [
-    "The project’s folder. It holds the settings, the device details, the log, every run with its raw recordings, and the reports. Everything is saved as it happens, so nothing is lost if the app quits. Reveal in Finder shows it."
+    "The project’s folder. It holds the settings, the device details, the log, every run with its raw recordings, and the reports. Everything is saved as it happens, so nothing is lost if the app quits. Reveal in Finder shows the folder."
    ]
   },
   "session_check": {
@@ -852,8 +852,8 @@
    "title": "Front-panel lights",
    "hover": "What the analyzer’s three front-panel lights mean.",
    "paras": [
-    "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up. The Link light is on while the app is connected to the analyzer.",
-    "Link: on from Connect until you press Disconnect, quit the app or unplug the analyzer. The analyzer lights it only for a moment each time the app contacts it. The app does so every quarter of a second, during measurements too, so the light stays on."
+    "Run: on while the analyzer is measuring. Atten: on when the input attenuator is in, at input ranges of +24 dBV and up. Link: on while the app is connected to the analyzer.",
+    "The Link light stays on until you press Disconnect, quit the app or unplug the analyzer. The analyzer turns it on only briefly each time the app contacts the analyzer. The app does this every quarter of a second, during measurements too, so the light does not go out."
    ]
   },
   "cal": {
@@ -865,7 +865,7 @@
   "link": {
    "title": "Link",
    "paras": [
-    "USB 2.0 high speed. The app talks to the analyzer directly, with the protocol that QuantAsylum publishes. Demo mode does not use the USB link."
+    "USB 2.0 high speed. The app communicates with the analyzer directly, using the protocol that QuantAsylum publishes. Demo mode does not use the USB link."
    ]
   },
   "signal": {
@@ -1155,10 +1155,10 @@
    ]
   },
   "api": {
-   "hover": "Where scripts reach this window, and where projects are saved.",
+   "hover": "The address that scripts use.",
    "title": "Driving the app from a script",
    "paras": [
-    "The address that a script uses to drive the app on this Mac. A script can do everything that the window does: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. Each request needs the app’s token. The window follows along."
+    "The address that a script uses to control the app on this Mac. A script can do everything that the window does: change settings, confirm the hookup after the person at the bench has confirmed it, run measurements, read results and graphs, and make reports. Each request needs the app’s token. The window follows along."
    ]
   },
   "relock": {
@@ -1176,8 +1176,8 @@
    "hover": "The analyzer's own status, as it reports it.",
    "title": "Firmware, USB supply and temperature",
    "paras": [
-    "The firmware version, the USB supply and the temperature, as the analyzer reports them. A QA403 draws about 0.9 A from USB; the supply should read between about 4.75 and 5.25 V, and a lower figure calls for a shorter cable or a powered port. Its board runs around 25–40 °C; above about 45 °C its own noise floor starts to move.",
-    "The app reads the firmware version, the supply and the temperature from the analyzer and never writes them. QuantAsylum does not publish these readings: their meaning comes from recordings of the USB traffic of its own application."
+    "The firmware version, the USB supply and the temperature, as the analyzer reports them. A QA403 draws about 0.9 A from USB. The supply should be about 4.75 to 5.25 V. If it is lower, use a shorter cable or a powered port. The board normally runs at about 25–40 °C. Above about 45 °C, the analyzer’s noise floor starts to change.",
+    "The app only reads these values and never changes them. QuantAsylum does not document them: their meaning was worked out from recordings of the USB traffic of QuantAsylum’s own application."
    ]
   },
   "project": {
@@ -2902,7 +2902,7 @@
    "hover": "The most voltage the divider before the inputs may take.",
    "title": "The most a divider takes",
    "paras": [
-    "The largest voltage, RMS, that the divider or probe before the inputs may have across it: its resistors’ voltage and power ratings set it. Left empty, it is not entered; it only counts while a gain before the inputs is negative (something divides).",
+    "The largest voltage, RMS, that the divider or probe before the inputs may have across it: its resistors’ voltage and power ratings set it. Left empty, it is not entered; it only counts while a gain before the inputs is negative (something divides). A divider is entered as a negative Probe / preamp gain.",
     "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, a level set at the output beyond it is refused, sweeps and searches stop before a step that would exceed it or right after one that does, and a level set at the generator that exceeds it is shown in red after the run, as for the load’s rating."
    ],
    "risks": {
@@ -6401,31 +6401,32 @@
   "date_format": {
    "title": "Date format",
    "paras": [
-    "Dates in the window (the run history, the title bar, the log) follow the Mac’s region unless you choose a form: 2026-11-11, 11 Nov 2026 or Nov 11, 2026; times are always 24-hour."
+    "Dates in the window (the run history, the title bar, the log) follow the Mac’s region unless you choose a format: 2026-11-11, 11 Nov 2026 or Nov 11, 2026. Times always use the 24-hour clock."
    ]
   },
   "follow_runs": {
    "title": "Script and sequence runs",
    "paras": [
-    "Follow: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its results without a click; a sequence, run from its card or from a script, or a list of measurements started as one job, takes the window through its measurements one after the other and ends on the last one’s page, with its graph and results (the Test sequences page stays on the run’s table), and continuous mode started from outside is shown as it runs. Stay: the window stays where you are; the progress line still shows what runs."
+    "Follow: when a script starts a measurement, the window opens that measurement’s page and shows its progress and results. During a list of measurements started as one job, the window opens each measurement’s page in turn and stays on the last one. When a test sequence starts, the window opens the Test sequences page and stays there, with the run’s table. Continuous mode started by a script is shown too.",
+    "Stay: the window stays on the page that you have open. The progress line still shows what is running."
    ]
   },
   "projects_folder": {
    "title": "Projects folder",
    "paras": [
-    "The folder where the app saves new projects and copies unless you choose another. The list under Browse / Open Recent Project shows every project in it. Reveal in Finder shows it."
+    "The folder where the app saves new projects and copies unless you choose another. Browse / Open Recent Project lists every project in this folder. Reveal in Finder shows the folder."
    ]
   },
   "app_version": {
    "title": "Version",
    "paras": [
-    "The version of Timbrescope that is running. A run saves the version that made it."
+    "The version of Timbrescope that is running. Each run is saved with the version that made it."
    ]
   },
   "project_created": {
    "title": "Created",
    "paras": [
-    "When this project was made, and how many runs it holds."
+    "When this project was created, and how many runs it holds."
    ]
   }
  },

@@ -169,15 +169,15 @@ PCM, MANUAL, DSD, DIRECT = ({"source": "Test files"}, {"source": "Test files", "
 # setting: (the state it is drawn in, a value away from the default (None: another of its choices), the default as its line names it, as it is stored)
 DEFAULTS = {
     "source": (PCM, "Audio device", "Generator", "Analyzer outputs"), "device": (DIRECT, None, "none chosen", ""), "player": (PCM, "I play them", "Automatic", "This computer"),
-    "conversion": (MANUAL, None, "None", None), "format": (DSD, "DSD", "PCM", "PCM"), "rate": (PCM, 96000, "48 kHz", 48000), "bits": (PCM, 16, "24 bits", 24), "inputBits": (PCM, 20, "not entered", 0),
+    "conversion": (MANUAL, None, "None", None), "format": (DSD, "DSD", "PCM", "PCM"), "rate": (PCM, 96000, "48 kHz", 48000), "bits": (PCM, 16, "24 bits", 24), "inputBits": (PCM, 20, "empty", 0),
     "dsdRate": (DSD, None, "DSD64 · 2.8224 MHz", 2822400), "dsdFile": (DSD, "DSDIFF", "DSF", "DSF"), "dither": (PCM, "Off", "TPDF dither", "Triangular"), "zero": (PCM, "All-zero codes", "Both", "Both"),
     "profile": (DSD, "High level", "Low noise", "Quiet"), "modDither": (DSD, "Off", "Profile default", "As profiled"), "seed": (PCM, 2, "1", 1), "level": (PCM, -3, "−1 dBFS", -1),
     "threeTones": (PCM, None, "9, 10.05 and 20 kHz", None), "bandEdge": (PCM, 21000, "20000 Hz", 20000), "acquisitionS": (PCM, 2, "1.4 s", 1.4), "settleS": (PCM, 1, "2 s", 2),
-    "checks": (PCM, "Rate, level and continuity", "All", "All"), "fullScaleV": (PCM, 2, "not entered", 0), "output": (PCM, "Balanced", "Unbalanced", "Unbalanced"),
-    "control": (PCM, "At maximum", "No volume control", "No volume control"), "emphasis": (PCM, None, "Not entered", "Not stated"), "shownFilter": (PCM, "Slow", "not entered", ""), "shownMode": (PCM, "NOS", "not entered", ""),
-    "shownFirmware": (PCM, "1.2", "not entered", ""), "shownRate": (PCM, "48 kHz", "not entered", ""), "shownFormat": (PCM, "PCM", "Not entered", "Not asked"), "volume": (PCM, "0 dB", "not entered", ""),
-    "supply": (PCM, "USB", "not entered", ""), "mainsV": (PCM, 120, "not entered", 0), "computer": (PCM, "On battery", "Not entered", "Not stated"), "warmupMin": (PCM, 30, "not entered", 0),
-    "temperatureC": (PCM, 22, "not entered", 0), "notchQ": (PCM, None, "3", 3), "gateExcessNs": (PCM, 50, "100 ns", 100), "gateMarginDb": (PCM, 5, "10 dB", 10), "formats": (PCM, "44.1k/16", "empty", ""),
+    "checks": (PCM, "Rate, level and continuity", "All", "All"), "fullScaleV": (PCM, 2, "empty", 0), "output": (PCM, "Balanced", "Unbalanced", "Unbalanced"),
+    "control": (PCM, "At maximum", "No volume control", "No volume control"), "emphasis": (PCM, None, "Not entered", "Not stated"), "shownFilter": (PCM, "Slow", "empty", ""), "shownMode": (PCM, "NOS", "empty", ""),
+    "shownFirmware": (PCM, "1.2", "empty", ""), "shownRate": (PCM, "48 kHz", "empty", ""), "shownFormat": (PCM, "PCM", "Not entered", "Not asked"), "volume": (PCM, "0 dB", "empty", ""),
+    "supply": (PCM, "USB", "empty", ""), "mainsV": (PCM, 120, "empty", 0), "computer": (PCM, "On battery", "Not entered", "Not stated"), "warmupMin": (PCM, 30, "empty", 0),
+    "temperatureC": (PCM, 22, "empty", 0), "notchQ": (PCM, None, "3", 3), "gateExcessNs": (PCM, 50, "100 ns", 100), "gateMarginDb": (PCM, 5, "10 dB", 10), "formats": (PCM, "44.1k/16", "empty", ""),
 }
 # no mark can be seen on these: DoP is the only transport there is, 192 kHz the only capture rate until the analyzer has passed its
 # 384 kHz check, and the one text of an earlier version has Clear beside it
@@ -205,15 +205,15 @@ def test_the_box_for_a_temperature_in_fahrenheit_never_shows_the_stored_figure(o
     on.ctl["dc"].patch_settings({"dac": dict(PCM, temperatureC=22.2)})
     got = on("dc", """await go('dac'); const see = () => [rowOf('dac.temperatureC').querySelector('input').value, own(rowOf('dac.temperatureC'))], out = [see()];
       $('#panels [data-act="temp-unit"][data-u="F"]').click(); await until(() => QA.tempUnit() === 'F'); draw(); out.push(see()); QA.S.ui.tempPending = { raw: '72', rev: QA.revOf('dac.temperatureC') }; draw(); out.push(see()); return out;""")
-    assert got == [[v, "Default not entered · Reset"] for v in ("22.2", "", "72")]
+    assert got == [[v, "Default empty · Reset"] for v in ("22.2", "", "72")]
 
 
 # (the state, the setting, the line): 0.45 of the capture rate and, in PCM, half the stream's rate are the highest band edges the app takes
 EDGE = [
     ({"rate": 96000, "bandEdge": 24000}, "rate", "Default 48 kHz · Reset"),
-    ({"rate": 96000, "bandEdge": 24001}, "rate", "Default 48 kHz · Change Upper band-edge frequency (at most 24000 Hz) first"),
+    ({"rate": 96000, "bandEdge": 24001}, "rate", "Default 48 kHz · To reset, lower Upper band-edge frequency to 24000 Hz or less"),
     ({"format": "DSD", "bandEdge": 24000}, "format", "Default PCM · Reset"),
-    ({"format": "DSD", "bandEdge": 50000}, "format", "Default PCM · Change Upper band-edge frequency (at most 24000 Hz) first: PCM sample rate is 48 kHz"),
+    ({"format": "DSD", "bandEdge": 50000}, "format", "Default PCM · To reset, lower Upper band-edge frequency to 24000 Hz or less. PCM sample rate stays at 48 kHz."),
     ({"rate": 192000, "bandEdge": 80000}, "bandEdge", "Default 20000 Hz · Reset"),
 ]
 
@@ -248,8 +248,8 @@ def test_each_row_has_the_help_that_is_about_it(on):
     assert {k: got[k] for k in ("Created", "Location", "Projects folder", "Version", "Script and sequence runs", "Date format", "API address")} == {
         "Created": "project_created", "Location": "session_saved", "Projects folder": "projects_folder", "Version": "app_version", "Script and sequence runs": "follow_runs", "Date format": "date_format", "API address": "api"}
     said = {k: " ".join(T.HELP[k]["paras"]) for k in set(got.values()) | {"parts", "telemetry", "link"} if k in T.HELP}
-    assert all(w in T.HELP["front"]["paras"][0] for w in ("Run:", "Atten:", "The Link light"))
+    assert all(w in T.HELP["front"]["paras"][0] for w in ("Run:", "Atten:", "Link:"))
     for k, t in said.items():
         assert not re.search(r"project\.json|runs/|reports/|docs/|/api/v1/parts|libusb|status register", t), (k, t)
     # (what the window says of the figures' source is still said, after what they mean)
-    assert "QuantAsylum does not publish these readings" in T.HELP["telemetry"]["paras"][1]
+    assert "QuantAsylum does not document them" in T.HELP["telemetry"]["paras"][1]

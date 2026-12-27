@@ -441,7 +441,7 @@
   },
   {
    "file": "app/ui/help.json",
-   "text": "Link: on from Connect until",
+   "text": "Link: on while the app is connected",
    "reason": "the analyzer's front-panel Link light, named so on the analyzer"
   },
   {
@@ -6559,7 +6559,7 @@
   {
    "name": "9, 10.05 and 20 kHz",
    "kind": "choice",
-   "hint": "The default tones, Cordell's in-band test.",
+   "hint": "The default tones, from Cordell's in-band test.",
    "basis": "the owner's brief for three-tone intermodulation on a DAC project (20 December 2026): the analogue page's Three-tone, after the in-band three-tone test Robert Cordell proposed (J. Audio Eng. Soc., 1981)",
    "was": [],
    "status": "decided",

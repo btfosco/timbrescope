@@ -1518,14 +1518,14 @@ window.QA = (() => {
   };
   // Whether the app takes the default of a setting beside the rest of its group, G, at a sample rate (app/settings.py, check_consistency).
   // stuck: it does not, and the line of the setting names the default without a Reset; say: why, or what to change first; left: Reset
-  // card leaves the setting out too, and why: what its button then says of it; also: the settings that a reset takes with it.
+  // card leaves the setting out too, and why, or how (what makes room for its default): what its button then says of it; also: the settings that a reset takes with it.
   // A file, a noise and listening have no frequency, so theirs has no row and may be one that a tone may not have
   const TONE_TOP = { gen: 0.45, trend: 0.475 };             // (of the sample rate)
   // The settings of these pages of which the app takes the first only below the second
   const ENDS = [['start', 'stop']], RISING = { noise: [['lo', 'hi']], xtalk: ENDS, cmrr: ENDS, zout: ENDS,
     imd: [['f1', 'f2'], ['tf1', 'tf2'], ['tf2', 'tf3'], ['fStart', 'fStop'], ['from', 'to'], ['fromV', 'toV'], ['fromW', 'toW']] };
   // What stands in the way of the dac group as G, the other groups as in S: every rule of check_consistency that looks at a setting of the
-  // group and that a reset can meet, each as the setting to change and the values that the app takes. The band edge ends at 0.45 of the capture
+  // group and that a reset can meet, each as the setting to lower and its limit (every one is an upper one). The band edge ends at 0.45 of the capture
   // rate and, in PCM, at half the stream's rate; the two sweeps that a DAC plays stop below 0.45 of the one and 0.49 of the other, and from the
   // analyzer's generator below 0.98 of half the analyzer's rate. The sweeps' settings are on their own pages, and count whether a row shows them
   // or not. tests/test_ui_rules_phase3_e_resets.py holds this to the app's check
@@ -1533,9 +1533,9 @@ window.QA = (() => {
     const digital = QA.DAC_DIGITAL.indexOf(G.source) >= 0, pcm = digital && G.format === 'PCM', read = 0.45 * G.capture, out = [];
     const name = (g, k) => QA.S.schema.groups[g][k].label, hz = (x) => +x.toPrecision(9) + ' Hz';
     const edge = pcm ? Math.min(read, G.rate / 2) : read, top = digital ? (pcm ? Math.min(read, 0.49 * G.rate) : read) : rate / 2 * 0.98;
-    if (+G.bandEdge > edge + 1e-6) out.push({ byRate: edge < read, words: name('dac', 'bandEdge') + ' (at most ' + hz(edge) + ')' });
-    ['tvf', 'xtalk'].forEach((g) => { if (+S[g].stop >= top) out.push({ byRate: digital && top < read, words: name(g, 'stop') + ' on the ' + QA.titles[g] + ' page (below ' + hz(top)
-      + (g === 'tvf' && S.tvf.pts === 'Custom' ? ', hidden there while ' + name('tvf', 'pts') + ' is ' + QA.termChoice('tvf', 'pts', 'Custom') : '') + ')' }); });
+    if (+G.bandEdge > edge + 1e-6) out.push({ byRate: edge < read, words: name('dac', 'bandEdge') + ' to ' + hz(edge) + ' or less' });
+    ['tvf', 'xtalk'].forEach((g) => { if (+S[g].stop >= top) out.push({ byRate: digital && top < read, words: name(g, 'stop') + ' on the ' + QA.titles[g] + ' page to below ' + hz(top),
+      more: g === 'tvf' && S.tvf.pts === 'Custom' ? name(g, 'stop') + ' is hidden there while ' + name(g, 'pts') + ' is ' + QA.termChoice(g, 'pts', 'Custom') + '.' : '' }); });
     return out;
   };
   // (S: all the settings, on a page. In a step of a sequence there is none: the source, the format and the two rates are the project's, which Use
@@ -1549,15 +1549,16 @@ window.QA = (() => {
       const no = dacStops(Object.assign({}, G, { [k]: def }), S, rate), w = no.map((x) => x.words);
       if (!no.length) return {};
       // (the rate that a default format of PCM comes back to is not on the page while the format is DSD: named, as it sets the limit)
-      return { stuck: true, left: true, say: 'Change ' + (w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' : '') + w[w.length - 1] + ' first'
-        + (k === 'format' && no.some((x) => x.byRate) ? ': ' + QA.S.schema.groups.dac.rate.label + ' is ' + +(G.rate / 1000).toPrecision(9) + ' kHz' : '') };
+      const how = 'lower ' + (w.length > 1 ? w.slice(0, -1).join(', ') + ', and ' : '') + w[w.length - 1], more = no.map((x) => x.more).filter(Boolean)
+        .concat(k === 'format' && no.some((x) => x.byRate) ? [QA.S.schema.groups.dac.rate.label + ' stays at ' + +(G.rate / 1000).toPrecision(9) + ' kHz.'] : []);
+      return { stuck: true, left: true, say: 'To reset, ' + how + (more.length ? '. ' + more.join(' ') : ''), how: [how + '.'].concat(more).join(' ') };
     }
     // (two equal loads are stored, and the run is then refused: app/zout.py, problem)
     return g === 'zout' && k === 'load2' && def === QA.loadOhms() ? { stuck: true, left: true, say: 'The same as the first load', why: 'its default is the same as the first load' } : {};
   };
-  // The settings that Reset card leaves out, [[name, why]], in sentences
-  QA.leftOut = (left, is) => left.map(([name, why]) => name + ' ' + is + ' not reset: ' + why + '.').join(' ');
-  // What Reset card resets of a card's settings `keys`, and what it leaves out, each with why: {keys, left: [{k, why}]}
+  // The settings that Reset card leaves out, [[name, why, how]], in sentences: 'will not be', 'cannot be' or 'was not' reset
+  QA.leftOut = (left, is) => left.map(([name, why, how]) => name + ' ' + is + ' reset' + (how ? (is === 'cannot be' ? ' yet' : '') + '. To reset it, ' + how : ': ' + why + '.')).join(' ');
+  // What Reset card resets of a card's settings `keys`, and what it leaves out, each with why or how: {keys, left: [{k, why, how}]}
   QA.cardResets = (g, keys, G, rate, S) => {
     const def = (k) => QA.defaultIn(g, k, G), guard = (k, now) => QA.resetGuard(g, k, now, rate, def(k), S), all = Object.assign({}, G);
     keys.forEach((k) => { all[k] = def(k); });
@@ -1573,7 +1574,7 @@ window.QA = (() => {
     }
     const out = keys.filter((k) => rest.indexOf(k) < 0);
     out.slice().forEach((k) => (guard(k, G).also || []).forEach((x) => { if (out.indexOf(x) < 0) out.push(x); }));      // (a hidden one that the app would refuse the card's reset for)
-    return { keys: out, left: rest.map((k) => { const no = guard(k, now); return { k, why: no.why || QA.lowerFirst(no.say) }; }) };
+    return { keys: out, left: rest.map((k) => { const no = guard(k, now); return { k, why: no.why || '', how: no.how || '' }; }) };
   };
   const counted = (p) => { QA._pending.add(p); p.then(() => QA._pending.delete(p), () => QA._pending.delete(p)); return p; };
   const written = (send) => { inQueue = false; const p = send(); return inQueue ? p : counted(p); };      // (one in the queue is counted there)

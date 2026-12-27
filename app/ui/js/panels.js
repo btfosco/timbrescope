@@ -588,7 +588,7 @@
         options: [projectEntry(Object.assign({}, pr, { on: !(pr.stated || pr.typing || fe) }), typedWords(g, k, pr.v, unit)), { v: OTHER, label: 'Other value' }] }) : null;
       // (what the person enters of the device: its default is no entry, whether 0 or an empty text stands for it; an empty list of formats is a choice)
       const none = own && own.kind !== 'project' && (own.def === 0 ? QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 : own.def === '' && g === 'dac' && k !== 'formats');
-      const mine = ownLine(g, k, lbl, own, !own || own.kind === 'project' ? '' : none ? 'not entered' : typeof own.def === 'number' && QA.num(written(own.def)) !== QA.num(every(own.def)) ? every(own.def) + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : '') : fieldWords(g, k, own.def, unit, rel, fmt));
+      const mine = ownLine(g, k, lbl, own, !own || own.kind === 'project' ? '' : none ? 'empty' : typeof own.def === 'number' && QA.num(written(own.def)) !== QA.num(every(own.def)) ? every(own.def) + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : '') : fieldWords(g, k, own.def, unit, rel, fmt));
       if (C && !(pr.stated || pr.typing || fe)) return `${rowOpen(g, k, st, C.fit, own)}${label(lbl, topic, st, g, k)}${C.html}${mine}${U.html}</div>`;
       return `${rowOpen(g, k, st, C ? C.fit : 1, own)}${label(lbl, topic, st, g, k)}${C ? C.html : ''}<div class="field ${U.bad ? 'bad' : st || (own ? 'away' : '')}${numeric(g, k)}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(pr && !pr.stated && !fe ? '' : shown)}"${zero || (pr && !pr.stated) ? ' placeholder="not entered"' : ''} aria-label="${esc((said || lbl) + (C ? ', other value' : ''))}"${said_} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${mine}${U.html}${cr ? crFollow(g, k) : ''}</div>`;
     },
@@ -656,7 +656,7 @@
     if (!keys.length) return null;
     // (one whose default the app would refuse, or no run could use, is left as it is, and the button says so)
     const r = QA.cardResets(page, keys, cur, +all.analyzer.rate, all);
-    return { keys: r.keys.map((k) => page + '.' + k), away: r.keys.filter(away).length, left: r.left.filter((x) => away(x.k)).map((x) => [sch[x.k].label, x.why]) };
+    return { keys: r.keys.map((k) => page + '.' + k), away: r.keys.filter(away).length, left: r.left.filter((x) => away(x.k)).map((x) => [sch[x.k].label, x.why, x.how]) };
   };
   // "2 changed" on a folded panel's head: how many settings in it changed since the run on show, so a change is never
   // out of sight
@@ -674,7 +674,7 @@
     return String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
   };
   // (what is left out, named with why: on the button, and in the message once it is pressed, main.js)
-  const defaultsBtn = (rows, title) => { const d = panelKeys(rows), left = d && d.left.length ? ' ' + QA.leftOut(d.left, 'is') : ''; return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}"${left ? ` data-left="${esc(JSON.stringify(d.left))}"` : ''} aria-label="${esc('Reset card, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Resets this card’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' to the default' + (d.away === 1 ? '' : 's') + '. Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back.' + esc(left) : left ? 'Every other setting of this card is at its default.' + esc(left) : 'Every setting of this card is at its default'}">Reset card</button>` : ''; };
+  const defaultsBtn = (rows, title) => { const d = panelKeys(rows), left = d && d.left.length ? QA.leftOut(d.left, d.away ? 'will not be' : 'cannot be') : ''; return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}"${left ? ` data-left="${esc(JSON.stringify(d.left))}"` : ''} aria-label="${esc('Reset card, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Resets ' + d.away + (d.away === 1 ? ' setting of this card to its default. Undo brings it back.' : ' settings of this card to their defaults. Undo brings them back.') + (left ? ' ' + esc(left) : '') : left ? esc(left) + ' Every other setting of this card is at its default.' : 'Every setting of this card is at its default'}">Reset card</button>` : ''; };
   // (ids: its rows' settings changed since the run on show; a folded panel says how many in its head, and keeps the ids)
   const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><h2 class="hd"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark" aria-hidden="true">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b>${shut && ids && ids.length ? foldCount(ids, 'in it') : ''}</button></h2>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About the ' + QA.lowerFirst(title) + ' card', { name: title, card: true })}</div>${shut ? '' : QA.sayLine(QA.cardSay(title, topic))}${rows.join('')}</div>`;
   // The head of a page's settings: over a measurement's column its name, and at the right, on every page, Show descriptions
@@ -1266,7 +1266,7 @@
     const level0 = R.inp('dac', 'level', 'Generator level', 'dBFS', 'dac_level', lw, null, cr ? 'Generator level, dBFS' : '');
     const level = cr ? level0.replace('aria-label="About generator level"', 'aria-label="About generator level, dBFS"') : level0;
     // (0.50.0) the three tones the Intermodulation set's Three-tone plays: a DAC run's setting, so it lives here, PCM only
-    const THREE_SAID = { '9, 10.05 and 20 kHz': 'The default tones, Cordell’s in-band test; four low products lie on multiples of 50 Hz.',
+    const THREE_SAID = { '9, 10.05 and 20 kHz': 'The default tones, from Cordell’s in-band test. Four low-frequency products are multiples of 50 Hz.',
       '8.6, 9.725 and 19.313 kHz': 'All three below 0.45 of 44.1 kHz; the low products clear of the multiples of 50 and 60 Hz.' };
     // (shown, not folded: the IMD page takes it from here)
     const three = dsd ? null : R.pick('dac', 'threeTones', 'Three-tone frequencies', choicesOf('dac', 'threeTones').map((v) => ({ v, label: v, tip: THREE_SAID[v] || v })), 'dac_three_tones',
@@ -1322,7 +1322,7 @@
     const d = S.dac;
     const last = lastFullScale();
     // (worked out where the check measured no gain: from the maximum input level and the output there, so not said as measured)
-    const fsHint = { fact: last ? (last.from === 'gain' ? 'Measured ' + QA.si(last.v, 'V') + ' in the last check' : 'Worked out as ' + QA.si(last.v, 'V') + ' from L1 and L2 of the last check') : '', warn: +d.fullScaleV > 0 ? '' : 'Not entered: the level check rests on what it measures alone.' };
+    const fsHint = { fact: last ? (last.from === 'gain' ? 'Measured ' + QA.si(last.v, 'V') + ' in the last check' : 'Calculated as ' + QA.si(last.v, 'V') + ' from the maximum input and output levels of the last check') : '', warn: +d.fullScaleV > 0 ? '' : 'Not entered: the level check rests on what it measures alone.' };
     return [signalPanel('dac'),
       panel('Format', 'dac_format', formatRows()),
       panel('Acquisition', 'dac_capture', captureRows(true)),
@@ -1991,7 +1991,7 @@
           R.txt('Analyzer input connections', c.inText, 'var(--text-2)', 'measures'),
           // (0.52.0) one value: the one Output & input impedance and Impedance take off their results (their own setting)
           ((zr, ir) => R.txt('Analyzer input impedance', QA.rinWords(zr) + ', each channel' + (ir !== zr ? '; Impedance takes ' + QA.rinWords(ir) : ''), 'var(--text-3)', 'load'))(+S.zout.rin, +S.imp.rin),
-          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 && (S.path.extL < 0 || S.path.extR < 0) ? { fact: overRating(S.path.extMaxV) } : { [S.path.extMaxV > 0 ? 'warn' : 'fact']: 'Used only while Probe / preamp gain is negative, as with a divider.' }, (v) => (v > 0 ? String(v) : '0')),
+          R.inp('path', 'extMaxV', 'Divider voltage rating (RMS)', 'V', 'ext_max', S.path.extMaxV > 0 && (S.path.extL < 0 || S.path.extR < 0) ? { fact: overRating(S.path.extMaxV) } : { [S.path.extMaxV > 0 ? 'warn' : 'fact']: 'Used only when Probe / preamp gain is negative.' }, (v) => (v > 0 ? String(v) : '0')),
           partsRow('dividers'),
           R.inp('path', 'extL', 'Probe / preamp gain (L)', 'dB', 'ext_in'), R.inp('path', 'extR', 'Probe / preamp gain (R)', 'dB', 'ext_in',
             !(S.path.extL || S.path.extR) ? {} : { fact: QA.sg(-S.path.extL, 1) + ' dB added to results on IN L' + (S.path.extL === S.path.extR ? ' and on IN R' : ', ' + QA.sg(-S.path.extR, 1) + ' dB on IN R') })], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),

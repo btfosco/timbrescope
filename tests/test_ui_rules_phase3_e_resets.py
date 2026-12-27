@@ -164,7 +164,7 @@ def test_no_reset_of_the_dac_page_is_offered_that_the_app_would_refuse(page):
                     continue
                 no = refusal(S, {"dac": {k: BASE[k]}}, met)
                 resets += 1
-                if not line or offered is not (no is None) or (no and "Change " not in line):
+                if not line or offered is not (no is None) or (no and " · To reset, lower " not in line):
                     wrong.append((state, k, line, no))
             for c in seen["cards"]:
                 cards += 1
@@ -175,7 +175,7 @@ def test_no_reset_of_the_dac_page_is_offered_that_the_app_would_refuse(page):
                 # (left out: only what the app would refuse with the rest of the card, and named)
                 for k in (set(c["holds"]) & away) - set(c["keys"]):
                     label = ST.SCHEMA["dac"][k].label
-                    if refusal(S, {"dac": dict(whole, **{k: BASE[k]})}, met) is None or f"{label} is not reset: " not in c["tip"]:
+                    if refusal(S, {"dac": dict(whole, **{k: BASE[k]})}, met) is None or f"{label} {'cannot be reset yet' if c['off'] else 'will not be reset'}. To reset it, lower " not in c["tip"]:
                         wrong.append((state, c["title"], "left out", k, c["tip"]))
         assert not wrong, f"{len(wrong)}:\n" + "\n".join(map(str, wrong[:12]))
         assert resets > 150 and cards > 200
@@ -194,14 +194,15 @@ def test_no_reset_of_the_dac_page_is_offered_that_the_app_would_refuse(page):
 
 
 LINES = [
-    (dict(FILES, rate=96000), {"tvf": 24000}, "rate", "Default 48 kHz · Change Stop frequency on the Stepped frequency sweep page (below 23520 Hz) first"),
-    (dict(FILES, rate=96000), {"xtalk": 30000}, "rate", "Default 48 kHz · Change Stop frequency on the Crosstalk sweep page (below 23520 Hz) first"),
-    (dict(FILES, rate=192000, bandEdge=80000), {"tvf": 60000}, "rate", "Default 48 kHz · Change Upper band-edge frequency (at most 24000 Hz) and Stop frequency on the Stepped frequency sweep page (below 23520 Hz) first"),
-    (dict(FILES, format="DSD"), {"tvf": 30000}, "format", "Default PCM · Change Stop frequency on the Stepped frequency sweep page (below 23520 Hz) first: PCM sample rate is 48 kHz"),
-    (dict(FILES, format="DSD", rate=44100, bandEdge=23000), {}, "format", "Default PCM · Change Upper band-edge frequency (at most 22050 Hz) first: PCM sample rate is 44.1 kHz"),
+    (dict(FILES, rate=96000), {"tvf": 24000}, "rate", "Default 48 kHz · To reset, lower Stop frequency on the Stepped frequency sweep page to below 23520 Hz"),
+    (dict(FILES, rate=96000), {"xtalk": 30000}, "rate", "Default 48 kHz · To reset, lower Stop frequency on the Crosstalk sweep page to below 23520 Hz"),
+    (dict(FILES, rate=192000, bandEdge=80000), {"tvf": 60000}, "rate", "Default 48 kHz · To reset, lower Upper band-edge frequency to 24000 Hz or less, and Stop frequency on the Stepped frequency sweep page to below 23520 Hz"),
+    (dict(FILES, rate=192000, bandEdge=80000), {"tvf": 60000, "xtalk": 60000}, "rate", "Default 48 kHz · To reset, lower Upper band-edge frequency to 24000 Hz or less, Stop frequency on the Stepped frequency sweep page to below 23520 Hz, and Stop frequency on the Crosstalk sweep page to below 23520 Hz"),
+    (dict(FILES, format="DSD"), {"tvf": 30000}, "format", "Default PCM · To reset, lower Stop frequency on the Stepped frequency sweep page to below 23520 Hz. PCM sample rate stays at 48 kHz."),
+    (dict(FILES, format="DSD", rate=44100, bandEdge=23000), {}, "format", "Default PCM · To reset, lower Upper band-edge frequency to 22050 Hz or less. PCM sample rate stays at 44.1 kHz."),
     (dict(FILES, format="DSD", rate=44100, bandEdge=22050), {}, "format", "Default PCM · Reset"),
-    (dict(FILES, rate=96000), {"tvf": 24000}, "source", "Default Generator · Change Stop frequency on the Stepped frequency sweep page (below 23520 Hz) first"),
-    (dict(FILES, capture=384000, rate=192000), {"tvf": 90000}, "capture", "Default 192 kHz · Change Stop frequency on the Stepped frequency sweep page (below 86400 Hz) first"),
+    (dict(FILES, rate=96000), {"tvf": 24000}, "source", "Default Generator · To reset, lower Stop frequency on the Stepped frequency sweep page to below 23520 Hz"),
+    (dict(FILES, capture=384000, rate=192000), {"tvf": 90000}, "capture", "Default 192 kHz · To reset, lower Stop frequency on the Stepped frequency sweep page to below 86400 Hz"),
 ]
 
 
@@ -213,11 +214,12 @@ def test_the_line_names_the_setting_that_stands_in_the_way(page, dac, stops, key
         ctl.patch_settings({"analyzer": {"rate": 48000}, **patch_of(dac, stops)})
         assert page("dc", "await go('dac'); return own(rowOf('dac.%s'));" % key) == line
         # (following the line, each figure put just inside what it says, makes the reset one that the app takes)
-        if "Change" in line:
+        if "To reset, lower" in line:
             fix = {"dac": {}}
-            for name, how, top in re.findall(r"(Upper band-edge frequency|Stop frequency on the [A-Za-z ]+ page) \((at most|below) ([\d.]+) Hz", line):
+            for name, below, top, less in re.findall(r"(Upper band-edge frequency|Stop frequency on the [A-Za-z ]+? page) to (below )?([\d.]+) Hz( or less)?", line):
+                assert bool(below) is not bool(less), line
                 g, k = ("dac", "bandEdge") if name.startswith("Upper") else ("tvf" if "Stepped" in name else "xtalk", "stop")
-                fix.setdefault(g, {})[k] = float(top) - (0 if how == "at most" else 1)
+                fix.setdefault(g, {})[k] = float(top) - (1 if below else 0)
             ctl.patch_settings(fix)
             assert refusal(ctl.settings, {"dac": {key: BASE[key]}}) is None
     finally:
@@ -231,7 +233,7 @@ def test_a_stop_that_its_page_does_not_show_is_said_to_be_hidden(page):
     ctl.patch_settings(patch_of(dict(FILES, rate=96000), {"tvf": 30000}))
     ctl.patch_settings({"tvf": {"pts": "Custom"}})
     got = page("dc", "await go('dac'); const line = own(rowOf('dac.rate')); await go('tvf'); return [line, !!rowOf('tvf.stop')];")
-    assert got == ["Default 48 kHz · Change Stop frequency on the Stepped frequency sweep page (below 23520 Hz, hidden there while Sweep points is Custom list) first", False]
+    assert got == ["Default 48 kHz · To reset, lower Stop frequency on the Stepped frequency sweep page to below 23520 Hz. Stop frequency is hidden there while Sweep points is Custom list.", False]
 
 
 def test_a_step_of_a_sequence_offers_every_reset_while_its_settings_do_not_fit_together_yet(page):
@@ -244,7 +246,7 @@ def test_a_step_of_a_sequence_offers_every_reset_while_its_settings_do_not_fit_t
 
 
 # -- a setting that Reset card leaves out ------------------------------------------------------------------------------------------
-WHY = "change Upper band-edge frequency (at most 24000 Hz) first."
+HOW = ". To reset it, lower Upper band-edge frequency to 24000 Hz or less."
 
 
 def test_reset_card_says_which_setting_it_leaves_and_why(page):
@@ -252,14 +254,14 @@ def test_reset_card_says_which_setting_it_leaves_and_why(page):
     ctl.patch_settings(patch_of(dict(FILES, rate=96000, bandEdge=24001), {}))
     btn = "const b = () => cardOf('Format').querySelector('.panel-defaults'); "
     off = page("dc", btn + "await go('dac'); return [b().disabled, b().title];")
-    assert off == [True, "Every other setting of this card is at its default. PCM sample rate is not reset: " + WHY]
+    assert off == [True, "PCM sample rate cannot be reset yet" + HOW + " Every other setting of this card is at its default."]
     ctl.patch_settings({"dac": {"bits": 16}})
     on_, tip, toast, now, after = page("dc", btn + "await go('dac'); const a = [b().disabled, b().title]; b().click(); await until(() => QA.S.ui.toast && /^Format/.test(QA.S.ui.toast.text)); const t = QA.S.ui.toast.text; await done(); return a.concat([t, [QA.S.server.settings.dac.bits, QA.S.server.settings.dac.rate], b().disabled]);")
-    assert not on_ and tip == "Resets this card’s 1 changed setting to the default. Undo brings it back. PCM sample rate is not reset: " + WHY
-    assert toast == "Format: 1 setting was reset to the default. Undo brings it back. PCM sample rate was not reset: " + WHY and now == [24, 96000] and after
+    assert not on_ and tip == "Resets 1 setting of this card to its default. Undo brings it back. PCM sample rate will not be reset" + HOW
+    assert toast == "Format: 1 setting was reset to the default. Undo brings it back. PCM sample rate was not reset" + HOW and now == [24, 96000] and after
     # (nothing left out, nothing said of it)
     ctl.patch_settings({"dac": {"bandEdge": 20000}})
-    assert page("dc", btn + "await go('dac'); return b().title;") == "Resets this card’s 1 changed setting to the default. Undo brings it back."
+    assert page("dc", btn + "await go('dac'); return b().title;") == "Resets 1 setting of this card to its default. Undo brings it back."
 
 
 def test_the_card_of_the_second_load_says_the_same(page):
@@ -271,9 +273,9 @@ def test_the_card_of_the_second_load_says_the_same(page):
         tip, toast, after = page("an", btn + "await go('zout'); const a = b().title; b().click(); await until(() => QA.S.ui.toast && /was reset/.test(QA.S.ui.toast.text)); const t = QA.S.ui.toast.text; await done(); return [a, t, b().title];")
     finally:
         ctl.patch_settings({"session": {"load": 8}})
-    assert tip == "Resets this card’s 1 changed setting to the default. Undo brings it back. Second load is not reset" + why
+    assert tip == "Resets 1 setting of this card to its default. Undo brings it back. Second load will not be reset" + why
     assert toast.endswith("1 setting was reset to the default. Undo brings it back. Second load was not reset" + why)
-    assert after == "Every other setting of this card is at its default. Second load is not reset" + why
+    assert after == "Second load cannot be reset" + why + " Every other setting of this card is at its default."
 
 
 # -- the room temperature -----------------------------------------------------------------------------------------------------------
@@ -301,7 +303,7 @@ def test_a_temperature_entered_since_the_run_is_right_in_either_unit(warm):
     assert ST.SCHEMA["dac"]["temperatureC"].kind == "label" and warm.ctl["dc"].state()["changes"]["dac"]["run"]
     got = warm("dc", SEEN + """await go('dac'); await unit('C'); const out = [see()]; await unit('F'); out.push(see()); QA.S.ui.tempPending = { raw: '72', rev: QA.revOf('dac.temperatureC') }; draw(); out.push(see()); delete QA.S.ui.tempPending;
       const at = QA.MARKS_DEFAULT.indexOf('dac'); QA.MARKS_DEFAULT.splice(at, 1); draw(); out.push(see()); await unit('C'); out.push(see()); QA.MARKS_DEFAULT.splice(at, 0, 'dac'); return out;""")
-    own = "Default not entered · Reset"
+    own = "Default empty · Reset"
     assert got == [["22.2", own, None], ["", own, None], ["72", own, None], ["", None, None], ["22.2", None, None]]
 
 
@@ -398,7 +400,7 @@ def test_four_texts_that_a_reader_could_not_follow(page):
     """The three tones' line and choice, the divider's rating while nothing divides, the version, and the front panel's lights."""
     page.ctl["dc"].patch_settings({"dac": dict(FILES)})
     tones = page("dc", "await go('dac'); return text(rowOf('dac.threeTones'));")
-    assert "The default tones, Cordell’s in-band test; four low products lie on multiples of 50 Hz." in tones and "see the help" not in tones
+    assert "The default tones, from Cordell’s in-band test. Four low-frequency products are multiples of 50 Hz." in tones and "see the help" not in tones
     ctl = page.ctl["an"]
     ctl.patch_settings({"path": {"extL": 0, "extR": 0, "extMaxV": 100}})
     try:
@@ -406,7 +408,7 @@ def test_four_texts_that_a_reader_could_not_follow(page):
     finally:
         ctl.patch_settings({"path": {"extMaxV": 0}})
     from app import APP_VERSION
-    assert "⚠ Used only while Probe / preamp gain is negative, as with a divider." in said and "Counts once" not in said
+    assert "⚠ Used only when Probe / preamp gain is negative." in said and "Counts once" not in said
     assert [r.replace(" ", "") for r in rows] == ["Version" + APP_VERSION]
     front = " ".join(T.HELP["front"]["paras"])
     assert "The Link light" in front and "Disconnect" in front and not any(w in front for w in ("qa40x", "register", "lets go"))

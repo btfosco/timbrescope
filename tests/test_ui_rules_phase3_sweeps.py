@@ -175,7 +175,7 @@ def test_every_default_that_a_row_names_is_what_its_reset_and_its_card_s_put_in(
     for x in got["rows"]:
         k, now, keys = x["k"], x["now"], x["card"]["keys"]
         n = len(away(now, keys))
-        if x["line"] != f"Default {want(page, k, now)[1]} · Reset" or not x["blue"] or x["left"] is not None or x["card"]["off"] or f"this card’s {n} changed setting{'' if n == 1 else 's'} to" not in x["card"]["title"]:
+        if x["line"] != f"Default {want(page, k, now)[1]} · Reset" or not x["blue"] or x["left"] is not None or x["card"]["off"] or x["card"]["title"] != (f"Resets {n} settings of this card to their defaults. Undo brings them back." if n > 1 else "Resets 1 setting of this card to its default. Undo brings it back."):
             bad.append((x["i"], k, x["by"], x["line"], want(page, k, now), x["blue"], x["left"], n, x["card"]))
         after = dict(now)                                                 # (Reset card: a default that hangs on others goes with those as it leaves them)
         put = [k] if x["by"] == "row" else sorted((y.split(".")[1] for y in keys), key=lambda y: y in ("win", "list"))
@@ -335,7 +335,7 @@ def test_a_list_with_the_default_s_numbers_is_at_its_default_however_it_was_type
     got = drive("""const out = []; for (const [p, k, same, other] of [['tvl', 'list', '−40, −30, −20, −10, −6, −3, 0', '−40, −30, −20, −10, −6, −2, 0'], ['tvf', 'list', '20 50 100 200 500 1000 2000 5000 10000 20000', '20, 50'], ['fr', 'marks', '20; 100; 1000; 10000; 20k', '20, 100']]) {
         await QA.put('/api/v1/view', { page: p }); await until(() => QA.page() === p); QA.S.ui.folded = {}; const f = () => $('#panels input[data-set="' + p + '.' + k + '"]'), d = QA.S.schema.groups[p][k].default;
         for (const v of [d, same, other]) { QA.render(); QA.renderNow(); const e = f(); if (e.value !== v) { e.focus(); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); await QA.settled(); e.blur(); } QA.render(); QA.renderNow();
-          const r = f().closest('.row-in, .row'), n = /this card’s (\\d+)/.exec(f().closest('.panel').querySelector('.panel-defaults').title); out.push([QA.settings()[p][k] === v, r.classList.contains('away'), !!r.querySelector('.own-line'), n ? +n[1] : 0]); } } return out;""")
+          const r = f().closest('.row-in, .row'), n = /^Resets (\\d+) setting/.exec(f().closest('.panel').querySelector('.panel-defaults').title); out.push([QA.settings()[p][k] === v, r.classList.contains('away'), !!r.querySelector('.own-line'), n ? +n[1] : 0]); } } return out;""")
     # (the plan and the points are away from their defaults, one each)
     for i, n in ((0, 1), (3, 1), (6, 0)):
         assert got[i:i + 3] == [[True, False, False, n], [True, False, False, n], [True, True, True, n + 1]], (i, got)
