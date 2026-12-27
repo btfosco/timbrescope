@@ -2440,7 +2440,7 @@ REASONS.update({
     "mark-missing": _r("unusable", "mark not found", "A mark of the test file was not found in the recording.",
                        "The test file's start or end mark was not found in the recording.",
                        "Play the whole file, from its beginning to its end, with nothing else playing."),
-    "mark-noisy": _r("unusable", "mark in the noise", "A mark of the test file is too close to the noise to be timed.",
+    "mark-noisy": _r("unusable", "mark in the noise", "A mark of the test file is too near the noise.",
                      "The test file's start or end mark is too close to the recording's noise to be timed.",
                      "Raise the DAC peak level, then measure again."),
     "timing-coarse": _r("inconclusive", "timing too coarse", "The recording's timing doesn't show a loss of a sample.",

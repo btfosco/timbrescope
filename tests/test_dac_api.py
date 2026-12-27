@@ -349,7 +349,8 @@ def test_the_dac_refusals_table_matches_the_controller_and_a_stray_refusal_keeps
                 "dac_path_not_exact": 409, "dac_device_busy": 409, "dac_device_gone": 409,
                 "dac_format_not_offered": 400, "dop_not_locked": 409, "dac_not_built": 409,
                 "dac_file_not_heard": 409, "dac_no_person": 409, "dac_peak_over_limit": 409, "dac_refused": 409,
-                "dac_older_test_files": 409}                                 # (0.52.0: old test files stop the run)
+                "dac_older_test_files": 409,                                 # (0.52.0: old test files stop the run)
+                "dac_file_too_long": 409}                                    # (a file longer than one recording holds)
     assert table == contract                                    # the refusals docs/api.md lists, statuses included
     for code, status in table.items():                                # as the controller answers each from the sink
         assert Controller._dac_error(DE.Refused(code, "words")).status == status, code
