@@ -3135,7 +3135,7 @@ value changes; only which verdict a figure gets.
   it (its `unsure {L, R}`) and a converter's reading withheld on both channels are not judged. A sequence's step left so
   has no verdict: `status` `not judged`, `pass` null, and `ungraded {L, R}` with the words; a job's result for that run
   carries `notJudged {L, R}`.
-- Since 0.6x a run that used a recording that may have missing frames is not judged against any limit, whether it would pass
+- Since 0.69.0 a run that used a recording that may have missing frames is not judged against any limit, whether it would pass
   or fail ([Recordings that lost frames](#recordings-that-lost-frames)).
 - One run, one account: `GET /results/{m}` carries `gradedAgainst`, `saved` (the verdict saved with the run) or `today`
   (analysed again, or regraded on request); the window, the report (its grade's `basis`, `today` for a run regraded on
@@ -4409,14 +4409,14 @@ connected once its own 384 kHz check has passed in both parts with the firmware 
 15 December 2026). `GET /api/v1/analyzer/check384` → `{available, case, words, why, checkedAt, connected, parts,
 tolerances, notMeasured, figureHints, running}`: `case` is `noAnalyzer`, `notChecked` (never run on this unit),
 `partMissing` (one part not run), `failed` (a part saved failed: `words` "Its 384 kHz check failed on 14 Dec 2026"),
-`notJudged` (since 0.6x: in a saved part, part of a recording may be missing),
+`notJudged` (since 0.69.0: in a saved part, part of a recording may be missing),
 `otherFirmware` (a part saved with other firmware, or a firmware that can't be read: counts as not made) or `passed`;
 `words` is the case in twelve words at most (what the greyed control says), `why` two or three sentences, and
 `checkedAt` the date of the check availability rests on (`GET /state`'s `capture384` begins the same, its `parts` a dict
 `{quiet, dac}` of each part's state; here `parts` is a list). Each of `parts` (`quiet`, then `dac`) gives `{key, name,
 hint, state, made, madeWords, firmware, rows, notes, head, steps, reads}`: `state` is `none` (not saved, or saved in a
 shape this version can't read), `failed` (saved, but not whole: a figure this version reads missing, or not passed),
-`notJudged` (since 0.6x: part of a recording may be missing; to be run again),
+`notJudged` (since 0.69.0: part of a recording may be missing; to be run again),
 `otherFirmware` or `passed`; each row `{id, figure,
 where, input, at384, at192, readUnit, value, unit, limit, verdict}`: the figure read at 384 and at 192 kHz (in
 `readUnit`), the figure judged (`value`, in `unit`: their difference, or the reading itself where only 384 kHz reads it),
@@ -5031,7 +5031,7 @@ is formed with only the right output playing too.
 
 Sweeps, single tones, noise, the captures of a DAC run and most other measurements are made of separate recordings, one
 for each acquisition. If the app is held up for more than about 0.2 s during one of them, the stream to the analyzer runs
-dry, and frames may be missing from the recording. Since 0.6x the app notices this. It repeats the recording once, and
+dry, and frames may be missing from the recording. Since 0.69.0 the app notices this. It repeats the recording once, and
 the results say what happened:
 
 | Field | What |
@@ -5094,7 +5094,7 @@ the results say what happened:
 - **The sample-rate settling time and a path's gain** are not taken from a recording with a loss: nothing is saved, and the
   request answers 409 `recording_lost`.
 
-Runs saved before 0.6x do not have these fields. **None of this has been tried on a real analyzer.** As with a recording of
+Runs saved before 0.69.0 do not have these fields. **None of this has been tried on a real analyzer.** As with a recording of
 the inputs, the app cannot tell whether the analyzer lost frames or only paused, so it says "may be missing".
 
 ### Level & distortion (`thd`)

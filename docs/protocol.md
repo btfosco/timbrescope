@@ -98,7 +98,7 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   8 s (9 s in a listening run), the driver writes no register and leaves the connection open, and the connection is closed
   when the stream ends. If the app quits before that, the analyzer may go on streaming until it is opened again, when the
   recovery stops it. None of this has been tried on a real analyzer.
-- **Single acquisitions** (sweeps, single tones, the captures of a DAC run) keep 0.2 s of output queued since 0.6x, whether
+- **Single acquisitions** (sweeps, single tones, the captures of a DAC run) keep 0.2 s of output queued since 0.69.0, whether
   they play or only record: 5, 10 and 19 transfers in flight at 48, 96 and 192 kHz, as in a continuous stream. Before, it was
   5 at every rate, which is 107 ms at 96 kHz and 53 ms at 192 kHz. At 384 kHz it was 38 already. The timeout of a transfer
   is still 1 s. If the computer refuses a transfer, the acquisition fails, as before. A stop cancels everything that is
@@ -126,7 +126,7 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   - The thread that reads the transfers asks macOS for a higher quality of service, as in a continuous stream.
   - After a stop the driver waits up to 2 s for the cancelled transfers, tells the analyzer to stop streaming, and waits up to
     0.5 s more for those still missing. If some have not come back by then, nothing more is played or recorded on that
-    connection. Disconnect the analyzer, then connect it again. Before 0.6x the driver went on in that case. Only this
+    connection. Disconnect the analyzer, then connect it again. Before 0.69.0 the driver went on in that case. Only this
     refusal and the extra 0.5 s are new for a real analyzer. If the transfers come back within 2 s, a stop works as before.
 
   None of this has been tried on a real analyzer.

@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 26 December 2026, at version 0.68.0.
+Last updated: 26 December 2026, at version 0.69.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,19 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.69.0 (recordings with lost frames are repeated or reported; issue #11); for later, or the bench's:
+    - [ ] nothing of it has been tried on a real analyzer: 10 and 19 transfers queued at 96 and 192 kHz, the same
+          signal played twice in a row, the extra wait of up to 0.5 s after a stop and the refusal to go on until
+          the analyzer is connected again
+    - [ ] not found: a steady delay that begins in the part of a recording that is thrown away with every
+          transfer sent in time; transfers that arrive late just before the end of a recording
+    - [ ] not looked at: input transfers still in flight at a stop, the keep-alive on the path that sends
+          transfers, and the buffers of a long recording
+    - [ ] the results page prints the first sentence of the lost-frames notice twice (layout)
+    - [ ] a test of the sweep pages (a result never undoes "show as measured" or a setting changed meanwhile)
+          failed once on a busy computer and passed alone; the cause was not found
+    - [ ] in the DAC check's All results the Stream continuity text names one recording just "n"
+    - [ ] in the DAC check, the reason an out-of-band figure is not judged shows only after Detail is chosen
   - Left from 0.68.0 (DAC measurements corrected); for later, or the owner's to decide:
     - [ ] the test of a characterisation that meets another analyzer after a reconnection failed once in the whole
           check on a busy computer (a register written to the other unit before its serial was read) and passed

@@ -3,6 +3,107 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.69.0, 26 December 2026: recordings with lost frames are repeated or reported
+
+**What changed.** Sweeps, single tones, noise and the captures of a DAC run are made of separate recordings. If the
+app was held up for a moment during a recording, frames could be missing, and the app did not notice. The recording
+had its full length, and there was no error. Now the app notices, and repeats the recording.
+
+- **Every recording keeps 0.2 s of transfers queued with the analyzer, at every sample rate.** Before, it was five
+  transfers: 0.2 s at 48 kHz, but 107 ms at 96 kHz and 53 ms at 192 kHz. A shorter hold-up now does no harm.
+- **The app notes when it sends each transfer and when its data arrives.** Frames may be missing if the analyzer had
+  nothing left to play when the next transfer was sent, or if every later transfer arrived late by the same amount.
+  This also works when the hold-up comes right at the start of a recording, and when the analyzer's clock and the
+  computer's differ by up to 200 parts per million over the longest recording the app makes. If the send times and the
+  arrival times contradict each other, a gap is possible but not certain. The app then also repeats the recording, and
+  gives the most that may be missing.
+- **Such a recording is repeated once.** The second one plays the same signal at the same level, after the same
+  checks. The first one is thrown away. If the second one is complete, the run is an ordinary run. The heading of "All
+  results" then says "1 recording repeated after lost frames".
+- **The first recording is looked at before the second one plays.** There is no second recording if the first one
+  overloaded, or if it would have made the run stop or change the level. For example, a stepped sweep that stops at a
+  THD+N of 1 % stops there, even if frames are missing from that step. The same applies to the short readings that set
+  a level at the device's output. A reading is not repeated if it shows that the device clips or that the level needed
+  is above the ceiling.
+- **If part of the second recording may be missing too, the run goes on with it, and the results page says so:** "Part
+  of a recording may be missing: up to 62 ms at 0.17 s (1 kHz, −10 dBV). Run the measurement again. Closing other
+  programs may help." The results are shown, but the run is not judged against limits.
+
+**DAC measurements.** A PCM signal that the app plays to an audio device keeps playing, so its capture can also be
+repeated. A test file, a signal between two pilots and a DSD signal play only once. Their captures are not repeated,
+and the run goes on with a warning. The checks that need a whole recording are then "not judged" for that capture.
+Stream continuity is one of them: a gap in the capture is no longer reported as a dropout of the DAC or its stream.
+
+**Not repeated.** Some recordings start right after a change and measure what happens then: the attenuator's release
+on Level & distortion, the settling of the input ranges on Noise & hum, the sample-rate settling time and, in the
+analyzer's characterisation, the settling after a change of sample rate and the polarity check. A second recording
+would start too late. Two kinds of recording follow each other without a pause, so they are not repeated either: the
+readings of a sweep step with settling on, and the pairs that compare two input ranges. In a sweep step, a reading
+that may have a gap is left out, even if it is the first. In a pair, the gap is noted.
+
+**Characterising the analyzer** also repeats a recording. If the second one may also have a gap, a note on that step
+says so. A baseline read from such a recording is saved and flagged.
+
+**The 384 kHz check** is not judged if one of its recordings may have a gap. It then neither passes nor fails, 384 kHz
+stays unavailable, and the page says to run that part again. A part that passed before with the same firmware still
+counts. The part with a DAC uses levels from the DAC check. If a recording in that check had a gap, this part is not
+judged either, and the page says to run "DAC: device and path" again first.
+
+**The sample-rate settling time and the gain measured on the Signal path page** are not taken from a recording that
+may have a gap. Nothing is saved, and a message says so.
+
+**A DAC path check** is not judged either if it takes its full scale or its reference from such a recording, even if
+its own signal is complete. A gap in a recording that the check did not use does not count. If a later run uses the
+levels of a DAC check that had a gap, its notes say so.
+
+**"Limit not judged"** no longer has "(graded against the limits saved with the run)" after it, on the page, in the
+report and in the CSV: nothing was graded.
+
+**Why.** Issue #11. In a test on a simulated device at 192 kHz, a hold-up of 100 ms lost 12056 frames of a recording
+that looked complete. In a DAC check, that could look like a fault of the DAC.
+
+**How far readings move.** Readings do not change in a run without lost frames. Its recordings are the same as before,
+bit for bit.
+
+**What programs read now.** Every new run has `acquisitions` in its results: `{"repeated": 0, "withLosses": 0}` for a
+clean run. A recording that was not used in the end, for example because it was replaced by one on another input
+range, does not count in either. If `withLosses` is not 0, `losses` lists the places, each with the recording it is in
+(`acquisition`), `checks` has a warning (`id` `"run.losses"`), and `verdict` is `null`. If a limit is set, `ungraded`
+gives the reason. Runs saved by an earlier version do not have these fields. The 384 kHz check has a new `case` and
+part `state`, `notJudged`, and a new verdict, `not judged`. `POST /analyzer/relock` and `POST /path/measure` can
+answer 409 `recording_lost`.
+
+**Known limits.**
+
+- Tested on the simulated analyzer only. Two things are new for a real analyzer. Below 384 kHz, up to 19 transfers are
+  queued in each direction (before: 5), whether the recording plays or only records. The same signal can be played
+  twice in a row, if the first recording had a gap. After a stop, the app waits up to 2 s for the transfers it
+  cancelled, as before. New: it then tells the analyzer to stop and waits up to 0.5 s more. If some transfers are
+  still missing, the app plays and records nothing more on that connection. Disconnect the analyzer, then connect it
+  again.
+- What a real analyzer does when it has nothing left to play is not known: it may drop frames or pause. Both were
+  simulated. If it pauses, nothing is missing, but the app cannot tell, so it still repeats the recording.
+- A transfer counts as late if it was sent more than 0.25 ms after the one before it must have ended. The times are
+  not known more precisely, so a shorter gap is not reported.
+- It is not known how evenly the first transfers of a real analyzer arrive. A steady delay that starts within the
+  first five transfers does not count as a loss if every transfer was sent in time and one of these is true: the delay
+  is shorter than half a transfer plus 1 ms (about 6 ms at 192 kHz), or it starts in the part of the recording that is
+  thrown away, even if it continues into the part that is used.
+- Transfers that arrive late just before the end of a recording do not count if every transfer was sent in time.
+- A loss of less than about 1 ms is found only if the analyzer had nothing left to play when the next transfer was
+  sent.
+- A gap in a part that is not used, such as the wait for the inputs to settle, is not reported. Nor is a gap in a DAC
+  capture that was replaced by one on another range or with quieter pilots.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined three times before release, and each examination led to corrections that are part of this entry. Each of
+the last seven corrections came with a test that failed before it. The work was then moved onto 0.68.0. There, the
+recordings of a run without lost frames were compared with those of 0.68.0 at 48, 96, 192 and 384 kHz and were the
+same, bit for bit, and ten DAC runs with 32 path checks gave the same results apart from the new `acquisitions` field.
+The new text in the window, the help and the documents was proofread together with this entry, and 66 sentences were
+corrected. The whole check then ran on the release's content with two workers while other work kept the computer busy:
+12,510 tests passed, none failed, and all 13 parts of the window's self-test passed.
+
 ## Version 0.68.0, 26 December 2026: DAC measurements corrected: comparisons, input ranges, path checks, the clock
 
 **What this release is.** Corrections to the DAC measurements, found by examining each of them against AES17 and
