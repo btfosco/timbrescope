@@ -1529,6 +1529,12 @@ window.QA = (() => {
     if (k === 'signal' && TONE_TOP[g] && G.freq >= TONE_TOP[g] * rate) return { also: ['freq'] };
     const p = (RISING[g] || []).find(([a, b]) => (k === a && !(def < G[b])) || (k === b && !(G[a] < def)));
     if (p) return { stuck: true, say: 'Change ' + QA.S.schema.groups[g][p[k === p[0] ? 1 : 0]].label + ' first' };
+    // (a DAC's band ends no higher than 0.45 of the capture rate and, in PCM, half the stream's: a default rate or format under the
+    // edge in force is refused. The edge is on the card of the capture rate, which Reset card resets with it; Format's leaves its own out)
+    if (g === 'dac' && (k === 'capture' || k === 'rate' || k === 'format')) {
+      const pcm = QA.DAC_DIGITAL.indexOf(G.source) >= 0 && (k === 'format' ? def : G.format) === 'PCM', top = k === 'capture' ? 0.45 * def : pcm ? (k === 'rate' ? def : +G.rate) / 2 : Infinity;
+      return +G.bandEdge > top + 1e-6 ? { stuck: true, left: k !== 'capture', say: 'Change ' + QA.S.schema.groups.dac.bandEdge.label + ' first' } : {};
+    }
     // (two equal loads are stored, and the run is then refused: app/zout.py, problem)
     return g === 'zout' && k === 'load2' && def === QA.loadOhms() ? { stuck: true, left: true, say: 'The same as the first load' } : {};
   };

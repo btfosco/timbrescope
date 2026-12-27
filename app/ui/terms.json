@@ -15020,20 +15020,6 @@
    ]
   },
   {
-   "name": "Hookup checks",
-   "kind": "panel",
-   "hint": "The hookup confirmation before a run, and the result check after it.",
-   "basis": "the owner, 13 December 2026",
-   "was": [
-    "How the app knows"
-   ],
-   "status": "decided",
-   "built": true,
-   "ids": [
-    "n-124"
-   ]
-  },
-  {
    "name": "Analyzer characterisation",
    "kind": "panel",
    "hint": "This analyzer’s own noise and distortion, measured and saved.",

@@ -52,7 +52,7 @@ COLLECT = r"""
     document.querySelectorAll('svg text *').forEach(function (x) { if (x.namespaceURI !== 'http://www.w3.org/2000/svg') bad.push('html in a drawing: ' + x.textContent); });
     var tc = document.querySelector('#tiles .tiles-choose');
     if (tc && tc.offsetParent) { var r = tc.getBoundingClientRect(); document.querySelectorAll('#tiles .tile, #tiles .pc').forEach(function (t) { var q = t.getBoundingClientRect(); if (r.bottom > q.top + 1 && r.top < q.bottom && r.right > q.left && r.left < q.right) bad.push('Tiles… over a card'); }); }
-    document.querySelectorAll('.panels > .panel, .recipe-grid > .recipe-card').forEach(function (c) {
+    document.querySelectorAll('.panels > .panel, .page-stacks > .panel, .page-stacks .cr-stack > .panel, .recipe-grid > .recipe-card').forEach(function (c) {
       var last = c.lastElementChild; if (!last) return;
       if (c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom > 48) bad.push('stretched: ' + (c.querySelector('b, .panel-title') || c).textContent.slice(0, 40));
     });

@@ -40,7 +40,13 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
 
 - Every card has a title and one short sentence under it that says what the card is for. *Checked for the cards of settings
   by `test_ui_rules_text.py`; not for the others.*
-- The settings column of a measurement page is one stack of cards.
+- The settings column of a measurement page is one stack of cards. DAC: device and path is such a page: its cards
+  stand in two stacks only while the settings are under the results (a narrow window, or one with the Guide open), and in one
+  stack where they are beside the results or in the strip over them.
+- **The cards of the Project, Signal path, Analyzer and DAC: device and path pages stand in two stacks**, built as those of the sequence
+  editor (below). `STACKS` in `panels.js` names, for each page, the titles of the left stack, and of the cards that stand over
+  both because they describe the whole signal path (Wiring). Every other card is at the right, and the order in a stack is the page's
+  own. A new card goes to the shorter stack. *Checked by `test_ui_rules_phase3_e.py`.*
 - **The sequence editor's cards stand in two stacks**, each a column of its own, so that no card waits for a taller one beside
   it: what is played and its format at the left; the acquisition, the analysis and the other cards at the right. What
   comes from the project stands over both. `stacksOf()` in `panels.js` places them by the card's title: the lists `LEFT` and
@@ -52,7 +58,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   named `step`), there is one stack.
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
   *Checked by `test_ui_rules_pattern.py`.* On a page, such a fact is a line of the card that it belongs to. For example,
-  when a DAC plays a Stepped level sweep, the line Levels is under Format in the Signal source card.
+  when a DAC plays a Stepped level sweep, the line Levels is under Format in the Signal source card, and on the Project page
+  the line Hookup confirmation is the last of the card Device under test.
 
 ## 2. Rows
 
@@ -172,7 +179,9 @@ past the other, the app refuses it and gives the cause, as it does for a typed v
 IMD, Crosstalk sweep, CMRR and Output & input impedance the line then has no Reset and says what to change first ("Default 7000 Hz ·
 Change Lower tone frequency first"); Reset card resets both ends. The line of Second load names its default without Reset while the
 first load is the same ("Default 4 Ω · The same as the first load"), because no run can use two equal loads, and Reset card leaves
-that setting out.
+that setting out. On DAC: device and path, the default rate or format has no Reset while Upper band-edge frequency is above what the
+app allows with it ("Default 48 kHz · Change Upper band-edge frequency first"), and Reset card leaves that setting out. The Project,
+Signal path and Analyzer pages have no Reset card, and so no blue mark.
 
 *Checked by `test_ui_rules_pattern.py`, and setting by setting by the `test_ui_rules_phase3_` file of each group of pages.*
 
@@ -273,5 +282,4 @@ stands over it.*
 
 ## Decided, not built yet
 
-- **Two stacks of cards** on the Project, Signal path and Analyzer pages, as in the sequence editor (rule 1).
 - **One filled button** in every other window (rule 8).

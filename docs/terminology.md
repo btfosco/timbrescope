@@ -610,7 +610,6 @@ A few names need the program to work a little differently, and it does:
 | The channel listening | Undriven channel |  |
 | What’s connected | Device under test |  |
 | Setups and sharing | Presets and sharing |  |
-| How the app knows | Hookup checks |  |
 | This analyzer’s own figures | Analyzer characterisation |  |
 | Wiring, pin by pin | Pin assignments |  |
 | A test file to match | Test file |  |

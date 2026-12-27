@@ -131,7 +131,7 @@
   // The pages whose rows are marked where their setting is away from the default: a tinted row with a blue bar at its left, and
   // under the control "Default 1.4 s · Reset". The sequence editor's are always marked; a page is added here with the release
   // that gives it its arrangement. (Amber is another mark: a setting changed since the run on show, `chg` below)
-  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf', 'noise', 'imd', 'xtalk', 'cmrr', 'zout'];
+  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf', 'noise', 'imd', 'xtalk', 'cmrr', 'zout', 'dac'];
   // How a row's setting stands to its default, or null where nothing is marked:
   // {kind: 'default', def} away from the default, which Reset puts back; in the sequence editor also {kind: 'project'}, stated in
   // the step in place of the project's, which Use project takes; {kind: 'token', def}, worked out when the step runs
@@ -585,7 +585,9 @@
       const said_ = told(g, k, idPre !== 'hk-' && unitIn(said || lbl, rel !== null ? 'dBrG' : unit) ? '' : unit, U, own);
       const C = pr ? QA.choice({ attrs: `data-set="${g}.${k}"`, ck: g + '.' + k, value: pr.stated || pr.typing || fe ? OTHER : PROJECT, name: lbl, cls: own ? 'away' : '', said: said_,
         options: [projectEntry(Object.assign({}, pr, { on: !(pr.stated || pr.typing || fe) }), typedWords(g, k, pr.v, unit)), { v: OTHER, label: 'Other value' }] }) : null;
-      const mine = ownLine(g, k, lbl, own, !own || own.kind === 'project' ? '' : typeof own.def === 'number' && QA.num(written(own.def)) !== QA.num(every(own.def)) ? every(own.def) + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : '') : fieldWords(g, k, own.def, unit, rel, fmt));
+      // (what the person enters of the device: its default is no entry, whether 0 or an empty text stands for it; an empty list of formats is a choice)
+      const none = own && own.kind !== 'project' && (own.def === 0 ? QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 : own.def === '' && g === 'dac' && k !== 'formats');
+      const mine = ownLine(g, k, lbl, own, !own || own.kind === 'project' ? '' : none ? 'not entered' : typeof own.def === 'number' && QA.num(written(own.def)) !== QA.num(every(own.def)) ? every(own.def) + (unit ? ' ' + (rel !== null ? 'dBrG' : unit) : '') : fieldWords(g, k, own.def, unit, rel, fmt));
       if (C && !(pr.stated || pr.typing || fe)) return `${rowOpen(g, k, st, C.fit, own)}${label(lbl, topic, st, g, k)}${C.html}${mine}${U.html}</div>`;
       return `${rowOpen(g, k, st, C ? C.fit : 1, own)}${label(lbl, topic, st, g, k)}${C ? C.html : ''}<div class="field ${U.bad ? 'bad' : st || (own ? 'away' : '')}${numeric(g, k)}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(pr && !pr.stated && !fe ? '' : shown)}"${zero || (pr && !pr.stated) ? ' placeholder="not entered"' : ''} aria-label="${esc((said || lbl) + (C ? ', other value' : ''))}"${said_} spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span id="${tie('u', g, k)}">${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${wasLine(g, k, was, now)}${mine}${U.html}${cr ? crFollow(g, k) : ''}</div>`;
     },
@@ -1864,7 +1866,7 @@
         RG.canned.map((r) => ({ v: r.id, label: r.name, group: 'Built in' })), RG.own.map((r) => ({ v: r.id, label: r.name, group: 'Yours' })));
       return [
         panel('Project', 'project', [R.inp('session', 'name', 'Project name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
-          R.txt('Created', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)', 'project'),
+          R.txt('Created', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)', 'project_created'),
           R.txt('Location', baseName(info.path), 'var(--text-2)', 'session_saved', null, reveal(info.path)),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Close project', 'project-close', `${shut}title="${esc(QA.closeTip('Closes this project and shows the Projects page.'))}"`)}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete', 'project-delete', 'title="Moves the project and its runs to the Trash, after a second click"')}</div></div>`]),
         panel('Device under test', 'session_dut', [R.pick('session', 'kind', 'Test sequence', kindOpts, 'session_kind', kindGone ? { warn: 'Its sequence isn’t in the sequence folder on this Mac: it comes back when the file does.' } : {}), ...(runJob ? [`<div class="row">${partOf('warn', heldWhy)}</div>`] : []), held(R.pick('session', 'dut', 'Test configuration', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'DUT' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut', none ? { fact: 'Cables only: ' + cables } : {}))]
@@ -1883,7 +1885,8 @@
                   warn: runJob && s.rated > 0 ? 'Held while the sequence runs: stop it to change it.' : '' })),
               ...((ratedNoLoad && s.load > 0) || ratedElse ? [held(`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Rated into ' + s.load + ' Ω', 'rated-into', 'title="The rating is into the load above"')}</div></div>`)] : []),
               held(R.pick('session', 'ratedUnit', 'DUT rated output unit', ['W', 'mW', 'V'], 'rated')),
-              held(partsRow('loads')), ceilRow()]),
+              held(partsRow('loads')), ceilRow()])
+          .concat([R.txt('Hookup confirmation', ((hk) => (hk.confirmed ? 'Hookup confirmed ' + (hk.confirmedAt || '').slice(11, 16) : 'Not confirmed: asked for before anything plays'))(QA.S.server.hookup || {}), 'var(--text)', 'hookup')]),
           [none ? 'Loopback' : 'Device', 'var(--accent-weak)', 'var(--accent)']),
         panel('Save a copy', 'project_copy', [
           `<div class="row"${fitAttr(1)}><div class="row-label"><label class="rl" for="sName">Name</label>${QA.infoBtn('project_copy', 'About the name of the copy', { name: 'Name of the copy' })}</div><div class="field"><input type="text" id="sName" data-ui="sName" value="${esc(copyName)}" autocomplete="off" spellcheck="false"${QA.showWhy() ? ' aria-describedby="s-h-sname"' : ''}></div>${rowWhy('sName', 's-h-sname')}</div>`,
@@ -1899,7 +1902,6 @@
           actRow('On startup', 'on_startup', 'pref-open-last', !!(QA.S.server.prefs || P.prefs || {}).openLastAtStart, [{ v: false, label: 'Projects' }, { v: true, label: 'Last project' }], 'openLast', 's-h-startup')]
           .concat(recent.map((x) => `<div class="row"><button type="button" class="nav-item" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small>opened ${esc((x.opened || '').replace('T', ' ').slice(0, 16))}</small></span></button></div>`))
           .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Browse / Open Recent Project', 'projects-browse')}${R.button('New project', 'project-close', `${shut}title="${esc(QA.closeTip('Closes this project and shows the Projects page, where you make a new one.'))}"`)}</div></div>`])),
-        panel('Hookup checks', 'session_check', [R.txt('Hookup confirmation', ((hk) => (hk.confirmed ? 'Hookup confirmed ' + (hk.confirmedAt || '').slice(11, 16) : 'Not confirmed: asked for before anything plays'))(QA.S.server.hookup || {}), 'var(--text)', 'hookup')]),
       ];
     },
     analyzer(c) {
@@ -1914,7 +1916,7 @@
         // (the owner, 25 November): per unit, not per project, so here under Hardware
         panel('Analyzer characterisation', 'characterise', [QA.charRows()]),
         panel('Connection', 'analyzer', [R.txt('Analyzer', st.connected ? (st.demo ? 'Demo mode (simulated)' : 'QuantAsylum QA403 · serial ' + st.serial) : 'Not connected', st.connected ? 'var(--text)' : 'var(--danger)', 'analyzer'),
-          R.txt('USB link', st.connected ? (st.demo ? 'Nothing: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ⚠ ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then press Connect the QA403.'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
+          R.txt('USB link', st.connected ? (st.demo ? 'Not used in demo mode' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ⚠ ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then press Connect the QA403.'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
           ...(st.connected ? [R.txt('Firmware', st.firmware != null ? String(st.firmware) + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
             R.txt('USB supply', st.telemetry ? st.telemetry.usbVolts.toFixed(2) + ' V · ' + st.telemetry.usbMilliamps + ' mA' + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
             R.txt('Temperature', st.telemetry ? (st.telemetry.temperatureC >= 45 ? '⚠ ' : '') + st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
@@ -1946,12 +1948,12 @@
         panel('Diagnostics', 'diagnostics', [`<div class="row">${partOf('warn', 'Look inside before you send it: it holds your project’s names and notes.')}</div>`,
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make a diagnostics bundle', 'diag-bundle')}</div></div>`]),
         panel('Scripts and the API', 'api_follow', [R.txt('API address', location.origin + '/api/v1', 'var(--text)', 'api'),
-          R.txt('Projects folder', baseName((QA.S.server.app || {}).dataDir), 'var(--text-2)', 'api', null, reveal((QA.S.server.app || {}).dataDir)), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'api'),
-          actRow('Script and sequence runs', 'api_follow', 'pref-follow', follows, [{ v: true, label: 'Follow' }, { v: false, label: 'Stay' }], 'follow', 's-h-pref-follow')],
+          R.txt('Projects folder', baseName((QA.S.server.app || {}).dataDir), 'var(--text-2)', 'projects_folder', null, reveal((QA.S.server.app || {}).dataDir)), R.txt('Version', ((QA.S.server.app || {}).version || '') + ((QA.S.apiInfo || {}).pid ? ' · pid ' + QA.S.apiInfo.pid : ''), 'var(--text-2)', 'app_version'),
+          actRow('Script and sequence runs', 'follow_runs', 'pref-follow', follows, [{ v: true, label: 'Follow' }, { v: false, label: 'Stay' }], 'follow', 's-h-pref-follow')],
           [follows ? 'Follows' : 'Stays', follows ? 'var(--accent-weak)' : 'transparent', follows ? 'var(--accent)' : 'var(--text-3)']),
         panel('Appearance', 'appearance', [
           actRow('Appearance', 'appearance', 'theme', QA.S.ui.theme, [{ v: 'dark', label: 'Dark' }, { v: 'light', label: 'Light' }, { v: 'auto', label: 'Auto' }], 'theme', 's-h-appearance', QA.S.ui.theme === 'auto' ? 'Follows the Mac' : ''),
-          actRow('Date format', 'appearance', 'dates', QA.S.ui.dates, [{ v: 'Auto', label: 'System setting' }, { v: 'ISO', label: '2026-11-11' }, { v: 'Day first', label: '11 Nov 2026' }, { v: 'Month first', label: 'Nov 11, 2026' }], 'dates', 's-h-dates', 'Today is ' + QA.fmtDay(new Date().toISOString(), true))]),
+          actRow('Date format', 'date_format', 'dates', QA.S.ui.dates, [{ v: 'Auto', label: 'System setting' }, { v: 'ISO', label: '2026-11-11' }, { v: 'Day first', label: '11 Nov 2026' }, { v: 'Month first', label: 'Nov 11, 2026' }], 'dates', 's-h-dates', 'Today is ' + QA.fmtDay(new Date().toISOString(), true))]),
         panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected', 'var(--text)', 'front')]),
       ];
       return bare ? [QA.reopenRow(), `<p class="place-note muted">${esc(NEEDS_PROJECT)}</p>`].concat(out.filter(Boolean)) : out;
@@ -2282,8 +2284,25 @@
       // (the DAC check page: what the check itself does not read, said of the check)
       if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not used by the DAC check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not used by the DAC check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take')}</details>`]);
     }
-    return (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
+    const cards = (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []);
+    return STACKS[pg] ? inStacks(STACKS[pg], cards) : cards.join('');
   }
+  // The pages whose cards stand in two stacks (docs/ui-rules.md, rule 1): the titles of the left stack and, where a card
+  // describes the whole page's subject, of the cards over both; every other card is at the right. The order in a stack is the page's
+  // own. A card's stack hangs on its title alone. Where two cards of 350 px do not fit there is one stack, and in the settings
+  // column of a measurement page too (app.css, .page-stacks). What is no card (a line over the page) stays over everything
+  const STACKS = {
+    session: { left: ['Project', 'Save a copy', 'Runs between projects', 'Settings & sharing', 'Other projects'] },
+    signal: { over: ['Wiring'], left: ['Generator outputs', 'Generator reference', 'Device under test'] },
+    analyzer: { left: ['Analyzer characterisation', 'Connection', 'Front panel'] },
+    dac: { left: ['Signal source', 'Format', 'Acquisition'] },
+  };
+  const inStacks = (at, cards) => {
+    const all = cards.filter(Boolean).map((html) => ({ html, card: /^<(div class="panel|details)/.test(html), title: QA.unesc((/<b>([^<]*)<\/b>/.exec(html) || [])[1] || '') }));
+    const side = (x) => (!x.card ? 'top' : (at.over || []).indexOf(x.title) >= 0 ? 'over' : at.left.indexOf(x.title) >= 0 ? 'left' : 'right');
+    const of = (s) => all.filter((x) => side(x) === s).map((x) => x.html).join('');
+    return `${of('top')}<div class="page-stacks">${of('over')}<div class="cr-stacks">${['left', 'right'].map((s) => `<div class="cr-stack">${of(s)}</div>`).join('')}</div></div>`;
+  };
   // what a DAC run of a page does not read, each panel by its topic and named (verified one by one: a DAC's Level &
   // distortion plays from the dac group alone, app/dacsource.plans; its spectrum for display takes this page's FFT size
   // and window, its markers this page's Display panel; overlays and imported transients are not drawn on one tone of a

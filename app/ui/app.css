@@ -145,6 +145,7 @@ main { container: page / inline-size; }
   #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel, #app.arr-D main.meas #panels .panel { flex: 0 0 auto; }
   /* every panel of the column one width, the column's, whatever its content or fold */
   #app.arr-A main.meas #panels .panel, #app.arr-B main.meas #panels .panel, #app.arr-D main.meas #panels .panel,
+  #app.arr-A main.meas #panels .panel-unused, #app.arr-B main.meas #panels .panel-unused, #app.arr-D main.meas #panels .panel-unused,
   #app.arr-A main.meas #panels > *, #app.arr-B main.meas #panels > *, #app.arr-D main.meas #panels > * { align-self: stretch; box-sizing: border-box; width: 100%; }
 }
 #app.arr-C main.meas #panels { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
@@ -609,13 +610,10 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 /* the welcome screen: no project open */
 #welcome { max-width: 1080px; margin: 24px auto; width: 100%; }
 #welcome .over-list { margin-bottom: 14px; }                       /* the 384 kHz check's prompt or progress, above the list */
-/* the Analyzer page with no project open: no list of pages beside it, so its cards run down columns (the tall
-   characterisation card leaves no hole beside it); one line across the top on what a project saves */
-main.place-analyzer #panels { display: block; columns: 340px auto; column-gap: 12px; }
-main.place-analyzer #panels > .panel { break-inside: avoid; margin-bottom: 12px; }
-main.place-analyzer #panels > .place-note { column-span: all; margin: 0 0 12px; font-size: 12.5px; }
+/* the Analyzer page with no project open: one line across the top on what a project saves, over its two stacks of cards */
+main.place-analyzer #panels > .place-note { grid-column: 1 / -1; margin: 0; font-size: 12.5px; }
 /* the project closed to characterise the analyzer, and the way back to it */
-main.place-analyzer #panels > .place-reopen { column-span: all; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-weak); font-size: 12.5px; }
+main.place-analyzer #panels > .place-reopen { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-weak); font-size: 12.5px; }
 .place-reopen > * { min-width: 0; overflow-wrap: anywhere; }
 .place-reopen button { height: auto; min-height: 30px; padding: 5px 12px; text-align: left; font-weight: 600; color: var(--text); }
 /* the window of projects: the list scrolls, its buttons stay in view */
@@ -921,6 +919,12 @@ button.cr-chg-line:hover { background: var(--panel-2); color: var(--text); }
 .cr-stacks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .cr-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @container step (max-width: 711.98px) { .cr-stacks, .cr-facts { grid-template-columns: minmax(0, 1fr); } }
+/* a page's cards in the same two stacks (panels.js STACKS), a card over both first. In the settings column of a measurement page, and in
+   the strip over its results, the stacks are not boxes: their cards follow one another as on every other measurement page */
+.page-stacks { container: step / inline-size; grid-column: 1 / -1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container page (min-width: 940px) { main.meas :is(.page-stacks, .page-stacks .cr-stacks, .page-stacks .cr-stack) { display: contents; } }
+main.meas .panels > :has(~ .page-stacks) { grid-column: 1 / -1; }
+#app.arr-C main.meas :is(.page-stacks, .page-stacks .cr-stacks, .page-stacks .cr-stack) { display: contents; }
 .cr-hint { font-size: 11px; line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; } .cr-hint.bad { color: var(--danger); } .cr-f .cr-hint { display: block; }
 .tag.tok { background: var(--ok-weak); color: var(--ok); }
 .field.tok { background: transparent; border-style: dashed; } .field.tok input { color: var(--text-2); }
@@ -1473,8 +1477,8 @@ details.menu:not([open]) > .menu-items { display: none; }
 }
 /* settings above: the fold of panels a run does not read is a box of the row as wide as a panel, never squeezed to a
    strip by the panels beside it */
-#app.arr-C main.meas #panels > details.panel-unused { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
-#app.arr-C main.meas #panels > details.panel-unused > .panel { max-height: none; }
+#app.arr-C main.meas #panels details.panel-unused { flex: 0 0 276px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
+#app.arr-C main.meas #panels details.panel-unused > .panel { max-height: none; }
 /* the graph's head: the line under its title and the tone's line take the room beside the title and the tone's choice,
    wrapping there, rather than a line of their own under them */
 #graphHead > div:first-of-type > .sub { flex: 1 1 120px; min-width: 0; }

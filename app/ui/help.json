@@ -166,7 +166,7 @@
    "hover": "The folder that holds this project.",
    "title": "Where it’s saved",
    "paras": [
-    "The project’s folder: project.json (its settings, details, run list and log), runs/ (each run’s record and raw recordings) and reports/. Everything is written as it happens, so nothing is lost if the app quits. Reveal in Finder shows it."
+    "The project’s folder. It holds the settings, the device details, the log, every run with its raw recordings, and the reports. Everything is saved as it happens, so nothing is lost if the app quits. Reveal in Finder shows it."
    ]
   },
   "session_check": {
@@ -852,7 +852,7 @@
    "title": "Front-panel lights",
    "hover": "What the analyzer’s three front-panel lights mean.",
    "paras": [
-    "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up.",
+    "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up. The Link light is on while the app is connected to the analyzer.",
     "Link: on from Connect until the app lets go of the analyzer (Disconnect, quitting, or the analyzer unplugged). The analyzer lights it for a moment each time its scratch register is written, which is what QuantAsylum’s application does (found in qa40x-rs’s recordings of its USB traffic); this app writes and reads it back every quarter of a second, during measurements too, so it stays on."
    ]
   },
@@ -865,7 +865,7 @@
   "link": {
    "title": "Link",
    "paras": [
-    "USB 2.0 high speed. The app talks to the analyzer directly through libusb, the same protocol QuantAsylum publishes in PyQa40x."
+    "USB 2.0 high speed. The app talks to the analyzer directly, with the protocol that QuantAsylum publishes. Demo mode does not use the USB link."
    ]
   },
   "signal": {
@@ -1158,7 +1158,7 @@
    "hover": "Where scripts reach this window, and where projects are saved.",
    "title": "Driving the app from a script",
    "paras": [
-    "Everything the window does goes through a local, token-protected HTTP API (docs/api.md), so a script can drive the app too: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. The window follows along."
+    "The address that a script uses to drive the app on this Mac. A script can do everything that the window does: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. Each request needs the app’s token. The window follows along."
    ]
   },
   "relock": {
@@ -1176,8 +1176,8 @@
    "hover": "The analyzer's own status, as it reports it.",
    "title": "Firmware, USB supply and temperature",
    "paras": [
-    "Read from the analyzer’s status registers, which QuantAsylum’s application polls about once a second. They aren’t published by QuantAsylum: their meaning comes from qa40x-rs’s recordings of that traffic, and the app only reads them, never writes.",
-    "A QA403 draws about 0.9 A from USB; the supply should read between about 4.75 and 5.25 V, and a lower figure calls for a shorter cable or a powered port. Its board runs around 25–40 °C; above about 45 °C its own noise floor starts to move."
+    "The firmware version, the USB supply and the temperature, as the analyzer reports them. A QA403 draws about 0.9 A from USB; the supply should read between about 4.75 and 5.25 V, and a lower figure calls for a shorter cable or a powered port. Its board runs around 25–40 °C; above about 45 °C its own noise floor starts to move.",
+    "The app reads the firmware version, the supply and the temperature from the analyzer and never writes them. QuantAsylum does not publish these readings: their meaning comes from recordings of the USB traffic of its own application."
    ]
   },
   "project": {
@@ -2555,7 +2555,6 @@
    "title": "Appearance",
    "paras": [
     "Light or dark, or Auto: the window then follows the Mac’s own appearance and changes with it. The button in the header steps through the three.",
-    "Dates in the window (the run history, the title bar, the log) follow the Mac’s region unless you choose a form: 2026-11-11, 11 Nov 2026 or Nov 11, 2026; times are always 24-hour.",
     "A panel’s title folds it away and brings it back, for the ones you rarely touch; the window remembers which are folded, page by page. These are choices about this window on this Mac: they aren’t part of a project."
    ]
   },
@@ -2915,7 +2914,7 @@
    "title": "Saved loads and dividers",
    "paras": [
     "The loads and dividers on your bench, saved with the app for every project: each load with its ohms and the watts it is rated for, each divider with its dB and the volts it takes. Choose one and the page takes its values; Save adds the values on the page to the list; Remove takes the chosen one off it.",
-    "The list is at /api/v1/parts for scripts."
+    "A script can read the list through the API."
    ]
   },
   "polarity": {
@@ -3423,7 +3422,6 @@
    "title": "Scripts, the API and this window",
    "paras": [
     "Everything this window does it does through the app’s API, on the address shown here, and a script can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
-    "Follow: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its results without a click; a sequence, run from its card or from a script, or a list of measurements started as one job, takes the window through its measurements one after the other and ends on the last one’s page, with its graph and results (the Test sequences page stays on the run’s table), and continuous mode started from outside is shown as it runs. Stay: the window stays where you are; the progress line still shows what runs.",
     "A script can also say for itself, with each run it starts, whether the window is to go there (show), put any page or any run shown, lay runs over a graph and choose a graph’s view. What belongs to this window alone stays yours: the appearance, the zoom and cursors, which cards show, folded panels.",
     "The app listens only on this Mac (127.0.0.1). The hookup check still stands: nothing plays, from the window or from outside, until the hookup is confirmed, and a script may confirm it only when the person at the bench has said so. The script’s confirmation names the checks it read out: if the hookup has changed since, it is refused."
    ]
@@ -6398,6 +6396,36 @@
    "title": "On startup",
    "paras": [
     "What the app shows when it starts. Projects shows the Projects page, where you open a project or make a new one. Last project opens the project that you used last."
+   ]
+  },
+  "date_format": {
+   "title": "Date format",
+   "paras": [
+    "Dates in the window (the run history, the title bar, the log) follow the Mac’s region unless you choose a form: 2026-11-11, 11 Nov 2026 or Nov 11, 2026; times are always 24-hour."
+   ]
+  },
+  "follow_runs": {
+   "title": "Script and sequence runs",
+   "paras": [
+    "Follow: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its results without a click; a sequence, run from its card or from a script, or a list of measurements started as one job, takes the window through its measurements one after the other and ends on the last one’s page, with its graph and results (the Test sequences page stays on the run’s table), and continuous mode started from outside is shown as it runs. Stay: the window stays where you are; the progress line still shows what runs."
+   ]
+  },
+  "projects_folder": {
+   "title": "Projects folder",
+   "paras": [
+    "The folder where the app saves new projects and copies unless you choose another. The list under Browse / Open Recent Project shows every project in it. Reveal in Finder shows it."
+   ]
+  },
+  "app_version": {
+   "title": "Version",
+   "paras": [
+    "The version of Timbrescope that is running. A run saves the version that made it."
+   ]
+  },
+  "project_created": {
+   "title": "Created",
+   "paras": [
+    "When this project was made, and how many runs it holds."
    ]
   }
  },

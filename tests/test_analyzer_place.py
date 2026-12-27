@@ -20,8 +20,8 @@ from app.store import Store
 from browser import Browser, need_browser
 from test_window_js import app, window_js, window_js_async  # noqa: F401  (skips off macOS)
 
-SHOWN = ["Analyzer characterisation", "Connection", "384 kHz check", "Demo mode", "Diagnostics", "Scripts and the API", "Appearance",
-         "Front panel"]
+SHOWN = ["Analyzer characterisation", "Connection", "Front panel",                                       # the left stack, then the right
+         "384 kHz check", "Demo mode", "Diagnostics", "Scripts and the API", "Appearance"]
 LEFT_OUT = ["Analyzer sample rate", "Generator safety", "Analyzer settling"]
 LINE = ("The sample rate, the settling times, the generator’s safety settings, automatic reconnection and the demo device "
         "are saved in each project. Open a project to change them.")
