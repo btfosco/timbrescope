@@ -2994,7 +2994,7 @@
   {
    "name": "DC offset",
    "kind": "setting",
-   "hint": "The DC offset, as a fraction of full scale.",
+   "hint": "From −1 to 1 of full scale, on both channels.",
    "basis": "confirmed: UPV \"DC Offset\"; APx \"enter an optional DC offset\"",
    "was": [
     "Offset"
@@ -11166,7 +11166,12 @@
    ],
    "ids": [
     "n-089"
-   ]
+   ],
+   "hintsByKey": {
+    "nmod.what": "One of the two tests, or both in turn.",
+    "oob.what": "One of the tests, or all of them in turn.",
+    "lowlevel.what": "One of the tests, or all of them in turn."
+   }
   },
   {
    "name": "Single level",
@@ -13754,7 +13759,7 @@
   {
    "name": "Low-level tone frequency",
    "kind": "setting",
-   "hint": "The frequency of the low-level tone.",
+   "hint": "1 kHz, or close to it, clear of interference.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Low-level tone at"
@@ -25236,12 +25241,30 @@
     "lowlevel.what"
    ],
    "lines": {
-    "Low-level tone": "A 1 kHz tone at −90.31 dBFS.",
+    "Low-level tone": "A tone at or near 1 kHz, at −90.31 dBFS.",
     "Staircase": "The output as the code rises one step at a time.",
     "Tone on an offset": "A low-level tone with a DC offset added.",
     "Idle tones": "Tones that the DAC makes by itself.",
     "Truncation": "Whether every bit is used.",
     "All": "All of these tests, one after another."
+   }
+  },
+  {
+   "of": [
+    "lowlevel.offsetPlan"
+   ],
+   "lines": {
+    "1/2, 1/4 and 1/8 of full scale": "The tone is measured on each of the three offsets in turn.",
+    "One offset": "The tone is measured on the offset that you enter."
+   }
+  },
+  {
+   "of": [
+    "lowlevel.toneAt"
+   ],
+   "lines": {
+    "1 kHz": "The usual frequency. Noise from the USB frames is also at 1 kHz and adds to the tone.",
+    "Near 1 kHz, clear of mains and USB lines": "A few hertz from 1 kHz, where mains hum and USB noise do not add to the tone."
    }
   },
   {

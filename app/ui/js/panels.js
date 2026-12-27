@@ -131,7 +131,7 @@
   // The pages whose rows are marked where their setting is away from the default: a tinted row with a blue bar at its left, and
   // under the control "Default 1.4 s · Reset". The sequence editor's are always marked; a page is added here with the release
   // that gives it its arrangement. (Amber is another mark: a setting changed since the run on show, `chg` below)
-  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf', 'noise', 'imd', 'xtalk', 'cmrr', 'zout', 'dac'];
+  const MARKS_DEFAULT = QA.MARKS_DEFAULT = ['thd', 'fr', 'tvf', 'tvl', 'maxout', 'imp', 'wave', 'trend', 'pop', 'gen', 'wf', 'noise', 'imd', 'xtalk', 'cmrr', 'zout', 'dac', 'nmod', 'oob', 'lowlevel', 'jtest'];
   // How a row's setting stands to its default, or null where nothing is marked:
   // {kind: 'default', def} away from the default, which Reset puts back; in the sequence editor also {kind: 'project'}, stated in
   // the step in place of the project's, which Use project takes; {kind: 'token', def}, worked out when the step runs
@@ -1026,7 +1026,12 @@
   };
   const OWN_READS = { thd: 'FFT size and Window', tvf: () => sweepReads('tvf'), xtalk: () => sweepReads('xtalk'), trend: 'Measurement duration and Logging interval', noise: 'Mains frequency',
     // (a page only a DAC plays: what it measures is its own, the format, level and capture the DAC page's)
-    nmod: 'Test', oob: 'Test', lowlevel: 'Test, its offsets and the tone’s frequency', jtest: 'Word length', impulse: 'the test signal and the analysis' };
+    nmod: 'Test', oob: 'Test', lowlevel: () => lowReads(), jtest: 'Word length', impulse: 'the test signal and the analysis' };
+  // (the settings of Low-level signals that the test chosen plays, by their names: the rows that lowlevelRows draws)
+  const lowReads = () => {
+    const L = S.lowlevel, all = L.what === 'All', n = ['Test'].concat(all || L.what === 'Tone on an offset' ? ['DC offset mode'].concat(L.offsetPlan === 'One offset' ? ['DC offset'] : []) : [], all || L.what === 'Low-level tone' ? ['Low-level tone frequency'] : []);
+    return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0];
+  };
   // The Stepped frequency sweep's one Signal source row: the project's source (dac.source: the generator, an audio
   // device, file playback) and the sweep's own external source (tvf.source) as four choices. Every choice writes both
   // keys in one change, their own values: External source is dac.source "Analyzer outputs" with tvf.source "Outside
@@ -1215,6 +1220,12 @@
   // [design 10.2 X6], each shown
   // when the measurement chosen plays it (app/settings.py: the fields' `relevant`)
   const OFFSETS = [0.5, 0.25, 0.125];                                // lowlevel.offsetPlan's default: 1/2, 1/4 and 1/8 of full scale [design errata, "The tone on an offset"]
+  // Whether a run lowers the offset entered: the offset, the tone's peak (−60 dBFS) and the dither's 1 LSB stay inside the codes of the
+  // word they are made at (app/dacsource.py _offset_lsbs; the DAC's input word length where one is entered and the signal is dithered)
+  const offsetLowered = (x) => {
+    const d = S.dac, dith = d.dither === 'Triangular' ? 1 : 0, bits = dith && +d.inputBits >= 4 ? Math.min(+d.inputBits, +d.bits) : +d.bits, fs = Math.pow(2, bits - 1), asked = Math.round(x * fs), room = fs - 0.001 * fs - dith;
+    return asked > Math.floor(room - 1) || asked < Math.ceil(-room);
+  };
   const lowlevelRows = () => {
     // the full scale its last check measured, else the maker's stated figure (the DC is stated before it plays
     // [design errata, "The tone on an offset"])
@@ -1225,7 +1236,7 @@
       const from = fs ? (fs.from === 'maker' ? ', from the maker’s figure' : ', from the last check') : '';
       rows.push(R.pick('lowlevel', 'offsetPlan', 'DC offset mode', choicesOf('lowlevel', 'offsetPlan').map((v) => ({ v, label: v === 'One offset' ? v : '½, ¼ and ⅛ of full scale', tip: v })), 'lowlevel_offsets',
         one ? {} : { fact: fs ? list.map(dc).join(', ') + ' DC at the DAC output' + from : NO_VOLTS }));
-      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', { fact: fs ? dc(+L.offset) + ' DC on both channels' + from : NO_VOLTS }));
+      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', { fact: [fs ? dc(+L.offset) + ' DC on both channels' + from : NO_VOLTS, offsetLowered(+L.offset) ? 'Too near full scale for the tone: the run lowers it to the largest offset that fits' : ''] }));
     }
     if (L.what === 'Low-level tone' || L.what === 'All') {
       rows.push(R.pick('lowlevel', 'toneAt', 'Low-level tone frequency', choicesOf('lowlevel', 'toneAt').map((v) => ({ v, label: v === '1 kHz' ? v : 'Near 1 kHz (clear of mains and USB lines)', tip: v })), 'lowlevel_tone_at'));
@@ -2287,8 +2298,10 @@
       return all.length ? `<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':dac')}><summary>Not used on a DAC project: ${titles.join(', ')}${ids.length ? ' ' + foldCount(ids, 'under it') : ''}</summary>${all.join('')}</details>` : '';
     }
     if (noDsd && own.length) {
-      // (nothing of the page is read, as nothing of it runs in DSD: its panels kept, folded under the reason)
-      own = [`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':dsd')}><summary>No DSD form of this page: choose PCM on the DAC page</summary>${unclaimed(own.join(''), 'No DSD form of this page')}</details>`];
+      // (nothing of the page is read, as nothing of it runs in DSD. Signal source, the first card, stays open: under Format it has the
+      // reason, a warning, and the way to the DAC page. The page's own cards are folded)
+      const rest = own.slice(1), names = rest.map((h) => (/<b>([^<]*)<\/b>/.exec(h) || [])[1]).join(', ');
+      own = [own[0], `<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':dsd')}><summary>Not used with DSD: ${names}</summary>${unclaimed(rest.join(''), 'Not used with DSD')}</details>`];
     } else if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
@@ -2311,6 +2324,8 @@
     signal: { over: ['Wiring'], left: ['Generator outputs', 'Generator reference', 'Device under test'] },
     analyzer: { left: ['Analyzer characterisation', 'Connection', 'Front panel'] },
     dac: { left: ['Signal source', 'Format', 'Acquisition'] },
+    nmod: { left: ['Signal source'] }, oob: { left: ['Signal source'] }, jtest: { left: ['Signal source'] },
+    lowlevel: { left: ['Signal source', 'Test'] },          // (Test over the card of its own settings, at the right, in the order of the one stack)
   };
   const inStacks = (at, cards) => {
     const all = cards.filter(Boolean).map((html) => ({ html, card: /^<(div class="panel|details)/.test(html), title: QA.unesc((/<b>([^<]*)<\/b>/.exec(html) || [])[1] || '') }));

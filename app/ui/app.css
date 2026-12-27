@@ -348,6 +348,8 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 /* (beside its label in the narrowest card that has it there, a column hardly wider than the field: a narrower one, so that its unit
    stays near the figure) */
 @container card (min-width: 320px) and (max-width: 400px) { [data-fit="1"] > .field.numeric { max-width: 150px; } }
+/* a unit of three words, "of full scale", on one line, in a field of the full width */
+.field.numeric:has(> [data-set="lowlevel.offset"]) { max-width: var(--num-most); } .field [data-set="lowlevel.offset"] + span { white-space: nowrap; }
 .field input { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 13.5px; }
 .field span { color: var(--text-3); font-size: 12px; }
 .field.run, .field.applied { border-color: var(--warn); } .field.run input, .field.applied input { color: var(--warn); }
@@ -369,6 +371,7 @@ select.away { border-color: var(--accent); }
 .segs[data-form="two"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .segs:is([data-form="one"], [data-form="stack"]) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
 .segs[data-form="own"] { grid-auto-columns: auto; }
+.segs[data-ck="nmod.what"] button { padding-inline: 8px; } .segs[data-ck="lowlevel.toneAt"] button { padding-inline: 5px; }      /* (one short name beside a long one) */
 /* (Settling tolerance on the sweep pages: two by two in a narrow card, so that no figure is parted from its unit) */
 @container card (max-width: 319.98px) { .segs:is([data-ck="tvf.settle"], [data-ck="tvl.settle"]) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container card (min-width: 320px) { .segs[data-form="stack"] { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; } }

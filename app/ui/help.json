@@ -4318,15 +4318,22 @@
     "The tone on an offset is a small sine added to a DC offset, to see the DAC’s low-level behaviour away from zero, at its major bit-switching points. The offset is as Audio Precision’s generators have it: a fraction of full scale from −1.0 to +1.0, the same on both channels, with the sine and the offset together held within full scale. The offsets are given in volts once the DAC check has measured the DAC’s gain, or with Rated full-scale output entered on the DAC page. The tone and the offset together stay within full scale.",
     "1/2, 1/4 and 1/8 of full scale (the default): the tone is played on each of those three offsets in turn, each read on its own. One offset: only the one typed, 0.5 unless changed.",
     "The DC level each offset comes to is said before it plays, in volts where the DAC’s full-scale output is known: a DC level at the DAC’s output reaches whatever follows it, so check that what follows takes DC.",
-    "Shown when the measurement chosen is Tone on an offset, or All."
-   ]
+    "Shown when Test is set to Tone on an offset or All."
+   ],
+   "settings": {
+    "lowlevel.offset": "The tone plays on top of this offset, to show how the DAC behaves away from zero. At 0.5, 0.25 and 0.125, many bits change at once. The offset and the tone together stay within full scale: if the offset entered leaves no room for the tone, the run plays the largest offset that does."
+   },
+   "risks": {
+    "lowlevel.offsetPlan": "A DC-coupled DAC passes the offset to its output. Check that whatever is connected there takes DC.",
+    "lowlevel.offset": "A DC-coupled DAC passes the offset to its output. Check that whatever is connected there takes DC."
+   }
   },
   "lowlevel_tone_at": {
    "hover": "Where the low-level tone sits: 1 kHz or clear of lines.",
    "title": "The low-level tone’s frequency",
    "paras": [
-    "1 kHz (the default), as the low-level tone is usually played; or Near 1 kHz (clear of mains and USB lines): a frequency a few hertz away, chosen so that the mains’ harmonics (at the frequency set on Noise & hum) and the lines the USB frames make fall clear of the tone’s bins, so a line beside a tone only a few codes high isn’t taken for the DAC’s own.",
-    "The result says which frequency was played. Shown when the measurement chosen is Low-level tone, or All."
+    "1 kHz (the default), as the low-level tone is usually played; or Near 1 kHz (clear of mains and USB lines): a frequency a few hertz away, chosen so that the mains’ harmonics (of 50 and 60 Hz, up to the fifth) and the lines the USB frames make fall clear of the tone’s bins, so a line beside a tone only a few codes high isn’t taken for the DAC’s own.",
+    "The result says which frequency was played. Shown when Test is set to Low-level tone or All."
    ]
   },
   "lowlevel_view": {
@@ -4340,7 +4347,10 @@
    "title": "J-test word length",
    "paras": [
     "The J-test signal, devised by Julian Dunn, is defined at 24 bits: a tone at a quarter of the rate, 3 dB under full scale, with a slow square wave in the lowest bit. 16 bits is made too and labelled as an adaptation. The word is never longer than the stream’s: on a 16-bit stream, 24 bits asked plays the 16-bit form, labelled so. The signal was made to provoke jitter from the data pattern on a long AES3 or S/PDIF cable; over USB that cause is absent, so what it can show here is bit activity reaching the analogue side, and it is named so, not as jitter susceptibility."
-   ]
+   ],
+   "settings": {
+    "jtest.bits": "Choose 24 bits for the J-test as it is defined. 16 bits is an adaptation, and the results say so. The word length is never more than that of the stream: on a 16-bit stream, the 16-bit form plays, whichever you choose."
+   }
   },
   "jtest_view": {
    "title": "Graph",

@@ -40,10 +40,11 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
 
 - Every card has a title and one short sentence under it that says what the card is for. *Checked for the cards of settings
   by `test_ui_rules_text.py`; not for the others.*
-- The settings column of a measurement page is one stack of cards. DAC: device and path is such a page: its cards
-  stand in two stacks only while the settings are under the results (a narrow window, or one with the Guide open), and in one
-  stack where they are beside the results or in the strip over them.
-- **The cards of the Project, Signal path, Analyzer and DAC: device and path pages stand in two stacks**, built as those of the sequence
+- The settings column of a measurement page is one stack of cards. On DAC: device and path, Noise modulation, Out-of-band tests,
+  Low-level signals and J-test & jitter, the cards stand in two stacks only while the settings are under the results (a narrow
+  window, or one with the Guide open), and in one stack where they are beside the results or in the strip over them. *Checked for the
+  last four by `test_ui_rules_phase3_d.py`.*
+- **The cards of the Project, Signal path and Analyzer pages, and of the five DAC pages above, stand in two stacks**, built as those of the sequence
   editor (below). `STACKS` in `panels.js` lists, for each page, the titles of the cards in the left stack and of any card
   above both stacks (Wiring, which describes the whole signal path). Every other card is at the right, and the order in a stack is the page's
   own. A new card goes to the shorter stack. *Checked by `test_ui_rules_phase3_e.py`.*
