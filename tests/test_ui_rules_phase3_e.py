@@ -198,6 +198,15 @@ def test_each_default_named_on_the_dac_page_is_what_reset_puts_in(on):
         assert got[k][1:] == [True, f"Default {words} · Reset", stored, False] and got[k][0] == (None if k == "format" else k in state and state[k] != base[k]), (k, got[k])
 
 
+@need_browser
+def test_the_box_for_a_temperature_in_fahrenheit_never_shows_the_stored_figure(on):
+    """22.2 °C is stored: marked, the °F box stays empty, or holds what is being typed."""
+    on.ctl["dc"].patch_settings({"dac": dict(PCM, temperatureC=22.2)})
+    got = on("dc", """await go('dac'); const see = () => [rowOf('dac.temperatureC').querySelector('input').value, own(rowOf('dac.temperatureC'))], out = [see()];
+      $('#panels [data-act="temp-unit"][data-u="F"]').click(); await until(() => QA.tempUnit() === 'F'); draw(); out.push(see()); QA.S.ui.tempPending = { raw: '72' }; draw(); out.push(see()); return out;""")
+    assert got == [[v, "Default not entered · Reset"] for v in ("22.2", "", "72")]
+
+
 # (the state, the setting, the line): 0.45 of the capture rate and, in PCM, half the stream's rate are the highest band edges the app takes
 EDGE = [
     ({"rate": 96000, "bandEdge": 24000}, "rate", "Default 48 kHz · Reset"),

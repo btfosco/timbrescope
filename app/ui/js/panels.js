@@ -573,9 +573,10 @@
       // (a field of the person's that 0 stands empty for: an empty box with "not entered" in it, never a "0")
       const zero = !fe && QA.ZERO_EMPTY.indexOf(g + '.' + k) >= 0 && !(+v);
       // (a figure rounded to the words of the default beside it, −0.04 dBV to "0.0": with every digit it has; and the default itself
-      // wherever the field's usual digits would name another one, 10.04 dBrG as "10.0")
+      // wherever the field's usual digits would name another one, 10.04 dBrG as "10.0"). Never in the °F box, which is for typing one entry
+      // and does not hold the stored value, in °C
       const written = (x) => (rel !== null ? m(x - rel, 1) : fmt ? fmt(x) : x === null || x === undefined ? '' : String(x));
-      const alike = !!own && own.kind === 'default' && typeof v === 'number' && typeof own.def === 'number' && v !== own.def && written(v) === written(own.def);
+      const alike = !!own && own.kind === 'default' && unit !== '°F' && typeof v === 'number' && typeof own.def === 'number' && v !== own.def && written(v) === written(own.def);
       const every = (x) => String(+(+x - (rel || 0)).toPrecision(12)).replace(/^-/, '−');
       const shown = fe && fe.typed !== undefined ? fe.typed : zero ? '' : alike ? every(v) : written(v);
       const it = chg && st && chg.items[g + '.' + k];
