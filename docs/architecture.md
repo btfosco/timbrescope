@@ -1,0 +1,258 @@
+# How the program is built
+
+This page is a map of the code for a contributor. It says which package does what, where safety is enforced, how one
+run goes from a click to a saved result, and which places assume a QA403. It is a guide, kept up to date by hand: when
+the code and this page differ, the code is right, and the page should be corrected in the same change.
+
+It names modules and functions, not line numbers. Sizes and counts are of version 0.72.0.
+
+**On this page:** [Packages](#the-three-packages) · [The driver](#the-driver-in-layers) ·
+[Safety](#where-safety-is-enforced) · [Simulation](#what-is-simulated) · [The app](#the-app) ·
+[Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
+[Names](#a-map-of-names) · [Modules of app/](#modules-of-app-whose-names-do-not-say-what-they-hold) ·
+[QA403 assumptions](#where-a-qa403-is-assumed) · [Known, not yet put right](#known-and-not-yet-put-right)
+
+## The three packages
+
+| Package | What it holds |
+|---|---|
+| `qa403/` | The USB driver for the analyzer, its safety rules, the simulated analyzer, and the basic measurement arithmetic (spectrum, THD, THD+N, noise, sweeps). It can be used alone from Python. |
+| `dac/` | Everything special to measuring a DAC (a digital-to-analogue converter): test signals, test files, playing to an audio device, simulated DACs, bringing the DAC's clock and the analyzer's together, and the DAC measurements. |
+| `app/` | The Mac app: the controller, the acquisition and analysis of each measurement, the HTTP API, storage, reports, and the window (`app/ui/`). |
+
+### The imports as they are
+
+The three packages form a cycle. This is how the code stands, not a rule to follow:
+
+| From | To | Where |
+|---|---|---|
+| `app` | `qa403` and `dac` | Almost every module. This is the intended direction. |
+| `dac` | `qa403` | When the module loads: `dac/filters.py`, `dac/spectra.py`. Inside functions: `dac/meas/spectra.py`, `dac/run.py`, `dac/signals/response.py`, `dac/sim/presets.py`. |
+| `qa403` | `dac` | `qa403/measure.py` imports `dac.thresholds` (constants only). |
+| `dac` | `app` | Inside functions only: `dac/meas/spectra.py` imports `app.engine` and `app.imd`; `dac/names.py` imports `app.terms`. |
+
+So `qa403` alone needs `dac` to be present, and two DAC functions need `app`. Do not add more imports from `dac` or
+`qa403` to `app`.
+
+## The driver, in layers
+
+| Layer | Module | What it knows |
+|---|---|---|
+| Wire format | `qa403/protocol.py` | USB identifiers, registers, the calibration page, the scaling between samples and volts. Pure functions: it opens nothing. |
+| Transport | `qa403/transport.py` | Moving bytes. `Transport` is the interface, `UsbTransport` the real one (libusb). It knows nothing about ranges, volts or safety. |
+| Instrument | `qa403/analyzer.py` | Class `QA403`: connect, ranges, arming, single acquisitions, and the safety rules. |
+| Continuous streaming | `qa403/live.py` | `LiveSession`: blocks one after the other without a break, for continuous mode and for listening runs. |
+| Helpers | `qa403/signals.py`, `arrivals.py`, `acquisitions.py`, `scheduling.py`, `errors.py` | Test signals; whether a stream lost frames; when an acquisition is repeated; thread priority; the errors. |
+
+The driver ends there. **Measurements begin** in `qa403/measure.py` (the reading of one recorded block),
+`qa403/sweep.py` (stepped sweeps) and `qa403/response.py` (impulse and step response), and go on in `app/engine.py`
+and its sister modules (`app/imd.py`, `app/xtalk.py` and others) and in `dac/`.
+
+[protocol.md](protocol.md) records what is known about the hardware and from which source.
+
+## Where safety is enforced
+
+The [Safety section of the README](../README.md#safety) states the limits for the user. This table says which code
+holds them. No change loosens any of them: see the house rules in [CONTRIBUTING.md](../CONTRIBUTING.md#house-rules).
+
+| Layer | What it refuses or does by itself |
+|---|---|
+| `qa403/protocol.py` | `pack_write` refuses every register that is not in `PUBLISHED_REGISTERS`. `pack_read` accepts those and `STATUS_REGISTERS`, which can only be read. The simulated analyzer calls the same functions, so a test meets the same refusal. |
+| `qa403/analyzer.py`, at rest | `connect` and `close` write the resting state (`_rest`): streaming off, output range −12 dBV, input range +42 dBV. |
+| `qa403/analyzer.py`, before a signal | Nothing plays until `arm` was called (`_check_ceiling`). A signal whose true peak at the device is above the ceiling is refused (`AboveCeiling`). A signal on an output that was not armed is refused (`_need_outputs`). At 384 kHz nothing plays (`_no_playing`, `CaptureOnly`). These checks run again directly before the block is sent. |
+| `qa403/analyzer.py`, during and after | A block that read past `INPUT_PEAK_LIMIT_V` disarms the outputs and sets `input_over`, which stays set until the caller clears it (`_inputs_read`). After an error during a tone the driver disarms and sends silence (`_after_failed_tone`). On the way to the 0 dBV input range it waits at +6 dBV (`set_input_range`). |
+| `app/engine.py` and the measurement modules | Levels set at the device's output start with a quiet probe tone (`probe_level`, `PROBE_RUNGS_DB`). Levels and sweeps that would go past the ceiling, a part's rating or the input limit are refused or stop short. `app/idle.py` does the same for an input whose channel does not play. |
+| `app/controller.py` | The hookup confirmation (`confirm_hookup`, `hookup_holds`, `_need_tone_ok`), the project's level limit, one job at a time, and the end of every job: outputs disarmed. When the driver reports `input_over`, the controller withdraws the confirmation (`_input_limit_hit`). |
+| `dac/run.py`, `app/dacsource.py` | For a DAC run: the analyzer's outputs stay silent, and the peak that the DAC would put on the inputs is worked out before each part plays (`_peaks_before`). |
+
+One boundary matters to anyone who uses the driver without the app: **`QA403.arm` trusts its caller.** The driver
+cannot know whether a person has confirmed the hookup. The app asks; a script that uses the driver directly must ask
+itself, as the scripts listed in [testing.md](testing.md#checks-on-a-real-analyzer) do.
+
+## What is simulated
+
+Nothing in the tests or in demo mode needs hardware. Four stand-ins make that possible:
+
+| Stand-in | Stands for | Where |
+|---|---|---|
+| `FakeAnalyzer` in `qa403/fake.py` | The real USB transport. It answers registers, holds a calibration page, loops the outputs back to the inputs, and adds noise, delay and faults. The driver above it is the real one. | Tests and demo mode |
+| `qa403/dut.py` | The device under test: an amplifier, a line stage, a loudspeaker, a feedback loop. Demo device on the Analyzer page chooses one. | Tests and demo mode |
+| `dac/sim/` | DACs, each with a clock and faults of its own. A simulated DAC is given to `FakeAnalyzer` as its `source`. `dac/sink/simulated.py` offers them as audio devices. | Tests and demo mode |
+| `dac/sink/fakehal.py` | macOS's audio system (`dac/sink/coreaudio.py`), behind the interface in `dac/sink/hal.py`. | Tests |
+
+In demo mode `Controller.connect` builds `QA403(FakeAnalyzer(...))`; otherwise it builds `QA403()`, which opens the USB
+device. Everything above that line is the same code. The environment variable `TIMBRESCOPE_AUDIO_LAYER` chooses the
+audio layer; the tests set it to `off` ([testing.md](testing.md#what-the-tests-are-kept-away-from)).
+
+## The app
+
+- **`app/__main__.py`** starts everything: the store, the controller, the server and the window. Only one Timbrescope
+  runs at a time (`_second_start`): a second start is refused and exits with status 3.
+- **`app/controller.py`**, class `Controller`, owns the analyzer, the settings, the open project, the run on show, the
+  running job and the hookup confirmation. Every change of state goes through its methods.
+- **`app/engine.py`** holds the measurements as pairs of functions in two tables, by measurement id. `ACQUIRE[m]`
+  plays and records, and returns a `Raw` (the recordings and what is needed to read them). `ANALYSE[m]` works out the
+  results from a `Raw` and the settings. A saved run can therefore be analysed again without the analyzer. DAC runs
+  use `app/dacsource.py` for the first half and `app/dacanalyse.py` for the second.
+- **`app/settings.py`** is the one schema of every setting: type, choices, default, unit, label. A change to it
+  changes the window, the API and `docs/api-reference.md`.
+- **`app/server.py`**, class `AppServer`, is the HTTP API. Each route is a method marked `@route`, and the list
+  `ROUTES` is what `docs/api-reference.md` is generated from. It listens on 127.0.0.1 only.
+- **`app/client.py`** is the Python client and the command line `python -m app.client`.
+- **The window** is a web page in `app/ui/`, shown in a native window by pywebview. It is one client of the HTTP API:
+  what changes the app's state goes through a route, as a script's request does. Some actions stay in the window, such
+  as opening a card (`tests/test_api_audit.py` lists them and holds every click to a route).
+- **The token.** Each start makes a new token. The server writes it to `~/.timbrescope/api.json` for scripts and puts
+  it into the page it serves for the window. Every `/api/` request must carry it.
+- **What a result page shows** is prepared in Python, in `app/present.py` and the `app/present_*.py` modules, and drawn
+  by `app/ui/js/present.js`. `app/report.py` and `app/runpage.py` use the same presentation for the PDF and the CSV.
+
+## What is stored where
+
+A project is a folder, by default in `~/Documents/Timbrescope` (`app/store.py`, classes `Store` and `Session`):
+
+| Path in `<Name>.qa403/` | What it holds |
+|---|---|
+| `project.json` | The project's fields, settings, limits, list of runs and log |
+| `runs/r0001.json` | One run: the settings it was taken with, results, verdict, analyzer |
+| `runs/r0001.npz` | The same run's raw recordings |
+| `reports/` | PDF and CSV reports |
+
+What belongs to the app and to no project is in `~/.timbrescope`: `api.json`, `events.log`, the recent list and the
+preferences, presets, the person's own sequences (`recipes/`), and the saved figures of each analyzer. The compiled
+helper library is in `~/Library/Caches/Timbrescope/native` (`dac/native/__init__.py`).
+
+## One run, from a click to a saved result
+
+This is an ordinary run of Level & distortion.
+
+1. **The click.** Run in the window calls `start` in `app/ui/js/main.js`. It reads `GET /api/v1/hookup`. If the hookup
+   is not confirmed, the hookup sheet opens and nothing is sent. Confirm and run on the sheet sends
+   `POST /api/v1/hookup/confirm` with the key of the checks that were shown (`Controller.confirm_hookup`).
+2. **The request.** `go` in `main.js` sends `POST /api/v1/run` with `{"measurement": "thd"}`. `post_run` in
+   `app/server.py` calls `Controller.run`.
+3. **The checks before a job.** `Controller._start_job` needs an open project, a connected analyzer and no other job.
+   `_need_tone_ok` needs the confirmation for the settings as they are now, and a level under the ceiling. Then it
+   makes a `Job` and starts a thread.
+4. **The job.** `Controller._job_main` takes a copy of the settings, sets up the driver (`E.set_bench`,
+   `_driver_from`), checks once more, under the lock, that the hookup holds, and arms the outputs that the hookup names
+   (`QA403.arm`).
+5. **The recording.** `E.ACQUIRE["thd"]` plays and records through `QA403.record`. The driver makes its own checks
+   (above) and returns volts at the device. `_job_main` then disarms the outputs, whatever happened.
+6. **The analysis.** `E.ANALYSE["thd"]` works out the results. `app/limits.py` (`grade`) judges them against the
+   limits.
+7. **The save.** `Session.add_run` in `app/store.py` writes `rNNNN.npz`, then `rNNNN.json`, and adds the run to
+   `project.json`.
+8. **The page.** The controller raises its revision number. The window is waiting on `GET /api/v1/state`, sees the
+   change, asks for the results and draws them.
+
+A test sequence runs the same loop once for each step. A DAC run differs in steps 4 and 5: the DAC plays and the
+analyzer only listens.
+
+## A map of names
+
+The window uses the industry's names ([terminology.md](terminology.md)). The code, the API and saved files often keep
+an earlier name, because projects and scripts depend on it.
+
+| In the window | In the code and the API |
+|---|---|
+| Test sequence | `recipe`: `app/recipes.py`, `app/recipes/*.json`, `/api/v1/recipes`, job kind `recipe` |
+| Batch (several measurements as one job) | `sequence`: `POST /api/v1/sequence`, job kind `sequence` |
+| Sequence editor | `app/ui/js/creator.js` |
+| Continuous mode | `live`: `/api/v1/live/...`, `qa403/live.py` |
+| Project | `session`: the settings group `session`, class `Session`; the folder ends in `.qa403` |
+| Generator level limit | `session.ceiling` |
+| Test configuration: Loopback, DUT, Impedance jig | `session.dut`: `none`, `device`, `jig` |
+| Signal source: Generator, Audio device, File playback | `dac.source`: `Analyzer outputs`, `Audio device`, `Test files` |
+| Playback mode: Automatic, Manual | `dac.player`: `This computer`, `I play them` |
+| Outcomes of a check: not checked, inconclusive, limited by … | `not shown`, `cannot tell` and a reason (`dac/names.py`) |
+
+The pages have short ids, used as settings groups, in routes and in file names:
+
+| Page | Id | Page | Id |
+|---|---|---|---|
+| Level & distortion | `thd` | Maximum output | `maxout` |
+| Frequency response | `fr` | Data logging | `trend` |
+| Noise & hum | `noise` | Switching transients | `pop` |
+| Stepped frequency sweep | `tvf` | Wow & flutter | `wf` (`app/flutter.py`) |
+| Stepped level sweep | `tvl` | Signal generator | `gen` |
+| Crosstalk sweep | `xtalk` | Impedance | `imp` |
+| Output & input impedance | `zout` | DAC: device and path | `dac` |
+| CMRR | `cmrr` | Noise modulation, Out-of-band tests | `nmod`, `oob` |
+| Square & triangle response | `wave` | Low-level signals, J-test & jitter | `lowlevel`, `jtest` |
+| IMD | `imd` | Impulse & step response | `impulse` |
+
+`TITLES` in `app/settings.py` is the full list.
+
+### Modules of app/ whose names do not say what they hold
+
+| Module | What it holds |
+|---|---|
+| `awake.py` | Asks macOS not to slow the app while a run listens |
+| `baseline.py` | The analyzer's own saved readings, and how far a result stands above them |
+| `canned.py` | Loads the built-in sequences from `app/recipes/` |
+| `characterise.py` | The analyzer's characterisation, for DAC measurements |
+| `check384.py` | The analyzer's own check for the 384 kHz sample rate |
+| `dacsource.py`, `dacanalyse.py`, `dacviews.py`, `dacdisplay.py`, `dacplayer.py` | A DAC run: recording; analysis; tables and graphs; one spectrum for display; the players of test files |
+| `dynamics.py`, `recovery.py`, `speaker.py`, `xcorr.py` | Extra readings: compressors and limiters; recovery from overload; response into a loudspeaker; cross-correlation of the two inputs |
+| `figs.py`, `words.py`, `textnums.py`, `jsonin.py` | Small helpers: how a figure is written; figures in sentences; numbers from text files; strict JSON |
+| `headline.py` | The sentence above a result |
+| `hookupdraw.py` | The hookup drawing |
+| `idle.py` | Protects an input whose channel does not play |
+| `levels.py` | The level choices of a test sequence |
+| `lost.py` | How a result says that a recording may have lost frames |
+| `ltspice.py` | Reads LTspice exports as reference curves |
+| `older.py` | Converts sequences saved by versions before 0.57.0 |
+| `outside.py` | Sweeps whose tones come from an external source |
+| `present.py`, `present_*.py` | What a result page shows, one module for each group of pages |
+| `reads.py` | Reads saved recordings in the background, so that the window does not wait |
+| `readings.py` | A run's results as rows of text, for the report, the CSV and the API |
+| `reanalyse.py` | Analyses a saved run again from its recording |
+| `runpage.py` | A result page as the PDF and the CSV draw it |
+| `shown.py` | The last changes of wording before a text is shown |
+| `terms.py` | Reads the list of names, `app/ui/terms.json` |
+| `titlebar.py`, `menus.py`, `plots.py` | The window's title bar; the menu bar; graphs drawn in Python for pictures and reports |
+
+## Where a QA403 is assumed
+
+A second analyzer model would meet the code in these places. The table states facts only. It is not a design, and it
+may not be complete. `qa403/protocol.py` also defines `PID_QA402`; nothing uses it, and no QA402 has been tested.
+
+| Area | Where |
+|---|---|
+| Identification | `VID` and `PID_QA403` in `qa403/protocol.py`; `UsbTransport.__init__`, `_open` and `_gone` in `qa403/transport.py`. One USB configuration, interface 0, four endpoints (`EP_*`). |
+| What is written at open | `UsbTransport._recover` writes the stop command to register 8 before the serial number is read. |
+| Registers | `REG_*`, `PUBLISHED_REGISTERS`, `STATUS_REGISTERS`, `pack_write`, `pack_read`, `unpack_read` in `protocol.py`; `Transport.ping`; `QA403.connect`, `_verify_link`, `_read_identity`, `_read_telemetry`, `keepalive`, `_rest`. The LINK indicator follows register 0. |
+| Calibration and scaling | `CAL_PAGE_*`, `decode_calibration`, `encode_calibration`, `volts_to_dac`, `adc_to_volts` and their inverses in `protocol.py`; `Controller.calibration`. |
+| Channel order | `interleave_out` in `protocol.py`: the first output slot is OUT R. |
+| Ranges and the attenuator | `INPUT_RANGES_DBV`, `OUTPUT_RANGES_DBV`, `ATTENUATOR_FROM_DBV` in `protocol.py`; `set_input_range` and `output_range_for` in `analyzer.py`; the automatic range in `qa403/sweep.py` and `_quiet_range` in `app/engine.py`. **The list of ranges is repeated** in `dac/thresholds.py`, `app/settings.py` (`RANGES`) and `app/ui/js/panels.js` (`RANGES`, and again on Switching transients). |
+| Electrical limits | `REST_INPUT_DBV`, `REST_OUTPUT_DBV`, `INPUT_PEAK_LIMIT_V`, `via6_s` in `analyzer.py`; `CEILING_MAX_DBV` in `app/settings.py`; `SHEET_LEVELS_DBV` in `app/characterise.py`. |
+| Sample rates | `SAMPLE_RATES`, `CAPTURE_RATE` in `protocol.py`; `analyzer.rate` and `DAC_CAPTURE` in `app/settings.py`; `CAPTURE_RATES` in `dac/sink/files.py`; `app/check384.py`; the sample-rate bar in the window. |
+| Delay and settling | `LOOPBACK_DELAY_FRAMES` in `qa403/sweep.py`; `lead_frames` in `qa403/signals.py`; `LATENCY_MARGIN` in `qa403/live.py`; `RELOCK_S` in `analyzer.py`; `settle_wait`, `relock_wait` and `relock_away` in `app/baseline.py`. |
+| Streaming | `FRAME_BYTES`, `CHUNK_BYTES`, `CHUNK_FRAMES` in `protocol.py`; `OUT_IN_FLIGHT`, `STREAM_QUEUE_S`, `stream_depth`, `UsbTransport._stream` in `transport.py`; the loss rules in `arrivals.py`. |
+| Published performance | `SPEC` in `app/baseline.py`, and the limits in `app/recipes/analyzer.json`: the QA403's product sheet. |
+| The simulated analyzer | `FakeAnalyzer` in `qa403/fake.py`: its registers, calibration page, noise for each range (`FLOOR_DBV`), delay and the burst after a range change. |
+| Test data | `tests/data/calibration_qa403.bin`, and most expected figures in the tests. |
+| Hardware scripts | Every script in `scripts/` that uses a real analyzer. `scripts/hw_check.py` holds expected figures of one unit. |
+| Words | "QA403" in `app/hookupdraw.py`, `app/controller.py`, `app/ui/js/`, `app/ui/help.json` and the window's title; the names `QA403`, `UsbTransport` and the package `qa403`. |
+| File and protocol names | `.qa403` (project), `.qa403setup.json`, `.qa403runs.zip`, the header `X-QA403-Token`, the page's `qa403-token`, the browser storage keys `qa403-ui` and `qa403-char-end`. Saved projects and scripts depend on these. |
+
+What a new model must bring is in [CONTRIBUTING.md](../CONTRIBUTING.md#adding-another-analyzer-model). Its protocol page
+is described in [protocol.md](protocol.md#adding-another-model).
+
+## Known, and not yet put right
+
+These are recorded so that nobody is misled by them. None is an invitation to change it as part of other work.
+
+- **Package metadata.** `pyproject.toml` says version 0.0.1 and describes only the driver, and `qa403/__init__.py` says
+  0.0.1. The program's version is `APP_VERSION` in `app/__init__.py`. The package data in `pyproject.toml` does not
+  list `app/ui/icon.png`. The program runs from a checkout, where none of this has an effect.
+- **Python version.** `pyproject.toml` accepts Python 3.9 or later. `app/controller.py` holds an f-string that only
+  Python 3.12 or later can read, so the app needs 3.12. The README installs 3.13.
+- **The import cycle** between `qa403`, `dac` and `app` ([above](#the-imports-as-they-are)).
+- **Very large modules.** `app/controller.py` has about 19,000 lines and `app/engine.py` about 9,200; `dac/pathcheck.py`,
+  `app/dacsource.py`, `app/imd.py`, `app/present_pages.py`, `qa403/measure.py`, `app/report.py`, `app/characterise.py`
+  and `app/present.py` have 3,000 to 4,900 each. Search by function name rather than reading them whole.
+- **One flat test folder.** `tests/` holds more than 800 test files side by side ([testing.md](testing.md)).
+- **An error text says more than the code does.** `QA403.connect(expect_serial=...)` says that nothing was written to
+  another unit. The transport has by then written the stop command to it (see "What is written at open").

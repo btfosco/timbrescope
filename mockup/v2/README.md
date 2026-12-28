@@ -1,5 +1,9 @@
 # Mockup v2, 9 Nov 2026: Audio Precision-style layout
 
+> **History, November 2026.** This page is left as it was written. Its figures, names and layout are of that time, and
+> some were corrected later. It mentions a "tube-bench trial" that is not in this repository. The
+> app's window is in `app/ui/`; see [mockup/README.md](../README.md).
+
 The second mockup, published on the same design canvas as v1
 (https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794303009-c8bf), on the page "v2". v1 stays on its own
 page, unchanged (`../v1`).

@@ -1,31 +1,209 @@
 # Testing Timbrescope
 
-This document explains the checks behind the README's Tests section: the release check, the window's self-test and
-the scripts that run on a real analyzer.
+This page is a guide for contributors. It says which checks exist, what each needs, and which to run for which change.
+It is kept up to date by hand. Counts are of version 0.72.0.
 
-## Without hardware
+No check on this page touches an analyzer or plays a sound, except those under
+[Checks on a real analyzer](#checks-on-a-real-analyzer). Run every command from the top folder of the repository.
 
-- **The release check**: `scripts/check.py --jobs 8 --out <folder>` runs the whole test suite (some 9,500 tests),
-  then the window's self-test. It takes about 50 minutes and ends with CHECK PASSED or CHECK FAILED.
-- **The window's self-test** (`python -m app --smoke`) clicks through every page of the demo by itself. It runs in
-  14 shards at once and takes about a minute.
-  - Each shard is a process with a hidden window and a temporary folder of its own, set up with only what its steps
-    need.
-  - In shards whose steps do not depend on real time, the simulated analyzer runs 64 times faster and produces the
-    same data sooner.
-  - Ctrl-C stops every shard and leaves nothing behind.
-  - `--smoke-serial` runs the whole self-test in sequence in one window, in real time (about fifteen minutes).
-    `--smoke-shard NAME` runs a single shard.
-- **Routes of the API**: `tests/test_api_audit.py` maps every click in the window to a route of the API, and
-  `tests/test_every_route.py` calls every route over HTTP.
+**On this page:** [What you need](#what-you-need) · [The ladder](#the-ladder-from-quick-to-complete) ·
+[Which change needs which check](#which-change-needs-which-check) · [Kinds of test](#the-kinds-of-test) ·
+[Helpers, data and fixtures](#helpers-data-and-fixtures) ·
+[What the tests are kept away from](#what-the-tests-are-kept-away-from) ·
+[Checks on a real analyzer](#checks-on-a-real-analyzer)
 
-## On the analyzer
+## What you need
 
-- `python -m app --smoke-hw` runs the window's self-test with the outputs off, so it needs no hookup.
-- `scripts/window_follows_api.py --hw` only listens.
-- Every script that plays a tone takes `--by "who confirmed the hookup, and how"` and is meant for a loopback:
-  - `scripts/bench_pass.py` and `scripts/app_api_check.py`: every measurement through the API, with a summary;
-  - `scripts/window_follows_api.py --hw --tones`: the window as a display for the API;
-  - the driver's own checks: `drive_check.py`, `wave_check.py`, `imd_check.py`, `xtalk_check.py`, `ir_check.py`,
-    `analysis_check.py`, `peaks_noise_check.py`, `live_overlap_check.py` and `glitch_check.py`.
-- Their summaries are in `captures/`, and the dated passes are in [bench-log.md](bench-log.md).
+| For | You need |
+|---|---|
+| Any test | The installation in the [README](../README.md#install), with the extras `app` and `dev`. |
+| Tests that use the compiled helper library | A C compiler (`cc`, `clang` or `gcc`). Homebrew's installation brings one. Without a compiler these tests are skipped; with a compiler, a library that does not build is a failure (`need_native` in `tests/conftest.py`). |
+| Tests that measure the window as it is drawn (36 files) | Google Chrome and Node. If either is missing, these tests are skipped (`need_browser` in `tests/browser.py`). `TIMBRESCOPE_TEST_CHROME` names a Chrome in another place. `tests/test_figs.py` fails without Node. |
+| Tests that run the window's scripts without a browser | macOS (`osascript`). They are skipped elsewhere. |
+| The release check | A Mac with all of the above, because a test that is skipped without being expected fails the check. |
+
+## The ladder, from quick to complete
+
+Run them in this order. Each step takes longer and finds more.
+
+### 1. The quick check
+
+```sh
+.venv/bin/python scripts/sanity.py             # --jobs N: how many tests run at once (default 4)
+```
+
+It compiles every Python file of the program and runs nine short test files: version, settings, documents, the app's
+name, DAC settings, and the API. It takes about a minute and ends with `sanity: passed in N s`. It shows that nothing
+basic is broken. It is never enough for a change to a measurement.
+
+### 2. The tests of what you changed
+
+```sh
+.venv/bin/python -m pytest -q -n 4 tests/test_protocol.py       # one file, on four workers
+.venv/bin/python scripts/affected.py --uncommitted --list       # which files your change concerns, and why
+.venv/bin/python scripts/affected.py --uncommitted --jobs 4     # run them
+```
+
+`scripts/affected.py` compares your branch with `main` (or with a range that you give). It chooses the test files you
+touched, those that name something you changed, and the guard tests for that kind of change. It ends with
+`AFFECTED PASSED` or `AFFECTED FAILED`. **Its choice is advice only.** For a change to shared code it often chooses half
+the suite, and it then says `whole check advised`.
+
+### 3. The window's self-test
+
+```sh
+.venv/bin/python -m app --smoke                          # all 14 parts at once: about a minute
+.venv/bin/python -m app --smoke-shard report             # one part
+.venv/bin/python -m app --smoke --smoke-serial           # everything in one window, in real time: about 15 minutes
+```
+
+The window clicks through every page of the demo by itself, hidden, and the program exits with 0 if every step passed.
+
+- Each part (the code says "shard") is a process with a window, a port and a temporary folder of its own.
+- In the parts that do not depend on real time, the simulated analyzer runs 64 times faster and gives the same data.
+- Ctrl-C stops every part and leaves nothing behind.
+- **Never give `--smoke-serial` without `--smoke`.** Alone, it has no effect: the app opens as usual and connects to
+  the analyzer if one is plugged in.
+
+### 4. The release check
+
+```sh
+.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check
+```
+
+It runs the whole suite (13,396 tests at 0.72.0), then the 14 parts of the self-test. Its last line is the verdict:
+
+```
+CHECK PASSED: … passed, 0 failed, … skipped; shards 14 of 14 passed; … s
+```
+
+- **`CHECK PASSED`** means that every test ran and passed, that only the expected tests were skipped, and that every part
+  of the self-test passed and ended in time. Anything else is `CHECK FAILED`, with the reasons above it.
+- **The expected skips** are in `scripts/check_expected_skips.txt`: eight tests at 0.72.0. One of them needs recordings
+  from a real analyzer, which are not in the repository. Any other skip fails the check.
+- **A partial run does not count.** `--partial … -- tests/test_x.py` ends with `PARTIAL CHECK`. The check refuses to run
+  while `PYTEST_ADDOPTS` is set.
+- **Time.** The program's own record gives about 50 minutes with 8 jobs, measured when the suite had about 9,700 tests
+  ([changes.md](changes.md)). It depends on the machine.
+- **The folder after `--out`** receives the logs, and is the home folder of everything the check starts. The logs of an
+  earlier check in it are replaced. Give it a folder with nothing else in it.
+- **Commit first.** The check says which commit it ran on, but it tests the files as they are in the folder. Run it with
+  nothing uncommitted.
+
+There is no automatic check on the server. The person who proposes a change runs this one.
+
+## Which change needs which check
+
+| Change | While you work | Before you propose it |
+|---|---|---|
+| A word or a document | `scripts/sanity.py`; `tests/test_docs.py`, `tests/test_dac_docs.py`, `tests/test_terms.py`, `tests/test_input_limit_one_statement.py` | The release check |
+| A page of the window, or a text in it | The page's own tests; the `tests/test_ui_rules_*.py` files; `tests/test_window_words.py`; the self-test | The release check |
+| A route or a setting | `scripts/gen_api_reference.py`, then `tests/test_every_route.py`, `tests/test_api_audit.py`, `tests/test_docs.py` | The release check |
+| A measurement or its analysis | The measurement's own tests; `tests/test_stored_as_main.py`; `scripts/affected.py` | The release check, and a statement of how far readings move |
+| The driver, or anything a real analyzer does | `tests/test_protocol.py`, `tests/test_analyzer.py`, `tests/test_live.py`, `tests/test_gate_safety.py`; `scripts/affected.py` | The release check, and evidence from a real analyzer ([CONTRIBUTING.md](../CONTRIBUTING.md#what-a-change-must-show-to-be-accepted)) |
+
+## The kinds of test
+
+All are in one folder, `tests/`, and named `test_<subject>.py`. There were 827 files at 0.72.0.
+
+| Kind | Examples |
+|---|---|
+| Arithmetic and analysis, on signals with a known answer | `test_measure.py`, `test_imd.py`, many of `test_dac_*.py` |
+| The driver, on the simulated analyzer | `test_protocol.py`, `test_analyzer.py`, `test_live.py` |
+| The controller and the HTTP API, on the simulated analyzer | `test_app_controller.py`, `test_app_api.py`, `test_every_route.py` (calls every route), `test_api_audit.py` (holds every click in the window to a route) |
+| The window's scripts, without a browser | `test_window_js.py`, and the files that import it |
+| The window as it is drawn, in Chrome | `test_layout_1280_browser.py`, `test_ui_rules_*.py`, `*_browser.py` |
+| Guards: words, names, documents, version | `test_window_words.py`, `test_saved_words.py`, `test_terms.py`, `test_docs.py`, `test_dac_docs.py`, `test_version.py` |
+| Guards: safety | `test_gate_safety.py`, `test_hookup_sheet.py`, `test_hookup_sheet_steps_that_run.py`, `test_ui_rules_protection.py`, `test_input_limit_one_statement.py` |
+| Comparison with an earlier version: a stored result must not move | `test_stored_as_main.py`, `test_present_other_pages.py`, and tests that read `tests/data/` |
+
+**`test_fix_<file>_<subject>.py`** (429 files) each hold one fault that was found and corrected, or a small group of
+them. The name gives the file in which the fault was reported, with `-` for `/`, and then the subject:
+`test_fix_dac-model_report_log.py` is about `dac/model.py`. The name is a hint only, and in some files it misleads.
+Read the docstring.
+
+## Helpers, data and fixtures
+
+[tests/README.md](../tests/README.md) lists the helper files. The stored data are in two folders:
+
+- **`tests/data/`**: results that an earlier version computed ("golden" files), and one calibration page.
+- **`tests/fixtures/`**: saved runs, projects, texts and page markup, most of them from earlier versions.
+
+They are **frozen on purpose**: they prove that a change moved nothing that it did not mean to move. When a test against
+one of them fails, first find out why. Make the file again only if the change is meant, and say so in the commit. The
+test or the script beside the fixture says how:
+
+| Fixture | How it is made again |
+|---|---|
+| `fixtures/hookup_sheet.json`, `fixtures/hookup_ticks.json` | `HOOKUP_SHEET_OUT=<file>` or `HOOKUP_TICKS_OUT=<file>` with the test that reads it. **Only when the maintainer has decided a change to the hookup sheet.** |
+| `fixtures/ui_protection.json`, `fixtures/warnings_0_57_0.json` | No script. The list of warnings changes only when the maintainer has decided it. |
+| `fixtures/sequence_saved_0_58_0.json` | `SEQUENCE_SAVED_OUT=<file>` with `tests/test_ui_rules_pattern.py` |
+| `fixtures/sequence_steps_0550.json`, `fixtures/quiet_first_main.json` | `fixtures/make_sequence_steps.py`, `fixtures/make_quiet_first_main.py` |
+| `fixtures/present/` | The `make_*.py` scripts in that folder. Several must run on the source of an earlier version: read the script's docstring. |
+| `data/char_golden_*.json`, `data/dac_peak_golden.json` | Written from `tests/char_golden.py` and `tests/peak_golden.py`, run on the version that the docstring names |
+
+## What the tests are kept away from
+
+`tests/conftest.py` sets this up before any test runs:
+
+| Kept away from | How |
+|---|---|
+| Sound | `TIMBRESCOPE_AUDIO_LAYER=off`. At its end, the run fails if the module that reaches macOS's audio system (`dac/sink/coreaudio.py`) was loaded. Tests of playing use `dac/sink/fakehal.py`. |
+| The Trash | `TIMBRESCOPE_TRASH` is a temporary folder. |
+| The Finder | `TIMBRESCOPE_FINDER=off`, and the function that opens it is replaced. |
+| The cache of the compiled library | `TIMBRESCOPE_NATIVE_DIR` is a temporary folder. |
+
+Two more are conventions that every test follows, not locks:
+
+- **The analyzer.** Tests build `QA403(FakeAnalyzer(...))` or a controller in demo mode. A test that connected a
+  `QA403()` without a stand-in would open a real analyzer. Never write one.
+- **The home folder and the app's port.** Tests give the store temporary folders and the server a free port.
+  `scripts/check.py` also sets `HOME` to its own folder.
+
+## Checks on a real analyzer
+
+**A person at the bench runs these. An assistant never starts them by itself.** Read a hardware script; do not run or
+import it to see what it does. `scripts/hw_check.py`, `scripts/live_check.py`, `scripts/loopback_sweeps.py` and
+`scripts/stepped_check.py` do their work as soon as Python loads them, and the first two open the analyzer before they
+ask anything.
+
+All are meant for a **loopback**: cables from the analyzer's outputs to its own inputs, and no device. Only one program
+can use the analyzer at a time. A recording or report from a real analyzer does not go into the repository
+([house rules](../CONTRIBUTING.md#house-rules)), so name a folder outside it. The examples in the scripts' own help name
+`captures/`; they are older than that rule.
+
+### Scripts that use the driver directly
+
+Quit the app first.
+
+| Script | What it does | How a person confirms the hookup |
+|---|---|---|
+| `hw_check.py [folder] [--silent]` | Registers, noise, then a 1 kHz tone | Types YES before the tone. `--silent` plays nothing. |
+| `live_check.py [folder] [--silent]` | Continuous streaming at each rate, then a tone | Types YES before the tone. `--silent` plays nothing. |
+| `loopback_sweeps.py [folder]` | Noise, crosstalk, response and distortion sweeps | Types YES at the start |
+| `stepped_check.py [folder]` | Stepped sweeps, compared with a recording in `captures/` | Types YES at the start |
+| `link_checks.py --by … --out …` | Whether register 0 can be written while samples stream | `--by "who, and how"` (required) |
+| `settling_checks.py --by … --out …` | Settling after a change of range or sample rate | `--by "who, and how"` (required). `--demo` uses the simulated analyzer. |
+
+### Scripts that drive a running app
+
+Start the app first (`python -m app --headless`). Each needs `--by "who confirmed the hookup, and how"` and
+`--out <folder>`, and works through the app's HTTP API.
+
+| Script | What it does |
+|---|---|
+| `app_api_check.py` | The main measurements, a sequence, a report and pictures. `--rates` adds 96 and 192 kHz. |
+| `bench_pass.py` | Most of the other measurements that a loopback allows, and exports. It leaves out loads, CMRR and the impedance jig. `--raised` adds levels above 0 dBV. |
+| `drive_check.py`, `wave_check.py`, `imd_check.py`, `xtalk_check.py`, `ir_check.py` | Levels set at the output; square and triangle; IMD; crosstalk; impulse response |
+| `analysis_check.py`, `peaks_noise_check.py`, `live_overlap_check.py`, `glitch_check.py` | Harmonics from a sweep and noise density; spurs and the response from noise; continuous mode with overlap; the glitch detector and the recorder |
+
+### The window on a real analyzer
+
+| Command | What it does |
+|---|---|
+| `python -m app --smoke-hw` | A self-test of its own, shorter than the demo's, with the outputs off. It needs no hookup. |
+| `scripts/window_follows_api.py` | Starts an app of its own, on the simulated analyzer, and checks that the window follows a script |
+| `scripts/window_follows_api.py --hw` | The same on the analyzer, listening only |
+| `scripts/window_follows_api.py --hw --tones "who confirmed the hookup, and how"` | The same with tones. The value of `--tones` is the confirmation; there is no `--by`. |
+
+[bench-log.md](bench-log.md) records passes made so far.

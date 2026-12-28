@@ -1,5 +1,9 @@
 # Mockup v1, 9 Nov 2026
 
+> **History, November 2026.** This page is left as it was written. Its figures, names and layout are of that time, and
+> some were corrected later. It mentions a "tube-bench trial", which is not in this repository, and an "issue #2", which it does not link.
+> The app's window is in `app/ui/`; see [mockup/README.md](../README.md).
+
 The first clickable mockup of the main window, saved as published on the design canvas
 https://claude.ai/artifact/6kVtgujySpESdefobDXME2 (version 1794285207-03c2). On the canvas it stays as the page "v1".
 
