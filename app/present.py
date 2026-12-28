@@ -1738,6 +1738,8 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
                     why="; ".join(x for x in (q, why) if x), word=word, degrees=float(v))
     zeros = T.full(r.get("key"))
     text = (f"{b} " if b else "") + (T.num(float(v), unit, zeros=zeros) if not b else T.bound(b, float(v), unit, zeros=zeros).split(" ", 1)[1])
+    if T.own_limit(r.get("key"), b):
+        text = T.at_most(float(v), unit)
     vv = levels.volts(float(v), unit, str(r.get("channel") or ""), T.TOWARD.get(b), str(r.get("key") or "")) if unit in DV.LEVEL_UNITS else None
     alt = ((f"{b} " if b else "") + vv) if vv else ""
     if not alt and unit == "dB" and str(r.get("key") or "").split(":")[0] in PCT_KEYS:     # THD and THD+N: % beside dB
@@ -2219,7 +2221,7 @@ def _dac_checks(res: Dict[str, Any], version: Optional[str] = None, page: Option
             if fam == "continuity" and word == "failed":
                 # where it failed: the records the producer flagged, by name (a part's code is put as its tone below)
                 # (a run kept before reasons: the records that kept flags of their own)
-                item["at"] = ([r for r, v in reasons.items() if {"flagged", "slip"} & set(NM._codes(v))]
+                item["at"] = ([r for r, v in reasons.items() if {"flagged", "slip", "timing-step"} & set(NM._codes(v))]
                               or [n for n, x in NM._parts_of(f).items() if isinstance(x, dict) and x.get("flags")])
             out.append(item)
     for i, c in enumerate(res.get("checks") or []):
@@ -2749,6 +2751,8 @@ def _found_words(checks: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> str:
         return "An underrun or overload was counted by the stream"
     if any(k.get("reason") == "slip" for k in ms):
         return "A slip in the stream"
+    if any(k.get("reason") == "timing-step" for k in ms):
+        return "Samples lost in a silence, or a clock that moved"
     seen = " ".join(str(x) for k in ms for sh in [(k.get("evidence") or {}).get("shown") or {}] for x in
                     [row[-1] for row in sh.get("rows") or [] if str(row[(sh.get("head") or []).index("Result") if "Result" in (sh.get("head") or []) else 2]).startswith(NM.LABELS["failed"][0])])
     for words, said in (("a slip between the timing tones", "A slip between the timing tones"),

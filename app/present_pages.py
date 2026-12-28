@@ -2406,7 +2406,7 @@ def _bound_why(rs: Dict[str, Dict[str, Any]], ch: str, bound: str) -> str:
     if key == "idleSpectrum":
         return "no line stood out from the noise"
     if key in ("ringBefore", "ringAfter"):
-        return "no longer than a perfect wire's"
+        return "a perfect wire reads about as long"
     return "at most this" if bound == "<" else "at least this"
 
 
@@ -2688,6 +2688,8 @@ def _card_where(fid: str, r: Dict[str, Any], rs: Dict[str, Dict[str, Any]], res:
         return "against the tone"
     if base == "wideImage":
         return "against the tone"                        # (its tone named beside the card's name)
+    if T.own_limit(base, r.get("bound")):
+        return T.OWN_LIMIT_WORDS
     if base == "stopAtten":
         m = re.search(r"from (\d+(?:\.\d+)?) kHz to (\d+(?:\.\d+)?) kHz", notes)
         return (f"searched {_hz_name(float(m.group(1)) * 1000)} to {_hz_name(float(m.group(2)) * 1000)}" if m else "") + \
@@ -2817,6 +2819,8 @@ def _ring_level(level: Any) -> str:
 
 
 RINGING_NOTE = "The response covers {band}. The analyzer's own input filter is part of what is read."
+RINGING_FLOOR_ONE = ("The floor is measured in the silences. Noise that appears only while the sweep plays is not in it; two or more "
+                     "sweeps measure that too.")
 RINGING_WHY = {"belowFloor": "below the floor", "beyondWindow": "longer than the window"}
 
 
@@ -2833,11 +2837,11 @@ def _ringing_tables(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not t:
             return DASH
         v = t.get(side + "Ms")
+        if t.get(side + "Code") == "analysisLimited" and _ok(t.get(side + "AtMostMs")):
+            return f"{T.at_most(t[side + 'AtMostMs'], 'ms')} ({T.OWN_LIMIT_WORDS})"
         if v is None:
             k = t.get(side + "Order")
             return f"{DASH} (H{k} echo)" if k else RINGING_WHY.get(t.get(side + "Code"), str(t.get(side + "Why") or DASH))
-        if t.get(side + "Own"):
-            return "< " + T.num(max(v, t[f"own{side[:1].upper()}{side[1:]}Ms"]), "ms", toward=T.TOWARD["<"], zeros=True)
         return T.num(v, "ms", zeros=True)
 
     def change(c: str, lv: float) -> str:
@@ -2852,13 +2856,15 @@ def _ringing_tables(res: Dict[str, Any]) -> List[Dict[str, Any]]:
         over = [T.num(by[c][lv]["overFloorDb"], "dB", signed=True, zeros=True) if lv in by[c] else DASH for c in "LR"]
         rows.append([_ring_level(lv)] + [time(c, lv, s) for s in ("before", "after") for c in "LR"] + over
                     + [change(c, lv) for c in "LR"])
-    notes = ["<: no longer than a perfect wire reads here."] if any(str(c).startswith("<") for r in rows for c in r) else []
+    notes = ["≤: a perfect wire reads about as long here."] if any(str(c).startswith("≤") for r in rows for c in r) else []
     orders = sorted({int(t[s + "Order"]) for c in "LR" for t in by[c].values() for s in ("before", "after") if t.get(s + "Order")})
     if orders:
         side = "after" if rec.get("direction") == "Down" else "before"
         which = ", ".join(f"H{k} echo" for k in orders)
         notes.append(f"{which}: distortion of order {', '.join(map(str, orders))} would fall where this time ends, and one sweep cannot tell it "
                      f"from ringing. With Sweep direction {'Up' if side == 'after' else 'Down'} it falls on the other side of the peak.")
+    if chans and int(rec.get("sweeps") or 0) == 1:
+        notes.append(RINGING_FLOOR_ONE)
     if DV.band_of(rec):
         notes.append(RINGING_NOTE.format(band=DV.band_of(rec)))
     out = [{"id": "ringing", "title": "Ringing times", "head": ["Level", "L", "R", "L", "R", "L", "R", "L", "R"],
@@ -3060,7 +3066,7 @@ DAC_HELP = {"idleNoise": ("dac_standing", "Digital zero played as dither: the DA
             "ringKhz": ("card_ir_step", "The frequency at which the step rings."),
             "ringBefore": ("card_ir_times", "How long before the peak the envelope first reaches this level."),
             "ringAfter": ("card_ir_times", "How long after the peak the envelope last reaches this level."),
-            "envelopeFloor": ("card_ir_floor", "The highest level that noise alone reaches in the window.")}
+            "envelopeFloor": ("card_ir_floor", "The highest level of the noise that this run could measure.")}
 
 
 # == the run line's stop, and the notices: one a cause, counted from the run's own record ==================================
@@ -3348,16 +3354,23 @@ CARD_TOPICS = {
     "card_low_dsd": ("Whose artefact, DSD", "The same tone played with two modulator profiles: a harmonic that moves "
                      "from one to the other comes from the stream or the DAC's handling of it; one that stays does not "
                      "depend on the profile. Beside it, each harmonic at each level, against the stream's own."),
-    "card_ir_step": ("The step figures", "Read from the step response over the whole time window; the settled level is taken where "
-                     "the envelope has fallen under −60 dB for good. A perfect wire band-limited at half the file's sample rate "
-                     "overshoots and rings too: All results gives its figures beside the DAC's. The analyzer's own input filter "
-                     "is part of what is read."),
-    "card_ir_times": ("Ringing times", "How far from its peak the envelope of the impulse response still reaches the level, "
-                      "before the peak and after it: the card for the level nearest −60 dB, the table for every level. "
-                      "A level less than 6 dB over the noise floor has no time, nor has one that would end where a harmonic's "
-                      "echo falls. The analyzer's own input filter is part of what is read."),
-    "card_ir_floor": ("The noise floor", "The noise of the recording's silences, taken through the same calculation as the "
-                      "sweeps: the highest level that noise alone reaches in the window. More or longer sweeps lower it."),
+    "card_ir_step": ("The step figures",
+                     "Read from the step response over the whole time window, the analyzer's own input filter "
+                     "included; the settled level is taken where the envelope has fallen under −60 dB for good. A "
+                     "perfect wire band-limited at half the file's sample rate overshoots and rings too: All results "
+                     "gives its figures beside the DAC's. No overshoot, rise time or sag is given where a harmonic's "
+                     "echo falls after the peak, in the window."),
+    "card_ir_times": ("Ringing times",
+                     "How far from its peak the envelope of the impulse response still reaches the level, before the "
+                     "peak and after it: the card for the level nearest −60 dB, the table for every level. No time is "
+                     "given where the level is too close to the noise floor or where a harmonic's echo falls, and a "
+                     "time that a perfect wire reads too is given as “≤”. The analyzer's own input filter is part of "
+                     "what is read."),
+    "card_ir_floor": ("The noise floor",
+                     "The noise of the recording's silences, taken through the same calculation as the sweeps: the "
+                     "highest level it reaches in the window. With two or more sweeps the noise that differs from "
+                     "sweep to sweep is measured too, and the higher of the two is the floor; one sweep cannot show "
+                     "noise that appears only while it plays. More or longer sweeps lower the floor."),
     "card_dac_clock": ("The DAC's clock", "The DAC's sample clock against the analyzer's, in parts per million, how it "
                        "drifted, and how far the blocks' timing scatters about the fit."),
 }

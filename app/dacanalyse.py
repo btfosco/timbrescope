@@ -297,7 +297,10 @@ _ORDINALS = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "s
 ECHO_WORDS = ("Distortion of order {k} falls here, {side} the peak, and one sweep cannot tell it from ringing: a ringing time "
               "that would end here is not given. With Sweep direction {way} it falls on the other side of the peak.")
 ECHO_STRETCH_WORDS = "{lo} to {hi} {side} the peak"
-FLOOR_MARK_WORDS = ("The highest level that the noise alone reaches in the window. A ringing level under it has no time.")
+FLOOR_MARK_WORDS = {False: "Measured in the silences. Noise that appears only while the sweep plays is not in it; two or more sweeps "
+                           "measure that too. A ringing level under the floor has no time.",
+                    True: "The higher of the noise in the silences and the noise that differs from sweep to sweep. A ringing level under "
+                          "the floor has no time."}
 
 
 def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -309,7 +312,7 @@ def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
     floors = {c: x.get("floorDb") for c, x in chans.items() if x.get("floorDb") is not None}
     if floors and top > 0:
         out.append({"id": "envelopeFloor", "x": 0.55 * top, "y": max(floors.values()), "name": "Floor", "prio": 2,
-                    "title": "Noise floor", "sub": "", "note": FLOOR_MARK_WORDS,
+                    "title": "Noise floor", "sub": "", "note": FLOOR_MARK_WORDS[int(rec.get("sweeps") or 1) > 1],
                     "rows": [{"c": c, "t": _W.num(v, "dB")} for c, v in floors.items()]})
     seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
     for c, x in chans.items():

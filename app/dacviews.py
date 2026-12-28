@@ -378,8 +378,9 @@ def cell(r: Any, levels: Optional[_Levels] = None) -> str:
         fig = (f"{b} " if b in ("<", ">") else "") + _time_words(v, T.TOWARD.get(b))
     else:
         zeros = T.full(r.get("key"))
-        fig = T.bound(b, v, unit, zeros=zeros) if b in ("<", ">") else T.num(v, unit, zeros=zeros)
-    extras = []
+        fig = (T.at_most(v, unit) if T.own_limit(r.get("key"), b) else T.bound(b, v, unit, zeros=zeros) if b in ("<", ">")
+               else T.num(v, unit, zeros=zeros))
+    extras = [T.OWN_LIMIT_WORDS] if T.own_limit(r.get("key"), b) else []
     if levels is not None and word is None:
         vv = levels.volts(v, unit, str(r.get("channel") or ""), T.TOWARD.get(b), str(r.get("key") or ""))
         if vv:

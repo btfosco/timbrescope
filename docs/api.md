@@ -6464,8 +6464,8 @@ The figures are readings in `dac.results` (`response.impulse_step`), a channel e
 | Key | Unit | What it is |
 |---|---|---|
 | `stepOvershootPct`, `stepRiseUs`, `stepSagPct`, `ringKhz` | %, µs, %, kHz | the step figures, of the step over the whole window; its settled level is taken where the envelope has fallen under −60 dB for good, so they are not Frequency response's to the last digit |
-| `ringBefore:<level>`, `ringAfter:<level>` | ms | how long before the peak, and after it, the envelope still reaches the level (`ringBefore:-60`, `ringAfter:-62.5`). `bound` `"<"`: no longer than a perfect wire reads. A dash's `reason` is `below the floor` (less than 6 dB over it), `longer than the window` or `cannot tell: distortion of order k would fall here` |
-| `envelopeFloor` | dB of the peak | the highest level that the noise alone reaches in the window, measured from the recording's own silences |
+| `ringBefore:<level>`, `ringAfter:<level>` | ms | how long before the peak, and after it, the envelope still reaches the level (`ringBefore:-60`, `ringAfter:-62.5`). `bound` `"<"`: not clearly longer than a perfect wire reads, so the measurement's own limit and no figure of the DAC; the page writes it "≤ 7.3 ms (the measurement's own limit)". A dash's `reason` is `below the floor` (too close to it), `longer than the window` or `cannot tell: distortion of order k would fall here` |
+| `envelopeFloor` | dB of the peak | the highest level of the noise in the window: of that measured in the recording's own silences and, with two or more sweeps, of that which differs from sweep to sweep. With one sweep, noise that appears only while the sweep plays is not in it |
 
 What is read is the whole path: the player, the DAC, its analogue output and **the analyzer's own input filter**, which
 is not taken out.
@@ -6481,24 +6481,31 @@ is not taken out.
 - `marks`: the DAC's clock on the channel timed best: `ppm`, `startPpm`, `endPpm`, `apartS`, `offFrames` (how far the end
   mark lies from where the start mark's rate puts it, in the file's frames), `offSigmaFrames`, `rmsV` of the two marks,
   `wanderPpm`, `ppmSigma`, and `silences[]` `{offFrames, sigmaFrames, said}`: for each silence, how far what follows it
-  came from where it was due and how exactly that is known (one standard deviation). Null where no channel's marks were
+  came from where it was due, how exactly that is known (one standard deviation), and `said`: `whole`, `step` (early or late
+  by more than the timing explains) or `cannot tell`. Null where no channel's marks were
   timed.
-- `own`: a perfect wire's step figures `{stepRiseUs, stepOvershootPct}`; null where nothing was read.
+- `own`: a perfect wire's step figures `{stepRiseUs, stepOvershootPct}`, read from the written sweep taken through the
+  same calculation with the same settings; null where nothing was read.
 - `channels.{L,R}`: only the channels that were read. A channel that has no signal, whose marks were not found, or whose
   recording is not whole is left out, and its readings are dashes that say so; the other keeps its figures.
 
 Each channel holds the step figures (null, each, where the step does not settle in the window or no ringing is seen),
-`stepTolerance` with the same four keys, `stepSettled`, `peakV` (the peak a single full-scale sample would give, V),
-`inverted`, `delayUs`, `heardS`, `floorDb`, `noiseDb` (the noise's RMS), `loweredDb` (by how much averaging lowered the
+`stepCode` with the same four keys (why a figure is null: `notSettled`, `noHighPass`, `noRinging`, or `distortion`, where
+a harmonic's echo falls on the stretch the step is read from, with the harmonic in `stepOrder`), `stepTolerance` with the
+same four keys (how far from the figure another run may read), `stepSettled`, `peakV` (the peak a single full-scale sample would give, V),
+`inverted`, `delayUs`, `heardS`, `floorDb` (the higher of `floorSilencesDb` and `floorSweepsDb`; the second is null with
+one sweep), `clearDb` (how far over the floor a level must stand to have a time: 6 dB, or up to about 10 dB where another
+run's noise could reach the level), `noiseDb` (the noise's RMS), `loweredDb` (by how much averaging lowered the
 noise, as measured in the silences), `coupling` `{cornerHz, plain}` (the high-pass at the low end, left out of the
 envelope), `weakBins` (how many frequencies the sweep hardly excites, which are not raised in full), and:
 
 - `times[]`: `{levelDb, beforeMs, afterMs, beforeWhy, afterWhy, beforeCode, afterCode, beforeOrder, afterOrder,
-  overFloorDb, ownBeforeMs, ownAfterMs, beforeOwn, afterOwn, beforeLessMs, beforeMoreMs, afterLessMs, afterMoreMs,
+  overFloorDb, ownBeforeMs, ownAfterMs, beforeAtMostMs, afterAtMostMs, beforeLessMs, beforeMoreMs, afterLessMs, afterMoreMs,
   beforeToleranceMs, afterToleranceMs}`. A time is null where there is none to give, and `…Code` then says why:
-  `belowFloor`, `beyondWindow` or `distortion`, with the harmonic in `…Order`. `overFloorDb` is how far the level stands
-  above the floor; `…LessMs` and `…MoreMs` how much less and how much more another run may read, `…ToleranceMs` the
-  larger of the two; `own…` what a perfect wire reads.
+  `belowFloor`, `beyondWindow`, `distortion`, with the harmonic in `…Order`, or `analysisLimited`: the time is not clearly
+  longer than a perfect wire's (1.25 times, and to where the wire is 6 dB under the level), and `…AtMostMs` holds the most it
+  can be. `overFloorDb` is how far the level stands above the floor; `…LessMs` and `…MoreMs` how much less and how much
+  more another run may read, `…ToleranceMs` the larger of the two; `own…` what a perfect wire reads: the written sweep itself, through the same calculation.
 - `echoes[]`: `{order, side, atMs, levelDb, inWindow, fromMs, toMs}`, for every order up to 20 at whose place the envelope
   stands above the floor. The harmonic of that order leaves a copy of the response `atMs` `before` or `after` the peak
   (`side`), and it takes up `fromMs` to `toMs`. One sweep cannot tell such a copy from ringing at the same place, so no
@@ -6515,31 +6522,37 @@ either side of the peak, or for the window where that is shorter. The envelope i
 at the peak; at a time t from the peak it holds what lies above 5/t (t in s, the figure in Hz), and never what lies under 2.5 times
 `impulse.start`. That is the only smoothing.
 
+With `Down` such a copy lies after the peak, where the step is read too: where one reaches into the window, `stepRiseUs`,
+`stepOvershootPct` and `stepSagPct` are null. Read them with `Up`.
+
 **How far the figures repeat.** Two runs of one filter differ, in the level read at a ringing time, by no more than this
-(91 pairs of recordings compared with each other, with white noise and with steady lines, with one sweep and with four):
+(272 pairs of simulated recordings compared with each other, with white noise and with steady lines, with one sweep and with
+four):
 
-| The level stands above the floor by | two runs differ by up to | one run may be out by |
-|---|---|---|
-| 40 dB | 0.1 dB | +0.1, −0.1 dB |
-| 30 dB | 0.2 dB | +0.3, −0.3 dB |
-| 20 dB | 0.5 dB | +0.8, −0.9 dB |
-| 10 dB | 1.6 dB | +2.4, −3.3 dB |
-| 6 dB | 2.5 dB | +3.5, −6.0 dB |
+| The level stands above the floor by | two runs differ by up to |
+|---|---|
+| 40 dB | 0.1 dB |
+| 30 dB | 0.2 dB |
+| 20 dB | 0.5 dB |
+| 10 dB | 1.6 dB |
 
-A ringing time moves by what that is in time on the envelope's own slope: `beforeLessMs` to `afterMoreMs` give the last
-column of the table in ms for each time. `stepTolerance` is worked out for each run: the step is read again with the recording's
-own noise added, and with the clock as far off as it may be. It was held against pairs of runs with the same kinds of
-noise.
+`beforeLessMs` to `afterMoreMs` say it for each time, in ms: how much less and how much more another run of the same filter with
+the same settings may read, that run as noisy and as well timed as this one. They are worked out from this run's noise, from how
+exactly its clock is known and from the envelope's own slope. `stepTolerance` is the same for the step figures: the step is read
+again with the recording's own noise added and the clock as far off as it may be. Compare a second run with the first run's
+tolerance alone, not with the sum of the two.
 
 **Whether the recording is whole** is the check `continuity`. Each sweep must arrive when the marks and the other sweeps say
-it should, and is compared with the sweep as written, for a stretch that is silent, broken or shifted. In
-`dac.paths[]`, its `word` and `reason`:
+it should, and is compared with the sweep as written, for a stretch that is silent, broken or shifted. A
+silence shorter than half a cycle of the sweep, or than about 0.5 ms, can go unseen. In `dac.paths[]`, its `word` and `reason`:
 
 | Word, code | What it means | Figures |
 |---|---|---|
 | `confirmed` | no loss: the words say how small a loss would have shown | given |
-| `failed`, `slip` or `flagged` | samples lost or repeated, or a silent or broken stretch: `found` says which sweep or silence | none on that channel |
-| `cannot tell`, `timing-coarse` | the noise, or a clock that wanders, leaves the timing too coarse to show a loss of one sample | given |
+| `failed`, `slip` or `flagged` | samples lost or repeated within a sweep or between the marks, or a silent or broken stretch: `found` says where | none on that channel |
+| `failed`, `timing-step` | what follows a silence came early or late: samples were lost there, or the DAC's clock moved; the recording cannot tell which | none on that channel |
+| `cannot tell`, `timing-coarse` | the noise, or a clock that wanders, leaves the timing too coarse to show a loss of one sample of the file, or of the recording where that is shorter | given |
+| `cannot tell`, `ends-early` | the response of the only sweep ends well below half the file's rate: a filter that ends there, or a mute. Two or more sweeps (`impulse.sweeps`) tell them apart | given |
 | `cannot tell`, `mark-missing` | the start or end mark was not found: play the whole file, with nothing else playing | none |
 | `cannot tell`, `mark-noisy` | a mark is too close to the noise to be timed: raise `impulse.level` | none |
 | `cannot tell`, `no-tone-found` | nothing was heard on either input | none |

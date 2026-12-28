@@ -165,7 +165,7 @@ def test_the_program_plays_the_file_and_the_run_gives_its_figures(tmp_path):
         assert reading(res, "stepOvershootPct", ch)["value"] == pytest.approx(8.94, abs=0.05)
         assert reading(res, "ringKhz", ch)["value"] == pytest.approx(21.96, abs=0.05)
         t = reading(res, "ringAfter:-60", ch)
-        assert t["value"] < 1.5 and any("over the floor" in n for n in t["notes"]) and any("another run may read" in n for n in t["notes"])
+        assert t["value"] < 1.5 and any("over the floor" in n for n in t["notes"]) and any("a perfect wire reads" in n for n in t["notes"])
         assert reading(res, "envelopeFloor", ch)["value"] < -90.0
     rec = res["dac"]["record"]["response"]
     assert rec["whole"] and rec["sweeps"] == 1 and rec["bandHz"]["from"] == 26.0 and rec["bandHz"]["fullTo"] <= 24000.0
@@ -337,7 +337,8 @@ def test_an_echo_in_the_window_is_marked_on_its_side_and_no_time_rests_on_it(tmp
     assert under, e
     for t in under:
         assert t[side + "Ms"] is None and t[side + "Code"] == "distortion" and t[side + "Order"] == 2
-        assert t[other + "Ms"] is not None and t[other + "Code"] is None
+        # (the simulated DAC is a wire within the band)
+        assert t[other + "Code"] == "analysisLimited" and 0 < t[other + "AtMostMs"] < 2.0 and t[other + "Order"] is None
     sign = 1 if side == "after" else -1
     marks = {k["id"]: k for k in res["graph"]["views"]["envelope"]["marks"]}
     assert marks["H2"]["x"] == pytest.approx(sign * e["atMs"]) and "cannot tell" in marks["H2"]["note"]
