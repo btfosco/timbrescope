@@ -13,7 +13,9 @@ lost or played twice), and the device's delay; all at once, by least squares wit
 [a Gaussian process; the arrangement is the program's own]. How fast the clock walks and how far the device's delay departs
 from its series are taken as the recording itself says, the most likely of a few steps of each. Every step comes out with
 its uncertainty, which grows with the noise, with the length of the silence and with how much the clock was found to
-wander: where it is too large to tell half a frame of the file, the caller says so.
+wander: where it is too large to tell half a frame, of the file or of the recording, whichever is shorter, the caller says
+so. A step in a silence says that what follows came at another time than the clock gives, and no more: frames lost there, or
+a clock that ran at another rate for a while and came back, look alike.
 
 Times in here are in us, ratios in ppm, both small departures from the clock the sweeps were read on."""
 from __future__ import annotations
@@ -45,7 +47,8 @@ class Sweep:
 class Course:
     """The clock found. steps, steps_sigma: how much later (us) everything after each silence comes for what was lost
     (negative) or played twice in it; walk and device_us: as taken; ratio_sigma: how exactly each sweep's ratio is known,
-    ppm; late(i, t): how much later than the clock the sweeps were read on sweep i's surroundings come at instants t, us."""
+    ppm; late(i, t): how much later than the clock the sweeps were read on sweep i's surroundings come at instants t, us;
+    late_covariance: how exactly that is known, us^2."""
     steps: np.ndarray
     steps_sigma: np.ndarray
     walk: float
@@ -56,11 +59,28 @@ class Course:
     _rate: np.ndarray
     _alpha: np.ndarray
     _line: Tuple[float, float]
+    _chol: np.ndarray
+    _design: np.ndarray
+    _spread: np.ndarray
 
     def late(self, i: int, t: np.ndarray) -> np.ndarray:
         s = np.asarray(t, dtype=np.float64) - self._t0
         k = _walked(np.maximum(s, 0.0), self._t, np.zeros(len(s), bool), self._rate) * self.walk ** 2
         return self._line[0] + self._line[1] * s + float(np.sum(self.steps[:i + 1])) + k @ self._alpha
+
+    def late_covariance(self, at: Sequence[np.ndarray]) -> np.ndarray:
+        """The covariance of what late() is out by, at the instants at[i] of each sweep i, one sweep's after the other's."""
+        s = np.concatenate([np.asarray(t, dtype=np.float64) for t in at]) - self._t0
+        i = np.concatenate([np.full(len(t), k) for k, t in enumerate(at)])
+        s0, no = np.maximum(s, 0.0), np.zeros(len(s), bool)
+        q = self.walk ** 2
+        known = np.linalg.solve(self._chol, q * _walked(s0, self._t, no, self._rate).T)
+        cols = np.zeros((len(s), self._design.shape[1]))
+        cols[:, 0], cols[:, 1] = 1.0, s
+        for g in range(len(self.steps)):
+            cols[:, 2 + g] = i >= g
+        left = cols - known.T @ self._design
+        return q * _walked(s0, s0, no, no) - known.T @ known + left @ self._spread @ left.T
 
 
 def _walked(a: np.ndarray, b: np.ndarray, a_rate: np.ndarray, b_rate: np.ndarray) -> np.ndarray:
@@ -134,7 +154,8 @@ def course(marks: Sequence[Tuple[float, float, float, float, float]], sweeps: Se
         ratio_sigma.append(math.sqrt(max(0.0, q * q * a[0] - float(ki @ ki) + float(r @ V @ r))))
     steps = g[2:3 + n_sw]
     return Course(steps=steps, steps_sigma=np.sqrt(np.maximum(np.diag(V)[2:3 + n_sw], 0.0)), walk=q, device_us=d,
-                  ratio_sigma=np.array(ratio_sigma), _t0=t0, _t=s0, _rate=is_rate, _alpha=alpha, _line=(float(g[0]), float(g[1])))
+                  ratio_sigma=np.array(ratio_sigma), _t0=t0, _t=s0, _rate=is_rate, _alpha=alpha, _line=(float(g[0]), float(g[1])),
+                  _chol=C, _design=Ai, _spread=V)
 
 
 def told_from(sigma_us: float) -> float:
@@ -143,10 +164,11 @@ def told_from(sigma_us: float) -> float:
 
 
 def told(steps: Sequence[float], sigmas: Sequence[float], frame_us: float) -> List[str]:
-    """What can be said of each silence, for a file whose frames last frame_us: "slip" (half a frame or more, and more than
-    the timing can explain), "cannot tell" (the timing does not tell half a frame), or ""."""
+    """What can be said of each silence, frame_us the shorter of the file's frame and the recording's (either may lose one):
+    "step" (half of it or more, and more than the timing can explain), "cannot tell" (the timing does not tell half of it), or
+    ""."""
     out = []
     for v, s in zip(steps, sigmas):
         big = abs(v) >= max(0.5 * frame_us, told_from(s))
-        out.append("slip" if big else "cannot tell" if told_from(s) > 0.5 * frame_us else "")
+        out.append("step" if big else "cannot tell" if told_from(s) > 0.5 * frame_us else "")
     return out

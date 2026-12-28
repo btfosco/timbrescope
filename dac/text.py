@@ -144,6 +144,20 @@ def full(key: Any) -> bool:
     return str(key or "").split(":")[0] in FULL_KEYS
 
 
+OWN_LIMIT_KEYS = ("ringBefore", "ringAfter")        # a bound of these is the measurement's own limit: "≤", and it says so
+OWN_LIMIT_WORDS = "the measurement's own limit"
+
+
+def own_limit(key: Any, sign: Any) -> bool:
+    """Whether a bound `sign` of the reading `key` is what the measurement itself gives there."""
+    return sign == "<" and str(key or "").split(":")[0] in OWN_LIMIT_KEYS
+
+
+def at_most(v: float, unit: str = "") -> str:
+    """A bound that is the measurement's own limit, rounded outward: at_most(7.28, "ms") reads "≤ 7.28 ms"."""
+    return "≤" + bound("<", v, unit, zeros=True)[1:]
+
+
 def num(v: Optional[float], unit: str = "", n: int = 3, signed: bool = False, toward: Optional[str] = None, zeros: bool = False) -> str:
     """A figure with its unit after it: num(-104.3, "dB") reads "−104 dB", never finer than the unit's step (STEPS:
     num(-8.72e-7, "dB") reads "0.000 dB"). None or a figure that is not finite reads as a bare dash; a reading that

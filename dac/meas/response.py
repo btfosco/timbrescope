@@ -1,8 +1,8 @@
 """The procedure of the impulse and step response: dac.response's analysis of the part "irsweep" as readings, traces, a
 check and a record.
 
-A ringing time no longer than this measurement gives a perfect wire is the measurement's own, and is given as a bound; one
-that would end where a harmonic's copy of the response falls is a dash that says so. Each channel is read on its own. Where
+A ringing time that is not clearly longer than this measurement gives a perfect wire is the measurement's own, and is given
+as a bound; one that would end where a harmonic's copy of the response falls is a dash that says so. Each channel is read on its own. Where
 a channel's recording is not whole, or its marks were not found, nothing is read from it: every reading is a dash that
 says what was found. Nothing is read either from a recording on which the analyzer's input was overloaded, or of which a
 part may be missing (Recording.losses): the figures of either would look like the DAC's."""
@@ -24,10 +24,12 @@ STEP_KEYS = (("stepOvershootPct", "Overshoot", "%"), ("stepRiseUs", "Rise time (
              ("stepSagPct", "Sag", "%"), ("ringKhz", "Ringing frequency", "kHz"))
 NO_STEP = "the step does not settle in the window"
 NO_RING = "no ringing seen"
+STEP_COPY = "cannot tell: distortion of order {order} falls where the step is read"
 NO_COUPLING = "the low end is no plain high-pass, so its sag is not known"
 LONGER = "longer than the window"
 BELOW = "below the floor"
 NOT_WHOLE = "the recording is not whole: {what}"
+MAY_NOT_BE_WHOLE = "the recording may not be whole: {what}"
 NO_SIGNAL = "no signal on this input"
 NO_MARK = "the {which} mark of the test file was not found"
 NOISY_MARK = "the {which} mark of the test file is too close to the noise to be timed"
@@ -36,9 +38,15 @@ MISSING = "part of a recording may be missing"
 MARKS = {"start": "start", "end": "end"}
 WHOLE_WORDS = ("Every sweep arrived when the two marks, {apart} apart, say it should, to {within} of a sample, and holds no "
                "break.")
-UNSURE_WORDS = ("The timing of this recording is good to {within} samples only, so a loss of a sample or less between the marks "
+UNSURE_WORDS = ("The timing of this recording is good to {within} samples of the file only, so a smaller loss between the marks "
                 "would not be seen. The figures are given. A higher DAC peak level or a longer sweep times it closer.")
+ENDS_WORDS = ("The response ends at {at}, below the {top} that the {which} reaches. In one sweep, a filter that ends there and a "
+              "mute look the same. Two or more sweeps tell them apart (Sweep averages).")
+GIVEN = " The figures are given."
 BROKEN_WORDS = "{what}: no response is read from {which}."
+STEP_WORDS = "{what}. The recording does not show which, so no response is read from {which}."
+FLOOR_ONE = "measured in the silences: noise that appears only while the sweep plays is not in it; two or more sweeps measure that too"
+FLOOR_MORE = "the higher of the noise in the silences and the noise that differs from sweep to sweep"
 MARK_WORDS = ("The {which} mark of the test file was not found in the recording, so no response is read. Play the whole file, "
               "from its beginning to its end, with nothing else playing and at a volume that the analyzer hears.")
 NOISY_WORDS = ("The {which} mark of the test file is too close to the noise of the recording to be timed, so no response is read. A "
@@ -79,7 +87,7 @@ def _read(part: Any, levels: Sequence[float]) -> _R.Response:
 
 
 def _why(why: str, order: Optional[int]) -> str:
-    return why if order else BELOW if why == _R.BELOW_FLOOR else LONGER
+    return why if order or why == _R.OWN_LONGER else BELOW if why == _R.BELOW_FLOOR else LONGER
 
 
 def _times(ch: str, t: _R.Times) -> List[Reading]:
@@ -87,29 +95,40 @@ def _times(ch: str, t: _R.Times) -> List[Reading]:
     out = []
     for key, label, side in ((before_key(t.level_db), f"Before the peak, to {lv}", "before"),
                              (after_key(t.level_db), f"After the peak, to {lv}", "after")):
-        v, why, order, own, own_s, less, more = (getattr(t, k) for k in (
-            f"{side}_s", f"{side}_why", f"{side}_order", f"{side}_own", f"own_{side}_s", f"{side}_less_s", f"{side}_more_s"))
+        v, why, order, most, own_s, less, more = (getattr(t, k) for k in (
+            f"{side}_s", f"{side}_why", f"{side}_order", f"{side}_most_s", f"own_{side}_s", f"{side}_less_s", f"{side}_more_s"))
         over = f"{lv} is {_W.num(abs(t.over_floor_db), 'dB')} {'over' if t.over_floor_db > 0 else 'under'} the floor"
+        if why == _R.OWN_LIMIT:
+            # (not clearly longer than a perfect wire's: at most this, and it may be the measurement's alone)
+            out.append(Reading(key=key, label=label, value=1000.0 * most, unit="ms", channel=ch, bound="<",
+                               notes=[over, f"a perfect wire reads {_W.num(1000.0 * own_s, 'ms')} here"]))
+            continue
         if v is None:
             out.append(dash(key, label, "ms", _why(why, order), channel=ch, notes=[over]))
             continue
         notes = [over, f"another run may read {_W.num(1000.0 * less, 'ms', n=2)} less to {_W.num(1000.0 * more, 'ms', n=2)} more"]
-        if own:
-            notes.append(f"a perfect wire reads {_W.num(1000.0 * own_s, 'ms')} here")
-        out.append(Reading(key=key, label=label, value=1000.0 * max(v, own_s if own else 0.0), unit="ms", channel=ch,
-                           bound="<" if own else None, notes=notes))
+        out.append(Reading(key=key, label=label, value=1000.0 * v, unit="ms", channel=ch, notes=notes))
     return out
+
+
+def _step_why(c: _R.Channel) -> Dict[str, Tuple[str, str]]:
+    """Why each of the step's figures that is not there is not: (words, the code a script reads)."""
+    settles = c.step.get("stepOvershootPct") is not None
+    copy = (STEP_COPY.format(order=c.step_order), _R.CODE_COPY) if c.step_order else None
+    unsettled = copy or (NO_STEP, "notSettled")
+    why = {"stepOvershootPct": unsettled, "stepRiseUs": unsettled,
+           "stepSagPct": copy or ((NO_COUPLING, "noHighPass") if settles else unsettled), "ringKhz": (NO_RING, "noRinging")}
+    return {k: w for k, w in why.items() if c.step.get(k) is None}
 
 
 def _step(ch: str, c: _R.Channel, own: Dict[str, Any]) -> List[Reading]:
     step, tol = c.step, c.step_tol
-    settles = step.get("stepOvershootPct") is not None
-    why = {"stepOvershootPct": NO_STEP, "stepRiseUs": NO_STEP, "stepSagPct": NO_COUPLING if settles else NO_STEP, "ringKhz": NO_RING}
+    why = _step_why(c)
     out = []
     for key, label, unit in STEP_KEYS:
         v = step.get(key)
         if v is None:
-            out.append(dash(key, label, unit, why[key], channel=ch))
+            out.append(dash(key, label, unit, why[key][0], channel=ch))
             continue
         w = own.get(key)
         notes = [f"another run may read {_W.num(tol[key], unit, n=2)} less or more"] if tol.get(key) else []
@@ -151,10 +170,13 @@ def _series(ch: str, c: _R.Channel, window_ms: float) -> List[Series]:
 
 def _channel_json(c: _R.Channel) -> Dict[str, Any]:
     r = _R._r
-    return {**{k: c.step.get(k) for k, _, _ in STEP_KEYS}, "stepTolerance": {k: c.step_tol.get(k) for k, _, _ in STEP_KEYS},
+    why = _step_why(c)
+    return {**{k: c.step.get(k) for k, _, _ in STEP_KEYS}, "stepCode": {k: why[k][1] if k in why else None for k, _, _ in STEP_KEYS},
+            "stepOrder": c.step_order, "stepTolerance": {k: c.step_tol.get(k) for k, _, _ in STEP_KEYS},
             "stepSettled": dict(c.settled), "peakV": float(f"{c.peak_v:.6g}"), "inverted": bool(c.inverted),
             "delayUs": r(1e6 * c.peak_s, 3), "heardS": r(c.heard_s, 6),
-            "floorDb": r(c.floor_db, 1), "noiseDb": r(c.noise_db, 1), "loweredDb": r(c.lowered_db, 1),
+            "floorDb": r(c.floor_db, 1), "floorSilencesDb": r(c.floor_silences_db, 1),
+            "floorSweepsDb": r(c.floor_sweeps_db, 1), "clearDb": r(c.clear_db, 1), "noiseDb": r(c.noise_db, 1), "loweredDb": r(c.lowered_db, 1),
             "times": [t.to_json() for t in c.times], "echoes": [dict(e) for e in c.echoes],
             "coupling": {"cornerHz": r(c.low["cornerHz"], 3), "plain": bool(c.low["plain"])}, "weakBins": int(c.weak_bins)}
 
@@ -189,7 +211,7 @@ def _check(got: _R.Response, chans: Sequence[str]) -> PathCheck:
     rows = []
     for c, v in vs.items():
         m = v.marks
-        lost = v.words if v.kind == _R.SLIP else "none" if v.kind in (_R.WHOLE, _R.DROPOUT) else "not looked for"
+        lost = v.words if v.kind in (_R.SLIP, _R.STEP) else "none" if v.kind in (_R.WHOLE, _R.DROPOUT) else "not looked for"
         silent = v.words if v.kind == _R.DROPOUT else "none" if v.kind == _R.WHOLE else "not looked for"
         rows.append([c, _W.num(m.apart_s, "s", n=5) if m is not None else "not found", lost, silent])
     ev = {"family": "continuity", "name": "Stream continuity", "part": PART, "stimulus": None, "channels": list(chans),
@@ -197,13 +219,14 @@ def _check(got: _R.Response, chans: Sequence[str]) -> PathCheck:
 
     def pc(word: str, words: str, reason: Optional[str] = None) -> PathCheck:
         return PathCheck(CHECK, word, words, figs, evidence=ev).why(reason)
-    bad = [(c, v) for c, v in vs.items() if v.kind in (_R.SLIP, _R.DROPOUT)]
+    bad = [(c, v) for c, v in vs.items() if v.kind in _R.NOT_WHOLE]
     if bad:
         words = list(dict.fromkeys(v.words for _, v in bad))
         which = "this recording" if not got.channels else " and ".join({"L": "the left", "R": "the right"}[c] for c, _ in bad) + " channel"
         said = "; ".join(words)
-        return pc("failed", BROKEN_WORDS.format(what=said[:1].upper() + said[1:], which=which),
-                  "slip" if any(v.kind == _R.SLIP for _, v in bad) else "flagged")
+        step = all(v.kind == _R.STEP for _, v in bad)
+        return pc("failed", (STEP_WORDS if step else BROKEN_WORDS).format(what=said[:1].upper() + said[1:], which=which),
+                  "timing-step" if step else "slip" if any(v.kind == _R.SLIP for _, v in bad) else "flagged")
     if not got.channels:
         near = next((v for v in vs.values() if v.kind == _R.NOISY_MARK), None)
         if near is not None:
@@ -214,6 +237,13 @@ def _check(got: _R.Response, chans: Sequence[str]) -> PathCheck:
                 else pc("cannot tell", SILENT_WORDS, "no-tone-found"))
     heard = [vs[c] for c in got.channels]
     most = max(_within(v, rate) for v in heard)
+    short = [v.ends_hz for v in heard if v.ends_hz]
+    if short:
+        top, half = got.band_hz[1], 0.5 * rate
+        return pc("cannot tell", ENDS_WORDS.format(at=_W.num(min(short) / 1000.0, "kHz"), top=_W.num(min(top, half) / 1000.0, "kHz"),
+                                                   which="file" if top >= half else "recording")
+                  + (" " + UNSURE_WORDS.format(within=_W.num(most, "", n=2).strip()) if any(v.unsure for v in heard) else GIVEN),
+                  "ends-early")
     if any(v.unsure for v in heard):
         return pc("cannot tell", UNSURE_WORDS.format(within=_W.num(most, "", n=2).strip()), "timing-coarse")
     return pc("confirmed", WHOLE_WORDS.format(apart=_W.num(heard[0].marks.apart_s, "s", n=5),
@@ -252,7 +282,7 @@ def _channel_why(v: Optional[_R.Verdict]) -> str:
         return NO_SIGNAL
     if v.kind in (_R.NO_MARK, _R.NOISY_MARK):
         return (NO_MARK if v.kind == _R.NO_MARK else NOISY_MARK).format(which=MARKS.get(v.mark, "start"))
-    return NOT_WHOLE.format(what=v.words)
+    return (MAY_NOT_BE_WHOLE if v.kind == _R.STEP else NOT_WHOLE).format(what=v.words)
 
 
 def impulse_step(inp: MeasInput) -> Result:
@@ -283,15 +313,15 @@ def impulse_step(inp: MeasInput) -> Result:
         for t in c.times:
             res.readings += _times(ch, t)
         res.readings.append(Reading(key="envelopeFloor", label="Noise floor", value=c.floor_db, unit="dB", channel=ch,
-                                    notes=[f"averaging {len(lay.sweeps)} sweeps lowered the noise by {_W.num(c.lowered_db, 'dB')}"]
-                                    if len(lay.sweeps) > 1 else ["one sweep: nothing averaged"]))
+                                    notes=[FLOOR_MORE, f"averaging {len(lay.sweeps)} sweeps lowered the noise in the silences by "
+                                                       f"{_W.num(c.lowered_db, 'dB')}"] if len(lay.sweeps) > 1 else [FLOOR_ONE]))
         res.series += _series(ch, c, 1000.0 * lay.window_s)
     timed = got.timed
     found = "; ".join(dict.fromkeys(_channel_why(v) for v in got.verdicts.values() if v.kind != _R.WHOLE))
     res.record = {RECORD: dict(
         base, bandHz={"from": _R.LOW_FROM * lay.f1, "fullTo": got.band_hz[1], "zeroFrom": got.band_hz[2]},
         whole=bool(got.channels) and all(got.verdicts[c].kind == _R.WHOLE for c in got.channels) and not any(
-            v.kind in (_R.SLIP, _R.DROPOUT) for v in got.verdicts.values()),
+            v.kind in _R.NOT_WHOLE for v in got.verdicts.values()),
         found=found or None, marks=_marks_json(timed, lay.rate) if timed is not None else None,
         own={k: _R._r(got.own_step.get(k), 3) for k in ("stepRiseUs", "stepOvershootPct")},
         channels={ch: _channel_json(c) for ch, c in got.channels.items()})}

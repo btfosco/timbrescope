@@ -148,7 +148,8 @@ def test_samples_lost_in_the_recording_give_no_figure(heard, lost):
     k = place(raw, sum(lay.silences[0]) / 2 / 48000)
     res = DA.analyse(changed(raw, lambda x, y: [np.delete(v, np.s_[k:k + lost]) for v in (x, y)]), s)
     nothing_measured(res, f"{lost} frames lost between the start mark and the sweep")
-    assert (continuity(res)["word"], continuity(res)["reason"]) == ("failed", "slip")
+    assert (continuity(res)["word"], continuity(res)["reason"]) == ("failed", "timing-step")
+    assert "or the DAC's clock moved there" in continuity(res)["detail"]
 
 
 @pytest.mark.parametrize("dead", ["L", "R"])

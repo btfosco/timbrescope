@@ -95,7 +95,7 @@ def test_a_clock_off_by_100_ppm_and_drifting_moves_nothing(ppm, drift):
 def test_a_filter_that_rings_only_after_its_peak_has_no_ringing_before_it():
     c = heard(made(), RP.Ringing(0.1, 0.01, 15000.0)).channels["L"]
     for t in c.times:
-        assert t.before_s < 2 * t.own_before_s and not t.after_own and t.after_s > 20 * t.before_s
+        assert t.before_own and t.before_s is None and t.before_most_s < 2 * t.own_before_s and not t.after_own and t.after_s > 20 * t.before_most_s
 
 
 def test_the_time_a_player_takes_to_start_is_no_part_of_the_response():
@@ -108,7 +108,7 @@ def test_the_time_a_player_takes_to_start_is_no_part_of_the_response():
 def test_a_time_that_reaches_the_end_of_the_window_is_beyond_it():
     c = heard(made(window=0.02), RP.Ringing(0.1, 0.02, 15000.0)).channels["L"]
     t = c.times[-1]
-    assert t.after_s is None and t.after_why == R.BEYOND_WINDOW and t.before_s is not None
+    assert t.after_s is None and t.after_why == R.BEYOND_WINDOW and t.before_own and t.before_most_s < 2e-3
 
 
 # ---- the floor --------------------------------------------------------------------------------------------------------
