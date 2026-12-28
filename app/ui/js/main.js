@@ -371,6 +371,13 @@
     out.push(...QA.misaligned());
     out.push(...QA.unitsAsWritten());
     out.push(...QA.pairsApart());
+    // a segmented button's words past its edge, over the control's frame or a line below it (docs/ui-rules.md, rule 2)
+    document.querySelectorAll('.segs button').forEach((b) => {
+      if (!b.firstChild || !shown(b) || !document.createRange) return;
+      const q = document.createRange(); q.selectNodeContents(b);
+      const r = q.getBoundingClientRect(), R = b.getBoundingClientRect();
+      if (r.top < R.top - 1 || r.bottom > R.bottom + 1 || r.left < R.left - 1 || r.right > R.right + 1) out.push('out of its button: “' + txt(b) + '”');
+    });
     // the readings' tiles, and those a page draws below its panels (the DAC page's [design 12.7, 12.10])
     document.querySelectorAll('#tiles .tile, #tiles .pc, #pageExtra .tile').forEach((t) => {
       if (!shown(t)) return;

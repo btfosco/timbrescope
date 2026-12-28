@@ -94,9 +94,12 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   offered; the code that asks for the control never does. A segmented button has only a short name ("64k", "Both tones, RMS").
   The line under the control gives the details of the selected choice. (A setting that a step may take from the project is a
   pulldown whatever the number: rule 7.) A setting whose number of choices depends on another setting changes form with it.
-  Segmented buttons that do not fit on one line keep their words on two lines, or stand
-  two by two, or one under the other. The tabs over a graph are not a setting, so the rule does not apply to them. The
-  other exceptions, each with its reason, are in `EXEMPT` in `test_ui_rules_layout.py`.
+  The words of a button always stand inside it, on one line where they can. The buttons are equally wide where each label then fits
+  on one line. Otherwise each is as wide as its label asks ("None" narrow, "Resampled or converted" wide). Labels take two lines only
+  where they do not fit side by side on one, and then every button of the control is as tall as the tallest. Where that is too
+  narrow as well, the buttons stand two by two, or one under the other. *Checked by `test_segments_browser.py`.* The tabs over a graph
+  are not a setting, so the rule does not apply to them. The other exceptions, each with its reason, are in `EXEMPT` in
+  `test_ui_rules_layout.py`.
 - **Both forms do the same.** Clicking the choice that is already selected does nothing, as in a pulldown, unless its
   last write was refused. The builder compares a press with the last value requested, not with what is drawn. In the
   sequence editor a value that the step takes from the project or from the app's defaults is only shown, and a press

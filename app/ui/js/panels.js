@@ -388,7 +388,8 @@
   QA.FITS = FITS;
   QA.fitOf = (px) => { const i = FITS.findIndex((f) => px <= f); return i < 0 ? 'wide' : i + 1; };
   // Segmented buttons: the room that keeps every choice on one line at equal widths, and their form where the card is
-  // narrower than that: side by side with their words on two lines ("line"), two by two ("two"), or one under the other
+  // narrower than that: side by side, each as wide as its words ask, which take two lines only where all of them have no room on one
+  // ("line"), two by two ("two"), or one under the other
   // ("one"; "stack" where a card of 350 px takes them side by side), whichever comes first to keep each choice to two lines in
   // the narrowest card (258 px, 228 inside)
   const segsLook = (labels) => {
@@ -397,10 +398,9 @@
     // (the least width at which a label takes two lines: the better of its breaks)
     const two = w.map((x, i) => { let best = x, a = 0; words[i].forEach((q, j) => { a += q + (j ? 3.3 : 0); best = Math.min(best, Math.max(a, x - a)); }); return Math.max(best, ...words[i]); });
     const sum = two.reduce((s, x) => s + x + 7, 2 * (n - 1));
-    // (side by side at equal widths only where the longest keeps to two lines in its share; else each as wide as its words. Choices
-    // that stand one under the other in the narrowest card stand side by side in one of 350 px where their words then take two lines)
-    const even = Math.max(...two) * 1.05 + 7 <= (narrow - 2 * (n - 1)) / n;
-    const form = sum <= narrow ? (even ? 'line' : 'own') : n === 4 && Math.max(...two) + 7 <= (narrow - 2) / 2 ? 'two' : sum <= 314 ? 'stack' : 'one';
+    // (choices that stand one under the other in the narrowest card stand side by side in one of 350 px where their words then take
+    // two lines)
+    const form = sum <= narrow ? 'line' : n === 4 && Math.max(...two) + 7 <= (narrow - 2) / 2 ? 'two' : sum <= 314 ? 'stack' : 'one';
     return { fit: QA.fitOf(n * (Math.max(...w) * 1.03 + 7) + 2 * (n - 1) + 6), form };
   };
   // A row whose choice is the window's own, not a setting of the project's (Appearance, Date format, On startup, Script and

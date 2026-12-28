@@ -366,27 +366,28 @@ select { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-rad
 /* a changed select keeps its words in the text colour, readable on any background; the change is its border and a bar */
 select.run, select.applied { border-color: var(--warn); color: var(--text); box-shadow: inset 3px 0 0 var(--warn); }
 select.away { border-color: var(--accent); }
-.segs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
+.segs { display: flex; --seg: 1 1 auto; --seg-min: min-content; gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
 .segs.run, .segs.applied { border-color: var(--warn); } .segs.away { border-color: var(--accent); }
-/* where the card is too narrow for every choice on one line at equal widths: side by side as they are, their words on two lines; two by
-   two; or one under the other (panels.js, segsLook), one line again from the width that holds them */
-.segs[data-form="two"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.segs:is([data-form="one"], [data-form="stack"]) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-.segs[data-form="own"] { grid-auto-columns: auto; }
+/* where the card is too narrow for every choice on one line at equal widths: side by side, each as wide as its words ask, on two lines only
+   where one has no room for all; two by two; or one under the other (panels.js, segsLook). Equal widths from the width that holds them.
+   (flex, not grid: in the Mac's web view a grid here kept the row height of an earlier width, and a label's second line stood below its
+   button) */
+.segs[data-form="two"] { flex-flow: row wrap; --seg: 1 1 40%; }
+.segs:is([data-form="one"], [data-form="stack"]) { flex-flow: column; --seg: none; --seg-min: 0; }
 .segs[data-ck="nmod.what"] button { padding-inline: 8px; } .segs[data-ck="lowlevel.toneAt"] button { padding-inline: 5px; }      /* (one short name beside a long one) */
 /* (Settling tolerance on the sweep pages: two by two in a narrow card, so that no figure is parted from its unit) */
-@container card (max-width: 319.98px) { .segs:is([data-ck="tvf.settle"], [data-ck="tvl.settle"]) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container card (min-width: 320px) { .segs[data-form="stack"] { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; } }
-@container card (min-width: 185px) { [data-fit="1"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 210px) { [data-fit="2"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 240px) { [data-fit="3"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 280px) { [data-fit="4"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 330px) { [data-fit="5"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 400px) { [data-fit="6"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 480px) { [data-fit="7"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 560px) { [data-fit="8"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-@container card (min-width: 640px) { [data-fit="9"] > .segs { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(min-content, 1fr); } }
-.segs button { min-height: 24px; padding: 2px 3px; border: 0; border-radius: 6px; font-size: 12px; line-height: 1.15; font-weight: 500; background: transparent; color: var(--text-2); }   /* a long choice takes two lines */
+@container card (max-width: 319.98px) { .segs:is([data-ck="tvf.settle"], [data-ck="tvl.settle"]) { flex-flow: row wrap; --seg: 1 1 40%; } }
+@container card (min-width: 320px) { .segs[data-form="stack"] { flex-flow: row; --seg: 1 1 auto; --seg-min: min-content; } }
+@container card (min-width: 185px) { [data-fit="1"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 210px) { [data-fit="2"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 240px) { [data-fit="3"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 280px) { [data-fit="4"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 330px) { [data-fit="5"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 400px) { [data-fit="6"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 480px) { [data-fit="7"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 560px) { [data-fit="8"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+@container card (min-width: 640px) { [data-fit="9"] > .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: min-content; } }
+.segs button { flex: var(--seg); min-width: var(--seg-min); min-height: 24px; padding: 2px 3px; border: 0; border-radius: 6px; font-size: 12px; line-height: 1.15; font-weight: 500; background: transparent; color: var(--text-2); }   /* a long choice takes two lines */
 .segs[data-form] button { overflow-wrap: break-word; }      /* (a device's or a sequence's name with no space to break at) */
 .segs button.on { background: var(--accent-fill); color: #FFF; }
 .segs button.off, .segs button.off:hover { color: var(--text-3); opacity: 0.55; text-decoration: line-through; cursor: not-allowed; background: transparent; }
@@ -1544,7 +1545,7 @@ main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 .conds .cond-line { display: flex; flex-direction: row; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
 .conds .cond-line .cond-name { color: var(--text-2); min-width: 150px; }
 .conds .cond-lead { margin: 2px 0 6px; }
-.segs.temp-unit { display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; width: auto; align-self: flex-start; margin-top: 4px; }
+.segs.temp-unit { display: inline-flex; width: auto; align-self: flex-start; margin-top: 4px; }
 .segs.temp-unit button { min-width: 48px; }
 /* (0.39.0) the hookup sheet scrolls under its title: the title stays at the top, nothing drawn shows above it */
 .dialog.hookup-dialog { padding-top: 0; }

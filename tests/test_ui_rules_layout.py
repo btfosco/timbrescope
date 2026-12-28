@@ -305,7 +305,7 @@ def test_the_style_sheet_has_a_rule_for_each_room_a_control_may_need():
     that holds it in 58 %, never one under 350 px (320 inside); segmented buttons on one line from the card that holds them."""
     fits = [int(x) for x in re.search(r"const FITS = \[([\d, ]+)\]", JS["panels.js"]).group(1).split(",")]
     left = {int(n): int(w) for w, n in re.findall(r'@container card \(min-width: (\d+)px\) \{ :is\(\.row, \.cr-f\)\[data-fit="(\d)"\] \{ display: grid;', CSS)}
-    line = {int(n): int(w) for w, n in re.findall(r'@container card \(min-width: (\d+)px\) \{ \[data-fit="(\d)"\] > \.segs \{ grid-auto-flow: column;', CSS)}
+    line = {int(n): int(w) for w, n in re.findall(r'@container card \(min-width: (\d+)px\) \{ \[data-fit="(\d)"\] > \.segs \{ flex-flow: row;', CSS)}
     assert left == {i + 1: max(320, math.ceil(f / 0.58)) for i, f in enumerate(fits)}
     assert line == {i + 1: f for i, f in enumerate(fits)}
     assert "[data-fit] { grid-template-columns: 42% minmax(0, 1fr); grid-template-rows: repeat(12, auto) minmax(0, 1fr); }" in CSS and "--num-most: 200px" in CSS
