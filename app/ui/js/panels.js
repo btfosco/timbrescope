@@ -1237,8 +1237,8 @@
   };
   // the offset played, in the field's unit, with as many digits as it takes to differ from the one entered
   const offsetWords = (o) => { let n = 4; while (n < 9 && Math.abs(+o.played.toPrecision(n)) >= Math.abs(o.asked)) n += 1; return QA.sig(o.played, n) + ' of full scale'; };
-  const OFFSET_DC = 'A DC-coupled DAC passes the offset to its output, and whatever is connected there receives it.';
-  const NO_VOLTS = 'No voltage until the DAC check has measured the maximum input and output levels, or Rated full-scale output is entered on the DAC page';
+  const OFFSET_DC = 'A DC-coupled DAC passes the offset to its output. Check that the connected equipment can accept DC.';
+  const NO_VOLTS = 'Voltage not known until the DAC check measures the maximum input and output levels, or Rated full-scale output is entered on the DAC page.';
   // The volts of a step's offsets, as the run works them out (app/dacsource.py full_scale_volts: the last check's maximum input level and the
   // output there, else the maker's figure; full scale's DC is a full-scale sine's peak [AES17 3.12.1])
   const stepOffsets = (list) => {
@@ -1252,11 +1252,11 @@
       // (what plays is said before it does [design errata, "The tone on an offset"]; in a line of unused settings, and with DSD, nothing is)
       const one = L.offsetPlan === 'One offset', quiet = unread || !playsOffset();
       const offs = quiet ? [] : cr ? stepOffsets(one ? [+L.offset] : OFFSETS) : (QA.dacPlan('lowlevel', S, cr) || {}).offsets || [], o = offs[0];
-      const volts = !o ? '' : o.volts === null ? NO_VOLTS : (o.most ? 'At most ' : '') + offs.map((x) => QA.si(x.volts, 'V')).join(', ') + (one ? ' DC on both channels' : ' DC at the DAC output') + (o.from === 'maker' ? ', from the maker’s figure' : ', from the last check');
+      const volts = !o ? '' : o.volts === null ? NO_VOLTS : (o.most ? 'At most ' : '') + offs.map((x) => QA.si(x.volts, 'V')).join(', ') + (one ? ' DC on both channels' : ' DC at the DAC output') + (o.from === 'maker' ? ', from Rated full-scale output' : ', from the last DAC check');
       const lines = (list) => ({ [cr ? 'fact' : 'plan']: list });
       rows.push(R.pick('lowlevel', 'offsetPlan', 'DC offset mode', choicesOf('lowlevel', 'offsetPlan').map((v) => ({ v, label: v === 'One offset' ? v : '½, ¼ and ⅛ of full scale', tip: v })), 'lowlevel_offsets',
         quiet ? {} : Object.assign(lines(one ? '' : volts), { warn: OFFSET_DC })));
-      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', lines([volts, o && o.lowered ? 'Too near full scale for the tone: the run plays ' + offsetWords(o) : ''])));
+      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', lines([volts, o && o.lowered ? 'Lowered to ' + offsetWords(o) + ' to leave room for the tone' : ''])));
     }
     if (L.what === 'Low-level tone' || L.what === 'All') {
       rows.push(R.pick('lowlevel', 'toneAt', 'Low-level tone frequency', choicesOf('lowlevel', 'toneAt').map((v) => ({ v, label: v === '1 kHz' ? v : 'Near 1 kHz (clear of mains and USB lines)', tip: v })), 'lowlevel_tone_at'));
@@ -1335,7 +1335,7 @@
   // The compact form a DAC-capable page shows: the format in a line, set on the DAC page
   const NO_DSD = 'This page has no DSD form: choose PCM on the DAC page to run it.';
   const noDsdForm = (pg) => S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest' || pg === 'impulse');   // (app/dacsource.py refuses DSD on these)
-  const toDacPage = () => `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`;
+  const toDacPage = () => `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="Opens the DAC page, where you set the format, level and acquisition and enter the DAC’s data."')}</div></div>`;
   const formatLine = (pg) => {
     const d = S.dac;
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
@@ -1344,7 +1344,7 @@
         // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
         : S.dac.format === 'DSD' && pg === 'imd' ? { fact: 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD; the other pairs, the multitone and Three-tone are PCM only. It takes its format from the DAC page and nothing from this page.' }
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
-        : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page and the rest from the DAC page' : 'Takes all its settings from the DAC page' }), pg === 'tvl' ? dacLevels() : '', toDacPage()];
+        : { fact: OWN_READS[pg] ? 'Uses ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page. All other settings come from the DAC page.' : 'Takes all its settings from the DAC page' }), pg === 'tvl' ? dacLevels() : '', toDacPage()];
   };
   const signalPanel = (pg) => {
     const dig = QA.isDigital(S);
@@ -2336,10 +2336,10 @@
       // line that says so, opened on demand
       const key = (h) => { const tp = (/^<div class="panel[^"]*" data-panel="([^"]*)"/.exec(h) || [])[1], ti = (/<b>([^<]*)<\/b>/.exec(h) || [])[1]; return tp + '|' + ti in unused ? tp + '|' + ti : tp; };
       const off = (pg === 'dac' || !own.some((h) => key(h) in unused) ? own : plainly()).filter((h) => key(h) in unused);
-      // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
+      // (each panel by its own title, whole; "with DSD" where the DSD set is what leaves them unread)
       const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
       // (the DAC check page: what the check itself does not read, said of the check)
-      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not used by the DAC check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not used by the DAC check' : 'Settings a ' + (dsd && DSD_UNUSED[pg] ? 'DSD' : 'DAC') + ' run does not take')}</details>`]);
+      if (off.length) own = own.filter((h) => !(key(h) in unused)).concat([`<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':off')}><summary>${pg === 'dac' ? 'Not used by the DAC check' : dsd && DSD_UNUSED[pg] ? 'Not used with DSD' : 'Settings a DAC run does not take'}: ${off.map(title).join(', ')}</summary>${unclaimed(off.join(''), pg === 'dac' ? 'Not used by the DAC check' : dsd && DSD_UNUSED[pg] ? 'Not used with DSD' : 'Settings a DAC run does not take')}</details>`]);
     }
     const cards = (S.dac && QA.DAC_CAPABLE.indexOf(pg) >= 0 ? [signalPanel(pg)] : []).concat(own).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []);
     return STACKS[pg] ? inStacks(STACKS[pg], cards) : cards.join('');

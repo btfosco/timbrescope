@@ -3936,10 +3936,10 @@ def test_the_low_level_page_shows_the_offsets_and_the_tone_s_frequency_where_the
             assert shown == want, (what, plan, shown)
     c.set(lowlevel={"what": "Tone on an offset", "offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
-    assert "No voltage until the DAC check has measured the maximum input and output levels" in h
+    assert "Voltage not known until the DAC check measures the maximum input and output levels" in h
     c.set(lowlevel={"offsetPlan": "One offset", "offset": -0.25})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
-    assert 'value="-0.25"' in h and "No voltage until the DAC check has measured the maximum input and output levels" in h
+    assert 'value="-0.25"' in h and "Voltage not known until the DAC check measures the maximum input and output levels" in h
 
 
 def test_under_every_window_select_the_recommended_four_s_jobs_and_what_no_window_removes(app):
@@ -3987,7 +3987,7 @@ def test_the_low_level_page_gives_the_offsets_in_volts_dc_from_the_measured_full
     # neither: no volts, and what would give them
     c.set(dac={"fullScaleV": 0.0})
     h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
-    assert "No voltage until the DAC check has measured the maximum input and output levels" in h and " V DC" not in h
+    assert "Voltage not known until the DAC check measures the maximum input and output levels" in h and " V DC" not in h
 
 
 def test_the_temperature_hint_leaves_room_for_the_maker_s_conditions(app):

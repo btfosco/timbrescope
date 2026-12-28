@@ -44,7 +44,7 @@ DSD = dict(PCM, format="DSD", player="I play them")
 ALL = {"lowlevel": {"what": "All", "offsetPlan": "One offset"}}            # (every row of the page)
 CARDS = {"nmod": (["Signal source"], ["Test", "Presets"]), "oob": (["Signal source"], ["Test", "Presets"]), "jtest": (["Signal source"], ["Test", "Presets"]),
          "lowlevel": (["Signal source"], ["Test", "Offsets and the tone", "Presets"])}
-FOLD = {"nmod": "Not used with DSD: Test", "jtest": "Not used with DSD: Test", "oob": "Settings a DSD run does not take: Test", "lowlevel": "Settings a DSD run does not take: Test, Offsets and the tone"}
+FOLD = {"nmod": "Not used with DSD: Test", "jtest": "Not used with DSD: Test", "oob": "Not used with DSD: Test", "lowlevel": "Not used with DSD: Test, Offsets and the tone"}
 SAID = {"nmod": "Which noise modulation test runs.", "oob": "Which test above the audio band runs.", "lowlevel": "Which low-level test runs.", "jtest": "How the jitter test signal is made."}
 NO_DSD = "This page has no DSD form: choose PCM on the DAC page to run it."
 OWN_SET = "A DSD run plays a set of its own here:"
@@ -265,7 +265,7 @@ def test_the_i_goes_on_from_the_explanation_and_never_says_it_again(dc):
     assert set(got) == {f"{g}.{k}" for g, k in NAMED}
     for k, (hint, paras, pop) in got.items():
         assert paras[0] == hint and pop.count(hint) == 1 and len(pop) > len(hint) + 100, (k, hint, pop)
-    dc_words = "A DC-coupled DAC passes the offset to its output. Check that whatever is connected there takes DC."
+    dc_words = "A DC-coupled DAC passes the offset to its output. Check that the connected equipment can accept DC."
     assert {k for k, (_, paras, _) in got.items() if dc_words in paras[1:2]} == {"lowlevel.offset", "lowlevel.offsetPlan"}, got
     # (each about its own setting)
     assert len({pop for _, _, pop in got.values()}) == len(got)
@@ -277,14 +277,14 @@ def test_the_i_goes_on_from_the_explanation_and_never_says_it_again(dc):
     ("All", BASE["lowlevel"]["offsetPlan"], "Test, DC offset mode and Low-level tone frequency")))
 def test_the_line_under_format_names_the_settings_the_page_shows(dc, what, plan, names):
     dc.put(lowlevel={"what": what, "offsetPlan": plan})
-    line, rows = dc("""await go('lowlevel'); return [$$('#panels .hint.fact').map(text).find((t) => /^Takes /.test(t)), $$('#panels .row').filter((r) => r.querySelector('[data-set^="lowlevel."]')).map((r) => text(r.querySelector('.row-label > span')))];""")
-    assert line == f"Takes {names} from this page and the rest from the DAC page"
+    line, rows = dc("""await go('lowlevel'); return [$$('#panels .hint.fact').map(text).find((t) => /^Uses /.test(t)), $$('#panels .row').filter((r) => r.querySelector('[data-set^="lowlevel."]')).map((r) => text(r.querySelector('.row-label > span')))];""")
+    assert line == f"Uses {names} from this page. All other settings come from the DAC page."
     assert names.replace(" and ", ", ").split(", ") == rows
 
 
 # -- the offset that the run plays ----------------------------------------------------------------------------------------------------------
-TOO_NEAR = "Too near full scale for the tone: the run plays "
-OUT = "A DC-coupled DAC passes the offset to its output, and whatever is connected there receives it."
+LOWERED = ("Lowered to ", " of full scale to leave room for the tone")
+OUT = "A DC-coupled DAC passes the offset to its output. Check that the connected equipment can accept DC."
 OFFSET_ROW = """const facts = (gk) => { const r = rowOf(gk); return r && Array.from(r.querySelectorAll('.hint.fact:not(.own-line)')).map(text); }, warns = (gk) => { const r = rowOf(gk); return r && Array.from(r.querySelectorAll('.hint.warn')).map(text); };
 """
 
@@ -336,9 +336,9 @@ def test_the_offset_and_the_volts_on_the_page_are_those_that_the_run_plays(dc, m
     for (dac, g, played), (lowered, x, volts), (facts, stored) in zip(cases, want, got):
         at = (dac["bits"], dac["dither"], dac["inputBits"], found, x, played, facts)
         assert stored == x and facts[0].startswith(volts + " DC on both channels"), (at, volts)
-        assert len(facts) == 1 + lowered and all(f.startswith(TOO_NEAR) and f.endswith(" of full scale") for f in facts[1:]), at
+        assert len(facts) == 1 + lowered and all(f.startswith(LOWERED[0]) and f.endswith(LOWERED[1]) for f in facts[1:]), at
         if lowered:
-            said = float(facts[1][len(TOO_NEAR):].split(" ")[0].replace("−", "-"))
+            said = float(facts[1][len(LOWERED[0]):].split(" ")[0].replace("−", "-"))
             assert abs(said) < abs(x) and abs(said - played) <= 0.0005 * abs(played), at
         met.add(lowered)
     assert met == further == {True, False}
@@ -362,14 +362,14 @@ def test_a_step_of_a_sequence_names_an_offset_near_full_scale_as_the_most(dc):
         const e = await until(() => { QA.renderNow(); return $('#creator [data-set="lowlevel.offset"]'); }), r = e.closest('.row'); out[x] = [Array.from(r.querySelectorAll('.hint.fact')).map(text), $$('#creator .hint.warn').map(text)]; QA.creator.close(true); } return out;""")
     for x, (facts, warns) in got.items():
         said = [f for f in facts if " DC on both channels" in f]
-        assert len(said) == 1 and said[0].startswith("At most ") is (x in ("0.999", "-1")) and not any("Too near" in f for f in facts), got
+        assert len(said) == 1 and said[0].startswith("At most ") is (x in ("0.999", "-1")) and not any(LOWERED[0] in f for f in facts), got
         assert sum(OUT in w for w in warns) == 1, got
 
 
 # (what the last DAC check found: the maximum input level and the output there, the gain; the maker's figure; the volts at 1/8 of full scale)
 CHECKED = ((-2.0, 1.6, 6.0, 0, "356 mV"), (None, None, 6.0, 0, None), (None, None, 6.0, 2.0, "354 mV"), (-2.0, 1.6, None, 2.0, "356 mV"), (None, None, None, 2.0, "354 mV"),
            (None, None, None, 0, None))
-NO_VOLTS = "No voltage until the DAC check has measured the maximum input and output levels, or Rated full-scale output is entered on the DAC page"
+NO_VOLTS = "Voltage not known until the DAC check measures the maximum input and output levels, or Rated full-scale output is entered on the DAC page."
 
 
 @pytest.mark.parametrize("l1, l2, gain, maker, volts", CHECKED)
@@ -392,12 +392,12 @@ def test_the_volts_on_the_page_are_those_that_the_run_states(dc, tmp_path, l1, l
     said = f", +{int(volts.split()[0]) / 1000:.3f} V DC at the DAC's output" if volts else ""
     assert len(run) == 1 and (said in run[0] if volts else run[0] == "It plays a DC offset of +0.125 of full scale."), run
     assert (full is None) is (volts is None) and (volts is None or W.si(0.125 * math.sqrt(2) * full, "V") == volts)
-    want = NO_VOLTS if volts is None else volts + " DC on both channels, from the " + ("last check" if l1 is not None else "maker’s figure")
+    want = NO_VOLTS if volts is None else volts + " DC on both channels, from " + ("the last DAC check" if l1 is not None else "Rated full-scale output")
     got = dc(OFFSET_ROW + """await go('lowlevel'); await set({ lowlevel: { offset: 0.25 } }); await set({ lowlevel: { offset: 0.125 } }); const a = facts('lowlevel.offset'), d = QA.S.server.dac;
       QA.creator.openImport({ name: 'a', steps: [{ meas: 'lowlevel', settings: { dac: { source: 'Test files' }, lowlevel: { what: 'Tone on an offset', offsetPlan: 'One offset', offset: 0.125 } } }] });
       const e = await until(() => { QA.renderNow(); return $('#creator [data-set="lowlevel.offset"]'); }), r = e.closest('.row'), b = Array.from(r.querySelectorAll('.hint.fact')).map(text); QA.creator.close(true); return [a, b, [d.l1Dbfs, d.l2V, d.gainDbVfs]];""")
     assert got[2] == [l1, l2, gain] and got[0] == [want], got
-    assert [t for t in got[1] if "DC on" in t or "No voltage" in t] == [want], got
+    assert [t for t in got[1] if "DC on" in t or "Voltage not known" in t] == [want], got
 
 
 def test_the_lines_of_the_plan_are_out_of_sight_while_a_change_is_on_its_way(dc):
@@ -422,7 +422,7 @@ def test_the_lines_of_the_plan_are_out_of_sight_while_a_change_is_on_its_way(dc)
         assert (name == "reset" or x["top"] == x["topAt"]) and x["warns"] == 1, (name, x)
         # (a refused change has its reason in place of the row's facts, until the next)
         assert len(x["after"]) == {"offset": 1, "reset": 1, "refused": 0}.get(name, 2) and (x["before"] != []) is (name != "again"), (name, x)
-    assert out["offset"]["before"][1].startswith(TOO_NEAR) and out["offset"]["after"][0].startswith(v(-0.5, 2)), out["offset"]
+    assert out["offset"]["before"][1].startswith(LOWERED[0]) and out["offset"]["after"][0].startswith(v(-0.5, 2)), out["offset"]
     assert out["again"]["after"] == out["refused"]["before"] == out["offset"]["before"] and out["reset"]["after"][0].startswith(v(0.5, 3)), out
 
 

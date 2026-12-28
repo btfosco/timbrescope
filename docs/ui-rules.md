@@ -61,9 +61,9 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
 - **Result cards stand in stacks: each card is as tall as what it holds, and directly under the one above it.** As many stacks as fit stand
   side by side and start on one line. They may end at different heights. The first card goes into the first stack, the second into the
   second, and so on, then the first stack again, so the first row reads in the order that the button Cards gives them. The keyboard and a
-  screen reader keep that order. No card is as tall as its neighbours for the sake of a row. The footer (the reading's standing, and Detail
-  beside it) is the last line of a card; only the button Shown, in four narrow cards while Cards is open, is under it. A channel's second
-  figure, such as the volts beside a level, stands on the channel's line, and goes under it only where the card is too narrow for both. A
+  screen reader keep that order. Cards are never stretched to match their neighbours. The footer (the status and Detail) is the last line
+  of a card. The one exception is the button Shown, which goes under it when four narrow cards are in a row and Cards is open. A channel's
+  second figure, such as the volts beside a level, stands on the channel's line, and goes under it only where the card is too narrow for both. A
   note on the figures ("15 % of the noise") always stands between them and the footer. Four cards are in one row where every figure fits,
   else two by two. `cardHtml()` and `cardsStack()` in `present.js` draw and place every result card. *Checked by
   `test_result_cards_browser.py`.*
@@ -95,8 +95,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   The line under the control gives the details of the selected choice. (A setting that a step may take from the project is a
   pulldown whatever the number: rule 7.) A setting whose number of choices depends on another setting changes form with it.
   The words of a button always stand inside it, on one line where they can. The buttons are equally wide where each label then fits
-  on one line. Otherwise each is as wide as its label asks ("None" narrow, "Resampled or converted" wide). Labels take two lines only
-  where they do not fit side by side on one, and then every button of the control is as tall as the tallest. Where that is too
+  on one line. Otherwise each is as wide as its label needs ("None" narrow, "Resampled or converted" wide). Labels take two lines only
+  if they do not all fit on one. All the buttons then have the height of the tallest. Where that is too
   narrow as well, the buttons stand two by two, or one under the other. *Checked by `test_segments_browser.py`.* The tabs over a graph
   are not a setting, so the rule does not apply to them. The other exceptions, each with its reason, are in `EXEMPT` in
   `test_ui_rules_layout.py`.
@@ -128,9 +128,9 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
   say more than the program does.
 - **A fact** is worked out for the present values ("Plays 1999.88 Hz"). It is always shown, the result first. It
   wraps where it needs to and is never cut. What cannot be done, with its cause, and what the program does by itself (a step that
-  it moves, a file that it replaces) are facts, never explanations. A fact that comes from the app's plan of the next run
-  (`plan` in place of `fact`: the volts of a DC offset) is out of sight while a change of a setting that the plan reads is on its way, and its
-  room is kept.
+  it moves, a file that it replaces) are facts, never explanations. Some facts come from the app's plan of the next
+  run, such as the volts of a DC offset (`plan` instead of `fact`). Such a fact is hidden while a change to a setting that the plan uses is
+  being applied. Its space stays reserved.
 - **A warning or a refusal** is always shown whole, with its cause, and starts with ⚠ or ✗ as well as having a colour.
   A choice with `off` is greyed out, and `R.pick` writes the reason under the control, in both forms: as a fact while
   the choice is only unavailable, and as a warning when it is the one in use. Give `off` to the stored value too where a
@@ -139,9 +139,9 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
 
 What a setting can do to the device, to the analyzer or to a reading is not an explanation. It is a warning under the control
 while the value that does it is chosen, and it is in the (i)'s popover before anything else. It is never only in a
-popover, a hover text or an explanation, which can be hidden. The warning that a page has no DSD form, and the button to the DAC page,
-stay in view when their card, Signal source, is folded, and so does the warning of the DC at the output on the card Offsets of Low-level
-signals (`stays` in `panel()`).
+popover, a hover text or an explanation, which can be hidden. Two warnings stay in view when their card is folded (`stays` in
+`panel()`): the warning on Signal source that a page does not support DSD, with its button to the DAC page, and the DC warning on the
+Offsets card of Low-level signals.
 
 A warning or a refusal keeps its words, those of version 0.57.0, unless they no longer match what the program does:
 `tests/fixtures/warnings_0_57_0.json` holds them all, and the test lists each exception with its reason.
@@ -187,7 +187,7 @@ Two meanings, two colours, each with a bar at the left of the row and words unde
   (`wasLine()`). A row that is both is amber and has both lines, the run's first.
 
 In a closed line of settings that no run of the project reads ("Not used with DSD", "Settings a DAC run does not take", "Not used on a
-DAC project"), a setting is drawn plainly: no mark, no line of its default, no Reset, and no Reset card. The line "Not used by the DAC
+DAC project"), a setting has no mark, no Default line, no Reset and no Reset card. The line "Not used by the DAC
 check" on DAC: device and path is different. Generator level and Sequence formats are read by the runs of other pages and by sequences,
 and are set there, so they keep their mark. *Checked by `test_ui_rules_phase3_d.py`.*
 

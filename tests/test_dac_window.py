@@ -437,7 +437,7 @@ def test_signal_from_is_on_every_page_a_dac_can_play_and_on_no_other(app):
     # the format alone: each page plays its own levels, so none is given here
     assert "PCM 48 kHz 24-bit<" in ans["thd"] and "24-bit at " not in ans["thd"] and 'data-act="nav" data-page="dac"' in ans["thd"]
     assert 'data-set="dac.device"' in ans["thd"] and "Sharp-filter DAC" in ans["thd"] and "DSD-capable DAC" in ans["thd"]
-    assert "Takes Sweep points" in ans["tvf"] and "Takes Measurement duration and Logging interval from this page" in ans["trend"]
+    assert "Uses Sweep points" in ans["tvf"] and "Uses Measurement duration and Logging interval from this page." in ans["trend"]
     # a DAC-only page with the analyzer's outputs asks for a digital source
     c.set(dac={"source": "Analyzer outputs"})
     ans = window_js(tmp, body, ctl.state(), c.schema())

@@ -33,7 +33,7 @@ OTHER_SENSES = [
     ("held as it works", r"\bAuto keeps 3 dB\b|\bKeeps the DUT output at the target level\b|\bkeeps hum in the result\b|\bhum kept\b|\bkeeps detail like a crossover notch\b|\bKeeps detail like\b"
                          r"|\bkeeps (?:both to the (?:same )?band|a signal present|a steady ramp|a ramp|an amplifier out of hard clipping)\b"
                          r"|\bcoil that keeps a capacitive load off\b|\bkeeps its (?:spacing|level|low tone|operating point|own zoom|place with the steps|row|shape|button in the legend|figure and its tone|name\))"
-                         r"|\bkeeps the (?:window chosen|notch at the width|sidebands’ phases|size you chose|spacing|tone within the lobe|tone on a bin|limit only where|order they came|keyboard until|name its file|analyzer's serial number|volts|mains|harmonics of a|zoom|large FFT’s resolution)\b"
+                         r"|\bkeeps the (?:window chosen|notch at the width|sidebands’ phases|size you chose|spacing|tone within the lobe|tone on a bin|limit only where|order they came|keyboard until|name its file|analyzer's serial number|volts|mains|harmonics of a|harmonics of 50 and 60 Hz mains|zoom|large FFT’s resolution)\b"
                          r"|\bkeep the (?:large FFT’s resolution|order of the list|spacing|crest low|starting value)\b|\bkeep their own (?:units|colours)\b"
                          r"|\bkeeps (?:most of the noise out|clear of the mains|every one of the mains|this panel open|to what the steady|everything, and|only what is locked)\b"
                          r"|\bkeep to these unless\b|\bkeep theirs\b|\bkeep its harmonics\b|\bkeep it long after switch-off\b|\bdither keep it\b"

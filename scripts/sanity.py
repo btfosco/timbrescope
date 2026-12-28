@@ -30,7 +30,7 @@ def parse(argv=None) -> argparse.Namespace:
 def workers(text: str) -> int:
     n = int(text)
     if n < 1:
-        raise argparse.ArgumentTypeError("at least 1")
+        raise argparse.ArgumentTypeError("must be at least 1")
     return n
 
 

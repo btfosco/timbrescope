@@ -2994,7 +2994,7 @@
   {
    "name": "DC offset",
    "kind": "setting",
-   "hint": "From −1 to 1 of full scale, on both channels.",
+   "hint": "A fraction of full scale, −1 to 1, on both channels.",
    "basis": "confirmed: UPV \"DC Offset\"; APx \"enter an optional DC offset\"",
    "was": [
     "Offset"
@@ -13759,7 +13759,7 @@
   {
    "name": "Low-level tone frequency",
    "kind": "setting",
-   "hint": "1 kHz, or close to it, clear of interference.",
+   "hint": "1 kHz, or slightly off 1 kHz to avoid interference.",
    "basis": "the owner, 13 December 2026",
    "was": [
     "Low-level tone at"
