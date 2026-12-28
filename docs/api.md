@@ -385,7 +385,7 @@ The app enforces these; a script must also respect them in what it asks for.
   `wave` (Square & triangle response), `imd` (IMD), `maxout` (Maximum output), `trend` (Data
   logging), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter), and the
   DAC's own: `dac` (DAC: device and path), `nmod` (Noise modulation), `oob` (Out-of-band tests), `lowlevel` (Low-level
-  signals), `jtest` (J-test & jitter), `impulse` (Impulse & step response, since 0.6x). Pages are those plus
+  signals), `jtest` (J-test & jitter), `impulse` (Impulse & step response, since 0.72.0). Pages are those plus
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`; with no project open,
   `projects` (the Projects page) and `analyzer` (since 0.54.0, see
   [the window](#the-window-pages-self-test-quitting)).
@@ -6406,7 +6406,7 @@ check naming that tone and saying to set Carrier frequency to it; any other spee
 
 ### Impulse & step response (`impulse`)
 
-Since 0.6x. Measures the impulse and step response of a DAC and its player, from one test file with a logarithmic sweep
+Since 0.72.0. Measures the impulse and step response of a DAC and its player, from one test file with a logarithmic sweep
 between two marks. It runs on the test-file route alone (`dac.source` `"Test files"`), played by this computer or by the
 person (`dac.player`), under the DAC hookup, with the analyzer's outputs silent. With `"Audio device"` it is refused,
 400 `dac_source_needed`, because the file is played once from start to end, and an audio-device run repeats a short
@@ -8181,7 +8181,7 @@ shown to a person.
 | 409 | `dac_not_built` | the computer's audio output on a real analyzer (not built yet: use test files), or a DSD form not built yet |
 | 409 | `dac_source_set`, `dac_live_not_offered` | with a digital source: a measurement that plays from the analyzer's outputs; live mode |
 | 409 | `dac_file_not_heard`, `dac_no_person` | (test files, inside a job: the job fails with these words) nothing heard from the DAC in the run's first parts (a part not heard otherwise is left out, said in `checks`); with `dac.player` `"I play them"`, nobody to ask to play the files |
-| 409 | `dac_file_too_long` | (`impulse`, inside a job: the job fails with these words and this `errorCode`, since 0.6x) the test file lasts longer than one recording holds at the analyzer's sample rate; no file was made and nothing played (`dac.plan.impulse` in the state says it before a run: `tooLong`, `mostSweeps`) |
+| 409 | `dac_file_too_long` | (`impulse`, inside a job: the job fails with these words and this `errorCode`, since 0.72.0) the test file lasts longer than one recording holds at the analyzer's sample rate; no file was made and nothing played (`dac.plan.impulse` in the state says it before a run: `tooLong`, `mostSweeps`) |
 | 409 | `dac_older_test_files` | (test files played by hand, inside a job: the job fails with these words and this `errorCode`, since 0.52.0) a part was played from a set written for the player with other settings: the run stops there, nothing of the part is saved and nothing more is asked for or played; a sequence ends there, no later step running |
 | 409 | `dac_peak_over_limit` | (a DAC run, inside a job: the job fails with these words) a part would put past 40.46 V peak (40 V and 0.1 dB) on an analyzer input, worked out from the DAC's full scale before it plays (rule 3), though a test file may already have started when its pilot is judged; the whole job ends |
 | 409 | `dac_refused` | the DAC's path refused with a reason that has no code of its own above: the message gives it, `condition` the refusal behind it |

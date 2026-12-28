@@ -3,6 +3,92 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.72.0, 28 December 2026: Impulse & step response of a DAC from a test file
+
+**What this release is.** A new DAC measurement. One test file, played on this computer or on any player, gives the
+impulse and step response of the player, the DAC and the analyzer's input: how long the filter rings before and after
+the peak, and how far a step overshoots. Existing measurements give the same results as before.
+
+**What a person meets**
+
+- **A new page, Impulse & step response, among the DAC tests.** Choose File playback as Signal source. The program
+  writes one 24-bit file at the project's sample rate, with a logarithmic sweep between two marks. You can play it on
+  any player or on this computer. The DAC and the analyzer need no common clock: the clock difference is measured from
+  the marks and the sweeps, and corrected.
+- **Ringing times, before and after the peak, at each level you list** (−40, −60, −80 and −100 dB unless you change
+  them; you can change the list after the measurement). The table shows how far each level is above the noise floor
+  and how much the time can vary from run to run. A level less than 6 dB above the floor is shown as "below the
+  floor". So is a level up to about 10 dB above it if noise in another run could reach that level. A time that is not
+  clearly longer than a perfect wire's with the same settings is shown as an upper limit, "≤ 7.3 ms".
+- **Sweep direction, Up or Down.** Harmonic distortion leaves echoes before the peak with Up and after it with Down.
+  One sweep cannot tell an echo from ringing at the same time, so a ringing time that would end at an echo is not
+  given. The table names the harmonic. If the filter rings past the second harmonic's echo (its time is shown under
+  the setting), measure the ringing before the peak with Down and the ringing after the peak with Up. If an echo falls
+  after the peak and inside the window, overshoot, rise time and sag are not given. Measure them with Up.
+- **Overshoot, rise time, sag and ringing frequency**, measured from the step response over the whole time window, so
+  that they are correct even for a filter that rings for seconds. The figures for a perfect wire are shown beside
+  them.
+- **The envelope as a graph**, from 1 ms to 15 s on either side of the peak, with a logarithmic or linear time axis.
+  The floor and the echoes are marked. The impulse and step responses are graphs of their own.
+- **The settings show how long the test file lasts and how many sweeps fit in one recording.** With the analyzer at
+  192 kHz and a time window of 1 s, the file lasts 28 s and up to 8 sweeps fit. With 15 s it lasts 145 s and only one
+  fits.
+- **The floor is measured in the silences and, with two or more sweeps, between the sweeps too.** Two or more sweeps
+  therefore include noise that appears only while the sweep plays. With one sweep that noise is not included, and a
+  note says so.
+- **If part of the file is lost, repeated or silent on the way, the result says which part** and gives no figures. If
+  the signal after a silence arrives early or late, either samples were lost or repeated in the silence, or the DAC's
+  clock shifted. The result says that the recording cannot show which. With one sweep, a response that ends well below
+  half the sample rate can be caused by a filter or by a mute. Stream continuity is then "inconclusive", and the
+  results are still given. Two or more sweeps tell the two apart. A missing mark, a mark too close to the noise, an
+  overloaded input or a possibly incomplete recording is also reported. If one input has no signal, the results of the
+  other are still given. A deep notch, a resonance, or images just above half the sample rate can cancel the sweep for
+  a moment. This is not reported as a dropout.
+- The Guide has a section on it: how to do it, what the figures mean, and how far they repeat.
+
+**What a script meets**
+
+- A measurement `impulse` with the settings group `impulse`: `window`, `levels`, `sweeps`, `direction`, `start`,
+  `level`, `length`, `view`. `POST /api/v1/dac/testfiles` takes it. The figures are in `dac.results` and
+  `dac.record.response`, each with its tolerance. A time that is not given has a code: `belowFloor`, `beyondWindow`,
+  `distortion` or `analysisLimited` (with the upper limit in `beforeAtMostMs` or `afterAtMostMs`). For a step figure,
+  the code is in `stepCode`. See `docs/api.md`, "Impulse & step response".
+- `dac.plan.impulse` in `GET /api/v1/state` gives, before a run, the length of the sweep and of the file, the largest
+  number of sweeps that fit, the reason if the file does not fit, and the time of the second harmonic's echo.
+- With `dac.source` `"Audio device"`, and with the analyzer's outputs, it is refused with `dac_source_needed`; in DSD
+  with `dac_not_built`. A file too long for one recording ends the job with `errorCode` `dac_file_too_long`, before
+  the file is made.
+- The check `continuity` has the reasons `mark-missing`, `mark-noisy`, `timing-coarse`, `timing-step` and `ends-early`
+  besides those that other DAC measurements give.
+
+**Known limits**
+
+- It is built and tested on simulated players, DACs and analyzers. No real player, DAC or analyzer has been used.
+- A mute at the same place in every sweep looks like a filter that ends there. With one sweep, a mute that starts when
+  the sweep is above about 0.44 of the sample rate is not detected.
+- A dropout within a sweep may not be detected if it is shorter than half a cycle of the sweep (3 ms at 170 Hz), if it
+  is shorter than about 0.5 ms at higher frequencies, or if it falls above the device's passband.
+- A steady tone in the silences raises the floor to the level of the tone, because the floor is the highest noise
+  level, not the typical one.
+- The response covers the band up to half the file's sample rate and rolls off to zero at 1.2 times half the sample
+  rate. Images at higher frequencies are not included.
+- The analyzer's own input filter is part of what is measured. It is not taken out.
+- The envelope leaves out everything below 2.5 times the start frequency (50 Hz at the default setting), so that the
+  slow decay of a coupling capacitor is not taken for filter ringing.
+- Samples lost in a silence are not detected if the same number is added before the next sweep. The response is not
+  affected.
+- A device that rings for a long time at 997 Hz, the frequency of the marks, can be mistaken for a loss of samples.
+- The delay between pressing play and the sound is not measured.
+- One recording holds about 160 s at 192 kHz and about 75 s at 384 kHz.
+- With File playback and an acquisition length of 0.25 s, the DAC check wrongly reports a failure of "DAC runs at the
+  rate sent". Use 0.5 s or more. This fault was already in earlier releases.
+
+**Checked.** Built and tested on simulated records and the simulated analyzer only: no analyzer was used and no sound
+was played. The work was examined before release, and the corrections that led to are part of this entry. The new text
+in the window, the help and the documents was proofread together with this entry, and the corrections were made. The
+whole check then ran on the release's content on two computers: 13,388 tests passed, none failed, 8 were skipped as
+expected, and all 14 parts of the window's self-test passed.
+
 ## Version 0.71.0, 28 December 2026: with a converting player, a small period difference no longer fails the DAC check
 
 **What changed.**

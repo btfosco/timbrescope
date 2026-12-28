@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 28 December 2026, at version 0.71.0.
+Last updated: 28 December 2026, at version 0.72.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,16 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.72.0 (impulse and step response of a DAC from a test file; issue #12); for later, or the bench's:
+    - [ ] the bench's: the measurement has run on simulated players, DACs and analyzers only
+    - [ ] the names Sweep direction, Up and Down are not yet decided (asked in issue #6)
+    - [ ] in Above the floor, "+100 dB" stands beside "+99.3 dB"; a level can read "below the floor" beside "+1.80 dB"
+          (the rule is 6 dB)
+    - [ ] "Applies to several readings (1 notes)"; the refusal of a file too long says "1490 s" where the page says
+          "25.2 min"; Sag with an echo says "not measured", its neighbours "measured, no figure"
+    - [ ] inside the code the page's kind is "response" and one table of names has the key "irsweep"
+    - [ ] seen once each in test runs and not again: a live record's test of the stream it ends with; the window
+          "never came still" on 42 page states of the window's words
   - Left from 0.71.0 (a converting player's small difference between periods; issue #7); for later, or the bench's:
     - [ ] in a record's row, a doubt that ends in a full stop and is followed by another finding reads ".; "
     - [ ] not looked at: whether any record of the DAC check has a period shorter than two cycles of its lowest
