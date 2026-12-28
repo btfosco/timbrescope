@@ -1037,8 +1037,9 @@ main.meas .panels > :has(~ .page-stacks) { grid-column: 1 / -1; }
 .banner.wait .wait-reads b { color: var(--text-2); font-weight: 600; }
 
 /* -- the presentation of a run (Level & distortion): cards, the detail, the checks, the stimulus ------------------------ */
-/* -- result cards: headline only, fixed shape, never stretched to the row's height ------------------------------- */
-.cards { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; align-items: start; }
+/* -- result cards: tiles, headline only. The cards of a row have one height, the tallest's, and their feet one line (docs/ui-rules.md,
+   rule 1) --------------------------------------------------------------------------------------------------------- */
+.cards { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; align-items: stretch; }
 /* four cards: one row where four fit, else two by two, never three and one */
 .cards-box { container-type: inline-size; }
 @container (max-width: 855px) { .cards.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -1198,11 +1199,10 @@ td.stream { text-align: left; }
 .notice .nacts { flex: 0 0 auto; display: flex; gap: 6px; align-items: center; }
 .notice .small-btn { white-space: nowrap; }
 .pc-figs { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.pc .trow { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
+/* (a channel's second and third figure beside its first; they take a line under it only in a card too narrow for them) */
+.pc .trow { display: flex; align-items: baseline; gap: 1px 4px; flex-wrap: wrap; min-width: 0; } .pc .trow .ch { margin-right: 2px; }
 .pc .trow .tval { font-size: 17px; font-weight: 600; }
-.pc .trow .tsub, .pc-span { font-size: 11.5px; color: var(--text-2); }
-.pc-span { padding-left: 22px; }
-.pc-foot .pc-why { flex: 1 1 100%; order: 2; }
+.pc .trow .tsub { font-size: 11px; color: var(--text-2); }
 .pc-foot .stand { order: 1; }
 .pc-foot .grow, .pc-foot .pc-toggle, .pc-foot .pc-detail { order: 3; }
 .stand.s-noise { background: var(--panel-2); color: var(--text-2); }
@@ -1358,10 +1358,9 @@ details.menu:not([open]) > .menu-items { display: none; }
 .dt tbody tr:nth-child(even) th[scope="row"] { background: var(--panel-2); }
 /* a card's figure and where it was read stay on one line; the cards of a row are as tall as each other */
 .pc .trow .tsub { white-space: nowrap; }
-.pc .trow .tsub.wrap { white-space: normal; flex: 1 1 8em; }
+.pc .trow .tsub.wrap { white-space: normal; flex: 0 1 auto; }
 /* a page only a DAC plays: a standing's words wrap in the narrowest card, never past it */
 .cards.dac-only .pc-foot .stand { white-space: normal; flex: 0 1 auto; min-width: 0; }
-.tiles.present-on > .cards { align-items: stretch; }
 .dt.facts { margin: 4px 0 2px; }
 .dt.every td.w { color: var(--text-2); }
 .detail .detail-sub { padding: 10px 14px 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
@@ -1425,7 +1424,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .titlebar > .tb-text > * { grid-column: 1 / -1; min-width: 0; }
 .titlebar > .tb-text > h1 { grid-column: 1; grid-row: 1; align-self: center; }
 .titlebar > .chips { grid-column: 2; grid-row: 1; max-width: none; }
-/* a card as tall as what it holds; its Detail on the line of its standing, the reason under both */
+/* a row of cards as tall as its tallest card holds; a card's Detail on the line of its standing */
 .pc { min-height: 0; }
 .pc-foot .grow, .pc-foot .pc-toggle, .pc-foot .pc-detail { order: 1; }
 .pc-foot .stand { white-space: normal; flex: 0 1 auto; min-width: 0; }     /* a long standing wraps in a card three to a row */
@@ -1476,7 +1475,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 .table-scroll.cue-l > .dt.steps tbody tr.picked > :first-child { box-shadow: inset 0 -2px 0 var(--accent), inset -1px 0 0 var(--line-strong), 4px 0 6px -4px rgba(0, 0, 0, 0.25); }
 @media (min-width: 1240px) and (max-width: 1439px) {
   /* four cards in one row of the column at this width, where they took two rows, when every figure fits its card whole
-     (QA.cardsFit marks them row4; else two by two, as before) */
+     (QA.cardsFit marks them row4; else two by two, as also on the DAC check page where one card would be much the tallest) */
   @container (min-width: 640px) { .cards.four.row4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @container page (min-width: 940px) {
     #app.arr-A main.meas #panels, #app.arr-B main.meas #panels, #app.arr-D main.meas #panels { flex-basis: 316px; }

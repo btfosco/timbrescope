@@ -569,8 +569,7 @@
     const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)
     // (a channel's chip said by the channel's name: "L" read as a letter means nothing)
     const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : ch === 'LR' ? 'n both' : 'n'}">${QA.chSaid(ch)}</span>`;
-    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}</div>`
-      + (c.span && v !== '—' ? `<div class="pc-span num">${esc(QA.present.named(page, P.public(c.span)))}</div>` : '');
+    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}${c.span && v !== '—' ? `<span class="tsub num">${esc(QA.present.named(page, P.public(c.span)))}</span>` : ''}</div>`;
   }).join('');
   const cardHtml = (page, p, f, r, editing, off, tiles) => {
     const open = ui('presentDetail', page);
@@ -601,7 +600,9 @@
       + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}${Object.keys(p.grade.atLimit || {}).length ? escNb(' · graded ' + Object.keys(p.grade.atLimit).map((c) => c + ' ' + p.grade.atLimit[c]).join(', ')) : ''}</div>` : '')
       // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
       + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
-      + `<div class="pc-foot">${chips(f, tabled(p))}${reason}<span class="grow"></span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
+      // (what is said of its figures stands under them, over the foot, so that the foot is the last line of every card)
+      + reason
+      + `<div class="pc-foot">${chips(f, tabled(p))}<span class="grow"></span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
   // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is, its foot in its Detail
@@ -1346,7 +1347,10 @@
   };
 
   // Four cards take one row where the column holds them with every figure whole (app.css, 1240 to 1439 wide: .row4);
-  // a figure that would run past its card's edge keeps them two by two. Run after the cards are drawn, on every render.
+  // a figure that would run past its card's edge keeps them two by two. So does, under the checks' table of the DAC check
+  // page, a card that would be more than half as tall again as the shortest: in one row all four would be as tall as it,
+  // and past the first screen. On a page with its graph under the cards they stay in one row, which keeps the graph
+  // higher. Run after the cards are drawn, on every render.
   // While the page's measurement is live (live mode, or a run of it in progress) the figures change at each redraw:
   // once they are two by two they stay two by two until it ends, so a figure a character longer or shorter never
   // flips the cards between one row and two, and the graph under them never jumps.
@@ -1361,7 +1365,10 @@
     Array.prototype.forEach.call(el.querySelectorAll('.cards.four'), (c) => {
       if (live && held[page]) { c.classList.remove('row4'); return; }
       c.classList.add('row4');
-      const over = Array.prototype.some.call(c.querySelectorAll('.pc'), (pc) => {
+      c.style.alignItems = 'start';                                  // (each card as tall as what it holds, to be measured)
+      const tall = Array.prototype.map.call(c.querySelectorAll('.pc'), (pc) => pc.getBoundingClientRect().height);
+      c.style.removeProperty('align-items');
+      const over = (el.querySelector('.cs-summary') && Math.max(...tall) > 1.5 * Math.min(...tall)) || Array.prototype.some.call(c.querySelectorAll('.pc'), (pc) => {
         const R = pc.getBoundingClientRect();
         return Array.prototype.some.call(pc.querySelectorAll('.tfig, .tsub, .pc-alt, .tile-head .nw, .stand, .pc-detail'), (x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.right > R.right - 11; });
       });
