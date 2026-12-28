@@ -1118,6 +1118,7 @@
     QA.setHTML($('banners'), offline + QA.pages.banners());
     $('panels').classList.toggle('recipes-page', page === 'recipes');            // the run card above the recipes, not beside them
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
+    QA.planWaits();
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     placePanels();
     // (on a converter project, the four pages only the analyzer's generator plays draw no graph: nothing of theirs is read there)

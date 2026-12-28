@@ -926,8 +926,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   `GET /results/{m}/readings` has `places`; `GET /dac` (and the state's `dac`) has `plan`, `{tvf, xtalk, trend, lowlevel}` on a
   digital source (`{}` otherwise): what the next converter run of each will play, worked out by the planner itself,
   `{points, parts}` (a sweep's tones and the parts it plays), `{samples, spacingS, parts}` (Data logging's logged samples
-  and their spacing), `{offsets: [{asked, played, lowered}]}` (Low-level signals: each DC offset as set and as the run
-  plays it, both as fractions of full scale; `lowered` is true where the tone leaves no room for the offset asked; an empty
+  and their spacing), `{offsets: [{asked, played, lowered, volts, from}]}` (Low-level signals: each DC offset as set and as the run
+  plays it, both as fractions of full scale; `lowered` is true where the tone leaves no room for the offset asked; `volts` is
+  the DC level of the offset played, at the DAC's output, and `from` says what it is worked out from: `levels`, the last DAC
+  check's maximum input and output levels, else `maker`, `dac.fullScaleV`; both are null where neither is known; an empty
   list where the test chosen, or DSD, plays no offset) or `{refused}` (the words Run would refuse it with), and `PATCH /settings`' answer has `dacPlan`, the
   same for the settings it answers with (`{}` on an analogue source), as have Undo's, Redo's, Defaults' and Revert's; a
   converter sweep (`tvf`, `tvl` from a DAC) makes one pass: a list of levels or frequencies (`nest`) the analogue sweep

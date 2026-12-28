@@ -3936,10 +3936,10 @@ def test_the_low_level_page_shows_the_offsets_and_the_tone_s_frequency_where_the
             assert shown == want, (what, plan, shown)
     c.set(lowlevel={"what": "Tone on an offset", "offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
-    assert "No voltage until the DAC check has measured the gain" in h
+    assert "No voltage until the DAC check has measured the maximum input and output levels" in h
     c.set(lowlevel={"offsetPlan": "One offset", "offset": -0.25})
     h = html.unescape(run(tmp, c, ctl, "return QA.panels('lowlevel');"))
-    assert 'value="-0.25"' in h and "No voltage until the DAC check has measured the gain" in h
+    assert 'value="-0.25"' in h and "No voltage until the DAC check has measured the maximum input and output levels" in h
 
 
 def test_under_every_window_select_the_recommended_four_s_jobs_and_what_no_window_removes(app):
@@ -3969,21 +3969,25 @@ def test_under_every_window_select_the_recommended_four_s_jobs_and_what_no_windo
 def test_the_low_level_page_gives_the_offsets_in_volts_dc_from_the_measured_full_scale_or_the_maker_s(app):
     c, ctl, tmp = app
     c.set(dac={"source": "Audio device"}, lowlevel={"what": "Tone on an offset", "offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
-    # a check that measured 6.0206 dB(V/FS): a 2 V RMS full scale, whose DC full scale is a full-scale sine's peak, 2.83 V
-    seed = "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: 6.0206 });"
+    # a check that found 2 V RMS at 0 dBFS: a 2 V RMS full scale, whose DC full scale is a full-scale sine's peak, 2.83 V (the gain that it
+    # measured is not what the run goes by: app.dacsource.full_scale_volts)
+    levels = {"l1Dbfs": 0.0, "l2V": 2.0, "gainDbVfs": 12.0}
+    ctl._dac_levels = lambda s=None: dict(levels)
+    seed = "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: 12 });"
     h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
     assert "1.41 V, 707 mV, 354 mV DC at the DAC output" in h, h[h.find("Offsets"):][:600]
     c.set(lowlevel={"offsetPlan": "One offset", "offset": -1.0})
     h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
     assert "−2.83 V DC on both channels" in h
     # no check yet: the maker's stated full scale stands in, said as such
+    levels.update(l1Dbfs=None, l2V=None)
     c.set(dac={"fullScaleV": 2.0}, lowlevel={"offsetPlan": "1/2, 1/4 and 1/8 of full scale"})
-    h = html.unescape(run(tmp, c, ctl, "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: null, l1Dbfs: null, l2V: null }); return QA.panels('lowlevel');"))
+    h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
     assert "1.41 V, 707 mV, 354 mV DC at the DAC output" in h
     # neither: no volts, and what would give them
     c.set(dac={"fullScaleV": 0.0})
-    h = html.unescape(run(tmp, c, ctl, "QA.S.server.dac = Object.assign(QA.S.server.dac || {}, { gainDbVfs: null, l1Dbfs: null, l2V: null }); return QA.panels('lowlevel');"))
-    assert "No voltage until the DAC check has measured the gain" in h and " V DC" not in h
+    h = html.unescape(run(tmp, c, ctl, seed + " return QA.panels('lowlevel');"))
+    assert "No voltage until the DAC check has measured the maximum input and output levels" in h and " V DC" not in h
 
 
 def test_the_temperature_hint_leaves_room_for_the_maker_s_conditions(app):

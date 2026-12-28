@@ -4315,7 +4315,7 @@
   "lowlevel_offsets": {
    "title": "Offsets for the tone on an offset",
    "paras": [
-    "The tone on an offset is a small sine added to a DC offset, to see the DAC’s low-level behaviour away from zero, at its major bit-switching points. The offset is as Audio Precision’s generators have it: a fraction of full scale from −1.0 to +1.0, the same on both channels, with the sine and the offset together held within full scale. The offsets are given in volts once the DAC check has measured the DAC’s gain, or with Rated full-scale output entered on the DAC page. The tone and the offset together stay within full scale.",
+    "The tone on an offset is a small sine added to a DC offset, to see the DAC’s low-level behaviour away from zero, at its major bit-switching points. The offset is as Audio Precision’s generators have it: a fraction of full scale from −1.0 to +1.0, the same on both channels, with the sine and the offset together held within full scale. The offsets are given in volts once the DAC check has measured the maximum input and output levels, or with Rated full-scale output entered on the DAC page. The tone and the offset together stay within full scale.",
     "1/2, 1/4 and 1/8 of full scale (the default): the tone is played on each of those three offsets in turn, each read on its own. One offset: only the one typed, 0.5 unless changed.",
     "The DC level each offset comes to is said before it plays, in volts where the DAC’s full-scale output is known: a DC level at the DAC’s output reaches whatever follows it, so check that what follows takes DC.",
     "Shown when Test is set to Tone on an offset or All."

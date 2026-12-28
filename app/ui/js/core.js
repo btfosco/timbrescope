@@ -899,7 +899,7 @@ window.QA = (() => {
     return { s: (lead + ahead) / rate + settle + 0.01 + blocks * blockS, blocks, blockS };
   };
   // A half goes to the even number, as Python's round in qa403/signals.py
-  const evenRound = (x) => { const fl = Math.floor(x), fr = x - fl; return fr > 0.5 || (fr === 0.5 && fl % 2 !== 0) ? fl + 1 : fl; };
+  const evenRound = QA.evenRound = (x) => { const fl = Math.floor(x), fr = x - fl; return fr > 0.5 || (fr === 0.5 && fl % 2 !== 0) ? fl + 1 : fl; };
   QA.binCentred = (f, rate, n) => {
     const step = rate / n, gcd = (a, b) => (b ? gcd(b, a % b) : a), period = (kk) => n / gcd(n, kk);
     // (1054.6875 Hz at 48 kHz on 1024 points plays 1031.25 Hz, bin 22)
@@ -1470,7 +1470,7 @@ window.QA = (() => {
     }
     const mine = (QA._setSeq = (QA._setSeq || 0) + 1);       // (a reply that comes after a later change's is not drawn over it)
     const revs = {};
-    Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { revs[g + '.' + k] = QA.revOf(g + '.' + k); QA.S.asked[g + '.' + k] = { v: body[g][k], by: mine }; }));
+    Object.keys(body).forEach((g) => Object.keys(body[g]).forEach((k) => { revs[g + '.' + k] = QA.revOf(g + '.' + k); QA.S.asked[g + '.' + k] = { v: body[g][k], by: mine }; })); QA.planWaits();
     const asked = (fn) => Object.keys(revs).forEach((gk) => { const a = QA.S.asked[gk]; if (a && a.by === mine) fn(gk, a); });
     try {
       const r = await QA.patch('/api/v1/settings', body);
@@ -1591,6 +1591,7 @@ window.QA = (() => {
       revs[gk] = QA.bumpRev(gk);
       if (f && g !== 'limits') QA.S.asked[gk] = { v: QA.defaultIn(g, k, left[g]), by: mine };      // (a limit's default hangs on the project: the app says it)
     });
+    QA.planWaits();
     const asked = (fn) => keys.forEach((gk) => { const a = QA.S.asked[gk]; if (a && a.by === mine) fn(gk, a); });
     try {
       const r = await QA.post('/api/v1/settings/defaults', { keys });
@@ -1607,6 +1608,13 @@ window.QA = (() => {
       QA.fail(e);
       return null;
     }
+  };
+  // The plan of the next run (GET /state's dac.plan) is of the settings as the app has them: while a change of one that it reads for the
+  // offsets of Low-level signals is on its way, the lines that it gives are out of sight, their room kept (app.css, .by-plan), so that no
+  // figure stands under a value it is not of
+  QA.planWaits = () => {
+    const p = document.getElementById('panels'), waits = Object.keys(QA.S.asked).some((gk) => /^(dac|lowlevel)\./.test(gk));
+    if (p && p.dataset) { if (waits) p.dataset.planWaits = '1'; else delete p.dataset.planWaits; }
   };
   return QA;
 })();

@@ -1481,21 +1481,22 @@ def _parts_of(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits
 PLANNED = ("tvf", "xtalk", "trend", "impulse", "lowlevel")      # the converter runs whose plan the window shows before Run (plan_summary)
 
 
-def plan_summary(meas: str, s: dict, *, input_bits: Optional[int] = None) -> Optional[Dict[str, Any]]:
+def plan_summary(meas: str, s: dict, *, input_bits: Optional[int] = None,
+                 levels: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """What a converter run of `meas` will play under settings `s`, for the window before Run, worked out by plans()
     itself (never a second copy of its arithmetic): {"points": n, "parts": k} for a sweep (tvf, xtalk), the tones it plays
     (the sweep's points with what the standard adds, 997 Hz at the response level among them) and the parts played;
     {"samples": n, "spacingS": s, "parts": k} for Data logging; {"sweepS", "fileS", "parts", "captureHz", "mostSweeps", "tooLong", "secondEchoS"}
     for the impulse and step response: its one test file's sweep and its whole length, header and all, the most sweep
     averages that fit in one recording at the analyzer's sample rate, why it fits in none (words, or None), and how far from
-    the peak the second harmonic's echo lies; {"offsets": [{"asked", "played", "lowered"}]} for Low-level
-    signals, the DC offsets of its tones as fractions of full scale (none where the test chosen, or DSD, plays none);
+    the peak the second harmonic's echo lies; {"offsets": [{"asked", "played", "lowered", "volts",
+    "from"}]} for Low-level signals, the DC offsets of its tones (none where the test chosen, or DSD, plays none);
     {"refused": words} where plans() refuses, in its own words; None for any other measurement. input_bits: the DAC's input
-    word length in force, as plans() takes it."""
+    word length in force, as plans() takes it; levels: the last DAC check's L1 and L2, as the run has them (ctx.dac_levels)."""
     if meas not in PLANNED:
         return None
     if meas == "lowlevel":
-        return {"offsets": _offsets_planned(s, input_bits)}
+        return {"offsets": _offsets_planned(s, input_bits, levels)}
     try:
         ps = _parts_of(meas, s)                         # (specifications only: nothing opened, nothing played)
     except (E.MeasureError, ValueError) as e:
@@ -1518,11 +1519,12 @@ def plan_summary(meas: str, s: dict, *, input_bits: Optional[int] = None) -> Opt
     return {"points": len(fs), "parts": len(ps), "firstHz": fs[0] if fs else None, "lastHz": fs[-1] if fs else None}
 
 
-def _offsets_planned(s: dict, input_bits: Optional[int]) -> List[Dict[str, Any]]:
-    """Each DC offset that a Low-level signals run plays a tone on: as asked, and as played, both as fractions of full scale, and
-    whether that is lower than asked (more than the rounding to a whole LSB). As played: what _offset_lsbs gives and, within a few LSBs
-    of the largest that fits, what the signal made for it sits on (dac.signals.exact takes a last LSB off there where the tone's true
-    peak needs it), as the result reads it."""
+def _offsets_planned(s: dict, input_bits: Optional[int], levels: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Each DC offset that a Low-level signals run plays a tone on: as asked, and as played, both as fractions of full scale;
+    whether that is lower than asked (more than the rounding to a whole LSB); and the volts DC of the one played at the DAC's
+    output, with where they are from ("levels", "maker"), both None where the run states none (offset_volts). As played: what
+    _offset_lsbs gives and, within a few LSBs of the largest that fits, what the signal made for it sits on (dac.signals.exact
+    takes a last LSB off there where the tone's true peak needs it), as the result reads it."""
     from dac import signals as _S
     d, g = dac_settings(s), _group(s, "lowlevel")
     if d.get("format") == "DSD" or str(g.get("what")) not in ("Tone on an offset", "All"):
@@ -1534,7 +1536,8 @@ def _offsets_planned(s: dict, input_bits: Optional[int]) -> List[Dict[str, Any]]
     for x, (asked, lsb) in zip(_offset_fractions(g), _offset_lsbs(P, g)):
         if not lo + _EX.OFFSET_TONE_TRIES < lsb < hi - _EX.OFFSET_TONE_TRIES:
             lsb = int(round(float(np.mean(_S.make(P.spec("offset-tone", offset_lsb=lsb)).ideal))))
-        out.append({"asked": x, "played": lsb / fs, "lowered": asked != lsb})
+        v, how = offset_volts(lsb / fs, d, levels)
+        out.append({"asked": x, "played": lsb / fs, "lowered": asked != lsb, "volts": v, "from": how or None})
     return out
 
 
@@ -2025,17 +2028,23 @@ def fit_full_scale(d: Dict[str, Any], levels: Optional[Dict[str, Any]]) -> Union
     return full_scale_volts(d, lv)[0]
 
 
+def offset_volts(x: float, d: Dict[str, Any], levels: Optional[Dict[str, Any]]) -> Tuple[Optional[float], str]:
+    """(volts DC at the DAC's output of an offset of x of full scale, where the full scale's volts came from: full_scale_volts):
+    x times sqrt(2) times the full-scale sine's RMS volts; (None, "") where they are not known."""
+    v, how = full_scale_volts(d, levels)
+    return (None if v is None else x * math.sqrt(2.0) * v), how
+
+
 def offset_dc_words(plan: Plan, d: Dict[str, Any], levels: Optional[Dict[str, Any]] = None) -> str:
     """For a tone on an offset (offset:<lsb>), its DC level in words, told before it plays
     [design errata, "Decisions made after version 1.12"]: the
-    offset in fractions of full scale and, where the full scale's volts are known (full_scale_volts), in volts at the
-    output, offset x sqrt(2) x the full-scale sine's RMS volts. '' for any other part."""
+    offset in fractions of full scale and, where the full scale's volts are known, in volts at the output (offset_volts).
+    '' for any other part."""
     if plan.spec.kind != "offset-tone" or plan.spec.p("offset_lsb") is None:
         return ""
     x = float(plan.spec.p("offset_lsb")) / float(2 ** (int(plan.spec.bits) - 1))
-    v, how = full_scale_volts(d, levels)
-    volts = "" if v is None else DC_VOLTS_WORDS.format(v=_X.minus(_X.num(x * math.sqrt(2.0) * v, "V", signed=True)),
-                                                        how=DC_FROM[how])
+    v, how = offset_volts(x, d, levels)
+    volts = "" if v is None else DC_VOLTS_WORDS.format(v=_X.minus(_X.num(v, "V", signed=True)), how=DC_FROM[how])
     return DC_WORDS.format(fs=_fs_words(x), volts=volts)
 
 

@@ -835,4 +835,8 @@ def test_the_plan_before_run_opens_nothing_plays_nothing_and_is_no_run_s_plan(ct
     digital(ctl, device=SLOW)
     plan = ctl.state()["dac"]["plan"]
     assert set(plan) == {"tvf", "xtalk", "trend", "impulse", "lowlevel"} and plan["lowlevel"] == {"offsets": []} and plan["tvf"]["points"] > 0 and plan["trend"]["samples"] > 0
+    # (the volts of the offsets are planned with nothing opened either)
+    ctl.patch_settings({"lowlevel": {"what": "All"}, "dac": {"fullScaleV": 2.0}})
+    offs = ctl.state()["dac"]["plan"]["lowlevel"]["offsets"]
+    assert [(o["asked"], o["played"], o["from"]) for o in offs] == [(x, x, "maker") for x in (0.5, 0.25, 0.125)] and offs[0]["volts"] == pytest.approx(2 ** 0.5)
     assert seen == [] and ctl._dac_held is None

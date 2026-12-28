@@ -124,7 +124,9 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
   say more than the program does.
 - **A fact** is worked out for the present values ("Plays 1999.88 Hz"). It is always shown, the result first. It
   wraps where it needs to and is never cut. What cannot be done, with its cause, and what the program does by itself (a step that
-  it moves, a file that it replaces) are facts, never explanations.
+  it moves, a file that it replaces) are facts, never explanations. A fact that comes from the app's plan of the next run
+  (`plan` in place of `fact`: the volts of a DC offset) is out of sight while a change of a setting that the plan reads is on its way, and its
+  room is kept.
 - **A warning or a refusal** is always shown whole, with its cause, and starts with ⚠ or ✗ as well as having a colour.
   A choice with `off` is greyed out, and `R.pick` writes the reason under the control, in both forms: as a fact while
   the choice is only unavailable, and as a warning when it is the one in use. Give `off` to the stored value too where a
@@ -134,7 +136,8 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
 What a setting can do to the device, to the analyzer or to a reading is not an explanation. It is a warning under the control
 while the value that does it is chosen, and it is in the (i)'s popover before anything else. It is never only in a
 popover, a hover text or an explanation, which can be hidden. The warning that a page has no DSD form, and the button to the DAC page,
-stay in view when their card, Signal source, is folded (`stays` in `panel()`).
+stay in view when their card, Signal source, is folded, and so does the warning of the DC at the output on the card Offsets of Low-level
+signals (`stays` in `panel()`).
 
 A warning or a refusal keeps its words, those of version 0.57.0, unless they no longer match what the program does:
 `tests/fixtures/warnings_0_57_0.json` holds them all, and the test lists each exception with its reason.

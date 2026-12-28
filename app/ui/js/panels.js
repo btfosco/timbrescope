@@ -275,7 +275,8 @@
     const P = h || {}, ids = [], out = [];
     const put = (kind, what, list) => texts(list).forEach((t, i) => { const id = tie(what + (i || ''), g, k); ids.push(id); out.push(partOf(kind, t, id)); });
     if (QA.showWhy()) put('expl', 'y', QA.termHint(g, k));
-    put('fact', 'h', P.fact); put('warn', 'v', P.warn); put('bad', 'b', P.bad);
+    // (plan: a fact taken from the plan of the next run, out of sight while that plan is not yet of the settings as they are: core.js planWaits)
+    put('fact', 'h', P.fact); put('fact by-plan', 'p', P.plan); put('warn', 'v', P.warn); put('bad', 'b', P.bad);
     return { html: out.join(''), ids, bad: texts(P.bad).length > 0 };
   };
   // The hookup sheet's Test conditions are a part of the hookup confirmation, which stays word for word as it was: under
@@ -1123,7 +1124,6 @@
   const lastFullScale = () => { const st = dacState(); return QA.dacFullScale(st.gainDbVfs, st.l1Dbfs, st.l2V); };
   // The level asked for, in volts and dBu at this DAC's output where its last check measured the gain [design 12.7]
   const NO_GAIN = 'No voltage until the DAC check has measured the gain';
-  const NO_VOLTS = NO_GAIN + ', or Rated full-scale output is entered on the DAC page';
   const levelWords = (dbfs) => {
     const fs = lastFullScale();
     if (!isFinite(dbfs)) return { bad: 'Type a level in dBFS.' };
@@ -1223,28 +1223,40 @@
   // [design 10.2 X6], each shown
   // when the measurement chosen plays it (app/settings.py: the fields' `relevant`)
   const OFFSETS = [0.5, 0.25, 0.125];                                // lowlevel.offsetPlan's default: 1/2, 1/4 and 1/8 of full scale [design errata, "The tone on an offset"]
-  // The offset that the next run plays for the one entered, as the program's planner has it (GET /state's dac.plan, app/dacsource.py
-  // _offset_lsbs), never worked out here: null where there is no plan for it, in the sequence editor above all
-  const offsetPlanned = (x) => (((QA.dacPlan('lowlevel', S, cr) || {}).offsets) || []).find((o) => o.asked === x) || null;
-  // (no plan: up to this size no word length of 4 bits or more leaves the tone too little room, so the offset is played as entered)
+  // On a page, the offsets that the next run plays and their volts are the program's planner's (GET /state's dac.plan, app/dacsource.py
+  // _offsets_planned), never worked out here. The sequence editor has no plan. Up to this size it gives the volts of the offset entered,
+  // and past it, where the run may lower the offset, the most that it can come to
   const OFFSET_FITS = 0.74;
+  // The offset entered as rounded to a whole LSB, at the word length that takes it furthest from zero: the run plays that or less. Dithered,
+  // the word may be any from 4 bits on (the one entered, or the one that the DAC check finds: app/dacsource.py _word), else the stream's
+  const offsetMost = (x) => {
+    const d = S.dac, n = +d.inputBits, from = d.dither !== 'Triangular' ? 16 : n >= 4 ? Math.min(n, 16) : 4;
+    let most = 0;
+    for (let bits = from; bits <= 24; bits += 1) { const fs = Math.pow(2, bits - 1); most = Math.max(most, QA.evenRound(Math.abs(x) * fs) / fs); }
+    return Math.sign(x) * most;
+  };
   // the offset played, in the field's unit, with as many digits as it takes to differ from the one entered
   const offsetWords = (o) => { let n = 4; while (n < 9 && Math.abs(+o.played.toPrecision(n)) >= Math.abs(o.asked)) n += 1; return QA.sig(o.played, n) + ' of full scale'; };
   const OFFSET_DC = 'A DC-coupled DAC passes the offset to its output, and whatever is connected there receives it.';
+  const NO_VOLTS = 'No voltage until the DAC check has measured the maximum input and output levels, or Rated full-scale output is entered on the DAC page';
+  // The volts of a step's offsets, as the run works them out (app/dacsource.py full_scale_volts: the last check's maximum input level and the
+  // output there, else the maker's figure; full scale's DC is a full-scale sine's peak [AES17 3.12.1])
+  const stepOffsets = (list) => {
+    const st = dacState(), fs = QA.dacFullScale(null, st.l1Dbfs, st.l2V) || (+S.dac.fullScaleV > 0 ? { v: +S.dac.fullScaleV, from: 'maker' } : null);
+    return list.map((x) => ({ most: Math.abs(x) > OFFSET_FITS, volts: fs ? (Math.abs(x) > OFFSET_FITS ? offsetMost(x) : x) * fs.v * Math.SQRT2 : null, from: fs ? fs.from : null }));
+  };
+  const playsOffset = () => S.dac.format !== 'DSD' && (S.lowlevel.what === 'Tone on an offset' || S.lowlevel.what === 'All');       // (a DSD run plays none)
   const lowlevelRows = () => {
-    // the full scale its last check measured, else the maker's stated figure (the DC is stated before it plays
-    // [design errata, "The tone on an offset"])
-    const L = S.lowlevel, rows = [], fs = lastFullScale() || (+S.dac.fullScaleV > 0 ? { v: +S.dac.fullScaleV, from: 'maker' } : null);
-    const dc = (x) => (fs ? QA.si(x * fs.v * Math.SQRT2, 'V') : null);     // full scale's DC is a full-scale sine's peak [AES17 3.12.1]
+    const L = S.lowlevel, rows = [];
     if (L.what === 'Tone on an offset' || L.what === 'All') {
-      const one = L.offsetPlan === 'One offset', list = one ? [+L.offset] : OFFSETS;
-      const from = fs ? (fs.from === 'maker' ? ', from the maker’s figure' : ', from the last check') : '';
-      // (in a line of unused settings nothing is said of what plays: a DSD run plays no offset)
-      const plan = one ? offsetPlanned(+L.offset) : null, most = one && !plan && Math.abs(+L.offset) > OFFSET_FITS ? 'At most ' : '';
+      // (what plays is said before it does [design errata, "The tone on an offset"]; in a line of unused settings, and with DSD, nothing is)
+      const one = L.offsetPlan === 'One offset', quiet = unread || !playsOffset();
+      const offs = quiet ? [] : cr ? stepOffsets(one ? [+L.offset] : OFFSETS) : (QA.dacPlan('lowlevel', S, cr) || {}).offsets || [], o = offs[0];
+      const volts = !o ? '' : o.volts === null ? NO_VOLTS : (o.most ? 'At most ' : '') + offs.map((x) => QA.si(x.volts, 'V')).join(', ') + (one ? ' DC on both channels' : ' DC at the DAC output') + (o.from === 'maker' ? ', from the maker’s figure' : ', from the last check');
+      const lines = (list) => ({ [cr ? 'fact' : 'plan']: list });
       rows.push(R.pick('lowlevel', 'offsetPlan', 'DC offset mode', choicesOf('lowlevel', 'offsetPlan').map((v) => ({ v, label: v === 'One offset' ? v : '½, ¼ and ⅛ of full scale', tip: v })), 'lowlevel_offsets',
-        unread ? {} : { fact: one ? '' : fs ? list.map((x) => dc((offsetPlanned(x) || { played: x }).played)).join(', ') + ' DC at the DAC output' + from : NO_VOLTS, warn: OFFSET_DC }));
-      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', unread ? {} : { fact: [fs ? most + dc(plan ? plan.played : +L.offset) + ' DC on both channels' + from : NO_VOLTS,
-        plan && plan.lowered ? 'Too near full scale for the tone: the run plays ' + offsetWords(plan) : ''] }));
+        quiet ? {} : Object.assign(lines(one ? '' : volts), { warn: OFFSET_DC })));
+      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', lines([volts, o && o.lowered ? 'Too near full scale for the tone: the run plays ' + offsetWords(o) : ''])));
     }
     if (L.what === 'Low-level tone' || L.what === 'All') {
       rows.push(R.pick('lowlevel', 'toneAt', 'Low-level tone frequency', choicesOf('lowlevel', 'toneAt').map((v) => ({ v, label: v === '1 kHz' ? v : 'Near 1 kHz (clear of mains and USB lines)', tip: v })), 'lowlevel_tone_at'));
@@ -1377,7 +1389,8 @@
     lowlevel() {
       const more = lowlevelRows();
       const w = S.lowlevel.what, title = w === 'All' ? ['Offsets and the tone', 'lowlevel_offsets'] : w === 'Low-level tone' ? ['Tone frequency', 'lowlevel_tone_at'] : ['Offsets', 'lowlevel_offsets'];
-      return [signalPanel('lowlevel'), whatPanel('lowlevel')].concat(more.length ? [panel(title[0], title[1], more)] : []);
+      // (folded, the card keeps its warning of the DC in view)
+      return [signalPanel('lowlevel'), whatPanel('lowlevel')].concat(more.length ? [panel(title[0], title[1], more, null, playsOffset() && !unread ? [`<div class="row">${partOf('warn', OFFSET_DC)}</div>`] : [])] : []);
     },
     jtest() {
       // the word played is never longer than the stream's (app/dacsource.py _jtest_plans) [design 5.3, 10.2 X14]

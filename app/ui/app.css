@@ -348,6 +348,8 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 /* (beside its label in the narrowest card that has it there, a column hardly wider than the field: a narrower one, so that its unit
    stays near the figure) */
 @container card (min-width: 320px) and (max-width: 400px) { [data-fit="1"] > .field.numeric { max-width: 150px; } }
+/* (a line from the plan of the next run, while a change of what the plan is made from is on its way: core.js planWaits) */
+#panels[data-plan-waits] .by-plan { visibility: hidden; }
 /* a unit of three words, "of full scale", on one line, in a field of the full width */
 .field.numeric:has(> [data-set="lowlevel.offset"]) { max-width: var(--num-most); } .field [data-set="lowlevel.offset"] + span { white-space: nowrap; }
 .field input { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; font-size: 13.5px; }
