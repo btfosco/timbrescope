@@ -47,14 +47,15 @@ def _drift(volts=170e-6, tau=0.05, only="R"):
 
 @pytest.mark.parametrize("db", (-1, -20, -40, -60))
 def test_an_offset_that_drifts_is_no_flag_at_any_level_and_a_slip_beside_it_fails(db):
-    """At -60 dBFS the noise is that of a lower input range: 5 uV."""
+    """At -60 dBFS the noise is that of a lower input range: 5 uV. It could hide a slip of 100 ns there, which the row says."""
     volts, noise = VOLTS * 10 ** ((db + 1) / 20), 5e-6 if db < -50 else NOISE
     for shape in (_drift(), lambda t, c: np.where((t >= 0.3) & (c == "R"), 150e-6, 0.0)):        # (one that drifts, one that steps)
         part = _part(volts=volts, noise=noise, add=shape, **BENCH)
         assert any(w.startswith(FLAGGED) for w in _judged(part, NONE)[1]["flags"]) or shape(1.0, "R") > 0
         pc, info = _judged(part)
         r = info["periods"]["R"]
-        assert info["flags"] == [] and r["flagged"] == [] and "slipS" not in r and "smallDepartures" not in pc.figures, (db, pc.detail)
+        assert info["flags"] == [] and r["flagged"] == [] and "slipS" not in r, (db, pc.detail)
+        assert info.get("doubts", []) == [] or db == -60 and all("a slip of 100 ns or more beside it can't be excluded" in w for w in info["doubts"])
         if "dcChange" in r:
             assert 100e-6 < abs(r["dcChange"]["volts"]) < 200e-6 and r["dcChange"]["atS"][0] < 1.0
             assert info["notes"][0].startswith("the DC offset changes by ") and info["notes"][0].endswith(" into the record (R)")
