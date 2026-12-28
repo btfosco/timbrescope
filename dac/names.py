@@ -1703,9 +1703,11 @@ REASONS = {
     "player-tones": _r("inconclusive", "possibly player's tones", "The flagged block may be the converting player's own tones.",
                        "The flagged block may be a break in the stream, or come from other lines in the record or the player's "
                        "filter settling at the record's start or end."),
-    "small-departure": _r("inconclusive", "small period difference", "Two periods differ, with no slip of 100 ns or more.",
-                          "Successive periods differ, and a slip of 100 ns or more is ruled out as the cause. A short "
-                          "disturbance or a smaller slip can do this."),
+    "small-departure": _r("inconclusive", "small period difference", "Two periods differ, with no slip of 100 ns or more found.",
+                          "Successive periods differ, but no slip of 100 ns or more was found. A short disturbance or "
+                          "a smaller slip can do this."),
+    "slip-unseen": _r("inconclusive", "100 ns slip unseen", "The smallest slip it could see is over 100 ns.",
+                      "The record could not show a slip of 100 ns, the smallest that fails with a player that converts the files."),
     "line-unexplained": _r("failed", "unexplained line", "A strong line at a frequency where no image is expected.",
                            "There is a strong line at a frequency that is not an image of the tone at any standard "
                            "sample rate.",
@@ -2280,7 +2282,8 @@ _FINDINGS = (
     (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a period unlike its neighbours at \1"),
     (re.compile(r"^Successive periods differ\b.*? into the record \((L|R)\).*"), r"a small difference between periods (\1)"),
     (re.compile(r"^what follows (\S+ \S+) into the record is shifted by (\S+ \S+).*"), r"a shift of \2 from \1 on"),
-    (re.compile(r"^the DC offset changes by (\S+ \S+) between two periods\b.*"), r"the DC offset changes by \1"),
+    (re.compile(r"^it could not show a slip of 100 ns\b.*"), "could not see a slip of 100 ns"),
+    (re.compile(r"^the DC offset changes by (\S+ \S+) (?:between two periods|\S+ \S+ into the record)\b.*"), r"the DC offset changes by \1"),
     (re.compile(r"^the predictor finds a splice\b.*"), "a splice in the samples"),
     (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the timing tones"),
     (re.compile(r"^the stream reported (.*)"), r"the stream counted \1"),
@@ -2391,7 +2394,8 @@ def check_said(c: Dict[str, Any]) -> tuple:
         # (a failed check keeps its own words: they name the record that broke and what broke it)
         parts = _parts_of(f)
         words = (f"{len(f.get('checked') or [])} of {len(parts)} records could show a slip of one frame, and none was "
-                 f"flagged; {len(f.get('notChecked') or []) + len(f.get('notTimed') or [])} could not.")
+                 f"flagged; {len(f.get('notChecked') or []) + len(f.get('notTimed') or [])} could not."
+                 + (f" {len(f['slipUnseen'])} could not show one of 100 ns." if f.get("slipUnseen") else ""))
     elif len(words) > SHORT_WORDS and c.get("word") != "failed":
         # (cut at a sentence's end, else at a word's with an ellipsis: never inside a word)
         head = words[:SHORT_WORDS]

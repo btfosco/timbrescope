@@ -194,8 +194,8 @@ def test_the_doubt_claims_what_the_fit_knows():
     first, top = where(size["at"]), where(size["largestAt"] or size["at"])
     assert said == (f"Successive periods differ by up to {r['worstTimes']:.1f} times the usual power in {len(r['flagged'])} blocks of about 1 ms, "
                     f"the first {first} into the record (R){'' if top == first else ', the largest at ' + top}. "
-                    f"A slip there is smaller than {PC._time(r['slipMostS'])}, and one of 100 ns or more fails. No lasting shift of the tone "
-                    f"was found, and one of {PC._time(r['lastingShift']['wouldShowS'])} or more would show.")
+                    f"A slip there is estimated at {PC._time(r['slipMostS'])} at most, and one of 100 ns or more fails. No lasting shift of the "
+                    f"tone was found. In most cases one of {PC._time(r['lastingShift']['wouldShowS'])} or more shows.")
     assert NM.short_finding(said) == "a small difference between periods (R)"
 
 
@@ -272,6 +272,6 @@ def test_a_small_shift_in_the_middle_of_two_periods_is_not_passed_over(at):
         assert r["flagged"] == [] and r["judged"] == "cannot tell" and r["lastingShift"]["shiftS"] == pytest.approx(22.1e-9, abs=1e-9)
         assert said == (f"Successive periods differ: the tone is shifted by {PC._time(r['lastingShift']['shiftS'])} for good, from "
                         f"{PC._time(r['lastingShift']['atS'])} into the record ({ch}) on. A shift of less than 100 ns fails only if single "
-                        "blocks stand out as well.")
+                        "blocks stand out as well, because a clock can shift by as much without a lost sample.")
         assert NM.short_finding(said) == f"a small difference between periods ({ch})" and NM.said_words(said) == said
     assert _judged(part, NONE)[0].word == "confirmed"

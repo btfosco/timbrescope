@@ -241,8 +241,8 @@ def test_a_flag_whose_size_is_not_known_fails():
 
 def test_the_window_knows_the_new_sentences():
     said = ("Successive periods differ by up to 10.6 times the usual power in 3 blocks of about 1 ms, the first 300 ms or 1.3 s into the "
-            "record (R), the largest at 302 ms or 1.3 s. A slip there is smaller than 1.49 ns, and one of 100 ns or more fails. No "
-            "lasting shift of the tone was found, and one of 1.2 ns or more would show.")
+            "record (R), the largest at 302 ms or 1.3 s. A slip there is estimated at 1.49 ns at most, and one of 100 ns or more fails. "
+            "No lasting shift of the tone was found. In most cases one of 1.2 ns or more shows.")
     assert NM.short_finding(said) == "a small difference between periods (R)" and NM.said_words(said) == said
     fails = f"{FLAGGED}1 s into the record (R); what follows 1.21 s into the record is shifted by 22 ns (L, R)"
     assert NM.short_finding(fails) == "a period unlike its neighbours at 1 s (R); a shift of 22 ns from 1.21 s on (L, R)"

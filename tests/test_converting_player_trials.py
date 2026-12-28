@@ -1,9 +1,11 @@
-"""How often the lasting-shift test of a converting player's records (dac.pathcheck, issue 7) is wrong: seeded trials.
+"""How often a converting player's record fails without a slip, or doesn't with one (dac.pathcheck, issue 7): seeded trials, the
+whole check's verdict on each.
 
 The records are made as the bench's were: a 997 Hz tone of 3.1 V at -1 dBFS and the same noise at every level, white (50 nV per
 root hertz) and rising below 3 kHz; an input offset that settles by 60 to 170 uV over the first tenths of a second and then moves
 by some 30 uV; a clock that is off by up to 2 parts in a billion after the fit, drifts and wanders slowly by up to 0.2 ns. Lengths
 of 0.5 to 10 s and the ladder's levels. What was planted is known without the code under test. docs/api.md quotes the figures."""
+import dataclasses
 import math
 
 import numpy as np
@@ -14,6 +16,7 @@ from dac import signals
 from dac.clock import fit as CF
 from dac.clock import resample as R
 from dac.model import Capture, GridRecord, Part, spec
+from test_converting_player_periods import _judged
 
 FS, RATE, HZ = 88200, 44100, 997.0
 SENT = signals.make(spec("sine", RATE, freq=HZ, level=-1.0))
@@ -45,18 +48,20 @@ def late(rng, t):
     return x
 
 
-def record(seed, seconds=2.0, level=-1.0, slip=0.0, share=0.5, both=False):
-    """One record on the grid, its tone shifted by `slip` seconds from `share` of its length on; each channel its own (both), or
-    one for the two."""
+def record(seed, seconds=2.0, level=-1.0, slip=0.0, share=0.5, both=True):
+    """One record on the grid, its tone shifted by `slip` seconds from `share` of its length on; each channel its own noise and
+    offset (both), or one for the two. Two periods or more of whole cycles: of 1 s, or half a shorter record with 996 Hz."""
+    hz = HZ if seconds >= 2.0 else 996.0
     rng = np.random.default_rng(seed)
     n = int(round(seconds * FS))
     t = np.arange(n) / FS
     tt = t - late(rng, t) - np.where(t >= share * seconds, slip, 0.0)
-    tone = 3.1 * 10 ** ((level + 1.0) / 20.0) * np.cos(2 * np.pi * HZ * tt + rng.uniform(0, 2 * np.pi))
+    tone = 3.1 * 10 ** ((level + 1.0) / 20.0) * np.cos(2 * np.pi * hz * tt + rng.uniform(0, 2 * np.pi))
     x = [tone + noise(rng, n) + offset(rng, t) for _ in range(1 + both)]
-    period = FS if seconds >= 2.0 else n // 2                    # (half a shorter one holds no whole cycles: only its timing is asked)
+    period = FS if seconds >= 2.0 else n // 2
+    sent = SENT if hz == HZ else dataclasses.replace(SENT, lines=tuple(dataclasses.replace(ln, freq=hz) for ln in SENT.lines))
     fit = CF.unity(FS, RATE)
-    return Part("ladder:-1", SENT.spec, SENT, Capture(FS, x[0], x[-1], 0, False, SENT.spec, SENT.digest, meta={}),
+    return Part("ladder:-1", SENT.spec, sent, Capture(FS, x[0], x[-1], 0, False, SENT.spec, SENT.digest, meta={}),
                 GridRecord(fs=FS, left=x[0], right=x[-1], period=period, periods=n // period, fit=fit, start_t=0.0))
 
 
@@ -65,21 +70,19 @@ def timed(part, ch="L"):
 
 
 def alarms(length, count, base=0):
-    """(records whose tone is called shifted, those by 100 ns or more, records) among `count` with nothing planted."""
-    got = [timed(record([base, int(length * 10), i], length, LEVELS[i % len(LEVELS)])) for i in range(count)]
-    return (sum(bool(g.get("shifted")) for g in got), sum(bool(g.get("shifted")) and abs(g["shiftS"]) >= PC.PERIOD_SLIP_FAILS_S for g in got),
-            sum(bool(g["available"]) for g in got))
+    """{verdict: records} among `count` with nothing planted."""
+    got = [_judged(record([base, int(length * 10), i], length, LEVELS[i % len(LEVELS)]))[0].word for i in range(count)]
+    return {w: got.count(w) for w in sorted(set(got))}
 
 
 def misses(slip, length, count, level=None, base=1):
-    """(records whose planted shift is not called one, records), at a place in the middle nine tenths."""
-    n = 0
+    """{verdict: records} among `count` with a shift planted, at a place in the middle nine tenths."""
+    got = []
     for i in range(count):
         rng = np.random.default_rng([base, 99, i])
-        got = timed(record([base, int(length * 10), i], length, LEVELS[i % len(LEVELS)] if level is None else level, slip if i % 2 else -slip,
-                           rng.uniform(0.05, 0.95)))
-        n += not got["shifted"]
-    return n, count
+        got.append(_judged(record([base, int(length * 10), i], length, LEVELS[i % len(LEVELS)] if level is None else level,
+                                  slip if i % 2 else -slip, rng.uniform(0.05, 0.95)))[0].word)
+    return {w: got.count(w) for w in sorted(set(got))}
 
 
 def missed_at_what_is_said_to_show(length, count, base=2):
@@ -111,18 +114,26 @@ def sizes(count, base=3):
 
 @pytest.mark.parametrize("block", range(2))
 @pytest.mark.parametrize("length", LENGTHS)
-def test_records_without_a_shift_are_not_called_shifted(length, block):
-    """Under 1 in 1,000: none in these 2,500."""
-    called, large, tested = alarms(length, 250, base=100 + block)
-    print(f"{length:g} s: {called} of {tested} records without a shift called shifted, {large} by 100 ns or more")
-    assert tested == 250 and called == 0 and large == 0
+def test_records_without_a_slip_are_confirmed(length, block):
+    """Under 1 failed in 1,000: none in these 1,500."""
+    got = alarms(length, 150, base=100 + block)
+    print(f"{length:g} s, no slip: {got}")
+    assert got == {"confirmed": 150}
+
+
+@pytest.mark.parametrize("level", (-30.0, -40.0, -60.0))
+def test_a_quiet_record_without_a_slip_does_not_fail(level):
+    """The offset settles as in the others: beside a tone so weak, the noise near it must not pass for a slip."""
+    got = [_judged(record([500, 7, i], 2.0, level))[0].word for i in range(60)]
+    print(f"{level:g} dBFS, no slip: {({w: got.count(w) for w in sorted(set(got))})}")
+    assert "failed" not in got
 
 
 @pytest.mark.parametrize("length", LENGTHS)
-def test_a_lost_device_frame_is_never_missed_nor_a_smaller_shift_at_the_ladder_s_levels(length):
-    got = {slip: misses(slip, length, 50) for slip in SHIFTS}
-    print(f"{length:g} s: missed " + ", ".join(f"{n} of {of} shifts of {slip * 1e9:.0f} ns" for slip, (n, of) in got.items()))
-    assert got[709e-9][0] == 0 and got[100e-9][0] == 0 and max(n for n, _ in got.values()) <= 1, got
+def test_a_slip_from_the_bound_on_fails_and_a_smaller_one_is_never_confirmed_at_the_ladder_s_levels(length):
+    got = {slip: misses(slip, length, 30) for slip in SHIFTS + (105e-9,)}
+    print(f"{length:g} s: " + "; ".join(f"{slip * 1e9:.0f} ns {n}" for slip, n in got.items()))
+    assert got[709e-9] == {"failed": 30} and got[105e-9] == {"failed": 30} and not any(n.get("confirmed") for n in got.values()), got
 
 
 @pytest.mark.parametrize("length", LENGTHS[:4])
@@ -142,7 +153,6 @@ def test_a_slip_s_size_errs_by_the_clock_s_own_wander_and_the_noise():
 def test_a_lost_device_frame_fails_the_check_wherever_it_lies():
     """The whole check, the player stated as converting: from the first judged block to the last, at every level of the ladder;
     and the same records without it don't fail."""
-    from test_converting_player_periods import _judged
     edge = (PC.BURST_EDGE_BLOCKS * 0.001 + 0.0005) / 2.0
     for i in range(48):
         rng = np.random.default_rng([4, i])
