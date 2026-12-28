@@ -602,7 +602,7 @@
       + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
       // (what is said of its figures stands under them, over the foot, so that the foot is the last line of every card)
       + reason
-      + `<div class="pc-foot">${chips(f, tabled(p))}<span class="grow"></span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
+      + `<div class="pc-foot"><span class="pc-stands">${chips(f, tabled(p))}</span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
   // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is, its foot in its Detail
@@ -1347,10 +1347,8 @@
   };
 
   // Four cards take one row where the column holds them with every figure whole (app.css, 1240 to 1439 wide: .row4);
-  // a figure that would run past its card's edge keeps them two by two. So does, under the checks' table of the DAC check
-  // page, a card that would be more than half as tall again as the shortest: in one row all four would be as tall as it,
-  // and past the first screen. On a page with its graph under the cards they stay in one row, which keeps the graph
-  // higher. Run after the cards are drawn, on every render.
+  // a figure that would run past its card's edge keeps them two by two. Run after the cards are drawn, on every render,
+  // with the stacks that all result cards stand in (QA.cardsStack).
   // While the page's measurement is live (live mode, or a run of it in progress) the figures change at each redraw:
   // once they are two by two they stay two by two until it ends, so a figure a character longer or shorter never
   // flips the cards between one row and two, and the graph under them never jumps.
@@ -1362,31 +1360,52 @@
     if (!el || !el.querySelectorAll) return;
     const live = QA.cardsLive(page), held = QA.S.cardsTwo || (QA.S.cardsTwo = {});
     if (!live) delete held[page];
+    const grids = Array.prototype.slice.call(el.querySelectorAll('.cards'));
+    grids.forEach(unstack);                                          // (measured in the columns that fit now, not in those of before)
     Array.prototype.forEach.call(el.querySelectorAll('.cards.four'), (c) => {
       if (live && held[page]) { c.classList.remove('row4'); return; }
       c.classList.add('row4');
-      c.style.alignItems = 'start';                                  // (each card as tall as what it holds, to be measured)
-      const tall = Array.prototype.map.call(c.querySelectorAll('.pc'), (pc) => pc.getBoundingClientRect().height);
-      c.style.removeProperty('align-items');
-      const over = (el.querySelector('.cs-summary') && Math.max(...tall) > 1.5 * Math.min(...tall)) || Array.prototype.some.call(c.querySelectorAll('.pc'), (pc) => {
+      const over = Array.prototype.some.call(c.querySelectorAll('.pc'), (pc) => {
         const R = pc.getBoundingClientRect();
         return Array.prototype.some.call(pc.querySelectorAll('.tfig, .tsub, .pc-alt, .tile-head .nw, .stand, .pc-detail'), (x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.right > R.right - 11; });
       });
       if (over) { c.classList.remove('row4'); if (live) held[page] = true; }
     });
-    // (1240 to 1439 wide: the cards' buttons, Cards to All results, in the room the last row of cards leaves, where
-    // there is a card's width of it; where the last row is full, and at every other width, a row of their own under
-    // the cards. They stay in the cards' grid, where the markup puts them: only their span changes)
-    const narrow = QA.band1280();
-    Array.prototype.forEach.call(el.querySelectorAll('.cards'), (c) => {
-      const bar = c.querySelector(':scope > .cards-bar');
-      if (!bar) return;
-      const k = getComputedStyle(c).gridTemplateColumns.split(' ').filter(Boolean).length, n = c.querySelectorAll(':scope > .pc').length;
-      const room = narrow && !c.querySelector(':scope > .pc-missing') && k >= 2 && n && n % k !== 0;
-      bar.classList.toggle('in-row', !!room);
-      if (room) bar.style.gridColumn = 'span ' + (k - (n % k));
-      else bar.style.removeProperty('grid-column');
-    });
+    grids.forEach(QA.cardsStack);
+    // (a card that grows or shrinks with no render, a font that arrives late among the causes: its stack follows in the next frame)
+    if (typeof ResizeObserver === 'undefined') return;
+    if (stackWatch) stackWatch.disconnect();
+    stackWatch = new ResizeObserver(() => requestAnimationFrame(() => { grids.forEach((c) => { if (c.isConnected && c.dataset.stacked !== heightsOf(c)) QA.cardsStack(c); }); }));
+    grids.forEach((c) => c.querySelectorAll(':scope > .pc').forEach((pc) => stackWatch.observe(pc)));
+  };
+  let stackWatch = null;
+  const PLACED = ['grid-row', 'grid-column', 'margin-top'], bare = (e) => PLACED.forEach((x) => e.style.removeProperty(x));
+  const unstack = (c) => { c.querySelectorAll(':scope > .pc, :scope > .cards-bar').forEach(bare); };
+  const heightsOf = (c) => Array.from(c.querySelectorAll(':scope > .pc')).map((pc) => { const r = pc.getBoundingClientRect(); return r.width.toFixed(1) + 'x' + r.height.toFixed(1); }).join(' ');
+  // The stacks (docs/ui-rules.md, rule 1): card i in column i mod n of the grid, as tall as what it holds, one gap under the card over
+  // it. All of them are in the grid's first row, each with the height of those over it as its margin, so that they keep their order in
+  // the page, which is the keyboard's and a screen reader's too, whatever their heights.
+  QA.cardsStack = (c) => {
+    const cards = Array.prototype.slice.call(c.querySelectorAll(':scope > .pc')), bar = c.querySelector(':scope > .cards-bar');
+    const put = (e, col, top) => { e.style.gridRow = '1'; e.style.gridColumn = col; e.style.marginTop = top + 'px'; };
+    unstack(c);
+    if (bar) bar.classList.remove('in-row');
+    if (!cards.length) return;
+    const st = getComputedStyle(c), n = st.gridTemplateColumns.split(' ').filter(Boolean).length, gap = parseFloat(st.rowGap) || 0, ends = Array.from({ length: n }, () => -gap);
+    const tall = cards.map((pc) => pc.getBoundingClientRect().height);
+    c.dataset.stacked = heightsOf(c);
+    cards.forEach((pc, i) => { const k = i % n; put(pc, String(k + 1), ends[k] + gap); ends[k] += gap + tall[i]; });
+    // (1240 to 1439 wide: the cards' buttons, Cards to All results, under the stacks that the last row of cards leaves shorter by a card,
+    // level with the foot of the longest; where that row is full, where they do not fit there, and at every other width, a row
+    // of their own under the cards)
+    const from = cards.length % n;
+    if (!bar || !QA.band1280() || n < 2 || !from || c.querySelector(':scope > .pc-missing')) return;
+    bar.classList.add('in-row');
+    put(bar, (from + 1) + ' / -1', 0);
+    const low = Math.max(...ends), top = Math.max(Math.max(...ends.slice(from)) + gap, low - bar.getBoundingClientRect().height);
+    if (top < low - 1) { put(bar, (from + 1) + ' / -1', top); return; }
+    bar.classList.remove('in-row');
+    bare(bar);
   };
 
   // -- the page ------------------------------------------------------------------------------------------------------------

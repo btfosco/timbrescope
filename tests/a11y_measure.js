@@ -132,6 +132,11 @@ window.A11Y = (() => {
       // (a mark that names the point it marks, data-x, by that point)
       if (a.hasAttribute('data-x') && b.hasAttribute('data-x')) return +a.getAttribute('data-x') - +b.getAttribute('data-x');
       if (getComputedStyle(a).position === 'absolute' && getComputedStyle(b).position === 'absolute') return (A1.l + A1.r) - (B1.l + B1.r) || A1.t - B1.t;
+      // (result cards in stacks, docs/ui-rules.md rule 1: the first card of each stack from the start, then the second of each, as they stand)
+      if (a.matches('.cards > .pc') && b.matches('.cards > .pc')) {
+        const down = (e, E) => Array.prototype.filter.call(e.parentElement.children, (k) => k !== e && k.matches('.pc') && Math.abs(boxOf(k, memo).l - E.l) < 2 && boxOf(k, memo).t < E.t).length;
+        return down(a, A1) - down(b, B1) || A1.l - B1.l;
+      }
       const over = Math.min(A1.b, B1.b) - Math.max(A1.t, B1.t), least = Math.min(A1.b - A1.t, B1.b - B1.t);
       if (over > 0.5 * least && over > 0) return Math.abs(A1.l - B1.l) < 2 ? 0 : A1.l - B1.l;
       return A1.t - B1.t;

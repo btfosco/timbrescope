@@ -58,14 +58,15 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   cards are shown, so no card changes its stack while the editor is open. A new card goes to the shorter stack of its
   measurement. A card is at least 350 px wide at 1440 and 1280; where two of that width do not fit (a CSS container
   named `step`), there is one stack.
-- **Result cards are tiles: the cards of a row have one height, and their footers one line.** The tallest card of a row sets its height,
-  and the next row stands directly under it. The footer (the reading's standing, and Detail) is the last line of a card. A channel's
-  second figure, such as the volts beside a level, stands on the channel's line, and goes under it only where the card is too narrow for
-  both. A note on the figures ("15 % of the noise") always stands between them and the footer. The stacks above are for cards of settings
-  only: result cards keep the order that the button Cards gives them, and are three, two or one to a row by the width of the page. Four
-  cards are in one row where every figure fits, else two by two. On DAC: device and path, where the table of checks stands over the
-  cards and the graph is far below them, they are also two by two where one card would be more than half as tall again as the shortest.
-  `cardHtml()` in `present.js` draws every result card. *Checked by `test_result_cards_browser.py`.*
+- **Result cards stand in stacks: each card is as tall as what it holds, and directly under the one above it.** As many stacks as fit stand
+  side by side and start on one line. They may end at different heights. The first card goes into the first stack, the second into the
+  second, and so on, then the first stack again, so the first row reads in the order that the button Cards gives them. The keyboard and a
+  screen reader keep that order. No card is as tall as its neighbours for the sake of a row. The footer (the reading's standing, and Detail
+  beside it) is the last line of a card; only the button Shown, in four narrow cards while Cards is open, is under it. A channel's second
+  figure, such as the volts beside a level, stands on the channel's line, and goes under it only where the card is too narrow for both. A
+  note on the figures ("15 % of the noise") always stands between them and the footer. Four cards are in one row where every figure fits,
+  else two by two. `cardHtml()` and `cardsStack()` in `present.js` draw and place every result card. *Checked by
+  `test_result_cards_browser.py`.*
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
   *Checked by `test_ui_rules_pattern.py`.* On a page, such a fact is a line of the card that it belongs to. For example,
   when a DAC plays a Stepped level sweep, the line Levels is under Format in the Signal source card. The card Hookup checks on
