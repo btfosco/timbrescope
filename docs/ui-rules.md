@@ -42,12 +42,13 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   by `test_ui_rules_text.py`; not for the others.*
 - The settings column of a measurement page is one stack of cards. On DAC: device and path, Noise modulation, Out-of-band tests,
   Low-level signals and J-test & jitter, the cards stand in two stacks only while the settings are under the results (a narrow
-  window, or one with the Guide open), and in one stack where they are beside the results or in the strip over them. *Checked for the
-  last four by `test_ui_rules_phase3_d.py`.*
+  window, or one with the Guide open), and in one stack where they are beside the results or in the strip over them. On the last four,
+  Signal source is at the left and everything else at the right. *Checked for these four by `test_ui_rules_phase3_d.py`.*
 - **The cards of the Project, Signal path and Analyzer pages, and of the five DAC pages above, stand in two stacks**, built as those of the sequence
   editor (below). `STACKS` in `panels.js` lists, for each page, the titles of the cards in the left stack and of any card
   above both stacks (Wiring, which describes the whole signal path). Every other card is at the right, and the order in a stack is the page's
-  own. A new card goes to the shorter stack. *Checked by `test_ui_rules_phase3_e.py`.*
+  own. A closed line of settings that a run does not use ("Not used with DSD: Test") is always at the right, so no card changes sides when
+  one of them is folded into it. A new card goes to the shorter stack. *Checked by `test_ui_rules_phase3_e.py`.*
 - **The sequence editor's cards stand in two stacks**, each a column of its own, so that no card waits for a taller one beside
   it: what is played and its format at the left; the acquisition, the analysis and the other cards at the right. What
   comes from the project stands over both. `stacksOf()` in `panels.js` places them by the card's title: the lists `LEFT` and
@@ -97,7 +98,8 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   keyboard, and an entry that is no longer offered is never sent: the window finds the choice again by `data-ck`, which
   `QA.choice` writes. *Checked by `test_ui_rules_protection.py`.*
 - **A number's field is at most 200 px wide** (`--num-most` in the style sheet; 150 px beside its label in a card under 430 px,
-  where the column is hardly wider than the field and the unit would stand far from the figure), and its unit stands inside the box, after
+  where the column is hardly wider than the field and the unit would stand far from the figure). DC offset on Low-level signals is the
+  one exception: its field is 200 px there too, so that its unit, "of full scale", stays on one line. A field's unit stands inside the box, after
   the figure. The unit is not part of what is typed, and a screen reader hears it once: with the field's name where the name
   has it ("Generator level (Vpp)"), else after it. The sequence editor's own fields do the same by hand, in `creator.js`.
 - **Figures have digits of one width** (tabular numerals). The style sheet sets this once, on `#app`; the hookup sheet keeps
@@ -123,7 +125,8 @@ There are three kinds, and `under()` in `panels.js` keeps them apart:
 
 What a setting can do to the device, to the analyzer or to a reading is not an explanation. It is a warning under the control
 while the value that does it is chosen, and it is in the (i)'s popover before anything else. It is never only in a
-popover, a hover text or an explanation, which can be hidden.
+popover, a hover text or an explanation, which can be hidden. The warning that a page has no DSD form, and the button to the DAC page,
+stay in view when their card, Signal source, is folded (`stays` in `panel()`).
 
 A warning or a refusal keeps its words, those of version 0.57.0, unless they no longer match what the program does:
 `tests/fixtures/warnings_0_57_0.json` holds them all, and the test lists each exception with its reason.
@@ -167,6 +170,11 @@ Two meanings, two colours, each with a bar at the left of the row and words unde
   or of the generator signal then resets the frequency too, and the line says so ("Default Sine at 1000 Hz · Reset").
 - **Amber: the setting was changed since the run on show.** The row keeps its tag and its line with both values and Undo
   (`wasLine()`). A row that is both is amber and has both lines, the run's first.
+
+In a closed line of settings that no run of the project reads ("Not used with DSD", "Settings a DAC run does not take", "Not used on a
+DAC project"), a setting is drawn plainly: no mark, no line of its default, no Reset, and no Reset card. The line "Not used by the DAC
+check" on DAC: device and path is different. Generator level and Sequence formats are read by the runs of other pages and by sequences,
+and are set there, so they keep their mark. *Checked by `test_ui_rules_phase3_d.py`.*
 
 A row has one bar. A field inside another setting's row (`nest()`, the number of points of a sweep) has none of its own where that
 row is marked, but keeps its line with its own Reset.

@@ -136,9 +136,11 @@
   // {kind: 'default', def} away from the default, which Reset puts back; in the sequence editor also {kind: 'project'}, stated in
   // the step in place of the project's, which Use project takes; {kind: 'token', def}, worked out when the step runs
   // (a page marks what its cards' Reset card puts back: its own settings but the view's, which say how a result is shown)
+  // (unread: the cards being drawn stand in a closed line of settings that no run of this project reads, columnOf)
+  let unread = false;
   const ownOf = (g, k) => {
     if (cr) return cr.mark ? cr.mark(g, k) : null;
-    if (idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
+    if (unread || idPre === 'hk-' || g !== page || MARKS_DEFAULT.indexOf(page) < 0) return null;
     const f = (((QA.S.schema || {}).groups || {})[g] || {})[k], def = QA.defaultIn(g, k, S[g]);
     return f && f.kind !== 'view' && !isAt(g, k, S[g][k], def) ? Object.assign({ kind: 'default', def }, QA.resetGuard(g, k, S[g], +S.analyzer.rate, def, S)) : null;
   };
@@ -610,7 +612,8 @@
   const digKeep = (meas, keys, rows) => (QA.isDigital(S) ? rows.filter((h) => keys.some((k) => String(h).indexOf('data-set="' + meas + '.' + k + '"') >= 0)) : rows);
   // (the same on a page only: the creator offers a recipe step's own settings whatever its source)
   const digShown = (meas, keys, rows) => (cr ? rows : digKeep(meas, keys, rows));
-  const panel = (title, topic, rows, chip) => {
+  // (stays: what a folded card shows all the same, a warning that must not be out of sight and the way out of it)
+  const panel = (title, topic, rows, chip, stays) => {
     if (cr) {
       const keep = rows.filter(crOwn);
       if (!keep.length) return '';
@@ -622,7 +625,7 @@
     // its changed rows (a folded panel keeps their ids, for the column's count, as it draws no rows)
     const mine = [];
     if (chg) rows.join('').replace(/data-chg="([^"]+)"/g, (all, id) => { if (mine.indexOf(id) < 0) mine.push(id); return all; });
-    return panelHtml(title, topic, shut ? [] : rows, chip, key, shut, mine);
+    return panelHtml(title, topic, shut ? stays || [] : rows, chip, key, shut, mine);
   };
   // A step that may play the analyzer's outputs or through a DAC, by which other steps run (creator.js, C.mayPlay): which of the two
   // reads a card, and what of the measurement's own card a DAC run takes as well (dacTakes)
@@ -674,7 +677,7 @@
     return String(html).replace(/ data-chg(-ids)?="/g, ' data-chg$1-unused="');
   };
   // (what is left out, named with why: on the button, and in the message once it is pressed, main.js)
-  const defaultsBtn = (rows, title) => { const d = panelKeys(rows), left = d && d.left.length ? QA.leftOut(d.left, d.away ? 'will not be' : 'cannot be') : ''; return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}"${left ? ` data-left="${esc(JSON.stringify(d.left))}"` : ''} aria-label="${esc('Reset card, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Resets ' + d.away + (d.away === 1 ? ' setting of this card to its default. Undo brings it back.' : ' settings of this card to their defaults. Undo brings them back.') + (left ? ' ' + esc(left) : '') : left ? esc(left) + ' Every other setting of this card is at its default.' : 'Every setting of this card is at its default'}">Reset card</button>` : ''; };
+  const defaultsBtn = (rows, title) => { const d = unread ? null : panelKeys(rows), left = d && d.left.length ? QA.leftOut(d.left, d.away ? 'will not be' : 'cannot be') : ''; return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}"${left ? ` data-left="${esc(JSON.stringify(d.left))}"` : ''} aria-label="${esc('Reset card, ' + title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Resets ' + d.away + (d.away === 1 ? ' setting of this card to its default. Undo brings it back.' : ' settings of this card to their defaults. Undo brings them back.') + (left ? ' ' + esc(left) : '') : left ? esc(left) + ' Every other setting of this card is at its default.' : 'Every setting of this card is at its default'}">Reset card</button>` : ''; };
   // (ids: its rows' settings changed since the run on show; a folded panel says how many in its head, and keeps the ids)
   const panelHtml = (title, topic, rows, chip, key, shut, ids) => `<div class="panel${shut ? ' folded' : ''}" data-panel="${esc(topic)}"${ids && ids.length ? ` data-chg-n="${ids.length}"` + (shut ? ` data-chg-ids="${esc(ids.join(' '))}"` : '') : ''}><div class="panel-head"><h2 class="hd"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark" aria-hidden="true">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b>${shut && ids && ids.length ? foldCount(ids, 'in it') : ''}</button></h2>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About the ' + QA.lowerFirst(title) + ' card', { name: title, card: true })}</div>${shut ? '' : QA.sayLine(QA.cardSay(title, topic))}${rows.join('')}</div>`;
   // The head of a page's settings: over a measurement's column its name, and at the right, on every page, Show descriptions
@@ -1220,12 +1223,14 @@
   // [design 10.2 X6], each shown
   // when the measurement chosen plays it (app/settings.py: the fields' `relevant`)
   const OFFSETS = [0.5, 0.25, 0.125];                                // lowlevel.offsetPlan's default: 1/2, 1/4 and 1/8 of full scale [design errata, "The tone on an offset"]
-  // Whether a run lowers the offset entered: the offset, the tone's peak (−60 dBFS) and the dither's 1 LSB stay inside the codes of the
-  // word they are made at (app/dacsource.py _offset_lsbs; the DAC's input word length where one is entered and the signal is dithered)
-  const offsetLowered = (x) => {
-    const d = S.dac, dith = d.dither === 'Triangular' ? 1 : 0, bits = dith && +d.inputBits >= 4 ? Math.min(+d.inputBits, +d.bits) : +d.bits, fs = Math.pow(2, bits - 1), asked = Math.round(x * fs), room = fs - 0.001 * fs - dith;
-    return asked > Math.floor(room - 1) || asked < Math.ceil(-room);
-  };
+  // The offset that the next run plays for the one entered, as the program's planner has it (GET /state's dac.plan, app/dacsource.py
+  // _offset_lsbs), never worked out here: null where there is no plan for it, in the sequence editor above all
+  const offsetPlanned = (x) => (((QA.dacPlan('lowlevel', S, cr) || {}).offsets) || []).find((o) => o.asked === x) || null;
+  // (no plan: up to this size no word length of 4 bits or more leaves the tone too little room, so the offset is played as entered)
+  const OFFSET_FITS = 0.74;
+  // the offset played, in the field's unit, with as many digits as it takes to differ from the one entered
+  const offsetWords = (o) => { let n = 4; while (n < 9 && Math.abs(+o.played.toPrecision(n)) >= Math.abs(o.asked)) n += 1; return QA.sig(o.played, n) + ' of full scale'; };
+  const OFFSET_DC = 'A DC-coupled DAC passes the offset to its output, and whatever is connected there receives it.';
   const lowlevelRows = () => {
     // the full scale its last check measured, else the maker's stated figure (the DC is stated before it plays
     // [design errata, "The tone on an offset"])
@@ -1234,9 +1239,12 @@
     if (L.what === 'Tone on an offset' || L.what === 'All') {
       const one = L.offsetPlan === 'One offset', list = one ? [+L.offset] : OFFSETS;
       const from = fs ? (fs.from === 'maker' ? ', from the maker’s figure' : ', from the last check') : '';
+      // (in a line of unused settings nothing is said of what plays: a DSD run plays no offset)
+      const plan = one ? offsetPlanned(+L.offset) : null, most = one && !plan && Math.abs(+L.offset) > OFFSET_FITS ? 'At most ' : '';
       rows.push(R.pick('lowlevel', 'offsetPlan', 'DC offset mode', choicesOf('lowlevel', 'offsetPlan').map((v) => ({ v, label: v === 'One offset' ? v : '½, ¼ and ⅛ of full scale', tip: v })), 'lowlevel_offsets',
-        one ? {} : { fact: fs ? list.map(dc).join(', ') + ' DC at the DAC output' + from : NO_VOLTS }));
-      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', { fact: [fs ? dc(+L.offset) + ' DC on both channels' + from : NO_VOLTS, offsetLowered(+L.offset) ? 'Too near full scale for the tone: the run lowers it to the largest offset that fits' : ''] }));
+        unread ? {} : { fact: one ? '' : fs ? list.map((x) => dc((offsetPlanned(x) || { played: x }).played)).join(', ') + ' DC at the DAC output' + from : NO_VOLTS, warn: OFFSET_DC }));
+      if (one) rows.push(R.inp('lowlevel', 'offset', 'DC offset', 'of full scale', 'lowlevel_offsets', unread ? {} : { fact: [fs ? most + dc(plan ? plan.played : +L.offset) + ' DC on both channels' + from : NO_VOLTS,
+        plan && plan.lowered ? 'Too near full scale for the tone: the run plays ' + offsetWords(plan) : ''] }));
     }
     if (L.what === 'Low-level tone' || L.what === 'All') {
       rows.push(R.pick('lowlevel', 'toneAt', 'Low-level tone frequency', choicesOf('lowlevel', 'toneAt').map((v) => ({ v, label: v === '1 kHz' ? v : 'Near 1 kHz (clear of mains and USB lines)', tip: v })), 'lowlevel_tone_at'));
@@ -1313,21 +1321,24 @@
   // whose DAC run reads nothing else of its page
   const dacLevels = () => R.txt('Levels', 'Set by this test, from the maximum input level', 'var(--text-2)', 'stepped');
   // The compact form a DAC-capable page shows: the format in a line, set on the DAC page
+  const NO_DSD = 'This page has no DSD form: choose PCM on the DAC page to run it.';
+  const noDsdForm = (pg) => S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest' || pg === 'impulse');   // (app/dacsource.py refuses DSD on these)
+  const toDacPage = () => `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`;
   const formatLine = (pg) => {
     const d = S.dac;
     return [R.txt('Format', QA.dacFormat(d), 'var(--text-2)', 'dac_format',
-      S.dac.format === 'DSD' && (pg === 'nmod' || pg === 'jtest' || pg === 'impulse') ? { warn: 'This page has no DSD form: choose PCM on the DAC page to run it.' }
+      noDsdForm(pg) ? { warn: NO_DSD }
         : S.dac.format === 'DSD' && (pg === 'oob' || pg === 'lowlevel') ? { fact: 'A DSD run plays a set of its own here: it reads nothing from this page, its format and level from the DAC page.' }
         // (0.50.0: Three-tone is made for PCM test files; the DSD set reads its two pairs by a procedure of its own)
         : S.dac.format === 'DSD' && pg === 'imd' ? { fact: 'A DSD run plays AES17’s two pairs alone, at −1 dB SA-CD; the other pairs, the multitone and Three-tone are PCM only. It takes its format from the DAC page and nothing from this page.' }
         // (A5: one sentence form on every page: which of this page's settings a DAC run takes)
-        : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page and the rest from the DAC page' : 'Takes all its settings from the DAC page' }), pg === 'tvl' ? dacLevels() : '',
-    `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Format and level on the DAC page', 'nav', 'data-page="dac" title="The DAC page: its format, level, capture and what you say of it"')}</div></div>`];
+        : { fact: OWN_READS[pg] ? 'Takes ' + (typeof OWN_READS[pg] === 'function' ? OWN_READS[pg]() : OWN_READS[pg]) + ' from this page and the rest from the DAC page' : 'Takes all its settings from the DAC page' }), pg === 'tvl' ? dacLevels() : '', toDacPage()];
   };
   const signalPanel = (pg) => {
     const dig = QA.isDigital(S);
     // (no badge: the panel's own rows say a DAC is the source, D 0.39.0)
-    return panel('Signal source', 'dac_source', sourceRows(pg).concat(dig && pg !== 'dac' ? formatLine(pg) : []), null);
+    // (a page that does not run as it is says so with the card folded too, and offers the way to the setting that decides it)
+    return panel('Signal source', 'dac_source', sourceRows(pg).concat(dig && pg !== 'dac' ? formatLine(pg) : []), null, dig && noDsdForm(pg) ? [`<div class="row">${partOf('warn', NO_DSD)}</div>`, toDacPage()] : []);
   };
   // the DAC page: everything of the dac group
   const dacPanels = () => {
@@ -2280,14 +2291,19 @@
   };
   function columnOf(pg) {
     // each page a DAC can play [design 12.7]: where its signal comes from, first
-    let own = pages[pg](common());
+    const drawn = () => pages[pg](common());
+    // (the cards of a closed line of unused settings, drawn once more for it: plain, with no blue row, no default and no reset, as a
+    // reset there would change what no run of this project reads. What the DAC check alone does not read stays as it is: the
+    // Generator level and the Sequence formats are set on that page for other runs)
+    const plainly = () => { unread = true; try { return drawn(); } finally { unread = false; } };
     // (a DSD run of Out of band or Low-level signals plays the DSD set of its own: nothing of the page's Measure is read)
     const dsd = QA.isDigital(S) && S.dac.format === 'DSD';
-    const noDsd = dsd && (pg === 'nmod' || pg === 'jtest' || pg === 'impulse');              // (app/dacsource.py refuses DSD on these)
+    const noDsd = dsd && noDsdForm(pg);
     const unused = QA.isDigital(S) && (dsd && DSD_UNUSED[pg] ? DSD_UNUSED[pg] : DAC_UNUSED[pg]);
     // (a page only the analyzer's generator plays, on a converter project: none of its settings is read there; kept, one
     // line that says so, opened on demand)
     const notHere = QA.isDigital(S) && (QA.present && QA.present.NOT_ON_DAC ? QA.present.NOT_ON_DAC : ['fr', 'zout', 'imp', 'cmrr']).indexOf(pg) >= 0;
+    let own = notHere ? plainly() : drawn();
     if (notHere) {
       const all = own.concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []);
       const titles = all.map((h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : ''; }).filter(Boolean);
@@ -2300,13 +2316,13 @@
     if (noDsd && own.length) {
       // (nothing of the page is read, as nothing of it runs in DSD. Signal source, the first card, stays open: under Format it has the
       // reason, a warning, and the way to the DAC page. The page's own cards are folded)
-      const rest = own.slice(1), names = rest.map((h) => (/<b>([^<]*)<\/b>/.exec(h) || [])[1]).join(', ');
+      const rest = plainly().slice(1), names = rest.map((h) => (/<b>([^<]*)<\/b>/.exec(h) || [])[1]).join(', ');
       own = [own[0], `<details class="panel-unused"${QA.foldAttrs('panel-unused:' + pg + ':dsd')}><summary>Not used with DSD: ${names}</summary>${unclaimed(rest.join(''), 'Not used with DSD')}</details>`];
     } else if (unused) {
       // the panels a DAC run does not read (it plays its own signal, at the DAC page's level, band and ranges): kept, one
       // line that says so, opened on demand
       const key = (h) => { const tp = (/^<div class="panel[^"]*" data-panel="([^"]*)"/.exec(h) || [])[1], ti = (/<b>([^<]*)<\/b>/.exec(h) || [])[1]; return tp + '|' + ti in unused ? tp + '|' + ti : tp; };
-      const off = own.filter((h) => key(h) in unused);
+      const off = (pg === 'dac' || !own.some((h) => key(h) in unused) ? own : plainly()).filter((h) => key(h) in unused);
       // (each panel by its own title, whole; "a DSD run" where the DSD set is what leaves them unread)
       const title = (h) => { const m = /<b>([^<]*)<\/b>/.exec(h); return m ? m[1] : esc(unused[key(h)]); };     // (as the panel has it, escaped once)
       // (the DAC check page: what the check itself does not read, said of the check)
@@ -2317,19 +2333,20 @@
   }
   // The pages whose cards stand in two stacks (docs/ui-rules.md, rule 1): the titles of the left stack and, where a card
   // describes the whole page's subject, of the cards over both; every other card is at the right. The order in a stack is the page's
-  // own. A card's stack hangs on its title alone. Where two cards of 350 px do not fit there is one stack, and in the settings
-  // column of a measurement page too (app.css, .page-stacks). What is no card (a line over the page) stays over everything
+  // own. A card's stack hangs on its title alone; a closed line of unused settings is always at the right. Where two cards of
+  // 350 px do not fit there is one stack, and in the settings column of a measurement page too (app.css, .page-stacks). What is
+  // no card (a line over the page) stays over everything
   const STACKS = {
     session: { left: ['Project', 'Save a copy', 'Runs between projects', 'Settings & sharing', 'Other projects'] },
     signal: { over: ['Wiring'], left: ['Generator outputs', 'Generator reference', 'Device under test'] },
     analyzer: { left: ['Analyzer characterisation', 'Connection', 'Front panel'] },
     dac: { left: ['Signal source', 'Format', 'Acquisition'] },
     nmod: { left: ['Signal source'] }, oob: { left: ['Signal source'] }, jtest: { left: ['Signal source'] },
-    lowlevel: { left: ['Signal source', 'Test'] },          // (Test over the card of its own settings, at the right, in the order of the one stack)
+    lowlevel: { left: ['Signal source'] },
   };
   const inStacks = (at, cards) => {
     const all = cards.filter(Boolean).map((html) => ({ html, card: /^<(div class="panel|details)/.test(html), title: QA.unesc((/<b>([^<]*)<\/b>/.exec(html) || [])[1] || '') }));
-    const side = (x) => (!x.card ? 'top' : (at.over || []).indexOf(x.title) >= 0 ? 'over' : at.left.indexOf(x.title) >= 0 ? 'left' : 'right');
+    const side = (x) => (!x.card ? 'top' : /^<details/.test(x.html) ? 'right' : (at.over || []).indexOf(x.title) >= 0 ? 'over' : at.left.indexOf(x.title) >= 0 ? 'left' : 'right');
     const of = (s) => all.filter((x) => side(x) === s).map((x) => x.html).join('');
     return `${of('top')}<div class="page-stacks">${of('over')}<div class="cr-stacks">${['left', 'right'].map((s) => `<div class="cr-stack">${of(s)}</div>`).join('')}</div></div>`;
   };

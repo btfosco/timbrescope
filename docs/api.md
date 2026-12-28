@@ -923,10 +923,12 @@ while one runs, and the quarter of an hour counts from when a try can first be m
   app without the computer's audio devices. Nothing stored by 0.29.0 is rewritten: an earlier run reads as it did.
   Since 0.31.0, what a program meets that is new: a limit rule may hold `under` and `nth` beside its `reading`, and
   `PATCH /limits/rules` makes one edit (see [Limits on any reading, and limit curves](#limits-on-any-reading-and-limit-curves));
-  `GET /results/{m}/readings` has `places`; `GET /dac` (and the state's `dac`) has `plan`, `{tvf, xtalk, trend}` on a
+  `GET /results/{m}/readings` has `places`; `GET /dac` (and the state's `dac`) has `plan`, `{tvf, xtalk, trend, lowlevel}` on a
   digital source (`{}` otherwise): what the next converter run of each will play, worked out by the planner itself,
   `{points, parts}` (a sweep's tones and the parts it plays), `{samples, spacingS, parts}` (Data logging's logged samples
-  and their spacing) or `{refused}` (the words Run would refuse it with), and `PATCH /settings`' answer has `dacPlan`, the
+  and their spacing), `{offsets: [{asked, played, lowered}]}` (Low-level signals: each DC offset as set and as the run
+  plays it, both as fractions of full scale; `lowered` is true where the tone leaves no room for the offset asked; an empty
+  list where the test chosen, or DSD, plays no offset) or `{refused}` (the words Run would refuse it with), and `PATCH /settings`' answer has `dacPlan`, the
   same for the settings it answers with (`{}` on an analogue source), as have Undo's, Redo's, Defaults' and Revert's; a
   converter sweep (`tvf`, `tvl` from a DAC) makes one pass: a list of levels or frequencies (`nest`) the analogue sweep
   left in the settings is not played (it played the whole run once per entry); only `PATCH /settings` answers a reconnect

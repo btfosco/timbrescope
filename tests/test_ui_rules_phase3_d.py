@@ -6,13 +6,16 @@ browser (tests/browser.py):
 - every setting away from its default is marked, its line names the default, and Reset and Reset card store it: each Reset that is offered
   is one that the settings check (app/settings.py) accepts, and a figure being typed does not come back after one;
 - a setting changed since the run on show is amber, with the line of its default under the run's;
-- a page without a DSD form says so in a warning that is never folded away;
+- a page without a DSD form says so in a warning that is never folded away, nor with the card it stands in;
+- in a closed line of settings that a DSD run does not use, nothing is marked and nothing resets, there and on the pages of a DAC project;
 - each explanation is one line in the settings column, no two of a page are the same, and the (i) goes on from it;
-- the line on an offset too near full scale is there exactly when a run lowers the offset (app/dacsource.py)."""
+- the offset named, and its volts, are those that the run plays (app/dacsource.py), and the page warns of the DC at the output."""
 from __future__ import annotations
 
 import itertools
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +29,7 @@ import test_ui_rules_text as T  # noqa: E402
 from app import dacsource as DS  # noqa: E402
 from app import settings as ST  # noqa: E402
 from browser import Browser, need_browser  # noqa: E402
+from dac import signals  # noqa: E402
 
 pytestmark = need_browser
 PAGES = ("nmod", "oob", "lowlevel", "jtest")
@@ -34,7 +38,7 @@ PCM = dict(BASE["dac"], source="Test files")
 DSD = dict(PCM, format="DSD", player="I play them")
 ALL = {"lowlevel": {"what": "All", "offsetPlan": "One offset"}}            # (every row of the page)
 CARDS = {"nmod": (["Signal source"], ["Test", "Presets"]), "oob": (["Signal source"], ["Test", "Presets"]), "jtest": (["Signal source"], ["Test", "Presets"]),
-         "lowlevel": (["Signal source", "Test"], ["Offsets and the tone", "Presets"])}
+         "lowlevel": (["Signal source"], ["Test", "Offsets and the tone", "Presets"])}
 FOLD = {"nmod": "Not used with DSD: Test", "jtest": "Not used with DSD: Test", "oob": "Settings a DSD run does not take: Test", "lowlevel": "Settings a DSD run does not take: Test, Offsets and the tone"}
 SAID = {"nmod": "Which noise modulation test runs.", "oob": "Which test above the audio band runs.", "lowlevel": "Which low-level test runs.", "jtest": "How the jitter test signal is made."}
 NO_DSD = "This page has no DSD form: choose PCM on the DAC page to run it."
@@ -70,7 +74,10 @@ def dc(served):
     def drive(js, w=1440, h=900):
         return b.run(srv.url + "/", w, h, T.READY, [{"eval": "(async () => { " + JS + js + " })()"}], timeout=600)[0]
     put()
-    drive.put, drive.ctl, drive.runs = put, ctl, runs
+
+    def steps(js, w=1440, h=900):                                         # (one after another in one tab, a key press among them)
+        return b.run(srv.url + "/", w, h, T.READY, [x if isinstance(x, dict) else {"eval": "(async () => { " + JS + x + " })()"} for x in js], timeout=600)
+    drive.put, drive.ctl, drive.runs, drive.steps = put, ctl, runs, steps
     yield drive
     put()
 
@@ -92,8 +99,7 @@ def test_the_cards_fit_in_every_arrangement(dc, width, form):
         every = left + right
         want = CARDS[page]
         if form == "DSD":
-            # (the fold stands where the first card in it does)
-            want = (["Signal source", FOLD[page]], ["Presets"]) if page == "lowlevel" else (["Signal source"], [FOLD[page], "Presets"])
+            want = (["Signal source"], [FOLD[page], "Presets"])
         assert ([c["title"] for c in left], [c["title"] for c in right]) == want, x
         assert x["cut"] == x["tight"] == [] and x["past"] == [] and x["broken"] == [[], []] and not x["wide"], x
         if arr == "C":
@@ -181,7 +187,7 @@ def states(page):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_every_reset_offered_is_one_the_app_accepts(dc, page):
-    """In every combination of the page's choices: a line per setting away from its default that has a row, with a Reset where and only
+    """In every combination of the page's choices, with PCM: a line per setting away from its default that has a row, with a Reset where and only
     where the settings check takes the default, and Reset card with all of the card's."""
     want = [(d, s) for d, s in states(page)]
     if page == "lowlevel":
@@ -197,7 +203,8 @@ def test_every_reset_offered_is_one_the_app_accepts(dc, page):
         now["dac"].update(dac)
         now[page].update(s)
         for k, (away, line, reset) in rows.items():
-            assert away is (s[k] != BASE[page][k]) and (line is not None) is away, (s, k, rows)
+            # (with DSD every one of these settings is in the closed line, drawn plainly)
+            assert away is (dac["format"] == "PCM" and s[k] != BASE[page][k]) and (line is not None) is away, (s, k, rows)
             if away:
                 try:
                     ST.validate_patch(now, {page: {k: BASE[page][k]}})
@@ -206,7 +213,7 @@ def test_every_reset_offered_is_one_the_app_accepts(dc, page):
                     taken = False
                 assert reset is taken and (f"{page}.{k}" in keys) is taken, (s, k, rows, keys)
                 offered += 1
-    assert offered >= len(want) / 2
+    assert offered >= len(want) / 3
 
 
 def test_reset_card_resets_its_card_alone_and_a_typed_figure_does_not_come_back(dc):
@@ -270,21 +277,203 @@ def test_the_line_under_format_names_the_settings_the_page_shows(dc, what, plan,
     assert names.replace(" and ", ", ").split(", ") == rows
 
 
-# -- an offset too near full scale ----------------------------------------------------------------------------------------------------------
-LOWERED = "Too near full scale for the tone: the run lowers it to the largest offset that fits"
+# -- the offset that the run plays ----------------------------------------------------------------------------------------------------------
+TOO_NEAR = "Too near full scale for the tone: the run plays "
+OUT = "A DC-coupled DAC passes the offset to its output, and whatever is connected there receives it."
+OFFSET_ROW = """const facts = (gk) => { const r = rowOf(gk); return r && Array.from(r.querySelectorAll('.hint.fact:not(.own-line)')).map(text); }, warns = (gk) => { const r = rowOf(gk); return r && Array.from(r.querySelectorAll('.hint.warn')).map(text); };
+const volts = (x) => { const d = QA.S.server.dac; return QA.si(x * ((QA.dacFullScale(d.gainDbVfs, d.l1Dbfs, d.l2V) || {}).v || +QA.settings().dac.fullScaleV) * Math.SQRT2, 'V'); };
+"""
 
 
-def test_the_line_on_an_offset_that_the_run_lowers_is_there_exactly_when_it_does(dc):
-    cases = []
-    for dac, x in itertools.product(({}, {"dither": "Off"}, {"bits": 16}, {"bits": 16, "dither": "Off"}, {"inputBits": 12}, {"inputBits": 12, "dither": "Off"}, {"bits": 16, "inputBits": 20}),
-                                    (1.0, -1.0, 0.9992, 0.999, 0.99894, -0.99894, 0.9989, 0.998, -0.998, 0.997, 0.5, 0.0, -0.5)):
-        cases.append((dict(PCM, **dac), x))
-    said = dc("""await go('lowlevel'); const keep = QA.settings, out = []; for (const [d, x] of %s) { const S = plain(QA.S.server.settings); Object.assign(S.dac, d); Object.assign(S.lowlevel, { what: 'All', offsetPlan: 'One offset', offset: x }); QA.settings = () => S; const e = document.createElement('div');
-        try { e.innerHTML = QA.panels('lowlevel'); } finally { QA.settings = keep; } out.push(clean(e.querySelector('[data-set="lowlevel.offset"]').closest('.row').textContent).indexOf(%s) >= 0); } return out;""" % (json.dumps(cases), json.dumps(LOWERED)))
+def in_force(dac, found):
+    """The run's own parts for the tones on an offset: the word length in force as app/dacsource.py acquire takes it."""
+    bits, _how = DS.input_word_length({"dac": dac}, {"bitsInUse": found})
+    return bits, DS._Pcm(rate=48000, bits=dac["bits"], dither="tpdf" if dac["dither"] == "Triangular" else "off", seed=1, acquisition_s=1.0, l1=0.0,
+                         edge=20000.0, word=DS._word(dac, bits))
+
+
+@pytest.mark.parametrize("found", (None, 16, 12))
+def test_the_offset_and_the_volts_on_the_page_are_those_that_the_run_plays(dc, monkeypatch, found):
+    """The word length entered, found by the last DAC check, or neither; at both ends of the range, the offsets half an LSB from the
+    largest that fits among them."""
+    levels = dc.ctl._dac_levels
+    monkeypatch.setattr(dc.ctl, "_dac_levels", lambda s=None: dict(levels(s) or {}, bitsInUse=found))
+    cases, want, further = [], [], set()
+    for bits, dither, entered in itertools.product((16, 24), ("Triangular", "Off"), (0, 12, 20)):
+        dac = dict(PCM, bits=bits, dither=dither, inputBits=entered, fullScaleV=2)
+        in_bits, P_ = in_force(dac, found)
+        word = P_.bits_for("offset-tone")
+        fs = 2.0 ** (word - 1)
+        lo, hi = DS._EX.offset_limits(word, 10 ** (DS._EX.OFFSET_TONE_DBFS / 20) * fs, dither == "Triangular")
+        top, low = math.floor(hi), math.ceil(lo)
+        for x in ((top - 0.5) / fs, top / fs, (top + 0.5) / fs, (top + 1) / fs, low / fs, (low - 0.5) / fs, (low - 1) / fs, 0.99896, 1.0, -1.0, 0.3):
+            g = {"what": "All", "offsetPlan": "One offset", "offset": x}
+            (asked, part), = DS._offset_lsbs(P_, g)
+            # (what is sent sits on: at the negative end the signal itself takes one LSB more off, for its true peak)
+            played = round(float(signals.make(P_.spec("offset-tone", offset_lsb=part)).ideal.mean()))
+            assert abs(part) - abs(played) in (0, 1)
+            further.add(part != played)
+            now = json.loads(json.dumps(dc.ctl.settings))
+            now["dac"].update(dac)
+            now["lowlevel"].update(g)
+            assert [p.name for p in DS.plans("lowlevel", now, input_bits=in_bits) if p.name.startswith("offset:")] == [f"offset:{part}"]
+            cases.append([dac, g, played / fs])
+            want.append((asked != played, x))
+    got = dc(OFFSET_ROW + """await go('lowlevel'); const out = []; for (const [d, g, x] of %s) { await set({ dac: d, lowlevel: g }); out.push([facts('lowlevel.offset'), volts(x), QA.S.server.settings.lowlevel.offset]); } return out;""" % json.dumps(cases))
     met = set()
-    for (dac, x), shown in zip(cases, said):
-        P_ = DS._Pcm(rate=48000, bits=dac["bits"], dither="tpdf" if dac["dither"] == "Triangular" else "off", seed=1, acquisition_s=1.0, l1=0.0, edge=20000.0, word=DS._word(dac, None))
-        (asked, played), = DS._offset_lsbs(P_, {"offsetPlan": "One offset", "offset": x})
-        assert shown is (asked != played), (dac["bits"], dac["dither"], dac["inputBits"], x, asked, played)
-        met.add(shown)
-    assert met == {True, False}
+    for (dac, g, played), (lowered, x), (facts, volts, stored) in zip(cases, want, got):
+        at = (dac["bits"], dac["dither"], dac["inputBits"], found, x, played, facts)
+        assert stored == x and facts[0].startswith(volts + " DC on both channels"), (at, volts)
+        assert len(facts) == 1 + lowered and all(f.startswith(TOO_NEAR) and f.endswith(" of full scale") for f in facts[1:]), at
+        if lowered:
+            said = float(facts[1][len(TOO_NEAR):].split(" ")[0].replace("−", "-"))
+            assert abs(said) < abs(x) and abs(said - played) <= 0.0005 * abs(played), at
+        met.add(lowered)
+    assert met == further == {True, False}
+
+
+def test_the_three_fixed_offsets_are_played_as_they_are(dc, monkeypatch):
+    levels = dc.ctl._dac_levels
+    for found in (None, 8, 16):
+        monkeypatch.setattr(dc.ctl, "_dac_levels", lambda s=None: dict(levels(s) or {}, bitsInUse=found))
+        cases = [dict(PCM, bits=b, dither=d, inputBits=n, fullScaleV=2) for b, d, n in itertools.product((16, 24), ("Triangular", "Off"), (0, 8, 20))]
+        for dac in cases:
+            assert all(a == p for a, p in DS._offset_lsbs(in_force(dac, found)[1], {"offsetPlan": BASE["lowlevel"]["offsetPlan"]}))
+        got = dc(OFFSET_ROW + """await go('lowlevel'); const out = []; for (const d of %s) { await set({ dac: d, lowlevel: { what: 'Tone on an offset' } }); out.push([facts('lowlevel.offsetPlan'), [0.5, 0.25, 0.125].map(volts).join(', ')]); } return out;""" % json.dumps(cases))
+        assert all(len(f) == 1 and f[0].startswith(v + " DC at the DAC output") for f, v in got), got
+
+
+def test_a_step_of_a_sequence_names_an_offset_near_full_scale_as_the_most(dc):
+    """The editor has no plan of a run: it never names a figure that the run may lower."""
+    got = dc("""const out = {}; for (const x of [0.5, 0.74, 0.999, -1]) { const c = QA.creator.openImport({ name: 'a', steps: [{ meas: 'lowlevel', settings: { dac: { source: 'Test files' }, lowlevel: { what: 'Tone on an offset', offsetPlan: 'One offset', offset: x } } }] });
+        const e = await until(() => { QA.renderNow(); return $('#creator [data-set="lowlevel.offset"]'); }), r = e.closest('.row'); out[x] = [Array.from(r.querySelectorAll('.hint.fact')).map(text), $$('#creator .hint.warn').map(text)]; QA.creator.close(true); } return out;""")
+    for x, (facts, warns) in got.items():
+        said = [f for f in facts if " DC on both channels" in f]
+        assert len(said) == 1 and said[0].startswith("At most ") is (x in ("0.999", "-1")) and not any("Too near" in f for f in facts), got
+        assert sum(OUT in w for w in warns) == 1, got
+
+
+# -- the DC at the output ------------------------------------------------------------------------------------------------------------------
+def test_while_the_test_plays_an_offset_the_page_warns_of_the_dc_at_the_output(dc):
+    got = dc(OFFSET_ROW + """await go('lowlevel'); const out = []; for (const why of [true, false]) for (const what of QA.S.schema.groups.lowlevel.what.choices) for (const plan of QA.S.schema.groups.lowlevel.offsetPlan.choices) { QA.S.ui.why = why; await set({ lowlevel: { what, offsetPlan: plan } });
+        out.push([what, warns('lowlevel.offsetPlan'), $$('#panels .hint').filter((h) => /DC-coupled/.test(h.textContent)).length]); } QA.S.ui.why = true; return out;""")
+    assert len(got) == 24
+    for what, warns, n in got:
+        plays = what in ("Tone on an offset", "All")
+        assert warns == ([f"⚠ {OUT}"] if plays else None) and n == plays, (what, warns, n)
+
+
+# -- a closed line of settings that the run does not use ---------------------------------------------------------------------------------------
+LINE = """const inside = () => { const d = $('#panels details.panel-unused'); d.open = true; return { line: text(d.querySelector('summary')), rows: d.querySelectorAll('.row').length, marks: Array.from(d.querySelectorAll('.away, .own-line, .panel-defaults, [data-act="setting-reset"], .chg, .was')).map((e) => e.className),
+  said: Array.from(d.querySelectorAll('.hint')).map(text).filter((t) => /full scale for the tone|DC-coupled|DC on both|DC at the/.test(t)) }; };
+"""
+AWAY = {"nmod": {"what": "Signal modulation (6.4.4)"}, "oob": {"what": "Images"}, "jtest": {"bits": 16}, "lowlevel": {"what": "All", "offsetPlan": "One offset", "offset": 1.0, "toneAt": "Near 1 kHz, clear of mains and USB lines"}}
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_a_setting_in_the_closed_line_is_drawn_plainly_and_nothing_resets_it(dc, page):
+    """(each page has a run on show, made with the defaults: with PCM the same settings are amber)"""
+    dc.put(**AWAY)
+    pcm, dsd, back = dc(LINE + """await go('%s'); const marks = () => ['.row.away', '.own-line', '.row.chg', '.panel-defaults:not([disabled])'].map((s) => $$('#panels .panel ' + s).length); const a = marks(); await set({ dac: %s }); const b = inside(); await set({ dac: %s }); return [a, b, marks()];""" % (page, json.dumps(DSD), json.dumps(PCM)))
+    assert pcm == back and min(pcm) > 0, pcm
+    assert dsd["line"].startswith(FOLD[page]) and dsd["rows"] == len(AWAY[page]) and dsd["marks"] == dsd["said"] == [], dsd
+
+
+@pytest.mark.parametrize("page, dac, settings, line", (
+    ("thd", {}, {"level": -20.0, "freq": 2000.0, "weight": "A"}, "Settings a DAC run does not take"), ("tvf", {}, {"fft": 65536}, "Settings a DAC run does not take"),
+    ("fr", {}, {"level": -20.0}, "Not used on a DAC project")))
+def test_the_same_line_on_the_pages_released_before(dc, page, dac, settings, line):
+    before = json.loads(json.dumps(dc.ctl.settings[page]))
+    dc.ctl.patch_settings({page: settings})
+    try:
+        got = dc(LINE + "await go('%s'); return inside();" % page)
+    finally:
+        dc.ctl.patch_settings({page: before})
+    assert got["line"].startswith(line) and got["rows"] > 2 and got["marks"] == [], got
+
+
+def test_what_the_dac_check_alone_does_not_read_keeps_its_mark_on_the_dac_page(dc):
+    """The Generator level and the Sequence formats are read by the runs of other pages, and the DAC page is where they are set."""
+    dc.put(dac=dict(PCM, level=-3, formats="44.1k/16"))
+    got = dc("""await go('dac'); return ['dac.level', 'dac.formats'].map((k) => { const r = rowOf(k), d = r.closest('details'); return [text(d.querySelector('summary')).split(':')[0], r.classList.contains('away'), own(r)]; });""")
+    assert got == [["Not used by the DAC check", True, "Default −1 dBFS · Reset"], ["Not used by the DAC check", True, "Default empty · Reset"]]
+
+
+# -- a card's side -------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("width, guide", ((1150, False), (1150, True), (1440, True)))
+def test_no_card_changes_its_stack(dc, width, guide):
+    """In PCM and DSD, for every Test choice, with a run on show (its settings the same or changed): Signal source at the left, everything
+    else at the right, the closed line too."""
+    got = dc(LINE + """const out = []; for (const p of %s) { await go(p); await look('A', false, %s); const F = QA.S.schema.groups[p], key = F.what ? 'what' : 'bits';
+        for (const v of F[key].choices) for (const plan of p === 'lowlevel' ? F.offsetPlan.choices : [null]) for (const d of [%s, %s]) { await set({ dac: d, [p]: Object.assign({ [key]: v }, plan ? { offsetPlan: plan } : {}) }); if (d.format === 'DSD') inside();
+          const c = cards(), side = $$('#panels .page-stacks .panel').map((e) => [text(e.querySelector('b')), e.closest('.cr-stack') === $$('#panels .cr-stack')[0] ? 'left' : 'right']); out.push([p, v, d.format, c, side]); } }
+        QA.S.ui.guide = false; QA.saveUi(); return out;""" % (json.dumps(PAGES), json.dumps(guide), json.dumps(PCM), json.dumps(DSD)), width)
+    assert len(got) == 2 * (len(ST.SCHEMA["nmod"]["what"].choices) + len(ST.SCHEMA["oob"]["what"].choices) + 2 * len(ST.SCHEMA["lowlevel"]["what"].choices) + 2)
+    for page, v, form, (left, right), sides in got:
+        assert [t for t, s in sides if s == "left"] == ["Signal source"], (page, v, form, sides)
+        assert [t for t, _ in sides][1] == "Test" and sides[-1][0] == "Presets", (page, v, form, sides)
+        if left[0]["x"] == right[0]["x"]:                                   # (one stack, where two cards of 350 px do not fit: the left one's first)
+            assert (width, guide) == (1150, True) and left[-1]["b"] < right[0]["y"], (page, v, form, left, right)
+        else:
+            P.side_by_side({"left": left, "right": right, "over": [], "broken": [[], []]}, 280)
+
+
+# -- a folded Signal source, and the keyboard -------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("page", ("nmod", "jtest"))
+def test_a_folded_signal_source_keeps_the_dsd_warning_and_the_way_out(dc, page):
+    see = """(() => { const c = cardOf('Signal source'), f = c.querySelector('.panel-fold'), w = Array.from(c.querySelectorAll('.hint.warn')).filter((h) => h.getClientRects().length).map(text), b = Array.from(c.querySelectorAll('button')).find((x) => text(x) === 'Format and level on the DAC page');
+      return [c.classList.contains('folded'), f.getAttribute('aria-expanded'), w, !!b && !!b.getClientRects().length && b.tabIndex >= 0, c.querySelectorAll('.row').length]; })()"""
+    got = dc("""await go('%s'); const fold = () => cardOf('Signal source').querySelector('.panel-fold').click(), out = []; fold(); await until(() => cardOf('Signal source').classList.contains('folded')); out.push(%s); await set({ dac: %s }); out.push(%s);
+      fold(); await until(() => !cardOf('Signal source').classList.contains('folded')); out.push(%s); fold(); await until(() => cardOf('Signal source').classList.contains('folded')); await set({ dac: { format: 'PCM' } }); out.push(%s); return out;""" % (page, see, json.dumps(DSD), see, see, see))
+    pcm, dsd, opened, again = got
+    assert pcm == again == [True, "false", [], False, 0]                    # (the fold holds, and hides everything, with PCM)
+    assert dsd == [True, "false", ["⚠ " + NO_DSD], True, 2]
+    assert opened[:4] == [False, "true", ["⚠ " + NO_DSD], True] and opened[4] > 2
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_the_closed_line_opened_by_the_keyboard(dc, page):
+    """Return opens it; the cards in it are at the right and plain, and the warning and the button to the DAC page are still in view."""
+    dc.put(dac=DSD, **AWAY)
+    way = "$$('#panels button').find((x) => text(x) === 'Format and level on the DAC page')"
+    out = dc.steps([
+        "await go('%s'); await look('A', false, false); const s = $('#panels details.panel-unused > summary'); s.focus(); return document.activeElement === s && !s.parentElement.open;" % page, {"key": "Enter", "vk": 13, "text": "\r"},
+        LINE + """await until(() => $('#panels details.panel-unused').open); const d = $('#panels details.panel-unused'), was = [document.activeElement === d.querySelector('summary'), $$('#panels .cr-stack').indexOf(d.closest('.cr-stack'))], b = %s;
+          b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [was, inside(), !b.closest('details') && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight, $$('#panels .hint').some((h) => /DSD/.test(h.textContent) && !h.closest('details') && h.getClientRects().length)];""" % way], 1150)
+    assert out[0] is True and out[-1][0] == [True, 1] and out[-1][1]["marks"] == out[-1][1]["said"] == [] and out[-1][2:] == [True, True], out
+
+
+# -- Reset card and the settings of other pages --------------------------------------------------------------------------------------------------
+def test_reset_card_resets_what_its_card_shows_and_nothing_else(dc):
+    """For every Test choice and DC offset mode, with every setting of the page away from its default."""
+    keys = tuple(BASE["lowlevel"])
+    got = dc("""const away = { offset: 0.25, toneAt: 'Near 1 kHz, clear of mains and USB lines' }, F = QA.S.schema.groups.lowlevel, out = []; await go('lowlevel');
+      for (const what of F.what.choices) for (const offsetPlan of F.offsetPlan.choices) for (const i of [0, 1]) { await set({ lowlevel: Object.assign({ what, offsetPlan }, away) }); const b = $$('#panels .panel-defaults')[i]; if (!b) continue;
+        const was = plain(QA.S.server.settings.lowlevel), card = b.closest('.panel'), shown = Array.from(card.querySelectorAll('[data-set^="lowlevel."]')).map((e) => e.dataset.set.slice(9)), other = plain(QA.S.server.settings.dac);
+        const want = shown.some((k) => was[k] !== F[k].default); if (want) { b.click(); await until(() => shown.every((k) => QA.S.server.settings.lowlevel[k] === F[k].default)); await QA.settled(); draw(); }
+        out.push([text(card.querySelector('b')), Array.from(new Set(shown)).sort(), b.dataset.keys.split(',').map((k) => k.slice(9)).sort(), was, plain(QA.S.server.settings.lowlevel), JSON.stringify(other) === JSON.stringify(QA.S.server.settings.dac), b.disabled === !want]); } return out;""")
+    assert len(got) == 2 * (6 + 3)                                          # (three of the tests have a card of their own settings)
+    for title, shown, named, was, now, dac_same, state in got:
+        assert shown == named and dac_same and state, (title, was)
+        assert {k: now[k] for k in keys} == {k: BASE["lowlevel"][k] if k in shown else was[k] for k in keys}, (title, was, now)
+
+
+@pytest.mark.parametrize("form", ("PCM", "DSD"))
+def test_the_dac_page_s_settings_are_not_marked_on_these_pages(dc, form):
+    dc.put(dac=dict(PCM if form == "PCM" else DSD, player="I play them", conversion=[c for c in ST.SCHEMA["dac"]["conversion"].choices if c != ST.SCHEMA["dac"]["conversion"].default][0]))
+    got = dc("""const out = {}; for (const p of %s) { await go(p); const c = cardOf('Signal source'); out[p] = [c.querySelectorAll('[data-set^="dac."]').length, c.querySelectorAll('.away, .own-line, .panel-defaults, [data-act="setting-reset"]').length]; } return out;""" % json.dumps(PAGES))
+    assert all(n > 2 and marks == 0 for n, marks in got.values()), got
+
+
+# -- the width of a number's field ------------------------------------------------------------------------------------------------------------
+def test_the_field_of_dc_offset_alone_is_wider_than_150_px_beside_its_label(dc):
+    """docs/ui-rules.md, rule 2: in a card under 430 px a number's field is 150 px beside its label. The unit of DC offset has three words."""
+    dc.put(**ALL)
+    got = dc("""const out = {}; for (const [p, k] of [['lowlevel', 'lowlevel.offset'], ['dac', 'dac.seed']]) { await go(p); await look('A', false, false); const r = rowOf(k), f = r.querySelector('.field'), u = f.querySelector('span'); out[k] = [r.closest('.panel').getBoundingClientRect().width, f.getBoundingClientRect().left > r.querySelector('.row-label').getBoundingClientRect().right - 1, Math.round(f.getBoundingClientRect().width), u ? u.getClientRects().length : 1]; } return out;""", 1150)
+    for k, most in (("lowlevel.offset", 200), ("dac.seed", 150)):
+        card, beside, w, lines = got[k]
+        assert 350 <= card < 430 and beside and w == most and lines == 1, got
+    css = (Path(__file__).resolve().parents[1] / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    assert re.findall(r'\.field\.numeric:has\(> \[data-set="([^"]+)"\]\) \{ max-width', css) == ["lowlevel.offset"]
+    rule = (Path(__file__).resolve().parents[1] / "docs" / "ui-rules.md").read_text(encoding="utf-8").split("## 2. Rows")[1].split("\n## ")[0]
+    assert "DC offset" in rule and "of full scale" in rule

@@ -1478,19 +1478,24 @@ def _parts_of(meas: str, s: dict, *, l1_dbfs: Optional[float] = None, input_bits
     raise ValueError(f"{meas!r} plays no digital signal: it is not one of {', '.join(DAC_ONLY + DAC_CAPABLE)}")
 
 
-PLANNED = ("tvf", "xtalk", "trend", "impulse")      # the converter runs whose plan the window shows before Run (plan_summary)
+PLANNED = ("tvf", "xtalk", "trend", "impulse", "lowlevel")      # the converter runs whose plan the window shows before Run (plan_summary)
 
 
-def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
+def plan_summary(meas: str, s: dict, *, input_bits: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """What a converter run of `meas` will play under settings `s`, for the window before Run, worked out by plans()
     itself (never a second copy of its arithmetic): {"points": n, "parts": k} for a sweep (tvf, xtalk), the tones it plays
     (the sweep's points with what the standard adds, 997 Hz at the response level among them) and the parts played;
     {"samples": n, "spacingS": s, "parts": k} for Data logging; {"sweepS", "fileS", "parts", "captureHz", "mostSweeps", "tooLong", "secondEchoS"}
     for the impulse and step response: its one test file's sweep and its whole length, header and all, the most sweep
     averages that fit in one recording at the analyzer's sample rate, why it fits in none (words, or None), and how far from
-    the peak the second harmonic's echo lies; {"refused": words} where plans() refuses, in its own words; None for any other measurement."""
+    the peak the second harmonic's echo lies; {"offsets": [{"asked", "played", "lowered"}]} for Low-level
+    signals, the DC offsets of its tones as fractions of full scale (none where the test chosen, or DSD, plays none);
+    {"refused": words} where plans() refuses, in its own words; None for any other measurement. input_bits: the DAC's input
+    word length in force, as plans() takes it."""
     if meas not in PLANNED:
         return None
+    if meas == "lowlevel":
+        return {"offsets": _offsets_planned(s, input_bits)}
     try:
         ps = _parts_of(meas, s)                         # (specifications only: nothing opened, nothing played)
     except (E.MeasureError, ValueError) as e:
@@ -1511,6 +1516,33 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
     fs = sorted({float(p.spec.freq) for p in ps if p.name.startswith(head) and p.spec.freq is not None})
     # (0.39.0: its first and last tone too, for the window to say the plan it will play)
     return {"points": len(fs), "parts": len(ps), "firstHz": fs[0] if fs else None, "lastHz": fs[-1] if fs else None}
+
+
+def _offsets_planned(s: dict, input_bits: Optional[int]) -> List[Dict[str, Any]]:
+    """Each DC offset that a Low-level signals run plays a tone on: as asked, and as played, both as fractions of full scale, and
+    whether that is lower than asked (more than the rounding to a whole LSB). As played: what _offset_lsbs gives and, within a few LSBs
+    of the largest that fits, what the signal made for it sits on (dac.signals.exact takes a last LSB off there where the tone's true
+    peak needs it), as the result reads it."""
+    from dac import signals as _S
+    d, g = dac_settings(s), _group(s, "lowlevel")
+    if d.get("format") == "DSD" or str(g.get("what")) not in ("Tone on an offset", "All"):
+        return []
+    P = _offset_pcm(d, _word(d, input_bits))
+    fs = float(2 ** (P.bits_for("offset-tone") - 1))
+    lo, hi = _EX.offset_limits(P.bits_for("offset-tone"), 10.0 ** (_EX.OFFSET_TONE_DBFS / 20.0) * fs, P.dither == "tpdf")
+    out = []
+    for x, (asked, lsb) in zip(_offset_fractions(g), _offset_lsbs(P, g)):
+        if not lo + _EX.OFFSET_TONE_TRIES < lsb < hi - _EX.OFFSET_TONE_TRIES:
+            lsb = int(round(float(np.mean(_S.make(P.spec("offset-tone", offset_lsb=lsb)).ideal))))
+        out.append({"asked": x, "played": lsb / fs, "lowered": asked != lsb})
+    return out
+
+
+def _offset_pcm(d: Dict[str, Any], word: Optional[int]) -> _Pcm:
+    """What the tone on an offset shares with every PCM part of the run, for its offsets alone."""
+    return _Pcm(rate=int(d["rate"]), bits=int(d["bits"]), dither="tpdf" if d.get("dither") == "Triangular" else "off",
+                seed=int(d.get("seed", 1)), acquisition_s=1.0, l1=0.0, edge=float(d.get("bandEdge", _T.UPPER_BAND_EDGE_HZ)),
+                word=word)
 
 
 XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: the standard's "
@@ -1616,9 +1648,7 @@ def plan_notes(meas: str, s: dict, ps: Sequence[Plan], *, input_bits: Optional[i
         out.append(LOWTONE_1K_WORDS if abs(f - LOWTONE_HZ) < 1e-9 else
                    LOWTONE_CLEAR_WORDS.format(f=_X.num(f, "Hz", n=6), secs=_X.num(by["lowtone"].seconds, "s")))
     if any(nm.startswith("offset:") for nm in by):
-        P = _Pcm(rate=int(d["rate"]), bits=w, dither="tpdf" if d.get("dither") == "Triangular" else "off",
-                 seed=int(d.get("seed", 1)), acquisition_s=1.0, l1=0.0, edge=float(d.get("bandEdge", _T.UPPER_BAND_EDGE_HZ)),
-                 word=word)
+        P = _offset_pcm(d, word)
         fs = float(2 ** (P.bits_for("offset-tone") - 1))
         for asked, lsb in _offset_lsbs(P, _group(s, "lowlevel")):
             if asked != lsb:

@@ -8005,15 +8005,17 @@ class Controller:
 
     def _dac_plan_now(self, s: dict) -> Dict[str, Any]:
         """{meas: dacsource.plan_summary} for the converter runs whose plan the window shows, under settings s, kept while
-        the settings it reads stay the same (the state is asked for often; the plan only changes with them)."""
+        the settings it reads, and the DAC's input word length in force, stay the same (the state is asked for often; the plan
+        only changes with them)."""
         from . import dacsource as DS
-        key = json.dumps([s.get(g) for g in ("dac",) + DS.PLANNED], sort_keys=True, default=str)
+        in_bits, _how = DS.input_word_length(s, self._dac_levels(s))
+        key = json.dumps([in_bits] + [s.get(g) for g in ("dac",) + DS.PLANNED], sort_keys=True, default=str)
         hit = getattr(self, "_dac_plan_kept", None)
         if hit is None or hit[0] != key:
             out = {}
             for m in DS.PLANNED:
                 try:
-                    out[m] = DS.plan_summary(m, s)
+                    out[m] = DS.plan_summary(m, s, input_bits=in_bits)
                 except Exception as e:                 # noqa: BLE001  (settings it can't plan from: said, never a broken state)
                     out[m] = {"refused": str(e)}
             hit = self._dac_plan_kept = (key, out)
