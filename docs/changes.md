@@ -3,6 +3,10 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+This is a record: the maintainer adds an entry at each release. An older entry describes the program as it was then, so
+something in it can have changed since. To find when something changed, search for its name in the window or in the
+code. To read about one release, search for `## Version`.
+
 ## Version 0.73.0, 28 December 2026: result cards in stacks, and modified settings marked on the four DAC test pages
 
 **What changed.** On every measurement page, each result card is only as tall as its contents, with no gap below a

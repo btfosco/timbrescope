@@ -1,7 +1,8 @@
 # Playing test signals to a DAC
 
 This document explains how Timbrescope sends its test signals from the Mac to a DAC. The analyzer itself is a plain
-USB device and never goes through Core Audio; the Mac's audio output carries only what is played to a DAC.
+USB device and never goes through Core Audio. The Mac's audio output carries what is played to a DAC, and a run's residual
+when you press Listen. This page is for the app's user, and is kept up to date by hand.
 
 ## The three routes
 
@@ -16,7 +17,11 @@ and on every page that can measure a DAC.
 
 - **Test files** are WAV for PCM, and DSF or DSDIFF for DSD.
 - **Taking control of the device**: when Timbrescope plays to a device itself, it takes exclusive use of it, sets its
-  sample rate and format, and restores the original settings afterwards.
+  sample rate and a 24-bit format, unmutes it and **sets its volume to full (0 dB)**. Afterwards it restores the original
+  settings, also if the app quits or is killed. A setting that you changed yourself in the meantime stays as you set it.
+  What cannot be restored is shown in a banner.
+- **Loudspeakers**: an output that the Mac reports as its own loudspeakers is refused. A display, a receiver or a
+  headphone output is offered, with one more hookup check, because it plays the test signals at full level.
 - **DSD**: the Audio device route and automatic file playback play PCM only. For DSD, choose manual file playback and
   use a player that passes DoP through untouched.
 - **Path checks**: through an audio device, each run checks rate, word length, level and continuity. A run from test
@@ -24,8 +29,9 @@ and on every page that can measure a DAC.
 
 ## The compiled helper
 
-On first use, the DAC measurements need a small helper library, which Timbrescope compiles with the Mac's C compiler
-(`cc`). Homebrew's installation already provides the compiler.
+On first use, Timbrescope compiles a small helper library with the Mac's C compiler (`cc`) into a cache folder,
+`~/Library/Caches/Timbrescope/native`. Homebrew's installation already provides the compiler. Without the library, the
+calculations use slower code with the same method, and playing to an audio device is not available.
 
 ## How far this has been tried
 

@@ -1,8 +1,13 @@
 # Bench log
 
-The passes made on a real QA403: what was run, what it showed, what it found. One unit, on loopbacks (cables only,
-each output to its own input), so the figures are that analyzer's own. Each pass's summary is in `captures/`, by
-date; the scripts that made them are in `scripts/` and take `--by "who confirmed the hookup, and how"`.
+The passes made on a real QA403: what was run, what it showed, what it found. This is a record, newest first, kept
+by hand. All passes are on one unit, on loopbacks (cables only, each output
+to its own input) and, on 13 November 2026, a phono stage, so the analyzer's figures are that unit's own.
+
+The summaries are in `captures/`, by date, except those of 22 November 2026, which are kept outside the repository. Four
+folders of 13 and 14 November in `captures/` have a summary there and no entry here
+([captures/README.md](../captures/README.md)). The scripts are in `scripts/`; how each asks for the hookup's confirmation
+is in [testing.md](testing.md#checks-on-a-real-analyzer).
 
 What a loopback cannot show is listed in the README under "Checked on the simulated analyzer only".
 

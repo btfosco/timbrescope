@@ -1,7 +1,7 @@
 # What Timbrescope measures
 
 This document describes each measurement in full, the tools for making sense of the results, the window, and how
-Timbrescope names standards. The README has the summary.
+Timbrescope names standards. The README has the summary. It is written for the app's user and kept up to date by hand.
 
 ## Analogue measurements
 
@@ -50,15 +50,16 @@ Timbrescope names standards. The README has the summary.
   - **Path check**: every run checks the signal path by measurement. Through an audio device, the check covers rate,
     word length, level and continuity. A run from test files is checked for rate and word length only, because no
     check can detect a player's volume or equaliser.
-  - **Outcomes**: each check reports one of four outcomes: confirmed, not shown, cannot tell or failed.
+  - **Outcomes**: each check says what it found: confirmed, failed, not checked, inconclusive, limited by the analyzer, or
+    limited by the test signal, with the reason where it is not confirmed. (The API's words are in [api.md](api.md).)
   - **Levels and clock**: the DAC's maximum input and output levels, and its clock against the analyzer's.
   - **Standard measurements and more**: AES17-2020's measurements for converters, plus out-of-band content, the
     filter, low-level signals, noise modulation and the J-test.
   - **Impulse and step response**: how long the filter rings before and after the peak, and how far a step overshoots.
     The test file can be played on this computer or on any player.
   - **Against the analyzer**: every headline figure is compared with the analyzer's own and reported as verified, or
-    as an interval or a bound.
-  - **The analyzer's own figures**: click Characterise on the Analyzer page to measure the analyzer's own noise, harmonics,
+    as an interval or a bound. Where a figure needed for the comparison is missing, it is not judged.
+  - **The analyzer's own figures**: with no project open, click Characterise on the Analyzer page to measure the analyzer's own noise, harmonics,
     clip points, range steps, channel difference and polarity at 48, 96 and 192 kHz. Each input wiring has its own set.
     With balanced inputs the procedure measures every figure the unbalanced one does, by the same method, on the
     balanced loopback (OUT L+ to IN L+ and OUT L− to IN L−, the same for R), and it swaps both legs of each input for
@@ -72,9 +73,9 @@ Timbrescope names standards. The README has the summary.
 
 ### The 384 kHz sample rate
 
-Capture at 384 kHz reaches 192 kHz, for a DAC's output above the audio band. It is capture only: the analyzer never
+Capture at 384 kHz is for a DAC's output above the audio band. Its measurements read up to 172.8 kHz. It is capture only: the analyzer never
 plays at that rate. It is the fourth choice in the Analyzer page's sample-rate bar, "384 kHz · capture only". The
-choice is always shown, and it is greyed out until both parts of that analyzer's own 384 kHz check pass on its current
+choice is shown whenever a project is open, and it is greyed out until both parts of that analyzer's own 384 kHz check pass on its current
 firmware.
 
 - The check is on the Analyzer page. Its first part runs with nothing playing and the inputs shorted. In its second
@@ -89,7 +90,7 @@ firmware.
 - **Test sequences**: a test sequence measures one kind of device as a single job. Each step sets itself up, asks you
   for anything it needs, and is checked against a limit where it has one.
   - **Built in**: the analyzer itself (Analyzer baseline), a quick check, line stages, power amplifiers and headphone
-    amplifiers (each in valve and solid-state versions), phono stages (valve and solid-state, each at a moving-magnet
+    amplifiers (each in valve and solid-state versions, and one headphone sequence that measures into 330 Ω and 33 Ω), phono stages (valve and solid-state, each at a moving-magnet
     and a moving-coil level), and four sequences for DACs.
   - **Your own**: copy and change a built-in sequence, or write one from scratch.
   - **Running**: a sequence runs several measurements in a row. To make just one measurement, click Run on its page.
@@ -101,7 +102,8 @@ firmware.
 ## Making sense of the results
 
 - **A plain sentence** above every result says what was measured and what counts as good.
-- **The analyzer's baseline**: each result shows how far it lies above the analyzer's own noise and distortion.
+- **The analyzer's baseline**: each result shows how far it lies above the analyzer's own noise and distortion, once a
+  baseline is saved for that sample rate and wiring.
 - **Noise broken down**: hum separated from hiss, and the parts that make up a THD+N figure.
 - **Polarity and shape**: absolute polarity, the symmetry of the positive and negative peaks, and the bend in the
   transfer curve.
@@ -134,12 +136,13 @@ firmware.
   - The Guide, and any prompt to rewire the bench, show the same drawing.
 - **Finding and typing**: a search box finds a measurement by any of its settings. Fields accept values as you would
   write them, such as 1k or 100 mV.
-- **Undo**: undo and redo for settings, and Reset card on every card.
+- **Undo**: undo and redo for settings, and Reset card on every card of the measurement pages.
 - **Guide**: a searchable Guide holds a first measurement step by step, the words used, and a handbook for testing
   line stages, power amplifiers and other devices.
 - **Menus and keys**: the menu bar greys out items that would do nothing, and keyboard shortcuts cover the main
   actions.
-- **Reconnection**: if the analyzer is unplugged, Timbrescope looks for it and reconnects by itself.
+- **Reconnection**: if the analyzer is unplugged, Timbrescope looks for it for a quarter of an hour and reconnects by
+  itself. Automatic reconnection, on the Analyzer page, turns this off.
 
 ## How standards are named
 

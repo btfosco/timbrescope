@@ -1,5 +1,9 @@
 # Sources cited in the DAC code
 
+This page is a reference for contributors: look up here what a citation in a comment means. It is kept by hand.
+`tests/test_fix_docs-dac-sources-md_index.py` and `tests/test_fix_dac-meas-lowlevel_source_names.py` check parts of it.
+None of the sources is in the repository.
+
 The comments and docstrings of the DAC measurements cite where each measurement and technique comes from. A
 citation is a key from this page in square brackets, followed by the place in the source: a clause, section,
 equation, table, figure or page. For example `[AES17 6.3.5]`, `[BS.468-4 Table 1]`, `[Heinzel 2002, eq. 23]`,
@@ -12,8 +16,8 @@ says how.
 A few papers are not cited by key but named in the prose of a comment, by author and AES paper number, for example
 "Harpe, Reefman and Janssen, AES paper 5845, 2003, §3.1". Their rows say so, and count those mentions instead.
 
-The last column counts the citations in the code (the number in brackets), most first, as they stood when
-this page was written.
+The last column counts the citations in the code (the number in brackets), most first, as they stood on
+25 November 2026. The code has grown since: use the column to find a file, not as a present count.
 
 ## Standards and format specifications
 
@@ -70,7 +74,11 @@ this page was written.
 | `[design errata E14]`, `[design errata, "Full scale"]` | The errata to that specification. Where the two differ, the code follows the errata |
 | `[design F4/F5 3]`, `[design F10 step 1, 5]` | The two short specifications for the window's costs and overlap, and for analysing a saved capture again |
 
-These are cited 2446 times in the code and 1118 times in the tests.
+These are cited about 2,700 times in the code and about 1,500 times in the tests at version 0.72.0.
+
+**The design specification is not in the repository**, nor are its errata and the two short specifications. The code
+and the tests are the authority: where a comment cites `[design …]`, read the code beside it and the test that names the
+same place. Do not write new `[design …]` citations.
 
 ## Sources named in words
 

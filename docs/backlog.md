@@ -6,6 +6,10 @@ updated with every release: an item is ticked in the commit that releases it.
 
 Last updated: 28 December 2026, at version 0.73.0.
 
+This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
+items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
+GitHub issue ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+
 ## Next, in this order (decided 4 December)
 
 1. **All the presentation fixes first**: item 4 below, steps 6 to 10 and what is carried with them. Steps 6

@@ -1,5 +1,10 @@
 # Terminology: the plan of record
 
+This page is a rule and a record: which name the window uses for each thing, and why. The list that the program reads is
+`app/ui/terms.json`. Look a name up there first, and read here for the reason. It is kept by hand, and
+`tests/test_terms.py` holds the program's names to that list. [How the terminology is
+kept](#how-the-terminology-is-kept) says what to do for a new name.
+
 Decided by the owner on 12 December 2026; this file is the record of why each name was chosen. **Built in 0.23.0
 (part 1):** the settings, their choices and hints, the pages (Data logging, IMD, CMRR, Test sequences), Presets, the
 states (Continuous, Limit checking enabled and disabled, Generator off and on) and the button Recalculate. **Built in

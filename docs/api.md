@@ -1,5 +1,10 @@
 # Driving Timbrescope: the HTTP API
 
+This is the guide for writing a script. It is long, and is not meant to be read whole: start with
+[api-reference.md](api-reference.md), the generated list of every route and setting, then search this page for the route
+(such as `/hookup/confirm`) or the setting (such as `session.ceiling`), or use the [contents](#contents). It is kept up
+to date by hand; `tests/test_docs.py` checks that it names every route and every method of the client.
+
 Everything the app's window does goes through a local HTTP API, so a script can do anything the window
 can: connect, change any setting, confirm the hookup (after the person at the bench has), run
 measurements and sequences, go live, read results, graphs and readings, overlay runs, make reports, open and make
@@ -118,6 +123,7 @@ In another:
 from app.client import Client
 
 c = Client()                                   # finds the running app through ~/.timbrescope/api.json
+assert c.status()["demo"], "another Timbrescope is running, not the demo: quit it first"
 c.new_project("First script")                  # a run needs a project to be saved in
 c.set(thd={"freq": 1000, "level": -6})         # 1 kHz at -6 dBV, on Level & distortion
 print(c.hookup()["checks"])                    # what has to be true of the bench before a tone plays
@@ -177,8 +183,9 @@ streams before it ran), at real time in those that do (live mode, a sweep seen g
 a sequence's progress line). A shard that fails doesn't stop the others; every shard's log and result are then saved in
 one folder, and said where (each shard's own data folder is still removed as it ends). Stopped (Ctrl-C, or SIGTERM or
 SIGHUP to it), it stops every shard as that signal stops the app, says how far each got, and leaves nothing behind. `--smoke-timeout S` is each shard's (default 300 s).
-`--smoke-serial` runs the whole sequence in one window at real time, as before the shards (about fifteen minutes;
-`--smoke-timeout` is then the whole of it, default 1500 s), and `--smoke-shard NAME` runs one shard in this process.
+`--smoke --smoke-serial` runs the whole sequence in one window at real time, as before the shards (about fifteen minutes;
+`--smoke-timeout` is then the whole of it, default 1500 s). `--smoke-serial` alone has no effect: the app opens as usual,
+on the analyzer if one is connected. `--smoke-shard NAME` runs one shard in this process.
 `--smoke-hw` runs its own sequence in one window on the real QA403 with the outputs off, as it always has (no tone
 plays, so it needs no hookup; `--smoke-timeout` is the whole of it, default 900 s).
 
@@ -8268,11 +8275,12 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
 ### A testing iteration after a code change
 
 1. `POST /api/v1/quit` (or quit the window), restart the app with the new code (`python -m app --headless`).
-2. `python -m pytest -q -n 6` (the tests on six workers) and `python -m app --smoke` (demo, no hardware: its shards at
-   once, about a minute).
+2. Run the tests of what you changed and `python -m app --smoke` (demo, no hardware: its shards at once, about a
+   minute). [testing.md](testing.md) says which check a change needs.
 3. On the bench, with the hookup the person has confirmed: `python scripts/app_api_check.py --by "<who, how>"
-   --out captures/<date>_<name>` runs every measurement through the API and writes `summary.txt`, `results.json` and
-   PNGs to compare with the last capture (for example `captures/2026-11-10_app_api_hw`).
+   --out <folder>` runs the main measurements through the API and writes `summary.txt`, `results.json` and PNGs. Compare
+   the summary with an earlier one (for example `captures/2026-11-10_app_api_hw`). Choose a folder outside the
+   repository: recordings and pictures from a real analyzer are not committed.
 4. `python -m app --smoke-hw` checks the window on the QA403 with the outputs off.
 
 ### Output impedance, with the load swap
