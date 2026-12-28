@@ -3000,6 +3000,8 @@
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   // Which tiles show: the window's own choice, page by page
   QA.on('tiles-more', () => { const pg = QA.page(); QA.S.ui.tilesAll = QA.S.ui.tilesAll || {}; QA.S.ui.tilesAll[pg] = !QA.S.ui.tilesAll[pg]; QA.render(); });
+  // Result layout, in what the button Cards opens: a preference of the app, as Script and sequence runs is (a click on the one in force: nothing)
+  QA.on('result-layout', (t) => { if (t.dataset.v !== QA.present.resultLayout()) call(() => QA.patch('/api/v1/prefs', { resultLayout: t.dataset.v })); });
   QA.on('tiles-edit', () => { QA.S.ui.tilesEdit = QA.S.ui.tilesEdit === QA.page() ? null : QA.page(); QA.render(); });
   QA.on('tile-toggle', (t) => {
     const pg = QA.page(), k = t.dataset.key, cur = (QA.S.ui.tilesOff[pg] || []).slice();

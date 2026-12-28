@@ -5138,6 +5138,57 @@
    "value": 60
   },
   {
+   "name": "Result layout",
+   "kind": "setting",
+   "hint": "How the results on a measurement page are laid out.",
+   "basis": "plain engineering wording, for the owner's choice of 28 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Stacked columns",
+   "kind": "choice",
+   "hint": "",
+   "basis": "the owner, 28 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [],
+   "value": "columns",
+   "shownInPlace": true
+  },
+  {
+   "name": "Ledger",
+   "kind": "choice",
+   "hint": "",
+   "basis": "the owner, 28 December 2026",
+   "was": [],
+   "status": "decided",
+   "built": true,
+   "of": [],
+   "value": "ledger",
+   "shownInPlace": true
+  },
+  {
+   "name": "Left / Both",
+   "kind": "column",
+   "hint": "The left channel, or one figure for both.",
+   "basis": "the owner, 28 December 2026, in the picture of the ledger",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
+   "name": "Right",
+   "kind": "column",
+   "hint": "The right channel.",
+   "basis": "the owner, 28 December 2026, in the picture of the ledger",
+   "was": [],
+   "status": "decided",
+   "built": true
+  },
+  {
    "name": "Automatic reconnection",
    "kind": "setting",
    "hint": "What the app does when the analyzer is reconnected.",

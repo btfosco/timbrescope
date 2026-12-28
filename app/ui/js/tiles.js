@@ -483,7 +483,7 @@
     tiles.forEach((t) => { t.style.minHeight = ''; });                     // as tall as what it holds now asks for
     const now = {};
     tiles.forEach((t, i) => { now[name(t, i)] = t.getBoundingClientRect().height; });
-    held = QA.tilesHeld(held, [page, el.clientWidth, el.className, tiles.map(name).join(' ')].join('|'), now);
+    held = QA.tilesHeld(held, [page, el.clientWidth, el.className, QA.present ? QA.present.resultLayout() : '', tiles.map(name).join(' ')].join('|'), now);
     // (the height read is the tile's whole box, padding and border in: the least height is set of the same box)
     tiles.forEach((t, i) => { t.style.boxSizing = 'border-box'; t.style.minHeight = held.h[name(t, i)] + 'px'; });
   };

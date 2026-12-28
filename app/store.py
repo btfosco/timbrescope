@@ -52,7 +52,9 @@ DANGLING_WORDS = "it is a link that points to nothing"
 MARKER_WORDS = ("carries the built-in marker (\"builtin\": true), so it isn't read as one of yours: take that line out to "
                 "make the file yours")
 DEFAULT_PREFS = {"openLastAtStart": False,
-                 "followRuns": True}       # the window goes to a measurement when something starts it running
+                 "followRuns": True,       # the window goes to a measurement when something starts it running
+                 "resultLayout": "columns"}                     # how a measurement page lays its results out
+PREF_CHOICES = {"resultLayout": ("columns", "ledger")}          # (cards in stacks; one result per row)
 
 
 LOG_KEEP = 500                  # log entries kept in the project file; older ones go to log.old.jsonl beside it
@@ -2132,7 +2134,9 @@ class Store:
         return True
 
     def prefs(self) -> dict:
-        return dict(DEFAULT_PREFS, **(self._read("prefs") or {}))
+        p = dict(DEFAULT_PREFS, **(self._read("prefs") or {}))
+        # (a stored choice that this version doesn't know: the default, as the window shows it)
+        return {k: DEFAULT_PREFS[k] if k in PREF_CHOICES and v not in PREF_CHOICES[k] else v for k, v in p.items()}
 
     def set_prefs(self, patch: dict) -> dict:
         p = self.prefs()
@@ -2140,6 +2144,8 @@ class Store:
             if k not in DEFAULT_PREFS or not isinstance(v, type(DEFAULT_PREFS[k])):
                 raise ValueError(f"preference {k!r}: expected one of {sorted(DEFAULT_PREFS)} with a "
                                  f"{type(DEFAULT_PREFS.get(k, '')).__name__} value")
+            if k in PREF_CHOICES and v not in PREF_CHOICES[k]:
+                raise ValueError(f"preference {k!r}: expected one of {', '.join(map(repr, PREF_CHOICES[k]))}, not {v!r}")
             p[k] = v
         self._write("prefs", p)
         return p

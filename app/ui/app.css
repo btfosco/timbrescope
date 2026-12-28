@@ -1164,6 +1164,7 @@ td.stream { text-align: left; }
 /* the cards of a page built on its presentation: the stimulus beside the title, the value and its unit never apart,
    the percentage beside a ratio, small; "below the noise" unlike a figure measured; the run's analysis mode above */
 .pc .tile-head .pc-stim { color: var(--text-3); font-weight: 500; white-space: normal; min-width: 0; }
+.pc .tile-head .pc-stim .nw { font: inherit; color: inherit; }
 /* a card's head: its title, the stimulus and a grade's chip wrap within the card, never past its edge */
 .pc .tile-head { flex-wrap: wrap; row-gap: 2px; }
 .pc > .tile { border: 0; padding: 0; background: transparent; box-shadow: none; }
@@ -1506,6 +1507,46 @@ details.menu:not([open]) > .menu-items { display: none; }
 /* the cards' buttons in the room the last row of cards leaves (QA.cardsStack, 1240 to 1439 wide): at the foot of that
    room, wrapping there, All results at the right */
 .cards-bar.in-row { flex-wrap: wrap; align-content: flex-end; row-gap: 6px; margin-top: 0; padding-bottom: 2px; }
+/* the ledger (Result layout, docs/ui-rules.md, rule 1): one result per row, each part of it in a column of its own. The columns' widths come from
+   the ledger's width alone, never from what a row holds, so they are the same in every row and a live figure moves none of them */
+.cards.ledger { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.cards.ledger > :is(.pc, .pc-key) { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) 104px 58px; gap: 1px 8px; align-items: center; align-content: center; padding: 4px 10px; }
+.cards.ledger > .pc-key { padding: 0 11px; font-size: 11px; color: var(--text-3); }
+.cards.ledger > .pc { min-height: 34px; }
+.cards.ledger > .pc > .tile-head { display: block; min-height: 0; }
+.cards.ledger > .pc > .tile-head .pc-namebox { display: inline; }
+.cards.ledger > .pc > .tile-head .pc-stim { margin-left: 4px; font-size: 11px; }
+.ledger .pc-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 8px; align-items: start; }
+.ledger .pc-figs > :only-child { grid-column: 1 / -1; }
+.ledger .pc-figs.right > :only-child { grid-column: 2; }
+/* (a second figure follows the first; where there is no room for it, it goes under the first, not under the channel's mark. A unit of two
+   words, "dB CCIR-RMS", breaks between them) */
+.ledger .pc .trow { column-gap: 8px; } .ledger .pc .trow .ch { margin-right: 0; } .ledger .pc .trow .tsub { margin-left: 0; text-align: left; }
+.ledger .pc .trow:has(> .ch:is(.l, .r)) { padding-left: 24px; } .ledger .pc .trow > .ch:is(.l, .r) { margin-left: -24px; }
+.ledger .pc .trow .tfig { max-width: 100%; } .ledger .pc .trow .tunit { white-space: normal; }
+.ledger .pc-state { display: flex; flex-wrap: wrap; gap: 3px 6px; min-width: 0; }
+.ledger .pc-state :is(.stand, .fv) { flex: 0 1 auto; white-space: normal; }
+.ledger .pc-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.ledger .pc-acts .pc-toggle { height: 22px; padding: 0 7px; margin: 0; }
+.ledger .pc-says { grid-column: 2 / -1; }
+.ledger .pc-says > .pc-rule { margin-top: 0; }
+.cards.ledger > .pc.fail { border-color: var(--danger); box-shadow: inset 3px 0 0 var(--danger); }
+.cards.ledger > .pc.fail.on { box-shadow: inset 3px 0 0 var(--danger), 0 0 0 1px var(--accent); }
+.ledger .pc.fail .pc-rule:not(.pc-note) { color: var(--danger); }
+.ledger .pc.planned > .pc-state { grid-column: 3 / -1; }
+.ledger > .cards-bar, .ledger > .pc-missing { margin-top: 6px; }
+/* (too narrow for a figure beside its result's name: the name, the standing and Detail on one line, the figures under them) */
+@container (max-width: 619.98px) {
+  .cards.ledger > .pc-key { display: none; }
+  .cards.ledger > .pc { grid-template-columns: minmax(0, 1fr) 104px 58px; }
+  .cards.ledger > .pc > .pc-figs { grid-area: 2 / 1 / 3 / 4; }
+  .cards.ledger > .pc > .pc-says { grid-column: 1 / -1; }
+  .ledger .pc.planned > .pc-state { grid-column: 2 / -1; }
+}
+/* the first line of what the button Cards opens: Result layout */
+.cards-choose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 2px 8px; font-size: 12px; }
+.cards-choose .cc-name { font-weight: 600; color: var(--text-2); }
+.cards-choose .segs { flex-flow: row; --seg: 0 0 auto; }
 /* a measurement's settings under (or over) its results: panels as wide as the column would make them, two across in a
    column of 600 to 900, never three too narrow for their heads */
 main.meas .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }

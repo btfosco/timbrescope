@@ -762,6 +762,16 @@ The program playing to a DAC itself added these; the two record rows are on the 
 - No setting was added: **Playback device** (`dac.device`) is shown also for File playback with Playback mode
   Automatic ("This computer"), where the program has the computer's audio devices.
 
+## Result layout (28 December 2026)
+
+The owner's words for its two choices: "how about we give the user layout options?  The two choices can be stacked columns, and ledger."
+
+| Name | What it is | Basis |
+|---|---|---|
+| Result layout | how the results on a measurement page are laid out (`resultLayout`) | plain engineering wording; "result" by rule 4 |
+| Stacked columns, Ledger | its choices: the result cards in stacks; one result per row | the owner's own wording |
+| Result, Left / Both, Right, Status | the ledger's column heads | Result and Status as in the tables; the others from the picture the owner saw |
+
 ## How the terminology is kept
 
 Renaming once is not enough: the next change can coin a new phrase or use two words for one thing. These are

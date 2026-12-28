@@ -67,8 +67,9 @@
     // (in the page's words for "not run yet", and where the DAC check must come first, what the run line says there)
     const word = 'Not run yet' + (QA.dacUnchecked && page !== 'dac' && QA.dacUnchecked(page) ? ' · the DAC check comes first' : '');
     const figs = pl.figures.slice().sort((a, b) => a.order - b.order).slice(0, pl.cardsMost || CARDS);
-    return `<div class="cards-box"><div class="cards planned${figs.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${figs.map((f) => `<div class="pc planned" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name))}</span></span></div>`
-      + `<div class="pc-figs"><span class="pc-empty" aria-hidden="true">—</span></div><div class="pc-foot"><span class="muted">${esc(word)}</span></div></div>`).join('')}</div></div>`;
+    const foot = `<span class="muted">${esc(word)}</span>`;
+    return `<div class="cards-box"><div class="cards planned${gridClass(page, figs.length)}">${ledger() ? ledgerHead() : ''}${figs.map((f) => `<div class="pc planned" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name))}</span></span></div>`
+      + `<div class="pc-figs"><span class="pc-empty" aria-hidden="true">—</span></div><div class="${ledger() ? 'pc-state' : 'pc-foot'}">${foot}</div></div>`).join('')}</div></div>`;
   };
   P.plannedViewSeg = (page) => {
     const pl = P.dacPlanned(page);
@@ -553,6 +554,19 @@
     return `<span class="fv ${w[0]}"${rule ? ` tabindex="0" data-tip="${esc(rule)}" aria-describedby="${QA.tipId(rule)}"` : ''}>${esc(w[1])}</span>`;
   };
 
+  // How the results of a page are laid out (the preference `resultLayout` of GET /state): the cards in stacks, or a ledger, one result per row
+  P.LAYOUTS = [{ v: 'columns', label: 'Stacked columns' }, { v: 'ledger', label: 'Ledger' }];
+  P.resultLayout = () => (((QA.S.server || {}).prefs || {}).resultLayout === 'ledger' ? 'ledger' : 'columns');
+  const ledger = () => P.resultLayout() === 'ledger';
+  const gridClass = (page, n) => (ledger() ? ' ledger' : n === 4 ? ' four' : '') + (P.dacOnly(page) ? ' dac-only' : '');
+  // (the first line of what the button Cards opens, on every page)
+  const layoutChoice = () => `<div class="cards-choose"><span class="cc-name">Result layout</span>${QA.infoBtn('result_layout', QA.about('Result layout'), { name: 'Result layout' })}`
+    + QA.choice({ attrs: 'data-act="result-layout"', value: P.resultLayout(), options: P.LAYOUTS, name: 'Result layout', ck: 'result-layout' }).html + '</div>';
+  // the ledger's heading, over its first row: a page whose one figure is no channel's (a part on the jig) names it as its tables do. Each
+  // figure carries its channel, so a reader is not told the heading's words again
+  const ledgerHead = (cols) => { const one = (cols || []).length === 1 && ['L', 'R', 'LR'].indexOf(cols[0][0]) < 0;
+    return `<div class="pc-key" aria-hidden="true"><span>Result</span><span class="pc-figs">${one ? `<span>${esc(cols[0][1])}</span>` : '<span>Left / Both</span><span>Right</span>'}</span><span>Status</span></div>`; };
+
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
   // a figure that is all zeros carries no sign ("−0.000" is drawn "0.000", as QA.m draws it); any other keeps its own
   const unsigned0 = (t) => String(t).replace(/(^|[\s(<>])[−-](0(?:\.0+)?)(?![\d.])/g, '$1$2');
@@ -580,7 +594,9 @@
     const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
     // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)
-    const words = String(f.name).split(' '), last = words.pop(), info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name, { name: f.name }) : '';
+    const words = String(f.name).split(' '); let last = words.pop();
+    if (words.length && /class="nw"/.test(QA.keepUnits(esc(words[words.length - 1] + ' ' + last)))) last = words.pop() + ' ' + last;      // ("at 1 kHz": the unit with its figure)
+    const info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name, { name: f.name }) : '';
     // (the (i) a button of its own beside the name, never inside the name the keyboard reaches; a word joiner keeps it
     // on the name's last line)
     // (the name the keyboard reaches is one element, its hover line on it, the whole name its label; the (i) a button of
@@ -592,17 +608,24 @@
       ? (f.hover ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}<span class="sr"> ${esc(last)}</span></span> <span class="nw"><span class="pc-name-end" aria-hidden="true">${QA.keepUnits(esc(last))}</span>${info}</span></span>`
         : `<span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end">${QA.keepUnits(esc(last))}</span>${info}</span></span>`)
       : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
-    return `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}"><div class="tile-head">${name}${sn ? `<span class="pc-stim">· ${esc(sn)}</span>` : ''}<span class="grow"></span>${gradeChip(p, f, r)}</div>`
-      + `<div class="pc-figs">${cellHtml(page, f, p)}</div>`
-
-      // (0.52.0, G-a) where rounding hides on which side of the limit the figure lies, the line gives the figure graded with
-      // the decimals that show it ("Limit check: THD+N, at most −80.02 dB · graded L −80.04 dB")
-      + (gradeChip(p, f, r) && (p.grade || {}).rule && !/ungraded/.test(gradeChip(p, f, r)) ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}${Object.keys(p.grade.atLimit || {}).length ? escNb(' · graded ' + Object.keys(p.grade.atLimit).map((c) => c + ' ' + p.grade.atLimit[c]).join(', ')) : ''}</div>` : '')
-      // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
-      + (f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '')
-      // (what is said of its figures stands under them, over the foot, so that the foot is the last line of every card)
-      + reason
-      + `<div class="pc-foot"><span class="pc-stands">${chips(f, tabled(p))}</span>${toggle}${tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : ''}</div></div>`;
+    const stim = sn ? `<span class="pc-stim">· ${escNb(sn)}</span>` : '', grade = gradeChip(p, f, r), graded = grade && !/ungraded/.test(grade);
+    // (0.52.0, G-a) where rounding hides on which side of the limit the figure lies, the line gives the figure graded with
+    // the decimals that show it ("Limit check: THD+N, at most −80.02 dB · graded L −80.04 dB")
+    const rule = graded && (p.grade || {}).rule ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}${Object.keys(p.grade.atLimit || {}).length ? escNb(' · graded ' + Object.keys(p.grade.atLimit).map((c) => c + ' ' + p.grade.atLimit[c]).join(', ')) : ''}</div>` : '';
+    // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
+    const note = f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '';
+    const stands = `<span class="pc-stands">${chips(f, tabled(p))}</span>`;
+    const detail = tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : '';
+    const box = (cls, inner) => `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}${cls}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}">${inner}</div>`;
+    // (the ledger's row: the same pieces, each in a column of its own; what is said of the figures under them. A right channel's figure
+    // alone stands in the right channel's column)
+    if (ledger()) {
+      const said = rule + note + reason, per = Object.keys(f.per || {});
+      return box(graded && p.grade.own === 'fail' ? ' fail' : '', `<div class="tile-head">${name}${stim}</div><div class="pc-figs${per.length === 1 && per[0] === 'R' ? ' right' : ''}">${cellHtml(page, f, p)}</div>`
+        + `<div class="pc-state">${grade}${stands}</div><div class="pc-acts">${toggle}${detail}</div>${said ? `<div class="pc-says">${said}</div>` : ''}`);
+    }
+    // (what is said of its figures stands under them, over the foot, so that the foot is the last line of every card)
+    return box('', `<div class="tile-head">${name}${stim}<span class="grow"></span>${grade}</div><div class="pc-figs">${cellHtml(page, f, p)}</div>${rule}${note}${reason}<div class="pc-foot">${stands}${toggle}${detail}</div>`);
   };
   // the figures with no reading at all, said in the one line of what wasn't measured: never one whose tile says something
   // beside its dashes (a foot: a repeatability, a method), which is drawn as the card it is, its foot in its Detail
@@ -1360,8 +1383,8 @@
     if (!el || !el.querySelectorAll) return;
     const live = QA.cardsLive(page), held = QA.S.cardsTwo || (QA.S.cardsTwo = {});
     if (!live) delete held[page];
-    const grids = Array.prototype.slice.call(el.querySelectorAll('.cards'));
-    grids.forEach(unstack);                                          // (measured in the columns that fit now, not in those of before)
+    const all = Array.prototype.slice.call(el.querySelectorAll('.cards')), grids = all.filter((c) => !c.classList.contains('ledger'));      // (a ledger has no stacks)
+    all.forEach(unstack);                                            // (measured in the columns that fit now, not in those of before)
     Array.prototype.forEach.call(el.querySelectorAll('.cards.four'), (c) => {
       if (live && held[page]) { c.classList.remove('row4'); return; }
       c.classList.add('row4');
@@ -1481,7 +1504,7 @@
       + sum + (stale || p.summary || ahead ? '' : notes)
       // (what every card of the page is read against, where it is not each figure's own: said once, above them)
       + (p.pageNote ? `<div class="pc-page-note muted">${escNb(p.pageNote)}</div>` : '')
-      + `<div class="cards-box"><div class="cards${list.length === 4 ? ' four' : ''}${P.dacOnly(page) ? ' dac-only' : ''}">${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
+      + `<div class="cards-box">${editing ? layoutChoice() : ''}<div class="cards${gridClass(page, list.length)}">${ledger() && list.length ? ledgerHead(p.columns) : ''}${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
       + (stale ? '' : laterNotes) + detailHtml(page, p, tiles) + (p.summary ? asPlayedHtml(page, p) : checksHtml(page, p));
   };
 

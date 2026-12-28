@@ -260,7 +260,7 @@ ACTIONS = {
     "note-cancel": LOOKS, "note-edit": "draft: PUT /runs/r0001/note", "note-save": "PUT /runs/r0001/note; PUT /runs/r0001/name",
     "outputs-off": "POST /outputs/off", "overlay-remove": "PUT /overlays/thd", "panel-defaults": "POST /settings/defaults", "setting-reset": "POST /settings/defaults", "panel-fold": LOOKS,
     "part-keep": "PUT /parts", "part-remove": "PUT /parts", "peak-reset": "POST /live/peak/reset", "pin-remove": LOOKS,
-    "png": "POST /export/png", "pref-open-last": "PATCH /prefs", "pref-follow": "PATCH /prefs",
+    "png": "POST /export/png", "pref-open-last": "PATCH /prefs", "pref-follow": "PATCH /prefs", "result-layout": "PATCH /prefs",
     "preset-apply": "POST /presets/thd/apply", "preset-delete": "DELETE /presets/thd/a name", "preset-save": "PUT /presets/thd",
     "project-browse": "POST /dialog", "project-close": "POST /project/close", "project-characterise": "POST /project/close; POST /analyzer/characterise/prepare", "project-reopen": "POST /projects/open", "project-delete": "DELETE /project",
     "project-export": "POST /dialog; POST /project/export", "project-new": "POST /projects", "new-wiring": "draft: POST /projects", "new-how": "draft: POST /projects", "new-seq": "draft: POST /projects", "new-seq-make": "draft: GET /recipes/quick",
@@ -346,7 +346,7 @@ def test_the_window_goes_to_what_a_script_runs(app):
     c.connect()
     c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise", "fr")})
     c.confirm_hookup(key=c.hookup()["key"], by="the audit")
-    assert c.state()["prefs"] == {"openLastAtStart": False, "followRuns": True}
+    assert c.state()["prefs"] == {"openLastAtStart": False, "followRuns": True, "resultLayout": "columns"}
     c.view(page="analyzer")
     c.run("thd", wait=True)
     assert c.view()["page"] == "thd"                          # a run brings its page up

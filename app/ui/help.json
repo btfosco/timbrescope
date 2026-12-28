@@ -2609,6 +2609,13 @@
     "The window remembers the choice page by page, on this Mac; it isn’t part of a project, and reports and the API still carry every result. One choice serves the cards of a run and the cards of continuous mode: a card hidden in one stays hidden in the other, and after a run."
    ]
   },
+  "result_layout": {
+   "title": "Result layout",
+   "paras": [
+    "Stacked columns suits the usual six to nine results and a wide page. Ledger suits many results: each has one line, with left beside right.",
+    "The app remembers the choice, and it applies to every measurement page. Both layouts show the same results."
+   ]
+  },
   "lt_tran": {
    "hover": "Compare a simulated run from LTspice with the measured one.",
    "title": "A simulated waveform’s distortion",
