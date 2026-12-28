@@ -3827,33 +3827,65 @@ record with any other flag fails the check as usual. Each record tested in this 
 `near` (the lines close to the tone, `hz` and `dbv`), `lineHz` and `lineDbv` (the strongest other line) and `noiseDbv`
 (dB re 1 V RMS).
 
-A record whose period comparison flagged a block (`periods.<ch>.flagged`) is judged by the size of the difference, given
-as the smallest slip that would make the block differ as much. From 100 ns (`PERIOD_SLIP_FAILS_S` in
-`dac/pathcheck.py`) the record fails, as with `"None"`. The bound is a time and not a share of the file's frame, because
-the size of a disturbance in time does not follow the sample rate. It is less than one transport frame or sample of any
-stream a player sends today (0.33 µs for DSD2048 in 32-bit frames or PCM at 3.072 MHz). A smaller difference is
-`cannot tell`, unless the tone's timing shows a lasting shift on either channel, as after a dropout, a repeat or a splice:
-then the record fails too. `reasons` gives `small-departure` for a record that is `cannot tell` in this way, its part has
-`smallDeparture` true and `figures.smallDepartures` lists these records. They do not fail the check, so later DAC
-measurements are not refused. With `"None"`, every flagged block fails, and none of the following fields exist.
+A record whose period comparison finds blocks that differ is not failed for that alone, as it is with `"None"`. The
+difference of the two periods is fitted, over 5 cycles of the lowest tone and at least 5 ms either side of the blocks,
+with what a slip would leave in it, at every place where the slip could lie, together with an offset that drifts or steps.
 
-- `periods.<ch>.slipS`: the size as a slip, in seconds, of the largest flagged block. It is null, and the record fails, if
-  no slip makes as much, or if the signal has no line to work it out from (an impulse, a gated tone).
+- **A change of the DC offset.** What only an offset can explain is taken out. A block that no longer stands out is not
+  flagged. The record then has `periods.<ch>.dcChange`: `volts` (the later period's offset less the earlier one's) and
+  `atS` (the places where it may lie), and `notes`, the sentence that its row shows. This does not change the record's
+  verdict. What the fit cannot tell from a slip counts as a slip.
+- **A slip.** The record fails if a slip of 100 ns (`PERIOD_SLIP_FAILS_S` in `dac/pathcheck.py`) or more cannot be ruled
+  out as the cause. The bound is a time and not a share of the file's frame, because the size of a disturbance in time
+  does not follow the sample rate. It is less than one transport frame or sample of any stream a player sends today
+  (0.33 µs for DSD2048 in 32-bit frames or PCM at 3.072 MHz).
+- **Anything else**, such as a short burst of noise, is `cannot tell`. `reasons` gives `small-departure` for such a
+  record, its part has `smallDeparture` true and `figures.smallDepartures` lists these records. They do not fail the
+  check, so later DAC measurements are not refused.
+
+A lasting shift is looked for in every record of one steady tone whose blocks the player's own tones do not move. After a
+slip, the tone comes earlier or later from there on. A shift of 100 ns or more fails the record, whether or not a block is
+flagged: a slip in the middle of a record of two periods changes most of its blocks, so none stands out. A smaller shift
+fails a record that has a flagged block, and makes any other `cannot tell` (`small-departure`). A slip of less than 100 ns,
+such as one DSD1024 bit (22 ns), is found only in this way, and not in a record where this test cannot be made.
+
+With `"None"`, every flagged block fails, and none of the following fields exist.
+
+- `periods.<ch>.slipS`: the slip, in seconds, that fits the flagged blocks best. It is null if no slip makes as much, or if
+  the signal has no steady tone to work it out from (an impulse, a gated tone). The record then fails.
+- `periods.<ch>.slipMostS`: the largest slip that could be there, with four standard deviations of the fit's noise. The
+  record fails from 100 ns on. With signals of several tones, all that is left of the difference counts as a slip.
+  In 1,588 seeded records of two periods with a slip of 60 to 250 ns, at 0 to −20 dBFS, `slipS` was within 3.4 ns of the
+  slip, on either side. `slipMostS` was up to 11 ns above it and at worst 1.7 ns below it, because the clock also moves
+  between two periods. A slip just over 100 ns can therefore still read `cannot tell`.
 - `periods.<ch>.frameS`: one frame of the file, in seconds (one DoP frame for DSD).
-- `periods.<ch>.judged`: `failed` or `cannot tell`.
-- `periods.<ch>.lastingShift`, on every channel of such a record: `{"available": false, "why"}` if the signal is not one
-  steady tone or the record is too short, else `available` true with these fields:
+- `periods.<ch>.judged`: `failed` or `cannot tell`, on a channel with a flagged block or with such a smaller shift.
+- `periods.<ch>.lastingShift`: `{"available": false, "why"}` if the test could not be made (the signal is not one steady
+  tone, or the record is too short: at least 20 other places are needed), else `available` true with these fields:
   - `shifted`: whether a lasting shift was found. This is a step in the tone's timing over 6 times the largest that the
     same fit finds at the other places of the record. The timing is read in pieces of about 10 ms, and a clock's offset
     and drift are fitted with the step.
   - `shiftS` and `atS`: the step found, positive if the signal comes later after it, and its place in the record, whether
     or not it counts as a shift. The step is known only to whole cycles of the tone.
+  - `second`: `shiftS` and `atS` of another step nearly as large elsewhere in the record, or null. The two are then fitted
+    together and held against the places away from both.
   - `times` and `places`: how many times the largest step elsewhere it is, and how many other places there were.
-  - `noMoreThanS`: the smallest shift that would have been found wherever the slip could lie. It is null if a slip could
-    lie where none can be found.
-  - `at`: the step fitted at the flagged place, `{atS, stepS, noMoreThanS}`. If either of two periods can hold the
+  - `wouldShowS`: the smallest shift that would show wherever the slip could lie (in the middle nine tenths of a record
+    without a flagged block). It is null, with `why`, if a slip could lie where the timing could not be read.
+  - `at`: the step fitted at the first flagged place, `{atS, stepS, wouldShowS}`. If either of two periods can hold the
     disturbance, both places are listed, because the comparison shows only that the two differ. The times in `flagged` are
     those of the later period.
+
+How often the test for a lasting shift is wrong was counted in seeded trials. `tests/test_converting_player_trials.py`
+repeats a part of them. The records had noise, an offset drift and a clock like those of real recordings, were 0.5 to 10 s
+long and held a 997 Hz tone at 0 to −20 dBFS. Of 40,000 records without a shift, none was called shifted. Of 3,000 records
+each with a shift of 22, 50, 100 or 709 ns in their middle nine tenths, none was missed. A shift of the size in
+`wouldShowS` was found about 99 times in 100.
+
+Below −20 dBFS the noise hides more. Of 300 records of 2 s for each size and level, a shift of 22 ns was missed in about
+half at −40 dBFS. At −60 dBFS all shifts of 22 and 50 ns were missed and all but one of 100 ns, but none of 709 ns. A slip
+of 100 ns in the middle of a record at −60 dBFS can therefore pass. `wouldShowS` says what each record can show. The first
+and last 2 ms of a record are not judged.
 
 Every reading named after a clause has the departure "the player converts the files before the DAC, so this is a
 reading of the player and the DAC together", so none is named "AES17" alone. Texts that otherwise say "the DAC's rate"

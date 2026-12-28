@@ -245,8 +245,7 @@ INFO = {
                   "periods unlike their neighbours, a splice in the samples, and the timing tones round a record. "
                   "Failed: something was found in a record, said in its row; results that use the record may be "
                   "withheld or marked, the notice says which; measure again. Inconclusive: a record could not show a "
-                  "slip as small as one sample, or, with a player that converts the files, two of its periods differ by "
-                  "less than a slip of 100 ns would make them.",
+                  "slip as small as one sample.",
     "channels": "A quiet tone is played on the left only, then on the right only. Confirmed when each arrives on its "
                 "own input and not on the other (or 20 dB under it); failed when it arrives on the other input or on "
                 "both.",
@@ -1704,9 +1703,9 @@ REASONS = {
     "player-tones": _r("inconclusive", "possibly player's tones", "The flagged block may be the converting player's own tones.",
                        "The flagged block may be a break in the stream, or come from other lines in the record or the player's "
                        "filter settling at the record's start or end."),
-    "small-departure": _r("inconclusive", "small period difference", "Two periods differ by less than a slip of 100 ns.",
-                          "Two successive periods differ by less than a slip of 100 ns would make them. Noise or a slow drift "
-                          "can do this."),
+    "small-departure": _r("inconclusive", "small period difference", "Two periods differ, with no slip of 100 ns or more.",
+                          "Successive periods differ, and a slip of 100 ns or more is ruled out as the cause. A short "
+                          "disturbance or a smaller slip can do this."),
     "line-unexplained": _r("failed", "unexplained line", "A strong line at a frequency where no image is expected.",
                            "There is a strong line at a frequency that is not an image of the tone at any standard "
                            "sample rate.",
@@ -2211,6 +2210,8 @@ def _continuity_records(f: Dict[str, Any], reasons: Optional[Dict[str, Any]] = N
                    + (f"; the block check did not read the {_unread_words(x['unreadS'])}" if not pl and x.get("unreadS") else ""))
         else:
             row = ("unrecorded", "")
+        if x.get("notes"):                                 # (a change of DC, a converting player's record: said, not judged)
+            row = (row[0], "; ".join([w for w in (row[1],) if w] + [str(w) for w in x["notes"]]))
         d = (describe("continuity", row[0], codes[0] if codes else None) if row[0] != "unrecorded"
              else {"mark": LABELS["unrecorded"][0], "word": NOT_RECORDED})
         out.append({"label": str(label), "ch": ch, "said": f"{d['mark']}\u00a0{d['word']}", "words": row[1],   # (mark
@@ -2277,8 +2278,9 @@ _FINDINGS = (
     (re.compile(r"^(?:The other lines and the noise in this record can shift a block|The player's filter is still settling)\b.*"),
      "disturbed block or player's own tones"),
     (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a period unlike its neighbours at \1"),
-    (re.compile(r"^Two successive periods differ\b.*? into the record \((L|R)\)\..*"), r"a small difference between periods (\1)"),
+    (re.compile(r"^Successive periods differ\b.*? into the record \((L|R)\).*"), r"a small difference between periods (\1)"),
     (re.compile(r"^what follows (\S+ \S+) into the record is shifted by (\S+ \S+).*"), r"a shift of \2 from \1 on"),
+    (re.compile(r"^the DC offset changes by (\S+ \S+) between two periods\b.*"), r"the DC offset changes by \1"),
     (re.compile(r"^the predictor finds a splice\b.*"), "a splice in the samples"),
     (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the timing tones"),
     (re.compile(r"^the stream reported (.*)"), r"the stream counted \1"),

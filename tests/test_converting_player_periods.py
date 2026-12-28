@@ -3,9 +3,9 @@ converted", issue 7).
 
 At a bench, a faultless run failed its DAC check: in one record of 30, in one channel, a few blocks of about 1 ms differed from
 the same places a period earlier with 10.6 times the usual power. As a slip that is 9.4 ns; one frame of the file is 22.7 us, and
-the least that such a player loses or repeats, a DSD1024 device frame, 0.7 us. Now a flagged period block fails from the size of
-a slip of 100 ns on, and so does a smaller one in a record whose tone is shifted for good; any other reads "cannot tell", with
-its size. With Player conversion "None" every flag fails, as before.
+the least that such a player loses or repeats, a DSD1024 device frame, 0.7 us. Now a flagged period block fails where a slip of 100 ns
+or more could have made it, and so does any other in a record whose tone is shifted for good; the rest reads "cannot tell", with
+its size. With Player conversion "None" every flag fails, as before. What a change of DC does: test_converting_player_fit.py.
 
 The records are made here from a cosine whose time moves by a known amount at a known place, in white noise from a seeded
 generator: what was planted is known without the code under test. Nothing plays a sound."""
@@ -92,27 +92,22 @@ def test_a_few_blocks_of_noise_in_one_channel_read_cannot_tell_with_their_size_o
     assert 10.0 < r["worstTimes"] < 12.0 and not l["flagged"]
     assert now.word == "cannot tell" and info["flags"] == [] and now.figures["smallDepartures"] == ["tone"]
     assert now.reason == "small-departure" and now.detail == "Nothing flagged in 1 record; 1 has a small difference between periods."
-    # by hand: a shift of s changes a 997 Hz tone of A volts by A 2 pi 997 s cos, of power half its square; two periods of white
-    # noise differ by twice its power, and 10.0 to 12.0 times that is a slip of 6.5 to 7.2 ns here
-    lo, hi = (math.sqrt(k * 2 * NOISE ** 2 * 2) / (VOLTS * 2 * math.pi * 997.0) for k in (10.0, 12.0))
-    assert lo * 0.95 < r["slipS"] < hi * 1.05 and r["judged"] == "cannot tell" and r["frameS"] == 1 / 44100
+    # by hand: 8 ms of 88 uV of noise holds a 997 Hz tone's slope to about 88 uV sqrt(2 / 1058 samples) = 3.8 uV, 0.2 ns of a slip
+    # beside 3.1 V; four times that and what is found, some 1 to 2 ns
+    assert r["slipS"] < 0.8e-9 and 0.5e-9 < r["slipMostS"] < 3e-9 and r["judged"] == "cannot tell" and r["frameS"] == 1 / 44100
     assert "slipS" not in l and l["lastingShift"]["shifted"] is False
     (said,) = info["doubts"]
-    n = said.split(" blocks")[0].split()[-1]
-    slip, least = PC._time(r["slipS"]), PC._time(r["lastingShift"]["noMoreThanS"])
-    assert said == (f"Two successive periods differ by {r['worstTimes']:.1f} times the usual power in {n} blocks of about 1 ms, the first "
-                    f"{PC._time(r['flagged'][0] - 1.0)} or 1.3 s into the record (R). That is as much as a slip of {slip} would make, and "
-                    f"a slip of 100 ns or more fails. Nothing after it is shifted by more than {least}.")
+    assert said.startswith(f"Successive periods differ by up to {r['worstTimes']:.1f} times the usual power in ")
     json.dumps(now.to_json(), allow_nan=False)
 
 
-def test_an_offset_that_drifts_is_the_same_doubt():
+def test_an_offset_that_drifts_is_no_doubt():
     """What the bench's record held on a closer look: no noise, but the input's offset 0.12 mV lower in the record's first
     moments than a second later, which one period less the next shows and nothing else does."""
     pc, info = _judged(_bench(add=lambda t, c: -170e-6 * np.exp(-t / 0.05) if c == "R" else 0.0))
-    assert pc.word == "cannot tell" and list(pc.reasons.values()) == ["small-departure"]
-    assert info["periods"]["R"]["judged"] == "cannot tell" and info["periods"]["R"]["lastingShift"]["shifted"] is False
-    assert " ms or 1 s into the record (R)" in info["doubts"][0], info["doubts"]
+    assert pc.word == "confirmed" and "doubts" not in info and "judged" not in info["periods"]["R"]
+    assert info["periods"]["R"]["lastingShift"]["shifted"] is False
+    assert " ms or 1 s into the record (R)" in info["notes"][0], info["notes"]
 
 
 def test_the_place_is_said_once_where_the_periods_show_which_one_it_is():
@@ -170,7 +165,7 @@ def test_a_slip_too_small_for_its_block_fails_by_the_shift_it_leaves(slip):
 def test_by_its_block_alone_the_same_slip_is_a_doubt(slip, size_alone):
     pc, info = _judged(_part(slip=slip, at=1.05))
     assert pc.word == "cannot tell" and info["doubts"][0].endswith(
-        "Whether the signal is shifted after it can't be checked in this record, because it is too short.")
+        "The test for a lasting shift could not be made in this record, because it is too short.")
     assert abs(slip) * 0.98 < info["periods"]["L"]["slipS"] < 100e-9
 
 
@@ -209,11 +204,12 @@ def test_a_mute_a_dropout_and_a_repeat_of_5_ms_fail(only):
 
 
 def test_the_same_disturbance_beside_a_tone_20_db_lower_is_larger_as_a_slip():
-    """A size in time is held against the tone: 88 uV of noise is 7 ns beside the -1 dBFS tone and ten times that 20 dB lower."""
-    for db, word in ((0, "cannot tell"), (-20, "cannot tell"), (-30, "failed")):
+    """A size in time is held against the tone: what 8 ms of 88 uV of noise leaves room for is ten times as much 20 dB lower."""
+    most = _judged(_bench())[1]["periods"]["R"]["slipMostS"]
+    for db, word in ((-20, "cannot tell"), (-30, "cannot tell"), (-40, "failed")):
         pc, info = _judged(_bench(volts=VOLTS * 10 ** (db / 20)))
         assert pc.word == word, (db, pc.detail)
-        assert 6.5e-9 < info["periods"]["R"]["slipS"] * 10 ** (db / 20) < 7.5e-9
+        assert info["periods"]["R"]["slipMostS"] * 10 ** (db / 20) == pytest.approx(most, rel=0.1)
 
 
 # -- where the shift can't be told, and where the size is not known ----------------------------------------------------------
@@ -222,15 +218,16 @@ def test_a_record_that_can_t_show_a_shift_says_why():
     burst = _burst("R", 100e-6, at=0.13, long=0.004)
     _, info = _judged(_part(seconds=0.2, period_s=0.1, add=burst))
     assert info["periods"]["R"]["lastingShift"] == {"available": False, "why": "it is too short"}
-    assert info["doubts"][0].endswith("can't be checked in this record, because it is too short.")
-    # a tone whose timing wanders by nanoseconds: the figure is there, and rules nothing out
+    assert info["doubts"][0].endswith("could not be made in this record, because it is too short.")
+    # a tone whose timing wanders by nanoseconds: what would show is said, larger
     late = np.cumsum(np.random.default_rng(3).normal(0.0, 1.5e-9, 200))
+
     def wander(t, c):
         moved = np.interp(t, (np.arange(200) + 0.5) * 0.01, late)
         return VOLTS * (np.cos(2 * np.pi * 1000.0 * (t - moved) + 0.4) - np.cos(2 * np.pi * 1000.0 * t + 0.4))
     noise = _burst("R", 100e-6, at=1.032, long=0.004)
-    pc, info = _judged(_part(add=lambda t, c: wander(t, c) + noise(t, c)))
-    assert "can't be ruled out, because the tone's timing varies too much in the rest of the record" in info["doubts"][0], info["doubts"]
+    _, info = _judged(_part(add=lambda t, c: wander(t, c) + noise(t, c)))
+    assert info["periods"]["R"]["lastingShift"]["wouldShowS"] > 20e-9 and info["flags"] == []
 
 
 def test_a_flag_whose_size_is_not_known_fails():
@@ -243,9 +240,9 @@ def test_a_flag_whose_size_is_not_known_fails():
 # -- the words ----------------------------------------------------------------------------------------------------------------
 
 def test_the_window_knows_the_new_sentences():
-    said = ("Two successive periods differ by 10.6 times the usual power in 3 blocks of about 1 ms, the first 2.49 ms or 1 s into the "
-            "record (R). That is as much as a slip of 9.44 ns would make, and a slip of 100 ns or more fails. Nothing after it is "
-            "shifted by more than 5.34 ns.")
+    said = ("Successive periods differ by up to 10.6 times the usual power in 3 blocks of about 1 ms, the first 300 ms or 1.3 s into the "
+            "record (R), the largest at 302 ms or 1.3 s. A slip there is smaller than 1.49 ns, and one of 100 ns or more fails. No "
+            "lasting shift of the tone was found, and one of 1.2 ns or more would show.")
     assert NM.short_finding(said) == "a small difference between periods (R)" and NM.said_words(said) == said
     fails = f"{FLAGGED}1 s into the record (R); what follows 1.21 s into the record is shifted by 22 ns (L, R)"
     assert NM.short_finding(fails) == "a period unlike its neighbours at 1 s (R); a shift of 22 ns from 1.21 s on (L, R)"

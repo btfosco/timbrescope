@@ -1,0 +1,1509 @@
+{
+"22 ns": {
+"detail": "Continuity: tone: a period departs from the periods beside it 1.05 s into the record (L, R).",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [
+"a period departs from the periods beside it 1.05 s into the record (L, R)"
+],
+"frameS": 2.2675736961451248e-05,
+"oneFrameSpikeTimes": {
+"L": 103.02069601085083,
+"R": 102.93055570763607
+},
+"periods": {
+"L": {
+"blocks": 1900,
+"flagged": [
+1.0503854875283447,
+1.0513832199546485,
+1.0523809523809524,
+1.0533786848072562,
+1.0543764172335601,
+1.0553741496598639,
+1.0563718820861678,
+1.0573696145124716,
+1.0583673469387755,
+1.0593650793650793,
+1.0603628117913833,
+1.061360544217687,
+1.062358276643991,
+1.0633560090702947,
+1.0643537414965987,
+1.0653514739229024,
+1.0663492063492064,
+1.0673469387755101,
+1.068344671201814,
+1.0693424036281178,
+1.0703401360544218,
+1.0713378684807255,
+1.0723356009070295,
+1.0733333333333333,
+1.0743310657596372,
+1.075328798185941,
+1.076326530612245,
+1.0773242630385487,
+1.0783219954648526,
+1.0793197278911564,
+1.0803174603174603,
+1.081315192743764,
+1.082312925170068,
+1.0833106575963718,
+1.0843083900226758,
+1.0853061224489795,
+1.0863038548752835,
+1.0873015873015872,
+1.0882993197278912,
+1.089297052154195,
+1.0902947845804989,
+1.0912925170068026,
+1.0922902494331066,
+1.0932879818594103,
+1.0942857142857143,
+1.095283446712018,
+1.096281179138322,
+1.0972789115646258,
+1.0982766439909297,
+1.0993877551020408,
+1.1004988662131518,
+1.1014965986394558,
+1.1024943310657596,
+1.1034920634920635,
+1.1044897959183673,
+1.1054875283446712,
+1.106485260770975,
+1.107482993197279,
+1.1084807256235827,
+1.1094784580498867,
+1.1104761904761904,
+1.1114739229024944,
+1.112471655328798,
+1.113469387755102
+],
+"oneFrameTimes": 12223126.337739984,
+"smallestSlipS": 6.725791095110569e-09,
+"worstTimes": 121.09809387761717
+},
+"R": {
+"blocks": 1900,
+"flagged": [
+1.0503854875283447,
+1.0513832199546485,
+1.0523809523809524,
+1.0533786848072562,
+1.0543764172335601,
+1.0553741496598639,
+1.0563718820861678,
+1.0573696145124716,
+1.0583673469387755,
+1.0593650793650793,
+1.0603628117913833,
+1.061360544217687,
+1.062358276643991,
+1.0633560090702947,
+1.0643537414965987,
+1.0653514739229024,
+1.0663492063492064,
+1.0673469387755101,
+1.068344671201814,
+1.0693424036281178,
+1.0703401360544218,
+1.0713378684807255,
+1.0723356009070295,
+1.0733333333333333,
+1.0743310657596372,
+1.075328798185941,
+1.076326530612245,
+1.0773242630385487,
+1.0783219954648526,
+1.0793197278911564,
+1.0803174603174603,
+1.081315192743764,
+1.082312925170068,
+1.0833106575963718,
+1.0843083900226758,
+1.0853061224489795,
+1.0863038548752835,
+1.0873015873015872,
+1.0882993197278912,
+1.089297052154195,
+1.0902947845804989,
+1.0912925170068026,
+1.0922902494331066,
+1.0932879818594103,
+1.0942857142857143,
+1.095283446712018,
+1.096281179138322,
+1.0972789115646258,
+1.0982766439909297,
+1.0993877551020408,
+1.1004988662131518,
+1.1014965986394558,
+1.1024943310657596,
+1.1034920634920635,
+1.1044897959183673,
+1.1054875283446712,
+1.106485260770975,
+1.107482993197279,
+1.1084807256235827,
+1.1094784580498867,
+1.1104761904761904,
+1.1114739229024944,
+1.112471655328798,
+1.113469387755102
+],
+"oneFrameTimes": 12142855.222666193,
+"smallestSlipS": 6.747985111227007e-09,
+"worstTimes": 121.01281566027147
+}
+},
+"predictor": {
+"L": {
+"c": 1.9977449382524144,
+"count": 0,
+"flagged": [],
+"peakTimes": 4.719759255280652,
+"residualSd": 4.900561605224964e-05
+},
+"R": {
+"c": 1.9977449382123535,
+"count": 0,
+"flagged": [],
+"peakTimes": 5.014267626164301,
+"residualSd": 4.904853227376434e-05
+}
+},
+"smallestSlipS": 7.703799570206757e-06
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 7.703799570206757e-06,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "flagged",
+"reasons": {
+"tone": "flagged"
+},
+"word": "failed"
+},
+"DSD, one DoP frame": {
+"detail": "Continuity: tone: a period departs from the periods beside it 1.05 s into the record (L, R); the predictor finds a splice near capture frame 138915 (L, R). The DSD recording (tone) is checked for a slip of one DoP frame, 16 DSD samples (5.67 \u00b5s), the least that DoP can drop or repeat (DoP 1.1), not of one DSD sample.",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [
+"a period departs from the periods beside it 1.05 s into the record (L, R)",
+"the predictor finds a splice near capture frame 138915 (L, R)"
+],
+"frameDsdSamples": 16,
+"frameS": 5.668934240362812e-06,
+"oneFrameSpikeTimes": {
+"L": 55.69081900225832,
+"R": 55.641756942837944
+},
+"periods": {
+"L": {
+"blocks": 1900,
+"flagged": [
+1.0503854875283447,
+1.0513832199546485,
+1.0523809523809524,
+1.0533786848072562,
+1.0543764172335601,
+1.0553741496598639,
+1.0563718820861678,
+1.0573696145124716,
+1.0583673469387755,
+1.0593650793650793,
+1.0603628117913833,
+1.061360544217687,
+1.062358276643991,
+1.0633560090702947,
+1.0643537414965987,
+1.0653514739229024,
+1.0663492063492064,
+1.0673469387755101,
+1.068344671201814,
+1.0693424036281178,
+1.0703401360544218,
+1.0713378684807255,
+1.0723356009070295,
+1.0733333333333333,
+1.0743310657596372,
+1.075328798185941,
+1.076326530612245,
+1.0773242630385487,
+1.0783219954648526,
+1.0793197278911564,
+1.0803174603174603,
+1.081315192743764,
+1.082312925170068,
+1.0833106575963718,
+1.0843083900226758,
+1.0853061224489795,
+1.0863038548752835,
+1.0873015873015872,
+1.0882993197278912,
+1.089297052154195,
+1.0902947845804989,
+1.0912925170068026,
+1.0922902494331066,
+1.0932879818594103,
+1.0942857142857143,
+1.095283446712018,
+1.096281179138322,
+1.0972789115646258,
+1.0982766439909297,
+1.0993877551020408,
+1.1004988662131518,
+1.1014965986394558,
+1.1024943310657596,
+1.1034920634920635,
+1.1044897959183673,
+1.1054875283446712,
+1.106485260770975,
+1.107482993197279,
+1.1084807256235827,
+1.1094784580498867,
+1.1104761904761904,
+1.1114739229024944,
+1.112471655328798,
+1.113469387755102
+],
+"frameDsdSamples": 16,
+"oneDsdSampleTimes": 2988.277198824882,
+"oneFrameTimes": 764916.9391568183,
+"smallestSlipS": 6.721158074727543e-09,
+"worstTimes": 7651880.939537642
+},
+"R": {
+"blocks": 1900,
+"flagged": [
+1.0503854875283447,
+1.0513832199546485,
+1.0523809523809524,
+1.0533786848072562,
+1.0543764172335601,
+1.0553741496598639,
+1.0563718820861678,
+1.0573696145124716,
+1.0583673469387755,
+1.0593650793650793,
+1.0603628117913833,
+1.061360544217687,
+1.062358276643991,
+1.0633560090702947,
+1.0643537414965987,
+1.0653514739229024,
+1.0663492063492064,
+1.0673469387755101,
+1.068344671201814,
+1.0693424036281178,
+1.0703401360544218,
+1.0713378684807255,
+1.0723356009070295,
+1.0733333333333333,
+1.0743310657596372,
+1.075328798185941,
+1.076326530612245,
+1.0773242630385487,
+1.0783219954648526,
+1.0793197278911564,
+1.0803174603174603,
+1.081315192743764,
+1.082312925170068,
+1.0833106575963718,
+1.0843083900226758,
+1.0853061224489795,
+1.0863038548752835,
+1.0873015873015872,
+1.0882993197278912,
+1.089297052154195,
+1.0902947845804989,
+1.0912925170068026,
+1.0922902494331066,
+1.0932879818594103,
+1.0942857142857143,
+1.095283446712018,
+1.096281179138322,
+1.0972789115646258,
+1.0982766439909297,
+1.0993877551020408,
+1.1004988662131518,
+1.1014965986394558,
+1.1024943310657596,
+1.1034920634920635,
+1.1044897959183673,
+1.1054875283446712,
+1.106485260770975,
+1.107482993197279,
+1.1084807256235827,
+1.1094784580498867,
+1.1104761904761904,
+1.1114739229024944,
+1.112471655328798,
+1.113469387755102
+],
+"frameDsdSamples": 16,
+"oneDsdSampleTimes": 2968.6426835174434,
+"oneFrameTimes": 759894.3213860068,
+"smallestSlipS": 6.7433482147757574e-09,
+"worstTimes": 7602153.046352338
+}
+},
+"predictor": {
+"L": {
+"c": 1.9977449498087592,
+"count": 2,
+"flagged": [
+138915,
+138916
+],
+"peakTimes": 839.5228969563925,
+"residualSd": 4.900418062350771e-05
+},
+"R": {
+"c": 1.9977449497695328,
+"count": 2,
+"flagged": [
+138915,
+138916
+],
+"peakTimes": 838.868056116748,
+"residualSd": 4.904739009778618e-05
+}
+},
+"smallestSlipS": 3.5627541840361974e-06
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 3.5627541840361974e-06,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "flagged",
+"reasons": {
+"tone": "flagged"
+},
+"word": "failed"
+},
+"clean": {
+"detail": "No dropout, repeat or splice in tone; the smallest slip these records could show is 7.7 \u00b5s; no stream flags on this route.",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [],
+"frameS": 2.2675736961451248e-05,
+"oneFrameSpikeTimes": {
+"L": 103.02025578059053,
+"R": 102.93041391355024
+},
+"periods": {
+"L": {
+"blocks": 1900,
+"flagged": [],
+"oneFrameTimes": 12306541.84556816,
+"smallestSlipS": 6.702958149149562e-09,
+"worstTimes": 1.3991432739757292
+},
+"R": {
+"blocks": 1900,
+"flagged": [],
+"oneFrameTimes": 12262844.149022486,
+"smallestSlipS": 6.714890265241284e-09,
+"worstTimes": 1.5792385649860883
+}
+},
+"predictor": {
+"L": {
+"c": 1.9977449382025974,
+"count": 0,
+"flagged": [],
+"peakTimes": 4.7197422553015125,
+"residualSd": 4.9005825582762916e-05
+},
+"R": {
+"c": 1.9977449381625336,
+"count": 0,
+"flagged": [],
+"peakTimes": 5.014264211006282,
+"residualSd": 4.9048599959532964e-05
+}
+},
+"smallestSlipS": 7.703832490389923e-06
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 7.703832490389923e-06,
+"underruns": 0
+},
+"name": "continuity",
+"word": "confirmed"
+},
+"clean, 384 kHz": {
+"detail": "Nothing flagged in 1 record; 1 could not show a slip of one frame.",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [],
+"notChecked": [
+"tone"
+],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [],
+"frameS": 2.6041666666666666e-06,
+"oneFrameSpikeTimes": {
+"L": 8.505551481981874,
+"R": 8.484440250077492
+},
+"periods": {
+"L": {
+"blocks": 1900,
+"flagged": [],
+"oneFrameTimes": 161582.96764335333,
+"smallestSlipS": 6.7180634179333225e-09,
+"worstTimes": 1.2532772166841715
+},
+"R": {
+"blocks": 1900,
+"flagged": [],
+"oneFrameTimes": 161335.09759932538,
+"smallestSlipS": 6.723222145322284e-09,
+"worstTimes": 1.238039607645461
+}
+},
+"predictor": {
+"L": {
+"c": 1.999732275615706,
+"count": 0,
+"flagged": [],
+"peakTimes": 4.875349036826936,
+"residualSd": 4.893593225441565e-05
+},
+"R": {
+"c": 1.999732275618118,
+"count": 0,
+"flagged": [],
+"peakTimes": 5.0159146678483335,
+"residualSd": 4.905769606608444e-05
+}
+},
+"smallestSlipS": 1.0716040403307922e-05
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 1.0716040403307922e-05,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "coarse-slip",
+"reasons": {
+"tone": "coarse-slip"
+},
+"word": "cannot tell"
+},
+"few blocks": {
+"detail": "No dropout, repeat or splice in tone; the smallest slip these records could show is 7.22 \u00b5s; no stream flags on this route.",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [],
+"frameS": 2.2675736961451248e-05,
+"oneFrameSpikeTimes": {
+"L": 105.67859788118203,
+"R": 109.96505795791407
+},
+"predictor": {
+"L": {
+"c": 1.9977448601389998,
+"count": 0,
+"flagged": [],
+"peakTimes": 3.8621355015243997,
+"residualSd": 4.777307111894995e-05
+},
+"R": {
+"c": 1.997744908088005,
+"count": 0,
+"flagged": [],
+"peakTimes": 3.5735048129319424,
+"residualSd": 4.5910928273715964e-05
+}
+},
+"smallestSlipS": 7.217299825864143e-06
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 7.217299825864143e-06,
+"underruns": 0
+},
+"name": "continuity",
+"word": "confirmed"
+},
+"one frame": {
+"detail": "Continuity: tone: a period departs from the periods beside it 1.05 s into the record (L, R); the predictor finds a splice near capture frame 138915 (L, R).",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [
+"a period departs from the periods beside it 1.05 s into the record (L, R)",
+"the predictor finds a splice near capture frame 138915 (L, R)"
+],
+"frameS": 2.2675736961451248e-05,
+"oneFrameSpikeTimes": {
+"L": 102.74533992975167,
+"R": 102.68912696160436
+},
+"periods": {
+"L": {
+"blocks": 1900,
+"flagged": [
+1.0503854875283447,
+1.0513832199546485,
+1.0523809523809524,
+1.0533786848072562,
+1.0543764172335601,
+1.0553741496598639,
+1.0563718820861678,
+1.0573696145124716,
+1.0583673469387755,
+1.0593650793650793,
+1.0603628117913833,
+1.061360544217687,
+1.062358276643991,
+1.0633560090702947,
+1.0643537414965987,
+1.0653514739229024,
+1.0663492063492064,
+1.0673469387755101,
+1.068344671201814,
+1.0693424036281178,
+1.0703401360544218,
+1.0713378684807255,
+1.0723356009070295,
+1.0733333333333333,
+1.0743310657596372,
+1.075328798185941,
+1.076326530612245,
+1.0773242630385487,
+1.0783219954648526,
+1.0793197278911564,
+1.0803174603174603,
+1.081315192743764,
+1.082312925170068,
+1.0833106575963718,
+1.0843083900226758,
+1.0853061224489795,
+1.0863038548752835,
+1.0873015873015872,
+1.0882993197278912,
+1.089297052154195,
+1.0902947845804989,
+1.0912925170068026,
+1.0922902494331066,
+1.0932879818594103,
+1.0942857142857143,
+1.095283446712018,
+1.096281179138322,
+1.0972789115646258,
+1.0982766439909297,
+1.0993877551020408,
+1.1004988662131518,
+1.1014965986394558,
+1.1024943310657596,
+1.1034920634920635,
+1.1044897959183673,
+1.1054875283446712,
+1.106485260770975,
+1.107482993197279,
+1.1084807256235827,
+1.1094784580498867,
+1.1104761904761904,
+1.1114739229024944,
+1.112471655328798,
+1.113469387755102
+],
+"oneFrameTimes": 12162944.13121859,
+"smallestSlipS": 6.742410158532665e-09,
+"worstTimes": 122232888.95673075
+},
+"R": {
+"blocks": 1900,
+"flagged": [
+1.0503854875283447,
+1.0513832199546485,
+1.0523809523809524,
+1.0533786848072562,
+1.0543764172335601,
+1.0553741496598639,
+1.0563718820861678,
+1.0573696145124716,
+1.0583673469387755,
+1.0593650793650793,
+1.0603628117913833,
+1.061360544217687,
+1.062358276643991,
+1.0633560090702947,
+1.0643537414965987,
+1.0653514739229024,
+1.0663492063492064,
+1.0673469387755101,
+1.068344671201814,
+1.0693424036281178,
+1.0703401360544218,
+1.0713378684807255,
+1.0723356009070295,
+1.0733333333333333,
+1.0743310657596372,
+1.075328798185941,
+1.076326530612245,
+1.0773242630385487,
+1.0783219954648526,
+1.0793197278911564,
+1.0803174603174603,
+1.081315192743764,
+1.082312925170068,
+1.0833106575963718,
+1.0843083900226758,
+1.0853061224489795,
+1.0863038548752835,
+1.0873015873015872,
+1.0882993197278912,
+1.089297052154195,
+1.0902947845804989,
+1.0912925170068026,
+1.0922902494331066,
+1.0932879818594103,
+1.0942857142857143,
+1.095283446712018,
+1.096281179138322,
+1.0972789115646258,
+1.0982766439909297,
+1.0993877551020408,
+1.1004988662131518,
+1.1014965986394558,
+1.1024943310657596,
+1.1034920634920635,
+1.1044897959183673,
+1.1054875283446712,
+1.106485260770975,
+1.107482993197279,
+1.1084807256235827,
+1.1094784580498867,
+1.1104761904761904,
+1.1114739229024944,
+1.112471655328798,
+1.113469387755102
+],
+"oneFrameTimes": 12083066.630636081,
+"smallestSlipS": 6.764659465849298e-09,
+"worstTimes": 121432155.15182948
+}
+},
+"predictor": {
+"L": {
+"c": 1.9977449754349308,
+"count": 2,
+"flagged": [
+138915,
+138916
+],
+"peakTimes": 2906.2899005691097,
+"residualSd": 4.9012634140053014e-05
+},
+"R": {
+"c": 1.9977449753977323,
+"count": 2,
+"flagged": [
+138915,
+138916
+],
+"peakTimes": 2904.784686312013,
+"residualSd": 4.9039464192127854e-05
+}
+},
+"smallestSlipS": 7.724445645840708e-06
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 7.724445645840708e-06,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "flagged",
+"reasons": {
+"tone": "flagged"
+},
+"word": "failed"
+},
+"one frame, 384 kHz": {
+"detail": "Continuity: tone: a period departs from the periods beside it 1.05 s into the record (L, R); the predictor finds a splice near capture frame 403200 (L, R).",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [],
+"notChecked": [
+"tone"
+],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [
+"a period departs from the periods beside it 1.05 s into the record (L, R)",
+"the predictor finds a splice near capture frame 403200 (L, R)"
+],
+"frameS": 2.6041666666666666e-06,
+"oneFrameSpikeTimes": {
+"L": 8.505253824919873,
+"R": 8.484024864369553
+},
+"periods": {
+"L": {
+"blocks": 1900,
+"flagged": [
+1.0505,
+1.0515,
+1.0525,
+1.0535,
+1.0545,
+1.0555,
+1.0565,
+1.0575,
+1.0585,
+1.0595,
+1.0605,
+1.0615,
+1.0625,
+1.0635,
+1.0645,
+1.0655,
+1.0665,
+1.0675,
+1.0685,
+1.0695,
+1.0705,
+1.0715,
+1.0725,
+1.0735,
+1.0745,
+1.0755,
+1.0765,
+1.0775,
+1.0785,
+1.0795,
+1.0805,
+1.0815,
+1.0825,
+1.0835,
+1.0845,
+1.0855,
+1.0865,
+1.0875,
+1.0885,
+1.0895,
+1.0905,
+1.0915,
+1.0925,
+1.0935,
+1.0945,
+1.0955,
+1.0965,
+1.0975,
+1.0985,
+1.0995,
+1.1005,
+1.1015,
+1.1025,
+1.1035,
+1.1045,
+1.1055,
+1.1065,
+1.1075,
+1.1085,
+1.1095,
+1.1105,
+1.1115,
+1.1125,
+1.1135
+],
+"oneFrameTimes": 160850.94039315902,
+"smallestSlipS": 6.7333329058891984e-09,
+"worstTimes": 1608857.8686181926
+},
+"R": {
+"blocks": 1900,
+"flagged": [
+1.0505,
+1.0515,
+1.0525,
+1.0535,
+1.0545,
+1.0555,
+1.0565,
+1.0575,
+1.0585,
+1.0595,
+1.0605,
+1.0615,
+1.0625,
+1.0635,
+1.0645,
+1.0655,
+1.0665,
+1.0675,
+1.0685,
+1.0695,
+1.0705,
+1.0715,
+1.0725,
+1.0735,
+1.0745,
+1.0755,
+1.0765,
+1.0775,
+1.0785,
+1.0795,
+1.0805,
+1.0815,
+1.0825,
+1.0835,
+1.0845,
+1.0855,
+1.0865,
+1.0875,
+1.0885,
+1.0895,
+1.0905,
+1.0915,
+1.0925,
+1.0935,
+1.0945,
+1.0955,
+1.0965,
+1.0975,
+1.0985,
+1.0995,
+1.1005,
+1.1015,
+1.1025,
+1.1035,
+1.1045,
+1.1055,
+1.1065,
+1.1075,
+1.1085,
+1.1095,
+1.1105,
+1.1115,
+1.1125,
+1.1135
+],
+"oneFrameTimes": 160634.11577745777,
+"smallestSlipS": 6.737875714191139e-09,
+"worstTimes": 1606632.623238439
+}
+},
+"predictor": {
+"L": {
+"c": 1.999732276215179,
+"count": 2,
+"flagged": [
+403200,
+403201
+],
+"peakTimes": 395.20018856080657,
+"residualSd": 4.893601120268289e-05
+},
+"R": {
+"c": 1.9997322762174463,
+"count": 2,
+"flagged": [
+403200,
+403201
+],
+"peakTimes": 395.42259740163627,
+"residualSd": 4.905846022775342e-05
+}
+},
+"smallestSlipS": 1.0716415430928309e-05
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 1.0716415430928309e-05,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "flagged",
+"reasons": {
+"tone": "flagged"
+},
+"word": "failed"
+},
+"short periods": {
+"detail": "No dropout, repeat or splice in tone; the smallest slip these records could show is 1.96 ns; no stream flags on this route.",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [],
+"frameS": 5.208333333333333e-06,
+"oneFrameSpikeTimes": {
+"L": 93022.37286279317,
+"R": 92532.04404846941
+},
+"periods": {
+"L": {
+"blocks": 299,
+"flagged": [],
+"oneFrameTimes": 6497285.785334406,
+"smallestSlipS": 1.3658474885795549e-09,
+"worstTimes": 1.4339427672473244
+},
+"R": {
+"blocks": 299,
+"flagged": [],
+"oneFrameTimes": 6447983.721927003,
+"smallestSlipS": 1.3710592626339288e-09,
+"worstTimes": 1.4253193032894877
+}
+},
+"predictor": {
+"L": {
+"c": -1.542870328852451e-10,
+"count": 0,
+"flagged": [],
+"peakTimes": 4.222707457268668,
+"residualSd": 2.795646759455869e-05
+},
+"R": {
+"c": 7.724268047320562e-11,
+"count": 0,
+"flagged": [],
+"peakTimes": 5.0183721508794354,
+"residualSd": 2.8104609537264928e-05
+}
+},
+"smallestSlipS": 1.9596540171636408e-09
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 1.9596540171636408e-09,
+"underruns": 0
+},
+"name": "continuity",
+"word": "confirmed"
+},
+"short periods, slip": {
+"detail": "Continuity: tone: a period departs from the periods beside it 200 ms into the record (L, R); the predictor finds a splice near capture frame 38400 (L, R).",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [
+"a period departs from the periods beside it 200 ms into the record (L, R)",
+"the predictor finds a splice near capture frame 38400 (L, R)"
+],
+"frameS": 5.208333333333333e-06,
+"oneFrameSpikeTimes": {
+"L": 51364.18779568789,
+"R": 50866.46887132806
+},
+"periods": {
+"L": {
+"blocks": 299,
+"flagged": [
+0.19952083333333334
+],
+"oneFrameTimes": 3609603.1058692187,
+"smallestSlipS": 1.8324767262829245e-09,
+"worstTimes": 257182425.6065389
+},
+"R": {
+"blocks": 299,
+"flagged": [
+0.19952083333333334
+],
+"oneFrameTimes": 3582213.058519009,
+"smallestSlipS": 1.8394690583527197e-09,
+"worstTimes": 255234199.95247576
+}
+},
+"predictor": {
+"L": {
+"c": 1.0531803260945816e-05,
+"count": 2,
+"flagged": [
+38400,
+38401
+],
+"peakTimes": 107650.65347170377,
+"residualSd": 3.773749122960625e-05
+},
+"R": {
+"c": 1.0531342752989232e-05,
+"count": 2,
+"flagged": [
+38400,
+38401
+],
+"peakTimes": 106607.76179969507,
+"residualSd": 3.810674686452729e-05
+}
+},
+"smallestSlipS": 3.5490031963859915e-09
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 3.5490031963859915e-09,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "flagged",
+"reasons": {
+"tone": "flagged"
+},
+"word": "failed"
+},
+"two periods, drift": {
+"detail": "Continuity: tone: a period departs from the periods beside it 1 s into the record (R).",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [
+"a period departs from the periods beside it 1 s into the record (R)"
+],
+"frameS": 2.2675736961451248e-05,
+"oneFrameSpikeTimes": {
+"L": 102.39817722120691,
+"R": 102.31823644615216
+},
+"periods": {
+"L": {
+"blocks": 1002,
+"flagged": [],
+"oneFrameTimes": 12330949.132077187,
+"smallestSlipS": null,
+"worstTimes": 1.3767164608779094
+},
+"R": {
+"blocks": 1002,
+"flagged": [
+1.0024943310657597,
+1.0034920634920634,
+1.0044897959183674,
+1.0054875283446711,
+1.006485260770975,
+1.0074829931972789,
+1.0084807256235828,
+1.0094784580498866,
+1.0104761904761905,
+1.0114739229024943,
+1.0124716553287982,
+1.013469387755102,
+1.014467120181406,
+1.0154648526077097,
+1.0164625850340137,
+1.0174603174603174,
+1.0184580498866214,
+1.019455782312925,
+1.020453514739229,
+1.0214512471655328,
+1.0224489795918368,
+1.0234467120181405,
+1.0244444444444445,
+1.0254421768707482,
+1.0264399092970522,
+1.027437641723356,
+1.02843537414966,
+1.0294331065759637,
+1.0304308390022676,
+1.0314285714285714,
+1.0324263038548753,
+1.033424036281179,
+1.034421768707483
+],
+"oneFrameTimes": 11910383.748059612,
+"smallestSlipS": null,
+"worstTimes": 33.331684189094965
+}
+},
+"predictor": {
+"L": {
+"c": 1.9977584457527042,
+"count": 0,
+"flagged": [],
+"peakTimes": 4.719758547591209,
+"residualSd": 4.900592857381935e-05
+},
+"R": {
+"c": 1.997758445720821,
+"count": 0,
+"flagged": [],
+"peakTimes": 5.014877340649241,
+"residualSd": 4.904421813974262e-05
+}
+},
+"smallestSlipS": 7.750633997481225e-06
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 7.750633997481225e-06,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "flagged",
+"reasons": {
+"tone": "flagged"
+},
+"word": "failed"
+},
+"two periods, noise": {
+"detail": "Continuity: tone: a period departs from the periods beside it 1.3 s into the record (R).",
+"evidence": {
+"channels": [],
+"family": "continuity",
+"name": "Continuity",
+"part": null,
+"rows": {
+"head": [
+"Record",
+"Channel",
+"Verdict",
+"What the pilots found"
+],
+"rows": []
+},
+"stimulus": null
+},
+"figures": {
+"byBlocksAlone": [],
+"byPeriods": [],
+"byPilots": [],
+"checked": [
+"tone"
+],
+"notChecked": [],
+"notTimed": [],
+"overloads": 0,
+"parts": {
+"tone": {
+"flags": [
+"a period departs from the periods beside it 1.3 s into the record (R)"
+],
+"frameS": 2.2675736961451248e-05,
+"oneFrameSpikeTimes": {
+"L": 102.39817722120691,
+"R": 101.99982635163549
+},
+"periods": {
+"L": {
+"blocks": 1002,
+"flagged": [],
+"oneFrameTimes": 12330949.132077187,
+"smallestSlipS": null,
+"worstTimes": 1.3767164608779094
+},
+"R": {
+"blocks": 1002,
+"flagged": [
+1.301814058956916,
+1.30281179138322,
+1.3038095238095238,
+1.3048072562358277,
+1.3068027210884354
+],
+"oneFrameTimes": 12202066.858966818,
+"smallestSlipS": null,
+"worstTimes": 11.229668537136515
+}
+},
+"predictor": {
+"L": {
+"c": 1.9977584457527042,
+"count": 0,
+"flagged": [],
+"peakTimes": 4.719758547591209,
+"residualSd": 4.900592857381935e-05
+},
+"R": {
+"c": 1.9977584457004887,
+"count": 0,
+"flagged": [],
+"peakTimes": 14.041294343989284,
+"residualSd": 4.9197317707798556e-05
+}
+},
+"smallestSlipS": 7.750633997481225e-06
+}
+},
+"pilotDeparts": [],
+"setAside": [],
+"slipByBlocks": [],
+"smallestSlipS": 7.750633997481225e-06,
+"underruns": 0
+},
+"name": "continuity",
+"reason": "flagged",
+"reasons": {
+"tone": "flagged"
+},
+"word": "failed"
+}
+}
