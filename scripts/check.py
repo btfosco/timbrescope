@@ -27,7 +27,7 @@ said while it is held. It is given back at the end however the check ends, and o
 check's own.
 
 The end: one line, last: CHECK PASSED or CHECK FAILED, the suite's counts (passed, failed, skipped), the shards passed
-of 13, and the seconds; then why, if it failed. Exit status 0 if passed, 1 otherwise (2: refused). Failures, each
+of 14, and the seconds; then why, if it failed. Exit status 0 if passed, 1 otherwise (2: refused). Failures, each
 named: a test that failed, erred (a tear-down included), passed where a failure was expected, or never finished; a
 test collected with no outcome; no test passed; a skip or xfail that check_expected_skips.txt (beside this script) does
 not list; a suite that did not finish, crashed a worker or ran past --suite-timeout (two hours by default); a shard that

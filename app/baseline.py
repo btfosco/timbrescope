@@ -16,8 +16,8 @@ from typing import Dict, List, Optional, Tuple
 
 # nearer than this to the analyzer's own, a reading is partly the analyzer's (noise, THD+N, and a crosstalk point against
 # the analyzer's own loopback curve): the three-times rule, equipment three times better than what it verifies,
-# 20 lg 3 = 9.54 dB [AES17 5.2.11, Table 2 note (1)], the one margin the DAC measurements use as well (dac.thresholds,
-# the package that never imports the app, keeps it)
+# 20 lg 3 = 9.54 dB [AES17 5.2.11, Table 2 note (1)], the one margin the DAC measurements use as well (dac.thresholds
+# keeps it)
 from dac.thresholds import THREE_TIMES_DB
 
 SAME_DB = 1.0            # nearer than this: it can't be told from the analyzer's own (the program's own figure)

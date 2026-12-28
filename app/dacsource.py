@@ -6,13 +6,13 @@ Where the signal comes from (the `dac` settings group) [design 12.2]:
 
 - "Audio device": a stream on a device of the sink. In demo (the analyzer is the simulated one) the sink holds the
   demo's simulated DACs (dac.sim.presets.demo_sink): opening a device attaches its DAC as the simulated analyzer's
-  source. On a real analyzer it is refused: the computer's audio output waits for its bench trial with a real DAC
-  [design 15.2], and Test files work now.
+  source. On a real analyzer it plays to the computer's own audio devices (dac.sink.device.DeviceSink), and is
+  refused only where the program has no audio layer; no real DAC has been tried yet [design 15.2].
 - "Test files": each part is written as a numbered file with its audible header (dac.sink.files). With dac.player
-  "This computer" the program plays each one itself (ctx.dac_player, app.dacplayer: afplay to the computer's sound
-  output, or the demo's simulated player), started just after the analyzer's record of it has begun on the range for
-  the pilot's known level, so the record holds the whole pilot; a play that isn't heard is played again at once with
-  a longer lead-in (LEAD_INS), nobody asked. With "I play them" the person is asked to play each one (ctx.pause), and
+  "This computer" the program plays each one itself (ctx.dac_player, app.dacplayer: to the audio device chosen, or
+  the demo's simulated player; afplay to the computer's sound output only where there is no audio layer), started
+  just after the analyzer's record of it has begun on the range for the pilot's known level, so the record holds the
+  whole pilot; a play that isn't heard is played again at once with a longer lead-in (LEAD_INS), nobody asked. With "I play them" the person is asked to play each one (ctx.pause), and
   the program listens for the onset of the header's pilot and records the span on the range the onset was heard on
   (or on the one it asks for, where the analyzer's wait for its relays leaves the pilot whole). Either way the header
   and the reading are recorded in one span, the header read (dac.files.header.read_header) and the part cut from the

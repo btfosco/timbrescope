@@ -25,7 +25,8 @@
   0.25 s (keepalive), during acquisitions and live streams too; the status registers (USB supply and current,
   temperature) once a second.
 
-Nothing here knows about high voltage: keeping anything above +/-50 V away from the inputs stays with whoever wires the bench."""
+Nothing here knows about high voltage: keeping anything over +/-40 V (peak, DC included) away from the inputs stays with
+whoever wires the bench."""
 from __future__ import annotations
 
 import math

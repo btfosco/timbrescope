@@ -1,4 +1,5 @@
-"""Timbrescope, the Mac app for the QA403: a native window (pywebview) showing app/ui, over the qa403 engine (app/backend.py)."""
+"""Timbrescope, the Mac app for the QA403: a native window (pywebview) showing app/ui, over a local HTTP API (app/server.py)
+and the controller that owns the analyzer (app/controller.py)."""
 import functools
 import subprocess
 from pathlib import Path
