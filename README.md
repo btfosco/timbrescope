@@ -5,7 +5,7 @@ USB, so you don't need Windows, a virtual machine or QuantAsylum's software. It 
 setting and reading in plain words.
 
 So far it has been tested on Apple silicon with a single QA403, using loopback cables and one phono stage.
-Measurements that need a device, loads or a DAC have so far run only on the simulated analyzer (see
+Measurements that need another kind of device, loads or a DAC have so far run only on the simulated analyzer (see
 [Status](#status)). Timbrescope runs from a checkout of this repository; there is no installer yet.
 
 ## What it measures
@@ -221,15 +221,30 @@ mode, which has a USB identity of its own.
 Everything the window does goes through a local HTTP API. Each time Timbrescope starts, it writes its address and a
 new token to `~/.timbrescope/api.json`.
 
+Save these lines as `demo.sh` in the repository's folder, and run it with `sh demo.sh`:
+
 ```sh
 .venv/bin/python -m app --demo --headless &            # no window: the API only
-until .venv/bin/python -m app.client status >/dev/null 2>&1; do sleep 0.5; done     # until it answers
+APP=$!
+until .venv/bin/python -m app.client status >/dev/null 2>&1; do kill -0 "$APP" 2>/dev/null || exit 1; sleep 0.5; done     # until it answers
+.venv/bin/python - "$APP" <<'CHECK' || { kill "$APP" 2>/dev/null; exit 1; }
+import json, pathlib, sys
+from app.client import Client
+started = json.loads((pathlib.Path.home() / ".timbrescope" / "api.json").read_text())["pid"]
+if started != int(sys.argv[1]) or Client().status()["demo"] is not True:
+    sys.exit("Another Timbrescope is running, not this demo. Quit it first. Nothing was changed.")
+CHECK
 .venv/bin/python -m app.client new-project "From the shell"
 KEY=$(.venv/bin/python -m app.client hookup | .venv/bin/python -c 'import json, sys; print(json.load(sys.stdin)["key"])')
 .venv/bin/python -m app.client confirm --by "the simulated analyzer: no bench to ask" --key "$KEY"    # the checks read
 .venv/bin/python -m app.client run thd --wait
 .venv/bin/python -m app.client readings thd
+.venv/bin/python -m app.client quit
 ```
+
+The check in the middle matters. Only one Timbrescope runs at a time, so if one is already open, the demo does not
+start, and without the check the commands would reach the open one, perhaps with a real analyzer connected, and confirm
+its hookup. If the check fails, the script also stops the demo that it was starting.
 
 `python -m app.client --help` lists the commands; `app.client.Client` has a method for every endpoint. On a real
 analyzer, a script should confirm the hookup only after someone has checked the wiring at the bench. An open window
@@ -252,16 +267,16 @@ follows a script's runs as they happen, and a script can set its zoom, cursor, G
 
 ## Status
 
-The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has each dated pass.
+The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has the dated passes.
 
 | Area | Where it stands |
 |---|---|
 | Every measurement that runs on a loopback, at 48, 96 and 192 kHz; live mode; the loopback test sequences and the baseline they save; reports and exports | Checked on the QA403 (last full pass 12 November 2026): THD+N −107.4 / −107.3 dB at 1 kHz and 0 dBV, flat within ±0.015 dB, noise −112.2 dBV |
 | The driver against QuantAsylum's application | Checked on the QA403: level within 0.011 dB, THD+N within 0.1 dB |
-| A raised ceiling to +17.4 dBV; a solid-state phono stage; unplugging and reconnecting; the window | Checked on the QA403 |
-| Output and input impedance, CMRR, the jig, device sequences with loads, load ratings, overload recovery, levels in watts, valve phono sequences, external attenuation, limit curves, menu items | Checked on the simulated analyzer only |
+| A raised ceiling to +17.4 dBV; a limit curve; a solid-state phono stage; unplugging and reconnecting; the window | Checked on the QA403 |
+| Output and input impedance, CMRR, the jig, device sequences with loads, load ratings, overload recovery, levels in watts, valve phono sequences, external attenuation, menu items | Checked on the simulated analyzer only |
 | DAC measurements, the characterisation run from the app, the 384 kHz check | Checked on the simulated analyzer only: no DAC has been on the bench |
-| The 384 kHz sample rate | Left out until the analyzer's own 384 kHz check passes on a real unit |
+| The 384 kHz sample rate | Built, for recording only. It stays greyed out until the analyzer in use has passed its own 384 kHz check, and no real unit has been through that check yet |
 | DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out; for DSD, use manual file playback with a player that passes DoP untouched |
 | Acoustics | Excluded: Timbrescope measures electronics |
 | The QA451 load | Not supported |
@@ -271,27 +286,33 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has e
 
 | Part | What it is |
 |---|---|
-| `qa403/` | The USB driver, safety layer and measurement engine, usable alone from Python |
+| `qa403/` | The USB driver, safety layer, basic measurements and simulated analyzer, usable from Python without the app |
+| `dac/` | What is special to DACs: test signals and files, playing to a device, simulated DACs, and the DAC measurements |
 | `app/` | The Mac app: a controller behind a local HTTP API, with the window as one client |
 | `app/ui/help.json` | The Guide: notes, page guides, tutorial, glossary and handbook |
-| `docs/` | `api.md` and `api-reference.md` (scripting), `measurements.md`, `dac-playback.md`, `testing.md`, `bench-log.md`, `protocol.md` (the USB interface), `dac-sources.md` (the DAC code's sources), `terminology.md` (why each name was chosen), [`ui-rules.md`](docs/ui-rules.md) (how the window is laid out and worded) |
-| `scripts/` | Bench passes, window checks, the app builder, the driver's hardware checks |
-| `mockup/` | A clickable mockup of the main window |
-| `tests/` | Tests against a simulated analyzer |
-| `captures/` | Summaries of the passes on the real analyzer |
+| `docs/` | The documents: what each one holds is in [docs/README.md](docs/README.md). Two of them are records: `changes.md` (every release) and `backlog.md` (what is open) |
+| `scripts/` | Checks for developers, checks for a real analyzer, the app builder: see [scripts/README.md](scripts/README.md) |
+| `tests/` | Tests on the simulated analyzer: see [tests/README.md](tests/README.md) |
+| `captures/` | History: summaries, figures and pictures from the bench, and three recordings, all of November 2026 |
+| `mockup/` | History: two mockups of the main window, of November 2026 |
 
 ## Tests
 
 ```sh
-.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite and the self-test, about 50 minutes; ends CHECK PASSED or CHECK FAILED
-.venv/bin/python -m pytest -q -n 8 tests/test_x.py  # the tests of one file (no hardware); the whole suite is some 9,500 tests
-.venv/bin/python -m app --smoke                      # the window clicks through every page by itself, on the demo, in shards at once: about a minute
-.venv/bin/python scripts/window_follows_api.py       # the real window, kept off screen, driven over HTTP
+.venv/bin/python scripts/sanity.py                            # the quick check: about a minute
+.venv/bin/python -m pytest -q -n 4 tests/test_protocol.py     # the tests of one file
+.venv/bin/python -m app --smoke                               # the window clicks through every page of the demo by itself: about a minute
+.venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite (about 13,400 tests at 0.72.0) and the self-test
 ```
 
-On the analyzer, `python -m app --smoke-hw` runs the self-test with the outputs off. Every script that plays a tone
-takes `--by "who confirmed the hookup, and how"` and is meant for a loopback. [docs/testing.md](docs/testing.md)
-explains the self-test's shards and lists the hardware checks.
+None of these needs an analyzer. The release check took about 50 minutes when its time was last recorded; it
+depends on the Mac. It ends with CHECK PASSED or CHECK FAILED. [docs/testing.md](docs/testing.md) explains each check, what it needs, and the separate
+checks for a real analyzer, which are for a loopback and for a person at the bench.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: the terms, the house rules, the checks to run and what a change must
+show.
 
 ## Credits
 

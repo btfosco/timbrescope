@@ -33,11 +33,24 @@ Nothing third-party new ships with the DAC measurements yet: they use NumPy and 
 of the program does. The audio-device route, which plays to the computer's audio output, uses macOS's own Core Audio through Python's
 `ctypes` module, so it adds no third-party package.
 
-The compiled library under `dac/native/` (the DSD modulator's inner loop and the resampler's) is the program's own
-code, built from its one C source file with no third-party code in it.
+The compiled library (the inner loops of the DSD modulator and the resampler, and the part that hands samples to an audio
+device) is the program's own code. It is built from the one C source file under `dac/native/`, `dacnative.c`, with no
+third-party code in it. Each computer builds it for itself, into a cache folder; it is never in this repository.
 
 The standards and format specifications the DAC measurements follow are cited by clause, not included: AES17-2020
 (Audio Engineering Society), ITU-R BS.468-4 (International Telecommunication Union), the Super Audio CD System
 Description's audio level annexes (Philips and Sony), DSD over PCM (DoP) version 1.1, the DSF file format
 specification version 1.01 (Sony) and the DSDIFF 1.5 specification (Philips). None of them, nor any long extract,
 is in this repository.
+
+## Sources of facts about the analyzer
+
+What is known of the QA403's USB interface also comes from the projects below. [docs/protocol.md](docs/protocol.md) says
+which fact comes from which.
+
+| Project | What is used |
+|---|---|
+| QuantAsylum's QA40x_BareMetal example, wiki, forum, user manual and product sheet | Facts about the hardware |
+| ASIO401 (Etienne Dechamps) | Observations about the hardware, cited |
+| qa40x-rs (GarageDeveloper), MIT/Apache | Observations about the hardware, cited |
+| tonebench (breedj), which has no licence | Measurements of one unit: facts only, no code |
