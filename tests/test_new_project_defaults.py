@@ -22,7 +22,8 @@ from test_window_js import app  # noqa: F401  (skips off macOS)
 EXTRAS = ("userWeighting", "frCorrection", "moreLimits", "speaker")
 # what a schema key takes where any text would not do
 TYPED = {("tvf", "list"): "30, 300, 3k", ("tvl", "list"): "-50, -25, -5", ("tvf", "nest"): "-20, -10", ("tvl", "nest"): "100, 10k",
-         ("dac", "formats"): "44.1k/16", ("fr", "marks"): "50, 500, 5k", ("session", "kind"): "amp-solid", ("dac", "device"): "the-last-dac",
+         ("dac", "formats"): "44.1k/16", ("fr", "marks"): "50, 500, 5k", ("impulse", "levels"): "-50, -70",
+         ("session", "kind"): "amp-solid", ("dac", "device"): "the-last-dac",
          ("trend", "what"): "Mains voltage", ("dac", "inputBits"): 16}
 
 
