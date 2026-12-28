@@ -3,6 +3,89 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.71.0, 28 December 2026: with a converting player, a small period difference no longer fails the DAC check
+
+**What changed.**
+
+- **Stream continuity with Player conversion set to "Resampled or converted".** The check compares each period of a
+  record with the next. Until now any difference over its threshold failed the check, however small, and later DAC
+  measurements were then refused. The check now estimates how large a slip could have caused the difference:
+  - **The cause can be a slip of 100 ns or more:** the check fails, as before. The smallest piece in which a player
+    sends a stream today lasts 0.33 µs, so a lost or repeated piece is always larger than 100 ns.
+  - **The DC offset changed between the two periods:** the record stays confirmed. Its row shows the change, for
+    example "the DC offset changes by 127 µV between two periods, at either 2.49 ms or 1 s into the record (R)". The
+    check also looks for a slip beside the change. If it finds a slip that could be 100 ns or more, the check fails.
+    If the noise could hide such a slip, the record is inconclusive.
+  - **Anything else,** such as a short burst of noise: the record is inconclusive, and later measurements are not
+    refused. The row shows where the difference is and how large a slip could be there.
+- **A new search for a lasting shift, also with a converting player only.** After a slip, the rest of the record is
+  early or late. The check looks for such a step in the timing of every record of one steady tone. The check fails if
+  the step is 100 ns or more. It also fails for a smaller step if single blocks of the record stand out. Any other
+  smaller step makes the record inconclusive, because a clock can shift that much without losing a sample. If a record
+  has two such steps, the larger one decides.
+- **An abrupt step of the DC offset, with a converting player only.** Previously, the search for splices mistook such
+  a step for a splice, and the check failed. The step is now noted in the record's row, and a splice beside it still
+  fails.
+- **Records that can't show a slip of 100 ns, with a converting player only.** A record is confirmed only if it could
+  have shown a slip of 100 ns. If not, it is inconclusive, and its row gives the smallest slip it could show and the
+  reason.
+- **Two possible places for a disturbance.** A record of only two periods shows that they differ, but not which of
+  them is disturbed. The sentence then names both places.
+- With Player conversion set to "None", nothing changes: any such difference fails the check, and the messages are the
+  same.
+
+**Why.** Issue #7. With a player that converts PCM to DSD, a DAC check failed although nothing was wrong. The DC
+offset of the recording was 0.13 mV lower at the start of a record than one second later. A second failure, with
+another modulator, had the same cause.
+
+**New fields for scripts.** A record with such a difference has new figures: the slip that fits the difference best,
+the largest possible slip, the change of the DC offset, the verdict, and the result of the test for a lasting shift.
+The reason `small-departure` marks a record that is inconclusive because of it, and the reason `slip-unseen` marks a
+record that could not have shown a slip of 100 ns. The fields are in docs/api.md, under the DAC check's stream
+continuity.
+
+**How far readings move.** No reading moves. Three verdicts do, all of Stream continuity with a converting player:
+
+- A record that failed only because its periods differ is now confirmed if the DC offset explains the difference and
+  the noise could not hide a slip of 100 ns beside the change. Otherwise, if no slip of 100 ns or more and no lasting
+  shift is found, the record is inconclusive.
+- A record with a lasting shift of 100 ns or more now fails even if no single period stood out. Previously, a slip in
+  the middle of a record of two periods could be missed. With a smaller shift such a record is now inconclusive
+  instead of confirmed.
+- A record that could not have shown a slip of 100 ns is now inconclusive instead of confirmed. In simulated runs,
+  every record of the level ladder stayed confirmed. In complete runs of the DAC check, with 19 to 28 records, 4 to 6
+  records changed from confirmed to inconclusive: the quietest bit-toggle tones and the low-level noise and
+  word-length records. The result of the whole check was inconclusive both before and after this change.
+
+**Known limits.**
+
+- These are the results of simulated trials with the noise of real recordings and fixed random seeds, at 0 to −20
+  dBFS, with the slip in the middle nine tenths of the record:
+  - No slip: none of 5,000 records failed.
+  - Slip of 105 ns or 709 ns: all 1,000 records of each failed.
+  - Slip of 22 ns or 50 ns: failed or inconclusive, never confirmed.
+- At −60 dBFS, a slip of 105 ns is inconclusive. A slip of 709 ns still fails.
+- The size of a lasting shift can be wrong by whole cycles of the tone. The search needs one steady tone and a long
+  enough record: about 0.3 s for tones from 100 Hz up, and longer for lower tones (about 1.4 s at 20 Hz). If a record
+  whose periods differ can't be searched, its row says why.
+- In trials, the estimate of the largest possible slip was up to 1.7 ns too small, so a slip just over 100 ns can
+  still be inconclusive.
+- In a record whose period is shorter than two cycles of its lowest tone, a slip of 100 ns or more at a flagged place
+  is harder to rule out. If it can't be ruled out, the check fails, and the row gives the short period as the reason.
+- Slips near the start or end of a record are more likely to be missed. In the first or last 2 ms, a slip of 105 ns
+  was missed in a quarter to two thirds of the trials. In the first or last millisecond, a slip of 709 ns was missed
+  in 3 to 8 % of the trials.
+- An abrupt step of the DC offset in the first or last cycle of the tone still fails the check as a splice.
+- Two opposite shifts less than about 30 ms apart can make the record inconclusive instead of failed.
+
+**Checked.** Built and tested on simulated records and the simulated analyzer only: no analyzer was used and no sound
+was played. The new check was also run on the three recordings of issue #7: all three are confirmed with Player
+conversion set to "Resampled or converted", and with "None" their verdicts are as in 0.70.0. A test holds the check
+with "None" to the results it gave in 0.70.0. The work was examined twice before release, and each examination led to
+corrections that are part of this entry. The new text in the window, the help and the documents was proofread together
+with this entry, and the corrections were made. The whole check then ran on the release's content on two computers:
+12,922 tests passed, none failed, 8 were skipped as expected, and all 13 parts of the window's self-test passed.
+
 ## Version 0.70.0, 27 December 2026: cards in two stacks on four pages
 
 **What changed.** The cards of the Project, Signal path and Analyzer pages now stand in two stacks, as in the sequence

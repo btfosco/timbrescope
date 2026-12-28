@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 27 December 2026, at version 0.70.0.
+Last updated: 28 December 2026, at version 0.71.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,16 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.71.0 (a converting player's small difference between periods; issue #7); for later, or the bench's:
+    - [ ] in a record's row, a doubt that ends in a full stop and is followed by another finding reads ".; "
+    - [ ] not looked at: whether any record of the DAC check has a period shorter than two cycles of its lowest
+          tone, where a slip of 100 ns at a flagged place is harder to rule out
+    - [ ] a slip in the first or last 2 ms of a record can be missed; an abrupt step of the DC offset in the first
+          or last cycle of the tone still fails as a splice
+    - [ ] two opposite shifts less than about 30 ms apart can read inconclusive instead of failed
+    - [ ] the hover of two reasons says "the smallest slip it could see" where the rows say "could show"
+    - [ ] the bench's: why the DC offset is lower at the start of every record and settles over 0.2 to 0.3 s
+    - [ ] from issue #11: the CSV export of a run whose recording was repeated says nothing of the repeat
   - Left from 0.70.0 (cards in two stacks on four pages); for later, or the owner's to decide:
     - [ ] Reset card pressed right after a setting is changed, before the app has answered, can still be refused,
           or its message can give a reason that no longer applies
