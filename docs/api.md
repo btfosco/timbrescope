@@ -3877,6 +3877,8 @@ With `"None"`, every flagged block fails, and none of the following fields exist
   between two periods. A record with a slip just over 100 ns can therefore still be `cannot tell`.
 - `periods.<ch>.frameS`: one frame of the file, in seconds (one DoP frame for DSD).
 - `periods.<ch>.judged`: `failed` or `cannot tell`, on a channel with a flagged block or a lasting shift of less than 100 ns.
+  It is also `cannot tell` on a channel whose flagged blocks a change of the DC offset explains, if the noise there could
+  hide a slip of 100 ns or more beside the change.
 - `periods.<ch>.lastingShift`: `{"available": false, "why"}` if the test could not be made (the signal is not one steady
   tone, or the record is too short: at least 20 other places are needed), else `available` true with these fields:
   - `shifted`: whether a lasting shift was found. A step in the tone's timing counts as a shift if it is more than 6 times

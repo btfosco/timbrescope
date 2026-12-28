@@ -133,6 +133,18 @@ def test_a_slip_near_either_end_of_the_record_can_t_be_ruled_out_because_of_the_
     assert re.fullmatch(r"a period unlike its neighbours at \S+ \S+ \(R\)", NM.short_finding(flag)), NM.short_finding(flag)
 
 
+def test_a_record_of_one_cycle_periods_says_so_and_not_that_the_place_is_near_an_end():
+    """A 100 Hz tone in periods of 10 ms: no place in the record shows two cycles of a slip, the middle no more than the ends."""
+    part = _part(48000, volts=VOLTS / 10, hz=100.0, period_s=0.01, seconds=0.6, add=_burst("R", 200e-6, at=0.3, long=0.0015))
+    pc, info = _judged(part)
+    flags = [w for w in info["flags"] if w.startswith(FLAGGED)]
+    assert pc.word == "failed" and flags, (pc.detail, info["flags"])
+    for flag in flags:
+        assert f", and {LOSES}, because a period of this record is shorter than two cycles of its lowest tone (R)" in flag, flag
+        assert "too close to the start or end" not in flag
+        assert re.fullmatch(r"a period unlike its neighbours at \S+ \S+ \(R\)", NM.short_finding(flag)), NM.short_finding(flag)
+
+
 # -- 3. where a lasting shift can't be looked for ----------------------------------------------------------------------------
 
 def _doubt(part):

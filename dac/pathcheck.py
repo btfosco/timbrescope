@@ -2599,7 +2599,11 @@ def _period_size(part: Part, ch: str) -> Dict[str, Any]:
             sizes = [g["slipS"] for g in found]
             out.update(slipS=None if None in sizes else max(sizes), mostS=worst["mostS"])
             if out["slipS"] is not None and out["slipS"] < PERIOD_SLIP_FAILS_S and not (out["mostS"] or math.inf) < PERIOD_SLIP_FAILS_S:
-                out["why"] = ("it is too close to the start or end of the record" if worst["cycles"] < 2.0 else
+                # (under two cycles of the lowest tone show the slip: at either end of the record, or anywhere in a record
+                # whose period is itself that short)
+                out["why"] = ("a period of this record is shorter than two cycles of its lowest tone"
+                              if worst["cycles"] < 2.0 and b.L * fit.low / b.fs < 2.0 else
+                              "it is too close to the start or end of the record" if worst["cycles"] < 2.0 else
                               "the tone is too weak compared with the rest of the difference between the periods")
         b.p = power
     at_hits = {(int(i), int(j)) for i, j in hits}
