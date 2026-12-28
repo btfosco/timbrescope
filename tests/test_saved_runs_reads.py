@@ -219,9 +219,15 @@ def test_a_failed_analysis_again_keeps_the_last_good_one_and_says_which_setting_
     c, ids = two
     c.set_analysis("thd", "analysed again")
     good = c.results("thd")["results"]["summary"]
-    monkeypatch.setitem(E.ANALYSE, "thd", lambda raw, s: (_ for _ in ()).throw(ValueError("no tone in the band")))
+    found = threading.Event()
+
+    def fails(raw, s):                                               # (it fails once the test has found the read, never before)
+        assert found.wait(30), "the test never found the read"
+        raise ValueError("no tone in the band")
+    monkeypatch.setitem(E.ANALYSE, "thd", fails)
     c.patch_settings({"thd": {"win": "Flat top"}})
     r = _read(c, ("analysis", "thd"))
+    found.set()
     _ended(r)
     got = c.results("thd")
     assert got["analysis"] == "analysed again" and got["results"]["summary"] == good
@@ -268,7 +274,7 @@ def test_a_read_waits_while_a_measurement_captures(two, monkeypatch):
     c, ids = two
     h = Hold(monkeypatch)
     with c.lock:
-        c.job = types.SimpleNamespace(state="running", id="jtest", kind="measure", public=lambda: None)
+        c.job = types.SimpleNamespace(state="running", id="jtest", kind="measure", capture=None, public=lambda: None)
     try:
         c.set_analysis("thd", "analysed again", wait=False)
         r = _read(c, ("analysis", "thd"))

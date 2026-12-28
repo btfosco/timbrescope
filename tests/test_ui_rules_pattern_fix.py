@@ -632,7 +632,7 @@ def test_the_writes_of_the_settings_go_out_one_at_a_time_in_the_order_made(an):
     alone; a Stop waits for nothing, and a Run that waited goes no more."""
     ctl, drive = an
     ctl.patch_settings({"thd": {"level": -20.0}})
-    wire = """const real = window.fetch, log = [], held = []; let mode = 'hold'; window.fetch = (u, o) => { const w = o && o.method !== 'GET' && !/\/(view|window|recipes\/check)$/.test(u); if (!w) return real(u, o); log.push(o.method + ' ' + u.replace('/api/v1/', '') + ' ' + o.body); if (!/settings/.test(u)) return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })); return mode === 'pass' ? real(u, o) : new Promise((a, z) => held.push({ go: () => real(u, o).then(a, z), fail: () => z(new Error('no line')) })); };
+    wire = r"""const real = window.fetch, log = [], held = []; let mode = 'hold'; window.fetch = (u, o) => { const w = o && o.method !== 'GET' && !/\/(view|window|recipes\/check)$/.test(u); if (!w) return real(u, o); log.push(o.method + ' ' + u.replace('/api/v1/', '') + ' ' + o.body); if (!/settings/.test(u)) return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })); return mode === 'pass' ? real(u, o) : new Promise((a, z) => held.push({ go: () => real(u, o).then(a, z), fail: () => z(new Error('no line')) })); };
       const tick = (ms) => new Promise((r) => setTimeout(r, ms === undefined ? 40 : ms)), out = {};
 """
     got = drive("await QA.put('/api/v1/view', { page: 'thd' }); await until(() => QA.page() === 'thd'); QA.S.ui.folded = {}; QA.renderNow();" + wire + """try {
