@@ -2599,8 +2599,8 @@ def _period_size(part: Part, ch: str) -> Dict[str, Any]:
             sizes = [g["slipS"] for g in found]
             out.update(slipS=None if None in sizes else max(sizes), mostS=worst["mostS"])
             if out["slipS"] is not None and out["slipS"] < PERIOD_SLIP_FAILS_S and not (out["mostS"] or math.inf) < PERIOD_SLIP_FAILS_S:
-                out["why"] = ("too little of the tone would show it so close to the record's end" if worst["cycles"] < 2.0 else
-                              "the tone is too weak against the rest of the difference")
+                out["why"] = ("it is too close to the start or end of the record" if worst["cycles"] < 2.0 else
+                              "the tone is too weak compared with the rest of the difference between the periods")
         b.p = power
     at_hits = {(int(i), int(j)) for i, j in hits}
     if out["dc"]:
@@ -2666,7 +2666,7 @@ def _lasting_shift(part: Part, ch: str, spans: Sequence[Tuple[float, float]] = (
                 best, c[:, i] = left_over, got[:3]
     z = (c[0] - 1j * c[1]) * np.exp(-2j * np.pi * ((f * at / fs) % 1.0))
     if not np.min(np.abs(z)) > 0:
-        return {"available": False, "why": "its tone is not there throughout"}
+        return {"available": False, "why": "its tone does not last for the whole record"}
     late = -np.unwrap(np.angle(z / z[N // 2])) / (2.0 * np.pi * f)
     alone = np.abs(late - np.array([np.median(late[max(0, i - 2):i + 3]) for i in range(N)]))
     ok = alone <= SHIFT_ALONE_TIMES * _PREDICT_SD * float(np.median(np.abs(np.diff(late)))) + 1e-18
@@ -2736,7 +2736,7 @@ def _lasting_shift(part: Part, ch: str, spans: Sequence[Tuple[float, float]] = (
     if least > 1e-3:
         out["wouldShowS"] = SHIFT_SHOWS_TIMES * ref / least
     else:
-        out["why"] = "the tone's timing could not be read at every place where the slip could lie"
+        out["why"] = "the tone's timing could not be read everywhere the slip could be"
     if len(asked):
         F, wide = step_at(np.array(asked, dtype=float) * fs)
         out["at"] = [{"atS": float(t), "stepS": float(v / q ** 2) if q > 1e-3 else None,
@@ -2749,15 +2749,16 @@ def _small_words(ch: str, size: Mapping[str, Any], shift: Mapping[str, Any]) -> 
     """What flagged period blocks that no slip of PERIOD_SLIP_FAILS_S made are said to be, with the largest slip that could be
     there and what the tone's timing shows (dac.names._FINDINGS knows it by its first words)."""
     n, shows = size["count"], shift.get("wouldShowS")
-    much = f" by {'up to ' * (n != 1)}{_X.num(size['times'])} times the usual power" if math.isfinite(size["times"]) else ""
+    much = f", by {'up to ' * (n != 1)}{_X.num(size['times'])} times the usual power" if math.isfinite(size["times"]) else ""
     where = lambda at: " or ".join(dict.fromkeys(_time(t) for t in at))                     # noqa: E731
     first, top = where(size["at"]), where(size["largestAt"] or ())
-    said = (f"Successive periods differ{much} in {n} block{'s' * (n != 1)} of about {_time(round(size['blockS'], 4))}, "
-            f"{'the first ' if n != 1 else ''}{first} into the record ({ch}){f', the largest at {top}' if top and top != first else ''}. "
-            f"A slip there is estimated at {_time(size['mostS'])} at most, and one of {_time(PERIOD_SLIP_FAILS_S)} or more fails.")
+    said = (f"Successive periods differ in {n} block{'s' * (n != 1)} of about {_time(round(size['blockS'], 4))}{much}. "
+            f"The {'first ' * (n != 1)}block is {first} into the record ({ch})"
+            f"{f', and the largest difference is at {top}' if top and top != first else ''}. "
+            f"Any slip there is estimated at {_time(size['mostS'])} or less. A slip of {_time(PERIOD_SLIP_FAILS_S)} or more would fail the check.")
     if not shift.get("available") or shows is None:
-        return f"{said} The test for a lasting shift could not be made in this record, because {shift.get('why')}."
-    return f"{said} No lasting shift of the tone was found. In most cases one of {_time(shows)} or more shows."
+        return f"{said} This record could not be tested for a lasting shift, because {shift.get('why')}."
+    return f"{said} No lasting shift of the tone was found. A shift of {_time(shows)} or more would show in most cases."
 
 
 def _dc_words(ch: str, dc: Mapping[str, Any]) -> str:
@@ -2766,8 +2767,9 @@ def _dc_words(ch: str, dc: Mapping[str, Any]) -> str:
     k, unit = (1e3, "mV") if v >= 1e-3 else (1e6, "\u00b5V")
     if isinstance(dc["atS"], float):
         return f"the DC offset changes by {_X.num(v * k, unit)} {_time(dc['atS'])} into the record ({ch})"
+    places = list(dict.fromkeys(_time(t) for t in dc["atS"]))
     return (f"the DC offset changes by {_X.num(v * k, unit)} between two periods, "
-            f"{' or '.join(dict.fromkeys(_time(t) for t in dc['atS']))} into the record ({ch})")
+            f"at {'either ' * (len(places) > 1)}{' or '.join(places)} into the record ({ch})")
 
 
 def _predictor_span(part: Part, ch: str) -> Optional[np.ndarray]:
@@ -3252,9 +3254,9 @@ def _periods_judged(part: Part, frame_s: float, info: Dict[str, Any], flags: Dic
             info.setdefault("notes", []).append(_dc_words(ch, size["dc"]))
             if size.get("beside") and not size["hits"]:
                 pb["judged"] = "cannot tell"
-                said.append(f"Successive periods differ by a change of the DC offset {' or '.join(dict.fromkeys(_time(t) for t in size['dc']['atS']))} "
-                            f"into the record ({ch}), and a slip of {_time(PERIOD_SLIP_FAILS_S)} or more beside it can't be excluded, because "
-                            "the tone is too weak against the noise there.")
+                said.append(f"Successive periods differ because the DC offset changes {' or '.join(dict.fromkeys(_time(t) for t in size['dc']['atS']))} "
+                            f"into the record ({ch}). A slip of {_time(PERIOD_SLIP_FAILS_S)} or more near it can't be ruled out, because "
+                            "the tone is too weak compared with the noise there.")
         if size["why"] != UNSIZED_WORDS:
             pb["flagged"], pb["worstTimes"] = size["flagged"], size["times"]
     sizes = {ch: size for ch, size in sizes.items() if size["hits"]}
@@ -3281,14 +3283,14 @@ def _periods_judged(part: Part, frame_s: float, info: Dict[str, Any], flags: Dic
     if moved and (little or not sizes):
         # (said where a size alone would have left a doubt: a larger slip's shift is known only to whole cycles of the tone)
         s = steps[max(moved, key=lambda ch: shifts[ch]["times"])]
-        flags.setdefault(f"what follows {_time(s['atS'])} into the record is shifted by {_time(abs(s['shiftS']))}", []).extend(moved)
+        flags.setdefault(f"from {_time(s['atS'])} into the record, the tone is shifted by {_time(abs(s['shiftS']))}", []).extend(moved)
     if not sizes and not moved:
         # (a smaller shift is no slip for certain, but it is found: the record is not passed over)
         for ch, s in steps.items():
             periods[ch]["judged"] = "cannot tell"
-            said.append(f"Successive periods differ: the tone is shifted by {_time(abs(s['shiftS']))} for good, from {_time(s['atS'])} into "
-                        f"the record ({ch}) on. A shift of less than {_time(PERIOD_SLIP_FAILS_S)} fails only if single blocks stand out as "
-                        "well, because a clock can shift by as much without a lost sample.")
+            said.append(f"Successive periods differ. From {_time(s['atS'])} into the record ({ch}), the tone stays shifted by "
+                        f"{_time(abs(s['shiftS']))}. A shift of less than {_time(PERIOD_SLIP_FAILS_S)} fails the check only if single blocks "
+                        "also stand out, because a clock can shift that much without losing a sample.")
     return said
 
 
@@ -3299,12 +3301,14 @@ def _slip_unseen(info: Mapping[str, Any], sine: bool) -> Optional[str]:
     seen = [float(v) for pb in periods for v in (pb.get("smallestSlipS"), (pb.get("lastingShift") or {}).get("wouldShowS")) if v]
     if seen and min(seen) <= PERIOD_SLIP_FAILS_S:
         return None
-    said = f"it could not show a slip of {_time(PERIOD_SLIP_FAILS_S)}: "
+    said = [f"it could not show a slip of {_time(PERIOD_SLIP_FAILS_S)}"]
     why = next((s["why"] for pb in periods for s in [pb.get("lastingShift") or {}] if s.get("why")), None)
     if why or not periods or not sine:
         why = why or ("it holds fewer than two periods" if not periods else "its signal is not one steady tone")
-        said += f"the test for a lasting shift could not be made, because {why}" + (", and " if seen else "")
-    return said + (f"the smallest it could show is about {_time(min(seen))}" if seen else "")
+        said.append(f"It could not be tested for a lasting shift, because {why}")
+    if seen:
+        said.append(f"The smallest slip it could show is about {_time(min(seen))}")
+    return ". ".join(said)                                 # (its last full stop is the caller's, where it stands in a text)
 
 
 def _continuity_long(parts: Sequence[Part], status=None, converts: bool = False) -> PathCheck:

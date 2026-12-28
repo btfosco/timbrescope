@@ -1705,9 +1705,9 @@ REASONS = {
                        "filter settling at the record's start or end."),
     "small-departure": _r("inconclusive", "small period difference", "Two periods differ, with no slip of 100 ns or more found.",
                           "Successive periods differ, but no slip of 100 ns or more was found. A short disturbance or "
-                          "a smaller slip can do this."),
+                          "a smaller slip can cause this."),
     "slip-unseen": _r("inconclusive", "100 ns slip unseen", "The smallest slip it could see is over 100 ns.",
-                      "The record could not show a slip of 100 ns, the smallest that fails with a player that converts the files."),
+                      "The record could not show a slip of 100 ns. With a converting player, a slip of that size or more fails the check."),
     "line-unexplained": _r("failed", "unexplained line", "A strong line at a frequency where no image is expected.",
                            "There is a strong line at a frequency that is not an image of the tone at any standard "
                            "sample rate.",
@@ -2281,9 +2281,9 @@ _FINDINGS = (
      "disturbed block or player's own tones"),
     (re.compile(r"^a period departs from the periods beside it (\S+ \S+) into the record.*"), r"a period unlike its neighbours at \1"),
     (re.compile(r"^Successive periods differ\b.*? into the record \((L|R)\).*"), r"a small difference between periods (\1)"),
-    (re.compile(r"^what follows (\S+ \S+) into the record is shifted by (\S+ \S+).*"), r"a shift of \2 from \1 on"),
-    (re.compile(r"^it could not show a slip of 100 ns\b.*"), "could not see a slip of 100 ns"),
-    (re.compile(r"^the DC offset changes by (\S+ \S+) (?:between two periods|\S+ \S+ into the record)\b.*"), r"the DC offset changes by \1"),
+    (re.compile(r"^from (\S+ \S+) into the record, the tone is shifted by (\S+ \S+).*"), r"a lasting shift of \2 at \1"),
+    (re.compile(r"^it could not show a slip of 100 ns\b.*"), "could not show a slip of 100 ns"),
+    (re.compile(r"^the DC offset changes by (\S+ \S+) (?:between two periods|\S+ \S+ into the record)\b.*"), r"a DC offset change of \1"),
     (re.compile(r"^the predictor finds a splice\b.*"), "a splice in the samples"),
     (re.compile(r"^the pilots show a slip between them\b.*"), "a slip between the timing tones"),
     (re.compile(r"^the stream reported (.*)"), r"the stream counted \1"),
@@ -2395,7 +2395,7 @@ def check_said(c: Dict[str, Any]) -> tuple:
         parts = _parts_of(f)
         words = (f"{len(f.get('checked') or [])} of {len(parts)} records could show a slip of one frame, and none was "
                  f"flagged; {len(f.get('notChecked') or []) + len(f.get('notTimed') or [])} could not."
-                 + (f" {len(f['slipUnseen'])} could not show one of 100 ns." if f.get("slipUnseen") else ""))
+                 + (f" {len(f['slipUnseen'])} could not show a slip of 100 ns." if f.get("slipUnseen") else ""))
     elif len(words) > SHORT_WORDS and c.get("word") != "failed":
         # (cut at a sentence's end, else at a word's with an ellipsis: never inside a word)
         head = words[:SHORT_WORDS]

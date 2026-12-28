@@ -5,6 +5,7 @@ that drifts or steps. Each record is a cosine whose time moves by a known amount
 generator, with what else is said added in volts; what was planted is known without the code under test."""
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -55,7 +56,7 @@ def test_an_offset_that_drifts_is_no_flag_at_any_level_and_a_slip_beside_it_fail
         pc, info = _judged(part)
         r = info["periods"]["R"]
         assert info["flags"] == [] and r["flagged"] == [] and "slipS" not in r, (db, pc.detail)
-        assert info.get("doubts", []) == [] or db == -60 and all("a slip of 100 ns or more beside it can't be excluded" in w for w in info["doubts"])
+        assert info.get("doubts", []) == [] or db == -60 and all("A slip of 100 ns or more near it can't be ruled out" in w for w in info["doubts"])
         if "dcChange" in r:
             assert 100e-6 < abs(r["dcChange"]["volts"]) < 200e-6 and r["dcChange"]["atS"][0] < 1.0
             assert info["notes"][0].startswith("the DC offset changes by ") and info["notes"][0].endswith(" into the record (R)")
@@ -72,7 +73,7 @@ def test_the_drift_s_size_is_said_in_the_record_s_row():
     assert v == pytest.approx(170e-6 * (math.exp(-0.0025 / 0.05) - math.exp(-1.0025 / 0.05)), rel=0.05)      # (later less earlier)
     (row,) = NM.continuity_rows(pc.figures, pc.reasons)
     assert row[2].endswith("confirmed") and f"the DC offset changes by {v * 1e6:.0f} µV between two periods, " in row[3], row
-    assert "the DC offset changes by " in NM.continuity_shown(pc.figures, pc.reasons)["rows"][0][5]
+    assert "a DC offset change of " in NM.continuity_shown(pc.figures, pc.reasons)["rows"][0][5]
     json.dumps(pc.to_json(), allow_nan=False)
 
 
@@ -117,8 +118,19 @@ def test_a_flag_that_leaves_room_for_a_slip_fails_and_says_why():
     r = info["periods"]["R"]
     assert pc.word == "failed" and r["judged"] == "failed" and r["slipS"] < 100e-9 <= r["slipMostS"]
     (flag,) = info["flags"]
-    assert flag == (f"{FLAGGED}1.3 s into the record, and {LOSES}, because the tone is too weak against the rest of the difference (R)")
+    assert flag == (f"{FLAGGED}1.3 s into the record, and {LOSES}, because the tone is too weak compared with the rest of the "
+                    "difference between the periods (R)")
     assert NM.short_finding(flag) == "a period unlike its neighbours at 1.3 s (R)"
+
+
+@pytest.mark.parametrize("at", (0.003, 1.996), ids=("start", "end"))
+def test_a_slip_near_either_end_of_the_record_can_t_be_ruled_out_because_of_the_place(at):
+    """Less than two cycles of a 200 Hz tone are left there to tell a slip by, at the start as at the end."""
+    part = _part(volts=VOLTS / 10, hz=200.0, period_s=1.0, seconds=2.0, add=_burst("R", 100e-6, at=at, long=0.0015))
+    pc, info = _judged(part)
+    (flag,) = info["flags"]
+    assert pc.word == "failed" and f", and {LOSES}, because it is too close to the start or end of the record (R)" in flag, flag
+    assert re.fullmatch(r"a period unlike its neighbours at \S+ \S+ \(R\)", NM.short_finding(flag)), NM.short_finding(flag)
 
 
 # -- 3. where a lasting shift can't be looked for ----------------------------------------------------------------------------
@@ -132,7 +144,7 @@ def _doubt(part):
 def test_a_record_too_short_for_the_timing_says_that_the_test_could_not_be_made():
     info = _doubt(_part(seconds=0.2, period_s=0.1, slip=22.1e-9, at=0.17))
     assert info["periods"]["L"]["lastingShift"] == {"available": False, "why": "it is too short"}
-    assert info["doubts"][0].endswith(" The test for a lasting shift could not be made in this record, because it is too short.")
+    assert info["doubts"][0].endswith(" This record could not be tested for a lasting shift, because it is too short.")
     assert "No lasting shift" not in info["doubts"][0]
 
 
@@ -143,15 +155,15 @@ def test_two_tones_say_that_the_test_could_not_be_made():
         assert pc.word == word, (slip, pc.detail, info["periods"])
         assert info["periods"]["L"]["slipS"] == pytest.approx(slip, rel=0.1)
         if word == "cannot tell":
-            assert info["doubts"][0].endswith("could not be made in this record, because its signal is not one steady tone.")
+            assert info["doubts"][0].endswith(" This record could not be tested for a lasting shift, because its signal is not one steady tone.")
 
 
 def test_a_place_without_a_reading_says_so():
     """A disturbed piece whose timing stands alone is left out; where the slip could lie only there, no shift would show."""
     shift = PC._lasting_shift(_part(**BENCH), "L", [(1.9999, 2.0)])
-    assert shift["wouldShowS"] is None and shift["why"] == "the tone's timing could not be read at every place where the slip could lie"
+    assert shift["wouldShowS"] is None and shift["why"] == "the tone's timing could not be read everywhere the slip could be"
     size = {"count": 1, "times": 11.0, "at": [1.5], "largestAt": None, "blockS": 0.001, "mostS": 1e-9}
-    assert PC._small_words("L", size, shift).endswith(f"The test for a lasting shift could not be made in this record, because {shift['why']}.")
+    assert PC._small_words("L", size, shift).endswith(f"This record could not be tested for a lasting shift, because {shift['why']}.")
 
 
 def test_two_opposite_steps_do_not_hide_each_other():
@@ -193,10 +205,10 @@ def test_the_doubt_claims_what_the_fit_knows():
     where = lambda at: " or ".join(PC._time(t) for t in at)
     size = PC._period_size(_part(add=_burst("R", 88e-6), **BENCH), "R")
     first, top = where(size["at"]), where(size["largestAt"] or size["at"])
-    assert said == (f"Successive periods differ by up to {r['worstTimes']:.1f} times the usual power in {len(r['flagged'])} blocks of about 1 ms, "
-                    f"the first {first} into the record (R){'' if top == first else ', the largest at ' + top}. "
-                    f"A slip there is estimated at {PC._time(r['slipMostS'])} at most, and one of 100 ns or more fails. No lasting shift of the "
-                    f"tone was found. In most cases one of {PC._time(r['lastingShift']['wouldShowS'])} or more shows.")
+    assert said == (f"Successive periods differ in {len(r['flagged'])} blocks of about 1 ms, by up to {r['worstTimes']:.1f} times the usual power. "
+                    f"The first block is {first} into the record (R){'' if top == first else ', and the largest difference is at ' + top}. "
+                    f"Any slip there is estimated at {PC._time(r['slipMostS'])} or less. A slip of 100 ns or more would fail the check. No lasting "
+                    f"shift of the tone was found. A shift of {PC._time(r['lastingShift']['wouldShowS'])} or more would show in most cases.")
     assert NM.short_finding(said) == "a small difference between periods (R)"
 
 
@@ -271,8 +283,8 @@ def test_a_small_shift_in_the_middle_of_two_periods_is_not_passed_over(at):
     for ch, said in zip("LR", info["doubts"]):
         r = info["periods"][ch]
         assert r["flagged"] == [] and r["judged"] == "cannot tell" and r["lastingShift"]["shiftS"] == pytest.approx(22.1e-9, abs=1e-9)
-        assert said == (f"Successive periods differ: the tone is shifted by {PC._time(r['lastingShift']['shiftS'])} for good, from "
-                        f"{PC._time(r['lastingShift']['atS'])} into the record ({ch}) on. A shift of less than 100 ns fails only if single "
-                        "blocks stand out as well, because a clock can shift by as much without a lost sample.")
+        assert said == (f"Successive periods differ. From {PC._time(r['lastingShift']['atS'])} into the record ({ch}), the tone stays shifted by "
+                        f"{PC._time(r['lastingShift']['shiftS'])}. A shift of less than 100 ns fails the check only if single blocks also stand "
+                        "out, because a clock can shift that much without losing a sample.")
         assert NM.short_finding(said) == f"a small difference between periods ({ch})" and NM.said_words(said) == said
     assert _judged(part, NONE)[0].word == "confirmed"

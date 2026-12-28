@@ -97,7 +97,7 @@ def test_a_few_blocks_of_noise_in_one_channel_read_cannot_tell_with_their_size_o
     assert r["slipS"] < 0.8e-9 and 0.5e-9 < r["slipMostS"] < 3e-9 and r["judged"] == "cannot tell" and r["frameS"] == 1 / 44100
     assert "slipS" not in l and l["lastingShift"]["shifted"] is False
     (said,) = info["doubts"]
-    assert said.startswith(f"Successive periods differ by up to {r['worstTimes']:.1f} times the usual power in ")
+    assert said.startswith("Successive periods differ in ") and f" blocks of about 1 ms, by up to {r['worstTimes']:.1f} times the usual power. " in said
     json.dumps(now.to_json(), allow_nan=False)
 
 
@@ -113,7 +113,7 @@ def test_an_offset_that_drifts_is_no_doubt():
 def test_the_place_is_said_once_where_the_periods_show_which_one_it_is():
     """A period between two others differs from both; one of two, or a record's last, may be either's."""
     _, info = _judged(_part(add=_burst("R", 100e-6, at=1.032, long=0.004)))
-    assert "blocks of about 1 ms, the first 1.03 s into the record (R)" in info["doubts"][0], info["doubts"]
+    assert " The first block is 1.03 s into the record (R)" in info["doubts"][0], info["doubts"]
 
 
 # -- a slip still fails ----------------------------------------------------------------------------------------------------
@@ -156,7 +156,7 @@ def test_a_slip_too_small_for_its_block_fails_by_the_shift_it_leaves(slip):
     shifted = info["periods"]["L"]["lastingShift"]
     assert pc.word == "failed" and info["periods"]["L"]["slipS"] < 100e-9
     assert shifted["shifted"] and abs(shifted["shiftS"] - slip) < 0.3e-9 and abs(shifted["atS"] - 1.05) < 0.005, shifted
-    said = f"what follows {PC._time(shifted['atS'])} into the record is shifted by "
+    said = f"from {PC._time(shifted['atS'])} into the record, the tone is shifted by "
     assert any(w.startswith(said) and w.endswith("(L, R)") for w in info["flags"]), info["flags"]
     assert "smallDepartures" not in pc.figures and pc.reason == "flagged" and "doubts" not in info
 
@@ -165,7 +165,7 @@ def test_a_slip_too_small_for_its_block_fails_by_the_shift_it_leaves(slip):
 def test_by_its_block_alone_the_same_slip_is_a_doubt(slip, size_alone):
     pc, info = _judged(_part(slip=slip, at=1.05))
     assert pc.word == "cannot tell" and info["doubts"][0].endswith(
-        "The test for a lasting shift could not be made in this record, because it is too short.")
+        " This record could not be tested for a lasting shift, because it is too short.")
     assert abs(slip) * 0.98 < info["periods"]["L"]["slipS"] < 100e-9
 
 
@@ -181,7 +181,7 @@ def test_a_shift_on_the_other_channel_fails_a_record_flagged_on_one():
     part = _part(slip=22.1e-9, at=1.05, only="L", add=_burst("R", 100e-6, at=0.51, long=0.004))
     pc, info = _judged(part)
     assert info["periods"]["R"]["flagged"] and pc.word == "failed"
-    assert any(w.startswith("what follows ") and w.endswith("(L)") for w in info["flags"]), info["flags"]
+    assert any(" into the record, the tone is shifted by " in w and w.endswith("(L)") for w in info["flags"]), info["flags"]
 
 
 # -- what passes, and what is as large as the tone --------------------------------------------------------------------------
@@ -218,7 +218,7 @@ def test_a_record_that_can_t_show_a_shift_says_why():
     burst = _burst("R", 100e-6, at=0.13, long=0.004)
     _, info = _judged(_part(seconds=0.2, period_s=0.1, add=burst))
     assert info["periods"]["R"]["lastingShift"] == {"available": False, "why": "it is too short"}
-    assert info["doubts"][0].endswith("could not be made in this record, because it is too short.")
+    assert info["doubts"][0].endswith(" This record could not be tested for a lasting shift, because it is too short.")
     # a tone whose timing wanders by nanoseconds: what would show is said, larger
     late = np.cumsum(np.random.default_rng(3).normal(0.0, 1.5e-9, 200))
 
@@ -240,12 +240,13 @@ def test_a_flag_whose_size_is_not_known_fails():
 # -- the words ----------------------------------------------------------------------------------------------------------------
 
 def test_the_window_knows_the_new_sentences():
-    said = ("Successive periods differ by up to 10.6 times the usual power in 3 blocks of about 1 ms, the first 300 ms or 1.3 s into the "
-            "record (R), the largest at 302 ms or 1.3 s. A slip there is estimated at 1.49 ns at most, and one of 100 ns or more fails. "
-            "No lasting shift of the tone was found. In most cases one of 1.2 ns or more shows.")
+    said = ("Successive periods differ in 3 blocks of about 1 ms, by up to 10.6 times the usual power. The first block is 300 ms or 1.3 s "
+            "into the record (R), and the largest difference is at 302 ms or 1.3 s. Any slip there is estimated at 1.49 ns or less. A slip "
+            "of 100 ns or more would fail the check. No lasting shift of the tone was found. A shift of 1.2 ns or more would show in most "
+            "cases.")
     assert NM.short_finding(said) == "a small difference between periods (R)" and NM.said_words(said) == said
-    fails = f"{FLAGGED}1 s into the record (R); what follows 1.21 s into the record is shifted by 22 ns (L, R)"
-    assert NM.short_finding(fails) == "a period unlike its neighbours at 1 s (R); a shift of 22 ns from 1.21 s on (L, R)"
+    fails = f"{FLAGGED}1 s into the record (R); from 1.21 s into the record, the tone is shifted by 22 ns (L, R)"
+    assert NM.short_finding(fails) == "a period unlike its neighbours at 1 s (R); a lasting shift of 22 ns at 1.21 s (L, R)"
     pc = PC.PathCheck("continuity", "cannot tell", "", {"parts": {"t": {"flags": [], "smallDeparture": True, "doubts": [said]},
                                                                   "u": {"flags": []}}, "checked": ["u"], "smallDepartures": ["t"]})
     pc = PC._short_continuity(pc)
@@ -256,3 +257,35 @@ def test_the_window_knows_the_new_sentences():
     for kept in ("1 has a small difference between periods", "4 have a small difference between periods"):
         got = PR._several_said("continuity", f"No dropout, repeat or splice in 5 of 10 records; {kept}.", {})
         assert got["cell"] == kept and got["whyWords"] == f"No break in 5 of 10 records; {kept}."
+
+
+@pytest.mark.parametrize("shift, last", (
+    ({"available": True, "wouldShowS": 1.2e-9}, "No lasting shift of the tone was found. A shift of 1.2 ns or more would show in most cases."),
+    ({"available": False, "why": "it is too short"}, "This record could not be tested for a lasting shift, because it is too short."),
+), ids=("tested", "not tested"))
+@pytest.mark.parametrize("ch", ("L", "R"))
+@pytest.mark.parametrize("times, by", ((10.62, "10.6 times the usual power"), (math.inf, None)), ids=("with the power", "without"))
+@pytest.mark.parametrize("count, at, top, where", (
+    (1, [1.3], None, "The block is 1.3 s into the record ({ch})."),
+    (1, [0.3, 1.3], None, "The block is 300 ms or 1.3 s into the record ({ch})."),
+    (3, [1.3], None, "The first block is 1.3 s into the record ({ch})."),
+    (3, [0.3, 1.3], [0.302, 1.302], "The first block is 300 ms or 1.3 s into the record ({ch}), and the largest difference is at 302 ms or 1.3 s."),
+    (2, [0.3], [0.31], "The first block is 300 ms into the record ({ch}), and the largest difference is at 310 ms."),
+))
+def test_a_small_difference_is_said_right_and_known_in_every_case(count, at, top, where, times, by, ch, shift, last):
+    said = PC._small_words(ch, {"count": count, "times": times, "at": at, "largestAt": top, "blockS": 0.001, "mostS": 1.49e-9}, shift)
+    blocks = "1 block" if count == 1 else f"{count} blocks"
+    much = f", by {'up to ' if count > 1 else ''}{by}" if by else ""
+    assert said == (f"Successive periods differ in {blocks} of about 1 ms{much}. {where.format(ch=ch)} Any slip there is estimated at 1.49 ns or "
+                    f"less. A slip of 100 ns or more would fail the check. {last}")
+    assert NM.short_finding(said) == f"a small difference between periods ({ch})" and NM.said_words(said) == said
+
+
+@pytest.mark.parametrize("ch", ("L", "R"))
+@pytest.mark.parametrize("at, where", (([0.00249, 1.00249], "between two periods, at either 2.49 ms or 1 s"), ([1.3], "between two periods, at 1.3 s"),
+                                       ([1.3, 1.3001], "between two periods, at 1.3 s"), (1.3, "1.3 s")), ids=("two places", "one", "alike", "a step"))
+def test_a_change_of_dc_is_said_right_and_known_in_every_case(at, where, ch):
+    for volts, size in ((127e-6, "127 µV"), (-2e-3, "2 mV")):
+        said = PC._dc_words(ch, {"volts": volts, "atS": at})
+        assert said == f"the DC offset changes by {size} {where} into the record ({ch})", said
+        assert NM.short_finding(f"nothing flagged; {said}") == f"nothing found; a DC offset change of {size} ({ch})"

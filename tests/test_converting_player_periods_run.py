@@ -59,7 +59,7 @@ def test_the_bench_s_run_fails_with_none_and_goes_on_with_the_conversion_stated(
     info = now["figures"]["parts"][RECORD]
     r = info["periods"]["R"]
     assert now["word"] == "cannot tell" and now["figures"]["smallDepartures"] == [RECORD], now["detail"]
-    assert info["flags"] == [] and info["doubts"][0].startswith("Successive periods differ by ") and "(R)" in info["doubts"][0]
+    assert info["flags"] == [] and info["doubts"][0].startswith("Successive periods differ in ") and "(R)" in info["doubts"][0]
     assert 10.0 < r["worstTimes"] < 13.0 and r["judged"] == "cannot tell" and r["slipS"] < 100e-9 and r["lastingShift"]["shifted"] is False
     assert "1 has a small difference between periods" in now["detail"]
     assert Controller._dac_failed_paths(read[CONVERTS][0]) == [] and "continuity" in Controller._dac_failed_paths(read[NONE][0])
@@ -74,7 +74,7 @@ def test_the_page_says_it_in_its_row_and_its_whole_finding_on_demand(read):
     k = next(k for k in p["checks"] if k["family"] == "continuity" and (k.get("evidence") or {}).get("shown"))
     sh = k["evidence"]["shown"]
     n = next(i for i, x in enumerate(sh["rows"]) if x[5].startswith("a small difference between periods (R)"))
-    assert "−1 dBFS" in sh["rows"][n][0] and sh["more"][n].startswith("Successive periods differ by "), sh["rows"][n]
+    assert "−1 dBFS" in sh["rows"][n][0] and sh["more"][n].startswith("Successive periods differ in "), sh["rows"][n]
 
 
 def test_a_later_measurement_goes_ahead(ctl, read):

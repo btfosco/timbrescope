@@ -51,7 +51,7 @@ def test_a_step_of_dc_alone_fails_nothing_and_is_said(volts, how, at):
         assert step["volts"] == pytest.approx(volts, rel=0.05) and step["atS"] == pytest.approx(at, abs=2e-4)
         said = next(w for w in info["notes"] if w.endswith("(R)"))
         assert re.match(r"the DC offset changes by [\d.]+ (µV|mV) [\d.]+ m?s into the record \(R\)$", said), said
-        assert re.match(r"the DC offset changes by [\d.]+ (µV|mV)$", NM.short_finding(said).replace(" (R)", "")), NM.short_finding(said)
+        assert re.match(r"a DC offset change of [\d.]+ (µV|mV)$", NM.short_finding(said).replace(" (R)", "")), NM.short_finding(said)
         assert any(w.startswith(SPLICE) for w in _judged(part, NONE)[1]["flags"])
 
 
@@ -129,15 +129,15 @@ def test_a_slip_beside_a_change_of_dc_is_not_dropped_with_it(only):
     assert _judged(_part(add=step, only=only, **LOW))[1]["flags"] == []
 
 
-def test_where_a_slip_beside_the_change_of_dc_can_t_be_excluded_the_row_says_so():
+def test_where_a_slip_near_the_change_of_dc_can_t_be_ruled_out_the_row_says_so():
     """The same offset beside a tone at -60 dBFS: nothing of a slip is seen, and one of 100 ns would not be."""
     drift = lambda t, c: -170e-6 * np.exp(-t / 0.05) if c == "R" else 0.0 * t
     pc, info = _judged(_part(add=drift, volts=VOLTS / 890, noise=12e-6, **BENCH))
     r = info["periods"]["R"]
     assert pc.word == "cannot tell" and info["flags"] == [] and r["flagged"] == [] and r["judged"] == "cannot tell", (pc.detail, r)
     (said,) = info["doubts"]
-    assert said.startswith("Successive periods differ by a change of the DC offset ") and said.endswith(
-        " into the record (R), and a slip of 100 ns or more beside it can't be excluded, because the tone is too weak against the noise there.")
+    assert said.startswith("Successive periods differ because the DC offset changes ") and said.endswith(
+        " into the record (R). A slip of 100 ns or more near it can't be ruled out, because the tone is too weak compared with the noise there.")
     assert NM.short_finding(said) == "a small difference between periods (R)"
 
 
@@ -174,9 +174,10 @@ def test_a_record_that_could_not_show_a_slip_of_100_ns_is_not_confirmed():
     assert info["flags"] == [] and 100e-9 < could < 1 / 44100 and not any(r["lastingShift"]["available"] for r in info["periods"].values())
     assert pc.word == "cannot tell" and pc.figures["slipUnseen"] == ["tone"] and pc.figures["checked"] == [] and info["slipUnseen"] is True
     assert pc.reason == "slip-unseen" and pc.detail == "Nothing flagged in 1 record; 1 could not show a slip of 100 ns."
-    assert info["doubts"][0] == ("it could not show a slip of 100 ns: the test for a lasting shift could not be made, because its signal is "
-                                 f"not one steady tone, and the smallest it could show is about {PC._time(could)}")
-    assert NM.short_finding(info["doubts"][0]) == "could not see a slip of 100 ns"
+    assert info["doubts"][0] == ("it could not show a slip of 100 ns. It could not be tested for a lasting shift, because its signal is not one "
+                                 f"steady tone. The smallest slip it could show is about {PC._time(could)}")
+    (row,) = NM.continuity_shown(pc.figures, pc.reasons)["rows"]
+    assert NM.short_finding(info["doubts"][0]) == row[5] == "could not show a slip of 100 ns"
     none, old = _judged(part, NONE)
     assert none.word == "confirmed" and "slipUnseen" not in none.figures and "slipUnseen" not in old
 
@@ -191,10 +192,14 @@ def test_a_record_that_could_show_one_stays_confirmed():
 @pytest.mark.parametrize("periods, sine, said", (
     ({"L": {"smallestSlipS": 80e-9}}, False, None),
     ({"L": {"smallestSlipS": 4e-6}, "R": {"smallestSlipS": None, "lastingShift": {"wouldShowS": 1e-9}}}, True, None),
-    ({"L": {"smallestSlipS": 4e-6, "lastingShift": {"wouldShowS": 409e-9}}}, True, "the smallest it could show is about 409 ns"),
+    ({"L": {"smallestSlipS": 4e-6, "lastingShift": {"wouldShowS": 409e-9}}}, True, "The smallest slip it could show is about 409 ns"),
     ({"L": {"smallestSlipS": None, "lastingShift": {"available": False, "why": "it is too short"}}}, True,
-     "the test for a lasting shift could not be made, because it is too short"),
-    ({}, True, "the test for a lasting shift could not be made, because it holds fewer than two periods"),
+     "It could not be tested for a lasting shift, because it is too short"),
+    ({"L": {"smallestSlipS": 6e-6, "lastingShift": {"available": False, "why": "it is too short"}}}, True,
+     "It could not be tested for a lasting shift, because it is too short. The smallest slip it could show is about 6 µs"),
+    ({}, True, "It could not be tested for a lasting shift, because it holds fewer than two periods"),
 ))
 def test_the_row_gives_the_size_and_the_cause(periods, sine, said):
-    assert PC._slip_unseen({"periods": periods}, sine) == (said and "it could not show a slip of 100 ns: " + said)
+    got = PC._slip_unseen({"periods": periods}, sine)
+    assert got == (said and "it could not show a slip of 100 ns. " + said)
+    assert got is None or NM.short_finding(got) == "could not show a slip of 100 ns"
