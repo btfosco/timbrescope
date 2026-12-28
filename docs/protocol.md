@@ -1,5 +1,19 @@
 # QA403 USB interface: what is known
 
+> **House rule.** The program writes only registers that QuantAsylum has published; `pack_write` in `qa403/protocol.py`
+> refuses every other. A register that this page describes but does not call published may be read about here, and is
+> never written. Nobody writes an unpublished register on a real unit to find out what it does, and nobody enters the
+> firmware-update mode.
+
+This page is a record, kept by hand: a new fact about the hardware goes here in the same change as the code that uses
+it. **Every fact carries a source key in square brackets**, such as [P] or [T]. The keys are explained below. [T] means
+that it was observed on this project's own bench, on one QA403. A sentence without a key usually describes this
+program.
+
+The page mixes two kinds of fact: those of the QA40x family, from published sources, and observations on that one QA403.
+Do not read an observation as a property of every unit or model. [Adding another model](#adding-another-model) says how
+a second model is recorded.
+
 Sources: **[P]** PyQa40x (QuantAsylum, MIT) · **[B]** QA40x_BareMetal (QuantAsylum) · **[A]** ASIO401 (Etienne
 Dechamps; the sample-rate register came from private correspondence with QuantAsylum) · **[W]** QuantAsylum's QA40x
 wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; QuantAsylum's reply of
@@ -26,11 +40,11 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 
 | Register | Use | Source |
 |---|---|---|
-| 0 | scratch: write a value and read it back to check the link. Writing it is what keeps the LINK LED lit; QuantAsylum's application does it about once a second [R]. QuantAsylum confirms it [F]: any write to register 0 turns the LED on for one second, the register does nothing else, and a write with its read back should complete in tens of microseconds, so it also serves to time the USB link. On the unit tested the LED goes out a little under a second after a write, so at 1 Hz it blinks [T]: the driver writes and reads it back every 0.25 s from connect to close, during acquisitions and live streams too (`QA403.keepalive`, `transport.ping`), and checks the link this way at connect, retrying once for a stale answer. | [B][R][T][F] |
+| 0 | scratch: write a value and read it back to check the link. Writing it is what keeps the LINK LED lit; QuantAsylum's application does it about once a second [R]. QuantAsylum confirms it [F]: any write to register 0 turns the LED on for one second, the register does nothing else, and a write with its read back should complete in tens of microseconds, so it also serves to time the USB link. On the unit tested the LED goes out a little under a second after a write, so at 1 Hz it blinks [T]: the app has the driver write it and read it back every 0.25 s from connect to close (a script that uses the driver alone chooses this with `keepalive_s`; by default there is none), during acquisitions and live streams too (`QA403.keepalive`, `transport.ping`). The driver also checks the link this way at connect, retrying once for a stale answer. | [B][R][T][F] |
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
-| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only, with the noise floor of the other rates in the audio band [TB] (`docs/bench-log.md`, 22 November 2026); its rate is nominal, as every setting's is: timed by the arrival of each block, the line fitted to the earliest arrivals, every rate read within 8.6 to 9.2 parts per million of the computer's clock on the unit tested (`docs/bench-log.md`, 22 November 2026). The 382.7 kHz this note once gave came from timing whole calls, which reads up to 1 % low (the same log). Played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out; a reply in the same forum thread (Nov 2026) says the application enables it, ADC only, when started as `QA40x.exe -384k`. Here it is built as capture only and offered only for an analyzer whose own 384 kHz check has passed (`app/check384.py`, since 0.34.0): nothing writes 3 on any other. | [A][P][F][TB], `docs/bench-log.md` |
+| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only, with the noise floor of the other rates in the audio band [TB] (`docs/bench-log.md`, 22 November 2026); its rate is nominal, as every setting's is: timed by the arrival of each block, the line fitted to the earliest arrivals, every rate read within 8.6 to 9.2 parts per million of the computer's clock on the unit tested (`docs/bench-log.md`, 22 November 2026). The 382.7 kHz this note once gave came from timing whole calls, which reads up to 1 % low (the same log). Played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out; a reply in the same forum thread (Nov 2026) says the application enables it, ADC only, when started as `QA40x.exe -384k`. Here it is built as capture only and offered only for an analyzer whose own 384 kHz check has passed (`app/check384.py`, since 0.34.0). On any other analyzer, only that check itself writes 3, or a script that gives the driver `capture_384=True`. | [A][P][F][TB], `docs/bench-log.md` |
 | 0x0D | calibration page select (0x10) | [P] |
 | 0x19 | calibration data: 128 reads in a row return the 512-byte page | [P] |
 
@@ -50,7 +64,9 @@ Status registers, read-only (from [R]'s captures of QuantAsylum's application, w
 
 Not known: overload flags. On the older QA401, writing register 7 = 3 at intervals "seems to keep the Link LED on
 during streaming" [A]; nothing uses register 7 on the QA40x, where the LINK LED follows register 0 instead [R]. Read
-once on 10 Nov 2026, register 7 held 0 [T]. Unpublished registers are not written (README, Safety).
+once on 10 Nov 2026, register 7 held 0 [T]. Unpublished registers are not written (README, Safety). The sentence about
+the QA401 is an observation quoted from another project. It is not a published specification, and it gives no permission
+to write register 7 on any model.
 
 ASIO401's reset writes 8 = 0, then 5, 6 and 9, then waits 50 ms, because otherwise "the hardware 'skips past' the zero
 state" [A].
@@ -82,14 +98,16 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   each with its read. Tested 10 Nov 2026 with the outputs silent (`scripts/live_check.py`, captures/2026-11-10_live_check):
   10 s at each rate with 5, 10 and 19 transfers in flight at 48, 96 and 192 kHz (at least 0.2 s of output queued),
   no gaps: 15, 29 and 57 consecutive 32k blocks, and the data arrived at 48 001.9, 96 005.0 and 192 005.9 frames per
-  second of the Mac's clock (+40 ppm at every rate: the two crystals; one lost 2048-frame chunk would show as −0.4 %).
-  No output-queue underruns. Registers are written only with the stream stopped, as for single acquisitions: a live
-  session stops and restarts the stream to change a range [T].
+  second of the Mac's clock (about 40, 52 and 31 ppm fast: the two crystals; one lost 2048-frame chunk would show as −0.4 %).
+  No output-queue underruns. Ranges and the sample rate are written only with the stream stopped, as for single
+  acquisitions: a live session stops and restarts the stream to change a range [T]. Register 0 is the exception (see
+  "Register traffic during an acquisition" below).
   Since 0.67.0 a listening run (Switching transients) keeps 0.8 s of output queued: 19, 38 and 75 transfers in flight at
   48, 96 and 192 kHz, each with a timeout of 1.6 s (1 s otherwise). If the computer refuses a transfer after the usual
   5, 10 or 19 have been queued, the stream goes on with those already queued, and never has more in flight from then on. A
   refusal because the analyzer was unplugged is an error, as at any other time. At the end, the queued output (silence)
-  plays out, as in every continuous stream; it is not cancelled. A transfer that has not come back 2 s after it was
+  plays out, as in every continuous stream; it is not cancelled, unless the stream ended with an error or the output has
+  not played out within 2 s. A transfer that has not come back 2 s after it was
   cancelled is reported, but the driver does not recover from it. Its recovery (stop the stream, then drain both IN
   endpoints) runs only when the analyzer is opened.
   Two more things are new since 0.67.0 in every continuous stream. An input transfer counts as in flight until its data has
@@ -106,8 +124,11 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
   The driver notes when it queues each transfer and when its data arrives. If the queue was empty when a transfer was
   queued, or if every later transfer arrives late by the same amount, frames may be missing. The acquisition is then
   repeated once, unless the first recording overloaded or the measurement would have stopped because of it. The analyzer
-  can therefore get the same signal twice in a row.
-  - An empty queue always counts as a possible loss, also at the start and at the end of a recording. The queue counts as
+  can therefore get the same signal twice in a row. Some recordings are never repeated: those that measure what happens
+  right after a change, pairs that follow each other without a pause, and a DAC's test files and DSD signals
+  (`qa403/acquisitions.py`; the list is in [changes.md](changes.md), under "Not repeated").
+  - An empty queue counts as a possible loss, also at the start and at the end of a recording, unless everything that may
+    be missing lies in the part that is thrown away. The queue counts as
     empty if a transfer was queued more than 0.25 ms after the one before it must have finished. (USB ends a transfer only
     every 0.125 ms, and the driver notes the time just after it has queued one: 0.25 ms covers both.) To work out when a
     transfer must have finished, the driver uses the rate at which the analyzer's transfers arrive, if that rate is within
@@ -160,7 +181,7 @@ and **[W]**.
   0 dBV [T].
 - **The attenuator's release is prompt on the unit tested.** [TB] measured readings "exactly 24 dB low" for about 1.05 s after
   leaving +24 … +42 dBV on their QA403. Checked here with a tone playing from the moment of the range write
-  (`scripts/settling_checks.py attenuator`, `captures/2026-11-10_settling_checks`): 42 → 6, 42 → 0 via +6, 30 → 18
+  (`scripts/settling_checks.py attenuator`, which needs `--by` and `--out`; `captures/2026-11-10_settling_checks`): 42 → 6, 42 → 0 via +6, 30 → 18
   and 12 → 6 all read within 0.1 dB of the final level from the first 50 ms window on [T]. No extra wait is needed.
 - **A low corner near 0.3 Hz, and edges of 12 µs:** on the balanced loopback a 50 Hz square sags 1.91 % over each
   flat top at 48 and 192 kHz alike (`scripts/wave_check.py`, `captures/2026-11-10_wave_hw`): a first-order corner at
@@ -177,7 +198,9 @@ and **[W]**.
   once, −107.5 dB from 12 s at 96 kHz; settled from 20 s at 192 kHz (−96.4 dB at 12–16 s); −92.9 dB at once and
   −100 to −102 dB until 32 s at 48 kHz, −107.6 dB from 36 s [T]. Settled, all three rates read the same −107.5 dB: the
   earlier "THD+N −97.5 / −94.8 dB at 96 / 192 kHz" came from measuring 6 and 4 s after the change. The driver records
-  when it changed the rate and acquisitions wait `relock_s` (the app's "Sample-rate settling time", 45 s by default).
+  when it changed the rate and acquisitions wait `relock_s`. In the app this is "Sample-rate settling time". Its default,
+  Measured, waits 45 s until this analyzer's settling has been timed at that rate, then 1.5 times the time measured, and
+  never less than 45 s (`relock_wait` in `app/baseline.py`).
 - **Register 8 outlives its host** [TB]: a program that dies mid-acquisition leaves the analyzer streaming, and only a
   power cycle stopped it in their tests, for QuantAsylum's application too. At open the transport writes 8 = 0 and
   drains both IN endpoints (sample data, a stale register answer) before the link check [TB][R].
@@ -216,3 +239,28 @@ and **[W]**.
   application is running" [W], because the application writes register 0 about once a second [R]; each write lights it for one second [F]. Until 10 Nov 2026
   this code never wrote register 0, and Link never lit; the keepalive now does it.
 - **One owner at a time:** either QuantAsylum's application (or a virtual machine holding the device) or this code.
+
+## Adding another model
+
+Another analyzer model gets a page of its own, `docs/protocol-<model>.md`. Do not add its facts to the tables above:
+the same register number can mean something else on another model.
+
+The new page holds:
+
+- **Sources**, with the same keys as this page where the source is the same, and new keys for new sources. Say for each
+  whether it is the vendor's own publication, another project (with its licence), or an observation on a bench.
+- **Identity**: USB vendor and product numbers, configuration, interface, endpoints, and how the firmware-update mode
+  looks on USB, so that the program can keep away from it.
+- **A register table of its own.** For each register: its use, whether it is published, and the source. The list of
+  registers that the driver may write comes from the published ones only.
+- **The calibration layout**, and the scaling between samples and volts, with the order of the channels.
+- **The input and output ranges**, where an attenuator comes in, the electrical limits, and the state that is safe at
+  rest. The limits come from the maker's documents.
+- **The sample rates**, the delay from output to input, and the settling after a change of range or rate.
+- **Unknowns, listed as unknowns.** An empty place in the table is better than a value taken over from the QA403.
+- **Bench evidence**: the date, the firmware, the wiring, what was run and what it showed, without the serial number.
+
+A fact that is proven for both models stays on one page, and the other page links to it.
+
+Where the code assumes a QA403 is listed in [architecture.md](architecture.md#where-a-qa403-is-assumed). What a new model
+must show to be accepted is in [CONTRIBUTING.md](../CONTRIBUTING.md#what-a-change-must-show-to-be-accepted).
