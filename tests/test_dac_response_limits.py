@@ -129,7 +129,7 @@ def test_a_mute_at_the_top_of_the_only_sweep_leaves_continuity_untold(long, way)
     k = check(r)
     assert (k.word, k.reason) == ("cannot tell", "ends-early")
     said = float(k.detail.split("ends at ")[1].split(" kHz")[0])
-    assert said == pytest.approx(ends, rel=0.03) and "below the 24 kHz that the file reaches" in k.detail
+    assert said == pytest.approx(ends, rel=0.03) and "the file goes up to 24 kHz" in k.detail
 
 
 FILTERS = [RP.Linear(0.05, edge=0.45), RP.Linear(0.0008, edge=0.45, beta=5.0), RP.Linear(0.5, edge=0.45), RP.Linear(0.02, edge=0.5),
@@ -265,8 +265,8 @@ def test_a_clock_that_moves_within_a_silence_is_not_called_a_loss_with_certainty
     r = heard(sig, RP.MinimumPhase(), ppm=0.0, wander=lambda s: np.clip(s - from_s, 0.0, long) / long * frames / 48000)
     assert not r.channels
     k = check(r)
-    assert "clock moved" in k.detail and "does not show which" in k.detail and k.reason == "timing-step"
-    assert "clock moved" in MR._channel_why(r.verdicts["L"])
+    assert "clock shifted" in k.detail and "cannot show which" in k.detail and k.reason == "timing-step"
+    assert "clock shifted" in MR._channel_why(r.verdicts["L"])
 
 
 # ---- 8. a step beside a harmonic's copy ---------------------------------------------------------------------------------------
@@ -281,6 +281,6 @@ def test_a_copy_where_the_step_is_read_is_named_and_not_called_unsettled(way):
         if way == "Up":
             assert c.step[k] == pytest.approx(clean.step[k], abs=clean.step_tol[k]), k
         else:
-            assert c.step[k] is None and "distortion of order 2" in notes[k].reason and "settle" not in notes[k].reason
+            assert c.step[k] is None and "the echo of harmonic 2 overlaps the step" in notes[k].reason and "settle" not in notes[k].reason
             assert MR._channel_json(c)["stepCode"][k] == "distortion" and MR._channel_json(c)["stepOrder"] == 2
     assert c.step["ringKhz"] == pytest.approx(clean.step["ringKhz"], abs=0.1)

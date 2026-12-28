@@ -78,9 +78,8 @@ DAC_CAPABLE = tuple(getattr(ST, "DAC_CAPABLE", ("thd", "noise", "tvf", "tvl", "x
 SOURCE_NEEDED_WORDS = ("{title} measures a DAC fed a digital signal: under Signal source, choose "
                        "Audio device or File playback (the analyzer's own outputs play nothing in it).")
 # a measurement whose signal is played once, from end to end (dac.signals.response): a file, never a stream that repeats
-FILES_NEEDED_WORDS = ("{title} reads one signal played once from its start to its end, and a stream to an audio device "
-                      "repeats its signal: under Signal source, choose File playback. This computer can play the "
-                      "file to the same device, or you play it on any player.")
+FILES_NEEDED_WORDS = ("{title} needs a test file that is played once. Under Signal source, choose File playback. This "
+                      "computer can play the file to the same device, or you can play it on any player.")
 NOT_BUILT_WORDS = ("Playing through the computer's audio output waits for its bench trial with a real DAC "
                    "(specification 15.2): it is not built yet. File playback works now: choose File playback under Signal "
                    "source, and the program plays each test file to this computer's sound output itself (or you "
@@ -1179,11 +1178,12 @@ def _plays_once(sent: Any) -> bool:
 
 
 CODE_ONCE_TOO_LONG = "dac_file_too_long"
-ONCE_TOO_LONG_WORDS = ("The marks, the sweeps and the silences round them last {secs}, and one recording at {rate} holds {most}{fit}: "
-                       "choose {fewer}a shorter window or a shorter sweep{lower}.")
-ONCE_FIT_WORDS = ", which is up to {n} sweep averages with this window and this sweep length"
-ONCE_FIT_ONE_WORDS = ", which is one sweep with this window and this sweep length"
-ONCE_LOWER_WORDS = ", or an analyzer sample rate of 192 kHz"
+# (what is recorded, from the start mark to the end mark: shorter than the file, whose whole length the page gives)
+ONCE_TOO_LONG_WORDS = ("The sweeps, marks and silences of the test file last {secs}, but one recording at {rate} holds {most}. "
+                       "{fit}Choose {ways}.")
+ONCE_FIT_WORDS = "With this time window and sweep length, up to {n} sweeps fit. "
+ONCE_FIT_ONE_WORDS = "With this time window and sweep length, only one sweep fits. "
+ONCE_WAYS = ("fewer sweep averages", "a shorter time window", "a shorter sweep", "an analyzer sample rate of 192 kHz")
 
 
 def _once_room_s(fs: int) -> float:
@@ -1210,10 +1210,10 @@ def _once_too_long(plan: Plan, fs: int) -> str:
     if float(plan.seconds) <= room:
         return ""
     n = _once_most_sweeps(plan, fs)
+    ways = ONCE_WAYS[0 if n else 1:4 if fs > _T.CAPTURE_RATE_DEFAULT else 3]
     return ONCE_TOO_LONG_WORDS.format(secs=_X.num(float(plan.seconds), "s"), rate=_X.num(fs / 1000.0, "kHz"),
                                       most=_X.num(room, "s"), fit="" if n < 1 else ONCE_FIT_ONE_WORDS if n == 1 else ONCE_FIT_WORDS.format(n=n),
-                                      fewer="fewer sweep averages, " if n else "",
-                                      lower=ONCE_LOWER_WORDS if fs > _T.CAPTURE_RATE_DEFAULT else "")
+                                      ways=", ".join(ways[:-1]) + " or " + ways[-1])
 
 
 def _unique(ps: Sequence[Plan]) -> List[Plan]:
@@ -1516,8 +1516,8 @@ def plan_summary(meas: str, s: dict) -> Optional[Dict[str, Any]]:
 XTALK_DITHER_WORDS = ("Crosstalk keeps dither on in both channels although dither is off for the run: the standard's "
                       'undriven channel carries dither, never all-zero codes, which a DAC could mute on.')
 MOVED_WORDS = "{part} plays at {got}: {want} lies over 0.45 of the {rate} rate."
-RESPONSE_BITS_WORDS = ("The file is 24 bits with triangular dither, whatever Word length and Dither are set to: its own "
-                       "noise then lies under what is read.")
+RESPONSE_BITS_WORDS = ("The test file is always 24-bit with triangular dither, so its own noise is below the result. "
+                       "The Word length and Dither settings do not apply.")
 SHORT_PATH_WORDS = ('At {bits} bits, the two dithered word-length parts ask whether the path keeps {less} bits: a '
                     "{bits}-bit stream can't carry the {more}-bit word that asks whether it keeps all {bits} (the "
                     "standard's table is for 16 bits kept).")

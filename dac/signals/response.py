@@ -164,7 +164,7 @@ class Layout:
 def _within(v: Any, lo_hi: Tuple[float, float], what: str, unit: str) -> float:
     v = float(v)
     if not (math.isfinite(v) and lo_hi[0] - 1e-12 <= v <= lo_hi[1] + 1e-12):
-        raise ValueError(f"{what} is {_W.num(lo_hi[0], unit)} to {_W.num(lo_hi[1], unit)}, not {_W.num(v, unit)}")
+        raise ValueError(f"{what} must be {_W.num(lo_hi[0], unit)} to {_W.num(lo_hi[1], unit)}. It is set to {_W.num(v, unit)}")
     return v
 
 
@@ -174,12 +174,12 @@ def layout(spec: _M.SignalSpec) -> Layout:
     w = _within(spec.p("windowS", WINDOW_DEFAULT_S), WINDOW_S, "the window", "s")
     n_sw = int(spec.p("sweeps", 1))
     if not SWEEPS[0] <= n_sw <= SWEEPS[1]:
-        raise ValueError(f"the number of sweeps is {SWEEPS[0]} to {SWEEPS[1]}, not {n_sw}")
+        raise ValueError(f"the number of sweeps must be {SWEEPS[0]} to {SWEEPS[1]}. It is set to {n_sw}")
     f1 = _within(spec.p("f1", START_DEFAULT_HZ), START_HZ, "the start frequency", "Hz")
     f2 = TOP * rate
     way = str(spec.p("direction", UP))
     if way not in DIRECTIONS:
-        raise ValueError(f"the sweep's direction is {UP} or {DOWN}, not {way!r}")
+        raise ValueError(f"the sweep's direction must be {UP} or {DOWN}. It is set to {way!r}")
     asked = float(spec.p("lengthS", 0) or 0)
     t = _within(asked, LENGTH_S, "the sweep length", "s") if asked > 0 else auto_length_s(w, f1, f2)
     level = LEVEL_DEFAULT_DBFS if spec.level is None else float(spec.level)
@@ -296,7 +296,7 @@ def make(spec: _M.SignalSpec) -> ResponseSignal:
     top = int(np.max(np.abs(q)))
     if top > (1 << (spec.bits - 1)) - 1:
         raise SignalRefused("over_full_scale", f"The sweep's peak would reach {_W.db(lay.level_db, 'dB FS peak', signed=True)}, "
-                                               "over full scale; lower its level.", peak=top / fs)
+                                               "which is over full scale. Lower the DAC peak level.", peak=top / fs)
     codes = q.astype(np.int32)
     largest = top / fs
     # (the sweep ends at half the rate, where a sine's samples may all lie off its peaks, and its ends overshoot: the peak
@@ -305,7 +305,8 @@ def make(spec: _M.SignalSpec) -> ResponseSignal:
     figs = _M.LevelFigures(peak_formula=amp, largest_sample=largest, true_peak=max(largest, peak),
                            rms_dbfs=max(_L.rms_dbfs(codes[:, c] / fs) for c in range(2)))
     ends = (_W.num(lay.f1, "Hz"), _W.num(lay.f2 / 1000.0, "kHz"))
-    notes = [f"A sweep from {ends[lay.direction == DOWN]} to {ends[lay.direction == UP]} in {_W.num(lay.sweep_s, 's')}, "
-             f"{len(lay.sweeps)} time{'s' * (len(lay.sweeps) != 1)}, between two marks: played once."]
+    notes = [f"{'A logarithmic sweep' if len(lay.sweeps) == 1 else f'{len(lay.sweeps)} logarithmic sweeps'} from "
+             f"{ends[lay.direction == DOWN]} to {ends[lay.direction == UP]} in {_W.num(lay.sweep_s, 's')}"
+             f"{' each' * (len(lay.sweeps) != 1)}, between two marks."]
     return ResponseSignal(spec=spec, period=lay.total, ideal=ideal, codes=codes, lines=(), figures=figs,
                           looped=not dithered, notes=tuple(notes), digest=_M.digest(spec, codes), layout=lay)

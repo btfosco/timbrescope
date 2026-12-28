@@ -564,7 +564,8 @@
     const why = v === '—' && c.why && !(f.said && f.said.reason) && !(c.standing && String(c.why).indexOf(c.standing) >= 0)
       && !(f.said && f.said.perWords && f.said.perWords[ch] === String(c.why)) ? `<span class="tsub">${escNb(QA.present.named(page, P.public(c.why)))}</span>` : '';
     // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
-    const where = c.where && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(c.where)}</span>` : '';
+    // (cardWhere: words for the card alone, that a table's cell leaves out)
+    const place = c.where || c.cardWhere, where = place && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(place)}</span>` : '';
     const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)
     // (a channel's chip said by the channel's name: "L" read as a letter means nothing)
     const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : ch === 'LR' ? 'n both' : 'n'}">${QA.chSaid(ch)}</span>`;

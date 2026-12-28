@@ -1306,6 +1306,8 @@ details.menu:not([open]) > .menu-items { display: none; }
 /* the graph's actions in one group that wraps as a whole; its summary on a line of its own under them */
 .graph-acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* a long evidence table scrolls in its box, its header row in view */
+/* (a time that is words, "below the floor", takes a second line before the table would scroll sideways) */
+.ck-scroll[data-name="Ringing times"] .dt td.n:nth-child(-n+5) { white-space: normal; }
 .ck-scroll .dt thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 
 /* the run's checks keep to their box: an opened check's evidence scrolls sideways in a box of its own, never the run's

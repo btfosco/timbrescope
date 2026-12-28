@@ -289,18 +289,18 @@ _VIEW_AXIS_WORDS = {("skirt", "ns"): "Jitter RMS, running total", ("skirt", "ns/
                     ("envelope", "ms"): "Time from the peak", ("envelopeLinear", "ms"): "Time from the peak",
                     ("envelope", "dB"): "Level re the peak", ("envelopeLinear", "dB"): "Level re the peak",
                     ("impulseResponse", "ms"): "Time from the peak", ("stepResponse", "ms"): "Time from the peak",
-                    ("impulseResponse", "%"): "Share of the peak", ("stepResponse", "%"): "Share of the settled level"}
+                    ("impulseResponse", "%"): "Amplitude re the peak", ("stepResponse", "%"): "Amplitude re the settled level"}
 # a time axis that runs either side of 0 on a logarithmic scale is linear this near to it, in its unit
 _MIRROR = {"envelope": 0.1}
 RESPONSE_MARKED = ("envelope", "envelopeLinear")      # the views that mark the floor and the harmonics' echoes
 _ORDINALS = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth"}
-ECHO_WORDS = ("Distortion of order {k} falls here, {side} the peak, and one sweep cannot tell it from ringing: a ringing time "
-              "that would end here is not given. With Sweep direction {way} it falls on the other side of the peak.")
+ECHO_WORDS = ("The echo of harmonic {k} falls here. One sweep cannot tell it from ringing, so a ringing time that would end here "
+              "is not given. With Sweep direction {way}, the echo falls on the other side of the peak.")
 ECHO_STRETCH_WORDS = "{lo} to {hi} {side} the peak"
-FLOOR_MARK_WORDS = {False: "Measured in the silences. Noise that appears only while the sweep plays is not in it; two or more sweeps "
-                           "measure that too. A ringing level under the floor has no time.",
-                    True: "The higher of the noise in the silences and the noise that differs from sweep to sweep. A ringing level under "
-                          "the floor has no time."}
+FLOOR_MARK_WORDS = {False: "Measured in the silences. It does not include noise that appears only while the sweep plays. To include "
+                           "it, use two or more sweeps. No ringing time is given for a level below the floor.",
+                    True: "The higher of the noise in the silences and the noise that differs between sweeps. No ringing time is "
+                          "given for a level below the floor."}
 
 
 def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -328,7 +328,7 @@ def _response_marks(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
         out.append({"id": f"H{order}", "x": x if side == "after" else -x, "y": best["levelDb"], "name": f"H{order} echo", "prio": 1,
                     "title": f"Echo of the {n} harmonic", "sub": ECHO_STRETCH_WORDS.format(lo=_W.num(lo, "ms").replace(" ms", ""),
                                                                                            hi=_W.num(hi, "ms"), side=side),
-                    "note": ECHO_WORDS.format(k=order, side=side, way="Up" if side == "after" else "Down"), "rows": [{"c": c, "t": _W.num(e["levelDb"], "dB")} for c, e in by.items()]})
+                    "note": ECHO_WORDS.format(k=order, way="Up" if side == "after" else "Down"), "rows": [{"c": c, "t": _W.num(e["levelDb"], "dB")} for c, e in by.items()]})
     return out
 _AXIS_WORDS = {"Hz": "Frequency", "s": "Time", "ns": "Timing against the fit", "µs": "Delay", "°": "Phase",
                "dB re L1": "Level re L1", "dB re the total": "Residual re the total", "dB re L2": "Output re L2", "dBFS": "Level", "dB": "Level", "dBc": "Level re the tone",

@@ -165,7 +165,7 @@ def test_an_echo_outside_the_window_is_listed_as_outside():
 
 # ---- a recording that is not whole -----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("fault,word", [(dict(lose=[(6.0, 480)]), "lost"), (dict(lose=[(6.0, -480)]), "twice"),
+@pytest.mark.parametrize("fault,word", [(dict(lose=[(6.0, 480)]), "lost"), (dict(lose=[(6.0, -480)]), "repeated"),
                                         (dict(mute=[(6.5, 0.05)]), "")])
 def test_a_stretch_lost_repeated_or_silent_gives_no_figure(fault, word):
     sig = made(length=4.0)

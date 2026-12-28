@@ -54,8 +54,8 @@ Timbrescope names standards. The README has the summary.
   - **Levels and clock**: the DAC's maximum input and output levels, and its clock against the analyzer's.
   - **Standard measurements and more**: AES17-2020's measurements for converters, plus out-of-band content, the
     filter, low-level signals, noise modulation and the J-test.
-  - **Impulse and step response**: how long the filter rings before and after its peak, and how far a step overshoots,
-    from one test file that this computer or any player plays.
+  - **Impulse and step response**: how long the filter rings before and after the peak, and how far a step overshoots.
+    The test file can be played on this computer or on any player.
   - **Against the analyzer**: every headline figure is compared with the analyzer's own and reported as verified, or
     as an interval or a bound.
   - **The analyzer's own figures**: click Characterise on the Analyzer page to measure the analyzer's own noise, harmonics,

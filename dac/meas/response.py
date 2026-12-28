@@ -20,12 +20,12 @@ PART = "irsweep"
 RECORD = "response"                       # the key of the run's record that holds this measurement's figures
 VIEW_ENVELOPE, VIEW_EVEN, VIEW_IMPULSE, VIEW_STEP = "envelope", "envelopeLinear", "impulseResponse", "stepResponse"
 
-STEP_KEYS = (("stepOvershootPct", "Overshoot", "%"), ("stepRiseUs", "Rise time (10 to 90 %)", "µs"),
+STEP_KEYS = (("stepOvershootPct", "Overshoot", "%"), ("stepRiseUs", "Rise time, 10 to 90 %", "µs"),
              ("stepSagPct", "Sag", "%"), ("ringKhz", "Ringing frequency", "kHz"))
 NO_STEP = "the step does not settle in the window"
 NO_RING = "no ringing seen"
-STEP_COPY = "cannot tell: distortion of order {order} falls where the step is read"
-NO_COUPLING = "the low end is no plain high-pass, so its sag is not known"
+STEP_COPY = "not given: the echo of harmonic {order} overlaps the step"
+NO_COUPLING = "the low-frequency roll-off is not a simple high-pass, so sag is not given"
 LONGER = "longer than the window"
 BELOW = "below the floor"
 NOT_WHOLE = "the recording is not whole: {what}"
@@ -33,26 +33,25 @@ MAY_NOT_BE_WHOLE = "the recording may not be whole: {what}"
 NO_SIGNAL = "no signal on this input"
 NO_MARK = "the {which} mark of the test file was not found"
 NOISY_MARK = "the {which} mark of the test file is too close to the noise to be timed"
-OVERLOADED = "the analyzer's input was overloaded on this capture"
+OVERLOADED = "the analyzer's input was overloaded during this recording"
 MISSING = "part of a recording may be missing"
 MARKS = {"start": "start", "end": "end"}
-WHOLE_WORDS = ("Every sweep arrived when the two marks, {apart} apart, say it should, to {within} of a sample, and holds no "
-               "break.")
-UNSURE_WORDS = ("The timing of this recording is good to {within} samples of the file only, so a smaller loss between the marks "
-                "would not be seen. The figures are given. A higher DAC peak level or a longer sweep times it closer.")
-ENDS_WORDS = ("The response ends at {at}, below the {top} that the {which} reaches. In one sweep, a filter that ends there and a "
-              "mute look the same. Two or more sweeps tell them apart (Sweep averages).")
-GIVEN = " The figures are given."
-BROKEN_WORDS = "{what}: no response is read from {which}."
-STEP_WORDS = "{what}. The recording does not show which, so no response is read from {which}."
-FLOOR_ONE = "measured in the silences: noise that appears only while the sweep plays is not in it; two or more sweeps measure that too"
-FLOOR_MORE = "the higher of the noise in the silences and the noise that differs from sweep to sweep"
-MARK_WORDS = ("The {which} mark of the test file was not found in the recording, so no response is read. Play the whole file, "
-              "from its beginning to its end, with nothing else playing and at a volume that the analyzer hears.")
-NOISY_WORDS = ("The {which} mark of the test file is too close to the noise of the recording to be timed, so no response is read. A "
-               "higher DAC peak level raises it.")
-SILENT_WORDS = "No signal was heard on either input, so no response is read."
-OVERLOADED_WORDS = "The analyzer's input was overloaded on this capture, so no response is read from it."
+WHOLE_WORDS = ("{sweeps} arrived on time and without a break. The timing is accurate to {within} of a sample, from two marks "
+               "{apart} apart.")
+UNSURE_WORDS = ("The timing of this recording is accurate only to {within}, so a smaller loss would not be detected. The results are "
+                "still given. To improve the timing, raise the DAC peak level or use a longer sweep.")
+ENDS_WORDS = ("The response ends at {at}, but the {which} goes up to {top}. With one sweep, a filter and a mute look the same. To "
+              "tell them apart, set Sweep averages to 2 or more.")
+GIVEN = " The results are still given."
+BROKEN_WORDS = "{what}. No results for {which}."
+STEP_WORDS = "{what}. The recording cannot show which, so there are no results for {which}."
+FLOOR_ONE = "measured in the silences, without noise that appears only while the sweep plays"
+FLOOR_MORE = "the higher of the noise in the silences and the noise that differs between sweeps"
+MARK_WORDS = ("The {which} mark was not found in the recording, so there are no results. Play the whole file from beginning to "
+              "end, with nothing else playing, at a level that the analyzer can detect.")
+NOISY_WORDS = ("The {which} mark is too close to the noise to be timed, so there are no results. Raise the DAC peak level.")
+SILENT_WORDS = "No signal was detected on either input, so there are no results."
+OVERLOADED_WORDS = "The analyzer's input was overloaded during this recording, so there are no results."
 CHECK = "continuity"
 
 
@@ -97,16 +96,16 @@ def _times(ch: str, t: _R.Times) -> List[Reading]:
                              (after_key(t.level_db), f"After the peak, to {lv}", "after")):
         v, why, order, most, own_s, less, more = (getattr(t, k) for k in (
             f"{side}_s", f"{side}_why", f"{side}_order", f"{side}_most_s", f"own_{side}_s", f"{side}_less_s", f"{side}_more_s"))
-        over = f"{lv} is {_W.num(abs(t.over_floor_db), 'dB')} {'over' if t.over_floor_db > 0 else 'under'} the floor"
+        over = f"{_W.num(abs(t.over_floor_db), 'dB')} {'above' if t.over_floor_db > 0 else 'below'} the floor"
         if why == _R.OWN_LIMIT:
             # (not clearly longer than a perfect wire's: at most this, and it may be the measurement's alone)
             out.append(Reading(key=key, label=label, value=1000.0 * most, unit="ms", channel=ch, bound="<",
-                               notes=[over, f"a perfect wire reads {_W.num(1000.0 * own_s, 'ms')} here"]))
+                               notes=[over, f"perfect wire: {_W.num(1000.0 * own_s, 'ms')}"]))
             continue
         if v is None:
             out.append(dash(key, label, "ms", _why(why, order), channel=ch, notes=[over]))
             continue
-        notes = [over, f"another run may read {_W.num(1000.0 * less, 'ms', n=2)} less to {_W.num(1000.0 * more, 'ms', n=2)} more"]
+        notes = [over, f"run-to-run variation: −{_W.num(1000.0 * less, 'ms', n=2)}, +{_W.num(1000.0 * more, 'ms', n=2)}"]
         out.append(Reading(key=key, label=label, value=1000.0 * v, unit="ms", channel=ch, notes=notes))
     return out
 
@@ -131,9 +130,9 @@ def _step(ch: str, c: _R.Channel, own: Dict[str, Any]) -> List[Reading]:
             out.append(dash(key, label, unit, why[key][0], channel=ch))
             continue
         w = own.get(key)
-        notes = [f"another run may read {_W.num(tol[key], unit, n=2)} less or more"] if tol.get(key) else []
+        notes = [f"run-to-run variation: ±{_W.num(tol[key], unit, n=2)}"] if tol.get(key) else []
         if w is not None and key != "stepSagPct":
-            notes.append(f"a perfect wire reads {_W.num(w, unit)} here")
+            notes.append(f"perfect wire: {_W.num(w, unit)}")
         out.append(Reading(key=key, label=label, value=float(v), unit=unit, channel=ch, notes=notes))
     return out
 
@@ -215,7 +214,7 @@ def _check(got: _R.Response, chans: Sequence[str]) -> PathCheck:
         silent = v.words if v.kind == _R.DROPOUT else "none" if v.kind == _R.WHOLE else "not looked for"
         rows.append([c, _W.num(m.apart_s, "s", n=5) if m is not None else "not found", lost, silent])
     ev = {"family": "continuity", "name": "Stream continuity", "part": PART, "stimulus": None, "channels": list(chans),
-          "rows": {"head": ["Channel", "Between the marks", "Lost or repeated", "Silent or broken"], "rows": rows}}
+          "rows": {"head": ["Channel", "Time between marks", "Lost or repeated", "Silent or broken"], "rows": rows}}
 
     def pc(word: str, words: str, reason: Optional[str] = None) -> PathCheck:
         return PathCheck(CHECK, word, words, figs, evidence=ev).why(reason)
@@ -242,11 +241,12 @@ def _check(got: _R.Response, chans: Sequence[str]) -> PathCheck:
         top, half = got.band_hz[1], 0.5 * rate
         return pc("cannot tell", ENDS_WORDS.format(at=_W.num(min(short) / 1000.0, "kHz"), top=_W.num(min(top, half) / 1000.0, "kHz"),
                                                    which="file" if top >= half else "recording")
-                  + (" " + UNSURE_WORDS.format(within=_W.num(most, "", n=2).strip()) if any(v.unsure for v in heard) else GIVEN),
+                  + (" " + UNSURE_WORDS.format(within=_W.counted(most, "sample")) if any(v.unsure for v in heard) else GIVEN),
                   "ends-early")
     if any(v.unsure for v in heard):
-        return pc("cannot tell", UNSURE_WORDS.format(within=_W.num(most, "", n=2).strip()), "timing-coarse")
-    return pc("confirmed", WHOLE_WORDS.format(apart=_W.num(heard[0].marks.apart_s, "s", n=5),
+        return pc("cannot tell", UNSURE_WORDS.format(within=_W.counted(most, "sample")), "timing-coarse")
+    return pc("confirmed", WHOLE_WORDS.format(sweeps="Every sweep" if len(got.layout.sweeps) > 1 else "The sweep",
+                                              apart=_W.num(heard[0].marks.apart_s, "s", n=5),
                                               within=_W.num(max(most, 0.001), "", n=1).strip()))
 
 
@@ -273,7 +273,7 @@ def _not_read(cap: Any) -> Tuple[str, Optional[PathCheck]]:
     if cap.overloaded:
         return OVERLOADED, PathCheck(CHECK, "cannot tell", OVERLOADED_WORDS, {}).why("overloaded")
     if (cap.meta or {}).get("losses"):
-        return MISSING, _PCK.lost_check(PathCheck(CHECK, "not shown", "No response is read from it.", {}), [PART])
+        return MISSING, _PCK.lost_check(PathCheck(CHECK, "not shown", "There are no results from it.", {}), [PART])
     return "", None
 
 

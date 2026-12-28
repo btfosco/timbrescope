@@ -51,7 +51,7 @@ def test_a_filter_of_12_s_either_side_is_read_whole_or_said_not_to_be(filt, way,
         assert getattr(t, clean + "_s") == pytest.approx(truth, abs=getattr(t, clean + "_tol_s") + 1e-3), t.level_db
         # the other: the filter's own, or no time and the harmonic that stands in its way; never a shorter one
         v, why = getattr(t, other + "_s"), getattr(t, other + "_why")
-        assert (v is None and "tell" in why) or v == pytest.approx(truth, abs=getattr(t, other + "_tol_s") + 1e-3), (t.level_db, v)
+        assert (v is None and "not given: " in why) or v == pytest.approx(truth, abs=getattr(t, other + "_tol_s") + 1e-3), (t.level_db, v)
     if a2:
         e = next(e for e in c.echoes if e["order"] == 2)
         assert e["atMs"] == pytest.approx(1000 * second, abs=2.0) and e["side"] == other

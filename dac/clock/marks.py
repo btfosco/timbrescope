@@ -196,13 +196,12 @@ def _fit(x: np.ndarray, fs: int, rate: int, middle: float, mark: Tuple[int, int]
     half = 0.5 * _T.PILOT_S - GUARD_S
     a, b = int(round(middle - half * fs)), int(round(middle + half * fs))
     if a < 0 or b > len(x):
-        raise Refused("mark_missing", f"The {which} mark was not recorded whole.", mark=which)
+        raise Refused("mark_missing", f"Only part of the {which} mark was recorded.", mark=which)
     seg = x[a:b] - np.mean(x[a:b])
     rms, density = float(np.std(seg)), _density(seg, fs)
     turn = time_sigma_s(rms, density, (b - a) / fs) * 2.0 * math.pi * float(_T.PILOT_HZ)     # the phase of the whole of it, rad
     if turn > LEAST_SURE_RAD:
-        raise Refused("mark_noisy", f"The {which} mark could not be timed, because it is not far enough above the noise "
-                                    "of the recording. A higher level in the test file raises it.", mark=which)
+        raise Refused("mark_noisy", f"The {which} mark is too close to the noise to be timed. Raise the DAC peak level.", mark=which)
     ph, f, of_phase, of_hz = _tone(seg, fs)
     hz = float(_T.PILOT_HZ)
     ratio = f / hz

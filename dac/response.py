@@ -111,10 +111,10 @@ def levels_of(text: Any) -> List[float]:
 # ------------------------------------------------------------------------------------------------------------ figures
 
 BELOW_FLOOR = "below the floor"
-BEYOND_WINDOW = "beyond the window"
-COPY = "cannot tell: distortion of order {order} would fall here"
+BEYOND_WINDOW = "longer than the window"
+COPY = "not given: the time would end at the echo of harmonic {order}"
 OWN_LIMIT = "the measurement's own limit"
-OWN_LONGER = "cannot tell: a perfect wire reaches the window's end here too"
+OWN_LONGER = "not given: a perfect wire also reaches the end of the window"
 CODES = {BELOW_FLOOR: "belowFloor", BEYOND_WINDOW: "beyondWindow", OWN_LIMIT: "analysisLimited", OWN_LONGER: "analysisLimited"}
 CODE_COPY = "distortion"
 
@@ -845,13 +845,13 @@ def slip_words(late_s: float, rate: int, where: str) -> str:
     n = abs(late_s) * rate
     k = int(round(n))
     if abs(n - k) <= max(0.25, 0.01 * n) and k:
-        what = f"{k} frame{'s' * (k != 1)} {'lost' if late_s < 0 else 'played twice'}"
+        what = f"{k} sample{'s' * (k != 1)} {'lost' if late_s < 0 else 'repeated'}"
     else:
-        what = f"{_W.num(abs(late_s) * 1e6, 'µs')} {'lost' if late_s < 0 else 'too many'}"
+        what = f"{_W.num(abs(late_s) * 1e6, 'µs')} {'lost' if late_s < 0 else 'added'}"
     return f"{what} {where}"
 
 
-STEP_MORE = ", or the DAC's clock moved there"
+STEP_MORE = ", or the DAC's clock shifted"
 
 
 def _in_sweep(lay: _SR.Layout, i: int, b: _CK.Break) -> str:
@@ -935,7 +935,8 @@ def _channel(c: str, x: np.ndarray, P: _Plan, played_from: float) -> Tuple[Optio
         g = said.index("step")
         more = said.count("step") - 1
         v.kind = STEP
-        v.words = slip_words(1e-6 * float(way.steps[g]), rate, _place(lay, g)) + STEP_MORE + (f", and {more} more" if more else "")
+        v.words = slip_words(1e-6 * float(way.steps[g]), rate, _place(lay, g)) + STEP_MORE + (
+            f" ({more} more silence{'s are' if more > 1 else ' is'} affected)" if more else "")
         return None, v
     v.unsure = tuple(i for i, w in enumerate(said) if w)
     # each sweep, and the quiet stretch before it and after it, where it came

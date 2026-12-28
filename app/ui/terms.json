@@ -1541,7 +1541,10 @@
    ],
    "labelOnlyWas": [
     "From"
-   ]
+   ],
+   "hintsByKey": {
+    "impulse.start": "The lowest frequency of the sweep."
+   }
   },
   {
    "name": "Stop frequency",
@@ -1594,7 +1597,7 @@
    ],
    "hintsByKey": {
     "xtalk.len": "A longer sweep has a lower noise floor.",
-    "impulse.length": "With 0, the length follows from the time window."
+    "impulse.length": "Enter 0 for an automatic length."
    }
   },
   {
@@ -14650,7 +14653,7 @@
    ],
    "hintsByTopic": {
     "dac_notch": "How the tone is removed, and when a result is shown as a dash.",
-    "impulse_levels": "The levels at which the ringing is timed."
+    "impulse_levels": "How the ringing times are measured."
    }
   },
   {
@@ -14906,7 +14909,7 @@
     "n-119"
    ],
    "hintsByTopic": {
-    "impulse_signal": "The sweep in the test file, and the time measured around it."
+    "impulse_signal": "The sweep in the test file and the time window."
    }
   },
   {
@@ -24449,7 +24452,7 @@
    "kind": "setting",
    "status": "not yet decided",
    "built": true,
-   "hint": "The time read before the peak and after it.",
+   "hint": "The time measured before and after the peak.",
    "basis": "",
    "was": [],
    "keys": [
@@ -24464,7 +24467,7 @@
    "kind": "setting",
    "status": "not yet decided",
    "built": true,
-   "hint": "Levels below the peak at which the ringing is timed.",
+   "hint": "Levels, relative to the peak, for the ringing times.",
    "basis": "",
    "was": [],
    "keys": [
@@ -24573,7 +24576,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "How far the step falls back after it has settled.",
+   "hint": "How far the step falls after it settles.",
    "basis": "",
    "was": [],
    "where": [
@@ -24645,7 +24648,7 @@
    "kind": "result",
    "status": "not yet decided",
    "built": true,
-   "hint": "The highest level that noise alone reaches in the window.",
+   "hint": "The highest noise level in the time window.",
    "basis": "",
    "was": [],
    "where": [

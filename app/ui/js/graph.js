@@ -2361,7 +2361,7 @@
     const yq = /^Level$/.test(String((V.y && V.y.label) || '')) && /^(THD\+N|THD|Gain linearity|Gain non-linearity|Crosstalk|Noise)\b/.exec(String(V.title || pv || '')) || null;
     const yLsb = M.yUnit !== yUnit ? Object.assign({}, V.y, { unit: M.yUnit, label: String((V.y && V.y.label) || '') === yUnit ? M.yUnit : (V.y || {}).label }) : V.y;      // (an LSB axis with its word length)
     const yWords = yq ? axisWords(Object.assign({}, yLsb, { label: yq[1] }), M.yUnit) : axisWords(yLsb, M.yUnit);
-    M.hint = yWords + ' vs ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (mirror ? ' · log scale either side of 0' : log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
+    M.hint = yWords + ' vs ' + axisWords(V.x, xUnit).replace(/^[A-Z][a-z]+\b/, (w) => (/^(Hz|Ohm|dB)$/.test(w) ? w : w.toLowerCase())) + (mirror ? ' · log time' : log ? ' · log ' + (xUnit === 'Hz' ? 'frequency' : 'scale') : '');
     // (what the run marks on the view, by name: a harmonic's echo, the floor; each opens its own words)
     const marks = (Array.isArray(V.marks) ? V.marks : []).filter((k) => k && ok(k.x) && ok(k.y) && !(k.channel && !chOn(k.channel)));
     marks.forEach((k) => M.markers.push({ id: 'v:' + k.id, x: Math.max(M.x.lo, Math.min(M.x.hi, k.x)), y: k.y, name: k.name, prio: +k.prio || 1, inside: true }));

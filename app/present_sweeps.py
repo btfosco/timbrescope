@@ -1565,6 +1565,8 @@ def _dac_cell(r: Dict[str, Any], levels: Any, unverified: bool) -> Dict[str, Any
     if c.get("value") is None and len(why.split()) > PR.CARD_WORDS:
         c["whyWhole"] = why
         head = why.split(":")[0].strip()
+        if head == "not given":                          # (what stands after it is the reason)
+            head = re.sub(r"^the time (?=would )", "", why.split(":", 1)[1].strip())
         # (its own words, cut to a card's few at a word: never "see its Detail")
         short = " ".join(head.split()[:PR.CARD_WORDS])
         c["why"] = head if len(head.split()) <= PR.CARD_WORDS else SHORT_WHY.get(head) or (short + "…")

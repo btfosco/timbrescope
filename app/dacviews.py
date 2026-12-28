@@ -380,7 +380,7 @@ def cell(r: Any, levels: Optional[_Levels] = None) -> str:
         zeros = T.full(r.get("key"))
         fig = (T.at_most(v, unit) if T.own_limit(r.get("key"), b) else T.bound(b, v, unit, zeros=zeros) if b in ("<", ">")
                else T.num(v, unit, zeros=zeros))
-    extras = [T.OWN_LIMIT_WORDS] if T.own_limit(r.get("key"), b) else []
+    extras = []                               # (a ringing time at most this: its sign alone; the page's card says why)
     if levels is not None and word is None:
         vv = levels.volts(v, unit, str(r.get("channel") or ""), T.TOWARD.get(b), str(r.get("key") or ""))
         if vv:
@@ -1355,30 +1355,30 @@ def _sweep_rows(v: dict) -> List[List[str]]:
     out = []
     window, echo = _finite(v.get("windowMs")), _finite(v.get("secondEchoMs"))
     if window is not None:
-        out.append(["Time window", f"{T.num(window / 1000.0, 's')} before the peak and after it", ""])
+        out.append(["Time window", f"{T.num(window / 1000.0, 's')} before and after the peak", ""])
     way = str(v.get("direction") or "Up")
-    out.append(["Sweep direction", way + (f": the second harmonic's echo lies {T.num(echo / 1000.0, 's')} {'after' if way == 'Down' else 'before'} "
-                                          "the peak" if echo is not None else ""), ""])
+    out.append(["Sweep direction", way + (f" (second harmonic's echo: {T.num(echo / 1000.0, 's')} {'after' if way == 'Down' else 'before'} "
+                                          "the peak)" if echo is not None else ""), ""])
     if band_of(v):
         out.append(["Band of the response", band_of(v), ""])
     ppm, apart = _finite(marks.get("ppm")), _finite(marks.get("apartS"))
     if ppm is not None:
-        out.append(["DAC clock by the marks", f"{T.num(ppm, 'ppm', signed=True)} re the analyzer"
+        out.append(["DAC clock from the marks", f"{T.num(ppm, 'ppm', signed=True)} re the analyzer"
                     + (f", over {T.num(apart, 's')}" if apart is not None else ""), ""])
     sure = [x for x in (_finite(k.get("sigmaFrames")) for k in marks.get("silences") or [] if isinstance(k, dict)) if x is not None]
     if sure:
-        out.append(["Timing of the sweeps", f"known to {T.num(max(sure), 'sample', n=2)} of the file (one standard deviation)", ""])
+        out.append(["Sweep timing uncertainty", f"{T.counted(max(sure), 'sample')} of the file (1 σ)", ""])
     return out
 
 
 def band_of(rec: dict) -> str:
-    """The band the impulse and step response covers, of its record: "26 Hz to 24 kHz, falling to nothing at 28.8 kHz", or
+    """The band the impulse and step response covers, of its record: "26 Hz to 24 kHz, rolling off to zero at 28.8 kHz", or
     "" where the run read none."""
     band = rec.get("bandHz") if isinstance(rec.get("bandHz"), dict) else {}
     lo, full, zero = (_finite(band.get(k)) for k in ("from", "fullTo", "zeroFrom"))
     if lo is None or full is None or zero is None:
         return ""
-    return f"{T.num(lo, 'Hz')} to {T.num(full / 1000.0, 'kHz')}, falling to nothing at {T.num(zero / 1000.0, 'kHz')}"
+    return f"{T.num(lo, 'Hz')} to {T.num(full / 1000.0, 'kHz')}, rolling off to zero at {T.num(zero / 1000.0, 'kHz')}"
 
 
 def _repeat_words(v: dict) -> str:

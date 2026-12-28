@@ -144,7 +144,7 @@ def full(key: Any) -> bool:
     return str(key or "").split(":")[0] in FULL_KEYS
 
 
-OWN_LIMIT_KEYS = ("ringBefore", "ringAfter")        # a bound of these is the measurement's own limit: "≤", and it says so
+OWN_LIMIT_KEYS = ("ringBefore", "ringAfter")        # a bound of these is the measurement's own limit: "≤", and its card says so
 OWN_LIMIT_WORDS = "the measurement's own limit"
 
 
@@ -165,6 +165,12 @@ def num(v: Optional[float], unit: str = "", n: int = 3, signed: bool = False, to
     if v is None or not math.isfinite(float(v)):
         return DASH
     return _with_unit(sig(v, n, signed, step_for(unit), toward, zeros), unit)
+
+
+def counted(v: float, noun: str, n: int = 2) -> str:
+    """A figure with what it counts: counted(0.021, "sample") reads "0.021 samples", counted(1.0, "sample") "1 sample"."""
+    t = sig(v, n)
+    return f"{t} {noun}{'' if t == '1' else 's'}"
 
 
 def db(v: Optional[float], unit: str = "dB", n: int = 3, signed: bool = False) -> str:

@@ -1543,7 +1543,7 @@ DAC_REFUSALS = (
     ApiError(409, "dac_not_built", "Playing through the computer's audio output waits for its bench trial with a real DAC: it is not built yet. Test files work now."),
     ApiError(409, "dac_file_not_heard", "File {number}, {name}, was not heard: {why}"),
     ApiError(409, "dac_no_person", "Test files are played by someone at the bench, file by file, when asked: this run has no one to ask, so it can't use them."),
-    ApiError(409, "dac_file_too_long", "The marks, the sweeps and the silences round them last {secs}, and one recording at {rate} holds {most}: choose fewer sweep averages, a shorter window or a shorter sweep."),
+    ApiError(409, "dac_file_too_long", "The sweeps, marks and silences of the test file last {secs}, but one recording at {rate} holds {most}. Choose fewer sweep averages, a shorter time window or a shorter sweep."),
     ApiError(409, "dac_older_test_files", "The test file played for {part} was written with other settings ({said}). The run was stopped. Write the test files again and play the new ones. Stop your player now."),
     ApiError(409, "dac_peak_over_limit", "{part} would put {volts} V peak on IN {channel}. The limit is 40 V peak. The figure comes from the DAC's full-scale voltage as {source} measured it. {then} Lower the DAC's output level, or put an attenuator after the DAC and enter its loss under Probe / preamp gain on the Signal path page. Then run the DAC check again."),
     ApiError(409, "dac_refused", "The DAC's path refused: {words} (condition is the refusal behind it, one with no code of its own here)."),

@@ -74,7 +74,7 @@ def test_frames_lost_in_a_silence_are_a_slip_whatever_their_number(rate, frames,
     r = heard(sig, RP.MinimumPhase(), fs=192000 if rate > 48000 else 96000,
               lose=[(seconds_of(sig, sig.layout.silences[where]), frames)])
     assert r.broken and not r.channels
-    assert str(abs(frames)) in r.broken and ("lost" if frames > 0 else "twice") in r.broken
+    assert str(abs(frames)) in r.broken and ("lost" if frames > 0 else "repeated") in r.broken
 
 
 @pytest.mark.parametrize("share,frames", [(0.4, 24), (0.7, 1), (0.6, 480), (0.55, 48), (0.1, 96)])
@@ -153,7 +153,7 @@ def test_a_clock_too_unsteady_to_show_a_lost_sample_is_said_to_be_and_the_figure
     for side in ("before", "after"):
         assert getattr(r.channels["L"].times[0], side + "_s") == pytest.approx(filt.truth(-60.0, 48000, 1), rel=0.01)
     k = MR._check(r, ["L"])
-    assert (k.word, k.reason) == ("cannot tell", "timing-coarse") and "The figures are given" in k.detail
+    assert (k.word, k.reason) == ("cannot tell", "timing-coarse") and "The results are still given" in k.detail
 
 
 @pytest.mark.parametrize("noise_v,db", [(1e-3, -75.0), (1e-2, -55.0)])
@@ -163,7 +163,7 @@ def test_a_noisy_recording_is_still_timed(noise_v, db):
     r = heard(sig, RP.MinimumPhase(), noise_v=noise_v)
     assert not r.broken and not r.unsure and r.channels["L"].floor_db < db
     lost = heard(sig, RP.MinimumPhase(), noise_v=noise_v, lose=[(seconds_of(sig, sig.layout.silences[0]), 1)])
-    assert not lost.channels and "1 frame lost" in lost.broken
+    assert not lost.channels and "1 sample lost" in lost.broken
 
 
 # ---- the floor -----------------------------------------------------------------------------------------------------------
@@ -228,7 +228,7 @@ def test_a_filter_with_no_distortion_loses_no_ringing_to_the_copies_places(lengt
         got = rests(t, "before")
         assert isinstance(got, str) or got == pytest.approx(truth, rel=0.02), t.level_db
         read += not isinstance(got, str)
-        assert isinstance(got, str) is False or "distortion" in got or "tell" in got
+        assert isinstance(got, str) is False or "not given: " in got
     assert read >= 2
 
 

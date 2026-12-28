@@ -165,7 +165,7 @@ def test_the_program_plays_the_file_and_the_run_gives_its_figures(tmp_path):
         assert reading(res, "stepOvershootPct", ch)["value"] == pytest.approx(8.94, abs=0.05)
         assert reading(res, "ringKhz", ch)["value"] == pytest.approx(21.96, abs=0.05)
         t = reading(res, "ringAfter:-60", ch)
-        assert t["value"] < 1.5 and any("over the floor" in n for n in t["notes"]) and any("a perfect wire reads" in n for n in t["notes"])
+        assert t["value"] < 1.5 and any("above the floor" in n for n in t["notes"]) and any(n.startswith("perfect wire: ") for n in t["notes"])
         assert reading(res, "envelopeFloor", ch)["value"] < -90.0
     rec = res["dac"]["record"]["response"]
     assert rec["whole"] and rec["sweeps"] == 1 and rec["bandHz"]["from"] == 26.0 and rec["bandHz"]["fullTo"] <= 24000.0
@@ -177,7 +177,7 @@ def test_the_program_plays_the_file_and_the_run_gives_its_figures(tmp_path):
     json.dumps(res)
     blocks = DV.report_section(res)
     names = [str(r[0]).strip() for b in blocks for r in b["rows"]]
-    assert {"Time window", "Sweep direction", "Band of the response", "DAC clock by the marks", "Timing of the sweeps"} <= set(names)
+    assert {"Time window", "Sweep direction", "Band of the response", "DAC clock from the marks", "Sweep timing uncertainty"} <= set(names)
     # (the figures are the tables' own: the record never lists its stored keys)
     assert not {"own before", "off frames", "times"} & set(names)
     assert "Impulse step" in [b["title"] for b in blocks]      # (the page and the report name it: SECTION_PLAIN)
@@ -232,9 +232,9 @@ def test_a_file_longer_than_one_recording_holds_is_refused_before_it_is_made(tmp
     monkeypatch.setattr(DS, "_write_files", lambda *a, **k: made.append(a))
     with pytest.raises(DS.Refusal) as e:                 # (the stand-in analyzer records at 48 kHz)
         acquired(tmp_path, settings({"window": 15.0, "sweeps": 16, "length": 0.0}))
-    assert e.value.code == "dac_file_too_long" and "up to 4 sweep averages" in str(e.value) and not made
+    assert e.value.code == "dac_file_too_long" and "up to 4 sweeps fit. " in str(e.value) and not made
     got = DS.plan_summary(M, settings({"window": 1.0, "sweeps": 16, "length": 0.0}))
-    assert got["mostSweeps"] == 8 and "at 192 kHz" in got["tooLong"] and "up to 8 sweep averages" in got["tooLong"]
+    assert got["mostSweeps"] == 8 and "at 192 kHz" in got["tooLong"] and "up to 8 sweeps fit. " in got["tooLong"]
     for n, fits in ((8, True), (16, False)):
         p, = DS.plans(M, settings({"window": 1.0, "sweeps": n, "length": 0.0}))
         assert (not DS._once_too_long(p, 192000)) == fits
@@ -244,11 +244,12 @@ def test_the_words_of_a_file_too_long_for_one_recording():
     s = settings({"window": 1.0, "sweeps": 16, "length": 0.0})
     p, = DS.plans(M, s)
     words = DS._once_too_long(p, 192000)
-    assert "fewer sweep averages" in words and "sample rate of" not in words and "sample rate of 192 kHz" in DS._once_too_long(p, 384000)
+    assert words.endswith(" Choose fewer sweep averages, a shorter time window or a shorter sweep.") and "sample rate of" not in words
+    assert DS._once_too_long(p, 384000).endswith(", a shorter sweep or an analyzer sample rate of 192 kHz.")
     p, = DS.plans(M, settings({"window": 15.0, "sweeps": 1, "length": 0.0}))
     assert not DS._once_too_long(p, 192000), "the longest window's file fits at the default rate"
     words = DS._once_too_long(p, 384000)
-    assert "sweep averages" not in words and "a shorter window" in words, "with not one sweep fitting, fewer is no way out"
+    assert "sweep averages" not in words and "Choose a shorter time window, a shorter sweep or" in words and "fit" not in words, "with not one sweep fitting, fewer is no way out"
 
 
 # ---- the run in a project: the page, the report, the API ----------------------------------------------------------------
@@ -348,7 +349,9 @@ def test_an_echo_in_the_window_is_marked_on_its_side_and_no_time_rests_on_it(tmp
     ring, echo = (next(t for t in p["tables"] if t["id"] == k) for k in ("ringing", "echoes"))
     assert echo["rows"][0][0] == "H2" and side in echo["head"][1].lower()
     row = next(r for r in ring["rows"] if r[0] == "−90 dB")
-    assert "— (H2 echo)" in row and "one sweep cannot tell it from ringing" in ring["note"]
+    said = {w for f in p["figures"] if f["id"].startswith("ring" + side.capitalize()) for w in [c["why"] for c in f["per"].values()]}
+    assert said == {"would end at the echo of harmonic 2"}, "its reason, not a bare \"not given\""
+    assert "— (H2 echo)" in row and "one sweep cannot tell the two apart" in ring["note"]
 
 
 def test_an_echo_that_only_reaches_into_the_window_is_marked_at_the_window_s_end():
@@ -368,7 +371,7 @@ def test_a_level_that_is_no_whole_number_is_named_as_it_was_asked(tmp_path):
     assert got and all(f["name"].endswith("to −62 dB") and f["rows"] == [0] for f in got)
     # what the response covers, and whose filter is in it, stand with the times
     # (recorded at 48 kHz here, so the band ends where such a recording does)
-    assert "26 Hz to 19.2 kHz" in ring["note"] and "The analyzer's own input filter" in ring["note"]
+    assert "26 Hz to 19.2 kHz" in ring["note"] and "includes the analyzer's own input filter" in ring["note"]
 
 
 @pytest.mark.parametrize("value,text", [(9.0, "9.00 %"), (9.01, "9.01 %"), (8.996, "9.00 %"), (0.0, "0 %")])

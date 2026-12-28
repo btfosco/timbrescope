@@ -1070,7 +1070,7 @@
     const d = S.dac, st = dacState(), only = QA.DAC_ONLY.indexOf(pg) >= 0;
     const byMe = d.player === 'I play them';
     // (a page that only a DAC plays, with the analyzer's outputs chosen: nothing of it can run)
-    const h = QA.DAC_FILES_ONLY.indexOf(pg) >= 0 && d.source !== 'Test files' ? { warn: 'This page needs a test file, because its signal is one file played whole: choose test files. This computer can play the file to the same DAC.' }
+    const h = QA.DAC_FILES_ONLY.indexOf(pg) >= 0 && d.source !== 'Test files' ? { warn: 'This page needs File playback. This computer can play the file to the same DAC.' }
       : only && QA.DAC_DIGITAL.indexOf(d.source) < 0 ? { warn: 'This page measures a DAC from digital signals: choose an audio device or test files.' } : {};
     const rows = [pg === 'tvf' && !cr ? sweepSource(h) : R.pick('dac', 'source', 'Signal source', [{ v: 'Analyzer outputs', label: QA.termChoice('dac', 'source', 'Analyzer outputs'), tip: 'The analyzer’s outputs play the signal; a DAC is not measured' },
       { v: 'Audio device', label: 'Audio device', tip: 'Codes streamed to a DAC on this computer as they play' }, { v: 'Test files', label: QA.termChoice('dac', 'source', 'Test files'), tip: 'Test files, played by this computer or by you' }], 'dac_source', h)];
@@ -1370,9 +1370,9 @@
         panel('Test signal', 'impulse_signal', [
           R.inp('impulse', 'window', 'Time window', 's', 'impulse_window'),
           R.inp('impulse', 'start', 'Start frequency', 'Hz', 'impulse_start'),
-          R.inp('impulse', 'length', 'Sweep length', 's', 'impulse_length', p.refused ? {} : { fact: (+I.length > 0 ? '' : 'Automatic' + (p.sweepS ? ': ' + QA.secs(p.sweepS) : '')) + (p.fileS ? (+I.length > 0 ? 'The' : ' · the') + ' test file lasts ' + QA.secs(p.fileS) : '') }),
-          R.pick('impulse', 'sweeps', 'Sweep averages', choicesOf('impulse', 'sweeps'), 'impulse_sweeps', p.tooLong ? { bad: p.tooLong } : p.mostSweeps ? { fact: 'One recording at ' + QA.hzShort(p.captureHz) + ' holds up to ' + p.mostSweeps + ' with this window and sweep length' } : {}),
-          R.pick('impulse', 'direction', 'Sweep direction', choicesOf('impulse', 'direction'), 'impulse_direction', p.secondEchoS ? { fact: 'The second harmonic’s echo lies ' + QA.secs(p.secondEchoS) + (I.direction === 'Down' ? ' after' : ' before') + ' the peak' } : {}),
+          R.inp('impulse', 'length', 'Sweep length', 's', 'impulse_length', p.refused ? {} : { fact: (+I.length > 0 ? '' : 'Automatic' + (p.sweepS ? ': ' + QA.secs(p.sweepS) : '')) + (p.fileS ? (+I.length > 0 ? '' : ' · ') + 'Test file: ' + QA.secs(p.fileS) : '') }),
+          R.pick('impulse', 'sweeps', 'Sweep averages', choicesOf('impulse', 'sweeps'), 'impulse_sweeps', p.tooLong ? { bad: p.tooLong } : p.mostSweeps ? { fact: (p.mostSweeps > 1 ? 'Up to ' + p.mostSweeps + ' sweeps fit' : 'Only 1 sweep fits') + ' in one recording at ' + QA.hzShort(p.captureHz) } : {}),
+          R.pick('impulse', 'direction', 'Sweep direction', choicesOf('impulse', 'direction'), 'impulse_direction', p.secondEchoS ? { fact: 'Second harmonic’s echo: ' + QA.secs(p.secondEchoS) + (I.direction === 'Down' ? ' after' : ' before') + ' the peak' } : {}),
           R.inp('impulse', 'level', 'DAC peak level', 'dBFS', 'impulse_level', p.refused ? { bad: p.refused } : {})]),
         panel('Analysis', 'impulse_levels', [R.inp('impulse', 'levels', 'Ringing levels', 'dB', 'impulse_levels', QA.parseList(I.levels) ? {} : { bad: NOT_A_NUMBER })])];
     },

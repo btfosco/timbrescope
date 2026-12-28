@@ -2606,6 +2606,8 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
             r["at"] += [p for p in (k.get("at") or ([k["part"]] if k.get("part") else [])) if p not in r["at"]]
             r["atNames"] += [p for p in (k.get("atNames") or []) if p not in r["atNames"]]
     columns = [p for p in order if any(p in r["cells"] for r in rows.values())]
+    # (the one signal of a page that plays no other, Impulse & step response's sweep: no place to name)
+    alone = {s["id"] for s in stimuli if s.get("kind") == "response"}
     columns += sorted({p for r in rows.values() for p in r["cells"] if p not in columns})
     flat = len(columns) <= 1
     every = {k["id"]: k for k in checks}
@@ -2632,7 +2634,7 @@ def check_rows(checks: List[Dict[str, Any]], stimuli: Sequence[Dict[str, Any]] =
         placed = lambda m: m.get("atNames") or m.get("at") or m.get("part")              # noqa: E731
         if r["family"] == "limited" and weakest and not all(placed(m) for m in weakest):
             weakest = []
-        r["where"] = _where([p for m in weakest for p in (m.get("atNames") or m.get("at") or ([m["part"]] if m.get("part") else []))],
+        r["where"] = _where([p for m in weakest for p in (m.get("atNames") or m.get("at") or ([m["part"]] if m.get("part") else [])) if p not in alone],
                             names, "records" if r["family"] == "continuity" else "steps" if any("atRows" in m for m in ms) else "tones")
         heads = [tuple((m.get("evidence") or {}).get("head") or []) for m in ms]
         if r["scope"] == "run":
@@ -2752,7 +2754,7 @@ def _found_words(checks: Sequence[Dict[str, Any]], r: Dict[str, Any]) -> str:
     if any(k.get("reason") == "slip" for k in ms):
         return "A slip in the stream"
     if any(k.get("reason") == "timing-step" for k in ms):
-        return "Samples lost in a silence, or a clock that moved"
+        return "Samples lost in a silence, or a clock shift"
     seen = " ".join(str(x) for k in ms for sh in [(k.get("evidence") or {}).get("shown") or {}] for x in
                     [row[-1] for row in sh.get("rows") or [] if str(row[(sh.get("head") or []).index("Result") if "Result" in (sh.get("head") or []) else 2]).startswith(NM.LABELS["failed"][0])])
     for words, said in (("a slip between the timing tones", "A slip between the timing tones"),
