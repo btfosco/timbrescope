@@ -244,10 +244,9 @@ def test_result_layout_is_the_first_line_of_what_cards_opens_and_the_keyboard_re
     assert "Result layout" in got["pop"] and "Stacked columns suits" in got["pop"] and "Ledger suits" in got["pop"]
 
 
+@pytest.mark.parametrize("page", ("dc",), indirect=True)
 def test_the_cards_of_a_page_with_no_run_yet_follow_the_layout(page):
-    """A DAC project's page before its first run shows the run's cards, empty."""
-    if page.kind != "dc":
-        pytest.skip("an analogue page has no such cards")
+    """A DAC project's page before its first run shows the run's cards, empty. (An analogue page has no such cards.)"""
     page.ctl.open_project(page.empty)
     try:
         got = page("""const out = {}; for (const v of ['columns', 'ledger']) { await layout(v); await go('thd'); await until(() => $('#tiles .pc.planned')); draw(); out[v] = [$$('#tiles .pc').map((c) => [c.getAttribute('aria-label'), text(c)]), rows()]; } return out;""")

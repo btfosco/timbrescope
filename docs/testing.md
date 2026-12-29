@@ -109,7 +109,7 @@ There is no automatic check on the server. The person who proposes a change runs
 
 ## The kinds of test
 
-All are in one folder, `tests/`, and named `test_<subject>.py`. There were 827 files at 0.72.0.
+All are in one folder, `tests/`, and named `test_<subject>.py`. There were 834 files at 0.74.0.
 
 | Kind | Examples |
 |---|---|

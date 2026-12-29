@@ -110,11 +110,13 @@ tests from the quick check to the release check. `NOTICE.md` lists the packages 
 **Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
 was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
 help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
-on the release's content on two computers: 13,671 tests passed, 2 failed, 9 were skipped as expected, and all 14 parts
-of the window's self-test passed. The two that failed were tests that still expected an earlier arrangement: one
-expected cards on Level & distortion before a run in Stacked columns, where the page has its tiles as before, and one
-looked in the README for a link that is now in the list of the documents. Both tests were corrected and passed when
-run again.
+on the release's content on two computers: 13,671 tests passed, 2 failed, 8 were skipped as expected, 1 more was
+skipped, and all 14 parts of the window's self-test passed. The two that failed were tests that still expected an
+earlier arrangement: one expected cards on Level & distortion before a run in Stacked columns, where the page has its
+tiles as before, and one looked in the README for a link that is now in the list of the documents. Both tests were
+corrected and passed when run again. (Corrected on 29 December 2026: this paragraph first said that 9 tests were
+skipped as expected. Eight are on the list of expected skips. The ninth was a test of a DAC page's cards that skipped
+itself when it was given an analogue page; it now runs for the DAC page only.)
 
 ## Version 0.73.0, 28 December 2026: result cards in stacks, and modified settings marked on the four DAC test pages
 
