@@ -5830,6 +5830,77 @@ The first version with a number of its own: measurements of DACs (PCM and DSD, A
 below came with it. Earlier changes were not recorded here; the program before them is version 0.1.0 (tag `v0.1.0`).
 From now on each release to `main` has a version heading here, over its entries, and a tag `v<version>`.
 
+## Recorded on 29 December 2026: changes of version 0.2.0 that this record did not list
+
+This entry was added later, because the entries of version 0.2.0 leave out twelve changes to the analogue measurements
+and the programming interface, or record them only in part. All twelve came with version 0.2.0. They are described here
+as they work in version 0.74.0. None of them changes how a reading is calculated.
+
+**Projects, saved runs and archives.**
+
+- **Opening a project that is open in another program.** If another Timbrescope has the project open, or a command is
+  saving a run in it, opening it is refused with 409 `project_in_use`. The project that you have open stays open. Close
+  the project in the other program, or wait for the command to end, and then open it here. Version 0.1.0 did not check
+  this.
+- **Saving a recalculated run after the project was closed.** `POST /api/v1/runs/{id}/analyse` with `keep: true`
+  recalculates a saved run and saves the result as a new run. If the project is closed during the analysis, nothing is
+  saved, even if the project has been opened again. The answer is 409 `project_changed`. Open the project and send the
+  request again. The entry "24 November 2026: the diagnostics bundle, live mode's Stop, keeping a run analysed again,
+  and the audio export" records the refusal for a run that is in the trash.
+- **Saving a recalculated run from the command line.** `python -m app.reanalyse PROJECT_FOLDER rNNNN --keep` marks the
+  project as in use until it has finished. It saves nothing and exits with status 2 in three cases:
+  - `project_in_use`: another program has the project open. Close it there, or save the run from the app.
+  - `project_not_writable`: the project's folder can't be marked as in use, for example because it is read-only. Make
+    the folder writable, or leave out `--keep` to print the result only.
+  - `session_unreadable`: the project file can't be read.
+- **Trash and delete requests that wait for an archive.** Moving a run to the trash or back, emptying the trash and
+  deleting a project wait while an archive is being written. The entry "24 November 2026: exporting a project or runs no
+  longer holds up Stop or Outputs off" records this. If another project is opened during the wait, the request is
+  refused with 409 `project_changed`, and nothing is moved or deleted. Send the request again if it is meant for the
+  project that is open now.
+- **Two archives with the same destination.** The archive of a project or of selected runs is written to a temporary
+  file beside the destination and then moved into place. If two archives are written to the same path at the same time,
+  each is complete, and the one that finishes last remains. If the destination is a link, the archive replaces the
+  link, and the file that the link points to is not changed. To replace that file, give its own path. Version 0.1.0
+  wrote directly to the destination, and through a link.
+
+**Outputs and the hookup confirmation.**
+
+- **Continue after a stop within a measurement.** The outputs are armed again only if they were armed before the stop,
+  for the same channels and up to the same level. If they were off, for example in a run that only listens, they stay
+  off. In version 0.1.0, Continue armed them in both cases.
+- **Withdrawing the hookup confirmation as a measurement starts.** The app checks the confirmation and arms the outputs
+  in one step, both at the start of a measurement and after Continue. A withdrawal comes either before this step or
+  after it. If it comes before, the measurement does not play. If it comes after, it disarms the outputs. In version
+  0.1.0, a withdrawal could come between the check and the arming, and the outputs were then armed without a
+  confirmation. To measure again, confirm the hookup and start the measurement again.
+- **Repeat.** Each pass uses a copy of the settings that is made when the pass begins. The confirmed hookup must now
+  match this copy as well as the settings on the page. If you change the hookup settings at that moment and confirm the
+  new hookup, the pass with the old settings does not play. Repeat then ends with the message "The hookup changed or was
+  withdrawn: confirm it and start Repeat again." The last complete pass is saved as a run. Version 0.1.0 compared the
+  confirmation with the page only.
+
+**Running the app and scripts.**
+
+- **Stopping the app when it runs without a window.** With `python -m app --headless`, Ctrl-C or a termination signal
+  shuts the app down. In version 0.1.0, a signal that arrived at certain moments could make the app hang, and the
+  analyzer was then not released.
+- **NumPy 1.26.** The app accepts NumPy 1.26 and later. In NumPy 1.26, `numpy.fft.fft` has no `out` argument, which the
+  app uses with NumPy 2.0 and later. The app now checks for the argument, so an analysis with the default Hann window
+  also works with NumPy 1.26. Without this check, the first such analysis ended with an error. Version 0.1.0 did not use
+  the argument and did not have this fault.
+- **Marking a project as in use from a script.** `Session.hold()` in `app/store.py` marks a project as in use. If it is
+  called twice for the same session, even from two threads at once, it counts once. A single `release()` is then enough
+  for another program to open the project, unless another session in the same process also holds it.
+- **The Python client (`app/client.py`).** Three things are new:
+  - `selftest_report(report)` sends a self-test result to `POST /api/v1/selftest`, as the window does.
+  - `analyse_run(rid, settings, keep)` sends `keep` exactly as given. The app refuses any value other than true or
+    false with 400 `bad_request`.
+  - `export_project` and `export_runs` have the argument `serial`. With `serial=False`, the archive leaves out the
+    analyzer's serial number, and a project's archive also leaves out its reports. The default, `True`, includes them.
+    The entry "24 November 2026: the widened-notch check at the largest FFT sizes, …" records the same choice for the
+    programming interface.
+
 ## 25 November 2026: quitting while an archive is written, the report's log page, what archives carry, the WAV download's normalise, the widened-notch check's suggestion, and prefixed figures in the window
 
 **What changed.** Seven things.
@@ -6008,7 +6079,7 @@ export should not take the string "false" for yes.
 - The audio export (`/runs/{id}/audio`): a recording's parts are named from the arrays its run keeps, and a run
   imported from an archive keeps that archive's names, so a name holding a folder or ".." was offered and went into
   the default file name, outside the recordings folder, and into the WAV's notes. Only a plain one-piece name is a part
-  now (letters, digits, `_`, `.`, `:`, `+`, `-`): another is not listed, and asking for it is refused, 400 `bad_part`.
+  now (letters, digits, `_`, `.`, `:`, `+`, `@`, `-`): another is not listed, and asking for it is refused, 400 `bad_part`.
   Every part an analogue run keeps is named so. Where the WAV and its notes couldn't both be put in place, the files
   that stood there were put back with any failure ignored, and the answer said that what was there before was as it
   was; a file that can't be put back is now kept where it was set aside, and the answer says which and where.
