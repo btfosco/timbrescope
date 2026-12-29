@@ -222,7 +222,7 @@ tested. The QA402 is not in scope unless it is agreed in an issue.
 | Area | Where |
 |---|---|
 | Identification | `VID` and `PID_QA403` in `qa403/protocol.py`; `UsbTransport.__init__`, `_open` and `_gone` in `qa403/transport.py`. One USB configuration, interface 0, four endpoints (`EP_*`). |
-| What is written at open | `UsbTransport._recover` writes the stop command to register 8 **before the unit's serial number is read**. The docstring of `QA403.connect(expect_serial=…)` says that another unit is closed again before anything is written to it: that is not exact. A second model must mind this: the write goes to every unit that has the USB number asked for. |
+| What is written at open | `UsbTransport._recover` writes the stop command to register 8 **before the unit's serial number is read**. `QA403.connect(expect_serial=…)` then closes another unit again without writing anything more, and its error says so. A second model must mind this: the write goes to every unit that has the USB number asked for. |
 | Registers | `REG_*`, `PUBLISHED_REGISTERS`, `STATUS_REGISTERS`, `pack_write`, `pack_read`, `unpack_read` in `protocol.py`; `Transport.ping`; `QA403.connect`, `_verify_link`, `_read_identity`, `_read_telemetry`, `keepalive`, `_rest`. The LINK indicator follows register 0. |
 | Calibration and scaling | `CAL_PAGE_*`, `decode_calibration`, `encode_calibration`, `volts_to_dac`, `adc_to_volts` and their inverses in `protocol.py`; `Controller.calibration`. |
 | Channel order | `interleave_out` in `protocol.py`: the first output slot is OUT R. |
@@ -245,18 +245,8 @@ is described in [protocol.md](protocol.md#adding-another-model).
 
 These are recorded so that nobody is misled by them. None is an invitation to change it as part of other work.
 
-- **Package metadata.** `pyproject.toml` says version 0.0.1 and describes only the driver, and `qa403/__init__.py` says
-  0.0.1. The program's version is `APP_VERSION` in `app/__init__.py`. The package data in `pyproject.toml` does not
-  list `app/ui/icon.png`, and `pyproject.toml` names no licence (Timbrescope has none: [CONTRIBUTING.md](../CONTRIBUTING.md#terms)). The program runs from a checkout, where none of this has an effect.
-- **Python version.** `pyproject.toml` accepts Python 3.9 or later. `app/controller.py` holds an f-string that only
-  Python 3.12 or later can read, so the app needs 3.12. The README installs 3.13.
 - **The import cycle** between `qa403`, `dac` and `app` ([above](#the-imports-as-they-are)).
 - **Very large modules.** `app/controller.py` has about 19,000 lines and `app/engine.py` about 9,200; `dac/pathcheck.py`,
   `app/dacsource.py`, `app/imd.py`, `app/present_pages.py`, `qa403/measure.py`, `app/report.py`, `app/characterise.py`
   and `app/present.py` have 3,000 to 4,900 each. Search by function name rather than reading them whole.
 - **One flat test folder.** `tests/` holds more than 800 test files side by side ([testing.md](testing.md)).
-- **An error text says more than the code does.** `QA403.connect(expect_serial=…)` says that nothing was written to
-  another unit. The transport has by then written the stop command to it (see "What is written at open").
-- **The help of `--smoke-serial`** (`app/__main__.py`) reads as if the option worked alone. It needs `--smoke` as well
-  ([testing.md](testing.md#3-the-windows-self-test)).
-- **The help of the hardware scripts** still suggests `--out captures/…`. Give a folder outside the repository.

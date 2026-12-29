@@ -185,8 +185,8 @@ a sequence's progress line). A shard that fails doesn't stop the others; every s
 one folder, and said where (each shard's own data folder is still removed as it ends). Stopped (Ctrl-C, or SIGTERM or
 SIGHUP to it), it stops every shard as that signal stops the app, says how far each got, and leaves nothing behind. `--smoke-timeout S` is each shard's (default 300 s).
 `--smoke --smoke-serial` runs the whole sequence in one window at real time, as before the shards (about fifteen minutes;
-`--smoke-timeout` is then the whole of it, default 1500 s). `--smoke-serial` alone has no effect: the app opens as usual,
-on the analyzer if one is connected. `--smoke-shard NAME` runs one shard in this process.
+`--smoke-timeout` is then the whole of it, default 1500 s). `--smoke-serial` without `--smoke`, and `--smoke-timeout`
+without a self-test, end at once with a usage error (exit 2). `--smoke-shard NAME` runs one shard in this process.
 `--smoke-hw` runs its own sequence in one window on the real QA403 with the outputs off, as it always has (no tone
 plays, so it asks for no hookup confirmation; `--smoke-timeout` is the whole of it, default 900 s). A person at the
 bench runs it: connecting to a real analyzer, here and at any start of the app, writes the sample rate where it differs,

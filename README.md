@@ -73,7 +73,8 @@ cd timbrescope
 ```
 
 The `app` extra adds the window and the graphs; `dev` adds the test tools. A script that uses only the `qa403`
-package (Timbrescope's own USB driver and measurement engine) needs just `pip install -e .`, with Python 3.9 or later.
+package (Timbrescope's own USB driver and measurement engine) needs just `pip install -e .`. Both
+need Python 3.12 or later.
 
 No system driver or kernel extension is needed. The QA403 is a plain USB device, not an audio device, so the analyzer
 never goes through Core Audio. Timbrescope uses the Mac's audio output for two things only: playing a DAC

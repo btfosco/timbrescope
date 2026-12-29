@@ -42,7 +42,7 @@ code. A new analyzer model, a new measurement and a change to a saved format are
 ## Set up
 
 Install as the [README](README.md#install) says, with both extras (`".[app,dev]"`). Use the Python 3.13 that it names:
-the app needs Python 3.12 or later, although `pyproject.toml` accepts older ones.
+the program needs Python 3.12 or later, and `pyproject.toml` refuses an older one.
 
 The release check needs more than the app does:
 
@@ -71,7 +71,7 @@ Each rule has a reason and the file that states or enforces it. "Maintainer's ru
   key in [docs/protocol.md](docs/protocol.md). "It seems to work" is not a source. No experiment writes an unpublished
   register on a real unit.
 - **Hardware scripts are run by a person at the bench.** Some scripts in `scripts/` open the analyzer as soon as they
-  are run or imported; `scripts/hw_check.py` is one. Read them; do not run them
+  are run; `scripts/hw_check.py` is one. Read them; do not run them
   ([docs/testing.md](docs/testing.md#checks-on-a-real-analyzer)).
 
 ### Safety limits
@@ -209,6 +209,7 @@ The maintainer is the owner of the repository. The maintainer reviews, merges an
 - The maintainer writes the version, the tag, the entry in `docs/changes.md` and the ticks in `docs/backlog.md` at a
   release. Leave them alone. `tests/test_version.py` holds `APP_VERSION` in `app/__init__.py`, `__version__` in
   `dac/__init__.py` and the first heading of `docs/changes.md` equal, so a change to one of them fails.
+  `pyproject.toml` takes the version from `APP_VERSION`.
 - Say in the pull request what a reader of the release should know: what changed, and how far readings move.
 
 ## Adding another analyzer model

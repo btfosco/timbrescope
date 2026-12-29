@@ -62,8 +62,8 @@ The window clicks through every page of the demo by itself, hidden, and the prog
 - Each part (the code says "shard") is a process with a window, a port and a temporary folder of its own.
 - In the parts that do not depend on real time, the simulated analyzer runs 64 times faster and gives the same data.
 - Ctrl-C stops every part and leaves nothing behind.
-- **Never give `--smoke-serial` without `--smoke`.** Alone, it has no effect: the app opens as usual and connects to
-  the analyzer if one is plugged in.
+- `--smoke-serial` needs `--smoke` as well. Without it, and for `--smoke-timeout` without a self-test, the program ends
+  at once with a usage error and opens nothing.
 
 ### 4. The release check
 
@@ -167,15 +167,15 @@ Two more are conventions that every test follows, not locks:
 
 ## Checks on a real analyzer
 
-**A person at the bench runs these. An assistant never starts them by itself.** Read a hardware script; do not run or
-import it to see what it does. `scripts/hw_check.py`, `scripts/live_check.py`, `scripts/loopback_sweeps.py` and
-`scripts/stepped_check.py` do their work as soon as Python loads them, and the first two open the analyzer before they
-ask anything.
+**A person at the bench runs these. An assistant never starts them by itself.** Read a hardware script; do not run it to
+see what it does. `scripts/hw_check.py`, `scripts/live_check.py`, `scripts/loopback_sweeps.py` and
+`scripts/stepped_check.py` have no `--help`: asked for it, they start their work all the same, and the first two open
+the analyzer before they ask anything.
 
 All are meant for a **loopback**: cables from the analyzer's outputs to its own inputs, and no device. Only one program
 can use the analyzer at a time. A recording or report from a real analyzer does not go into the repository
 ([house rules](../CONTRIBUTING.md#house-rules)), so give `--out` (or the folder argument) a folder outside it.
-The scripts' own help still suggests `captures/…`: this is known, and not yet put right.
+Without a folder, the four scripts that take one as `[folder]` write to `~/timbrescope-checks/<date>_<name>`.
 
 ### Scripts that use the driver directly
 
