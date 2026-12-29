@@ -13,7 +13,7 @@ Measurements that need another kind of device, loads or a DAC have so far run on
 | Measurement | What it covers |
 |---|---|
 | Level & distortion | Level, THD, THD+N, SNR, SINAD, ENOB, harmonics to H20, the residual; live |
-| Frequency response | Sweep, stepped tones or noise; gain, phase, group delay, impulse; RIAA for phono stages |
+| Frequency response | Sweep, stepped tones or noise; gain, phase, group delay, impulse response, step response; RIAA for phono stages |
 | Noise & hum | Weighted and unweighted noise, hum, noise density, spectrogram; live |
 | Stepped frequency sweep, Stepped level sweep | THD+N, harmonics, gain and phase; levels in volts or watts at the output |
 | Crosstalk sweep | Crosstalk vs frequency |
@@ -28,6 +28,7 @@ Measurements that need another kind of device, loads or a DAC have so far run on
 | Signal generator | Sines, two tones, bursts, AM, FM, noise, WAV files |
 | Impedance | A part's impedance, through a series-resistor jig |
 | DACs, PCM and DSD | AES17-2020's measurements and more, the signal path checked on every run |
+| Impulse & step response of a DAC | From one test file, played on this computer or on any player: how long the filter rings before and after the peak, and how far a step overshoots |
 | Test sequences | A kind of device measured as one job, with limits; built in or your own |
 
 [docs/measurements.md](docs/measurements.md) describes each measurement in full, with the tools for reading results,
