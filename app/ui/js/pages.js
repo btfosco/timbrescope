@@ -838,8 +838,6 @@
   };
   // The 384 kHz check's prompt or progress above the Projects page: it runs with no project open, from the Analyzer
   // page, and what it asks for must not go out of sight (the characterisation's are in its own card there)
-  // whether a job waits for an answer: its banner's button is then the main action wherever the banner stands
-  QA.jobAsks = () => { const j = (QA.S.server || {}).job; return !!(j && QA.jobActive(j) && j.state === 'waiting' && j.prompt); };
   const jobOverList = () => {
     const j = (QA.S.server || {}).job;
     if (!j || !QA.jobActive(j) || j.kind === 'characterise') return '';
@@ -1484,8 +1482,8 @@
     const n = { shown, latest, all: st.project ? st.project.runs : runs.length, pick: picked, recipeRun: rs.nRun || 0, series: rs.nSeries || 0 }[rs.scope];
     // one row: its name, its choices (segmented buttons, or a pulldown from five: QA.choice), and what the choice made means
     const row = (k, name, options, fact) => {
-      const list = options.map(([v, label]) => ({ v, label })), c = QA.choice({ value: rs[k], name, ck: 'report.' + k, options: list, attrs: QA.isPulldown(list) ? `data-rs-choice="${k}"` : `data-act="rs-set" data-k="${k}"` });
-      return `<div class="row" data-fit="${c.fit}"><div class="row-label"><span>${esc(name)}</span></div>${c.html}<div class="hint fact">${esc(fact)}</div></div>`;
+      const list = options.map(([v, label]) => ({ v, label })), c = QA.choice({ value: rs[k], name, ck: 'report.' + k, options: list, said: ` aria-describedby="rsSays-${k}"`, attrs: QA.isPulldown(list) ? `data-rs-choice="${k}"` : `data-act="rs-set" data-k="${k}"` });
+      return `<div class="row" data-fit="${c.fit}"><div class="row-label"><span>${esc(name)}</span></div>${c.html}<div class="hint fact" id="rsSays-${k}">${esc(fact)}</div></div>`;
     };
     const stated = (name, fact) => `<div class="row" data-fit="1"><div class="row-label"><span>${esc(name)}</span></div><div class="text">${esc(fact)}</div></div>`;
     const pick = rs.scope === 'pick' ? `<div class="rs-pick">${runs.slice().reverse().map((r) => `<label class="check"><input type="checkbox" data-act="rs-pick" data-id="${esc(r.id)}" ${rs.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc((r.created || '').slice(5, 16).replace('T', ' '))}${esc(recipeOfRun(r))} · ${esc(r.summary || '')}</span></label>`).join('')}</div>` : '';
@@ -1501,7 +1499,7 @@
       + `<div class="row" data-fit="1"><div class="row-label"><label for="rsTitle">Title</label></div><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
       + row('scope', 'Runs', scopes, scopeSays) + pick
       + row('format', 'Files', [['pdf', 'PDF'], ['both', 'PDF and CSV'], ['csv', 'CSV']], { pdf: 'One PDF file.', both: 'One PDF file, and a CSV file for each run.', csv: 'A CSV file for each run.' }[rs.format])
-      + (seq ? stated('Figures and verdicts', 'Each step’s results and verdict, as they were saved.') : row('analysis', 'Figures and verdicts', [['now', 'As shown'], ['measured', 'As measured']], rs.analysis === 'measured' ? 'Each run’s figures and saved verdict, with the settings it was measured with.' : 'As each run’s page shows them: as measured, unless you recalculated the run.'))
+      + (seq ? stated('Figures and verdicts', 'Each step’s results and verdict, as they were saved.') : row('analysis', 'Figures and verdicts', [['now', 'As shown'], ['measured', 'As measured']], rs.analysis === 'measured' ? 'Each run’s figures and saved verdict, with the settings it was measured with.' : 'As each run’s page shows them: as measured, unless you recalculated the run or graded it with Regrade against current limits.'))
       + row('views', 'Graphs', [['shown', 'One view'], ['all', 'Every view']], rs.views === 'all' ? 'Every view of each run, two to a page.' : seq || rs.analysis === 'measured' ? 'The view that each run was measured with.' : 'The view that each run’s page shows.')
       + row('tones', 'Graphs of a run with several tones', [['default', 'Default tone'], ['shown', 'Tone on screen'], ['every', 'Every tone']], 'For a DAC’s Level & distortion run. ' + { default: 'A graph of the default tone, and a table of the others.', shown: 'A graph of the tone that the page shows.', every: 'A graph of each tone.' }[rs.tones || 'default'])
       + row('theme', 'Look', [['light', 'Colour'], ['bw', 'Black and white']], rs.theme === 'bw' ? 'For print. The right channel is dashed.' : 'Each channel in its own colour.')
@@ -2065,8 +2063,9 @@
       .map(([k, v]) => `<p class="muted wabout">${k ? '<b>' + k + '</b> ' : ''}${esc(v)}</p>`).join('')}</div>`;
     const how = (dis, needs) => {
       const sub = seq ? dis : ' disabled';
-      return '<p class="whow">In Manual mode, you run each measurement yourself. A test sequence runs a set of measurements in order.</p>'
-        + wSegs('new-how', '', 'How do you want to measure?', ui.wHow, [['manual', 'Manual mode'], ['sequence', 'Test sequence']], dis, needs)
+      const said = ` aria-describedby="wHowSays${needs ? ' wNeed' : ''}"`;
+      return '<p class="whow" id="wHowSays">In Manual mode, you run each measurement yourself. A test sequence runs a set of measurements in order.</p>'
+        + wSegs('new-how', '', 'How do you want to measure?', ui.wHow, [['manual', 'Manual mode'], ['sequence', 'Test sequence']], dis, said)
         + `<div class="wsub${sub && !dis ? ' off' : ''}">${wSegs('new-seq', '', 'Test sequence', existing ? 'existing' : custom ? 'custom' : '', [['existing', 'Use an existing sequence'], ['custom', 'Create a custom sequence']], sub, seq ? needs : '')}`
         + (custom ? `<button type="button" class="tool wmake" data-act="new-seq-make"${sub}>Create a sequence</button>` : kinds(existing ? sub : ' disabled')) + '</div>'
         + (seq ? about : '');
@@ -2075,19 +2074,22 @@
     // a step against a limit of its own; not for one that names no kind, grades nothing, or is one's own
     const kindOf = !!chosen && chosen.kind === 'builtin' && !!chosen.device && (chosen.steps || []).some((s) => typeof s.limit === 'number');
     const project = (dis, needs) => `<div class="wname"><label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" data-live value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"${needs}${at.bad ? ' aria-invalid="true"' : ''}></div></label><span>or</span><button type="button" class="tool" data-act="projects-browse">Browse / Open Recent Project</button></div>`;
-    return jobOverList() + `<section class="card welcome">`
+    // (a prompt on this page, above the steps or in the characterisation's card: its button is then the main action. Without
+    // one, as where the card has no saved figures yet or no analyzer, Create the project is, whatever waits)
+    const over = jobOverList(), card = QA.charCard('welcome'), asks = (over + card).indexOf('class="banner warn wait"') >= 0;
+    return over + `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
       + `<div class="card-head"><h1 class="hd"><b>Projects</b></h1>${QA.infoBtn('project', 'About projects')}${QA.cardLine('projects')}</div>`
       + `<ol class="wsteps">`
       + step(at, 1, 'Project', '', project)
       + step(at, 2, 'How do you want to measure?', QA.infoBtn('session_kind', 'About what you are testing'), how)
       + step(at, 3, 'How is the signal path wired?', QA.infoBtn('wiring', 'About the signal path’s configuration'), wiringAsk)
-      + step(at, 4, 'Create the project', '', (dis, needs) => `<button type="button" class="${QA.jobAsks() ? 'tool wmain' : 'run'}" data-act="project-new"${dis}${needs}>Create the project</button>`)
+      + step(at, 4, 'Create the project', '', (dis, needs) => `<button type="button" class="${asks ? 'tool wmain' : 'run'}" data-act="project-new"${dis}${needs}>Create the project</button>`)
       + '</ol>'
       + `<div class="wnotes">${at.next > 2 ? `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>` : ''}`
       + `<p class="muted wnote">${chosen ? 'The test sequence opens when the project is created. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. The project starts with the default settings.</p></div>`
       + `<div class="wfoot"><span class="muted">On startup</span><div class="seg" role="radiogroup" aria-label="On startup">${[[false, 'Projects'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" role="radio" aria-checked="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
-      + `</section>` + QA.charCard('welcome');
+      + `</section>` + card;
   }
 
   // -- the response at the frequencies chosen under Display -------------------------------------------------------------------------

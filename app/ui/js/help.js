@@ -264,20 +264,37 @@
     if (window.addEventListener) window.addEventListener('resize', () => QA.popSync());
   }
 
+  // Every topic's title and words as the search reads them, and the topics in the order of their titles: made once for the
+  // topics loaded
+  let index = null;
+  const guideIndex = () => {
+    const T = QA.S.help.topics;
+    if (index && index.of === T) return index;
+    const all = (o) => Object.keys(o || {}).map((s) => o[s]).join(' '), keys = Object.keys(T);
+    const low = {}, text = {};
+    keys.forEach((k) => { const t = T[k]; low[k] = t.title.toLowerCase(); text[k] = ((t.paras || []).join(' ') + ' ' + (t.items || []).join(' ') + ' ' + (t.table || []).map((r) => r.join(' ')).join(' ') + ' ' + all(t.risks) + ' ' + all(t.settings)).toLowerCase(); });
+    return (index = { of: T, keys, low, text, sorted: keys.slice().sort((a, b) => T[a].title.localeCompare(T[b].title)) });
+  };
+  // Of the topics behind one line of the list, the one that an (i) of the page on show opens; the first where the page has none
+  QA.topicHere = (keys) => {
+    const on = Array.prototype.filter.call(document.querySelectorAll('.info[data-topic]'), (b) => !b.closest('#guide')).map((b) => b.dataset.topic);
+    return keys.find((k) => on.indexOf(k) >= 0) || keys[0];
+  };
+
   QA.guide = () => {
     const H = QA.S.help, page = QA.page(), parts = [], ui = QA.S.ui;
     // Search every topic, or browse them all by title
     const q = (ui.guideFind || '').trim().toLowerCase();
-    parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll}" title="Lists every topic by its title">All topics</button></div>`);
+    parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll && !q ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll && !q}" title="Lists every topic by its title">All topics</button></div>`);
     if (q || ui.guideAll) {
-      const keys = Object.keys(H.topics);
-      const text = (k) => { const T = H.topics[k]; return ((T.paras || []).join(' ') + ' ' + (T.items || []).join(' ') + ' ' + (T.table || []).map((r) => r.join(' ')).join(' ') + ' ' + [T.risks || {}, T.settings || {}].map((o) => Object.keys(o).map((s) => o[s]).join(' ')).join(' ')).toLowerCase(); };
-      let hits = q ? keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) >= 0).concat(keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) < 0 && text(k).indexOf(q) >= 0)) : keys.slice().sort((a, b) => H.topics[a].title.localeCompare(H.topics[b].title));
+      const I = guideIndex();
+      const found = q ? I.keys.filter((k) => I.low[k].indexOf(q) >= 0).concat(I.keys.filter((k) => I.low[k].indexOf(q) < 0 && I.text[k].indexOf(q) >= 0)) : I.sorted;
       // (topics of one title are one line; the heading counts the lines, and every one of them is in the list)
-      const seen = {};
-      hits = hits.filter((k) => { const t = H.topics[k].title; if (seen[t]) return false; seen[t] = 1; return true; });
+      const same = {};
+      found.forEach((k) => { const t = H.topics[k].title; (same[t] = same[t] || []).push(k); });
+      const hits = found.filter((k) => same[H.topics[k].title][0] === k), of = (k) => same[H.topics[k].title];
       const n = hits.length;
-      parts.push(`<div class="gsec"><div class="ghead">${q ? (n ? n + ' topic' + (n === 1 ? '' : 's') + ' with “' + esc(ui.guideFind.trim()) + '”' : 'No topic with “' + esc(ui.guideFind.trim()) + '”') : 'All topics'}</div><div class="hb-links guide-hits">${hits.map((k) => `<button type="button" data-topic="${esc(k)}"${ui.topic === k ? ' class="on"' : ''}>${esc(H.topics[k].title)}</button>`).join('')}</div></div>`);
+      parts.push(`<div class="gsec"><div class="ghead">${q ? (n ? n + ' topic' + (n === 1 ? '' : 's') + ' with “' + esc(ui.guideFind.trim()) + '”' : 'No topic with “' + esc(ui.guideFind.trim()) + '”') : 'All topics'}</div><div class="hb-links guide-hits">${hits.map((k) => `<button type="button" data-topic="${esc(k)}"${of(k).length > 1 ? ` data-topics="${esc(of(k).join(' '))}"` : ''}${of(k).indexOf(ui.topic) >= 0 ? ' class="on"' : ''}>${esc(H.topics[k].title)}</button>`).join('')}</div></div>`);
     }
     if (QA.S.ui.topic && !QA.S.ui.topicIn && H.topics[QA.S.ui.topic]) parts.push(QA.topicBox(QA.S.ui.topic));
     if (QA.S.ui.explain) {

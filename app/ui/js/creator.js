@@ -1439,15 +1439,15 @@
     const olderList = older.map((x) => chgGroup(stepHead(c, x.i), x.items.map((it) => chgLine(x.i, it)))).join('');
     if (c.ask && c.ask.kind === 'older') {
       ask = `<div class="cr-ask" role="alertdialog" aria-label="Changes on saving"><div class="cr-older">${olderHead}${olderList}</div>`
-        + '<button type="button" class="plain" data-act="creator-older-back">Go back</button><button type="button" class="plain" data-act="creator-older-save">Save the sequence</button></div>';
+        + '<button type="button" class="plain" data-act="creator-older-back">Go back</button><button type="button" class="primary" data-act="creator-older-save">Save the sequence</button></div>';
     } else if (c.ask) {
       const a = c.ask;
       const words = a.kind === 'builtin' ? '“' + name + '” is a built-in sequence’s name, and built-in sequences are read-only. Change the name.'
         : a.by === 'id' ? 'This name makes the file ' + a.file + ', which holds your sequence “' + (a.name || '') + '”. Change the name, or overwrite it?'
           : a.by === 'file' ? 'A file of that name, ' + a.file + ', is in the sequence folder but couldn’t be read (' + (a.error || 'it isn’t a sequence') + '). Change the name, or overwrite it?'
             : 'A sequence of yours is already called “' + (a.name || name) + '” (' + a.file + '). Change the name, or overwrite it?';
-      ask = `<div class="cr-ask" role="alertdialog" aria-label="The name is taken"><p>${esc(words)}</p><button type="button" class="plain" data-act="creator-rename">Change the name</button>`
-        + (a.kind === 'builtin' ? '' : '<button type="button" class="plain" data-act="creator-overwrite">Overwrite it</button>') + '</div>';
+      ask = `<div class="cr-ask" role="alertdialog" aria-label="The name is taken"><p>${esc(words)}</p><button type="button" class="primary" data-act="creator-rename">Change the name</button>`
+        + (a.kind === 'builtin' ? '' : '<button type="button" class="plain danger" data-act="creator-overwrite">Overwrite it</button>') + '</div>';
     }
     const msgs = [];
     if (c.err) msgs.push(`<div class="cr-msg bad">${esc(sentence(c.err))}</div>`);

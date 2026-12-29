@@ -497,7 +497,8 @@
   QA.modalBox = () => { const q = document.querySelector('#sheet:not(.hidden) .quit-dialog'); if (q) return q; const all = document.querySelectorAll(MODAL); return all.length ? all[all.length - 1] : null; };
   const modalWas = { box: null, from: null };
   // (the first a dialog asks about: its first field; where it has none, its main button; never a button that quits,
-  // cancels, closes, deletes or replaces, never an (i)); null where it has none of these
+  // cancels, closes, deletes or replaces, never an (i); in a question of the sequence editor the first button, which is
+  // also what Return presses there); null where it has none of these
   const ENDS = /(?:^|-)(?:quit|cancel|close|delete|del|discard|remove|replace|overwrite|clear|forget|empty)(?:$|-)/;
   const firstIn = (box) => {
     const ok = (e) => e.getClientRects().length && e.tabIndex >= 0 && !e.disabled;
@@ -505,7 +506,7 @@
     if (field) return field;
     const safe = (e) => ok(e) && !e.classList.contains('info') && !e.classList.contains('danger')
       && (e.getAttribute('data-act') === 'quit-answer' ? e.dataset.v !== 'quit' : !ENDS.test(e.getAttribute('data-act') || ''));
-    return Array.prototype.find.call(box.querySelectorAll('.primary'), safe) || Array.prototype.find.call(box.querySelectorAll('button'), safe) || null;
+    return Array.prototype.find.call(box.classList.contains('cr-ask') ? [] : box.querySelectorAll('.primary'), safe) || Array.prototype.find.call(box.querySelectorAll('button'), safe) || null;
   };
   // (outside the dialog: each sibling of it and of what holds it, up to the window, made inert and hidden from a reader,
   // but the lines said aloud and the hover line's box; what this made so is put back, and only that)
@@ -1274,12 +1275,12 @@
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); }
-    if (e.target && e.target.id === 'guideFind') { QA.S.ui.guideFind = e.target.value; QA.render(); }
+    if (e.target && e.target.id === 'guideFind') { QA.S.ui.guideFind = e.target.value; if (e.target.value.trim()) QA.S.ui.guideAll = false; QA.render(); }
   });
-  // (All topics: pressed with something in the search box, it lists them all, and the box is emptied)
+  // (All topics: pressed with something in the search box, it lists them all; the box is emptied, of spaces too)
   QA.on('guide-all', () => {
-    const ui = QA.S.ui, f = document.getElementById('guideFind'), typed = !!String(ui.guideFind || '').trim();
-    ui.guideAll = typed || !ui.guideAll;
+    const ui = QA.S.ui, f = document.getElementById('guideFind'), typed = String(ui.guideFind || '');
+    ui.guideAll = !!typed.trim() || !ui.guideAll;
     if (typed) { ui.guideFind = ''; if (f) f.value = ''; }
     QA.render();
   });
@@ -2597,7 +2598,7 @@
       QA.S.ui.topicIn = t.closest('#creator') ? 'creator' : t.closest('#sheet') ? 'sheet' : t.closest('.topic') ? QA.S.ui.topicIn : null;
       // the (i) that opened the topic, found again when the topic is closed: the keyboard goes back to it
       if (!t.closest('.topic')) { const same = Array.prototype.filter.call(document.querySelectorAll('[data-topic]'), (x) => x.dataset.topic === t.dataset.topic && !x.closest('.topic')); QA.S.ui.topicFrom = { topic: t.dataset.topic, i: same.indexOf(t) }; }
-      QA.openTopic(t.dataset.topic);
+      QA.openTopic(t.dataset.topics ? QA.topicHere(t.dataset.topics.split(' ')) : t.dataset.topic);
       // (pressed from the keyboard, or by a screen reader: no pointer pressed or let go just before; its words read next, the
       // keyboard on them; Escape or its cross takes it back to the (i))
       if (Date.now() - (QA.lastPointer || 0) > 800 && !t.closest('.topic')) { QA.renderNow(); const box = document.getElementById('topicBox'); if (box) box.focus({ preventScroll: true }); }

@@ -291,11 +291,12 @@ Signal path and Analyzer pages have no Reset card, and so no blue mark.
   the reason. If the answer comes later, the window reads the state again. Add a new request to the lists there:
   `CHANGES` if it changes the settings, `AFTER` and `STARTS` if it starts something, `STOPS` if it stops something.
   *Checked by `test_ui_rules_pattern_fix.py`.*
-- **One filled button** in every window, sheet and on the start page: the main action, such as Save the sequence, Make the report or
-  Create the project. Every other button is plain, and one that deletes is plain with its words in red. While a characterisation
-  waits for the person, the start page’s main action is the button that continues it, and Create the project is plain. A choice made
-  in segmented buttons is filled too, but it is a choice and not a button. Two cases differ. The hookup confirmation is a safety check
-  and keeps the form that it has. The Test sequences page is a page and not a window: each card has its own Run.
+- **One filled button** in every window, sheet and on the start page: the main action, such as Save the sequence, Make the report
+  or Create the project. Every other button is plain, and one that deletes is plain with its words in red. While a
+  characterisation waits for the person, the start page’s main action is the button that continues it, and Create the project is
+  plain. The Stop in the bar is not the page’s main action, and it is always filled while something runs. A choice made in
+  segmented buttons is filled too, but it is a choice and not a button. Two cases differ. The hookup confirmation is a safety
+  check and keeps the form that it has. The Test sequences page is a page and not a window: each card has its own Run.
   *Checked by `test_ui_rules_last.py`.*
 
 *Checked by `test_ui_rules_pattern.py`.*

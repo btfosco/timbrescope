@@ -38,6 +38,7 @@ FORM = r"""
         info: all.filter(function (c) { return /class="info"/.test(c) && !/ disabled/.test(c); }).length,
         num: (x.match(/class="wnum"[^>]*>(\d)</) || [])[1], n: ctl.length, live: ctl.filter(function (c) { return !/ disabled/.test(c); }).length,
         checked: ctl.filter(function (c) { return / checked| class="on"/.test(c); }).map(function (c) { return (c.match(/data-key="(\w+)"/) || ['', c.match(/data-act="([\w-]+)"/)[1]])[1] + ':' + c.match(/data-v="([^"]*)"/)[1]; }),
+        aria: ctl.filter(function (c) { return /role="radio"/.test(c) && / aria-checked="true"/.test(c); }).map(function (c) { return (c.match(/data-key="(\w+)"/) || ['', c.match(/data-act="([\w-]+)"/)[1]])[1] + ':' + c.match(/data-v="([^"]*)"/)[1]; }),
         need: QA.unesc((x.match(/id="wNeed"[^>]*>([^<]*)</) || [])[1] || ''), text: QA.unesc(x.replace(/<option[\s\S]*?<\/option>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/[\s ]+/g, ' ') };
     });
     out.next = Object.keys(out.steps).filter(function (n) { return out.steps[n].current; }).join();
@@ -136,8 +137,10 @@ def test_in_manual_mode_no_existing_sequence_looks_chosen(app):  # noqa: F811
       QA.S.ui.wName = 'P'; how('sequence'); seq('existing'); QA.S.ui.wKind = '%s'; out.on = look(); how('manual'); out.manual = look();
       how('sequence'); out.back = look(); seq('custom'); out.custom = look();""" % AMP)
     assert f'value="{AMP}" selected' in got["on"]["html"] and f'value="{AMP}" selected' in got["back"]["html"]
-    for k, on in (("manual", ["new-how:manual"]), ("custom", ["new-how:sequence", "new-seq:custom"])):
-        assert got[k]["steps"]["2"]["checked"] == on and f'value="{AMP}" selected' not in got[k]["html"] and ('<option value="" selected>' in got[k]["html"] or 'id="wKind"' not in got[k]["html"]), k
+    for k, on in (("on", ["new-how:sequence", "new-seq:existing"]), ("manual", ["new-how:manual"]), ("back", ["new-how:sequence", "new-seq:existing"]), ("custom", ["new-how:sequence", "new-seq:custom"])):
+        assert got[k]["steps"]["2"]["checked"] == got[k]["steps"]["2"]["aria"] == on, k                  # (the one filled is the one a screen reader hears as chosen)
+    assert 'id="wKind"' in got["manual"]["html"] and '<option value="" selected>' in got["manual"]["html"] and f'value="{AMP}" selected' not in got["manual"]["html"]      # Manual mode: the list has nothing chosen
+    assert 'id="wKind"' not in got["custom"]["html"]                                                    # a custom sequence: no list
 
 
 def test_a_custom_sequence_is_chosen_then_made_and_is_the_one_chosen_once_saved(app):  # noqa: F811
