@@ -673,6 +673,15 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             tag = " (L over R)" if rel else ""
             lv("Loop gain at 1 kHz" + tag, lambda v: v["loop1k"], 2, "dB")
             lv("  feedback at 1 kHz", lambda v: v["feedback1k"], 2, "dB")
+            if any(v.get("inversionFrom") for v in lp.values()):      # (a run saved before it was given says nothing of it)
+                rows.append(["  the loop"] + [W.loop_read_as(lp[c]) if lp.get(c) else "—" for c in "LR"])
+
+            def why(fn):
+                """The cause beside each dash of the row just added: fn(the channel's loop) in words, "" for none."""
+                for i, c in enumerate("LR", 1):
+                    t = fn(lp[c]) if lp.get(c) and rows[-1][i] == "—" else ""
+                    if t:
+                        rows[-1][i] = f"— ({t})"
             for k, word, ph in (("hf", "above", "−180°"), ("lf", "below", "+180°")):
                 lv(f"Loop crossover {word} the band", lambda v: v[k]["crossHz"], 1, "Hz")
                 for i, c in enumerate("LR", 1):
@@ -680,9 +689,29 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     if n > 1:
                         rows[-1][i] += f" (the smallest phase margin of {n} crossovers)"
                 lv("  phase margin", lambda v: v[k]["pm"], 1, "°")
+                why(lambda v: W.loop_withheld(v, v[k]))
+                most = {c: ((lp.get(c) or {}).get(k) or {}).get("pmAtMost") for c in "LR"}
+                if any(v is not None for v in most.values()):
+                    # (at most that: a limit it already fails is failed, any other isn't judged; written rounded up)
+                    row = rows.pop()
+                    for i, c in enumerate("LR", 1):
+                        if most[c] is not None:
+                            _keep_partial(rows, c, None, most[c], "the sweep ends above 0 dB, so the last crossover wasn't swept")
+                            row[i] = _fmt(_outward(most[c], 1, True), 1, "°") + " or less (the sweep ends above 0 dB)"
+                    rows.append(row)
                 lv(f"Loop phase {ph} {word} the band", lambda v: v[k]["gmHz"], 1, "Hz")
                 lv("  gain margin", lambda v: v[k]["gm"], 1, "dB")
+                for i, c in enumerate("LR", 1):
+                    x = ((lp.get(c) or {}).get(k) or {}).get("gm")
+                    if x is not None and x < 0 and lp[c].get("inversionFrom"):
+                        rows[-1][i] += " (would oscillate: the gain must fall this much)"
+                why(lambda v: W.loop_withheld(v, v[k]) or (W.loop_near(v[k]["gmUnresolved"]) if v[k].get("gmUnresolved") else "")
+                    or (f"{ph} passed over 0 dB: sweep wider" if v[k].get("gmBeyond") else ""))
+                if any((v.get(k) or {}).get("gmFall") is not None for v in lp.values()):
+                    lv("  the gain may fall, before it oscillates", lambda v: v[k].get("gmFall"), 1, "dB")
+                    lv("  at", lambda v: v[k].get("gmFallHz"), 1, "Hz")
             lv("Modulus margin", lambda v: v["closest"]["dist"], 3, "")
+            why(lambda v: W.loop_withheld(v, v.get("closest")))
             lv("  at", lambda v: v["closest"]["hz"], 1, "Hz")
         if any("sweepThd1k" in (ch.get(c) or {}) for c in "LR"):
             def swept(c):
@@ -2205,9 +2234,11 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None, 
                     row += [g[c][k][i] if i is not None and k in g[c] and i < len(g[c][k]) else "" for k in keys]
                 w.writerow(row)
             for c, d in (g.get("loop") or {}).items():
-                label = (r.get("loop") or {}).get(c, {}).get("label", c)
+                lm = (r.get("loop") or {}).get(c, {})
+                label = lm.get("label", c)
+                out = "inversion taken out, " if lm.get("inverted") or not lm.get("inversionFrom") else "as measured, "
                 w.writerow([])
-                w.writerow(["frequency Hz", f"loop gain {label} dB", f"loop phase {label} deg (inversion taken out, unwrapped)"])
+                w.writerow(["frequency Hz", f"loop gain {label} dB", f"loop phase {label} deg ({out}unwrapped)"])
                 for i, fq in enumerate(d["f"]):
                     w.writerow([fq, d["gain"][i], d["phase"][i]])
         else:

@@ -218,3 +218,46 @@ def sentences(parts) -> str:
     for p in map(str, parts):
         out += (("" if not out else " " if out[-1] in ".!?" else ". ") + p) if p else ""
     return out
+
+
+# -- a feedback loop's margins (engine.loop_margins), said alike by the cards, the readings and the pictures ----------------
+LOOP_HOW = {"hookup": "known from the hookup", "set": "set", "automatic": "automatic"}
+
+
+def loop_untold(x: dict) -> bool:
+    """The loop's inversion in doubt: nothing that depends on it is given (a run saved by an earlier version, which gave
+    its figures all the same, keeps them)."""
+    return bool((x or {}).get("inversionUnclear")) and (x or {}).get("inverted") is None
+
+
+def loop_read_as(x: dict) -> str:
+    """How a loop's response was read, T or -T, and how that was decided (a run saved before that was given: the first alone)."""
+    x = x or {}
+    how = x.get("inversionFrom")
+    if loop_untold(x):
+        return ("as measured: its phase doesn't fit an injection. Check that IN R is where the signal goes in and IN L where "
+                "it comes back, or set Loop inversion" if how == "hookup" else
+                "as measured: its phase fits neither T nor −T clearly. Set Loop inversion")
+    if how:
+        return ("read as −T, the inversion taken out" if x.get("inverted") else "read as T, with no inversion in it") + f" ({LOOP_HOW.get(how, how)})"
+    return ("read as −T, the inversion taken out" if x.get("inverted") else "read as T: a broken loop") + (
+        "; unclear: the band's phase sits near ±90°, so the inversion may be read wrong" if x.get("inversionUnclear") else "")
+
+
+def loop_near(step) -> str:
+    """Where a loop's phase isn't known between two points `step` (Hz, Hz)."""
+    f = math.sqrt(float(step[0]) * float(step[1]))
+    return "the phase isn't resolved near " + (f"{sig(f / 1000)} kHz" if f >= 1000 else f"{sig(f)} Hz")
+
+
+def loop_withheld(x: dict, side: Optional[dict] = None) -> str:
+    """Why a figure of a loop that hangs on its phase isn't given, "" where nothing says so: for the whole of it, or for
+    one side of the band (`side`: its hf or lf) or the closest approach."""
+    if loop_untold(x):
+        return ("phase doesn't fit an injection: set Loop inversion" if (x or {}).get("inversionFrom") == "hookup" else
+                "inversion unknown: set Loop inversion")
+    if (side or {}).get("unresolved"):
+        return loop_near(side["unresolved"])
+    if (side or {}).get("wrongWay"):
+        return "fits no working loop: check Loop inversion"
+    return ""

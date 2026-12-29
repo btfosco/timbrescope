@@ -324,6 +324,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `dwell` | Dwell time | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
 | `ref` | Reference signal | "Generator", "Right input" | `"Generator"` |  | analysis | always |
 | `loop` | Loop gain | "Off", "On" | `"Off"` |  | analysis | always |
+| `loopInversion` | Loop inversion | "auto", "included", "excluded" | `"auto"` |  | analysis | loop == "On" |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `cal` | Path calibration | "Off", "On" | `"Off"` |  | analysis | always |
 | `corr` | Correction curve | "Off", "On" | `"Off"` |  | analysis | always |

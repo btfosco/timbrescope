@@ -1520,6 +1520,30 @@ def _draw_dac_checks(ax, t, results: dict) -> None:
     ax.set_title("The path checks", color=t["text"], fontsize=10, loc="left")
 
 
+def _loop_said(v: dict) -> str:
+    """A loop's phase margins in the caption's words, with each side's cause where it has none."""
+    if W.loop_untold(v):
+        return W.loop_withheld(v)
+
+    def pm(s):
+        if W.loop_withheld(v, s):
+            return "not given (" + W.loop_withheld(v, s) + ")"
+        if s.get("pm") is not None:
+            return f"{W.MINUS if round(s['pm']) < 0 else ''}{abs(s['pm']):.0f}°"
+        if s.get("pmAtMost") is not None:
+            return f"{math.ceil(s['pmAtMost'] - 1e-9)}° or less"
+        return "no crossing (under 0 dB)" if s.get("endDb") is not None and s["endDb"] < 0 else "beyond the sweep"
+    return f"PM {pm(v.get('hf') or {})} above, {pm(v.get('lf') or {})} below" if v.get("above") is not False else "never above 0 dB"
+
+
+def _loop_label(v: dict, lab: str) -> str:
+    """A loop's trace in the legend, with how its inversion was decided (a run saved before that was given: its name alone)."""
+    how = W.LOOP_HOW.get(v.get("inversionFrom") or "")
+    if not how or W.loop_untold(v):
+        return lab
+    return f"{lab}, {'inversion taken out' if v.get('inverted') else 'no inversion in it'} ({how})"
+
+
 def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
     """The log sweep's time views and harmonics, and a loop gain's Bode, Nyquist and Nichols plots. Returns the title's
     tail; a view whose data the run doesn't hold says so on the plot."""
@@ -1586,7 +1610,7 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
     if not gl:
         return missing("Turn on Loop gain under Analysis")
     for c, d in gl.items():
-        lab = (lp.get(c) or {}).get("label", c)
+        lab = _loop_label(lp.get(c) or {}, (lp.get(c) or {}).get("label", c))
         a = 10 ** (np.array(d["gain"], dtype=float) / 20)
         p = np.radians(np.array(d["phase"], dtype=float))
         if view == "nyquist":
@@ -1625,15 +1649,15 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         else:
             for y in (-180, 180):
                 ax.axhline(y, color=t["fail"], linewidth=0.8, linestyle="dashed")
-            ax.set_ylabel("degrees, the inversion taken out")
+            out = [v.get("label", c) for c, v in lp.items() if v.get("inverted")]       # only where it was
+            ax.set_ylabel("degrees" + ("" if not out else ", the inversion taken out" if len(out) == len(lp) else f", the inversion taken out of {', '.join(out)}"))
         tail = " · loop gain" + (", phase" if view == "phase" else "")
     marg = []
     for c, v in lp.items():
-        hf, lf = v.get("hf") or {}, v.get("lf") or {}
-        pm = lambda s: f"{s['pm']:.0f}°" if s.get("pm") is not None else "beyond the sweep"  # noqa: E731
         if not plain:
-            marg.append(f"{v.get('label', c)}: PM {pm(hf)} above, {pm(lf)} below")
-    return tail + (" · " + "; ".join(marg) if marg else "")
+            marg.append(f"{v.get('label', c)}: {_loop_said(v)}")
+    said = "; ".join(marg)
+    return tail + (("\n" if len(said) > 60 else " · ") + said if said else "")       # (a line of its own where one line would be cut)
 
 
 OVERLAY_DASHES = ((0, (6, 3)), (0, (1.5, 2)), (0, (6, 2, 1.5, 2)), (0, (3.5, 1.5)))

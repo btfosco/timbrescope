@@ -21,6 +21,7 @@ from dac import text as T
 from . import figs as FG
 from . import present as PR
 from . import present_sweeps as SW
+from . import words as WD
 
 DASH = "—"
 MINUS = "−"
@@ -335,27 +336,28 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         def lab(c):
             return "L over R" if (LP[c] or {}).get("label") not in (None, c) else c
 
-        def untold(c):
-            """The inversion in doubt: nothing that depends on it is given (a run saved by an earlier version keeps its figures)."""
-            return bool((LP[c] or {}).get("inversionUnclear")) and not _ok(((LP[c] or {}).get("closest") or {}).get("dist"))
+        def none(c, side=None):
+            return dash(WD.loop_withheld(LP[c], side) or "no reading")
 
-        def none(c):
-            return dash("can't tell whether the measurement holds the loop's inversion" if untold(c) else "no reading")
+        def fb_none(c):
+            x = LP[c] or {}
+            return dash("the phase isn't resolved at 1 kHz" if x.get("inversionFrom") and _ok(x.get("loop1k")) and not WD.loop_untold(x)
+                        else WD.loop_withheld(x) or "no reading")
 
         def pm(k):
             def cell(c):
                 x, s = LP[c] or {}, (LP[c] or {}).get(k) or {}
                 if not x.get("above"):
                     return dash("the loop gain never reaches 0 dB")
-                if untold(c):
-                    return none(c)
+                if WD.loop_withheld(x, s):
+                    return none(c, s)
                 if _ok(s.get("pm")):
                     n = s.get("crossings") or 1
                     return PR.cell(s["pm"], _m(s["pm"], 0) + "°", "°", "deg", standing="measured",
+                                   why="the loop would oscillate" if s["pm"] < 0 else "",
                                    where="at " + _hz(s.get("crossHz")) + (f", the smallest of {n} crossovers" if n > 1 else ""))
-                if _ok(s.get("pmAtMost")):
-                    return dash(f"the loop gain is over 0 dB again at the sweep's end ({_sg(s.get('endDb'), 1)} dB at "
-                                f"{_hz(s.get('endHz'))}), so the margin is {_m(s['pmAtMost'], 0)}° or less")
+                if _ok(s.get("pmAtMost")):             # (rounded up: never less than it may be)
+                    return dash(f"{math.ceil(s['pmAtMost'] - 1e-9)}° or less (sweep ends above 0 dB)")
                 if _ok(s.get("endDb")) and s["endDb"] < 0:
                     return dash("the loop gain stays under 0 dB there")
                 return dash(f"the crossover is beyond the sweep: still {_sg(s.get('endDb'), 1)} dB at {_hz(s.get('endHz'))}"
@@ -363,40 +365,60 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
             return {lab(c): cell(c) for c in keys}
 
         def gm(k):
+            limit = ("−" if k == "hf" else "+") + "180°"
+
             def cell(c):
                 s = (LP[c] or {}).get(k) or {}
-                if untold(c):
-                    return none(c)
+                if WD.loop_withheld(LP[c], s):
+                    return none(c, s)
+                fall = f"the gain falls {_m(s['gmFall'], 1)} dB" if _ok(s.get("gmFall")) else ""
                 if _ok(s.get("gm")):
                     return PR.cell(s["gm"], _m(s["gm"], 1), "dB", "db", standing="measured", where="at " + _hz(s.get("gmHz")),
-                                   why="stable now; oscillates if the loop gain falls this much" if s.get("conditional") else "")
-                return dash("the phase never reaches " + ("−" if k == "hf" else "+") + "180°")
+                                   why=f"would oscillate: the gain must fall {_m(-s['gm'], 1)} dB" if s["gm"] < 0 else
+                                   f"also oscillates if {fall}" if fall else "")
+                if s.get("gmUnresolved"):
+                    return dash(WD.loop_near(s["gmUnresolved"]))
+                if fall:
+                    return dash(f"oscillates if {fall}")
+                if s.get("gmBeyond"):
+                    return dash(f"{limit} passed over 0 dB: sweep wider")
+                return dash(f"the phase never reaches {limit}")
             return {lab(c): cell(c) for c in keys}
+
+        def of(what, words):
+            """Detail rows, one for both channels where they say the same, else each its own."""
+            said = {c: words(c) for c in keys}
+            if len(set(said.values())) == 1:
+                return [[what, said[keys[0]]]] if said[keys[0]] else []
+            return [[f"{what}, {lab(c)}", t] for c, t in said.items() if t]
+
+        def falls(k):
+            def words(c):
+                s = (LP[c] or {}).get(k) or {}
+                return f"{_m(s['gmFall'], 1)} dB before it oscillates, at {_hz(s.get('gmFallHz'))}" if _ok(s.get("gmFall")) else ""
+            return of("The gain may fall", words)
         figs.append(_fig("pmHigh", "Phase margin, above the band", pm("hf"), True, 1,
                          detail=[["Comfortable", "45° or more"]]))
         figs.append(_fig("gmHigh", "Gain margin, above the band", gm("hf"), True, 2,
-                         detail=[["Where", "where the phase reaches −180°"], ["Comfortable", "6 dB or more"]]))
+                         detail=[["Where", "where the phase reaches −180°"], ["Comfortable", "6 dB or more"]] + falls("hf")))
         figs.append(_fig("pmLow", "Phase margin, below the band", pm("lf"), True, 3,
                          detail=[["Small", "means motorboating"]]))
         figs.append(_fig("gmLow", "Gain margin, below the band", gm("lf"), True, 4,
-                         detail=[["Where", "where the phase reaches +180°"], ["Safest", "none: the phase never gets there"]]))
-        inv = (LP[keys[0]] or {})
-        read_as = "as measured: its phase fits neither T nor −T" if untold(keys[0]) else (
-            "read as −T, the inversion taken out" if inv.get("inverted") else "read as T: a broken loop") + (
-            "; unclear: the band's phase sits near ±90°, so the inversion may be read wrong" if inv.get("inversionUnclear") else "")
+                         detail=[["Where", "where the phase reaches +180°"], ["Safest", "none: the phase never gets there"]] + falls("lf")))
+        read_as = of("The loop", lambda c: WD.loop_read_as(LP[c] or {}))
         figs.append(_fig("loop1k", "Loop gain at 1 kHz", {lab(c): (PR.cell(LP[c]["loop1k"], _sg(LP[c]["loop1k"], 2), "dB", "db", standing="measured")
                                                                     if _ok((LP[c] or {}).get("loop1k")) else dash("no reading")) for c in keys},
-                         False, 5, detail=[["The loop", read_as]]))
+                         False, 5, detail=read_as))
         figs.append(_fig("feedback1k", "Feedback at 1 kHz", {lab(c): (PR.cell(LP[c]["feedback1k"], _m(LP[c]["feedback1k"], 1), "dB", "db", standing="measured")
-                                                                     if _ok((LP[c] or {}).get("feedback1k")) else none(c)) for c in keys},
-                         False, 5.1, detail=[["The loop", read_as]]))
+                                                                     if _ok((LP[c] or {}).get("feedback1k")) else fb_none(c)) for c in keys},
+                         False, 5.1, detail=read_as))
         figs.append(_fig("closest", "Modulus margin", {lab(c): (PR.cell(LP[c]["closest"]["dist"], _m(LP[c]["closest"]["dist"], 2), "", "ratio", standing="measured",
                                                                        where=f"at {_hz(LP[c]['closest'].get('hz'))}")
-                                                               if _ok(((LP[c] or {}).get("closest") or {}).get("dist")) else none(c)) for c in keys},
+                                                               if _ok(((LP[c] or {}).get("closest") or {}).get("dist")) else none(c, (LP[c] or {}).get("closest"))) for c in keys},
                          False, 6, detail=[["Comfortable", "over 0.7; under 0.4 rings"]]))
         figs.append(_fig("peaking", "Peaking at the closest point", {lab(c): (PR.cell(LP[c]["closest"]["peakingDb"], _sg(LP[c]["closest"]["peakingDb"], 0), "dB", "db",
                                                                                       standing="measured", where=f"at {_hz(LP[c]['closest'].get('hz'))}")
-                                                                              if _ok(((LP[c] or {}).get("closest") or {}).get("peakingDb")) else none(c)) for c in keys},
+                                                                              if _ok(((LP[c] or {}).get("closest") or {}).get("peakingDb")) else none(c, (LP[c] or {}).get("closest"))) for c in keys},
                          False, 6.1))
         order = 6.0
 
@@ -1260,7 +1282,7 @@ HELP.update({
     "speakerMax": ("The response into the loudspeaker at its highest, and where.", "card_zout_speaker"),
     "speakerMin": ("The response into the loudspeaker at its lowest, and where.", "card_zout_speaker"),
     "feedback1k": ("The feedback the loop gives at 1 kHz.", "card_fr_loop"),
-    "peaking": ("How far the response peaks where the loop comes closest to −1.", "card_fr_loop"),
+    "peaking": ("How much feedback raises errors where the loop comes closest to −1.", "card_fr_loop"),
     "lOverRMax": ("The left input over the right, at its largest across the band.", "card_fr_gain"),
     "sweepThdMax": ("The sweep's own H2 to H5 at their highest, and where.", "card_fr_thd"),
     "coherenceMin": ("The coherence at its lowest, and where.", "card_fr_coherence"),

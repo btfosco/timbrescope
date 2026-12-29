@@ -372,6 +372,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dwell": E("run", 0.0, "Dwell time", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s", relevant=lambda g: g["method"] == "Stepped"),
         "ref": E("analysis", "Generator", "Reference signal", ("Generator", "Right input"), "fr_ref"),
         "loop": E("analysis", "Off", "Loop gain", ("Off", "On"), "fr_loop"),
+        # whether the response measured holds the loop's inversion (it reads -T): auto, by the hookup or the response itself
+        "loopInversion": E("analysis", "auto", "Loop inversion", ("auto", "included", "excluded"), "fr_loop",
+                           relevant=cond('loop == "On"', lambda g: g.get("loop") == "On")),
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "cal": E("analysis", "Off", "Path calibration", ("Off", "On"), "fr_cal"),
         "corr": E("analysis", "Off", "Correction curve", ("Off", "On"), "fr_curve"),

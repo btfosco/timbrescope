@@ -3,15 +3,18 @@ from their formula: whether the inversion is in the measurement is read from the
 for, so a loop whose phase is far behind in the band is not taken for the other branch; each margin is the smallest over
 every crossover in the sweep; and a margin that can't be known is a dash with its cause."""
 import json
+import gzip
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from app import engine as E
+from app import limits as LM
 from app import present as PR
 from app import settings as ST
-from app.readings import readings_rows
+from app.readings import readings_rows, write_csv
 from qa403 import QA403
 from qa403.dut import FeedbackLoop
 from qa403.fake import FakeAnalyzer
@@ -125,13 +128,15 @@ def test_a_resonance_past_minus_180_is_an_unstable_loop_and_the_gain_margin_is_t
 
 
 def test_a_conditionally_stable_loop_is_not_read_as_an_unstable_one():
+    # (the first round gave the fall as a negative gain margin: the two ways the gain may move are apart now)
     lm = margins(LOOPS["conditionally stable"], -1)
     assert lm["hf"]["pm"] == pytest.approx(64.6, abs=0.5)
     f = np.geomspace(100, 3000, 200000)
     t = LOOPS["conditionally stable"](f)
     k = int(np.argmax(np.degrees(np.unwrap(np.angle(t))) - 360 * (np.degrees(np.angle(t[0])) > 0) > -180))
-    assert lm["hf"]["gm"] == pytest.approx(-20 * math.log10(abs(t[k])), abs=0.2) and lm["hf"]["gm"] < 0
-    assert lm["hf"]["conditional"] is True
+    assert lm["hf"]["gmFall"] == pytest.approx(20 * math.log10(abs(t[k])), abs=0.2)
+    assert lm["hf"]["gmFallHz"] == pytest.approx(f[k], rel=0.01)
+    assert lm["hf"]["gm"] is None and lm["hf"]["gmHz"] is None and lm["hf"]["conditional"] is True
     # a loop that would oscillate is no conditional one: -180 degrees passed over 0 dB, and nothing brings it back
     bad = margins(lambda f: 100 * pole(f, 100) * pole(f, 300) * pole(f, 1000))
     assert bad["hf"]["pm"] < 0 and bad["hf"]["gm"] < 0 and not bad["hf"].get("conditional")
@@ -177,8 +182,9 @@ def _cell(figs, fid):
 def test_a_loop_measured_by_injection_reads_its_own_margins(name, pm, hz, dist):
     if pm is None:
         (hz, pm), = truth(LOOPS[name], hi=23000.0)[0]
-    # (the graph's points at their closest and no smoothing for the resonance: 1/24 octave rounds its peak off)
-    res, s = _run(LOOPS[name], **({"smooth": "None"} if name == "resonance" else {}))
+    # (at the default 1/24 octave: the margins are read before the smoothing the graph is drawn with, which rounds the
+    # resonance off to 27 degrees)
+    res, s = _run(LOOPS[name])
     lp = res["loop"]["L"]
     assert lp["label"] == "L over R" and lp["inverted"] is True
     assert lp["hf"]["pm"] == pytest.approx(pm, abs=1.5) and lp["hf"]["crossHz"] == pytest.approx(hz, rel=0.02)
@@ -201,8 +207,7 @@ def test_what_is_shown_where_a_margin_is_not_known():
     lp["hf"] = margins(LOOPS["resonance"], -1, hi=9000.0)["hf"]
     lp["lf"] = {"endHz": 10.0, "endDb": -3.0}              # under 0 dB from the band down
     c = _cell(_figures(res, s), "pmHigh")
-    assert c["value"] is None and c["why"].startswith("the loop gain is over 0 dB again at the sweep's end (+")
-    assert c["why"].endswith("so the margin is 85° or less")
+    assert c["value"] is None and c["why"] == "86° or less (sweep ends above 0 dB)"      # (85.1: a bound is rounded up)
     assert _cell(_figures(res, s), "pmLow")["why"] == "the loop gain stays under 0 dB there"
     # neither branch
     fn = lambda f: 1000 * pole(f, 10) * (1 - 1j * f / 150) / (1 + 1j * f / 150)      # noqa: E731
@@ -212,14 +217,15 @@ def test_what_is_shown_where_a_margin_is_not_known():
     figs = _figures(res, s)
     for fid in ("pmHigh", "gmHigh", "pmLow", "gmLow", "closest", "peaking", "feedback1k"):
         c = _cell(figs, fid)
-        assert c["value"] is None and c["why"] == "can't tell whether the measurement holds the loop's inversion", (fid, c)
+        assert c["value"] is None and c["why"] == "inversion unknown: set Loop inversion", (fid, c)
     assert _cell(figs, "loop1k")["value"] is not None
     # conditionally stable
     lm = margins(LOOPS["conditionally stable"], -1)
     lm.pop("_phase")
     res["loop"]["L"] = dict(lm, label="L over R")
     c = _cell(_figures(res, s), "gmHigh")
-    assert c["value"] < 0 and c["why"] == "stable now; oscillates if the loop gain falls this much"
+    assert c["value"] is None and c["why"] == "oscillates if the gain falls 26.2 dB"
+    assert ["The gain may fall", "26.2 dB before it oscillates, at 343.5 Hz"] in _figures(res, s)["gmHigh"]["detail"]
 
 
 def test_a_saved_loop_run_reads_the_figures_it_was_saved_with():
@@ -236,6 +242,363 @@ def test_a_saved_loop_run_reads_the_figures_it_was_saved_with():
     for side in ("hf", "lf"):
         for k, v in was[side].items():
             assert lm[side][k] == (None if v is None else pytest.approx(v, abs=0.02, rel=2e-5)), (side, k)
-    for k in ("dist", "hz", "peakingDb"):
-        assert lm["closest"][k] == pytest.approx(was["closest"][k], abs=0.02, rel=2e-5)
+    # (read along the curve now, not across the chord between two points: its frequency 0.2 % away, the distance as it was)
+    assert lm["closest"]["dist"] == pytest.approx(was["closest"]["dist"], abs=0.0005)
+    assert lm["closest"]["peakingDb"] == pytest.approx(was["closest"]["peakingDb"], abs=0.02)
+    assert lm["closest"]["hz"] == pytest.approx(was["closest"]["hz"], rel=0.003)
     assert lm["loop1k"] == pytest.approx(was["loop1k"], abs=0.01) and lm["feedback1k"] == pytest.approx(was["feedback1k"], abs=0.01)
+
+
+# -- the readers' loops ----------------------------------------------------------------------------------------------------
+def allpass(f, z):
+    return (1 - 1j * f / z) / (1 + 1j * f / z)
+
+
+def bandpass(f, f0, q=2.0):
+    x = f / f0
+    return (1j * x / q) / (1 - x ** 2 + 1j * x / q)
+
+
+def delay(f, s):
+    return np.exp(-2j * np.pi * f * s)
+
+
+# (loop, sweep, the phase of T at 1 mHz: 0, or +90 degrees for a band-pass)
+READERS = {
+    "5 ms delay": (lambda f: 1.5 * pole(f, 100) * delay(f, 5e-3), (10, 2000), 0),
+    "all-pass at 10 Hz": (lambda f: 1.5 * pole(f, 100) * allpass(f, 10), (10, 2000), 0),
+    "zero in the right half plane": (lambda f: 100 * (1 - 1j * f / 30) * pole(f, 100) * pole(f, 5000), (10, 20000), 0),
+    "the same swept from 100 Hz": (lambda f: 100 * (1 - 1j * f / 30) * pole(f, 100) * pole(f, 5000), (100, 20000), 0),
+    "swept from a resonance's peak": (lambda f: 0.5 / (1 - (f / 1000) ** 2 + 1j * f / 1000 / 6), (1000, 16000), 0),
+    "swept from a sharp peak at 100 Hz": (lambda f: 100 / (1 - (f / 100) ** 2 + 1j * f / 100 / 5), (100, 20000), 0),
+    "band-pass and 150 us": (lambda f: 20 * bandpass(f, 1000) * delay(f, 150e-6), (20, 20000), 90),
+    "band-pass and 500 us": (lambda f: 20 * bandpass(f, 1000) * delay(f, 500e-6), (20, 20000), 90),
+    "band-pass at 5 kHz and 100 us": (lambda f: 20 * bandpass(f, 5000) * delay(f, 100e-6), (20, 40000), 90),
+}
+
+
+def signed(name):
+    """The loop's own margin above the band from its formula: 180 degrees less its phase, followed from 1 mHz, where its
+    gain falls through 0 dB in the sweep (Hz, degrees), or None where it doesn't; and the least |1 + T| in the sweep."""
+    fn, (lo, hi), start = READERS[name]
+    f = np.geomspace(1e-3, hi, 2000000)
+    t = fn(f)
+    ph = np.degrees(np.unwrap(np.angle(t)))
+    ph -= 360 * round((ph[0] - start) / 360)
+    down = np.flatnonzero((np.abs(t[:-1]) >= 1) & (np.abs(t[1:]) < 1) & (f[1:] >= lo))
+    near = np.abs(1 + t[f >= lo])
+    return (None if not len(down) else (float(f[down[-1]]), float(180 - abs(ph[down[-1]])))), float(near.min())
+
+
+@pytest.mark.parametrize("sign", [1, -1], ids=["T", "-T"])
+@pytest.mark.parametrize("name", list(READERS))
+def test_automatic_reads_a_loop_rightly_or_not_at_all_and_the_setting_reads_it(name, sign):
+    fn, (lo, hi), _ = READERS[name]
+    f = np.geomspace(lo, hi, 1200)
+    t = sign * fn(f)
+    at, near = signed(name)
+
+    def check(lm):
+        assert lm["inverted"] is (sign < 0)
+        if at is None:
+            assert lm["hf"]["pm"] is None
+        else:
+            assert lm["hf"]["pm"] == pytest.approx(at[1], abs=0.7) and lm["hf"]["crossHz"] == pytest.approx(at[0], rel=0.01)
+        assert lm["closest"]["dist"] == pytest.approx(near, rel=0.02)
+        assert lm["feedback1k"] == pytest.approx(20 * math.log10(abs(1 + fn(np.array([1000.0]))[0])), abs=0.1)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)))
+    assert lm["inversionFrom"] == "automatic"
+    if lm["inverted"] is None:
+        assert lm["inversionUnclear"] is True and lm["closest"]["dist"] is None and lm["feedback1k"] is None
+        assert all(lm[k][x] is None for k in ("hf", "lf") for x in ("pm", "gm", "crossHz", "gmHz"))
+    else:
+        check(lm)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), "included" if sign < 0 else "excluded")
+    assert lm["inversionFrom"] == "set" and lm["inversionUnclear"] is False
+    check(lm)
+
+
+def test_the_readers_two_worst_cases_in_figures():
+    # 111 degrees and 142 before, on the wrong branch or not signed
+    assert signed("5 ms delay")[0][1] == pytest.approx(-69.4, abs=0.2) and signed("all-pass at 10 Hz")[0][1] == pytest.approx(-38.0, abs=0.2)
+    f = np.geomspace(10, 2000, 1200)
+    t = READERS["5 ms delay"][0](f)
+    assert E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)))["hf"]["pm"] == pytest.approx(-69.4, abs=0.5)
+
+
+def test_an_injection_s_inversion_is_known_from_the_hookup_unless_the_response_contradicts_it():
+    fn = READERS["all-pass at 10 Hz"][0]                  # one Automatic can't tell from the response
+    f = np.geomspace(10, 2000, 1200)
+    t = -fn(f)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), injection=True)
+    assert lm["inverted"] is True and lm["inversionFrom"] == "hookup" and lm["hf"]["pm"] == pytest.approx(-38.0, abs=0.5)
+    # the inputs the other way about: what comes back reads T, and nothing is given on the wrong branch
+    f = np.geomspace(10, 90000, 1200)
+    t = LOOPS["single pole"](f)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), injection=True)
+    assert lm["inverted"] is None and lm["inversionUnclear"] is True and lm["hf"]["pm"] is None
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), "excluded", injection=True)
+    assert lm["inverted"] is False and lm["inversionFrom"] == "set" and lm["hf"]["pm"] == pytest.approx(90.1, abs=0.5)
+
+
+# -- one rule for signs, conditional and both ways the gain may move -------------------------------------------------------
+def pts(*p, **kw):
+    f = 100.0 * 1.3 ** np.arange(len(p))
+    return E.loop_margins(f, [a for a, _ in p], [b for _, b in p], "excluded", **kw)
+
+
+def test_every_pass_of_180_degrees_in_the_sweep_counts():
+    # three poles at 15 Hz: -180 degrees is passed at 26 Hz with 62 dB in hand, below the band
+    lm = margins(lambda f: 10000 * pole(f, 15) ** 3)
+    assert lm["hf"]["pm"] == pytest.approx(-82.0, abs=0.3) and lm["hf"]["gm"] == pytest.approx(-61.9, abs=0.2)
+    assert lm["hf"]["gmHz"] == pytest.approx(15 * math.sqrt(3), rel=0.01) and not lm["hf"].get("conditional")
+
+
+def test_the_signs_and_conditional_come_from_one_count_over_the_whole_sweep():
+    # -180 passed over 0 dB, 0 dB crossed, back over it, -180 passed back over 0 dB, then the last crossover at -157
+    s = pts((10, -150), (6, -190), (-2, -200), (4, -200), (2, -170), (-1, -150))["hf"]
+    assert s["pm"] == pytest.approx(17.5, abs=0.1) and s["conditional"] is True and s["crossings"] == 3
+    assert s["gm"] is None and s["gmFall"] == pytest.approx(2.67, abs=0.02)
+    # the same that never comes back: it would oscillate
+    s = pts((10, -150), (6, -190), (-2, -200), (-4, -200))["hf"]
+    assert s["pm"] < 0 and s["gm"] == pytest.approx(-7.0, abs=0.01) and "conditional" not in s
+    # over 0 dB twice, the second pass the deeper: both ways the gain may move, each with its frequency
+    s = pts((30, -120), (20, -200), (10, -160), (-4, -150), (-10, -200))["hf"]
+    assert s["conditional"] is True and s["gmFall"] == pytest.approx(15.0, abs=0.01) and s["gm"] == pytest.approx(7.6, abs=0.01)
+    assert s["gmFallHz"] < s["gmHz"]
+
+
+def test_a_conditionally_stable_sweep_that_ends_over_0_db_still_says_so():
+    s = margins(LOOPS["conditionally stable"], -1, hi=2000.0)["hf"]
+    assert s["endDb"] > 0 and s["pm"] is None and s["conditional"] is True and s["gmFall"] == pytest.approx(26.2, abs=0.2)
+
+
+def test_chatter_about_0_db_is_a_crossing_for_the_count_and_the_minimum_or_for_neither():
+    f = np.geomspace(100, 10000, 400)
+    g = -20 * np.log10(f / 1000)
+    ph = -100 - 40 * np.log10(f / 1000)                   # -100 degrees at the crossover
+    ripple = np.where(np.arange(400) % 2, 1.0, -1.0)
+    small = E.loop_margins(f, g + 0.08 * ripple, ph, "excluded")["hf"]
+    assert small["crossings"] == 1 and small["pm"] == pytest.approx(80.0, abs=0.4)
+    big = g.copy()
+    big[(f > 1100) & (f < 1300)] = 0.5                    # a real second visit over 0 dB
+    s = E.loop_margins(f, big, ph, "excluded")["hf"]
+    assert s["crossings"] == 3 and s["pm"] == pytest.approx(180 - (100 + 40 * math.log10(s["crossHz"] / 1000)), abs=0.1)
+    assert s["crossHz"] == pytest.approx(1300, rel=0.02)
+
+
+def test_a_crossing_further_past_180_degrees_never_reads_better():
+    pm = {}
+    for at in (-200, -350, -530, -710):
+        f = np.geomspace(100, 10000, 400)
+        x = np.log10(f / 100) / 2                          # 0 to 1 over the sweep, crossed at a half
+        pm[at] = E.loop_margins(f, 20 - 40 * x, 2 * at * x, "excluded")["hf"]["pm"]
+    assert pm[-200] == pytest.approx(-20, abs=1) and pm[-530] == pytest.approx(-350, abs=1)
+    assert pm[-200] > pm[-350] > pm[-530] > pm[-710]
+
+
+def test_the_closest_approach_is_read_along_the_curve_not_across_a_chord():
+    lm = pts((12, -100), (6.0206, -150), (6.0206, -210), (6, -230), (5, -240))
+    assert lm["closest"]["dist"] == pytest.approx(1.0, abs=0.001)             # |T| = 2 at -180 degrees; the chord reads 0.73
+    assert lm["closest"]["peakingDb"] == pytest.approx(0.0, abs=0.01)
+
+
+# -- phase that isn't known ------------------------------------------------------------------------------------------------
+def test_a_margin_that_hangs_on_a_phase_not_known_is_withheld_with_the_cause():
+    f = np.geomspace(100, 20000, 60)
+    t = LOOPS["single pole"](f)
+    g, ph = 20 * np.log10(np.abs(t)), np.degrees(np.angle(t))
+    whole = E.loop_margins(f, g, ph, "excluded")
+    assert whole["hf"]["pm"] == pytest.approx(90.1, abs=0.5)
+    i = int(np.searchsorted(f, 5000.0))                    # over 0 dB, under the crossover at 10 kHz
+    gone = np.delete(np.arange(60), i)
+    for lm in (E.loop_margins(f[gone], g[gone], ph[gone], "excluded", missing=[f[i]]),
+               E.loop_margins(f, g, ph, "excluded", trusted=np.arange(60) != i),
+               E.loop_margins(f, g, ph + np.where(np.arange(60) >= i, 130.0, 0.0), "excluded")):
+        assert lm["hf"]["pm"] is None and lm["hf"]["gm"] is None
+        lo, hi = lm["hf"]["unresolved"]
+        assert lo == pytest.approx(f[i - 1], rel=1e-5) and f[i] <= hi * 1.00001
+    # under 0 dB, far below -1, a gap costs neither the phase margin nor the closest approach
+    t = 1000 * pole(f, 10) * pole(f, 12000) ** 2
+    j = 58
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), "excluded", trusted=np.arange(60) != j)
+    assert lm["hf"]["pm"] is not None
+
+
+def test_a_delay_too_long_for_the_tones_spacing_is_not_followed_on_the_wrong_turn():
+    # 1 ms and a tone an octave: over 1 kHz the phase turns more than half a turn from one tone to the next
+    f = 31.25 * 2.0 ** np.arange(10)
+    t = 30 * pole(f, 200) * delay(f, 1e-3)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), "excluded")
+    assert lm["hf"]["pm"] is None and lm["hf"]["unresolved"][0] >= 250
+
+
+def test_a_tone_that_clipped_leaves_a_gap_the_margins_know_of():
+    steps = [{"f": x} for x in (100.0, 200.0, 400.0)]
+    got = E._loop_curve({"f": [100.0, 400.0], "gain": [1, 2], "phase": [0, 0]}, [{"f": [100.0, 400.0], "trust": [True, False]}], steps, True)
+    assert got["missing"] == [200.0] and got["trusted"] == [True, False]
+    got = E._loop_curve({"f": [100.0, 400.0], "gain": [1, 2], "phase": [0, 0]},
+                        [{"f": [100.0, 400.0], "coh": [0.99, 0.9]}, {"f": [100.0, 400.0], "coh": [0.3, 0.9]}], None, False)
+    assert got["missing"] == [] and got["trusted"] == [False, True]
+
+
+# -- whole measurements ----------------------------------------------------------------------------------------------------
+def _broken(fn, **fr):
+    """The loop measured broken on the simulated analyzer: the generator into the break, T times it back on IN R."""
+    jig = FeedbackLoop(mode="broken")
+    jig.t = lambda f: fn(np.asarray(f, dtype=float))
+    qa = QA403(FakeAnalyzer(jig=jig), relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="unbalanced")
+    s = ST.validate_patch(ST.defaults(), {"path": {"mode": "Unbalanced"},
+                                          "fr": dict({"len": 131072, "level": -80.0, "range": 6, "loop": "On",
+                                                      "ref": "Generator", "start": 10.0, "stop": 23000.0}, **fr)})
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    return json.loads(json.dumps(E.ANALYSE["fr"](raw, s))), s
+
+
+def test_a_broken_loop_measured_end_to_end_reads_its_own_margins():
+    fn = LOOPS["two poles under the band"]
+    (hz, pm), = truth(fn, hi=23000.0)[0]
+    res, s = _broken(fn)
+    lp = res["loop"]["R"]
+    assert lp["label"] == "R" and lp["inverted"] is False and lp["inversionFrom"] == "automatic"
+    assert lp["hf"]["pm"] == pytest.approx(pm, abs=1.5) and lp["hf"]["crossHz"] == pytest.approx(hz, rel=0.02)
+    assert ["The loop", "read as T, with no inversion in it (automatic)"] in _figures(res, s)["loop1k"]["detail"]
+    # the setting: the same loop taken for -T, as told
+    s2 = ST.validate_patch(s, {"fr": {"loopInversion": "included"}})
+    assert s2["fr"]["loopInversion"] == "included"
+    res, s = _broken(fn, loopInversion="included")
+    assert res["loop"]["R"]["inverted"] is True and res["loop"]["R"]["inversionFrom"] == "set"
+    assert res["graph"]["loop"]["R"]["phase"][0] != 0
+
+
+def test_the_injection_run_says_how_its_inversion_was_known(tmp_path):
+    res, s = _run(LOOPS["single pole"])
+    for inverted, head in ((True, "(inversion taken out, unwrapped)"), (False, "(as measured, unwrapped)")):
+        now = json.loads(json.dumps(res))
+        now["loop"]["L"]["inverted"] = inverted
+        write_csv(tmp_path / "fr.csv", "fr", {"id": "r0001", "created": "2026-12-29T12:00:00", "results": now, "settings": s})
+        assert f"loop phase L over R deg {head}" in (tmp_path / "fr.csv").read_text(encoding="utf-8")
+    assert res["loop"]["L"]["inversionFrom"] == "hookup"
+    assert ["The loop", "read as −T, the inversion taken out (known from the hookup)"] in _figures(res, s)["loop1k"]["detail"]
+    row = next(r for r in readings_rows("fr", res) if r[0] == "  the loop")
+    assert row[1] == "read as −T, the inversion taken out (known from the hookup)"
+
+
+def test_the_setting_is_a_setting_like_loop_gain():
+    s = ST.defaults()
+    assert s["fr"]["loopInversion"] == "auto"
+    for v in ("auto", "included", "excluded"):
+        assert ST.validate_patch(s, {"fr": {"loopInversion": v}})["fr"]["loopInversion"] == v
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(s, {"fr": {"loopInversion": "yes"}})
+
+
+# -- as shown, graded, written and drawn -----------------------------------------------------------------------------------
+def _planted(**loops):
+    """A run's results with the loops given in place of its own."""
+    res, s = _run(LOOPS["single pole"])
+    res["loop"] = {}
+    for c, lm in loops.items():
+        lm.pop("_phase", None)
+        res["loop"][c] = json.loads(json.dumps(dict(lm, label=c)))
+    res["channelsRead"] = "LR"
+    return res, s
+
+
+def test_each_channel_of_a_stereo_loop_says_its_own():
+    unclear = margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000)
+    res, s = _planted(L=margins(LOOPS["single pole"], 1), R=margins(LOOPS["single pole"], -1))
+    d = dict(map(tuple, _figures(res, s)["loop1k"]["detail"]))
+    assert d["The loop, L"].startswith("read as T") and d["The loop, R"].startswith("read as −T")
+    res, s = _planted(L=margins(LOOPS["single pole"], 1), R=unclear)
+    figs = _figures(res, s)
+    d = dict(map(tuple, figs["loop1k"]["detail"]))
+    assert d["The loop, L"].startswith("read as T") and d["The loop, R"].endswith("Set Loop inversion")
+    assert figs["pmHigh"]["per"]["L"]["value"] is not None and figs["pmHigh"]["per"]["R"]["value"] is None
+
+
+def test_a_negative_gain_margin_says_which_way_the_gain_must_move():
+    res, s = _planted(L=margins(lambda f: 10000 * pole(f, 15) ** 3))
+    c = _figures(res, s)["gmHigh"]["per"]["L"]
+    assert c["text"] == "−61.9" and c["why"] == "would oscillate: the gain must fall 61.9 dB"
+    assert _figures(res, s)["pmHigh"]["per"]["L"]["why"] == "the loop would oscillate"
+    row = [r for r in readings_rows("fr", res) if r[0] == "  gain margin"][0]
+    assert row[1] == "-61.9 dB (would oscillate: the gain must fall this much)"
+
+
+def test_the_words_of_a_loop_s_cards_are_short_enough_for_a_card():
+    for lm in (margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000), margins(LOOPS["conditionally stable"], -1),
+               margins(lambda f: 10000 * pole(f, 15) ** 3), margins(LOOPS["resonance"], -1, hi=9000.0)):
+        res, s = _planted(L=lm)
+        for fid in ("pmHigh", "gmHigh"):
+            f = _figures(res, s)[fid]
+            w = f["per"]["L"]["why"]
+            assert len(w.split()) <= PR.CARD_WORDS and "; " not in w
+            assert "stable now" not in w
+
+
+@pytest.mark.parametrize("least,state", [(90.0, "fail"), (85.11, "fail"), (85.0, "not read"), (45.0, "not read")])
+def test_a_limit_on_n_degrees_or_less_fails_where_that_already_fails_and_is_else_not_judged(least, state):
+    res, s = _planted(L=margins(LOOPS["resonance"], -1, hi=9000.0))
+    most = res["loop"]["L"]["hf"]["pmAtMost"]
+    assert 85.0 < most < 85.11
+    row = [r for r in readings_rows("fr", res) if r[0] == "  phase margin"][0]
+    assert row[1] == f"{math.ceil(most * 10) / 10:.1f} ° or less (the sweep ends above 0 dB)"
+    rule = {"meas": "fr", "reading": "phase margin", "under": ["Loop crossover above the band"], "min": least}
+    got = LM.grade_rules("fr", res, LM.check_rules([rule]))[0]
+    assert got["state"] == state, got
+
+
+def test_the_readings_give_the_cause_and_the_fall_as_the_card_does():
+    res, s = _planted(L=margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000), R=margins(LOOPS["conditionally stable"], -1))
+    rows = readings_rows("fr", res)
+    get = lambda n: next(r for r in rows if r[0] == n)      # noqa: E731
+    assert get("  phase margin")[1] == "— (inversion unknown: set Loop inversion)" == get("Modulus margin")[1]
+    assert get("  the gain may fall, before it oscillates")[2] == "26.2 dB"
+
+
+def test_the_caption_and_the_axis_say_what_was_done():
+    plots = pytest.importorskip("app.plots")
+    import matplotlib.pyplot as plt
+
+    def drawn(**loops):
+        res, _ = _planted(**loops)
+        res["graph"]["loop"] = {c: {"f": [10.0, 100.0], "gain": [1.0, 0.0], "phase": [0.0, -90.0]} for c in loops}
+        fig, ax = plt.subplots()
+        said = plots._draw_fr_more(ax, plots.THEMES["light"], res, res["graph"], "phase")
+        label = ax.get_ylabel()
+        trace.append(ax.get_lines()[0].get_label())
+        plt.close(fig)
+        return said, label
+    trace = []
+    said, label = drawn(L=margins(LOOPS["single pole"], -1))
+    assert label == "degrees, the inversion taken out" and trace[-1] == "L, inversion taken out (automatic)"
+    assert "PM 90° above, beyond the sweep below" in said
+    said, label = drawn(L=margins(LOOPS["single pole"], 1))
+    assert label == "degrees" and trace[-1] == "L, no inversion in it (automatic)"
+    said, label = drawn(L=margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000))
+    assert label == "degrees" and "L: inversion unknown: set Loop inversion" in said and "PM" not in said
+    said, _ = drawn(L=margins(LOOPS["resonance"], -1, hi=9000.0))
+    assert "PM 86° or less above" in said
+    said, _ = drawn(L=margins(lambda f: 0.1 * pole(f, 1000), 1))
+    assert "never above 0 dB" in said
+    said, label = drawn(L=margins(LOOPS["valve amplifier"], 1, 100.0), R=margins(LOOPS["single pole"], -1))
+    assert label == "degrees, the inversion taken out of R"
+
+
+def test_a_saved_loop_run_opened_again_keeps_its_figures_and_says_nothing_new():
+    p = Path(__file__).resolve().parent / "fixtures" / "present" / "analog" / "fr_loop.json.gz"
+    with gzip.open(p, "rt", encoding="utf-8") as fh:
+        rec = json.load(fh)
+    res, was = rec["results"], rec["results"]["loop"]["L"]
+    figs = {f["id"]: f for f in PR.present("fr", rec, "as measured", None)["figures"]}
+    assert _cell(figs, "pmHigh")["value"] == was["hf"]["pm"] and _cell(figs, "gmHigh")["value"] == was["hf"]["gm"]
+    assert _cell(figs, "closest")["value"] == was["closest"]["dist"]
+    assert _cell(figs, "gmLow")["why"] == "the phase never reaches +180°"
+    assert ["The loop", "read as −T, the inversion taken out"] in figs["loop1k"]["detail"]
+    rows = readings_rows("fr", res)
+    assert not any(r[0] in ("  the loop", "  the gain may fall, before it oscillates") for r in rows)
+    assert [r[1] for r in rows if r[0] == "  phase margin"] == ["17.1 °", "42.3 °"]
+    assert [r[1] for r in rows if r[0] == "  gain margin"] == ["4.8 dB", "—"]

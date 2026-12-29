@@ -6208,7 +6208,13 @@ def _group_delay(f, phase_deg) -> list:
 
 
 PASSBAND = (100.0, 10000.0)        # the band whose median gain the corners are read against (a decade about 1 kHz)
-INVERSION_UNCLEAR_DEG = 45.0       # a loop's phase, less what its gain accounts for, this near +/-90 degrees: the inversion in doubt
+LOOP_STEP_DEG = 90.0         # two neighbouring points further apart in phase than this: what lies between them isn't known
+LOOP_STEP_OCT = 1.1          # ... nor between two further apart than this
+LOOP_CHATTER_DB = 0.1        # the gain has crossed 0 dB once it is this far on the other side: noise about 0 dB is no crossover
+BRANCH_FIT_DEG = 20.0        # Loop inversion on Automatic: the phase over the gain's own may stray this far from a delay's ...
+BRANCH_EDGE_DEG = 25.0       # ... read where the slopes beyond the sweep, over the range they may have, move it no more than this
+BRANCH_CLEAR_DEG = 45.0      # ... and with any of those slopes it stays this near one reading, and no nearer than this to the other
+BRANCH_RANGE_DB = 60.0       # the points this far under the largest gain and nearer are the ones read
 IR_EDGE = 0.15                     # the impulse and step views roll off as a Gaussian, -3 dB at 0.15 x the rate (as the
                                    # square wave's stimulus does): a flat device's step doesn't overshoot
 IR_TOP = 0.35                      # ... and no higher than this fraction of the sweep's top: past the sweep there is nothing,
@@ -6367,133 +6373,315 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
     return out
 
 
-def _slope_phase(f, gain_db) -> Tuple[np.ndarray, np.ndarray]:
+def _slope_phase(f, gain_db) -> dict:
     """The phase, degrees, that a loop's gain accounts for by its slope alone (Bode's relation between gain and phase:
     -90 degrees for each 20 dB a decade it falls, weighed by how near in frequency the slope is), at points an even step
-    of log frequency apart: (log f, phase). Beyond the sweep the slope at its ends is taken to go on. What a loop's phase
-    holds over this is a delay's, or half a turn where the measurement holds the inversion."""
+    of log frequency apart: {u: log f, own, lo, hi, slopeLo, slopeHi}. Beyond the sweep the slopes at its ends, each
+    fitted over an octave of it, are taken to go on for two decades; `lo` and `hi` are the phase that one unit more of
+    slope there (20 dB a decade) would add."""
     lf, a = np.log(f), np.asarray(gain_db, dtype=float) * math.log(10) / 20
-    m = max(8, int(math.ceil((lf[-1] - lf[0]) / (math.log(2) / 48))))              # 48 steps an octave
+    span = float(lf[-1] - lf[0])
+    m = max(12, int(math.ceil(span / (math.log(2) / 48))))              # 48 steps an octave
     u = np.linspace(lf[0], lf[-1], m + 1)
     h = float(u[1] - u[0])
-    d = np.diff(np.interp(u, lf, a))
-    k, pad = max(1, int(round(math.log(2) / 2 / h))), int(round(math.log(100) / h))
-    d = np.concatenate([np.full(pad, d[:k].mean()), d, np.full(pad, d[-k:].mean())])
-    lag = np.abs(np.arange(1 - len(d), len(d))) * h
-    lag[len(d) - 1] = 1.0                                                          # (its own step: the mean over it, below)
+    au = np.interp(u, lf, a)
+    k, pad = max(3, min(m // 3, int(round(math.log(2) / h)))), int(round(math.log(100) / h))
+    s_lo, s_hi = float(np.polyfit(u[:k + 1], au[:k + 1], 1)[0]), float(np.polyfit(u[-k - 1:], au[-k - 1:], 1)[0])
+    lag = np.abs(np.arange(1 - m - 2 * pad, m + 2 * pad)) * h
+    mid = len(lag) // 2
+    lag[mid] = 1.0                                                      # (its own step: the mean over it, below)
     w = -np.log(np.tanh(lag / 2))
-    w[len(d) - 1] = math.log(4 / h) + 1
-    ph = [float(np.dot(d, w[len(d) - 1 - i:2 * len(d) - 1 - i])) / math.pi for i in range(pad, pad + m)]
-    return (u[:-1] + u[1:]) / 2, np.degrees(ph)
+    w[mid] = math.log(4 / h) + 1
+    n = m + 2 * pad
+
+    def phase(d):
+        return np.degrees(np.array([float(np.dot(d, w[n - 1 - i:2 * n - 1 - i])) for i in range(pad, pad + m)]) / math.pi)
+    lo, hi, inside = np.zeros(n), np.zeros(n), np.zeros(n)
+    lo[:pad], hi[pad + m:], inside[pad:pad + m] = h, h, np.diff(au)
+    lo, hi = phase(lo), phase(hi)
+    return {"u": (u[:-1] + u[1:]) / 2, "own": phase(inside) + s_lo * lo + s_hi * hi, "lo": lo, "hi": hi, "slopeLo": s_lo, "slopeHi": s_hi}
 
 
-def loop_margins(f, gain_db, phase_deg) -> dict:
+def _loop_steps(f, ph, missing=(), trusted=None) -> np.ndarray:
+    """For each step between neighbouring points of a loop's response, whether the phase is known all the way across it.
+    It isn't where the two points are more than LOOP_STEP_DEG apart; where the turn nearest to the one the phase has been
+    making (degrees per hertz, the median over the octave before) is another than the shortest (a delay seen by tones too
+    far apart); where they are further apart than LOOP_STEP_OCT; where a frequency that was played has no point there (a
+    tone that clipped: `missing`); or beside a point the run's own test doesn't trust."""
+    f = np.asarray(f, dtype=float)
+    d = (np.diff(np.asarray(ph, dtype=float)) + 180.0) % 360.0 - 180.0
+    ok = (np.abs(d) <= LOOP_STEP_DEG) & (np.diff(np.log2(f)) <= LOOP_STEP_OCT)
+    for hz in missing:
+        i = int(np.searchsorted(f, hz)) - 1
+        if 0 <= i < len(ok) and f[i] < hz < f[i + 1]:
+            ok[i] = False
+    if trusted is not None:
+        t = np.asarray(trusted, dtype=bool)
+        ok &= t[:-1] & t[1:]
+    df = np.diff(f)
+    seen: List[Tuple[float, float]] = []                   # (Hz, degrees per hertz) of the steps known so far
+    for i in range(len(ok)):
+        near = [r for x, r in seen if x >= seen[-1][0] / 2] if seen else []
+        if len(near) < 3:
+            near = [r for _, r in seen[-3:]]
+        if ok[i] and near and round((float(np.median(near)) * df[i] - d[i]) / 360.0) != 0:
+            ok[i] = False
+        if ok[i]:
+            seen.append((float(f[i]), float(d[i] / df[i])))
+            if len(seen) > 400:
+                seen = [s for s in seen if s[0] >= seen[-1][0] / 2] or seen[-3:]
+    return ok
+
+
+def _loop_branch(f, g, ph, known) -> Tuple[Optional[bool], Optional[float], Any]:
+    """Whether a loop's response holds the loop's inversion, read from the response alone, where that can be told:
+    (True, False or None, the phase the whole turns are counted from, the frequencies read).
+
+    The phase less what the gain's slope accounts for (_slope_phase) is a delay's, or half a turn more. It is read over
+    the longest stretch of points with the phase known between them, within BRANCH_RANGE_DB of the largest gain and away
+    from the sweep's ends, where it hangs on slopes that were not swept: each end's may lie anywhere from half a unit
+    under its own (or level) to half a unit over it (or level). It is told only where a delay and one of the two
+    readings fit all of that stretch, whatever those slopes, and the other reading fits with none of them. A term that
+    turns the phase and leaves the gain alone (a zero in the right half plane, an all-pass) mostly fits neither; one
+    whose turning is all done under the sweep looks as an inversion does, and no reading of the response tells it."""
+    pts = np.asarray(g) >= float(np.max(g)) - BRANCH_RANGE_DB
+    lf = np.log(f)
+    best, at = None, 0
+    for i in range(len(f)):
+        if i == len(f) - 1 or not (known[i] and pts[i] and pts[i + 1]):
+            if best is None or lf[i] - lf[at] > lf[best[1]] - lf[best[0]]:
+                best = (at, i)
+            at = i + 1
+    a, b = best if best else (0, len(f) - 1)
+    s = _slope_phase(f, g)
+    u, inside = s["u"], (s["u"] >= lf[a]) & (s["u"] <= lf[b])
+    ends = {}
+    for k in ("Lo", "Hi"):
+        v = s["slope" + k]
+        ends[k] = (min(v, 0.0) - 0.5 - v, 0.0, max(v, 0.0) + 0.5 - v)
+    stray = s["lo"] * max(abs(x) for x in ends["Lo"]) + s["hi"] * max(abs(x) for x in ends["Hi"])
+    read = inside & (stray <= BRANCH_EDGE_DEG)
+    over = np.interp(u, lf, ph) - s["own"]
+    # the most the phase leads a gain that is level past the ends where it falls there: the turn it is in, whatever is there
+    level = over + (min(s["slopeLo"], 0.0)) * s["lo"] + (min(s["slopeHi"], 0.0)) * s["hi"]
+    turn = float(np.max(level[inside])) if inside.any() else None
+    if read.sum() < 24:                                                  # (half an octave)
+        return None, turn, None
+    x, hz = over[read], np.exp(u[read])
+
+    def off(y, k):
+        """How far y strays from k half turns and the delay that fits it best."""
+        tau = max(0.0, float(np.dot(180.0 * k - y, hz) / np.dot(hz, hz)))
+        return float(np.percentile(np.abs(y - 180.0 * k + tau * hz), 95))
+    start = float(np.polyfit(hz, x, 1)[1])
+    ks = range(int(math.floor(min(start, x.min()) / 180.0)) - 1, int(math.ceil(max(start, x.max()) / 180.0)) + 2)
+    fits = [k for k in ks if off(x, k) <= BRANCH_FIT_DEG]
+    if len(fits) != 1:
+        return None, turn, None
+    for dl in ends["Lo"]:
+        for dh in ends["Hi"]:
+            y = x - dl * s["lo"][read] - dh * s["hi"][read]
+            if [k for k in ks if off(y, k) <= BRANCH_CLEAR_DEG] != fits:
+                return None, turn, None
+    return bool(fits[0] % 2), 180.0 * fits[0], (float(hz[0]), float(hz[-1]))
+
+
+def loop_margins(f, gain_db, phase_deg, inversion: str = "auto", injection: bool = False, missing=(), trusted=None) -> dict:
     """A feedback loop's stability from its measured loop gain T: where |T| crosses 1 above and below the band (a valve
     amplifier's loop gain falls at both ends, through coupling capacitors and the output transformer's inductance below,
     its leakage and the valves' capacitances above), the phase margin there (how far the phase is from +/-180 degrees),
-    the gain margin where the phase reaches -180 (above) or +180 (below), and how close T comes to -1.
+    the gain margins where the phase reaches it, and how close T comes to -1.
 
-    The phase is unwrapped from the band outward. Whether the measurement includes the loop's inversion (an injection
-    measurement reads -T, the voltage returning over the voltage going in; a broken loop reads T, A x beta) is read where
-    the band's loop gain is largest, from the phase there less the phase the gain's own slope accounts for (_slope_phase):
-    near 180 degrees the inversion is in it and is taken out; near 0 it is not. The phase alone does not tell: two poles
-    under the band put T itself near -180 there. Nearer to +/-90 than INVERSION_UNCLEAR_DEG allows, it can't be told
-    (inversionUnclear): nothing that depends on it is given (None), and the phase stays as measured.
+    Whether the measurement holds the loop's inversion (it reads -T) is known or chosen first and inferred last:
+    `inversion` "included" or "excluded" is what a person set (fr.loopInversion); on "auto" an injection's is known from
+    its hookup as the Guide gives it (what comes back, IN L, over what goes in, IN R: -T), unless the response plainly
+    fits the other; a broken loop's is read from the response where that can be told (_loop_branch). `inversionFrom`
+    says which: "set", "hookup" or "automatic". Where it can't be told (inversionUnclear) nothing that depends on it is
+    given (None) and the phase stays as measured.
 
-    On each side of the band every crossing in the sweep counts, and each margin is the smallest: a resonance can take
-    the gain over 1 again with less phase left. A phase margin is negative where the phase has passed 180 degrees over 0
-    dB and not come back (a loop that would oscillate). A gain margin under 0 dB with every such pass come back is a
-    conditionally stable loop's (`conditional`): how far the loop gain may fall. A sweep that ends over 0 dB hasn't seen
-    its last crossover: no phase margin, pmAtMost what those seen allow."""
+    Between neighbouring points the gain (dB) and the phase go straight against log frequency. The sign of a margin comes
+    from one count over the whole sweep: how often T passes +/-180 degrees over 0 dB one way less the other, which is how
+    often it goes round -1. Below the sweep, where it starts over 0 dB, no more passes are taken to lie than its phase
+    there says. Where the count is nought, a phase margin is the distance from a crossover's phase to the nearest odd
+    half turn. Where it is not, the loop would oscillate, and a crossover past the half turn that was passed over 0 dB
+    has the whole of what it is past it as its margin, negative (at -530 degrees -350, not -10).
+
+    On each side of the band every crossing in the sweep counts and each margin is the smallest:
+      pm, crossHz, crossPhase, crossings (LOOP_CHATTER_DB: chatter about 0 dB neither counts nor sets the margin);
+      gm, gmHz: how far the gain may rise before the loop oscillates, from the passes under 0 dB; negative where it would
+      oscillate as it is: how far the gain must fall before it stops;
+      gmBeyond: passes over 0 dB that had not come back where the sweep ended over 0 dB: no gain margin;
+      conditional, gmFall, gmFallHz: passes over 0 dB that cancel: how far the gain may fall before it oscillates.
+    A sweep that ends over 0 dB hasn't seen its last crossover: no phase margin, pmAtMost what those seen allow. Where the
+    phase isn't known across a step (_loop_steps) that a margin hangs on, it is None and `unresolved` holds the step."""
     f = np.asarray(f, dtype=float)
     g = np.asarray(gain_db, dtype=float)
     ph = np.asarray(phase_deg, dtype=float)
     keep = np.isfinite(f) & np.isfinite(g) & np.isfinite(ph) & (f > 0)       # an input that saw nothing reads -inf
+    trust = None if trusted is None else np.asarray(trusted, dtype=bool)[keep]
     f, g, ph = f[keep], g[keep], ph[keep]
     out = {"ok": False}
     if len(f) < 4:
         return out
     ph = np.degrees(np.unwrap(np.radians(ph)))
+    known = _loop_steps(f, ph, missing, trust)
     band = (f >= PASSBAND[0]) & (f <= PASSBAND[1])
     i0 = int(np.argmax(np.where(band, g, -np.inf))) if band.sum() >= 3 else int(np.argmax(g))
     lf = np.log(f)
-    u, own = _slope_phase(f, g)
-    near = np.abs(u - lf[i0]) <= max(math.log(2), float(np.min(np.abs(u - lf[i0]))))      # an octave either way
-    over = float(np.median((np.interp(u, lf, ph) - own)[near]))
-    k = int(round(over / 180.0))
-    unclear = bool(abs(over - 180.0 * k) > 90.0 - INVERSION_UNCLEAR_DEG)
-    if unclear:
-        k = 2 * int(round(float(ph[i0]) / 360.0))         # whole turns only: the phase as measured
-    ph = ph - 180.0 * k                                   # T itself, not -T
-    T = 10 ** (g / 20) * np.exp(1j * np.radians(ph))
+    told, turn, _ = _loop_branch(f, g, ph, known)
+    if inversion in ("included", "excluded"):
+        inverted, how = inversion == "included", "set"
+    elif injection:
+        inverted, how = (None if told is False else True), "hookup"
+    else:
+        inverted, how = told, "automatic"
+    unclear = inverted is None
+    if unclear or turn is None:                            # whole turns only: as measured
+        half = 2 * int(round(float(ph[i0]) / 360.0)) + (1 if inverted else 0)
+    elif told is inverted:
+        half = int(round(turn / 180.0))
+    else:
+        # nothing in a loop leads its gain's own phase by much: the turn that leaves it no more than 90 degrees ahead
+        half = 2 * int(math.ceil((turn - (180.0 if inverted else 0.0) - 90.0) / 360.0)) + (1 if inverted else 0)
+    ph = ph - 180.0 * half                                 # T itself, not -T
+    sides = _loop_sides(f, lf, g, ph, known, i0) if not unclear else {}
+    for k, end in (("hf", -1), ("lf", 0)):
+        sides[k] = dict({"crossHz": None, "pm": None, "gmHz": None, "gm": None, "endHz": num(float(f[end]), 4),
+                         "endDb": num(float(g[end]), 3)}, **sides.get(k, {}))
+    closest = {"dist": None, "hz": None, "peakingDb": None}
+    if not unclear:
+        d, hz, step = _loop_closest(lf, g, ph, known)
+        if step is not None:
+            closest["unresolved"] = [num(float(f[step]), 4), num(float(f[step + 1]), 4)]
+        else:
+            closest.update(dist=num(d, 4), hz=num(hz, 4), peakingDb=num(-20 * math.log10(max(d, 1e-9)), 2))
+    t1, p1 = _interp(f, g, 1000.0), _interp(f, ph, 1000.0)
+    j = int(np.searchsorted(f, 1000.0))
+    at_1k = 0 < j < len(f) and (known[j - 1] or f[j] == 1000.0) or (j == 0 and f[0] == 1000.0)
+    fb1 = abs(1 + 10 ** (t1 / 20) * np.exp(1j * math.radians(p1))) if t1 is not None and p1 is not None and at_1k and not unclear else None
+    out.update(ok=True, inverted=inverted, inversionFrom=how, peak={"hz": num(float(f[i0]), 4), "db": num(float(g[i0]), 3)},
+               loop1k=num(t1, 3), feedback1k=num(20 * math.log10(fb1), 3) if fb1 else None,
+               above=bool(np.max(g) >= 0), hf=sides["hf"], lf=sides["lf"], inversionUnclear=unclear, closest=closest)
+    out["_phase"] = ph
+    return out
 
-    def side(step):
-        end = -1 if step > 0 else 0
-        s = {"crossHz": None, "pm": None, "gmHz": None, "gm": None,
-             "endHz": num(float(f[end]), 4), "endDb": num(float(g[end]), 3)}
-        if unclear:
-            return s
-        turn = lambda p: math.floor((p + 180.0) / 360.0)       # noqa: E731  how often +/-180 degrees was passed on the way to p
-        under = turn(ph[i0]) if g[i0] < 0 else 0               # ... and of those, how often with |T| under 1 (harmless)
-        cross, turns, count, was = [], [], 0, bool(g[i0] >= 0)
-        i = i0
+
+def _loop_sides(f, lf, g, ph, known, i0) -> dict:
+    """loop_margins' two sides, {"hf": ..., "lf": ...}, for T itself: gain g (dB) and unwrapped phase ph (degrees), whole
+    turns counted so that 0 is what the loop's gain alone accounts for; walked outward from the band's largest gain."""
+    turn_of = lambda p: math.floor((p + 180.0) / 360.0)       # noqa: E731  how often +/-180 degrees was passed on the way to p
+    walked = {}
+    for k, step in (("hf", 1), ("lf", -1)):
+        over = bool(g[i0] >= 0)
+        base = 0 if over else turn_of(ph[i0])                  # the turn a harmless loop is in: moved by each pass under 0 dB
+        cross, passes, lost, waiting, i = [], [], [], [], i0
         while 0 <= i + step < len(f):
             j = i + step
+            seg = min(i, j)
+            if not known[seg]:
+                lost.append(seg)
             at = []
             if (g[i] >= 0) != (g[j] >= 0):
                 at.append((g[i] / (g[i] - g[j]), None))
-            a, b = turn(ph[i]), turn(ph[j])
-            for n in range(min(a, b) + 1, max(a, b) + 1):
-                at.append(((360.0 * n - 180.0 - ph[i]) / (ph[j] - ph[i]), 360.0 * n - 180.0))
+            a, b = turn_of(ph[i]), turn_of(ph[j])
+            at += [((360.0 * n - 180.0 - ph[i]) / (ph[j] - ph[i]), 360.0 * n - 180.0) for n in range(min(a, b) + 1, max(a, b) + 1)]
             for t, limit in sorted(at, key=lambda x: x[0]):
                 hz = float(np.exp(lf[i] + t * (lf[j] - lf[i])))
                 if limit is None:
-                    p = float(ph[i] + t * (ph[j] - ph[i]))
-                    left = abs(p % 360.0 - 180.0)
-                    cross.append((left if turn(p) == under else -left, hz, p))
-                else:
-                    db = float(g[i] + t * (g[j] - g[i]))
-                    if db < 0:
-                        under += 1 if b > a else -1
-                    if db < 0 or limit * step < 0:             # (over 0 dB, -180 above the band and +180 below it alone)
-                        turns.append((-db, hz))
-            if abs(g[j]) > 0.1 and (g[j] >= 0) != was:         # (noise about 0 dB isn't a crossover each time)
-                count, was = count + 1, not was
+                    waiting.append((float(ph[i] + t * (ph[j] - ph[i])), hz, base, seg))
+                    continue
+                db, way = float(g[i] + t * (g[j] - g[i])), 1 if b > a else -1
+                passes.append({"db": db, "hz": hz, "limit": limit, "down": -way * step, "seg": seg})
+                if db < 0:
+                    base += way
+            last = not 0 <= j + step < len(f)
+            if (g[j] >= 0) != over and (abs(g[j]) > LOOP_CHATTER_DB or last) and waiting:
+                cross.append(waiting)
+                over, waiting = not over, []
+            elif abs(g[j]) > LOOP_CHATTER_DB:                 # it came back: chatter
+                waiting = []
             i = j
-        if cross and g[end] < 0:
-            pm, hz, p = min(cross)
-            s.update(crossHz=num(hz, 4), pm=num(pm, 2), crossPhase=num(p, 2), crossings=max(1, count))
-        elif cross:
-            s["pmAtMost"] = num(min(cross)[0], 2)
-        if turns:
-            stable = bool(g[end] < 0 and turn(ph[end]) == under)      # every pass of 180 degrees over 0 dB came back
-            gm, hz = min(turns, key=(lambda x: abs(x[0])) if stable else (lambda x: x[0]))
-            s.update(gm=num(gm, 2), gmHz=num(hz, 4))
-            if stable and gm < 0:
-                s["conditional"] = True
-        return s
-    # the closest approach to -1: between the grid's points as well (on the grid alone a distance of 0.111 read 0.134
-    # at the default length and 0.200 at 1/3 octave), the response taken straight between neighbours
-    d_pts = np.abs(1 + T)
-    best = (float(d_pts[int(np.argmin(d_pts))]), float(f[int(np.argmin(d_pts))]))
-    for i in range(len(T) - 1):
-        a, v = T[i], T[i + 1] - T[i]
-        if abs(v) <= 0:
+        # how often the side goes round -1: the turns passed over 0 dB and not taken back, down in frequency's own sense
+        round_ = (base - turn_of(ph[i])) * step
+        walked[k] = {"cross": cross, "passes": passes, "lost": lost, "over": over, "round": round_,
+                     "lostOver": [s for s in lost if max(g[s], g[s + 1]) >= 0]}
+    if walked["lf"]["over"]:                                  # no lower crossover was swept: its phase there is the whole story
+        walked["lf"]["round"] = 0
+    out = {}
+    for k, other in (("hf", "lf"), ("lf", "hf")):
+        w, o = walked[k], walked[other]
+        s: Dict[str, Any] = {}
+        # the passes over 0 dB at -180 degrees belong above the band and those at +180 below it, wherever the gain peaks
+        mine = [p for x in ("hf", "lf") for p in walked[x]["passes"] if p["db"] >= 0 and (p["limit"] < 0) == (k == "hf")]
+        under = [p for p in w["passes"] if p["db"] < 0]
+        step_hz = lambda seg: [num(float(f[seg]), 4), num(float(f[seg + 1]), 4)]          # noqa: E731
+        total = w["round"] + (0 if o["over"] or o["lostOver"] else o["round"])
+        if total < 0 and (o["over"] or o["lostOver"] or walked["lf"]["over"]):
+            total = 0                                          # (the passes that go with these lie where nothing was swept)
+        if w["lostOver"]:
+            out[k] = {"unresolved": step_hz(w["lostOver"][0])}
             continue
-        s_ = min(1.0, max(0.0, float(np.real(np.conj(v) * (-1 - a)) / abs(v) ** 2)))
-        dist = abs(-1 - (a + s_ * v))
-        if dist < best[0]:
-            best = (float(dist), float(math.exp(lf[i] + s_ * (lf[i + 1] - lf[i]))))
-    t1 = _interp(f, g, 1000.0)
-    p1 = _interp(f, ph, 1000.0)
-    fb1 = abs(1 + 10 ** (t1 / 20) * np.exp(1j * math.radians(p1))) if t1 is not None and p1 is not None and not unclear else None
-    out.update(ok=True, inverted=None if unclear else bool(k % 2), peak={"hz": num(float(f[i0]), 4), "db": num(float(g[i0]), 3)},
-               loop1k=num(t1, 3), feedback1k=num(20 * math.log10(fb1), 3) if fb1 else None,
-               above=bool(np.max(g) >= 0), hf=side(1), lf=side(-1), inversionUnclear=unclear,
-               closest={"dist": None, "hz": None, "peakingDb": None} if unclear else
-               {"dist": num(best[0], 4), "hz": num(best[1], 4), "peakingDb": num(-20 * math.log10(max(best[0], 1e-9)), 2)})
-    out["_phase"] = ph
+        if total < 0 and not w["over"]:
+            out[k] = {"wrongWay": True}
+            continue
+        near = [abs(p % 360.0 - 180.0) for c in w["cross"] for p, _, _, _ in c]
+        if w["over"]:
+            if near:
+                s["pmAtMost"] = num(min(near), 2)
+        elif w["cross"]:
+            cells = [((abs(p % 360.0 - 180.0) if total == 0 else 180.0 - abs(p - 360.0 * base)), hz, p) for c in w["cross"]
+                     for p, hz, base, _ in c]
+            pm, hz, p = min(cells)
+            s.update(crossHz=num(hz, 4), pm=num(pm, 2), crossPhase=num(p, 2), crossings=len(w["cross"]))
+        net = sum(p["down"] for p in mine)
+        if mine and (total == 0 or w["over"] and net <= 0):
+            p = min(mine, key=lambda p: p["db"])
+            s.update(conditional=True, gmFall=num(p["db"], 2), gmFallHz=num(p["hz"], 4))
+        if mine and w["over"] and net > 0:
+            s["gmBeyond"] = True                               # (whether they come back wasn't swept)
+        elif mine and total > 0 and net:
+            left = net
+            for p in sorted(mine, key=lambda p: p["db"]):
+                left -= p["down"]
+                if left == 0:
+                    s.update(gm=num(-p["db"], 2), gmHz=num(p["hz"], 4))
+                    break
+        elif under or w["lost"]:
+            rise = min(under, key=lambda p: -p["db"]) if under else None
+            hid = max(w["lost"], key=lambda s_: max(g[s_], g[s_ + 1])) if w["lost"] else None
+            if hid is not None and (rise is None or max(g[hid], g[hid + 1]) > rise["db"] or rise["seg"] == hid):
+                s["gmUnresolved"] = step_hz(hid)
+            elif rise is not None:
+                s.update(gm=num(-rise["db"], 2), gmHz=num(rise["hz"], 4))
+        out[k] = s
     return out
+
+
+def _loop_closest(lf, g, ph, known) -> Tuple[float, float, Optional[int]]:
+    """How near T comes to -1, (distance, Hz, None): along the curve between the points too, its gain in dB and its phase
+    straight against log frequency (a chord across two points far apart in phase cuts through where T never was). The
+    third is a step whose phase isn't known and that may come nearer: the distance is then not known."""
+    t = np.linspace(0.0, 1.0, 33)
+
+    def along(i, t):
+        return np.abs(1 + 10 ** ((g[i] + t * (g[i + 1] - g[i])) / 20) * np.exp(1j * np.radians(ph[i] + t * (ph[i + 1] - ph[i]))))
+    i = np.flatnonzero(known)
+    best = (float("inf"), 0.0)
+    if len(i):
+        d = np.abs(1 + 10 ** ((g[i, None] + t * (g[i + 1] - g[i])[:, None]) / 20)
+                   * np.exp(1j * np.radians(ph[i, None] + t * (ph[i + 1] - ph[i])[:, None])))
+        r, c = np.unravel_index(int(np.argmin(d)), d.shape)
+        s = int(i[r])
+        fine = np.linspace(t[max(0, c - 1)], t[min(32, c + 1)], 201)
+        near = along(s, fine)
+        q = int(np.argmin(near))
+        best = (float(near[q]), float(math.exp(lf[s] + fine[q] * (lf[s + 1] - lf[s]))))
+    for s in np.flatnonzero(~np.asarray(known)):
+        lo, hi = sorted((g[s], g[s + 1]))
+        least = 0.0 if lo <= 0 <= hi else abs(1 - 10 ** ((lo if lo > 0 else hi) / 20))      # whatever its phase does there
+        if least < best[0]:
+            return best[0], best[1], int(s)
+    return best[0], best[1], None
 
 
 def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -> dict:
@@ -6706,7 +6894,23 @@ def _points_of(p: dict, idx: List[int]) -> dict:
     return dict(p, **{k: [v[i] for i in idx] for k, v in p.items() if isinstance(v, list) and len(v) == n})
 
 
-def analyse_fr(raw: Raw, s: dict) -> dict:
+def _loop_curve(p: dict, inputs: List[dict], steps: Optional[List[dict]], stepped: bool) -> dict:
+    """A loop's response as its margins are read from it: its points, the frequencies played that have none (a tone that
+    clipped the input, or gave no reading), and which points the method's own test of a signal trusts on every input it is
+    formed from (the coherence of noise or of several sweeps, a tone over the noise beside it: _input_heard's figures)."""
+    f = [float(x) for x in p["f"]]
+    out = {"f": f, "gain": p["gain"], "phase": p["phase"], "missing": [], "trusted": None}
+    if stepped:
+        out["missing"] = [float(st["f"]) for st in steps or [] if not any(abs(float(st["f"]) - x) <= 1e-9 * x for x in f)]
+    tests = [dict(zip(q["f"], q["trust"])) for q in inputs if q.get("trust") is not None] + \
+            [dict(zip(q["f"], [k >= HEARD_COH_MIN for k in q["coh"]])) for q in inputs if q.get("coh") is not None]
+    if tests:
+        out["trusted"] = [all(t.get(x, True) for t in tests) for x in p["f"]]
+    return out
+
+
+def analyse_fr(raw: Raw, s: dict, _loop_only: bool = False) -> dict:
+    """`_loop_only`: the curves a feedback loop's margins are read from alone, {channel: {f, gain, phase, missing, trusted}}."""
     g = s["fr"]
     fs, meta = raw.fs, raw.meta
     stepped = meta["method"] == "Stepped"
@@ -6725,7 +6929,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         for c in "LR":
             pts = [st for st in sound if st[c] is not None]
             per[c] = {"f": [st["f"] for st in pts], "gain": [st[c]["gain"] for st in pts], "phase": [st[c]["phase"] if st[c]["phase"] is not None else 0.0 for st in pts],
-                      "delay": loop_delay(raw), "fitted": None, "sparse": True}
+                      "delay": loop_delay(raw), "fitted": None, "sparse": True,
+                      "trust": [st[c].get("snr") is None or st[c]["snr"] >= HEARD_TONE_CLEAR_DB for st in pts]}
     elif meta["method"] == "Noise":
         n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
@@ -7007,6 +7212,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                         "pd": [num(v, 3) for v in rpd]}
     loop = None
     src = {"L": ("L over R", rel)} if rel_ref and rel is not None else {c: (c, per[c]) for c in "LR" if c in played}
+    if _loop_only:
+        return {c: _loop_curve(p, [per[x] for x in (c if label == c else "LR")], steps, stepped) for c, (label, p) in src.items()} \
+            if not ref_missing else {}
     if g.get("loop") != "On":
         # the response itself for the complex plane (Nyquist) and gain against phase (Nichols): against the generator,
         # the phase unwrapped
@@ -7015,12 +7223,22 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                           for c, (label, p) in src.items() if len(p["f"])}
     if g.get("loop") == "On" and not ref_missing:     # an injection without its reference: L against the generator is -T/(1+T)
         loop, graph["loop"] = {}, {}
+        # the margins are read before the smoothing the graph is drawn with, on the finest bands: it rounds a resonance off,
+        # and a crossover with it (1/24 octave: 27 degrees for 23)
+        curves = analyse_fr(raw, dict(s, fr=dict(g, smooth="None")), _loop_only=True) if not stepped and g["smooth"] != "None" else \
+            {c: _loop_curve(p, [per[x] for x in (c if label == c else "LR")], steps, stepped) for c, (label, p) in src.items()}
         for c, (label, p) in src.items():
-            lm = loop_margins(p["f"], p["gain"], p["phase"])
-            if not lm["ok"]:
+            q = curves.get(c) or p
+            lm = loop_margins(q["f"], q["gain"], q["phase"], g.get("loopInversion") or "auto", rel_ref, q.get("missing") or (), q.get("trusted"))
+            if not lm["ok"] or not len(p["f"]):
                 continue
-            ph = lm.pop("_phase")
+            fine = lm.pop("_phase")
             loop[c] = dict(lm, label=label)
+            # the graph's own points on the turn the margins were read on
+            fq = np.array([v for v, a, b in zip(q["f"], q["gain"], q["phase"]) if v > 0 and np.isfinite(a) and np.isfinite(b)], dtype=float)
+            ph = np.asarray(p["phase"], dtype=float) - (180.0 if lm["inverted"] else 0.0)
+            there = np.interp(np.log(np.maximum(np.asarray(p["f"], dtype=float), 1e-9)), np.log(fq), fine)
+            ph = there + (ph - there + 180.0) % 360.0 - 180.0
             graph["loop"][c] = {"f": [round(float(v), 3) for v in p["f"]], "gain": [round(float(v), 4) for v in p["gain"]],
                                 "phase": [round(float(v), 3) for v in ph]}
     stepFloor = stepOverFloor = None
