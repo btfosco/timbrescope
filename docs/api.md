@@ -474,7 +474,7 @@ complete by then, it ends and what was recorded is saved (`done` true, `seconds`
 because the disk is full. `why` gives the cause. It is `null` for a complete recording and `"Stopped"` after
 `POST /live/record/stop`. `pieces`, `why` and this time limit are new since 0.63.0. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
 logs (of the app's own log, `events.log`, the open project's lines and the app's own only), settings, the last five runs' records,
-taken together at one moment (a run saved while the zip is written changes none of them), the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
+the analyzer's status (without the unit's export label, `unitLabel`) and calibration, the recent requests and versions. All of these except the two log files are taken together at one moment, so a run saved while the zip is written changes none of them. The log files `events.log` and `app.log` are read just afterwards, so they can contain lines written after that moment. In every member this computer's home folder shows as `~`, and any other folder on this computer as `(a folder, left out)`; the serial of every analyzer the program has seen, connected or not, is left out, and so is the name this computer's user signs in under, where the program records it (a Continue that named no one: its words, its `by`, and a sequence's hookup confirmed by that Continue), out of the logs' entries only (never out of a setting), one entry of `events.log` or `app.log` at a time, with the names taken from the project's older logs as well. Only text values are touched: no key and no setting is rewritten. The open project's lines of `events.log` are told by its mark (below), so a project of the same name elsewhere doesn't bring its own.
 
 To follow changes without polling, pass the last `rev` you saw: `GET /api/v1/state?after=REV&timeout=20` returns as
 soon as something changes, or after `timeout` seconds (at most 60) with the same `rev`. The window works this way.
@@ -3592,7 +3592,7 @@ rate and word length on the DAC page, and this computer's volume is at full). It
 `dac|<source>|<device id>|<PCM or DSD>|<output>|in <inputs' wiring>`, then with test files `|player <dac.player>`,
 `|converts` when `dac.conversion` is `"Resampled or converted"`,
 `|ext <dB before IN L> <dB before IN R>` where a gain or divider before the inputs is set (`path.extL`, `path.extR`: a
-DAC's readings are scaled for it, as an analogue run's are, and a check says it), `|fs <volts>` when `dac.fullScaleV` is given (the volts exactly as set, `|fs 2.5`), and `|demo` in demo mode
+DAC's readings are scaled for it, as an analogue run's are, and a check says it), `|fs <volts>` when `dac.fullScaleV` is given (the volts, always with a decimal point: a value set as 2.5 gives `|fs 2.5`, and a value set as 2 gives `|fs 2.0`), and `|demo` in demo mode
 (`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`:
 `dac|Test files|test-files|PCM|Unbalanced|in balanced|player This computer`): changing the source, the device, the
 format family, `dac.output`, the analyzer's input wiring (the Signal path's), who plays the test files, the gain or
@@ -4041,11 +4041,20 @@ in volts (its dBc rising as the tone falls, the larger side), a note on the read
 them; if a harmonic was not measured at a distance where others were, it is not known there. Orders above the 20th in the band have no figure by design and are taken as far
 under the band's noise; a note on the reading says so. SINAD and ENOB taken from it, and every dynamic range (what is
 left under the −60 dB tone holds that tone's harmonics too), are judged against the same
-harmonics, and by the same rule: where any of them has no loopback figure they have no bound, `limited by the
-analyzer` within 9.54 dB of what is known, `not judged` clear of it. A loopback harmonic held from a quieter tone (none
+harmonics. Where any of them has no loopback figure they have no bound: they are `limited by the
+analyzer` within 9.54 dB of what is known, and `not judged` clear of it. The figure held at the same level in volts, for a
+quiet tone on the lowest input range, is not used for all of these. In a PCM run, the AES17 THD+N readings and the level of
+their residual use it. Every dynamic range that is judged against the analyzer's harmonics uses it too, for PCM and DSD.
+SINAD, ENOB, the THD+N of a DSD run, and the THD+N and residual level in the check "Analyzer's share of each reading" do
+not use it. For them, a harmonic that was not measured so far under the range has no loopback figure, so against the
+analyzer they have no bound and are `limited by the analyzer` or `not judged`, as described above. A loopback harmonic held from a quieter tone (none
 was characterised nearer the range's top, where the analyzer's own is usually larger) is shown with where it was held
-from, and nothing is verified or bounded against it; a harmonic less than 9.54 dB over it is still `limited by the
-analyzer`, the analyzer's own there being at least the held figure. A harmonic is `limited by the analyzer` (a note on
+from, and nothing is verified or bounded against it: the standing of the DAC's harmonic is `not judged` (or, in
+a DSD run, `limited by the test signal` where the stream's own line limits it). If a PCM harmonic
+above the noise is less than 9.54 dB over the held figure, a note on it still says "limited by the analyzer", because the
+analyzer's own harmonic there is taken to be at least the held figure. In the same case the two-ranges check gives the
+harmonic the standing `limited by the analyzer`. A harmonic in a DSD run has no such note, and the two-ranges check is not
+made for DSD. A harmonic is `limited by the analyzer` (a note on
 it, and the two-ranges check's standing) by the same three-times margin that verifies it: less than 9.54 dB over the
 larger of the difference between the two ranges and the analyzer's own in loopback, judged on the margin itself. The
 run's record of the two ranges (`record.twoRanges`, its figures by part and channel) takes each harmonic's
@@ -4514,7 +4523,9 @@ balanced is judged against the balanced record, and a DAC run read with balanced
 judged` only where no balanced record stands (none saved, or out of date). The generator is held at least 8 dB under
 its output range's full scale, so the analyzer's own harmonics are read up to about +10 dBV (3.2 V) with unbalanced
 inputs and about +16 dBV (6.3 V) with balanced ones, and only at a level that high chosen on the sheet: a DAC output
-louder than that is not judged at full level (its THD+N, harmonics, SINAD and ENOB there read `not judged`).
+louder than that is not fully judged at full level. Its harmonics are `not judged`. Its THD+N, SINAD and ENOB have no
+bound: they are `not judged` where they are 9.54 dB or more clear of the analyzer's own noise and the harmonics that are
+known, and `limited by the analyzer` where they are nearer.
 
 ### The 384 kHz sample rate: the analyzer's own check
 
