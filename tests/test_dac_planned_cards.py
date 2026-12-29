@@ -77,10 +77,11 @@ def test_a_dac_project_s_page_shows_the_dac_cards_empty_before_its_first_run_and
                                    % json.dumps(thd["planned"]), ctl.state(), c.schema()))
     fresh, stale = kept.split("|STALE|")
     assert re.findall(r'<span class="pc-name">([^<]*)</span>', fresh) == names and 'class="pc planned"' not in stale
-    # the same project with the analyzer's outputs as the source: the analogue page, as before
+    # the same project with the analyzer's outputs as the source: the analogue page, its own cards on Level & distortion, with no DAC view
     c.set(dac={"source": "Analyzer outputs"})
     got = html.unescape(window_js(tmp, DRAW % (json.dumps(ctl.results("thd")), json.dumps(ctl.results("noise"))), ctl.state(), c.schema()))
-    assert 'class="pc planned"' not in got["thd"] and 'class="pc planned"' not in got["noise"] and got["views"] == ""
+    names = [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="pc-name">(.*?)</span></span>', got["thd"])]
+    assert "THD+N" in names and "Polarity" in names and "ENOB" not in names and 'class="pc planned"' not in got["noise"] and got["views"] == ""
 
 
 def test_the_planned_cards_are_fetched_again_when_the_dac_capture_changes(app):

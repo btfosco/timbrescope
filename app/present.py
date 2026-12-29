@@ -1447,6 +1447,19 @@ def dac_planned(m: str, dsd: bool = False, reach: Optional[float] = None) -> Opt
                 **({"cardsMost": len(keys)} if len(keys) > CARDS else {}))    # (every card of the set: the IMD page's)
 
 
+def analogue_planned(m: str) -> Optional[Dict[str, Any]]:
+    """Before an analogue project's first run of Level & distortion: the cards a run of a sine on both channels shows,
+    empty, by the selection its presentation makes (_analogue), each with the tile it is drawn in. None for every other
+    page (nothing is shown there before a run)."""
+    if m != "thd":
+        return None
+    sine = {"tone": {"hz": 1000.0, "dbv": 0.0, "channels": "LR"}, "channels": {c: {"polarity": "same"} for c in "LR"}}
+    figs = sorted((f for f in _analogue(sine, {})["figures"] if f["card"]), key=lambda f: f["order"])
+    return {"measurement": m, "source": "analogue", "views": [],
+            "figures": [{"id": f["id"], "name": f["name"], "card": True, "order": i + 1, "tile": FIGURE_TILE.get(f["id"])}
+                        for i, f in enumerate(figs)]}
+
+
 def dac_checks_named(res: Dict[str, Any], got: Dict[str, Any], stimuli: List[Dict[str, Any]],
                      figures: List[Dict[str, Any]], page: Optional[str] = None) -> List[Dict[str, Any]]:
     """A DAC run's checks as a page shows them (_dac_checks), each with the figures on its page it bears on, whether it

@@ -662,16 +662,17 @@
     } else sub = 'How the analyzer and the device connect, both channels';
     // the run's worst fault and its reservation, a few words each, under the run (a page drawn from its presentation)
     // (the check page says its failures and reservations once, in its verdict line at the top of the page)
+    const live = !!(QA.S.live && QA.S.live.measurement === page);
     let fl = QA.isMeas(page) && page !== 'dac' && QA.present && QA.present.of(page) && !QA.measuring(page) ? QA.present.flags(page) : [];
     // (a stepped sweep's or a page of tables' kept flags are all its checks' words: its checks say them, in the page's)
-    if (QA.isMeas(page) && QA.present && QA.present.of(page) && !QA.present.tabled(QA.present.of(page)) && !QA.measuring(page) && !fl.length) {
+    if (QA.isMeas(page) && !live && QA.present && QA.present.of(page) && !QA.present.tabled(QA.present.of(page)) && !QA.measuring(page) && !fl.length) {
       // a flag the run kept that is no check of the page's (channels apart, a level near clipping): its first clause
       const r = QA.S.results[page], run = r && (QA.S.server.runs || []).find((x) => x.id === r.runId);
       const w = run ? QA.flagWords(run.flags, QA.present.runL1(r), r)[0] : '';
       if (w) fl = [{ level: w[0] === '✗' ? 'bad' : 'warn', mark: w[0], text: w.slice(2).replace(/(: |\. |\.$).*$/, '') }];
     }
     // (what a past run is drawn with of today's settings, because it kept none of its own: said, never silently)
-    const today = QA.isMeas(page) && !QA.measuring(page) && !(QA.S.live && QA.S.live.measurement === page) ? QA.todayFlags(page, QA.resultsOn(page)) : [];
+    const today = QA.isMeas(page) && !QA.measuring(page) && !live ? QA.todayFlags(page, QA.resultsOn(page)) : [];
     // (its words the stop, its hover line their description; the (i) a button beside them, never inside them)
     const todayHtml = today.map((f) => `<span class="rf today"><span tabindex="0" data-tip="${esc(f.tip)}" aria-describedby="${QA.tipId(f.tip)}">${esc(f.text)}</span>${QA.infoBtn(f.topic, QA.about(f.text.replace(/:.*$/, '')) + ' as used for this run')}</span>`);
     const flags = fl.length || today.length ? `<div class="sub run-flags">${fl.map((f) => `<span class="rf ${f.level === 'bad' ? 'bad' : 'warn'}"><i aria-hidden="true">${esc(f.mark)}</i>${esc(f.text)}</span>`).concat(todayHtml).join('<span class="sep" aria-hidden="true"> · </span>')}</div>` : '';

@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import terms_check as TC  # noqa: E402
 from app import settings as ST  # noqa: E402
 from app import terms as TM  # noqa: E402
+from app.store import DEFAULT_PREFS  # noqa: E402
 
 
 def test_the_list_is_whole_and_each_entry_says_what_it_names_and_why():
@@ -43,6 +44,8 @@ def test_the_list_is_whole_and_each_entry_says_what_it_names_and_why():
             bad.append(f"choice {e['name']!r} names no setting (of) or stored value")
         for gk in e.get("keys") or []:
             g, _, k = gk.partition(".")
+            if g == "prefs" and k in DEFAULT_PREFS:          # (a preference of the app, no setting of a project's)
+                continue
             if k and (g not in ST.SCHEMA or k not in ST.SCHEMA[g]):
                 bad.append(f"{e['name']!r}: no setting {gk}")
     for x in terms.get("exceptions") or []:

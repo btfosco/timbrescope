@@ -6,7 +6,7 @@
 // by the presentation: the stimulus it was read at beside its title, and each channel's standing apart. "All readings"
 // is the record: every tile of an analogue run; every reading of a DAC run as its report tables have them, one row per
 // procedure, reading and channel, with the producer's notes. Nothing here judges a reading again. A page without a
-// presentation (any page but Level & distortion, a live view, a run of another version) is drawn by the tiles alone.
+// presentation (a run of another version) is drawn by the tiles alone.
 (() => {
   // (a figure and its unit never apart on this page: the two kept on one line by markup, the text as it is)
   const QA = window.QA, esc = QA.esc;
@@ -18,7 +18,7 @@
 
   // the presentation of the run on show, where this page is drawn from one
   P.of = (page) => {
-    // (a live view: its own presentation where the server gives one, Noise & hum's; else the tiles draw it)
+    // (a live view: its own presentation, which the server gives with it)
     if (QA.S.live && QA.S.live.measurement === page) { const lp = QA.S.live.results && QA.S.live.results.present; return lp && lp.v === V && lp.measurement === page ? lp : null; }
     const r = QA.S.results[page];
     // (only the run on show's: while another run's are fetched, or could not be, the run before is never drawn as it)
@@ -52,25 +52,39 @@
     return `<div class="pc-missing pres-wait planned">No run yet. The next run plays up to ${plan.length} tones. Its low and high end results are given at ${esc(QA.hzShort(lo))} and ${esc(QA.hzShort(hi))}.</div>`;
   };
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
-  // before a DAC project's first run of a page: the cards and graph views a DAC run of it gives, empty (the server's
-  // `planned`, from the lists its presentation takes them from: app/present.py dac_planned), never the analogue page's
-  P.dacPlanned = (page) => {
+  // before a page's first run: the cards a run of it gives, empty (the server's `planned`, from the lists its presentation takes them
+  // from): on a DAC project a DAC run's, with its graph views (app/present.py dac_planned), never the analogue page's; on an analogue
+  // one Level & distortion's (analogue_planned)
+  P.plannedOf = (page) => {
     // (only those fetched for the selection now: another project, source or format fetches its own)
     const st = QA.S.server || {}, r = QA.S.results[page], kept = (QA.S.planned || {})[page];
-    const pl = (kept && QA.resultsKey && kept.key === QA.resultsKey(st, page) ? kept.planned : null) || (r && !r.runId && r.planned) || null;
-    if ((st.current || {})[page] || !pl || (r && r.runId) || !QA.isDigital(QA.settings())) return null;
+    // (an analogue run's follow no setting: they stay while they are asked for again)
+    const pl = (kept && kept.planned && (kept.planned.source === 'analogue' || (QA.resultsKey && kept.key === QA.resultsKey(st, page))) ? kept.planned : null) || (r && !r.runId && r.planned) || null;
+    if ((st.current || {})[page] || !pl || (r && r.runId) || QA.isDigital(QA.settings()) !== (pl.source !== 'analogue')) return null;
     return pl;
   };
+  P.dacPlanned = (page) => { const pl = P.plannedOf(page); return pl && pl.source !== 'analogue' ? pl : null; };
   P.plannedHtml = (page) => {
-    const pl = P.dacPlanned(page);
+    const pl = P.plannedOf(page);
     if (!pl || !(pl.figures || []).length) return '';
     // (in the page's words for "not run yet", and where the DAC check must come first, what the run line says there)
     const word = 'Not run yet' + (QA.dacUnchecked && page !== 'dac' && QA.dacUnchecked(page) ? ' · the DAC check comes first' : '');
-    const figs = pl.figures.slice().sort((a, b) => a.order - b.order).slice(0, pl.cardsMost || CARDS);
-    const foot = `<span class="muted">${esc(word)}</span>`;
-    return `<div class="cards-box"><div class="cards planned${gridClass(page, figs.length)}">${ledger() ? ledgerHead() : ''}${figs.map((f) => `<div class="pc planned" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name))}</span></span></div>`
-      + `<div class="pc-figs"><span class="pc-empty" aria-hidden="true">—</span></div><div class="${ledger() ? 'pc-state' : 'pc-foot'}">${foot}</div></div>`).join('')}</div></div>`;
+    // (Level & distortion's can be hidden and shown before a run too; a DAC page's are its whole set, always)
+    const editing = QA.S.ui.tilesEdit === page, own = pl.source === 'analogue', offs = own ? P.offsOf(page, pl).filter((id) => pl.figures.some((f) => f.id === id)) : [];
+    const all = pl.figures.slice().sort((a, b) => a.order - b.order), figs = (editing ? all : all.filter((f) => offs.indexOf(f.id) < 0)).slice(0, pl.cardsMost || CARDS);
+    const foot = `<span class="muted">${esc(word)}</span>`, dash = '<span class="pc-empty" aria-hidden="true">—</span>';
+    const card = (f) => {
+      const off = offs.indexOf(f.id) >= 0, toggle = editing && own ? toggleHtml(f, off) : '';
+      return `<div class="pc planned${off ? ' off' : ''}" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name))}</span></span></div>`
+        + (ledger() ? `<div class="pc-read"><div class="pc-figs">${dash}</div></div><div class="pc-state">${foot}</div>${toggle ? `<div class="pc-acts">${toggle}</div>` : ''}` : `<div class="pc-figs">${dash}</div><div class="pc-foot">${foot}${toggle}</div>`) + '</div>';
+    };
+    return `<div class="cards-box">${editing ? layoutChoice() : ''}<div class="cards planned${gridClass(page, figs.length)}">${ledger() && figs.length ? ledgerHead() : ''}${figs.map(card).join('')}`
+      + `<div class="cards-bar">${cardsButton(editing, offs.length)}${own ? menusHtml(page, editing) : ''}</div></div></div>`;
   };
+  const toggleHtml = (f, off) => `<button type="button" class="small-btn pc-toggle${off ? '' : ' on'}" data-act="present-card" data-fig="${esc(f.id)}" aria-pressed="${!off}">${off ? 'Hidden' : 'Shown'}</button>`;
+  const cardsButton = (editing, off) => `<button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards'}</button>${off && !editing ? `<span class="muted">${off} hidden</span>` : ''}`;
+  // (0.52.0) the band and weighting menus THD+N and SNR are read in: in the cards' bar, before a run, live and after a run
+  const menusHtml = (page, editing) => (page === 'thd' && !editing && !QA.isDigital(QA.settings()) && QA.tileMenus ? QA.tileMenus('thd', QA.settings().thd) : '');
   P.plannedViewSeg = (page) => {
     const pl = P.dacPlanned(page);
     if (!pl || !(pl.views || []).length) return '';
@@ -99,7 +113,7 @@
   // what this version took out that the run's record held (the server's words, reanalyse.taken_out), beside the
   // Recalculated line: twelve words at most, the reason in the hint
   const takenOut = (r) => ((r && r.takenOut) || []).map((x) => `<span class="muted" tabindex="0" data-tip="${esc(x.why)}" aria-describedby="${QA.tipId(x.why)}">${esc(x.words)}</span>`).join('');
-  const runOf = (page) => { if (QA.S.live && QA.S.live.measurement === page) return 'live'; const r = QA.S.results[page]; return r ? r.runId || '' : ''; };
+  const runOf = P.runOf = (page) => { if (QA.S.live && QA.S.live.measurement === page) return 'live'; const r = QA.S.results[page]; return r ? r.runId || '' : ''; };
 
   // -- the selection, per page and run: a stimulus, a view, the open figure, the open check -----------------------------
   // the stimuli a view draws one at a time (a view that draws every tone at once, or none, offers none)
@@ -509,11 +523,14 @@
   // a bound's sign as its figure has it ('>' at least, '<' at most), for its standing's mark
   const signOf = (f, ch) => { const ks = ch ? [ch] : Object.keys(f.per || {}); const c = ks.map((k) => (f.per || {})[k] || {}).find((x) => x.bound === '<' || x.bound === '>' || x.bound === '≥'); return c ? c.bound : ''; };
   // the card's standing once: one word for both channels where it is true of both, else each channel's own
+  // the channels of a figure, left before right and each way the same, in whatever order the run's record has them
+  const CH_ORDER = ['L', 'R', 'L→R', 'R→L'];
+  const inOrder = (per) => { const ks = Object.keys(per || {}); return ks.every((k) => CH_ORDER.indexOf(k) >= 0) ? ks.sort((a, b) => CH_ORDER.indexOf(a) - CH_ORDER.indexOf(b)) : ks; };
   const chips = (f, sweep) => {
     const s = f.said || {};
     // (a sweep page: every card its standing, an output in watts too)
     if (s.standing) return s.standing === 'measured' && !sweep && Object.keys(f.per || {}).every((ch) => !(f.per[ch] || {}).unit) ? '' : standChip(s.standing, '', s.words, signOf(f));
-    return Object.keys(s.per || {}).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch, (s.perWords || {})[ch], signOf(f, ch))).join('');
+    return inOrder(s.per).filter((ch) => s.per[ch]).map((ch) => standChip(s.per[ch], ch === 'LR' ? '' : ch, (s.perWords || {})[ch], signOf(f, ch))).join('');
   };
   const stimName = (p, id) => { const s = (p.stimuli || []).find((x) => x.id === id); return s ? s.name : ''; };
 
@@ -560,17 +577,31 @@
   const ledger = () => P.resultLayout() === 'ledger';
   const gridClass = (page, n) => (ledger() ? ' ledger' : n === 4 ? ' four' : '') + (P.dacOnly(page) ? ' dac-only' : '');
   // (the first line of what the button Cards opens, on every page)
-  const layoutChoice = () => `<div class="cards-choose"><span class="cc-name">Result layout</span>${QA.infoBtn('result_layout', QA.about('Result layout'), { name: 'Result layout' })}`
+  const layoutChoice = () => `<div class="cards-choose"><span class="cc-name">Result layout</span>${QA.infoBtn('result_layout', QA.about('Result layout'), { name: 'Result layout', key: 'prefs.resultLayout' })}`
     + QA.choice({ attrs: 'data-act="result-layout"', value: P.resultLayout(), options: P.LAYOUTS, name: 'Result layout', ck: 'result-layout' }).html + '</div>';
-  // the ledger's heading, over its first row: a page whose one figure is no channel's (a part on the jig) names it as its tables do. Each
-  // figure carries its channel, so a reader is not told the heading's words again
-  const ledgerHead = (cols) => { const one = (cols || []).length === 1 && ['L', 'R', 'LR'].indexOf(cols[0][0]) < 0;
-    return `<div class="pc-key" aria-hidden="true"><span>Result</span><span class="pc-figs">${one ? `<span>${esc(cols[0][1])}</span>` : '<span>Left / Both</span><span>Right</span>'}</span><span>Status</span></div>`; };
+  // the columns of the ledger's figures, [[key, heading]]: those the page gives (the frequency response against IN R: "L over R" and "R, the
+  // reference"; the part on the jig); the two directions where every result is read each way; else the channels, a figure of both in the first
+  const WAYS = ['L→R', 'R→L'];
+  const ledgerCols = (p, figs) => {
+    const c = (p && p.columns) || [], own = c.length > 1 || (c.length === 1 && ['L', 'R', 'LR'].indexOf(c[0][0]) < 0);
+    if (own) return c;
+    const each = (figs || []).length && figs.every((f) => { const ks = Object.keys(f.per || {}); return ks.length && ks.every((k) => WAYS.indexOf(k) >= 0); });
+    return each ? WAYS.map((w) => [w, w]) : [['L', 'Left / Both'], ['R', 'Right']];
+  };
+  // the ledger's heading, over its first row, for the eye alone: every figure says for itself, in words a screen reader has, its channel,
+  // its direction or what else it is of (cellHtml)
+  const ledgerHead = (cols) => `<div class="pc-key" aria-hidden="true"><span>Result</span><span class="pc-figs">${(cols || ledgerCols()).map((c) => `<span>${esc(c[1])}</span>`).join('')}</span><span>Status</span></div>`;
+  // where a result's figures stand: each under the heading of its key ("right": the second's alone); one of both across the two; any
+  // other (a direction, R−L, a count) is no column's: across the two, side by side
+  const figsClass = (f, cols) => { const at = inOrder(f.per).map((k) => cols.findIndex((c) => c[0] === k)); return at.length === 1 && at[0] === 1 ? ' right' : at.length > 1 && (cols.length < 2 || at.some((i) => i < 0)) ? ' across' : ''; };
 
   // -- the cards: name and stimulus, each channel's figure, the standing once, a reason in a few words; the rest in Detail ----
   // a figure that is all zeros carries no sign ("−0.000" is drawn "0.000", as QA.m draws it); any other keeps its own
+  // a DAC figure's unit is in its words, and its weighting after it: "−111 dBV CCIR-RMS"; the weighting may go to a line of its own, whole
+  const QUALIFIED = /^(.*\d.* dB\S*) (CCIR-RMS|CCIR-ARM)$/;
+  const wrapText = (v) => { const m = QUALIFIED.exec(v); return m ? `<span class="nw">${esc(m[1])}</span> <span class="tqual">${esc(m[2])}</span>` : esc(v); };
   const unsigned0 = (t) => String(t).replace(/(^|[\s(<>])[−-](0(?:\.0+)?)(?![\d.])/g, '$1$2');
-  const cellHtml = (page, f, p) => Object.keys(f.per).map((ch) => {
+  const cellHtml = (page, f, p) => inOrder(f.per).map((ch) => {
     const c = f.per[ch] || {}, v = unsigned0(String(c.text || '—').replace(/^([<>≥≤])(?=\S)/, '$1 '));
     const unit = c.unit && v !== '—' && v.indexOf(c.unit) < 0 && c.kind !== 'dac' && c.kind !== 'word' ? c.unit : '';
     // a dash's own reason beside it, unless the card says one or it only says the standing again (its chip says that)
@@ -580,22 +611,25 @@
     // (on a page only a DAC plays, where it was read and against what wraps in the card's width, never past it)
     // (cardWhere: words for the card alone, that a table's cell leaves out)
     const place = c.where || c.cardWhere, where = place && v !== '—' ? `<span class="tsub${P.dacOnly(page) ? ' wrap' : ''}">${escNb(place)}</span>` : '';
-    const one = ((p || {}).columns || []).length === 1 && ['L', 'R'].indexOf(p.columns[0][0]) < 0;     // (the part on the jig: no channel to badge)
-    // (a channel's chip said by the channel's name: "L" read as a letter means nothing)
-    const badge = f.count || one ? '' : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : ch === 'LR' ? 'n both' : 'n'}">${QA.chSaid(ch)}</span>`;
-    return `<div class="trow">${badge}<span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}">${esc(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}${c.span && v !== '—' ? `<span class="tsub num">${esc(QA.present.named(page, P.public(c.span)))}</span>` : ''}</div>`;
+    const cols = (p || {}).columns || [], one = cols.length === 1 && ['L', 'R'].indexOf(cols[0][0]) < 0;     // (the part on the jig: no channel to badge)
+    // (a channel's chip said by the channel's name, or by what its column is of: "L" read as a letter means nothing; a figure with no
+    // chip says what it is of to a reader alone)
+    const col = cols.length > 1 ? cols.find((c) => c[0] === ch && c[1] !== ch) : null, as = col ? col[1].replace(/\bL\b/g, 'left').replace(/\bR\b/g, 'right').replace(/^./, (x) => x.toUpperCase()) : '';
+    const badge = f.count || one ? `<span class="sr">${esc(f.count ? 'Count' : cols[0][1])}: </span>` : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : ch === 'LR' ? 'n both' : 'n'}">${QA.chSaid(ch, as)}</span>`;
+    return `<div class="trow">${badge}<span class="tread"><span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}${QUALIFIED.test(v) ? ' of' : ''}">${wrapText(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}${c.span && v !== '—' ? `<span class="tsub num">${esc(QA.present.named(page, P.public(c.span)))}</span>` : ''}</span></div>`;
   }).join('');
-  const cardHtml = (page, p, f, r, editing, off, tiles) => {
+  const cardHtml = (page, p, f, r, editing, off, tiles, cols) => {
     const open = ui('presentDetail', page);
     const on = !!(open && open.run === runOf(page) && open.fig === f.id);
     const sn = stimName(p, f.stimulus);
-    const toggle = editing ? `<button type="button" class="small-btn pc-toggle${off ? '' : ' on'}" data-act="present-card" data-fig="${esc(f.id)}" aria-pressed="${!off}">${off ? 'Hidden' : 'Shown'}</button>` : '';
+    const toggle = editing ? toggleHtml(f, off) : '';
     const reason = f.said && f.said.reason ? `<div class="pc-why">${escNb(QA.present.named(page, P.public(f.said.reason)))}</div>` : '';
     const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
     // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)
     const words = String(f.name).split(' '); let last = words.pop();
-    if (words.length && /class="nw"/.test(QA.keepUnits(esc(words[words.length - 1] + ' ' + last)))) last = words.pop() + ' ' + last;      // ("at 1 kHz": the unit with its figure)
+    // ("at 1 kHz", "at 0 dB SA-CD": the unit with its figure)
+    for (let n = 1; n <= Math.min(3, words.length); n++) if (/<\/span>\S*$/.test(QA.keepUnits(esc(words.slice(-n).concat(last).join(' '))))) { last = words.splice(-n).concat(last).join(' '); break; }
     const info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name, { name: f.name }) : '';
     // (the (i) a button of its own beside the name, never inside the name the keyboard reaches; a word joiner keeps it
     // on the name's last line)
@@ -617,12 +651,13 @@
     const stands = `<span class="pc-stands">${chips(f, tabled(p))}</span>`;
     const detail = tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : '';
     const box = (cls, inner) => `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}${cls}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}">${inner}</div>`;
-    // (the ledger's row: the same pieces, each in a column of its own; what is said of the figures under them. A right channel's figure
-    // alone stands in the right channel's column)
+    // (the ledger's row: the same pieces, each in a column of its own; what is said of the figures directly under them)
     if (ledger()) {
-      const said = rule + note + reason, per = Object.keys(f.per || {});
-      return box(graded && p.grade.own === 'fail' ? ' fail' : '', `<div class="tile-head">${name}${stim}</div><div class="pc-figs${per.length === 1 && per[0] === 'R' ? ' right' : ''}">${cellHtml(page, f, p)}</div>`
-        + `<div class="pc-state">${grade}${stands}</div><div class="pc-acts">${toggle}${detail}</div>${said ? `<div class="pc-says">${said}</div>` : ''}`);
+      const said = rule + note + reason, s = f.said || {};
+      // (a limit's "Not judged" beside a standing of the same words: said once, with the limit's hover line; a standing has none)
+      const twice = grade && !graded && s.standing === 'not judged' && String(s.words || s.standing).toLowerCase() === 'not judged';
+      return box(graded && p.grade.own === 'fail' ? ' fail' : '', `<div class="tile-head">${name}${stim}</div><div class="pc-read"><div class="pc-figs${figsClass(f, cols)}">${cellHtml(page, f, p)}</div>${said ? `<div class="pc-says">${said}</div>` : ''}</div>`
+        + `<div class="pc-state">${grade}${twice ? '' : stands}</div><div class="pc-acts">${toggle}${detail}</div>`);
     }
     // (what is said of its figures stands under them, over the foot, so that the foot is the last line of every card)
     return box('', `<div class="tile-head">${name}${stim}<span class="grow"></span>${grade}</div><div class="pc-figs">${cellHtml(page, f, p)}</div>${rule}${note}${reason}<div class="pc-foot">${stands}${toggle}${detail}</div>`);
@@ -668,7 +703,7 @@
     const own = ui('cardsOff', page) || [], toff = ((QA.S.ui.tilesOff || {})[page]) || [];
     return own.concat(((p && p.figures) || []).filter((f) => f.card && f.tile && toff.indexOf(f.tile) >= 0 && own.indexOf(f.id) < 0).map((f) => f.id));
   };
-  P.cardsOff = (page) => P.offsOf(page, P.of(page));
+  P.cardsOff = (page) => P.offsOf(page, P.of(page) || P.plannedOf(page));
   // (E, 0.39.0) what a run did not measure: on a page whose Test chooses it, the count and the choice that measures
   // every one (the names in the hover), with any left out for a reason of its own named with it
   const notRunHtml = (page, xs, said, one) => {
@@ -1106,6 +1141,7 @@
   // (0.52.0, G4) which limits the verdict shown was graded against, from the results' gradedAgainst, as the report and
   // the CSV say it (app.present.BASIS_WORDS); nothing where no channel was judged
   const basisOf = (page) => {
+    if (liveOf(page)) return '';                              // (a live view is no run: what the run before was graded against is not its)
     const g = ((QA.S.results || {})[page] || {}).gradedAgainst;
     return g === 'today' ? 'graded against today’s limits' : g === 'saved' ? 'graded against the limits saved with the run' : '';
   };
@@ -1487,10 +1523,8 @@
       : S0.limits && S0.limits.on ? `<button type="button" class="small-btn" data-act="present-regrade" data-v="on" title="${esc(REGRADE_TIP)}">Regrade against current limits</button>` : '';
     const stepsOn = p.kind === 'sweep' && P.stepsOpen(page);
     const steps = p.kind === 'sweep' ? `<button type="button" class="link" data-act="present-detail" data-fig="#steps" aria-expanded="${stepsOn}">${stepsOn ? 'Hide the ' + stepWord(p) + 's' : esc(stepsTitle(p))}</button>` : '';
-    // (0.52.0) the band and weighting menus THD+N and SNR are read in, as the live THD+N tile has them: they stay after a
-    // run, in the cards' bar
-    const menus = page === 'thd' && p.source !== 'dac' && !editing && !QA.isDigital(QA.settings()) && QA.tileMenus ? QA.tileMenus('thd', QA.settings().thd) : '';
-    const bar = `<div class="cards-bar"><button type="button" class="small-btn${editing ? ' on' : ''}" data-act="tiles-edit" aria-pressed="${editing}">${editing ? 'Done' : 'Cards'}</button>${c.offs.length && !editing ? `<span class="muted">${c.offs.length} hidden</span>` : ''}${again}${regrade}${menus}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
+    const menus = p.source !== 'dac' ? menusHtml(page, editing) : '', cols = ledger() ? ledgerCols(p, c.all) : null;
+    const bar = `<div class="cards-bar">${cardsButton(editing, c.offs.length)}${again}${regrade}${menus}<span class="grow"></span><span class="cards-links">${steps}<button type="button" class="link" data-act="present-detail" data-fig="*" aria-expanded="${allOpen}">${allOpen ? 'Hide all results' : 'All results'}</button></span></div>`;
     // (the DAC check page: its verdict line and summary table first, open, in the checks' place; the DAC as the run
     // played it after the cards)
     // (its notices after the cards: a failed check is said by the verdict line and its row, its evidence and what to
@@ -1504,7 +1538,7 @@
       + sum + (stale || p.summary || ahead ? '' : notes)
       // (what every card of the page is read against, where it is not each figure's own: said once, above them)
       + (p.pageNote ? `<div class="pc-page-note muted">${escNb(p.pageNote)}</div>` : '')
-      + `<div class="cards-box">${editing ? layoutChoice() : ''}<div class="cards${gridClass(page, list.length)}">${ledger() && list.length ? ledgerHead(p.columns) : ''}${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles)).join('')}${missing}${bar}</div></div>`
+      + `<div class="cards-box">${editing ? layoutChoice() : ''}<div class="cards${gridClass(page, list.length)}">${ledger() && list.length ? ledgerHead(cols) : ''}${list.map((f) => cardHtml(page, p, f, r, editing, c.offs.indexOf(f.id) >= 0, tiles, cols)).join('')}${missing}${bar}</div></div>`
       + (stale ? '' : laterNotes) + detailHtml(page, p, tiles) + (p.summary ? asPlayedHtml(page, p) : checksHtml(page, p));
   };
 

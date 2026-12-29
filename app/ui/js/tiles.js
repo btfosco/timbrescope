@@ -832,8 +832,10 @@
     // why they are not read there, and where instead)
     if (!settings) return '';
     const elsewhere = QA.present && QA.present.converter ? QA.present.converter(page) : '';
-    // a DAC project's page before its first run: the DAC run's own cards, empty (present.js plannedHtml)
-    const planned = QA.present && QA.present.plannedHtml && !(QA.S.live && QA.S.live.measurement === page) ? QA.present.plannedHtml(page) : '';
+    // a page before its first run: the cards a run of it gives, empty (present.js plannedHtml); nothing while they are asked for
+    const lv = !!(QA.S.live && QA.S.live.measurement === page);
+    if (T[page] && !lv && QA.asking && QA.asking(page) && !((QA.S.server || {}).current || {})[page] && !QA.S.results[page] && !QA.present.plannedOf(page)) return '';
+    const planned = QA.present && QA.present.plannedHtml && !lv ? QA.present.plannedHtml(page) : '';
     if (planned) {
       const box = document.getElementById('tiles');
       if (box) { box.classList.add('present-on'); box.classList.remove('clamped', 'stale'); }

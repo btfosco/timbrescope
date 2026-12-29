@@ -5140,6 +5140,9 @@
   {
    "name": "Result layout",
    "kind": "setting",
+   "keys": [
+    "prefs.resultLayout"
+   ],
    "hint": "How the results on a measurement page are laid out.",
    "basis": "plain engineering wording, for the owner's choice of 28 December 2026",
    "was": [],
@@ -5154,7 +5157,9 @@
    "was": [],
    "status": "decided",
    "built": true,
-   "of": [],
+   "of": [
+    "prefs.resultLayout"
+   ],
    "value": "columns",
    "shownInPlace": true
   },
@@ -5166,7 +5171,9 @@
    "was": [],
    "status": "decided",
    "built": true,
-   "of": [],
+   "of": [
+    "prefs.resultLayout"
+   ],
    "value": "ledger",
    "shownInPlace": true
   },

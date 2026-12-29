@@ -14558,13 +14558,15 @@ class Controller:
             return self._live_present(lv.meas, res)
 
     def _live_present(self, meas: Optional[str], res: dict) -> dict:
-        """A live view of a page built on its presentation whose readings are rows of tables (Noise & hum): its
-        presentation beside it (`present`), as a run's is, so the page draws the live view with its cards and tables."""
-        if meas in PR.TABLED and isinstance(res, dict) and "present" not in res:
+        """A live view (Level & distortion, Noise & hum): its presentation beside it (`present`), as a run's is, so the
+        page draws the live view with a run's cards, in the same layout."""
+        if (meas == "thd" or meas in PR.TABLED) and isinstance(res, dict) and "present" not in res:
             try:
                 # (read under today's settings: its external gain and units are today's, as a run kept from it has them)
-                res["present"] = PR.present(meas, dict({"results": res, "verdict": res.get("verdict"), "runId": None},
-                                                       **self._drawn_with(meas, self.settings)),
+                with_ = self._drawn_with(meas, self.settings)
+                if meas == "thd":
+                    with_.update(self._level_drawn(meas), extGainShown=with_["extGain"])
+                res["present"] = PR.present(meas, dict({"results": res, "verdict": res.get("verdict"), "runId": None}, **with_),
                                             "as measured", self._limits_now())
             except Exception:                          # (the tiles of the page draw it as before)
                 pass
@@ -15631,11 +15633,12 @@ class Controller:
                 return self._read_said(m, rid, busy, reads, {"measurement": m, "runId": rid, "results": None, "verdict": None,
                                                              "analysis": "as measured", "noResults": True})
             if res is None:
-                # (before the first run: the cards and views a DAC run of this page gives, for a DAC project's page)
+                # (before the first run: the cards and views a DAC run of this page gives, for a DAC project's page; else
+                # Level & distortion's own cards)
                 dac_s = self.settings.get("dac") or {}
-                planned = PR.dac_planned(m, str(dac_s.get("format") or "").upper().startswith("DSD"),
-                                         reach=ST.DAC_READ_SHARE * float(dac_s.get("capture") or 192000)) \
-                    if not rid and ST.dac_digital(self.settings) else None
+                planned = None if rid else PR.analogue_planned(m) if not ST.dac_digital(self.settings) else \
+                    PR.dac_planned(m, str(dac_s.get("format") or "").upper().startswith("DSD"),
+                                   reach=ST.DAC_READ_SHARE * float(dac_s.get("capture") or 192000))
                 return dict({"measurement": m, "runId": None, "results": None, "verdict": None}, **({"planned": planned} if planned else {}))
             v = (measured["verdict"] if measured is not None else
                  _graded(m, res, self._limits_now(), self.settings.get("moreLimits"), marginal=self._marginal_on(rid),
@@ -15768,9 +15771,7 @@ class Controller:
         if m == "thd" and not (res or {}).get("dac"):
             # (Level & distortion's level card in today's Display units, as the other pages' cards: its dBr
             # reference and the load named beside them)
-            pg, sess = dict(self.settings.get(m) or {}), self.settings.get("session") or {}
-            got = dict(got, units=str(pg.get("units") or "dBV"), dbrRef=pg.get("dbrRef"), dbrVal=pg.get("dbrVal"),
-                       load=float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0)
+            got = dict(got, **self._level_drawn(m))
         if m in PR.ANALOGUE_ONLY and rid:
             # (the run's own settings beside it, as measured and analysed again alike: CMRR's analysis reads the mains
             # its recording was made on (app.cmrr.analyse, meta["mains"]), so that mains names its CMRR there)
@@ -15892,6 +15893,13 @@ class Controller:
         return {"extGain": float(((snap or {}).get(m) or {}).get("extGain") or 0.0),
                 "units": str((self.settings.get(m) or {}).get("units") or "dBV"),
                 "dut": sess.get("dut"), "load": float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0}
+
+    def _level_drawn(self, m: str) -> dict:
+        """What Level & distortion's level card is drawn with (the lock held): today's Display units, their dBr reference
+        and the load named."""
+        pg = self.settings.get(m) or {}
+        return {"units": str(pg.get("units") or "dBV"), "dbrRef": pg.get("dbrRef"), "dbrVal": pg.get("dbrVal"),
+                "load": E.load_ohms(self.settings)}
 
     def _other_rule(self, m: str, snap: Optional[dict]) -> bool:
         """Whether run settings `snap` grade page m by another kind of rule than today's: Noise & hum grades the noise, or

@@ -28,7 +28,7 @@ from test_present_sweeps_browser import serve_sweep  # noqa: E402
 pytestmark = need_browser
 JS = P.JS + """const seen = () => { const g = $('#tiles .cards'), cards = $$('#tiles .cards > .pc').filter((c) => c.getClientRects().length), G = g && g.getBoundingClientRect();
   const out = cards.map((c) => { const b = c.getBoundingClientRect(), foot = c.querySelector('.pc-foot'), f = foot.getBoundingClientRect(), st = getComputedStyle(c), over = foot.previousElementSibling.getBoundingClientRect();
-    const lines = Array.from(c.querySelectorAll('.trow')).map((t) => { const kids = Array.from(t.children), w = kids.reduce((a, k) => a + k.getBoundingClientRect().width + parseFloat(getComputedStyle(k).marginRight), 0) + 4 * (kids.length - 1), F = t.querySelector('.tfig').getBoundingClientRect();
+    const lines = Array.from(c.querySelectorAll('.trow')).map((t) => { const kids = Array.from(t.querySelectorAll(':scope > .ch, .tread > *')), w = kids.reduce((a, k) => a + k.getBoundingClientRect().width + parseFloat(getComputedStyle(k).marginRight), 0) + 4 * (kids.length - 1), F = t.querySelector('.tfig').getBoundingClientRect();
       return [kids.some((k) => kids.some((j) => k.getBoundingClientRect().top > j.getBoundingClientRect().bottom - 3)), w <= t.getBoundingClientRect().width - 1, kids.some((k) => k.matches('.tsub') && k.getBoundingClientRect().top < F.bottom - 3 && k.getBoundingClientRect().height > 24)]; });
     const say = c.querySelector('.pc-why'), figs = c.querySelector('.pc-figs').getBoundingClientRect(), S = say && say.getBoundingClientRect();
     const det = c.querySelector('.pc-foot .pc-detail'), D = det && det.getBoundingClientRect(), stands = Array.from(c.querySelectorAll('.pc-foot .stand')).map((e) => e.getBoundingClientRect());

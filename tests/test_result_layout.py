@@ -77,3 +77,48 @@ def test_the_choice_has_its_names_on_the_list_and_its_topic_in_the_guide():
     assert {("setting", "Result layout", None), ("choice", "Stacked columns", "columns"), ("choice", "Ledger", "ledger")} <= have
     topic = json.loads((ROOT / "app/ui/help.json").read_text(encoding="utf-8"))["topics"]["result_layout"]
     assert topic["title"] == "Result layout" and "Stacked columns" in topic["paras"][0] and "Ledger" in topic["paras"][0]
+    assert "one row" in topic["paras"][0] and all(w in topic["paras"][1] for w in ("before a run", "in continuous mode", "after a run"))
+
+
+def _cards(p):
+    return [f["id"] for f in sorted(p["figures"], key=lambda f: f["order"]) if f["card"]]
+
+
+def test_level_and_distortion_has_its_cards_before_a_run_live_held_and_kept(tmp_path):
+    """One selection of cards for the four: `planned` before the first run, `present` with each live result and with the run kept from it."""
+    import time
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("Cards", {"dut": "none"})
+        ctl.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "avg": 1}})
+        ctl.connect()
+        before = ctl.results("thd")
+        plan = before["planned"]
+        assert before["runId"] is None and plan["source"] == "analogue" and plan["views"] == [] and plan["measurement"] == "thd"
+        assert all(f["name"] and f["tile"] for f in plan["figures"])
+        assert not ctl.results("noise").get("planned") and not ctl.results("fr").get("planned")              # (nothing is shown there before a run)
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+        ctl.live_start("thd")
+        end, live = time.monotonic() + 60, None
+        while live is None and time.monotonic() < end:
+            live = ctl.live_latest(0)
+            time.sleep(0.01)
+        assert "present" in live, "a live result with no presentation"
+        info = ctl.live_keep()
+        ctl.live_stop()
+        held = ctl.live_latest(0)
+        kept = ctl.results("thd")
+        assert kept["runId"] == info["id"] and not kept.get("planned")
+        assert _cards(live["present"]) == _cards(held["present"]) == _cards(kept["present"]) and len(_cards(live["present"])) >= 6
+        assert set(_cards(plan)) == {f["id"] for f in PR_cards(kept)}, (_cards(plan), _cards(kept["present"]))
+        a, b = ({f["id"]: (f["name"], sorted(f["per"])) for f in x["present"]["figures"] if f["card"]} for x in (live, kept))
+        assert a == b
+    finally:
+        ctl.shutdown()
+
+
+def PR_cards(got):
+    """The cards of a run's presentation, and those it names as not measured (`missing`)."""
+    p = got["present"]
+    miss = {x["id"] for x in p.get("missing") or []}
+    return [f for f in p["figures"] if f["card"] or f["id"] in miss]

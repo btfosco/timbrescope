@@ -1432,7 +1432,8 @@ while one runs, and the quarter of an hour counts from when a try can first be m
     selection a measured run's page makes (at most four on a page only a DAC plays; a DSD stream's own list on
     Out-of-band and Low-level, its bands cut at the capture's reach), with the graph's views only on Level & distortion;
     none for a format a page has no form of, nor for the DSD forms of Level & distortion, Noise & hum and
-    Intermodulation.
+    Intermodulation. On an analogue project, Level & distortion's carries `planned` too, with `source: "analogue"` and no
+    `views`: the cards a run of a sine on both channels shows, each with its `tile` (`analogue_planned`).
   - The recipe list (`GET /state` `recipes`, `GET /api/v1/recipes/{id}`): the built-in sequences "DAC: AES17" and "DAC:
     DSD" carry `beforeAsks: ["dac.warmupMin"]`, the setting the window asks for beside their warm-up step's Done tick
     (saved as any setting, `PATCH /settings`).
@@ -4756,7 +4757,8 @@ today's name. A run saved earlier is shown under the new names; its record is no
   `pairProducts:<pair>`, `multitoneResidue`, …; Data logging `levelDrift`, `levelSpan`, `levelJump`, `thdnMax`,
   `thdnMin`, `balance`, `hz`, and each quantity's statistics (`level:first`, `thdn:sd`, …); a DAC's `gainStability`,
   `clockPpm`, `clockDriftOverTime`, `clockSigma`. `GET /api/v1/live/latest` gives Noise & hum's live result its
-  `present` beside it, so its page draws the live view with the same cards and tables.
+  `present` beside it, so its page draws the live view with the same cards and tables. A live result of Level & distortion has its `present`
+  too, so its cards are in the layout chosen (`resultLayout`).
   Since 0.13.0 the four pages only a DAC plays, Noise modulation, Out of band, Low-level signals and J-test and jitter
   (`nmod`, `oob`, `lowlevel`, `jtest`), carry `analysis`, `gradedNow`, `drawnAgain` and `present` too (app/present_pages.py),
   are shown as measured when put on show, and `POST /api/v1/results/{nmod|oob|lowlevel|jtest}/analysis` sets their mode
@@ -7911,7 +7913,7 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   preferences as `prefs`.
   `resultLayout` (in the window as Result layout, the first line of what the button Cards opens): how every measurement page lays out
   its results, `"columns"` (Stacked columns, the default) or `"ledger"` (Ledger, one result per row). Any other value is refused with
-  400 `bad_request`. The app saves it, so it holds after a restart and with no window open. It changes no result, report or export.
+  400 `bad_request`. It holds before a run, in continuous mode and after a run. The app saves it, so it holds after a restart and with no window open. It changes no result, report or export.
 - `POST /api/v1/dialog` `{start?, kind?, types?, name?}` → `{path}` (`null` if cancelled; for `project`, `{path, folder}`, with `folder` true if it is a folder): ask the person at the window to
   choose a folder (`kind` `folder`, the default), a file to open (`open`), where to save one (`save`) or, since 0.56.0, a project's folder or
   its `.zip` (`project`). Only with a window (409 `no_window` when headless): from a script, give paths.

@@ -750,6 +750,7 @@
     setTimeout(() => { if (QA.S.server && QA.S.server.view && QA.S.server.view.page === page && QA.S.resultsKey[page] !== resultsKey(QA.S.server, page)) syncResults(page); }, 500 * n);
   };
   QA.askAgainLimit = 5;
+  QA.asking = (page) => inflight[page] !== undefined;            // (its results asked for, and not here yet)
   QA.syncResults = (page) => syncResults(page);                 // (for the window's tests: a page's results asked for)
 
   // A zoomed spectrum: the stretch on show, fetched at full resolution (once per run and box).
@@ -3000,9 +3001,23 @@
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   // Which tiles show: the window's own choice, page by page
   QA.on('tiles-more', () => { const pg = QA.page(); QA.S.ui.tilesAll = QA.S.ui.tilesAll || {}; QA.S.ui.tilesAll[pg] = !QA.S.ui.tilesAll[pg]; QA.render(); });
-  // Result layout, in what the button Cards opens: a preference of the app, as Script and sequence runs is (a click on the one in force: nothing)
-  QA.on('result-layout', (t) => { if (t.dataset.v !== QA.present.resultLayout()) call(() => QA.patch('/api/v1/prefs', { resultLayout: t.dataset.v })); });
-  QA.on('tiles-edit', () => { QA.S.ui.tilesEdit = QA.S.ui.tilesEdit === QA.page() ? null : QA.page(); QA.render(); });
+  // Result layout, in what the button Cards opens: a preference of the app, as Script and sequence runs is. A press is compared with the
+  // layout last asked for while its write is on its way (QA.S.asked, as any choice's), and the writes go out one after the other, in order
+  const LAYOUT = 'prefs.resultLayout';
+  let layoutTurn = Promise.resolve();
+  QA.on('result-layout', (t) => {
+    const v = t.dataset.v, was = QA.S.asked[LAYOUT];
+    if (v === (was ? was.v : QA.present.resultLayout())) return;
+    const mine = (QA.S.asked[LAYOUT] = { v });
+    layoutTurn = layoutTurn.then(() => call(() => QA.patch('/api/v1/prefs', { resultLayout: v }))).then((r) => { if (r) mine.answered = true; else if (QA.S.asked[LAYOUT] === mine) delete QA.S.asked[LAYOUT]; });
+  });
+  // (the keyboard goes to the first thing the button opens, the layout in force, and back to the button on Done)
+  QA.on('tiles-edit', () => {
+    const pg = QA.page(), open = QA.S.ui.tilesEdit !== pg;
+    QA.S.ui.tilesEdit = open ? pg : null;
+    QA.present.focus(pg, open ? '.cards-choose [role="radio"][aria-checked="true"]' : '[data-act="tiles-edit"]');
+    QA.render();
+  });
   QA.on('tile-toggle', (t) => {
     const pg = QA.page(), k = t.dataset.key, cur = (QA.S.ui.tilesOff[pg] || []).slice();
     // (0.52.0) a tile hidden by its cards (QA.tilesOffOf) shown again shows those cards too: one choice for both
@@ -3023,7 +3038,7 @@
   // each opener of the page drawn from its presentation: its state, then the page drawn again with the focus put back
   // on the same control (a Detail's close: back on its card's Detail, the first of the two in the page)
   QA.on('present-detail', (t) => {
-    const pg = QA.page(), run = (QA.S.results[pg] || {}).runId;
+    const pg = QA.page(), run = QA.present.runOf(pg);              // (a live view's openers are its own: "live")
     if (t.dataset.fig === '*') {
       // every reading: opened or closed as it shows now (the tiles' own "all readings" may have opened it)
       const u = QA.S.ui.presentDetail || (QA.S.ui.presentDetail = {}), open = QA.present.everyOpen(pg);
@@ -3034,16 +3049,16 @@
     QA.render();
   });
   QA.on('present-checks', () => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = !QA.present.checksOpen(pg); QA.present.focus(pg, '[data-act="present-checks"]'); QA.render(); });
-  QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: (QA.S.results[pg] || {}).runId, id: t.dataset.id, f: 'id' }); QA.present.focus(pg, '[data-act="present-check"][data-id="' + CSS.escape(t.dataset.id) + '"]'); QA.render(); });
+  QA.on('present-check', (t) => { const pg = QA.page(), u = QA.S.ui.presentChecks || (QA.S.ui.presentChecks = {}); u[pg] = true; presentToggle('presentCheck', pg, { run: QA.present.runOf(pg), id: t.dataset.id, f: 'id' }); QA.present.focus(pg, '[data-act="present-check"][data-id="' + CSS.escape(t.dataset.id) + '"]'); QA.render(); });
   // a cell of the checks by tone: its reason under the table (again: put away)
-  QA.on('present-cell', (t) => { const pg = QA.page(); presentToggle('presentCell', pg, { run: (QA.S.results[pg] || {}).runId, row: t.dataset.row, part: t.dataset.part, f: 'key', key: t.dataset.row + '|' + t.dataset.part }); QA.present.focus(pg, '[data-act="present-cell"][data-row="' + CSS.escape(t.dataset.row) + '"][data-part="' + CSS.escape(t.dataset.part) + '"]'); QA.render(); });
+  QA.on('present-cell', (t) => { const pg = QA.page(); presentToggle('presentCell', pg, { run: QA.present.runOf(pg), row: t.dataset.row, part: t.dataset.part, f: 'key', key: t.dataset.row + '|' + t.dataset.part }); QA.present.focus(pg, '[data-act="present-cell"][data-row="' + CSS.escape(t.dataset.row) + '"][data-part="' + CSS.escape(t.dataset.part) + '"]'); QA.render(); });
   // a notice's evidence: the checks open at its first row (a row of the whole run opens; a row by tone, its first cell
   // that is not confirmed is chosen)
   QA.on('present-notice', (t) => { QA.present.openNotice(QA.page(), t.dataset.id); QA.render(); });
   QA.on('present-card', (t) => {
     const pg = QA.page(), u = QA.S.ui.cardsOff || (QA.S.ui.cardsOff = {}), cur = (u[pg] || []).slice(), id = t.dataset.fig;
     // (0.52.0) one choice for the run's cards and the live tiles: what is off is either's, and a change is made in both
-    const p = QA.present.of(pg), figs = ((p && p.figures) || []).filter((f) => f.card), f = figs.find((x) => x.id === id);
+    const p = QA.present.of(pg) || QA.present.plannedOf(pg), figs = ((p && p.figures) || []).filter((f) => f.card), f = figs.find((x) => x.id === id);
     const toff = (QA.S.ui.tilesOff[pg] || []).slice(), tile = f && f.tile;
     if (QA.present.cardsOff(pg).indexOf(id) >= 0) {
       const i = cur.indexOf(id);

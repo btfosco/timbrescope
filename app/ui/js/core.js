@@ -159,7 +159,7 @@ window.QA = (() => {
   // A figure and its unit kept on one line where they are written (a tile's note, a table's cell): the pair in a span
   // that doesn't wrap, the words themselves unchanged. `html` is already escaped; a match starts only at a number's
   // first digit, so a long run of digits is read once.
-  const FIG_UNIT = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
+  const FIG_UNIT = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:dB SA-CD|dB FS peak|dB\(V\/FS\)|[mµnp]?V\/√Hz|[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
   // (and a count of points with its prefix: "64k points" never parts as "64k" / "points")
   const FIG_COUNT = /(?<![\d.,])\d[\d.,]*[kM] points\b/g;
   QA.keepUnits = (html) => String(html).replace(FIG_UNIT, (x) => `<span class="nw">${x.replace(/^-(?=\d)/, '−')}</span>`).replace(FIG_COUNT, (x) => `<span class="nw">${x}</span>`);
@@ -729,10 +729,12 @@ window.QA = (() => {
   };
   // A channel's chip as the page writes it ("L", "R"), said by the channels' names the settings give them (Left, Right,
   // Both): the letters seen, the names heard; what the chip holds
-  QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both', 'L×R': 'Both inputs, cross-correlated' };
+  QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both', 'L×R': 'Both inputs, cross-correlated', 'L→R': 'Left driven, heard on the right', 'R→L': 'Right driven, heard on the left',
+    'R−L': 'Right less left', 'L−R': 'Left less right', 'L over R': 'Left over right' };
   // a channel's mark as the window shows it: a reading of the two channels together is "Both" (it was "LR")
   QA.chShown = (ch) => (ch === 'LR' ? 'Both' : ch);
-  QA.chSaid = (ch) => (QA.chShown(ch) === QA.CH_SAID[ch] ? QA.esc(QA.CH_SAID[ch]) : QA.CH_SAID[ch] ? `<span aria-hidden="true">${QA.esc(QA.chShown(ch))}</span><span class="sr">${QA.CH_SAID[ch]}</span>` : QA.esc(ch));
+  // (as: the words heard in their place, where the page's column is of something else than the channel: "Left over right")
+  QA.chSaid = (ch, as) => { const said = as || QA.CH_SAID[ch], shown = QA.chShown(ch); return !said || said === shown ? QA.esc(shown) : `<span aria-hidden="true">${QA.esc(shown)}</span><span class="sr">${QA.esc(said)}</span>`; };
   // A line a screen reader reads as a thing's description (aria-describedby): kept once, in a hidden list of its own
   // (index.html #saidTips), by an id made of its words; the words are the hover line's, never other words
   QA.tipId = (text) => {

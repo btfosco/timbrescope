@@ -2605,15 +2605,15 @@
   "tiles_choose": {
    "title": "Choosing which cards show",
    "paras": [
-    "Click Cards, under the cards, to hide the cards you never look at, or to bring them back. Each card gets a Shown / Hidden button; Done when you’re finished. Hidden cards are still measured; they just aren’t drawn. (On some pages of earlier versions, this button was named Tiles.)",
+    "Click Cards, under the cards, to hide the cards you never look at, or to bring them back. Each card gets a Shown / Hidden button; Done when you’re finished. Hidden cards are still measured; they just aren’t drawn. (On some pages of earlier versions, this button was named Tiles.) Result layout, the first line of what Cards opens, sets how the results of every page are laid out.",
     "The window remembers the choice page by page, on this Mac; it isn’t part of a project, and reports and the API still carry every result. One choice serves the cards of a run and the cards of continuous mode: a card hidden in one stays hidden in the other, and after a run."
    ]
   },
   "result_layout": {
    "title": "Result layout",
    "paras": [
-    "Stacked columns suits the usual six to nine results and a wide page. Ledger suits many results: each has one line, with left beside right.",
-    "The app remembers the choice, and it applies to every measurement page. Both layouts show the same results."
+    "Stacked columns suits the usual six to nine results and a wide page. Ledger suits many results: each has one row, with left beside right.",
+    "The app remembers the choice. It applies wherever a measurement page shows its results: before a run, in continuous mode and after a run. Both layouts show the same results."
    ]
   },
   "lt_tran": {
