@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Optional
 
 APP_NAME = "Timbrescope"
-# The one place the version is set (dac.__version__ follows it; tests/test_version.py holds them together). MAJOR.MINOR.
+# The one place the version is set (dac.__version__ follows it; tests/test_version.py holds them together). pyproject.toml
+# reads it from this file's text without running it: keep it a plain string, assigned once. MAJOR.MINOR.
 # PATCH: MINOR for a release to main that adds a measurement or feature or can move a reading, a verdict, a standing or
 # what an export carries; PATCH for one that moves no reading; each release a heading in docs/changes.md and a tag.
 APP_VERSION = "0.73.0"

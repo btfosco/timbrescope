@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "timbrescope"
-version = "0.0.1"
-description = "Direct USB driver and measurement engine for the QuantAsylum QA403, for macOS"
-requires-python = ">=3.9"
+dynamic = ["version"]
+description = "A Mac app for the QuantAsylum QA403 audio analyzer, which it drives directly over USB"
+requires-python = ">=3.12"
 dependencies = ["numpy>=1.26", "libusb1>=3.1"]
 
 [project.optional-dependencies]
@@ -17,6 +17,9 @@ dev = ["pytest>=8", "pytest-xdist>=3"]
 packages = ["qa403", "app", "dac", "dac.signals", "dac.files", "dac.dsd", "dac.native", "dac.sim", "dac.sink", "dac.clock",
             "dac.meas"]
 
+[tool.setuptools.dynamic]
+version = { attr = "app.APP_VERSION" }    # read from the text of app/__init__.py: a plain string there, so nothing is imported
+
 [tool.setuptools.package-data]
-app = ["ui/*.html", "ui/*.css", "ui/*.json", "ui/js/*.js", "recipes/*.json"]
+app = ["ui/*.html", "ui/*.css", "ui/*.json", "ui/*.png", "ui/js/*.js", "recipes/*.json"]
 "dac.native" = ["*.c"]

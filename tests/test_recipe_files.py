@@ -209,6 +209,6 @@ def test_without_a_folder_the_built_in_recipes_are_listed_and_the_user_s_kept_in
 
 
 def test_the_package_ships_the_recipe_files():
-    from tests.pyproject_reader import setuptools_tables      # tomllib where Python has it (3.11 on), else its reader
+    from tests.pyproject_reader import setuptools_tables
     data = setuptools_tables()["package-data"]["app"]
     assert "recipes/*.json" in data and RC.__file__.endswith("recipes.py")     # the folder of files beside the module, not instead of it

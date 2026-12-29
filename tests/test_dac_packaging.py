@@ -1,34 +1,11 @@
-"""The package list in pyproject.toml and the folders under dac/ agree, so that installing the program works: setuptools
-refuses a listed package whose folder is missing, and leaves out of the install a folder that is not listed.
-
-pyproject.toml is read by tests/pyproject_reader.py: with tomllib where Python has it (3.11 on) and otherwise by its
-small reader, so that the file runs on every Python the program supports (3.9 on).
+"""pyproject.toml agrees with the program: the package list with the folders under dac/ (setuptools refuses a listed
+package whose folder is missing, and leaves out of the install a folder that is not listed), the package data with the
+files the program reads from its own folders, and what it says of the Python needed; and it names no licence.
 
 Nothing here comes from a publication: these are the program's own packaging checks [design 14]."""
-from tests.pyproject_reader import ROOT, plain_toml as _plain_toml, setuptools_tables as _setuptools, tomllib
+import fnmatch
 
-
-def test_the_reader_without_tomllib_reads_what_tomllib_reads():
-    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    plain = _plain_toml(text)
-    assert "dac.dsd" in plain["packages"] and plain["package-data"]["dac.native"] == ["*.c"]
-    if tomllib is not None:
-        st = tomllib.loads(text)["tool"]["setuptools"]
-        assert plain["packages"] == st["packages"] and plain["package-data"] == st["package-data"]
-
-
-def test_the_reader_takes_true_and_false_and_leaves_out_what_it_cannot_read():
-    """Keys setuptools' tables may also hold: a boolean is read, an inline table is left out, and neither stops the
-    lists from being read (a boolean made the first reader raise, failing every packaging test)."""
-    text = ('[project]\nname = "x"\n[tool.setuptools]\ninclude-package-data = true\nzip-safe = false\n'
-            'packages = ["a",\n  "a.b"]  # two\nplatforms = { any = 1 }\n'
-            '[tool.setuptools.package-data]\n"a.b" = ["*.c"]\n[tool.other]\npackages = ["no"]\n')
-    got = _plain_toml(text)
-    assert got == {"include-package-data": True, "zip-safe": False, "packages": ["a", "a.b"],
-                   "package-data": {"a.b": ["*.c"]}}
-    if tomllib is not None:
-        st = tomllib.loads(text)["tool"]["setuptools"]
-        assert {k: v for k, v in st.items() if k != "platforms"} == got
+from tests.pyproject_reader import ROOT, pyproject, setuptools_tables as _setuptools
 
 
 def test_every_listed_package_is_a_folder_with_an_init():
@@ -51,6 +28,42 @@ def test_package_data_names_listed_packages():
     st = _setuptools()
     for name in st.get("package-data", {}):
         assert name in st["packages"], f"package data given for {name}, which pyproject does not list"
+
+
+def test_every_file_the_packages_hold_beside_their_code_is_package_data():
+    """The window's pages, scripts and icon, the recipes and the C source are read from beside the code (app/server.py,
+    app/canned.py, app/terms.py, app/report.py, app/__main__.py, dac/native): each must be installed with it."""
+    st = _setuptools()
+    packages = {n: ROOT.joinpath(*n.split(".")) for n in st["packages"]}
+    held = []
+    for top in ("app", "dac", "qa403"):
+        for p in sorted((ROOT / top).rglob("*")):
+            rel = p.relative_to(ROOT)
+            if p.is_dir() or p.suffix in (".py", ".pyc") or any(x.startswith(".") or x == "__pycache__" for x in rel.parts):
+                continue
+            name, d = max(((n, d) for n, d in packages.items() if d in p.parents), key=lambda x: len(x[1].parts))
+            parts = p.relative_to(d).parts                      # (a pattern's * stops at a folder, as setuptools' does)
+            if not any(len(g.split("/")) == len(parts) and all(map(fnmatch.fnmatchcase, parts, g.split("/")))
+                       for g in st["package-data"].get(name, ())):
+                held.append(str(rel))
+    assert (ROOT / "app" / "ui" / "icon.png").is_file()
+    assert not held, f"files the package data patterns in pyproject.toml leave out of an install: {held}"
+
+
+def test_what_pyproject_says_of_the_program():
+    """The Python the app's code needs (app/controller.py holds an f-string only 3.12 on can read), and the program
+    described, not its driver alone."""
+    p = pyproject()["project"]
+    assert p["requires-python"] == ">=3.12"
+    assert "Mac app" in p["description"] and "QA403" in p["description"]
+
+
+def test_the_program_names_no_licence():
+    """The maintainer's decision of 28 December 2026: the program has no licence, all rights are reserved."""
+    p = pyproject()["project"]
+    assert "license" not in p and "license-files" not in p
+    assert not [c for c in p.get("classifiers", ()) if c.startswith("License")]
+    assert not (ROOT / "LICENSE").exists()
 
 
 def test_a_test_run_keeps_the_compiled_library_out_of_the_home_folder():
