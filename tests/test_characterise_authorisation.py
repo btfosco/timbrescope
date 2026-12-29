@@ -171,7 +171,7 @@ def test_a_reconnect_to_another_unit_is_never_adopted_for_the_job_never_arms_and
         info = real_open(self)
         opened["n"] += 1
         return info if opened["n"] == 1 else dataclasses.replace(info, serial="FAKE_0002")
-    writes = []                                               # registers written to the replacement: none at all
+    writes = []                                               # registers connect() and later calls wrote to the replacement: none
     real_write = FakeAnalyzer.write_register
 
     def write(self, reg, value):
@@ -191,7 +191,7 @@ def test_a_reconnect_to_another_unit_is_never_adopted_for_the_job_never_arms_and
     assert j["state"] == "cancelled" and "another analyzer" in (j.get("cancelReason") or ""), j
     assert armed and armed[0][1] == "FAKE_0001"                                   # the first arming happened ...
     assert not [a for a in armed if a[1] == "FAKE_0002"], armed                    # ... the replacement never armed
-    assert writes == [], writes                     # its serial read before anything was written to it (a rate click)
+    assert writes == [], writes                     # its serial read before connect() set it up (a rate click)
     assert CH.kept(ctl.store, 48000, "unbalanced", unit="FAKE_0002") is None
     assert CH.kept(ctl.store, 96000, "unbalanced", unit="FAKE_0002") is None
     # consistent afterwards: the driver in use and the settings' rate agree

@@ -276,13 +276,14 @@ class QA403:
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self, expect_serial: Optional[str] = None) -> DeviceInfo:
         """Open the analyzer and set it up. expect_serial: the unit it must be; another serial, or none readable, is
-        closed again before anything is written to it (writing the sample rate clicks the outputs): OtherUnit."""
+        closed again before it is set up (writing the sample rate clicks the outputs): OtherUnit. The transport's open has
+        by then written the stop command to it (UsbTransport._recover), and no other register."""
         self._not_live()                          # (a stream that would not stop is still open on this connection: close)
         info = self.transport.open()
         if expect_serial is not None and (not info.serial or info.serial != expect_serial):
             self.transport.close()
-            raise OtherUnit("The analyzer opened is another one, or one whose serial can't be read: nothing was written "
-                            "to it.")
+            raise OtherUnit("The analyzer opened is another one, or one whose serial can't be read. Only the stop "
+                            "command, which is sent whenever an analyzer is opened, was written to it.")
         try:
             self._verify_link()
             self._rest()

@@ -48,8 +48,8 @@ class AboveCeiling(QA403Error):
 
 
 class OtherUnit(QA403Error):
-    """The analyzer opened is not the one expected (another serial, or none readable): closed again, nothing written to
-    it."""
+    """The analyzer opened is not the one expected (another serial, or none readable): closed again, with only the
+    stop command written to it, which opening any analyzer sends."""
 
 
 class Silenced(QA403Error):

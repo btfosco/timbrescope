@@ -12306,7 +12306,7 @@ class Controller:
                      and not job.cancel.is_set())
             to384 = int(rate) == P.CAPTURE_RATE
             try:
-                # the unit that owns the job, checked before anything is written to the one opened; at 384 kHz always
+                # the unit that owns the job, checked before the one opened is set up; at 384 kHz always
                 # the unit it replaces, by its serial, and then its firmware
                 # (the job's unit even while a cancel tears the job down: the way back opens no other analyzer)
                 mine = (job is not None and job.kind in ("characterise", "check384")
