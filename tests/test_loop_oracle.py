@@ -203,7 +203,7 @@ def test_a_tone_missing_at_the_crossover_is_a_gap_by_whatever_way_it_went(how):
 
 
 def test_nothing_past_a_gap_on_the_far_side_of_the_peak_reaches_a_margin():
-    # 0 dB at 60 dB's peak at 1 kHz; under it the phase passes +180 over 0 dB, but behind a gap; above it all is seen
+    # 40 dB at the peak, 1 kHz; under it the phase passes +180 over 0 dB, but behind a gap; above it all is seen
     f = np.geomspace(100, 10000, 41)
     x = np.log10(f / 1000)
     g = np.where(x < 0, 40 + 20 * x, 40 - 60 * x)
