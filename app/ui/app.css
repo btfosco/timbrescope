@@ -1076,6 +1076,8 @@ td.stream { text-align: left; }
 .elsewhere-act { margin-top: 8px; }
 .pc-page-note { font-size: 12.5px; margin: 0 2px 8px; }
 .cards-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: -2px; font-size: 12px; }
+/* (a sentence among the buttons takes a second line of its own before a button or the links go to one) */
+.cards-bar > :is(.muted, .mode-on, .mode-busy, .mode-failed) { flex: 1000 1 200px; max-width: max-content; }
 
 /* a figure's standing, in words (colour only repeats what the word says) */
 .stand { flex: 0 0 auto; font-size: 10.5px; font-weight: 600; line-height: 16px; padding: 0 7px; border-radius: 8px; border: 1px solid transparent; white-space: nowrap; }
@@ -1524,8 +1526,8 @@ details.menu:not([open]) > .menu-items { display: none; }
 .ledger .pc-figs.right > :only-child { grid-column: 2; }
 .ledger .pc-figs.across { display: flex; flex-flow: row wrap; column-gap: 20px; }          /* (figures of no column: side by side from the left) */
 /* (every mark in a column of one width, that of "Both", so the figures start on one line whatever their marks, and a second figure that has
-   no room beside the first goes under it; what is said of the figures starts there too) */
-.ledger { --mark: 34px; }
+   no room beside the first goes under it; what is said of the figures starts there too. On a page with the mark "L over R", its width) */
+.ledger { --mark: 34px; } .ledger:has(.ch.wide) { --mark: 54px; } .ledger .ch { white-space: nowrap; }
 .ledger .pc .trow { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr); column-gap: 6px; align-items: baseline; } .ledger .pc .trow:not(:has(> .ch)) { display: block; }
 .ledger .pc .trow .tval { font-size: 16px; } .ledger .pc .trow .ch { align-self: baseline; justify-self: start; margin-right: 0; }
 .ledger .pc .trow .tread { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; min-width: 0; } .ledger .pc .trow .tsub { margin-left: 0; text-align: left; }

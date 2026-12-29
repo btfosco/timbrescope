@@ -615,7 +615,7 @@
     // (a channel's chip said by the channel's name, or by what its column is of: "L" read as a letter means nothing; a figure with no
     // chip says what it is of to a reader alone)
     const col = cols.length > 1 ? cols.find((c) => c[0] === ch && c[1] !== ch) : null, as = col ? col[1].replace(/\bL\b/g, 'left').replace(/\bR\b/g, 'right').replace(/^./, (x) => x.toUpperCase()) : '';
-    const badge = f.count || one ? `<span class="sr">${esc(f.count ? 'Count' : cols[0][1])}: </span>` : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : ch === 'LR' ? 'n both' : 'n'}">${QA.chSaid(ch, as)}</span>`;
+    const badge = f.count || one ? `<span class="sr">${esc(f.count ? 'Count' : cols[0][1])}: </span>` : `<span class="ch ${ch === 'L' ? 'l' : ch === 'R' ? 'r' : ch === 'LR' ? 'n both' : ch === 'L over R' ? 'n wide' : 'n'}">${QA.chSaid(ch, as)}</span>`;
     return `<div class="trow">${badge}<span class="tread"><span class="tfig nw"><span class="tval num${v === '—' ? ' dash' : ''}${QUALIFIED.test(v) ? ' of' : ''}">${wrapText(v)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}</span>${c.alt ? `<span class="tsub num">${escNb(unsigned0(c.alt))}</span>` : ''}${where}${why}${c.span && v !== '—' ? `<span class="tsub num">${esc(QA.present.named(page, P.public(c.span)))}</span>` : ''}</span></div>`;
   }).join('');
   const cardHtml = (page, p, f, r, editing, off, tiles, cols) => {

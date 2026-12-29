@@ -280,9 +280,11 @@ def test_each_figure_is_under_the_heading_of_its_channel_and_says_what_it_is_of(
         await layout('columns'); const c = lefts().map((x) => x.map((y) => y[0])); await layout('ledger'); back();
         put([[{ 'R→L': an('5', 'dB'), 'L→R': an('4', 'dB') }], [{ 'L→R': an('4', 'dB'), 'R→L': an('5', 'dB') }]]); const d = { rows: rows(), at: lefts() }; back();
         put([[{ R: an('2', 'dB'), L: an('1', 'dB') }], [{ L: an('1', 'dB') }]], [['L', 'L over R'], ['R', 'R, the reference']]); const e = { rows: rows(), at: lefts(), said: said() }; back();
-        return { a, c, d, e };""")
-    a, d, e = got["a"], got["d"], got["e"]
-    for x in (a, d, e):
+        put([[{ 'L over R': an('1', 'dB') }], [{ L: an('2', 'dB') }], [{ LR: an('3', 'Hz') }]], [['L', 'L over R'], ['R', 'R, the reference']]);
+        const g = { rows: rows(), nums: $$('#tiles .tval').map((v) => Math.round(R(v).left)), marks: $$('#tiles .trow .ch').map((m) => [text(m), Math.round(R(m).height), R(m).right <= R(m.parentElement.querySelector('.tval')).left]) }; back();
+        return { a, c, d, e, g };""")
+    a, d, e, g = got["a"], got["d"], got["e"], got["g"]
+    for x in (a, d, e, g):
         assert ruled(x["rows"]) is False
     left, right = a["at"][0][0][1], a["at"][0][1][1]
     assert right - left > 150
@@ -298,6 +300,7 @@ def test_each_figure_is_under_the_heading_of_its_channel_and_says_what_it_is_of(
     assert d["at"][0] == d["at"][1] == [["4", round(d["rows"]["head"][1][1])], ["5", round(d["rows"]["head"][2][1])]], d["at"]
     assert [w for w, *_ in e["rows"]["head"]] == ["Result", "L over R", "R, the reference", "Status"]
     assert [x[0] for x in e["at"][0]] == ["1", "2"] and e["said"][0] == ["Left over right1dB", "Right, the reference2dB"]
+    assert len(set(g["nums"])) == 1 and len({h for _, h, _ in g["marks"]}) == 1 and all(clear for *_, clear in g["marks"]), g            # (the long mark on one line too)
 
 
 LONGEST = """const two = (x) => ({ L: x, R: Object.assign({}, x) }), long = [[two(dac('< −116.7 dB(V/FS)'))], [two(an('< 100.3', 'nV/√Hz'))], [two(dac('−111 dBV CCIR-RMS'))], [{ L: an('−113.043', 'dBV'), R: dac('−41.2 dB SA-CD') }], [{ LR: dac('> +2.03 dB FS peak') }], [{ LR: dac('< −110 dBV CCIR-RMS') }]].map((x) => [x[0], { said: { per: { L: 'limited by the analyzer', R: 'below the noise' } } }]);
@@ -309,7 +312,7 @@ def test_the_longest_figures_and_units_are_whole_at_the_least_width_of_the_wide_
     """Each with its bound's sign, its unit and its channel's mark, in both columns: at 760 px, a pixel either side, at 370, and in a stacked card of 220 px."""
     got = page(PUT + LONGEST + """await layout('ledger'); await show('noise'); put(long); const out = {}, size = async (w) => { $('#tiles .cards-box').style.width = w ? w + 'px' : ''; await new Promise((r) => setTimeout(r, 60)); };
         for (const w of [370, 759, 760, 761, 1100]) { await size(w); out[w] = rows(); }
-        await size(760); out.lines = $$('#tiles .pc').map((c) => Array.from(c.querySelectorAll('.tval')).map((v) => Math.round(R(v).height / R(v.querySelector('.nw') || v).height)));
+        await size(760); out.lines = $$('#tiles .pc').map((c) => Array.from(c.querySelectorAll('.tval')).map((v) => { const g = document.createRange(); g.selectNodeContents(v); return new Set(Array.from(g.getClientRects()).filter((r) => r.width > 1).map((r) => Math.round(r.top / 8))).size; }));
         await layout('columns'); out.cards = {}; for (const w of [220, 370]) { await size(w); draw(); await size(w); out.cards[w] = $$('#tiles .pc').map((c) => { const b = R(c); return [R(c).width, Array.from(c.querySelectorAll('.tval, .tval > .nw, .tunit, .tqual, .tsub')).filter((e) => R(e).right > b.right - 8 || R(e).left < b.left).map(text)]; }); }
         await size(0); back(); return out;""", 1728)
     assert [ruled(got[str(w)]) for w in (370, 759, 760, 761, 1100)] == [True, True, False, False, False]
@@ -336,10 +339,14 @@ def test_the_words_of_the_status_column_have_room(page):
 
 @pytest.mark.parametrize("page", ("dc",), indirect=True)
 def test_a_figure_no_limit_could_judge_says_so_once_in_the_ledger(page):
-    got = page("""await layout('ledger'); await QA.patch('/api/v1/settings', { limits: { on: true } }); await show('thd'); const p = QA.present.of('thd'), r = QA.S.results.thd, was = [r.verdict, r.ungraded, p.gradeFigure], f = p.figures.filter((x) => x.card)[0], said = f.said;
-        r.verdict = null; r.ungraded = { L: 'No reading on the left.', R: 'No reading on the right.' }; p.gradeFigure = f.id; const out = {}, one = () => { const c = $('#tiles .pc[data-fig="' + f.id + '"]'); return [Array.from(c.querySelectorAll('.fv, .stand')).map(text), c.querySelector('.fv') && c.querySelector('.fv').dataset.tip]; };
-        for (const [k, s] of [['same', { standing: 'not judged' }], ['other', { standing: 'below the noise' }]]) { f.said = s; for (const v of ['ledger', 'columns']) { await layout(v); draw(); out[k + ' ' + v] = one(); } }
-        f.said = said; r.verdict = was[0]; r.ungraded = was[1]; p.gradeFigure = was[2]; return out;""")
+    got = page("""await layout('ledger'); await QA.patch('/api/v1/settings', { limits: { on: true } }); await show('thd'); let f = null;
+        const out = {}, one = () => { const c = $('#tiles .pc[data-fig="' + f.id + '"]'); return [Array.from(c.querySelectorAll('.fv, .stand')).map(text), c.querySelector('.fv') && c.querySelector('.fv').dataset.tip]; };
+        for (const [k, s] of [['same', { standing: 'not judged' }], ['other', { standing: 'below the noise' }]]) for (const v of ['ledger', 'columns']) { await layout(v);
+            // (the page may read its run again after the limits are set: the run as it is now, changed, drawn and read with no wait between)
+            const p = QA.present.of('thd'), r = QA.S.results.thd, was = [r.verdict, r.ungraded, p.gradeFigure]; f = p.figures.filter((x) => x.card)[0]; const said = f.said;
+            r.verdict = null; r.ungraded = { L: 'No reading on the left.', R: 'No reading on the right.' }; p.gradeFigure = f.id; f.said = s; draw(); out[k + ' ' + v] = one();
+            f.said = said; r.verdict = was[0]; r.ungraded = was[1]; p.gradeFigure = was[2]; }
+        return out;""")
     tip = "No reading on the left. No reading on the right."
     assert got["same ledger"] == [["Not judged"], tip], got
     assert got["same columns"][1] == got["other ledger"][1] == tip and len(got["other ledger"][0]) == 2 and "below noise floor" in got["other ledger"][0][1], got
