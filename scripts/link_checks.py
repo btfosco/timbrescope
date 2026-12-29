@@ -5,7 +5,7 @@ with the pings counted and the recording checked for glitches (a lost or repeate
 tone), then a check that the analyzer still answers. What it found on 10 Nov 2026 is in docs/protocol.md, "Register
 traffic during an acquisition".
 
-    python scripts/link_checks.py --by "<who confirmed the loopback hookup, and how>" --out captures/<folder>
+    python scripts/link_checks.py --by "<who confirmed the loopback hookup, and how>" --out ~/timbrescope-checks/<folder>
 """
 from __future__ import annotations
 

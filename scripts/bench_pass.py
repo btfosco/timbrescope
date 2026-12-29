@@ -7,7 +7,7 @@ everything a run gives back afterwards (record, CSV, every view, the recording, 
 Start the app first (python -m app --headless). It plays on both channels, so it runs only with --by saying who
 confirmed the hookup at the bench, and how; the hookup must be a loopback (cables only):
 
-    python scripts/bench_pass.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-11_bench_pass
+    python scripts/bench_pass.py --by "Sam, at the bench: balanced stereo loopback" --out ~/timbrescope-checks/2026-11-11_bench_pass
 
 Not here, because a loopback can't do them: output impedance and a recipe's steps into several loads (a device with loads),
 common-mode rejection (the inputs rewired between passes), impedance (the jig). Writes summary.txt and results.json;
@@ -288,7 +288,7 @@ def main() -> int:
         (out / "report.pdf").write_bytes(pdf)
         expect(pdf[:4] == b"%PDF" and rep.get("pages", 0) >= len(ids[:12]), f"a report of {len(ids[:12])} runs: {rep.get('pages')} pages, graded {rep.get('grades')}")
         import tempfile
-        arch = str(Path(tempfile.mkdtemp(prefix="qa403-bench-")) / "runs.qa403runs")     # megabytes of recordings: not for captures/
+        arch = str(Path(tempfile.mkdtemp(prefix="qa403-bench-")) / "runs.qa403runs")     # megabytes of recordings: not for the --out folder
         ex = c.export_runs(ids[:3], arch)
         arch = ex.get("path", arch)                     # the archive takes its own extension
         inside = c.runs_in(arch)

@@ -4,8 +4,8 @@ Tools that are run by hand from the top folder of the repository, with the progr
 them are in use. [docs/testing.md](../docs/testing.md) says when to use each check, and with which options.
 
 **Read before you run.** The scripts under [For a real analyzer](#for-a-real-analyzer) open the analyzer or play a tone.
-Only a person at the bench runs them. Four of them do their work as soon as Python loads the file, so do not import them
-either; the table marks them.
+Only a person at the bench runs them. Four of them have no `--help` and start their work all the same when asked for
+it; the table marks them.
 
 ## For development
 
@@ -33,14 +33,14 @@ These need no analyzer.
 
 | Script | How it reaches the analyzer |
 |---|---|
-| `hw_check.py`, `live_check.py` | The driver, directly. **Opens the analyzer as soon as it is run or imported.** |
-| `loopback_sweeps.py`, `stepped_check.py` | The driver, directly. Runs as soon as it is loaded, and asks for YES first. |
+| `hw_check.py`, `live_check.py` | The driver, directly. **Opens the analyzer as soon as it is run.** No `--help`. |
+| `loopback_sweeps.py`, `stepped_check.py` | The driver, directly. Asks for YES before it opens the analyzer. No `--help`. |
 | `link_checks.py`, `settling_checks.py` | The driver, directly |
 | `app_api_check.py`, `bench_pass.py` | The HTTP API of a running app |
 | `drive_check.py`, `wave_check.py`, `imd_check.py`, `xtalk_check.py`, `ir_check.py`, `analysis_check.py`, `peaks_noise_check.py`, `live_overlap_check.py`, `glitch_check.py` | The HTTP API of a running app |
 
-Give `--out` (or the folder argument) a folder outside the repository. The scripts' own help still suggests `captures/…`:
-this is known, and not yet put right.
+Give `--out` (or the folder argument) a folder outside the repository. Without a folder, the four scripts that
+take it as an argument write to `~/timbrescope-checks/<date>_<name>`.
 
 What each one measures, and how it asks for the confirmation of the hookup, is in
 [docs/testing.md](../docs/testing.md#checks-on-a-real-analyzer).

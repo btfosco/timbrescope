@@ -10,7 +10,7 @@ A loopback is needed, and the hookup confirmed by a person (--by). Levels stay a
 What both found on 10 Nov 2026 is in docs/protocol.md: "The attenuator's release is prompt on the unit tested" and
 "Sample-rate changes".
 
-    python scripts/settling_checks.py --by "<who confirmed the hookup, and how>" --out captures/<folder> [attenuator|relock|both]
+    python scripts/settling_checks.py --by "<who confirmed the hookup, and how>" --out ~/timbrescope-checks/<folder> [attenuator|relock|both]
 """
 from __future__ import annotations
 

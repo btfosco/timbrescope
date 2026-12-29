@@ -5,7 +5,7 @@ out, and live mode probing then streaming. On a loopback the gain is 0 dB, so 0.
 Start the app first (python -m app --headless). Tones play on both channels, never above 0 dBV at the device, so it
 runs only with --by saying who confirmed the hookup at the bench, and how:
 
-    python scripts/drive_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_drive_hw
+    python scripts/drive_check.py --by "Sam, at the bench: balanced stereo loopback" --out ~/timbrescope-checks/2026-11-10_drive_hw
 
 Watts need a device with its load named, so they are tested on the simulator (tests/test_drive.py), not here."""
 from __future__ import annotations

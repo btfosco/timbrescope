@@ -5,7 +5,7 @@ must hold 5 s of the tone, continuous.
 Start the app first (python -m app --headless). It plays a tone, so it runs only with --by saying who confirmed the
 hookup at the bench, and how:
 
-    python scripts/glitch_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_glitch_hw"""
+    python scripts/glitch_check.py --by "Sam, at the bench: balanced stereo loopback" --out ~/timbrescope-checks/2026-11-10_glitch_hw"""
 from __future__ import annotations
 
 import argparse

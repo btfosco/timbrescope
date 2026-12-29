@@ -4,7 +4,7 @@ loopback: the analyzer's own IMD, the floor a device's readings sit on.
 Start the app first (python -m app --headless). It plays on both channels, never above 0 dBV at the device (a peak), so
 it runs only with --by saying who confirmed the hookup at the bench, and how:
 
-    python scripts/imd_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_imd_hw"""
+    python scripts/imd_check.py --by "Sam, at the bench: balanced stereo loopback" --out ~/timbrescope-checks/2026-11-10_imd_hw"""
 from __future__ import annotations
 
 import argparse

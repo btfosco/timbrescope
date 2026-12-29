@@ -5,7 +5,7 @@ On a loopback every reading is the analyzer's own: the floor a device's sits on.
 Start the app first (python -m app --headless). It plays tones and sweeps at -6 dBV at the device, so it runs only with
 --by saying who confirmed the hookup at the bench, and how:
 
-    python scripts/analysis_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_analysis_hw"""
+    python scripts/analysis_check.py --by "Sam, at the bench: balanced stereo loopback" --out ~/timbrescope-checks/2026-11-10_analysis_hw"""
 from __future__ import annotations
 
 import argparse

@@ -8,7 +8,8 @@ as a shortfall), output-queue underruns, blocks dropped, and the noise floor and
 Tone part (only after a typed YES; balanced stereo loopback, each output leg to the input leg of the same name):
 1 kHz at 0 dBV at the device on both channels, input +6 dBV, 48 kHz: every block's level, THD+N and phase against the
 generator (a lost or repeated chunk would move the phase by half a cycle); then live changes: 2 kHz, then -10 dBV,
-then the input to 0 dBV. The analyzer is left at rest either way."""
+then the input to 0 dBV. The analyzer is left at rest either way.
+Saves results.json in out_dir (default: ~/timbrescope-checks/<date>_live_check)."""
 import json
 import os
 import sys
@@ -21,27 +22,7 @@ from qa403 import QA403, QA403Error                                  # noqa: E40
 from qa403.measure import analyse_noise, analyse_tone               # noqa: E402
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator   # noqa: E402
 
-args = sys.argv[1:]
-SILENT = "--silent" in args
-SECONDS = 10.0
-RATES = [48000]
-rest = []
-i = 0
-while i < len(args):
-    a = args[i]
-    if a == "--silent":
-        pass
-    elif a == "--seconds":
-        SECONDS = float(args[i + 1]); i += 1
-    elif a == "--rates":
-        RATES = [int(r) for r in args[i + 1].split(",")]; i += 1
-    else:
-        rest.append(a)
-    i += 1
-OUT = rest[0] if rest else os.path.join("captures", time.strftime("%Y-%m-%d") + "_live_check")
-os.makedirs(OUT, exist_ok=True)
 BLOCK = 32768
-results = {"started": time.strftime("%Y-%m-%d %H:%M:%S"), "block": BLOCK, "seconds": SECONDS, "silent": {}, "tone": None}
 
 
 def confirm(checks):
@@ -54,13 +35,13 @@ def confirm(checks):
         return False
 
 
-def silent_run(rate):
+def silent_run(rate, seconds):
     with QA403(sample_rate=rate) as qa:
         qa.set_input_range(0)
         rows, t_first, frames = [], None, 0
         with qa.live(block=BLOCK) as live:
             t0 = time.monotonic()
-            while time.monotonic() - t0 < SECONDS:
+            while time.monotonic() - t0 < seconds:
                 b = live.next_block(timeout=5)
                 if b is None:
                     break
@@ -77,11 +58,11 @@ def silent_run(rate):
         eff = frames / (t_last - t_first) if rows and t_last > t_first else float("nan")
         consecutive = all(r2["frame_start"] - r1["frame_start"] == BLOCK for r1, r2 in zip(rows, rows[1:])) and \
             all(r2["index"] - r1["index"] == 1 for r1, r2 in zip(rows, rows[1:]))
-        out = dict(rate=rate, blocks=len(rows), expected=round(SECONDS * rate / BLOCK, 1), effective_rate=eff,
+        out = dict(rate=rate, blocks=len(rows), expected=round(seconds * rate / BLOCK, 1), effective_rate=eff,
                    consecutive=consecutive, underruns=st.underruns, dropped=st.dropped, chunks=st.chunks, segments=st.segments,
                    L_rms=[round(r["L_rms"], 2) for r in rows], R_rms=[round(r["R_rms"], 2) for r in rows],
                    L_dc_mv=[round(r["L_dc_mv"], 3) for r in rows], R_dc_mv=[round(r["R_dc_mv"], 3) for r in rows])
-        print(f"  {rate // 1000} kHz: {len(rows)} blocks in {SECONDS:.0f} s (expected about {out['expected']}), "
+        print(f"  {rate // 1000} kHz: {len(rows)} blocks in {seconds:.0f} s (expected about {out['expected']}), "
               f"effective rate {eff:.1f} Hz, consecutive {consecutive}, underruns {st.underruns}, dropped {st.dropped}")
         if rows:
             print(f"     noise 20 Hz-20 kHz: L {np.median(out['L_rms']):.1f} dBV (spread {np.ptp(out['L_rms']):.2f} dB), "
@@ -90,7 +71,7 @@ def silent_run(rate):
         return out
 
 
-def tone_run():
+def tone_run(seconds):
     rows = []
     marks = []
     delay = LOOPBACK_DELAY_FRAMES[48000]
@@ -99,10 +80,10 @@ def tone_run():
         qa.arm(0.0, output="balanced")
         with qa.live(block=BLOCK, tone_hz=1000, tone_dbv=0.0, channels="LR") as live:
             t0 = time.monotonic()
-            plan = [(SECONDS * 0.4, "2 kHz", lambda: live.set_tone(2000, 0.0)),
-                    (SECONDS * 0.6, "-10 dBV", lambda: live.set_tone(2000, -10.0)),
-                    (SECONDS * 0.8, "input 0 dBV", lambda: live.set_input_range(0))]
-            while time.monotonic() - t0 < SECONDS:
+            plan = [(seconds * 0.4, "2 kHz", lambda: live.set_tone(2000, 0.0)),
+                    (seconds * 0.6, "-10 dBV", lambda: live.set_tone(2000, -10.0)),
+                    (seconds * 0.8, "input 0 dBV", lambda: live.set_input_range(0))]
+            while time.monotonic() - t0 < seconds:
                 if plan and time.monotonic() - t0 >= plan[0][0]:
                     name = plan[0][1]
                     plan.pop(0)[2]()
@@ -145,25 +126,51 @@ def tone_run():
     return dict(rows=rows, summary=summary, marks=marks, underruns=st.underruns, dropped=st.dropped, segments=st.segments)
 
 
-try:
-    print(f"== live, silent: outputs off, input 0 dBV, {BLOCK // 1024}k blocks, {SECONDS:.0f} s per rate")
-    for rate in RATES:
-        results["silent"][str(rate)] = silent_run(rate)
-    if RATES != [48000]:
-        with QA403(sample_rate=48000):
-            print("  back at 48 kHz")
-    if not SILENT:
-        if confirm(["Balanced stereo loopback: OUT L+ -> IN L+, OUT L- -> IN L-, OUT R+ -> IN R+, OUT R- -> IN R-",
-                    "No terminators, nothing else connected to the analyzer",
-                    "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it"]):
-            print(f"\n== live tone: 1 kHz at 0 dBV at the device, both channels, balanced, input +6 dBV, {SECONDS:.0f} s")
-            results["tone"] = tone_run()
+def main() -> None:
+    args = sys.argv[1:]
+    SILENT = "--silent" in args
+    seconds = 10.0
+    RATES = [48000]
+    rest = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--silent":
+            pass
+        elif a == "--seconds":
+            seconds = float(args[i + 1]); i += 1
+        elif a == "--rates":
+            RATES = [int(r) for r in args[i + 1].split(",")]; i += 1
         else:
-            print("  not confirmed: the output stays off")
-except QA403Error as e:
-    print(f"\nstopped: {e}")
-    results["error"] = str(e)
-finally:
-    with open(os.path.join(OUT, "results.json"), "w") as f:
-        json.dump(results, f, indent=1, default=float)
-    print(f"\nanalyzer at rest; saved to {OUT}/")
+            rest.append(a)
+        i += 1
+    OUT = rest[0] if rest else os.path.expanduser(time.strftime("~/timbrescope-checks/%Y-%m-%d_live_check"))
+    os.makedirs(OUT, exist_ok=True)
+    results = {"started": time.strftime("%Y-%m-%d %H:%M:%S"), "block": BLOCK, "seconds": seconds, "silent": {}, "tone": None}
+
+    try:
+        print(f"== live, silent: outputs off, input 0 dBV, {BLOCK // 1024}k blocks, {seconds:.0f} s per rate")
+        for rate in RATES:
+            results["silent"][str(rate)] = silent_run(rate, seconds)
+        if RATES != [48000]:
+            with QA403(sample_rate=48000):
+                print("  back at 48 kHz")
+        if not SILENT:
+            if confirm(["Balanced stereo loopback: OUT L+ -> IN L+, OUT L- -> IN L-, OUT R+ -> IN R+, OUT R- -> IN R-",
+                        "No terminators, nothing else connected to the analyzer",
+                        "Nothing over ±40 V (peak, DC included) reaches the analyzer except through a divider rated for it"]):
+                print(f"\n== live tone: 1 kHz at 0 dBV at the device, both channels, balanced, input +6 dBV, {seconds:.0f} s")
+                results["tone"] = tone_run(seconds)
+            else:
+                print("  not confirmed: the output stays off")
+    except QA403Error as e:
+        print(f"\nstopped: {e}")
+        results["error"] = str(e)
+    finally:
+        with open(os.path.join(OUT, "results.json"), "w") as f:
+            json.dump(results, f, indent=1, default=float)
+        print(f"\nanalyzer at rest; saved to {OUT}/")
+
+
+if __name__ == "__main__":
+    main()

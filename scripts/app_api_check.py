@@ -4,7 +4,7 @@ after a change to the app, the engine or the driver.
 Start the app first (python -m app, or python -m app --headless). This script plays tones on both channels, never
 above 0 dBV at the device, so it runs only with --by saying who confirmed the hookup at the bench, and how:
 
-    python scripts/app_api_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_app_api_hw
+    python scripts/app_api_check.py --by "Sam, at the bench: balanced stereo loopback" --out ~/timbrescope-checks/2026-11-10_app_api_hw
 
 What it does, in a new project (a loopback check, no device): Level & distortion three times plus at -20 dBV on the
 automatic range, the window choice applied to the run on show, Noise & hum with the floors, the frequency response as a
