@@ -1558,8 +1558,9 @@ def _nmod_judged(r: Reading, powers: Sequence[float], owns: Sequence[Optional[fl
     # a ">" bound only on one analyzer baseline: its noise the same at every level. Noise that differs between levels,
     # by however little, can make highest over lowest by itself with the DAC's unchanging [AES17 6.4.5, 5.2.11]
     same = max(owns) == min(owns)
-    text = (f"The lowest reading is only {_ST.shown_margin(margin)} clear of the analyzer's own noise in the band, "
-            f"{_W.db(own, 'dBV')}, less than the three-times margin of {_W.db(_T.THREE_TIMES_DB)}: ")
+    # a lowest reading under the analyzer's own is below it, never "only -0.3 dB clear" of it (dac.standing._near)
+    near, tail = _ST._near(margin, "the analyzer's own noise in the band", "below", only="only")
+    text = f"The lowest reading is {near}, {_W.db(own, 'dBV')}, {tail}: "
     if same:
         text += "unchanging noise of the analyzer's can only shrink highest over lowest, so the DAC's is above this."
     else:
@@ -1576,10 +1577,12 @@ def _nmod_headline(r: Reading, stands: Sequence[Reading]) -> Reading:
     if limited:
         bound = ">" if all(s.bound == ">" for s in limited) else None
         least = min(limited, key=lambda s: s.standing.margin_db)
+        near = _ST._near(least.standing.margin_db, "it", "below", only="only")[0]
+        near = (f"the least {_ST.shown_margin(least.standing.margin_db)} clear" if near.startswith("only")
+                else f"the least is {near}")
         st = Standing("limited by the analyzer", least.standing.margin_db, least.standing.own_db,
                       f"At {len(limited)} of {len(stands)} frequencies the lowest reading is within the three-times "
-                      f"margin of the analyzer's own noise (the least "
-                      f"{_ST.shown_margin(least.standing.margin_db)} clear): "
+                      f"margin of the analyzer's own noise ({near}): "
                       + ("the largest is at least this." if bound else "the analyzer's own changes with level."))
         return dataclasses.replace(r, standing=st, bound=bound)
     if "not judged" in words or not words:

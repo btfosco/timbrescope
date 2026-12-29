@@ -810,11 +810,14 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                          else f"the analyzer in loopback, {_A17.held_why(lb)}" if lb_db is None
                          else "the analyzer in loopback")
                 limited_any.append(h)
+                held = f"{_db(top, 'dBc')} ({which}, the larger of the difference and the analyzer in loopback)"
+                # a harmonic at or under that figure is level with it or below it, never "Only -3 dB over" it
+                # (dac.standing._near)
+                near, tail = _ST._near(harm_dbc - top, held, "below")
                 hr = dataclasses.replace(hr, standing=_M.Standing(
                     "limited by the analyzer", harm_dbc - top, top,
-                    _sentence(f"Only {_ST.shown_margin(harm_dbc - top)} over {_db(top, 'dBc')} ({which}, the larger "
-                              f"of the difference and the analyzer in loopback): less than the three-times margin of "
-                              f"{_db(_T.THREE_TIMES_DB)}.")))
+                    _sentence(f"Only {_ST.shown_margin(harm_dbc - top)} over {held}: {tail}." if near.startswith("Only")
+                              else f"{near}, {tail}.")))
             elif limited is False:
                 hr = dataclasses.replace(hr, notes=hr.notes + (_sentence(
                     f"{_ST.shown_margin(harm_dbc - max(known))} over the larger of {diff_words} and the "
