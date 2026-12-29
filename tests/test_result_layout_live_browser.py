@@ -1,7 +1,9 @@
 """Result layout where a page has no run on show (docs/ui-rules.md, rule 1), in a rendering browser (tests/browser.py):
 
-- Level & distortion follows the layout chosen, and has the chooser, before its first run, in continuous mode, in the view held after Stop and
-  with the run kept; a card hidden in one of these is hidden in the others;
+- Level & distortion has the chooser before its first run, in continuous mode, in the view held after Stop and with the run kept: the ledger
+  shows the cards of a run in all four, Stacked columns its live tiles until there is a run; a card hidden in one of these is hidden in the others;
+- a view held after Stop keeps its figures in the ledger, in its cards and their Detail alike, whatever unit or external gain is set since;
+- before a DSD run, which has no layout to choose, Cards opens and Done closes, with the keyboard on them;
 - a DAC project's page with nothing run yet has the button Cards too, with Result layout and Done;
 - two presses in quick succession end on the last one; a change made outside the window is drawn with no press at all;
 - the button Cards takes the keyboard to the layout in force, and Done takes it back to Cards, by real key presses."""
@@ -23,7 +25,7 @@ from browser import Browser, need_browser  # noqa: E402
 
 pytestmark = need_browser
 # (a page with nothing run has no results to wait for)
-JS = G.JS + """const names = () => $$('#tiles .pc').map((c) => c.dataset.fig), form = () => [$('#tiles .cards.ledger') ? 'ledger' : $('#tiles .cards') ? 'columns' : 'tiles', $$('#tiles .tile').length];
+JS = G.JS + """const names = () => $$('#tiles .pc').map((c) => c.dataset.fig), tileNames = () => $$('#tiles .tile').map((c) => c.dataset.tile), form = () => [$('#tiles .cards.ledger') ? 'ledger' : $('#tiles .cards') ? 'columns' : 'tiles', $$('#tiles .tile').length];
 const cardsOpen = async () => { $('#tiles [data-act="tiles-edit"]').click(); await until(() => $('#tiles .cards-choose') || $('#tiles .tiles-bar')); QA.renderNow(); return text($('#tiles .cards-choose')); };
 const done = async () => { $('#tiles [data-act="tiles-edit"]').click(); await until(() => !$('#tiles .cards-choose') && !$('#tiles .tiles-bar')); QA.renderNow(); };
 const press = (v) => $('#tiles .cards-choose [data-v="' + v + '"]').click(), pref = () => QA.S.server.prefs.resultLayout;
@@ -68,19 +70,24 @@ def kept(tmp_path_factory):
 
 
 def test_level_and_distortion_follows_the_layout_before_a_run_live_held_and_kept(app):
-    got = app("""const out = {}, both = async (k) => { const x = {}; for (const v of ['ledger', 'columns']) { await layout(v); await new Promise((r) => setTimeout(r, 60)); QA.renderNow(); x[v] = [form(), names(), rows()]; } x.choose = await cardsOpen(); await done(); out[k] = x; };
-        await until(() => $('#tiles .pc')); await both('before');
+    got = app("""const out = {}, both = async (k) => { const x = {}; for (const v of ['ledger', 'columns']) { await layout(v); await new Promise((r) => setTimeout(r, 60)); QA.renderNow(); x[v] = [form(), names(), rows(), tileNames()]; } x.choose = await cardsOpen(); x.first = $('#tiles').firstElementChild.className; await done(); out[k] = x; };
+        await layout('ledger'); await until(() => $('#tiles .pc')); await both('before'); await layout('ledger');
         // (hidden before the first run, hidden in every state after it)
         await cardsOpen(); $('#tiles .pc[data-fig="gain"] .pc-toggle').click(); await until(() => $('#tiles .pc.off')); await done(); out.hidden = [names(), text($('#tiles .cards-bar'))];
-        await QA.post('/api/v1/live/start', { measurement: 'thd' }); await until(() => QA.S.live && QA.S.live.seq >= 2 && $('#tiles .tval')); await both('live');
+        await QA.post('/api/v1/live/start', { measurement: 'thd' }); await until(() => QA.S.live && QA.S.live.seq >= 2 && $('#tiles .tval')); await both('live'); await layout('ledger');
         const s = QA.S.live.seq; await until(() => QA.S.live.seq > s + 1); out.runs = true; out.detail = await (async () => { $('#tiles .pc-detail').click(); await until(() => $('#tiles .pc.on')); const w = !!$('#tiles .pc.on'); $('#tiles .pc.on .pc-detail').click(); return w; })();
         await QA.post('/api/v1/live/stop', {}); await until(() => QA.S.server.liveFrozen && !QA.S.server.live && QA.S.live && QA.S.live.stopped); QA.renderNow(); await both('held');
         await QA.post('/api/v1/live/keep', {}); await until(() => QA.resultsOn('thd') && !QA.S.live && !QA.fetching('thd') && $('#tiles .pc .tval')); QA.renderNow(); await both('kept');
         await cardsOpen(); $('#tiles .pc[data-fig="gain"] .pc-toggle').click(); await until(() => !$('#tiles .pc.off')); await done(); out.shown = names(); return out;""")
     for k in ("before", "live", "held", "kept"):
         x = got[k]
-        assert x["ledger"][0] == ["ledger", 0] and x["columns"][0] == ["columns", 0], (k, x["ledger"][0], x["columns"][0])
-        assert x["ledger"][1] == x["columns"][1] and len(x["ledger"][1]) >= 5, (k, x["ledger"][1])
+        assert x["ledger"][0] == ["ledger", 0] and len(x["ledger"][1]) >= 5, (k, x["ledger"][0], x["ledger"][1])
+        if k == "kept":
+            assert x["columns"][0] == ["columns", 0] and x["ledger"][1] == x["columns"][1], (k, x["ledger"][1], x["columns"][1])
+        else:                                      # (the live tiles, with those that no card of a run stands for; their drawing: test_live_tiles_0730_browser.py)
+            assert x["columns"][0][0] == "tiles" and {"level", "thd", "thdn", "snr", "peaks", "sinad"} <= set(x["columns"][3]), (k, x["columns"])
+            assert x["first"] == "cards-choose", (k, x["first"])
+            assert ("gain" in x["columns"][3]) == (k == "before"), (k, x["columns"][3])                  # (hidden with its card)
         assert "Result layout" in x["choose"] and "Stacked columns" in x["choose"], (k, x["choose"])
         if k != "before":
             assert G.ruled(x["ledger"][2]) is False, k
@@ -90,6 +97,48 @@ def test_level_and_distortion_follows_the_layout_before_a_run_live_held_and_kept
     # (a live view says of crosstalk that it is not measured there; a run says so in the line under its cards)
     assert got["live"]["ledger"][1] == got["held"]["ledger"][1] and [x for x in got["live"]["ledger"][1] if x != "xtalk"] == [x for x in got["kept"]["ledger"][1] if x != "xtalk"]
     assert "gain" in got["shown"] and got["detail"]
+
+
+FIGS = "const figs = () => $$('#tiles .pc').map((c) => [c.dataset.fig, $$('.trow', c).length, Array.from(c.querySelectorAll('.tval, .tunit, .tsub')).map(text)]), detail = async (id) => { const b = () => $('#tiles .pc[data-fig=\"' + id + '\"] .pc-detail'); b().click(); await until(() => $('#tiles .pc.on')); QA.renderNow(); const t = $$('#tiles section.detail .tile .trow').map(text); b().click(); await until(() => !$('#tiles .pc.on')); return t; }, all = async () => ({ figs: figs(), level: await detail('level'), thd: await detail('thd') });"
+
+
+def test_a_view_held_after_stop_keeps_its_figures_in_the_ledger(app):
+    ctl = app.ctl
+    ctl.set_prefs({"resultLayout": "ledger"})
+    ctl.live_start("thd")
+    end = time.monotonic() + 60
+    while ctl.live_latest(1) is None and time.monotonic() < end:
+        time.sleep(0.02)
+    ctl.live_stop()
+    first = ctl.live_latest(0)["present"]
+    held = """await until(() => QA.S.live && QA.S.live.stopped && $('#tiles .pc .tval')); QA.renderNow(); """
+    js = FIGS + held
+    a, b = app(js + """const a = await all(); await QA.patch('/api/v1/settings', { thd: { units: 'V', extGain: 12, thdUnit: '%' } }); await until(() => QA.settings().thd.units === 'V' && QA.settings().thd.extGain === 12);
+        await new Promise((r) => setTimeout(r, 400)); QA.renderNow(); return [a, await all()];""")
+    again = app(js + "return await all();")                       # (the window opened again)
+    assert "dBV" in a["figs"][0][2] and any("dBV" in x for x in a["level"]), a
+    assert a == b, "the cards or their Detail changed with the settings"
+    assert again == a, "the window opened again shows other figures"
+    assert ctl.live_latest(0)["present"]["figures"] == first["figures"]
+    # (a unit set just before Stop, with no update after it: the window's last update still has the old one, and the view as held is fetched)
+    late = app(js + """const L = QA.S.live, P0 = JSON.parse(JSON.stringify(L.results)); P0.live = Object.assign({}, P0.live, { stopped: false }); P0.present.figures = [];
+        QA.S.live = Object.assign({}, L, { results: P0, live: P0.live, stopped: null }); const ask = QA.liveSync(QA.S.server); QA.applyState(QA.S.server); await until(() => QA.S.live.live.stopped && $('#tiles .pc .tval')); return [ask, await all()];""")
+    assert late == [True, a]
+    # (with Stacked columns the live tiles follow the settings, as they always did)
+    ctl.set_prefs({"resultLayout": "columns"})
+    got = app("await until(() => $('#tiles .tile[data-tile=\"level\"] .tval')); return $('#tiles .tile[data-tile=\"level\"]').textContent;")
+    assert "mV" in got, got
+
+
+def test_before_a_dsd_run_cards_opens_and_done_closes_with_the_keyboard_on_them(app):
+    app.ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer", "format": "DSD"}})
+    for v in ("ledger", "columns"):
+        app.ctl.set_prefs({"resultLayout": v})
+        out = app("""await until(() => $('#tiles [data-act="tiles-edit"]')); window.was = QA.errors.length; const n = QA.present.plannedOf('thd'); $('#tiles [data-act="tiles-edit"]').focus(); return [!!n, text(document.activeElement)];""",
+                  more=[ENTER, AT, ENTER, AT, {"eval": "QA.errors.slice(window.was)"}])
+        assert out[0][1].endswith("Cards"), (v, out[0])
+        assert out[1][0] == "tiles-edit" and out[1][3] == "Done", (v, out[1])
+        assert out[2][0] == "tiles-edit" and out[2][3].endswith("Cards") and out[3] == [], (v, out[2:])
 
 
 def test_a_dac_project_s_page_with_nothing_run_has_the_choice_too(app):

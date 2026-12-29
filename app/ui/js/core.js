@@ -159,10 +159,12 @@ window.QA = (() => {
   // A figure and its unit kept on one line where they are written (a tile's note, a table's cell): the pair in a span
   // that doesn't wrap, the words themselves unchanged. `html` is already escaped; a match starts only at a number's
   // first digit, so a long run of digits is read once.
-  const FIG_UNIT = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:dB SA-CD|dB FS peak|dB\(V\/FS\)|[mµnp]?V\/√Hz|[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
+  const FIG_UNIT = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
+  // (all: a unit of several words or a density whole too, as a result card's name and signal need it: "0 dB SA-CD", "12 nV/√Hz")
+  const FIG_UNIT_ALL = /(?<![\d.,])[−+\-]?\d[\d.,]*(?:e[−-]?\d+)? (?:dB SA-CD|dB FS peak|dB\(V\/FS\)|[mµnp]?V\/√Hz|[kMmµunp]?(?:Hz|Ω|W|V|dB(?:V|u|r|c|FS|A|rG)?|s|A|bits?|ppm)|%|°)(?![A-Za-z])/g;
   // (and a count of points with its prefix: "64k points" never parts as "64k" / "points")
   const FIG_COUNT = /(?<![\d.,])\d[\d.,]*[kM] points\b/g;
-  QA.keepUnits = (html) => String(html).replace(FIG_UNIT, (x) => `<span class="nw">${x.replace(/^-(?=\d)/, '−')}</span>`).replace(FIG_COUNT, (x) => `<span class="nw">${x}</span>`);
+  QA.keepUnits = (html, all) => String(html).replace(all ? FIG_UNIT_ALL : FIG_UNIT, (x) => `<span class="nw">${x.replace(/^-(?=\d)/, '−')}</span>`).replace(FIG_COUNT, (x) => `<span class="nw">${x}</span>`);
   // A stored setting value whose own words carry a standard's clause, as the window names it (the value is kept)
   QA.CHOICE_WORDS = { 'Signal modulation (6.4.4)': 'Signal modulation', 'Low-level noise modulation (6.4.5)': 'Low-level noise modulation' };
   QA.choiceWord = (v) => QA.CHOICE_WORDS[v] || String(v);

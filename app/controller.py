@@ -14550,24 +14550,29 @@ class Controller:
                 fz = self.frozen
                 if fz is None or fz["seq"] <= after:
                     return None
-                return self._live_present(fz.get("meas"), dict(fz["latest"]))
+                return self._live_present(fz.get("meas"), dict(fz["latest"]), fz.get("settings"))
             if lv.latest is None or lv.seq <= after:
                 return None
             res = dict(lv.latest)
             res["verdict"] = LM.grade(lv.meas, res, self._limits_now(), self.settings.get("moreLimits"))
             return self._live_present(lv.meas, res)
 
-    def _live_present(self, meas: Optional[str], res: dict) -> dict:
+    def _live_present(self, meas: Optional[str], res: dict, held: Optional[dict] = None) -> dict:
         """A live view (Level & distortion, Noise & hum): its presentation beside it (`present`), as a run's is, so the
-        page draws the live view with a run's cards, in the same layout."""
+        page can draw the live view with a run's cards. Level & distortion's is made with the settings the view stopped
+        with once it is held (`held`, those Save uses), and carries the page's (`drawnWith`): what the window draws beside
+        its cards is drawn with the same, whatever is set since."""
         if (meas == "thd" or meas in PR.TABLED) and isinstance(res, dict) and "present" not in res:
             try:
-                # (read under today's settings: its external gain and units are today's, as a run kept from it has them)
-                with_ = self._drawn_with(meas, self.settings)
+                # (read under today's settings, or those it stopped with: its external gain and units are the ones a run kept from it has)
+                s = held if held and meas == "thd" else self.settings
+                with_ = self._drawn_with(meas, s)
                 if meas == "thd":
-                    with_.update(self._level_drawn(meas), extGainShown=with_["extGain"])
+                    with_.update(self._level_drawn(meas, s), extGainShown=with_["extGain"])
                 res["present"] = PR.present(meas, dict({"results": res, "verdict": res.get("verdict"), "runId": None}, **with_),
-                                            "as measured", self._limits_now())
+                                            "as measured", self._limits_now() if s is self.settings else s["limits"])
+                if meas == "thd":
+                    res["present"]["drawnWith"] = copy.deepcopy(s.get(meas) or {})
             except Exception:                          # (the tiles of the page draw it as before)
                 pass
         return res
@@ -15894,12 +15899,13 @@ class Controller:
                 "units": str((self.settings.get(m) or {}).get("units") or "dBV"),
                 "dut": sess.get("dut"), "load": float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0}
 
-    def _level_drawn(self, m: str) -> dict:
-        """What Level & distortion's level card is drawn with (the lock held): today's Display units, their dBr reference
-        and the load named."""
-        pg = self.settings.get(m) or {}
+    def _level_drawn(self, m: str, settings: Optional[dict] = None) -> dict:
+        """What Level & distortion's level card is drawn with (the lock held): today's Display units (or those of the
+        settings given), their dBr reference and the load named."""
+        s = settings or self.settings
+        pg = s.get(m) or {}
         return {"units": str(pg.get("units") or "dBV"), "dbrRef": pg.get("dbrRef"), "dbrVal": pg.get("dbrVal"),
-                "load": E.load_ohms(self.settings)}
+                "load": E.load_ohms(s)}
 
     def _other_rule(self, m: str, snap: Optional[dict]) -> bool:
         """Whether run settings `snap` grade page m by another kind of rule than today's: Noise & hum grades the noise, or

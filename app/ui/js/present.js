@@ -18,8 +18,8 @@
 
   // the presentation of the run on show, where this page is drawn from one
   P.of = (page) => {
-    // (a live view: its own presentation, which the server gives with it)
-    if (QA.S.live && QA.S.live.measurement === page) { const lp = QA.S.live.results && QA.S.live.results.present; return lp && lp.v === V && lp.measurement === page ? lp : null; }
+    // (a live view: its own presentation, which the server gives with it; Level & distortion's in the ledger alone: its tiles draw it else)
+    if (QA.S.live && QA.S.live.measurement === page) { const lp = QA.S.live.results && QA.S.live.results.present; return lp && lp.v === V && lp.measurement === page && (page !== 'thd' || ledger()) ? lp : null; }
     const r = QA.S.results[page];
     // (only the run on show's: while another run's are fetched, or could not be, the run before is never drawn as it)
     const cur = ((QA.S.server || {}).current || {})[page];
@@ -54,13 +54,13 @@
   P.dac = (page) => { const p = P.of(page); return !!p && p.source === 'dac'; };
   // before a page's first run: the cards a run of it gives, empty (the server's `planned`, from the lists its presentation takes them
   // from): on a DAC project a DAC run's, with its graph views (app/present.py dac_planned), never the analogue page's; on an analogue
-  // one Level & distortion's (analogue_planned)
+  // one Level & distortion's (analogue_planned), in the ledger alone: its tiles stand there else, empty
   P.plannedOf = (page) => {
     // (only those fetched for the selection now: another project, source or format fetches its own)
     const st = QA.S.server || {}, r = QA.S.results[page], kept = (QA.S.planned || {})[page];
     // (an analogue run's follow no setting: they stay while they are asked for again)
     const pl = (kept && kept.planned && (kept.planned.source === 'analogue' || (QA.resultsKey && kept.key === QA.resultsKey(st, page))) ? kept.planned : null) || (r && !r.runId && r.planned) || null;
-    if ((st.current || {})[page] || !pl || (r && r.runId) || QA.isDigital(QA.settings()) !== (pl.source !== 'analogue')) return null;
+    if ((st.current || {})[page] || !pl || (r && r.runId) || QA.isDigital(QA.settings()) !== (pl.source !== 'analogue') || (pl.source === 'analogue' && !ledger())) return null;
     return pl;
   };
   P.dacPlanned = (page) => { const pl = P.plannedOf(page); return pl && pl.source !== 'analogue' ? pl : null; };
@@ -75,7 +75,7 @@
     const foot = `<span class="muted">${esc(word)}</span>`, dash = '<span class="pc-empty" aria-hidden="true">—</span>';
     const card = (f) => {
       const off = offs.indexOf(f.id) >= 0, toggle = editing && own ? toggleHtml(f, off) : '';
-      return `<div class="pc planned${off ? ' off' : ''}" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name))}</span></span></div>`
+      return `<div class="pc planned${off ? ' off' : ''}" data-fig="${esc(f.id)}" role="group" aria-label="${esc(f.name + ', ' + word)}"><div class="tile-head"><span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(f.name), true)}</span></span></div>`
         + (ledger() ? `<div class="pc-read"><div class="pc-figs">${dash}</div></div><div class="pc-state">${foot}</div>${toggle ? `<div class="pc-acts">${toggle}</div>` : ''}` : `<div class="pc-figs">${dash}</div><div class="pc-foot">${foot}${toggle}</div>`) + '</div>';
     };
     return `<div class="cards-box">${editing ? layoutChoice() : ''}<div class="cards planned${gridClass(page, figs.length)}">${ledger() && figs.length ? ledgerHead() : ''}${figs.map(card).join('')}`
@@ -577,7 +577,7 @@
   const ledger = () => P.resultLayout() === 'ledger';
   const gridClass = (page, n) => (ledger() ? ' ledger' : n === 4 ? ' four' : '') + (P.dacOnly(page) ? ' dac-only' : '');
   // (the first line of what the button Cards opens, on every page)
-  const layoutChoice = () => `<div class="cards-choose"><span class="cc-name">Result layout</span>${QA.infoBtn('result_layout', QA.about('Result layout'), { name: 'Result layout', key: 'prefs.resultLayout' })}`
+  const layoutChoice = P.layoutChoice = () => `<div class="cards-choose"><span class="cc-name">Result layout</span>${QA.infoBtn('result_layout', QA.about('Result layout'), { name: 'Result layout', key: 'prefs.resultLayout' })}`
     + QA.choice({ attrs: 'data-act="result-layout"', value: P.resultLayout(), options: P.LAYOUTS, name: 'Result layout', ck: 'result-layout' }).html + '</div>';
   // the columns of the ledger's figures, [[key, heading]]: those the page gives (the frequency response against IN R: "L over R" and "R, the
   // reference"; the part on the jig); the two directions where every result is read each way; else the channels, a figure of both in the first
@@ -629,7 +629,7 @@
     // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)
     const words = String(f.name).split(' '); let last = words.pop();
     // ("at 1 kHz", "at 0 dB SA-CD": the unit with its figure)
-    for (let n = 1; n <= Math.min(3, words.length); n++) if (/<\/span>\S*$/.test(QA.keepUnits(esc(words.slice(-n).concat(last).join(' '))))) { last = words.splice(-n).concat(last).join(' '); break; }
+    for (let n = 1; n <= Math.min(3, words.length); n++) if (/<\/span>\S*$/.test(QA.keepUnits(esc(words.slice(-n).concat(last).join(' ')), true))) { last = words.splice(-n).concat(last).join(' '); break; }
     const info = f.topic ? QA.infoBtn(f.topic, 'About ' + f.name, { name: f.name }) : '';
     // (the (i) a button of its own beside the name, never inside the name the keyboard reaches; a word joiner keeps it
     // on the name's last line)
@@ -639,25 +639,25 @@
     const name = words.length
       // (the name the keyboard reaches says the whole name: its last word, drawn with the (i) on one line beside it, kept
       // in it for a reader and hidden from a reader where it is drawn)
-      ? (f.hover ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')))}<span class="sr"> ${esc(last)}</span></span> <span class="nw"><span class="pc-name-end" aria-hidden="true">${QA.keepUnits(esc(last))}</span>${info}</span></span>`
-        : `<span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(words.join(' ')))}</span> <span class="nw"><span class="pc-name-end">${QA.keepUnits(esc(last))}</span>${info}</span></span>`)
-      : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last))}</span>${info}</span></span>`;
+      ? (f.hover ? `<span class="pc-namebox"><span class="pc-name"${tip}>${QA.keepUnits(esc(words.join(' ')), true)}<span class="sr"> ${esc(last)}</span></span> <span class="nw"><span class="pc-name-end" aria-hidden="true">${QA.keepUnits(esc(last), true)}</span>${info}</span></span>`
+        : `<span class="pc-namebox"><span class="pc-name">${QA.keepUnits(esc(words.join(' ')), true)}</span> <span class="nw"><span class="pc-name-end">${QA.keepUnits(esc(last), true)}</span>${info}</span></span>`)
+      : `<span class="pc-namebox"><span class="nw"><span class="pc-name"${tip}>${QA.keepUnits(esc(last), true)}</span>${info}</span></span>`;
     const stim = sn ? `<span class="pc-stim">· ${escNb(sn)}</span>` : '', grade = gradeChip(p, f, r), graded = grade && !/ungraded/.test(grade);
     // (0.52.0, G-a) where rounding hides on which side of the limit the figure lies, the line gives the figure graded with
     // the decimals that show it ("Limit check: THD+N, at most −80.02 dB · graded L −80.04 dB")
     const rule = graded && (p.grade || {}).rule ? `<div class="pc-rule muted">Limit check: ${escNb(p.grade.rule)}${Object.keys(p.grade.atLimit || {}).length ? escNb(' · graded ' + Object.keys(p.grade.atLimit).map((c) => c + ' ' + p.grade.atLimit[c]).join(', ')) : ''}</div>` : '';
     // (where its figure is read, said on the card where the page's figures are of two planes: an external gain typed)
     const note = f.note ? `<div class="pc-rule muted pc-note">${escNb(f.note)}</div>` : '';
-    const stands = `<span class="pc-stands">${chips(f, tabled(p))}</span>`;
+    // (a limit's "Not judged" beside a standing of the same words: said once, with the limit's hover line; a standing has none)
+    const s = f.said || {}, twice = grade && !graded && s.standing === 'not judged' && String(s.words || s.standing).toLowerCase() === 'not judged';
+    const stands = `<span class="pc-stands">${twice ? '' : chips(f, tabled(p))}</span>`;
     const detail = tabled(p) || figureHtml(page, p, f, tiles) !== '' ? `<button type="button" class="pc-detail" data-act="present-detail" data-fig="${esc(f.id)}" aria-expanded="${on}" aria-label="Detail of ${esc(f.name)}">Detail ${on ? '▴' : '▸'}</button>` : '';
     const box = (cls, inner) => `<div class="pc${on ? ' on' : ''}${off ? ' off' : ''}${bad ? ' bad' : ''}${cls}" data-fig="${esc(f.id)}" data-tile="${esc(f.tile || '')}" role="group" aria-label="${esc(f.name + (sn ? ', ' + sn : ''))}">${inner}</div>`;
     // (the ledger's row: the same pieces, each in a column of its own; what is said of the figures directly under them)
     if (ledger()) {
-      const said = rule + note + reason, s = f.said || {};
-      // (a limit's "Not judged" beside a standing of the same words: said once, with the limit's hover line; a standing has none)
-      const twice = grade && !graded && s.standing === 'not judged' && String(s.words || s.standing).toLowerCase() === 'not judged';
+      const said = rule + note + reason;
       return box(graded && p.grade.own === 'fail' ? ' fail' : '', `<div class="tile-head">${name}${stim}</div><div class="pc-read"><div class="pc-figs${figsClass(f, cols)}">${cellHtml(page, f, p)}</div>${said ? `<div class="pc-says">${said}</div>` : ''}</div>`
-        + `<div class="pc-state">${grade}${twice ? '' : stands}</div><div class="pc-acts">${toggle}${detail}</div>`);
+        + `<div class="pc-state">${grade}${stands}</div><div class="pc-acts">${toggle}${detail}</div>`);
     }
     // (what is said of its figures stands under them, over the foot, so that the foot is the last line of every card)
     return box('', `<div class="tile-head">${name}${stim}<span class="grow"></span>${grade}</div><div class="pc-figs">${cellHtml(page, f, p)}</div>${rule}${note}${reason}<div class="pc-foot">${stands}${toggle}${detail}</div>`);
@@ -981,9 +981,9 @@
         const cc = one ? cells : cols.map((c) => `<td class="n">${escNb(figText(per[c] || per.LR))}${at(c)}</td>`).join('');
         const st1 = noFig[f.id] ? [NO_FIGURE.toLowerCase()] : st;
         const said = st1.join('; ') + (why.length ? (st1.length ? ': ' : '') + QA.present.named(page, P.public(why.join('; '))) : '');
-        return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cc}`, escNb(said)];
+        return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name), true)}</th>${cc}`, escNb(said)];
       }
-      return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name))}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
+      return [`<th scope="row" class="what">${QA.keepUnits(esc(f.name), true)}</th>${cells}`, escNb(where.join('; ')), esc(st.join('; ')), escNb(QA.present.named(page, P.public(why.join('; '))))];
     });
     if (compact) {
       return `<table class="dt every compact" aria-label="All results"><thead><tr><th scope="col" class="what">Result</th>${cols.map((c) => `<th scope="col" class="n">${esc(colName(p, c))}</th>`).join('')}<th scope="col" class="what">Status</th></tr></thead><tbody>${body.map((r) => `<tr>${r[0]}<td class="w nt">${r[1]}</td></tr>`).join('')}</tbody></table>`;
@@ -1011,7 +1011,7 @@
     }).filter((x) => x[1]);
     const differ = new Set(own.map((x) => x[1])).size > 1;
     const said = noFig[f.id] ? NO_FIGURE.toLowerCase() : differ ? own.map((x) => (x[0] === 'LR' ? '' : x[0] + ': ') + x[1]).join('; ') : (own[0] || ['', ''])[1];
-    const name = `<button type="button" class="ev-name" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Detail of ${esc(f.name)}"${f.hover ? ` data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(f.name))}</button>`;
+    const name = `<button type="button" class="ev-name" data-act="present-detail" data-fig="${esc(f.id)}" aria-label="Detail of ${esc(f.name)}"${f.hover ? ` data-tip="${esc(f.hover)}"` : ''}>${QA.keepUnits(esc(f.name), true)}</button>`;
     return [`<th scope="row" class="what">${name}</th>${cells}`, escNb(said)];
   };
   const everySweepHtml = (page, p) => `<div class="detail-sub">The figures</div>${scrollBox(everyFiguresHtml(page, p), 'All results', 'ev-fit')}`

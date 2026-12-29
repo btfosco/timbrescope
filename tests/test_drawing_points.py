@@ -202,6 +202,18 @@ def test_level_and_distortion_s_level_card_follows_the_display_units(units, unit
     assert all(c["unit"] == "dBV" for c in dbv["per"].values())
 
 
+@pytest.mark.parametrize("small, units, want", ((998.8e-3, "V", ("0.9988", "V", "1.0000", "V")), (10e-6, "V", ("10.000", "µV", "1.0000", "V")),
+                                                (10e-3, "V", ("0.0100", "V", "1.0000", "V")), (9.9e-3, "V", ("9.900", "mV", "1.0000", "V")),
+                                                (1e-3, "W", ("125.000", "nW", "125.000", "mW"))))
+def test_a_reading_far_below_the_other_channel_s_keeps_its_own_prefix(small, units, want):
+    """The two channels share a prefix only where the smaller keeps three figures in it: never "0.0000 V" for 10 µV."""
+    import copy
+    r = copy.deepcopy(_load(HERE / "analogue_thd.json"))["results"]
+    r["channels"]["L"]["level"], r["channels"]["R"]["level"], r["loadOhms"] = 20 * math.log10(small), 0.0, 8.0
+    level = next(f for f in PR.present("thd", {"results": r, "runId": "r1", "units": units})["figures"] if f["id"] == "level")
+    assert tuple(x for c in ("L", "R") for x in (level["per"][c]["text"], level["per"][c]["unit"])) == want, level["per"]
+
+
 def test_volts_either_side_of_a_prefix_are_one_pair_and_a_clipped_level_against_the_left_is_no_figure():
     import copy
     r = copy.deepcopy(_load(HERE / "analogue_thd.json"))

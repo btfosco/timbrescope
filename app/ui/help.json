@@ -2613,7 +2613,8 @@
    "title": "Result layout",
    "paras": [
     "Stacked columns suits the usual six to nine results and a wide page. Ledger suits many results: each has one row, with left beside right.",
-    "The app remembers the choice. It applies wherever a measurement page shows its results: before a run, in continuous mode and after a run. Both layouts show the same results."
+    "The app remembers the choice. It applies to the results on every measurement page, and both layouts show the same results.",
+    "Level & distortion differs in continuous mode and before its first run. Ledger shows the results of a run as rows, with distortion in dB and the percent beside it whatever Distortion unit says, and without the supplementary live tiles. Stacked columns shows the live tiles."
    ]
   },
   "lt_tran": {

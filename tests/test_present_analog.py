@@ -885,3 +885,31 @@ def test_the_window_says_why_these_pages_are_not_read_on_a_converter_project_in_
     assert "viaDac ? 'For a DAC: Stepped frequency sweep'" in pages
     panels = (ROOT / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
     assert "Not used on a DAC project: " in panels
+
+
+NOISE = {"most": "noise", "share": {"thd": 0.001, "hum": 0.001, "noise": 0.998}}
+TONES = {"most": "thd", "share": {"thd": 0.6, "hum": 0.1, "noise": 0.3}}
+
+
+def _reason(made, own=None):
+    """The line under THD+N of a run whose two channels are made of `made`."""
+    r = copy.deepcopy(json.loads((HERE.parent / "analogue_thd.json").read_text(encoding="utf-8")))["results"]
+    for c, d in made.items():
+        r["channels"][c].pop("made", None)
+        r["channels"][c].pop("leakLimited", None)
+        if d:
+            r["channels"][c]["made"] = d
+    f = next(x for x in PR.present("thd", {"results": r, "runId": "r1", "own": own})["figures"] if x["id"] == "thdn")
+    assert {c["standing"] for c in f["per"].values()} == {"measured"}, f["per"]
+    return f["said"]["reason"]
+
+
+def test_an_explanation_of_one_channel_alone_says_which():
+    """Both channels measured: what holds for both is said once with no name; what differs, each with its channel."""
+    both = _reason({"L": NOISE, "R": NOISE})
+    assert both == "almost all of it noise"
+    assert _reason({"L": NOISE, "R": TONES}) == "L: almost all of it noise; R: 60 % of it distortion"
+    some = {"most": "noise", "share": {"thd": 0.04, "hum": 0.01, "noise": 0.95}}
+    assert _reason({"L": some, "R": dict(some, share={"thd": 0.09, "hum": 0.01, "noise": 0.9})}) == "L: 95, R: 90 % of it noise"
+    assert _reason({"L": NOISE, "R": None}) == "L: almost all of it noise"
+    assert _reason({"L": None, "R": NOISE}) == "R: almost all of it noise"

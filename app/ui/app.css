@@ -1555,6 +1555,7 @@ details.menu:not([open]) > .menu-items { display: none; }
 @container (max-width: 419.98px) { .cards.ledger > .pc { padding: 4px 8px; } .ledger .pc .trow .tval { font-size: 15px; } }
 /* the first line of what the button Cards opens: Result layout */
 .cards-choose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 2px 8px; font-size: 12px; }
+.tiles > .cards-choose { grid-column: 1 / -1; }          /* (over tiles, Level & distortion's live ones) */
 .cards-choose .cc-name { font-weight: 600; color: var(--text-2); }
 .cards-choose .segs { flex-flow: row; --seg: 1 1 0px; --seg-min: 118px; }
 /* a measurement's settings under (or over) its results: panels as wide as the column would make them, two across in a

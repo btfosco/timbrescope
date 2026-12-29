@@ -873,19 +873,21 @@
 
   // Live mode's view in the window, QA.S.live: the newest result of the session that runs, or of the one whose view is
   // held after it stopped (state liveFrozen: then QA.S.live.stopped is that, and the page draws it as the last update
-  // left it). Let go of when neither is there or another session's is. True when a newer result is to be fetched.
+  // left it). Let go of when neither is there or another session's is. True when a newer result is to be fetched, or
+  // Level & distortion's as it is held: drawn with the settings it stopped with, which a change just before Stop may not have reached.
+  const heldNew = () => { const L = QA.S.live; return !!(L && L.stopped && L.measurement === 'thd' && !(L.live || {}).stopped); };
   QA.liveSync = (st) => {
     const on = st.live && st.live.measurement ? st.live : null, src = on || st.liveFrozen || null;
     if (QA.S.live && (!src || QA.S.live.measurement !== src.measurement || QA.S.live.id !== src.id)) { QA.S.live = null; QA.S.liveSeq = 0; }
     if (QA.S.live) QA.S.live.stopped = on ? null : src;
-    return !!src && src.seq > QA.S.liveSeq;
+    return !!src && (src.seq > QA.S.liveSeq || heldNew());
   };
   let liveBusy = false;
   async function fetchLive() {
     if (liveBusy) return;
     liveBusy = true;
     try {
-      const r = await QA.get('/api/v1/live/latest', { after: QA.S.liveSeq });
+      const r = await QA.get('/api/v1/live/latest', { after: heldNew() ? 0 : QA.S.liveSeq });
       const L = r.latest, on = QA.S.server.live, srv = on || QA.S.server.liveFrozen;
       if (L && srv) {
         QA.S.live = { measurement: srv.measurement, id: srv.id, results: L, verdict: L.verdict, seq: L.live ? L.live.seq : 0, live: L.live, stopped: on ? null : srv };
@@ -895,7 +897,7 @@
     liveBusy = false;
     QA.render();
     const srv = QA.S.server.live || QA.S.server.liveFrozen;
-    if (srv && srv.seq > QA.S.liveSeq) setTimeout(fetchLive, 30);
+    if (srv && (srv.seq > QA.S.liveSeq || heldNew())) setTimeout(fetchLive, 30);
   }
 
   // The analyzer's own figures (QA.S.char): read again when what they depend on changes (the unit, its rate, the wiring,
@@ -3011,11 +3013,11 @@
     const mine = (QA.S.asked[LAYOUT] = { v });
     layoutTurn = layoutTurn.then(() => call(() => QA.patch('/api/v1/prefs', { resultLayout: v }))).then((r) => { if (r) mine.answered = true; else if (QA.S.asked[LAYOUT] === mine) delete QA.S.asked[LAYOUT]; });
   });
-  // (the keyboard goes to the first thing the button opens, the layout in force, and back to the button on Done)
+  // (the keyboard goes to the first thing the button opens, the layout in force, and back to the button on Done; with no layout to choose, to Done)
   QA.on('tiles-edit', () => {
     const pg = QA.page(), open = QA.S.ui.tilesEdit !== pg;
     QA.S.ui.tilesEdit = open ? pg : null;
-    QA.present.focus(pg, open ? '.cards-choose [role="radio"][aria-checked="true"]' : '[data-act="tiles-edit"]');
+    QA.present.focus(pg, open ? ':is(.cards-choose [role="radio"][aria-checked="true"], [data-act="tiles-edit"])' : '[data-act="tiles-edit"]');
     QA.render();
   });
   QA.on('tile-toggle', (t) => {

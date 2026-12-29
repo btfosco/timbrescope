@@ -69,9 +69,12 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   `test_result_cards_browser.py`.*
 - **Result layout** gives the results a second form, the ledger: one result per row, in the cards' order, with the columns Result, Left / Both,
   Right and Status. The link Detail ends the row and has no heading. It is a preference of the app (`resultLayout` in `GET /state`), chosen in
-  the first line of what the button Cards opens, and holds wherever a measurement page shows its results: before a run, in continuous mode and
-  after a run. Stacked columns is the default. Both forms are drawn by `cardHtml()` from the same pieces, so every word, figure, state, hover
-  text and link is the same in both; add what a card is to say there, never to one form alone.
+  the first line of what the button Cards opens, and holds for the results on every measurement page. Stacked columns is the default. Both
+  forms are drawn by `cardHtml()` from the same pieces, so every word, figure, state, hover text and link is the same in both; add what
+  a card is to say there, never to one form alone.
+  - On Level & distortion in continuous mode, held after Stop and before the first run, the ledger shows the cards of a run as rows, with
+    distortion in dB and the percent beside it whatever Distortion unit says, and without the supplementary live tiles. Stacked columns shows the
+    page's live tiles there, as `tiles.js` has always drawn them. *Checked by `test_live_tiles_0730_browser.py`.*
   - Each figure is under the heading of its channel, whatever order the run's record has. One figure of both channels spans both columns; the
     right channel's figure alone stands under Right. A figure of no channel (a direction, R−L, a count) spans both columns, side by side from
     the left where there are several. Where the page has column headings of its own ("L over R", "R, the reference"), or every result is read in

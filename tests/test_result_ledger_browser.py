@@ -324,7 +324,7 @@ def test_the_longest_figures_and_units_are_whole_at_the_least_width_of_the_wide_
 @pytest.mark.parametrize("page", ("an",), indirect=True)
 def test_a_figure_in_words_is_kept_with_its_whole_unit(page):
     figs = ["−41.2 dB SA-CD", "−116.7 dB(V/FS)", "100.3 nV/√Hz", "+2.03 dB FS peak", "−111 dBV", "1 kHz"]
-    got = page("return %s.map((t) => QA.keepUnits('at ' + t + ', here'));" % json.dumps(figs, ensure_ascii=False))
+    got = page("return %s.map((t) => QA.keepUnits('at ' + t + ', here', true));" % json.dumps(figs, ensure_ascii=False))
     assert got == [f'at <span class="nw">{t}</span>, here' for t in figs]
 
 
@@ -338,7 +338,7 @@ def test_the_words_of_the_status_column_have_room(page):
 
 
 @pytest.mark.parametrize("page", ("dc",), indirect=True)
-def test_a_figure_no_limit_could_judge_says_so_once_in_the_ledger(page):
+def test_a_figure_no_limit_could_judge_says_so_once(page):
     got = page("""await layout('ledger'); await QA.patch('/api/v1/settings', { limits: { on: true } }); await show('thd'); let f = null;
         const out = {}, one = () => { const c = $('#tiles .pc[data-fig="' + f.id + '"]'); return [Array.from(c.querySelectorAll('.fv, .stand')).map(text), c.querySelector('.fv') && c.querySelector('.fv').dataset.tip]; };
         for (const [k, s] of [['same', { standing: 'not judged' }], ['other', { standing: 'below the noise' }]]) for (const v of ['ledger', 'columns']) { await layout(v);
@@ -348,8 +348,8 @@ def test_a_figure_no_limit_could_judge_says_so_once_in_the_ledger(page):
             f.said = said; r.verdict = was[0]; r.ungraded = was[1]; p.gradeFigure = was[2]; }
         return out;""")
     tip = "No reading on the left. No reading on the right."
-    assert got["same ledger"] == [["Not judged"], tip], got
-    assert got["same columns"][1] == got["other ledger"][1] == tip and len(got["other ledger"][0]) == 2 and "below noise floor" in got["other ledger"][0][1], got
+    assert got["same ledger"] == got["same columns"] == [["Not judged"], tip], got
+    assert got["other columns"][1] == got["other ledger"][1] == tip and len(got["other ledger"][0]) == 2 and "below noise floor" in got["other ledger"][0][1], got
 
 
 def test_the_buttons_under_the_results_wrap_in_a_narrow_page(page):

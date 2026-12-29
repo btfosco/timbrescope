@@ -802,7 +802,8 @@
   // Every tile of the run on show, as this page has always drawn them (the same rules: what a clipped run dashes and
   // why, which readings a leak or a widened notch limits, each level's reference point, a bound rounded outward), each
   // {key, html}: the cards of a page drawn from its presentation are these tiles, chosen and named by it (present.js).
-  // v: the verdict the page's own limit gave, for the chip on the figure it graded (null: none).
+  // v: the verdict the page's own limit gave, for the chip on the figure it graded (null: none). A live view's are drawn
+  // with the settings its cards were made with (present.drawnWith), so that both say the same.
   QA.tileList = (page, r, v) => {
     const settings = QA.settings();
     if (!settings || !T[page] || !r || !r.results) return [];
@@ -817,7 +818,7 @@
     notRun = false;
     clipped = res.overloaded === true && (page === 'thd' || page === 'noise');
     ungradedNow = !v && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
-    const list = (QA.isGeneric(res) ? dacTiles(res, page) : T[page](res, r.live ? settings[page] : QA.drawSettings(page, r), v, settings)).filter(Boolean);
+    const list = (QA.isGeneric(res) ? dacTiles(res, page) : T[page](res, r.live ? (res.present || {}).drawnWith || settings[page] : QA.drawSettings(page, r), v, settings)).filter(Boolean);
     // (every level a tile writes with its sign, as every level the window writes: QA.fig)
     return list.map((html) => { const k = /data-tile="([^"]*)"/.exec(html); return { key: k ? k[1] : '', html: QA.fig.signedHtml(html) }; });
   };
@@ -832,9 +833,9 @@
     // why they are not read there, and where instead)
     if (!settings) return '';
     const elsewhere = QA.present && QA.present.converter ? QA.present.converter(page) : '';
-    // a page before its first run: the cards a run of it gives, empty (present.js plannedHtml); nothing while they are asked for
+    // a page before its first run: the cards a run of it gives, empty (present.js plannedHtml); in the ledger, nothing while they are asked for
     const lv = !!(QA.S.live && QA.S.live.measurement === page);
-    if (T[page] && !lv && QA.asking && QA.asking(page) && !((QA.S.server || {}).current || {})[page] && !QA.S.results[page] && !QA.present.plannedOf(page)) return '';
+    if (T[page] && !lv && QA.present && QA.present.resultLayout() === 'ledger' && QA.asking && QA.asking(page) && !((QA.S.server || {}).current || {})[page] && !QA.S.results[page] && !QA.present.plannedOf(page)) return '';
     const planned = QA.present && QA.present.plannedHtml && !lv ? QA.present.plannedHtml(page) : '';
     if (planned) {
       const box = document.getElementById('tiles');
@@ -904,7 +905,9 @@
     const n = offList.length;
     // (the chooser first in the markup, where it stands over the cards' top; the bar of choosing after them)
     const choose = `<button type="button" class="tiles-choose" data-act="tiles-edit" title="Choose which cards show" aria-label="Choose which cards show">${n ? n + ' hidden · ' : ''}Cards</button>`;
-    return (tileEdit ? '' : choose) + html + (tileEdit
+    // (Level & distortion in continuous mode and before a run: Result layout first in what Cards opens, as on every page of cards)
+    const layout = tileEdit && page === 'thd' && QA.present && !QA.isDigital(settings) && (live || !((QA.S.server || {}).current || {})[page]) ? QA.present.layoutChoice() : '';
+    return (tileEdit ? layout : choose) + html + (tileEdit
       ? `<div class="tiles-bar"><span class="muted">Click Shown or Hidden on a card. The window remembers, page by page.</span>${QA.infoBtn('tiles_choose', 'About choosing cards')}<span class="grow"></span><button type="button" class="small-btn" data-act="tiles-all" ${n ? '' : 'disabled'}>Show all</button><button type="button" class="small-btn on" data-act="tiles-edit">Done</button></div>`
       : '');
   };

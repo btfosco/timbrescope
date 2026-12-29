@@ -72,6 +72,9 @@ MEANT: dict = {                                      # "<fixture>|<page>": what 
     # (tests/test_dacfix_ae_out_of_band_noise.py)
     **{f"pages_{n}.json.gz|oob": "out-of-band noise not judged, with its reading's own cause"
        for n in ("dc_oob", "dc_oob_192k", "dc_oob_44k", "dx_oob_drop", "dx_oob_nochar")},
+    # (Result layout) the line under the largest line says each channel's figure (the left channel's stood for both): with
+    # that one line put back the hash is main's (test_the_largest_line_s_reason_alone_moved)
+    **{f"pages_{n}.json.gz|noise": "each channel's own figure under the largest line" for n in ("an_noise_c", "ax_noise_50", "ax_noise_dbu", "ax_noise_eg")},
 }
 
 
@@ -97,6 +100,17 @@ def test_every_other_page_s_presentation_is_main_s(page):
         elif MK.digest(pr) != MAIN[key] and key not in MEANT:
             differ.append(key)
     assert differ == [], differ
+
+
+@pytest.mark.parametrize("name", ("an_noise_c", "ax_noise_50", "ax_noise_dbu", "ax_noise_eg"))
+def test_the_largest_line_s_reason_alone_moved(name):
+    n, r = next((n, r) for n, r in MK.fixtures() if n == f"pages_{name}.json.gz")
+    pr = PR.present("noise", MK.got_of(r))
+    f = next(f for f in pr["figures"] if f["id"] == "largestLine")
+    figure = {c: x["why"].split()[0] for c, x in f["per"].items()}
+    assert f["said"]["reason"] == f"L: {figure['L']}, R: {figure['R']} dB over the noise round it"
+    f["said"]["reason"] = f["why"]                     # (the left channel's alone)
+    assert MK.digest(pr) == MAIN[f"{n}|noise"]
 
 
 def test_the_test_sees_a_change_to_another_page():

@@ -4758,7 +4758,8 @@ today's name. A run saved earlier is shown under the new names; its record is no
   `thdnMin`, `balance`, `hz`, and each quantity's statistics (`level:first`, `thdn:sd`, …); a DAC's `gainStability`,
   `clockPpm`, `clockDriftOverTime`, `clockSigma`. `GET /api/v1/live/latest` gives Noise & hum's live result its
   `present` beside it, so its page draws the live view with the same cards and tables. A live result of Level & distortion has its `present`
-  too, so its cards are in the layout chosen (`resultLayout`).
+  too, which the window draws with Ledger chosen (`resultLayout`); with Stacked columns it draws its live tiles. `present.drawnWith` is the
+  page's settings it was made with: of a view held after Stop, those it stopped with.
   Since 0.13.0 the four pages only a DAC plays, Noise modulation, Out of band, Low-level signals and J-test and jitter
   (`nmod`, `oob`, `lowlevel`, `jtest`), carry `analysis`, `gradedNow`, `drawnAgain` and `present` too (app/present_pages.py),
   are shown as measured when put on show, and `POST /api/v1/results/{nmod|oob|lowlevel|jtest}/analysis` sets their mode
@@ -7913,7 +7914,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   preferences as `prefs`.
   `resultLayout` (in the window as Result layout, the first line of what the button Cards opens): how every measurement page lays out
   its results, `"columns"` (Stacked columns, the default) or `"ledger"` (Ledger, one result per row). Any other value is refused with
-  400 `bad_request`. It holds before a run, in continuous mode and after a run. The app saves it, so it holds after a restart and with no window open. It changes no result, report or export.
+  400 `bad_request`. It holds for the results on every measurement page; Level & distortion in
+  continuous mode and before its first run shows its live tiles with `"columns"`. The app saves it, so it holds after a restart and with no window open. It changes no result, report or export.
 - `POST /api/v1/dialog` `{start?, kind?, types?, name?}` → `{path}` (`null` if cancelled; for `project`, `{path, folder}`, with `folder` true if it is a folder): ask the person at the window to
   choose a folder (`kind` `folder`, the default), a file to open (`open`), where to save one (`save`) or, since 0.56.0, a project's folder or
   its `.zip` (`project`). Only with a window (409 `no_window` when headless): from a script, give paths.

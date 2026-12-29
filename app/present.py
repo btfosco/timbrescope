@@ -433,17 +433,29 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
     one = words[0] if words and len(set(words)) == 1 and len(words) == len(st) else None
     weak = f.get("standing")
     why = str(f.get("why") or "").strip()
+
+    def few(w: str) -> bool:
+        """An explanation short enough for a card, and not only the standing said again."""
+        return bool(w) and len(w.split()) <= CARD_WORDS and "; " not in w and not any(
+            re.search(r"\b" + re.escape(s) + r"\b", w) for s in st.values() if s)
     if f.get("short"):
         reason = f["short"]                        # the reading's own qualification, made short where it is made
     elif weak == "withheld":
         # the record that broke, as the reading's own reason names it (never the card's own tone)
         m = re.search(r"record of ([^,(]+?)(?:,| \(|$)", why)
         reason = "the stream broke" + (f" at {_by_name(m.group(1).strip(), names)}" if m else "")
-    elif why and len(why.split()) <= CARD_WORDS and "; " not in why and not any(
-            re.search(r"\b" + re.escape(w) + r"\b", why) for w in st.values() if w):     # (not the standing said again)
+    elif few(why):
         reason = why
     else:
         reason = ""
+    # two channels measured whose explanations differ: each channel's own, said which ("L: almost all of it noise"), and
+    # what only their first figure sets apart said once ("L: +61, R: +60 dB over the noise round it")
+    each = {c: str((x or {}).get("why") or "").strip() for c, x in (f.get("per") or {}).items()}
+    if one == "measured" and not f.get("short") and len(set(each.values())) > 1 and why in each.values():
+        own = {c: w for c, w in each.items() if few(w)}
+        rest = {w.partition(" ")[2] for w in own.values()}
+        same = len(own) == len(each) and len(rest) == 1 and "" not in rest
+        reason = ", ".join(f"{c}: {w.partition(' ')[0]}" for c, w in own.items()) + " " + rest.pop() if same else "; ".join(f"{c}: {w}" for c, w in own.items())
     if not one and len(set(words)) > 1 and reason and weak:
         # two channels that stand apart: the reason is the weaker channel's, and says which
         ch = next((c for c, w in st.items() if w == weak), None)
@@ -817,7 +829,8 @@ def _level_in_units(lv: float, res: Dict[str, Any], got: Dict[str, Any], eg: flo
 
 def _one_prefix(per: Dict[str, Dict[str, Any]]) -> None:
     """Volts or watts of the two channels written in the larger's prefix, to that prefix's own decimals (the tile's:
-    "998.800 mV" beside "1.0012 V" reads "0.9988 V" beside "1.0012 V"), so the pair rule sees one unit; in place."""
+    "998.800 mV" beside "1.0012 V" reads "0.9988 V" beside "1.0012 V"), so the pair rule sees one unit; in place. Where
+    a channel would keep fewer than three figures there ("0.0000 V" for 10 µV), each keeps its own prefix."""
     cells = [c for c in per.values() if isinstance(c, dict) and _ok(c.get("shown")) and FG._split_unit(c.get("unit") or "")
              and not str(c.get("text") or "").startswith(("<", ">"))]
     if len(cells) < 2 or len({c["unit"] for c in cells}) < 2 or len({FG._split_unit(c["unit"])[1] for c in cells}) != 1:
@@ -825,10 +838,11 @@ def _one_prefix(per: Dict[str, Dict[str, Any]]) -> None:
     big = max(cells, key=lambda c: abs(float(c["shown"])) * FG._fac(c["unit"]))
     m = re.match(r"^[+−-]?\d+(?:\.(\d+))?", str(big.get("text") or ""))
     dp = len((m.group(1) or "") if m else "")
-    for c in cells:
-        if c is not big:
-            v = float(c["shown"]) * FG._fac(c["unit"]) / FG._fac(big["unit"])
-            c.update(text=FG.fixed(v, dp), unit=big["unit"], shown=v)
+    there = [(c, float(c["shown"]) * FG._fac(c["unit"]) / FG._fac(big["unit"])) for c in cells if c is not big]
+    if any(FG.rounded(abs(v), dp) * 10 ** dp < 100 - 1e-6 for _, v in there):
+        return
+    for c, v in there:
+        c.update(text=FG.fixed(v, dp), unit=big["unit"], shown=v)
 
 
 def _analogue(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
