@@ -2,7 +2,8 @@
 while samples stream? Register traffic during streaming has been reported to hang a QA403; QuantAsylum's application does it
 (qa40x-rs's captures). On a loopback: a 22 s single acquisition with a tone, live mode with a tone and silent, each
 with the pings counted and the recording checked for glitches (a lost or repeated sample shows as a phase step of the
-tone), then a check that the analyzer still answers.
+tone), then a check that the analyzer still answers. What it found on 10 Nov 2026 is in docs/protocol.md, "Register
+traffic during an acquisition".
 
     python scripts/link_checks.py --by "<who confirmed the loopback hookup, and how>" --out captures/<folder>
 """

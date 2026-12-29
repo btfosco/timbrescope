@@ -1,11 +1,14 @@
 """Two settling checks on a loopback.
 
   attenuator  When the input range leaves +24 ... +42 dBV, does the attenuator release late and leave readings
-              24 dB low for about a second? The range is
-              written, a tone starts at once, and its level is read in 50 ms windows against the time since the write.
-  relock      After a sample-rate change, how long until THD+N settles? THD+N of a 1 kHz tone every 4 s for 50 s after each change.
+              24 dB low for about a second? The range is written, a tone starts at once, and its level is read in
+              50 ms windows against the time since the write.
+  relock      After a sample-rate change, how long until THD+N settles? THD+N of a 1 kHz tone every 4 s for 50 s
+              after each change.
 
 A loopback is needed, and the hookup confirmed by a person (--by). Levels stay at or below 0 dBV at the device.
+What both found on 10 Nov 2026 is in docs/protocol.md: "The attenuator's release is prompt on the unit tested" and
+"Sample-rate changes".
 
     python scripts/settling_checks.py --by "<who confirmed the hookup, and how>" --out captures/<folder> [attenuator|relock|both]
 """

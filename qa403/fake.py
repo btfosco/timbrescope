@@ -205,7 +205,8 @@ class FakeAnalyzer(Transport):
         self.stream_chunks = 0
         self._io = threading.RLock()
         self.ping_in_streams = True
-        # Status registers, as a QA403 answers them (firmware 60)
+        # Status registers, as a QA403 answers them: firmware build 60, a USB supply of 4.85 V at 870 mA, the board at
+        # 31.5 degrees C (the units are qa403.protocol's), and a serial number of 0
         self.status = {P.REG_FIRMWARE: 60, P.REG_USB_MV: 4850, P.REG_USB_MA: 870, P.REG_TEMPERATURE: 315,
                        P.REG_SERIAL: 0}
 

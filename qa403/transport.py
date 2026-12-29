@@ -97,8 +97,9 @@ class Transport:
         raise NotImplementedError
 
     def is_streaming(self) -> bool:
-        """Whether a continuous stream is open. Register traffic must wait while it is: a register exchange during
-        in-flight sample transfers has been reported to hang a QA403 until it was power-cycled."""
+        """Whether a continuous stream is open. While it is, the only register traffic is the LINK ping and the
+        keepalive's status reads, and those only where the transport allows them (ping_in_streams): docs/protocol.md,
+        "Register traffic during an acquisition", has the bench trial."""
         return False
 
     def io_lock(self):

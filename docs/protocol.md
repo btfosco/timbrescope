@@ -14,13 +14,18 @@ The page mixes two kinds of fact: those of the QA40x family, from published sour
 Do not read an observation as a property of every unit or model. [Adding another model](#adding-another-model) says how
 a second model is recorded.
 
-Sources: **[P]** PyQa40x (QuantAsylum, MIT) · **[B]** QA40x_BareMetal (QuantAsylum) · **[A]** ASIO401 (Etienne
-Dechamps; the sample-rate register came from private correspondence with QuantAsylum) · **[W]** QuantAsylum's QA40x
-wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; QuantAsylum's reply of
-6 Aug 2026 shows the register-9 values; its reply of Nov 2026 says what register 0 and the LINK LED do) · **[T]** a trial of 9 Nov 2026 on one unit, driving it straight over USB beside QuantAsylum's application, and the
-bench checks since (`captures/` here) · **[R]** qa40x-rs
-(github.com/GarageDeveloper/qa40x-rs, MIT/Apache; `doc/device-notes.md` comes from USB captures of QuantAsylum's
-application).
+Sources:
+
+| Key | Source | Kind |
+|---|---|---|
+| [P] | PyQa40x (QuantAsylum, MIT) | The vendor's published code |
+| [B] | QA40x_BareMetal (QuantAsylum) | The vendor's published code |
+| [W] | QuantAsylum's QA40x wiki | The vendor's publication |
+| [N] | QuantAsylum's QA40x User Manual (rev 1.20) and QA403 Product Sheet (rev H) | The vendor's publication |
+| [F] | QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769): QuantAsylum's reply of 6 Aug 2026 shows the register-9 values; its reply of Nov 2026 says what register 0 and the LINK LED do | The vendor's replies |
+| [A] | ASIO401 (Etienne Dechamps); the sample-rate register came from private correspondence with QuantAsylum | Another project |
+| [R] | qa40x-rs (github.com/GarageDeveloper/qa40x-rs, MIT/Apache); `doc/device-notes.md` comes from USB captures of QuantAsylum's application | Another project |
+| [T] | A trial of 9 Nov 2026 on one unit, driving it straight over USB beside QuantAsylum's application, and the bench checks since (`captures/` here) | This project's own bench, on one QA403 |
 
 ## Identity
 
@@ -203,8 +208,7 @@ and **[W]**.
 - **Register 8 is device state:** a program that dies mid-acquisition can leave the analyzer streaming. At open the
   transport writes 8 = 0 and drains both IN endpoints (sample data, a stale register answer) before the link check [R].
 - **Register traffic during an acquisition:** [R] traced a transfer that hung during register traffic to undrained
-  cancelled transfers, and says
-  QuantAsylum's application does write register 0 during measurements. Tested here (`scripts/link_checks.py`,
+  cancelled transfers, and says QuantAsylum's application does write register 0 during measurements. Tested here (`scripts/link_checks.py`,
   `captures/2026-11-10_link_checks*`): pinging register 0 every 0.25 s through a 22 s single acquisition and 50 s of
   live streaming, at 48 and 192 kHz, lost no sample (largest phase step of a 1 kHz tone 0.0001 deg at 48 kHz; at
   192 kHz 0.0072 deg, one clock re-lock step, where a lost sample is 1.88 deg), dropped no block, had no underrun, and

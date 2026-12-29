@@ -58,3 +58,15 @@ which fact comes from which.
 | QuantAsylum's QA40x_BareMetal example, wiki, forum, user manual and product sheet | Facts about the hardware |
 | ASIO401 (Etienne Dechamps) | Observations about the hardware, cited |
 | qa40x-rs (GarageDeveloper), MIT/Apache | Observations about the hardware, cited |
+
+## Packages the program needs
+
+None of these is in this repository: `pip` and Homebrew install them (README, Install), each under its own licence.
+
+| Package | Used for | Licence |
+|---|---|---|
+| NumPy | The arithmetic on signals | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 |
+| libusb1 (python-libusb1), and the libusb library it loads | The USB link to the analyzer | LGPL-2.1-or-later |
+| pywebview | The window | BSD-3-Clause |
+| Matplotlib | The graphs in reports and in the pictures the API gives | Matplotlib's licence, which is based on the PSF licence |
+| pytest, pytest-xdist | Running the tests | MIT |

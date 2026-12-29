@@ -412,7 +412,7 @@ class QA403:
     def clock_settling(self) -> float:
         """Seconds left until the converters' clock has settled after the last sample-rate change (relock_s after it).
         Until then THD+N reads up to 15 dB high: the QA403 re-locks its clock in small phase steps (measured
-        10 Nov 2026, captures/2026-11-10_settling_checks)."""
+        10 Nov 2026, captures/2026-11-10_settling_checks; docs/protocol.md, "Sample-rate changes", has the figures)."""
         if self.rate_changed_at is None or self.relock_s <= 0:
             return 0.0
         return max(0.0, self.rate_changed_at + self.relock_s - time.monotonic())

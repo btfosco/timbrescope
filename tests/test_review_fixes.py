@@ -1,4 +1,9 @@
-"""The measurement fixes of the review of 10 Nov 2026, each against a signal whose answer is known."""
+"""The measurement fixes of the review of 10 Nov 2026, each against a signal whose answer is known.
+
+Analysis: weighting on the noise only, a tone off its bin, the noise floor kept out of the distortion, harmonics
+beyond the noise band, a device's own phase lag, group delay through a phase wrap, gating of a distorting device's
+sweep, and one stepped point per bin. Records: a report names the analyzer of each run, a session from a newer app is
+refused, and a run records its analyzer and a UTC time. The simulated analyzer only."""
 import json
 
 import numpy as np

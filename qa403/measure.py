@@ -1,7 +1,7 @@
 """Measurements on a recorded block: spectrum, level, THD, THD+N, SNR, noise.
 
 The 9 Nov 2026 arithmetic (the raw lobe sum) matched QuantAsylum's application's THD to 0.1 dB on the application's own
-saved samples (tube-bench captures/2026-11-09_qa403_usb_trial/summary.txt); since 10 Nov the floor is taken off each
+saved samples (the trial of 9 Nov 2026, [T] in docs/protocol.md; its summary is kept outside this repository); since 10 Nov the floor is taken off each
 harmonic and one not clear of the noise reads nothing, so the two part near the floor (0.9 dB at -129 dBc, 2.2 at -134)
 and agree within 0.14 dB elsewhere; THD counts "Every harmonic bin" reads as the application does. Conventions: levels in dBV
 (0 dBV = 1 V RMS), the band 20 Hz-20 kHz unless given, DC removed before analysis."""
