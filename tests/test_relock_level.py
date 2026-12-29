@@ -4,6 +4,7 @@ reach), and there its level may not pass what a divider before the inputs, or th
 flag off and on virtual time (test_measured_wait's)."""
 import copy
 import dataclasses
+import threading
 
 import pytest
 
@@ -95,21 +96,67 @@ def test_a_rating_typed_while_the_clock_is_away_stops_it_before_the_tone(ctl, mo
     assert e.value.code == "drive_unmet" and "more than the 0.1 V RMS the divider before the inputs takes" in e.value.message
 
 
-def test_a_rating_typed_during_the_readings_stops_the_tone_and_says_why(ctl, monkeypatch):  # noqa: F811
-    def on_read(qa, k):
+def _divided(c, monkeypatch, on_read=None):
+    vt = _real(c, monkeypatch, on_read=on_read)
+    c.patch_settings({"path": {"extL": -20.0, "extR": -20.0, "extMaxV": 10.0}})
+    c.qa.transport.dut_gain = 0.1
+    _script(c, monkeypatch, vt)
+    return vt
+
+
+def _played(vt):
+    return sum(1 for x in vt.log if x["kind"] == "rec" and x["relock"])      # (the recordings that ran to their end)
+
+
+def _stopped(c):
+    with pytest.raises(ApiError) as e:
+        c.measure_relock(by=BY)
+    assert (e.value.status, e.value.code) == (409, "relock_stopped"), e.value.message
+    assert not _kept(c) and not c.qa.armed and c._relocking is None
+    assert "nothing was saved" in e.value.message.lower()
+    return e.value.message
+
+
+def test_a_rating_typed_between_the_check_and_a_reading_silences_it_before_it_plays(ctl, monkeypatch):  # noqa: F811
+    """The check before each reading lets the settings go before the recording starts: a rating typed in between turns the
+    outputs off, as a hookup that lapses does, so the third recording never plays."""
+    def on_read(qa, k):                                    # (called after the check, before the recording)
         seen.append(k)
         if k == 3:
             ctl.patch_settings({"path": {"extMaxV": 0.1}})
-    seen = []
-    vt = _real(ctl, monkeypatch, on_read=on_read)
-    ctl.patch_settings({"path": {"extL": -20.0, "extR": -20.0, "extMaxV": 10.0}})
-    ctl.qa.transport.dut_gain = 0.1
-    _script(ctl, monkeypatch, vt)
-    with pytest.raises(ApiError) as e:
-        ctl.measure_relock(by=BY)
-    assert seen == [1, 2, 3] and not _kept(ctl) and not ctl.qa.armed
-    assert e.value.code == "relock_stopped" and "the divider before the inputs takes" in e.value.message, e.value.message
-    assert "nothing was saved" in e.value.message.lower()
+            armed.append(qa.armed)
+    seen, armed = [], []
+    vt = _divided(ctl, monkeypatch, on_read)
+    said = _stopped(ctl)
+    assert seen == [1, 2, 3] and armed == [False] and _played(vt) == 2
+    assert "more than the 0.1 V RMS the divider before the inputs takes" in said
+    assert ctl.hookup_info()["confirmed"]
+
+
+@pytest.mark.parametrize("patch", [{"path": {"extL": 50.0}}, {"session": {"dut": "device"}}, {"session": {"dut": "jig"}}],
+                         ids=["a gain before the inputs", "a device", "the jig"])
+def test_the_gains_and_what_is_connected_changed_there_silence_it_too(ctl, monkeypatch, patch):  # noqa: F811
+    vt = _divided(ctl, monkeypatch, lambda qa, k: ctl.patch_settings(patch) if k == 3 else None)
+    _stopped(ctl)
+    assert _played(vt) == 2
+
+
+def test_a_rating_that_still_takes_the_tone_changed_there_stops_nothing(ctl, monkeypatch):  # noqa: F811
+    _divided(ctl, monkeypatch, lambda qa, k: ctl.patch_settings({"path": {"extMaxV": 5.0}}) if k == 3 else None)
+    assert ctl.measure_relock(by=BY)["steady"] is True
+
+
+def test_a_rating_typed_after_the_last_reading_saves_nothing(ctl, monkeypatch):  # noqa: F811
+    _divided(ctl, monkeypatch)
+    real = ctl._time_relock
+
+    def timed(*a):
+        out = real(*a)
+        assert out[2] == "steady"
+        ctl.patch_settings({"path": {"extMaxV": 0.1}})
+        return out
+    monkeypatch.setattr(ctl, "_time_relock", timed)
+    assert "the divider before the inputs takes" in _stopped(ctl)
 
 
 # -- the analyzer it was checked on -----------------------------------------------------------------------------------------
@@ -140,6 +187,64 @@ def test_another_analyzer_found_at_a_change_of_rate_is_never_played_into(ctl, mo
     assert (e.value.status, e.value.code) == (409, "other_analyzer"), e.value.message
     assert ctl.settings["analyzer"]["rate"] == rate and ctl._relocking is None
     assert not (ctl.store.baselines().get("0BADCAFE") or {})
+
+
+def _nameless(c):
+    c.qa.info = dataclasses.replace(c.qa.info, serial="")
+
+
+def test_an_analyzer_whose_serial_cannot_be_read_is_refused_before_anything_changes(ctl, monkeypatch):  # noqa: F811
+    # with none to compare, another analyzer found after the change of rate would be played into
+    did = _ready(ctl, monkeypatch, {})
+    _nameless(ctl)
+    e = _refused(ctl, did)
+    assert (e.status, e.code) == (409, "other_analyzer")
+    assert e.message == ("The analyzer's serial number can't be read, so whether the same one answers after the rate changes "
+                         "can't be told: the relock was not measured. Unplug the analyzer, plug it in again and connect.")
+
+
+@pytest.mark.parametrize("serials", [[""], ["AAAA0001", ""]], ids=["the first that answers", "as it changes back"])
+def test_none_connected_and_one_answers_whose_serial_cannot_be_read(ctl, monkeypatch, serials):  # noqa: F811
+    import app.controller as CT
+    vt = _real(ctl, monkeypatch)
+    connect = type(ctl).connect
+    _script(ctl, monkeypatch, vt)
+    monkeypatch.setattr(ctl, "connect", connect.__get__(ctl))
+    opened, armed = [], []
+
+    def make(*a, **kw):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+        open0, serial = fake.open, serials[min(len(opened), len(serials) - 1)]
+        fake.open = lambda: dataclasses.replace(open0(), serial=serial)
+        opened.append(kw["sample_rate"])
+        return QA403(fake, sample_rate=kw["sample_rate"], settle_s=0.0, relock_s=0.0)
+    monkeypatch.setattr(CT, "QA403", make)
+    monkeypatch.setattr(QA403, "arm", lambda self, *a, **kw: armed.append(self.info.serial))
+    rate = ctl.settings["analyzer"]["rate"]
+    ctl.qa.close()
+    ctl.qa = None
+    with pytest.raises(ApiError) as e:
+        ctl.measure_relock(by=BY)
+    assert (e.value.status, e.value.code) == (409, "other_analyzer"), e.value.message
+    assert armed == [] and ctl._relocking is None and ctl.settings["analyzer"]["rate"] == rate
+    assert opened[-1] == rate                              # (and it is not left at the other rate)
+
+
+def test_a_connection_that_must_be_one_analyzer_is_refused_where_that_one_had_no_serial(ctl, monkeypatch):  # noqa: F811
+    import app.controller as CT
+    _real(ctl, monkeypatch)
+
+    def make(*a, **kw):
+        fake = FakeAnalyzer()
+        open0 = fake.open
+        fake.open = lambda: dataclasses.replace(open0(), serial="")
+        return QA403(fake, sample_rate=kw["sample_rate"], settle_s=0.0, relock_s=0.0)
+    monkeypatch.setattr(CT, "QA403", make)
+    with pytest.raises(ApiError) as e:
+        ctl.connect(expect_serial="")
+    assert e.value.code == "other_analyzer"
+    ctl.connect()                                          # (asked for no one analyzer: as ever)
+    assert ctl.qa.connected
 
 
 # -- the two refusals that were wrong ----------------------------------------------------------------------------------------
@@ -215,3 +320,39 @@ def test_measuring_the_path_plays_as_before_where_the_parts_take_it(ctl, monkeyp
     arms = _path(ctl, monkeypatch, path, session)
     assert set(ctl.measure_path(what, by=BY)["gainsDb"]) == ({"L"} if path.get("chan") == "Left" else {"L", "R"})
     assert len(arms) == 1
+
+
+@pytest.mark.parametrize("what", ["divider", "pad"])
+def test_on_the_jig_the_path_s_tone_is_checked_on_the_channel_it_plays(ctl, monkeypatch, what):  # noqa: F811
+    # the jig plays OUT L into IN L whatever Generator channels says: 55 dB before IN L is 79.5 V peak of -20 dBV
+    path = {"mode": "Unbalanced", "chan": "Right", "extL": 55.0, "extR": 0.0}
+    arms = _path(ctl, monkeypatch, path, {"dut": "jig"})
+    assert ctl.hookup_outputs(ctl.settings) == "L"
+    with pytest.raises(ApiError) as e:
+        ctl.measure_path(what, by=BY)
+    assert e.value.code == "drive_unmet" and "79.5 V peak at the analyzer's inputs" in e.value.message, e.value.message
+    assert arms == []
+
+
+@pytest.mark.parametrize("what", ["divider", "pad"])
+def test_on_the_jig_a_gain_before_the_input_it_does_not_use_does_not_refuse_it(ctl, monkeypatch, what):  # noqa: F811
+    arms = _path(ctl, monkeypatch, {"mode": "Unbalanced", "chan": "Right", "extL": 0.0, "extR": 55.0}, {"dut": "jig"})
+    ctl.qa.transport.wiring = {"IN L": "OUT L", "IN R": "OUT R"}
+    assert set(ctl.measure_path(what, by=BY)["gainsDb"]) == {"L"} and len(arms) == 1
+
+
+def test_an_edit_waits_while_the_path_s_tone_plays(ctl, monkeypatch):  # noqa: F811
+    """From its check to the end of its recording the path's measurement holds the lock every change of a setting takes:
+    nothing its check read can change under it."""
+    free = []
+
+    def on_read(qa, k):
+        t = threading.Thread(target=lambda: free.append(ctl.lock.acquire(blocking=False)))
+        t.start()
+        t.join()
+        assert qa.armed
+    vt = _real(ctl, monkeypatch, on_read=on_read)
+    ctl.patch_settings({"path": {"extL": -20.0, "extR": -20.0, "extMaxV": 0.2}})
+    _script(ctl, monkeypatch, vt)
+    ctl.measure_path("divider", by=BY)
+    assert free == [False]
