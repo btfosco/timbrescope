@@ -3592,7 +3592,7 @@ rate and word length on the DAC page, and this computer's volume is at full). It
 `dac|<source>|<device id>|<PCM or DSD>|<output>|in <inputs' wiring>`, then with test files `|player <dac.player>`,
 `|converts` when `dac.conversion` is `"Resampled or converted"`,
 `|ext <dB before IN L> <dB before IN R>` where a gain or divider before the inputs is set (`path.extL`, `path.extR`: a
-DAC's readings are scaled for it, as an analogue run's are, and a check says it), `|fs <volts>` when `dac.fullScaleV` is given (the volts, always with a decimal point: a value set as 2.5 gives `|fs 2.5`, and a value set as 2 gives `|fs 2.0`), and `|demo` in demo mode
+DAC's readings are scaled for it, as an analogue run's are, and a check says it), `|fs <volts>` when `dac.fullScaleV` is given (the value in volts, always with a decimal point: `|fs 2.5` for 2.5, `|fs 2.0` for 2), and `|demo` in demo mode
 (`dac|Audio device|sim-slow-filter|PCM|Unbalanced|in balanced|demo`; the test files' device id is `test-files`:
 `dac|Test files|test-files|PCM|Unbalanced|in balanced|player This computer`): changing the source, the device, the
 format family, `dac.output`, the analyzer's input wiring (the Signal path's), who plays the test files, the gain or
@@ -4041,20 +4041,21 @@ in volts (its dBc rising as the tone falls, the larger side), a note on the read
 them; if a harmonic was not measured at a distance where others were, it is not known there. Orders above the 20th in the band have no figure by design and are taken as far
 under the band's noise; a note on the reading says so. SINAD and ENOB taken from it, and every dynamic range (what is
 left under the −60 dB tone holds that tone's harmonics too), are judged against the same
-harmonics. Where any of them has no loopback figure they have no bound: they are `limited by the
-analyzer` within 9.54 dB of what is known, and `not judged` clear of it. The figure held at the same level in volts, for a
-quiet tone on the lowest input range, is not used for all of these. In a PCM run, the AES17 THD+N readings and the level of
-their residual use it. Every dynamic range that is judged against the analyzer's harmonics uses it too, for PCM and DSD.
-SINAD, ENOB, the THD+N of a DSD run, and the THD+N and residual level in the check "Analyzer's share of each reading" do
-not use it. For them, a harmonic that was not measured so far under the range has no loopback figure, so against the
-analyzer they have no bound and are `limited by the analyzer` or `not judged`, as described above. A loopback harmonic held from a quieter tone (none
+harmonics. If any of those harmonics has no loopback figure, these readings have no bound. They are `limited by the analyzer`
+within 9.54 dB of the known noise and harmonics, and `not judged` if they are further away. For a quiet tone on the
+lowest input range, only some of these readings use the loopback figure held at the same level in volts. In a PCM run, the
+AES17 THD+N readings and the level of their residual use it. Every dynamic range that is judged against the analyzer's
+harmonics uses it too, for PCM and DSD. SINAD, ENOB, the THD+N of a DSD run, and the THD+N and residual level in the check
+"Analyzer's share of each reading" do not use it. For these readings, a harmonic has no loopback figure if the tone is
+further under the range than any tone with which that harmonic was measured. (The second harmonic of a tone below 200 Hz
+can be an exception.) These readings then have no bound and are `limited by the analyzer` or `not judged`, as described
+above. The THD+N of a DSD run can also be `limited by the test signal`. A loopback harmonic held from a quieter tone (none
 was characterised nearer the range's top, where the analyzer's own is usually larger) is shown with where it was held
-from, and nothing is verified or bounded against it: the standing of the DAC's harmonic is `not judged` (or, in
-a DSD run, `limited by the test signal` where the stream's own line limits it). If a PCM harmonic
-above the noise is less than 9.54 dB over the held figure, a note on it still says "limited by the analyzer", because the
-analyzer's own harmonic there is taken to be at least the held figure. In the same case the two-ranges check gives the
-harmonic the standing `limited by the analyzer`. A harmonic in a DSD run has no such note, and the two-ranges check is not
-made for DSD. A harmonic is `limited by the analyzer` (a note on
+from, and nothing is verified or bounded against it. The DAC's harmonic is then `not judged`. In a DSD run it is `limited
+by the test signal` if the stream's own line limits it. If a PCM harmonic above the noise is less than 9.54 dB over the
+held figure, a note on it still says "limited by the analyzer", because the analyzer's own harmonic there is taken to be
+at least the held figure. In the same case, the two-ranges check also marks the harmonic `limited by the analyzer`. DSD
+runs have neither this note nor the two-ranges check. A harmonic is `limited by the analyzer` (a note on
 it, and the two-ranges check's standing) by the same three-times margin that verifies it: less than 9.54 dB over the
 larger of the difference between the two ranges and the analyzer's own in loopback, judged on the margin itself. The
 run's record of the two ranges (`record.twoRanges`, its figures by part and channel) takes each harmonic's
@@ -4523,9 +4524,9 @@ balanced is judged against the balanced record, and a DAC run read with balanced
 judged` only where no balanced record stands (none saved, or out of date). The generator is held at least 8 dB under
 its output range's full scale, so the analyzer's own harmonics are read up to about +10 dBV (3.2 V) with unbalanced
 inputs and about +16 dBV (6.3 V) with balanced ones, and only at a level that high chosen on the sheet: a DAC output
-louder than that is not fully judged at full level. Its harmonics are `not judged`. Its THD+N, SINAD and ENOB have no
-bound: they are `not judged` where they are 9.54 dB or more clear of the analyzer's own noise and the harmonics that are
-known, and `limited by the analyzer` where they are nearer.
+louder than that cannot be verified at full level. Its harmonics are `not judged`. Its THD+N, SINAD and ENOB have no
+bound. They are `not judged` if they are at least 9.54 dB clear of the analyzer's own noise and known harmonics, and
+`limited by the analyzer` if they are closer.
 
 ### The 384 kHz sample rate: the analyzer's own check
 

@@ -1,7 +1,7 @@
 # Testing Timbrescope
 
 This page is a guide for contributors. It says which checks exist, what each needs, and which to run for which change.
-It is kept up to date by hand. Counts are of version 0.72.0, unless another version is given beside them.
+It is kept up to date by hand. Counts are for version 0.72.0 unless another version is given.
 
 No check on this page touches an analyzer or plays a sound, except those under
 [Checks on a real analyzer](#checks-on-a-real-analyzer). Run every command from the top folder of the repository.
