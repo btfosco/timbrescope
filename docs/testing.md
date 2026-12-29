@@ -1,7 +1,7 @@
 # Testing Timbrescope
 
 This page is a guide for contributors. It says which checks exist, what each needs, and which to run for which change.
-It is kept up to date by hand. Counts are of version 0.72.0.
+It is kept up to date by hand. Counts are of version 0.72.0, unless another version is given beside them.
 
 No check on this page touches an analyzer or plays a sound, except those under
 [Checks on a real analyzer](#checks-on-a-real-analyzer). Run every command from the top folder of the repository.
@@ -71,7 +71,7 @@ The window clicks through every page of the demo by itself, hidden, and the prog
 .venv/bin/python scripts/check.py --jobs 8 --out /tmp/check
 ```
 
-It runs the whole suite (13,396 tests at 0.72.0) and the 14 parts of the self-test. Its last line is the verdict:
+It runs the whole suite (13,682 tests at 0.74.0) and the 14 parts of the self-test. Its last line is the verdict:
 
 ```
 CHECK PASSED: … passed, 0 failed, … skipped; shards 14 of 14 passed; … s
