@@ -1451,8 +1451,8 @@ def noise_mod_low(inp: MeasInput) -> Result:
         floors_differ = bool(known) and _W.db(max(known), "dBV") != _W.db(min(known), "dBV")
         any_differ = any_differ or floors_differ
         if known and len(known) == len(owns):
-            notes.append((f"the analyzer's highest own noise in a {_W.num(NOISE_MOD_BAND_HZ, 'Hz')} band across the "
-                          f"ranges used: " if floors_differ else
+            notes.append((f"the analyzer's own noise in a {_W.num(NOISE_MOD_BAND_HZ, 'Hz')} band, the highest of the "
+                          f"input ranges used: " if floors_differ else
                           f"the analyzer's own noise in a {_W.num(NOISE_MOD_BAND_HZ, 'Hz')} band: ")
                          + f"{_W.db(max(known), 'dBV')}, from its shorted-input figure taken as white (7.6)")
         xs, ys, ks, worst, stands = [], [], [], None, []
@@ -1524,18 +1524,18 @@ def noise_mod_low(inp: MeasInput) -> Result:
             # a ">" bound over the expectation is a change with level all the same
             res.summary += " Noise changes with level beyond what unchanging noise would read."
         elif theirs:
-            res.summary += (" The noise read changes with level beyond what unchanging noise would read, but the "
-                            "levels were read on ranges of different noise and the analyzer's own noise changes with "
-                            "level too: whether the DAC's changes is not shown.")
+            res.summary += (" The measured noise changes with level more than constant noise would. But the levels were "
+                            "measured on input ranges with different noise, and the analyzer's own noise changes with "
+                            "level too, so the change may not come from the DAC.")
         elif unknown:
             res.summary += (" The measured noise changes with level more than constant noise would. But the levels were "
                             "measured on different input ranges or capture rates, and the analyzer's own noise is not "
                             "known for all of them, so the change may not come from the DAC.")
         elif "limited by the analyzer" in words:
             # the analyzer's unchanging noise can hide a change: never "within" for such a reading
-            res.summary += (" The analyzer's own noise is within the three-times margin of "
-                            + ("some readings" if any_differ else "the lowest readings")
-                            + ", so it may hide a change with level: whether the noise changes is not shown.")
+            res.summary += ((" Some readings are" if any_differ else " The lowest readings are")
+                            + " within the three-times margin of the analyzer's own noise, which may hide a change with "
+                              "level. This result does not show whether the DAC's noise changes with level.")
         elif "not judged" in words:
             res.summary += (" Within what unchanging noise would read; not judged against the analyzer's own noise, "
                             "which is not known here.")
@@ -1562,20 +1562,24 @@ def _nmod_judged(r: Reading, powers: Sequence[float], owns: Sequence[Optional[fl
     # a ">" bound only on one analyzer baseline: its noise the same at every level. Noise that differs between levels,
     # by however little, can make highest over lowest by itself with the DAC's unchanging [AES17 6.4.5, 5.2.11]
     same = max(owns) == min(owns)
-    who = ("The lowest reading" if power == min(p for _, p, _ in pairs) else
-           f"The reading with the smallest clearance, {_W.db(10.0 * math.log10(power), 'dBV')},")
-    noise = "the analyzer's own noise in the band" + ("" if same else " on its range")
+    lowest = power == min(p for _, p, _ in pairs)
+    lead = ("" if lowest else
+            f"The reading with the smallest clearance is {_W.db(10.0 * math.log10(power), 'dBV')}. ")
+    subj = "The lowest reading" if lowest else "It"
+    noise = "the analyzer's own noise in the band" + ("" if same else " on that reading's input range")
     if margin >= _T.THREE_TIMES_DB:
-        st = Standing("verified", margin, own, f"{who} is {_ST.shown_margin(margin)} clear of {noise}, "
+        st = Standing("verified", margin, own, f"{lead}{subj} is {_ST.shown_margin(margin)} clear of {noise}, "
                       f"{_W.db(own, 'dBV')}: verified by the three-times rule.")
         return dataclasses.replace(r, standing=st)
     # a lowest reading under the analyzer's own is below it, never "only -0.3 dB clear" of it (dac.standing._near)
     near, tail = _ST._near(margin, noise, "below", only="only")
-    text = f"{who} is {near}, {_W.db(own, 'dBV')}, {tail}: "
+    text = f"{lead}{subj} is {near}, {_W.db(own, 'dBV')}, {tail}. "
     if same:
-        text += "unchanging noise of the analyzer's can only shrink highest over lowest, so the DAC's is above this."
+        text += ("The analyzer's constant noise can only reduce the ratio of the highest reading to the lowest, so the "
+                 "DAC's noise modulation is at least this figure.")
     else:
-        text += "the levels were read on ranges of different noise, so the analyzer's own changes with level too."
+        text += ("The levels were measured on input ranges with different noise, so the analyzer's own noise changes "
+                 "with level too.")
     return dataclasses.replace(r, standing=Standing("limited by the analyzer", margin, own, text),
                                bound=">" if same else None)
 
@@ -1589,14 +1593,15 @@ def _nmod_headline(r: Reading, stands: Sequence[Reading], one_noise: bool = True
     if limited:
         bound = ">" if all(s.bound == ">" for s in limited) else None
         least = min(limited, key=lambda s: s.standing.margin_db)
-        near = _ST._near(least.standing.margin_db, "it", "below", only="only")[0]
-        near = (f"the least {_ST.shown_margin(least.standing.margin_db)} clear" if near.startswith("only")
-                else f"the least is {near}")
+        near = _ST._near(least.standing.margin_db, "that noise", "below", only="only")[0]
+        near = (f"The smallest clearance is {_ST.shown_margin(least.standing.margin_db)}" if near.startswith("only")
+                else f"The worst case is {near}")
+        where = "" if one_noise else " on that reading's input range"
         st = Standing("limited by the analyzer", least.standing.margin_db, least.standing.own_db,
-                      f"At {len(limited)} of {len(stands)} frequencies {'the lowest' if one_noise else 'a'} reading is "
-                      f"within the three-times margin of the analyzer's own noise"
-                      f"{'' if one_noise else ' on its range'} ({near}): "
-                      + ("the largest is at least this." if bound else "the analyzer's own changes with level."))
+                      f"At {len(limited)} of {len(stands)} frequencies {'the lowest' if one_noise else 'at least one'} "
+                      f"reading is within the three-times margin of the analyzer's own noise{where}. {near}. "
+                      + ("The largest noise modulation is at least this figure." if bound else
+                         "The analyzer's own noise changes with level too."))
         return dataclasses.replace(r, standing=st, bound=bound)
     if "not judged" in words or not words:
         return dataclasses.replace(r, standing=Standing("not judged", None, None, "The analyzer's own noise in "
@@ -1605,9 +1610,10 @@ def _nmod_headline(r: Reading, stands: Sequence[Reading], one_noise: bool = True
     least = min(stands, key=lambda s: s.standing.margin_db)
     return dataclasses.replace(r, standing=Standing("verified", least.standing.margin_db, least.standing.own_db,
                                                     f"At every frequency {'the lowest' if one_noise else 'every'} "
-                                                    f"reading is three times or more clear of the analyzer's own noise"
-                                                    f"{'' if one_noise else ' on its range'} (the least "
-                                                    f"{_ST.shown_margin(least.standing.margin_db)}): verified."))
+                                                    f"reading clears the analyzer's own noise"
+                                                    f"{'' if one_noise else ' on its own input range'} by the "
+                                                    f"three-times margin or more. The smallest clearance is "
+                                                    f"{_ST.shown_margin(least.standing.margin_db)}: verified."))
 
 
 # ---- [AES17 6.5.1] power-line products -------------------------------------------------------------------------------

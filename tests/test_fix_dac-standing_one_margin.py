@@ -196,7 +196,7 @@ def test_noise_modulation_prints_its_margin_on_its_own_side():
     assert st.standing.word == "limited by the analyzer"
     assert "only 9.53 dB clear" in st.standing.text and "9.54 dB clear" not in st.standing.text
     head = AM._nmod_headline(r, [st])
-    assert "the least 9.53 dB clear" in head.standing.text, head.standing.text
+    assert "The smallest clearance is 9.53 dB." in head.standing.text, head.standing.text
 
 
 def test_the_two_ranges_check_names_no_clause_where_the_loopback_is_missing(k2_part):

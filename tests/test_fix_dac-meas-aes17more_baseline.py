@@ -76,6 +76,7 @@ def test_noise_mod_low_on_two_ranges_0_04_db_apart_asserts_no_dac_change():
         bands = [r for r in res.readings if r.key.startswith("noiseModLow:") and r.channel == ch]
         assert bands and not any(r.bound == ">" for r in bands), [r.words() for r in bands if r.bound == ">"]
     assert "beyond what unchanging noise would read" not in res.summary
+    assert "changes with level more than constant noise would" not in res.summary
 
 
 def test_a_change_made_by_the_analyzers_own_floors_is_not_put_on_the_dac():

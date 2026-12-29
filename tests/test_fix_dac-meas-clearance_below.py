@@ -181,10 +181,12 @@ def _nmod(parts, margin):
 
 
 NOISE = "the analyzer's own noise in the band"
-NEARS = ((-0.3, "0.3 dB below {}", "is 0.3 dB below it"), (0.0, "level with {}", "is level with it"),
-         (4.0, "only 4 dB clear of {}", "4 dB clear"),
-         (0.0004, "level with {}", "is level with it"), (-0.0004, "level with {}", "is level with it"),
-         (0.001, "only 0.001 dB clear of {}", "0.001 dB clear"), (-0.001, "0.001 dB below {}", "is 0.001 dB below it"))
+LEVEL = "The worst case is level with that noise"
+NEARS = ((-0.3, "0.3 dB below {}", "The worst case is 0.3 dB below that noise"), (0.0, "level with {}", LEVEL),
+         (4.0, "only 4 dB clear of {}", "The smallest clearance is 4 dB"),
+         (0.0004, "level with {}", LEVEL), (-0.0004, "level with {}", LEVEL),
+         (0.001, "only 0.001 dB clear of {}", "The smallest clearance is 0.001 dB"),
+         (-0.001, "0.001 dB below {}", "The worst case is 0.001 dB below that noise"))
 
 
 @pytest.mark.parametrize("margin, near, least", NEARS)
@@ -192,10 +194,10 @@ def test_a_lowest_reading_near_the_analyzers_noise(lowmod, margin, near, least):
     tail = "less than the three-times margin of 9.54 dB" if margin >= 0.001 else TAIL
     for band, own, head in _nmod(lowmod, margin):
         assert band == (f"The lowest reading is {near.format(NOISE)}, "
-                        f"{own}, {tail}: unchanging noise of the analyzer's can only shrink highest over lowest, so "
-                        "the DAC's is above this."), band
+                        f"{own}, {tail}. The analyzer's constant noise can only reduce the ratio of the highest "
+                        "reading to the lowest, so the DAC's noise modulation is at least this figure."), band
         assert head.endswith(f"frequencies the lowest reading is within the three-times margin of the analyzer's own "
-                             f"noise (the least {least}): the largest is at least this."), head
+                             f"noise. {least}. The largest noise modulation is at least this figure."), head
 
 
 # Levels read on ranges of different noise: the smallest clearance may be that of a reading that is not the lowest, and
@@ -212,28 +214,29 @@ def test_the_noise_named_is_that_of_the_smallest_clearance():
     st = _judged([-111.0, -98.0], [-110.0, -100.0])          # -1 dB and +2 dB
     assert st.word == "limited by the analyzer"
     assert st.margin_db == pytest.approx(-1.0) and st.own_db == -110.0
-    assert st.text == ("The lowest reading is 1 dB below the analyzer's own noise in the band on its range, −110 dBV, "
-                       f"{TAIL}: the levels were read on ranges of different noise, so the analyzer's own changes with "
-                       "level too."), st.text
+    assert st.text == ("The lowest reading is 1 dB below the analyzer's own noise in the band on that reading's input "
+                       f"range, −110 dBV, {TAIL}. The levels were measured on input ranges with different noise, so the "
+                       "analyzer's own noise changes with level too."), st.text
 
 
 def test_a_smallest_clearance_of_another_reading_is_not_called_the_lowest_readings():
     st = _judged([-111.0, -98.0], [-125.0, -100.0])          # 14 dB and 2 dB
     assert st.margin_db == pytest.approx(2.0) and st.own_db == -100.0
-    assert st.text.startswith("The reading with the smallest clearance, −98 dBV, is only 2 dB clear of the analyzer's "
-                              "own noise in the band on its range, −100 dBV, less than the three-times margin of "
-                              "9.54 dB: "), st.text
+    assert st.text.startswith("The reading with the smallest clearance is −98 dBV. It is only 2 dB clear of the "
+                              "analyzer's own noise in the band on that reading's input range, −100 dBV, less than the "
+                              "three-times margin of 9.54 dB. "), st.text
 
 
 def test_the_same_where_every_reading_is_verified():
     st = _judged([-111.0, -98.0], [-125.0, -110.0])          # 14 dB and 12 dB
     assert st.word == "verified" and st.margin_db == pytest.approx(12.0) and st.own_db == -110.0
-    assert st.text == ("The reading with the smallest clearance, −98 dBV, is 12 dB clear of the analyzer's own noise in "
-                       "the band on its range, −110 dBV: verified by the three-times rule."), st.text
+    assert st.text == ("The reading with the smallest clearance is −98 dBV. It is 12 dB clear of the analyzer's own "
+                       "noise in the band on that reading's input range, −110 dBV: verified by the three-times "
+                       "rule."), st.text
     st = _judged([-111.0, -98.0], [-122.0, -110.0])          # 11 dB and 12 dB
     assert st.margin_db == pytest.approx(11.0) and st.own_db == -122.0
-    assert st.text == ("The lowest reading is 11 dB clear of the analyzer's own noise in the band on its range, −122 "
-                       "dBV: verified by the three-times rule."), st.text
+    assert st.text == ("The lowest reading is 11 dB clear of the analyzer's own noise in the band on that reading's "
+                       "input range, −122 dBV: verified by the three-times rule."), st.text
 
 
 @pytest.mark.parametrize("clear", (2.0, 12.0))
@@ -248,15 +251,17 @@ def test_the_whole_procedure_on_two_ranges_names_each_readings_own_noise(lowmod,
         assert {r.standing.own_db for r in bands} == {head.standing.own_db}
         assert head.standing.own_db == pytest.approx(floors[low + 6][c] + 10.0 * math.log10(100.0 / 19980.0), abs=0.01)
         assert head.standing.margin_db == pytest.approx(clear, abs=1e-9) and head.bound is None
-        others = [r for r in bands if r.standing.text.startswith("The reading with the smallest clearance, ")]
-        assert others and all("in the band on its range" in r.standing.text for r in bands)
+        others = [r for r in bands if r.standing.text.startswith("The reading with the smallest clearance is ")]
+        assert others and all("in the band on that reading's input range, " in r.standing.text for r in bands)
         if clear < 9.0:
-            assert re.match(r"At \d+ of 21 frequencies a reading is within the three-times margin of the analyzer's "
-                            r"own noise on its range \(the least 2 dB clear\): the analyzer's own changes with level\.$",
+            assert re.match(r"At \d+ of 21 frequencies at least one reading is within the three-times margin of the "
+                            r"analyzer's own noise on that reading's input range\. The smallest clearance is 2 dB\. "
+                            r"The analyzer's own noise changes with level too\.$",
                             head.standing.text), head.standing.text
         else:
-            assert head.standing.text == ("At every frequency every reading is three times or more clear of the "
-                                          "analyzer's own noise on its range (the least 12 dB): verified."), head.standing.text
+            assert head.standing.text == ("At every frequency every reading clears the analyzer's own noise on its own "
+                                          "input range by the three-times margin or more. The smallest clearance is "
+                                          "12 dB: verified."), head.standing.text
 
 
 def _whole(parts, floors):
@@ -274,12 +279,12 @@ def test_on_ranges_of_different_noise_the_note_and_the_summary_say_which_noise_t
     least = {c: min(r.standing.margin_db for r in bands) for c, (bands, _) in one.items()}
     res = _whole(parts, {low: {c: -160.0 for c in "LR"}, low + 6: {c: -130.0 + least[c] - 2.0 for c in "LR"}})
     bands = [r for r in res.readings if r.key.startswith("noiseModLow:")]
-    assert bands and all(any(n.startswith("the analyzer's highest own noise in a 100 Hz band across the ranges used: ")
-                             for n in r.notes) for r in bands)
+    assert bands and all(any(n.startswith("the analyzer's own noise in a 100 Hz band, the highest of the input ranges "
+                                          "used: ") for n in r.notes) for r in bands)
     assert not any(n.startswith("the analyzer's own noise in a 100 Hz band: ") for r in bands for n in r.notes)
     if "three-times margin of" in res.summary:
-        assert "three-times margin of some readings, so it may hide" in res.summary, res.summary
-        assert "the lowest readings" not in res.summary
+        assert "Some readings are within the three-times margin of the analyzer's own noise, which may hide" in res.summary, res.summary
+        assert "The lowest readings" not in res.summary
 
 
 def test_on_one_range_the_note_and_the_summary_read_as_before(lowmod):
@@ -290,5 +295,5 @@ def test_on_one_range_the_note_and_the_summary_read_as_before(lowmod):
     bands = [r for r in res.readings if r.key.startswith("noiseModLow:")]
     assert bands and all(any(n.startswith("the analyzer's own noise in a 100 Hz band: ") for n in r.notes)
                          for r in bands)
-    assert not any("highest own noise" in n for r in bands for n in r.notes)
-    assert "some readings" not in res.summary
+    assert not any("the highest of the input ranges" in n for r in bands for n in r.notes)
+    assert "Some readings" not in res.summary
