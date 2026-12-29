@@ -28,6 +28,7 @@ code? Read [CONTRIBUTING.md](../CONTRIBUTING.md) first, then this page, then [ar
 | Has this run on a real analyzer, and what did it read? | [bench-log.md](bench-log.md) |
 | When and why did this change? Did readings move? | [changes.md](changes.md): search for the name |
 | Is this known, planned or open? | [backlog.md](backlog.md): search for `[ ]` |
+| What comes next, and roughly when? | [plan.md](plan.md) |
 
 ## Every document
 
@@ -47,6 +48,7 @@ corrects it.
 | [dac-playback.md](dac-playback.md) | How test signals go from the Mac to a DAC, and what the app does to the audio device | Users | Guide | By hand | The start |
 | [dac-sources.md](dac-sources.md) | What the citations in the DAC code refer to | Contributors | Reference | By hand; two tests check parts of its tables. Its counts are dated. | The citation's key |
 | [measurements.md](measurements.md) | Every measurement, the tools for reading results, and how standards are named | Users | Guide | By hand. `tests/test_dac_docs.py` checks its statements about standards. | The heading for your measurement |
+| [plan.md](plan.md) | The order of the coming releases, with an estimated date for each, and what waits beside them | Users, contributors | Record | The maintainer, with every commit to `main` | The table of releases |
 | [protocol.md](protocol.md) | What is known of the QA403's USB interface, each fact with its source | Contributors to the driver | Reference and record | By hand, with the code that uses the fact. Tests check single statements. | The house rule at the top, then "Registers" |
 | [terminology.md](terminology.md) | Which name the window uses, and why | Contributors to the window | Rule and record | By hand. `tests/test_terms.py` holds the program to `app/ui/terms.json`. | "How the terminology is kept" |
 | [testing.md](testing.md) | The checks, what each needs, which change needs which | Contributors | Guide | By hand | "The ladder, from quick to complete" |

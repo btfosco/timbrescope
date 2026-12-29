@@ -1602,6 +1602,8 @@ and feedback are queued in issue #6.
 
 ## 5. After the list
 
+The order of everything that is open, with an estimated date for each release, is in [plan.md](plan.md).
+
 - [ ] The audit-fix campaign, paused at batch 23 (110 findings queued; then the third pass's findings, the
       candidates from another analyzer's manual, a fresh audit that includes `dac/`)
 - [ ] The DAC design specification brought up to date (its errata folded in, and every design change since)
