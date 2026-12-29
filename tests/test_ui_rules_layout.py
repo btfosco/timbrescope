@@ -323,7 +323,7 @@ def test_no_caller_chooses_a_control_s_form():
     assert js.count('class="segs ') == 4 and js.count('class="segs held ') == 1 and 'class="segs temp-unit"' in js
     # (no caller gives a form; each names what the choice is of, by which the window finds it again in its other form)
     calls = [x for f in ("panels.js", "creator.js", "pages.js", "main.js") for x in re.findall(r"QA\.choice\(\{.*?\}\)", JS[f], re.S)]
-    assert len(calls) == 6 and all(not re.search(r"\bform\b", x) and "ck:" in x for x in calls), calls
+    assert len(calls) == 7 and all(not re.search(r"\bform\b", x) and "ck:" in x for x in calls), calls
     fields = set(re.findall(r"<select data-(?:cs|cl|cc|creator)=\"(\w+)\"", JS["creator.js"]))
     assert fields == {"unit", "copyFrom", "addMeas", "preset", "meas"} and fields <= set(EXEMPT)
 

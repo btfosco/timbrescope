@@ -109,7 +109,7 @@ def test_the_windows_folder_name_is_the_programs():
 def test_manual_mode_makes_a_project_without_a_sequence(app):  # noqa: F811
     got = form(app, """
       QA.S.ui.wName = ' Bench '; how('manual'); wire('mode', 'Unbalanced'); out.f = look(); await act('project-new'); out.after = look();""")
-    assert "Manual mode : you run each measurement yourself" in got["f"]["steps"]["2"]["text"]
+    assert "In Manual mode, you run each measurement yourself." in got["f"]["steps"]["2"]["text"]
     assert got["posts"] == [["/api/v1/projects", {"name": "Bench", "path": {"mode": "Unbalanced"}, "shown": {"kind": "", "dac": False, "changed": None}}]] and got["toasts"] == ["Created Bench."]
     assert got["after"]["next"] == "1" and not any(s["checked"] for s in got["after"]["steps"].values())       # the form is empty again
 
@@ -137,7 +137,7 @@ def test_in_manual_mode_no_existing_sequence_looks_chosen(app):  # noqa: F811
       how('sequence'); out.back = look(); seq('custom'); out.custom = look();""" % AMP)
     assert f'value="{AMP}" selected' in got["on"]["html"] and f'value="{AMP}" selected' in got["back"]["html"]
     for k, on in (("manual", ["new-how:manual"]), ("custom", ["new-how:sequence", "new-seq:custom"])):
-        assert got[k]["steps"]["2"]["checked"] == on and f'value="{AMP}" selected' not in got[k]["html"] and '<option value="" selected>' in got[k]["html"], k
+        assert got[k]["steps"]["2"]["checked"] == on and f'value="{AMP}" selected' not in got[k]["html"] and ('<option value="" selected>' in got[k]["html"] or 'id="wKind"' not in got[k]["html"]), k
 
 
 def test_a_custom_sequence_is_chosen_then_made_and_is_the_one_chosen_once_saved(app):  # noqa: F811
@@ -332,25 +332,23 @@ def test_a_wiring_button_carries_its_question(app):  # noqa: F811
 
 @need_browser
 def test_step_2_by_the_arrow_keys_and_what_it_needs_said(served):
-    """The arrows change a radio button: what the page shows is what it keeps, and Create a custom sequence opens nothing by
-    itself. The line that says what is needed is said to a screen reader as it changes."""
+    """The choices of step 2 are segmented buttons, as those of every page: the arrows move within them, Space or Return chooses,
+    and Create a custom sequence opens nothing by itself. The line that says what is needed is said to a screen reader as it changes."""
     ctl, b, url = served
-    ui = "[QA.S.ui.wHow || '', QA.S.ui.wSeq || '', !!QA.S.ui.creator, Array.prototype.map.call(document.querySelectorAll('.wstep input:checked'), function (x) { return x.dataset.v; }), %s]" % AT
+    ui = "[QA.S.ui.wHow || '', QA.S.ui.wSeq || '', !!QA.S.ui.creator, Array.prototype.map.call(document.querySelectorAll('.wstep [data-act=new-how].on, .wstep [data-act=new-seq].on'), function (x) { return x.dataset.v; }), %s]" % AT
     look = do("await new Promise(function (r) { setTimeout(r, 250); }); QA.renderNow(); return " + ui + ";")
     got = b.run(url, 1280, 800, READY, [
         do("$('#wName').focus(); document.execCommand('insertText', false, 'Unit 7'); await until(function () { return !$('[data-act=new-how]').disabled; }); $('[data-act=new-how][data-v=manual]').focus();"),
-        KEY["Space"], look, KEY["Down"], look, KEY["Tab"], look, KEY["Space"], look, KEY["Down"], look, KEY["Tab"], look, KEY["Enter"], look,
-        {"key": "Escape", "vk": 27}, do("await until(function () { return !QA.S.ui.creator; }); $('[data-act=new-seq][data-v=custom]').focus();"), KEY["Up"], look,
-        # (a window whose arrow keys change a radio button without a click, as the app's own does)
-        do("var r = $('[data-act=new-how][data-v=manual]'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(function (r) { setTimeout(r, 250); }); return QA.S.ui.wHow;"),
+        KEY["Space"], look, KEY["Down"], look, KEY["Space"], look, KEY["Tab"], look, KEY["Space"], look, KEY["Down"], KEY["Space"], look, KEY["Tab"], look, KEY["Enter"], look,
+        {"key": "Escape", "vk": 27}, do("await until(function () { return !QA.S.ui.creator; }); $('[data-act=new-seq][data-v=custom]').focus();"), KEY["Up"], KEY["Space"], look,
         do("await new Promise(function (r) { setTimeout(r, 900); }); return [QA.saidLog, $('#wNeed').getAttribute('aria-live')];")])
     got = [x for x in got if x is not None and x is not True]
-    assert got[:4] == [["manual", "", False, ["manual"], "new-how:manual"], ["sequence", "", False, ["sequence"], "new-how:sequence"],
+    assert got[:5] == [["manual", "", False, ["manual"], "new-how:manual"], ["manual", "", False, ["manual"], "new-how:sequence"], ["sequence", "", False, ["sequence"], "new-how:sequence"],
                        ["sequence", "", False, ["sequence"], "new-seq:existing"], ["sequence", "existing", False, ["sequence", "existing"], "new-seq:existing"]]
-    assert got[4] == ["sequence", "custom", False, ["sequence", "custom"], "new-seq:custom"] and got[5][-1] == "new-seq-make:"
-    assert got[6][2] is True and got[7][:4] == ["sequence", "existing", False, ["sequence", "existing"]] and got[8] == "manual"
+    assert got[5] == ["sequence", "custom", False, ["sequence", "custom"], "new-seq:custom"] and got[6][-1] == "new-seq-make:"
+    assert got[7][2] is True and got[8][:4] == ["sequence", "existing", False, ["sequence", "existing"]]
     said, live = got[9]
-    assert live == "polite" and said == ["Click Create a sequence, then save your sequence in the editor.", "Choose how the signal path is wired."]      # (not what was answered at once)
+    assert live == "polite" and said == ["Click Create a sequence, then save your sequence in the editor.", "Choose a sequence from the list."]      # (not what was answered at once)
 
 
 def test_a_wiring_answer_goes_at_once_with_its_question_or_the_project(app):  # noqa: F811

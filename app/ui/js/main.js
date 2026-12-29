@@ -1276,7 +1276,13 @@
     if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); }
     if (e.target && e.target.id === 'guideFind') { QA.S.ui.guideFind = e.target.value; QA.render(); }
   });
-  QA.on('guide-all', () => { QA.S.ui.guideAll = !QA.S.ui.guideAll; QA.render(); });
+  // (All topics: pressed with something in the search box, it lists them all, and the box is emptied)
+  QA.on('guide-all', () => {
+    const ui = QA.S.ui, f = document.getElementById('guideFind'), typed = !!String(ui.guideFind || '').trim();
+    ui.guideAll = typed || !ui.guideAll;
+    if (typed) { ui.guideFind = ''; if (f) f.value = ''; }
+    QA.render();
+  });
 
   // live mode isn't offered for a DAC fed codes [design 12.4]: Run runs it once
   const canLive = () => (QA.page() === 'thd' || QA.page() === 'noise') && !QA.dacRun(QA.page(), QA.settings());
@@ -2750,7 +2756,6 @@
         return;
       }
     }
-    if (t.type === 'radio' && t.dataset && (t.dataset.act === 'new-how' || t.dataset.act === 'new-seq')) { QA.actions[t.dataset.act](t, e); return; }      // (the arrow keys change it without a click)
     if (t.id === 'layoutPick') { QA.arrange(t.value); return; }
     if (t.dataset && t.dataset.recipeLevel !== undefined) {
       if (t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });
@@ -2799,6 +2804,7 @@
       return;
     }
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
+    if (t.dataset && t.dataset.rsChoice && QA.S.ui.report) { QA.S.ui.report[t.dataset.rsChoice] = t.value; QA.render(); return; }      // (the report's runs, a pulldown from five choices)
     if (t.dataset && t.dataset.rsTitle && QA.S.ui.report) { QA.S.ui.report.title = t.value; return; }
     if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; if (t.id === 'wKind') QA.newWiring(); QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;

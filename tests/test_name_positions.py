@@ -28,7 +28,11 @@ its unit after it, as every other, and the name with a unit in it would say it t
 a screen reader's for six pulldowns of the sequence editor, by the owner's rule of 22 December 2026 that a label is a short
 noun phrase: each control is now heard by the label it shows, "Level location", "Instruction drawing", "Instruction shown",
 "Position in a run at all levels", "Limit check" and "On failure". And the Guide's "Undo, Redo and Defaults" is "Undo, Redo
-and Reset", as the button Defaults became Reset; the new title and its (i) hold their places in the table.)"""
+and Reset", as the button Defaults became Reset; the new title and its (i) hold their places in the table.) (After 0.74.0,
+by the owner's rules for the window's text: the Guide's "Suspect runs" is "Runs with caveats", the words a run's card has; the
+readout sheet's "Not read, and why" is "Not measured, and why"; each new name holds its place in the table. Six names left it,
+the headings "Runs", "Files", "Figures and verdicts", "Graphs", "Graphs of a run with several tones" and "Look" of the report
+sheet: each is now the label of its row, in the same words.)"""
 from __future__ import annotations
 
 import json

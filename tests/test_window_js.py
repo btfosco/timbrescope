@@ -880,7 +880,7 @@ def test_report_this_run_opens_the_report_builder_on_the_round_or_its_series(app
       QA.S.ui.report.scope = 'pick';
       return { scope: rs.scope, sheet: sheet, series: series, one: one, again: again, pick: QA.pages.sheet() };""")
     assert ans["scope"] == "series"                                            # a series' card reports the series first
-    assert f"This round, {rounds[1]['id']}" in ans["sheet"] and "Its whole series: 2 rounds" in ans["sheet"] and "(2)" in ans["sheet"]
+    assert f"This round, {rounds[1]['id']}" in ans["sheet"] and "Its whole series: 2 rounds" in ans["sheet"] and ">2 runs · saved in" in ans["sheet"]
     assert ans["series"][0] == "/api/v1/report" and ans["series"][1]["series"] == job["id"] and "scope" not in ans["series"][1]
     assert ans["one"][1]["recipeRun"] == rounds[1]["id"]
     assert ans["again"] == "shown"                                             # the title bar's Report starts on the runs on show again

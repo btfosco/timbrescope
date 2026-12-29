@@ -137,6 +137,9 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   one exception: its field is 200 px there too, so that its unit, "of full scale", stays on one line. A field's unit stands inside the box, after
   the figure. The unit is not part of what is typed, and a screen reader hears it once: with the field's name where the name
   has it ("Generator level (Vpp)"), else after it. The sequence editor's own fields do the same by hand, in `creator.js`.
+- The levels in the sheet Characterise this analyzer are cards, not segmented buttons: each choice shows the figures that it is
+  chosen by. A row in a sheet follows the rules above; put it in a container named `card`, as Make a report does (`.rs-card`).
+  *Checked by `test_ui_rules_last.py`.*
 - **Figures have digits of one width** (tabular numerals). The style sheet sets this once, on `#app`; the hookup sheet keeps
   its own.
 
@@ -288,7 +291,12 @@ Signal path and Analyzer pages have no Reset card, and so no blue mark.
   the reason. If the answer comes later, the window reads the state again. Add a new request to the lists there:
   `CHANGES` if it changes the settings, `AFTER` and `STARTS` if it starts something, `STOPS` if it stops something.
   *Checked by `test_ui_rules_pattern_fix.py`.*
-- **One filled button** in a window: the main action, here Save the sequence.
+- **One filled button** in every window, sheet and on the start page: the main action, such as Save the sequence, Make the report or
+  Create the project. Every other button is plain, and one that deletes is plain with its words in red. While a characterisation
+  waits for the person, the start page’s main action is the button that continues it, and Create the project is plain. A choice made
+  in segmented buttons is filled too, but it is a choice and not a button. Two cases differ. The hookup confirmation is a safety check
+  and keeps the form that it has. The Test sequences page is a page and not a window: each card has its own Run.
+  *Checked by `test_ui_rules_last.py`.*
 
 *Checked by `test_ui_rules_pattern.py`.*
 
@@ -333,4 +341,4 @@ stands over it.*
 
 ## Decided, not built yet
 
-- **One filled button** in every other window (rule 8).
+Nothing at present.

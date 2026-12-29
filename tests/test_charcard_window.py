@@ -585,7 +585,7 @@ def test_the_card_says_what_it_holds_and_what_its_label_and_note_mean(app):
     c, ctl, tmp = app
     char = _connected(c, ctl, figs=[(r, _full()) for r in RATES])
     t = _text(_draw(tmp, ctl, char)["page"])
-    assert "This analyzer’s own noise and distortion, which results are compared with." in t
+    assert "Results are compared with these figures." in t
     assert "this unit’s name in exported files, in place of its serial number" in t
     assert "Saves each step’s figures as soon as they are measured." in t
     for gone in ("set against the baseline", "the label its exports carry", "not read (the level played to)", "each completed part"):
@@ -607,7 +607,7 @@ def test_the_results_dialog_says_which_set_each_rate_s_own_columns_and_every_das
     note = _text(re.search(r'<div class="hint char-ro-note">(.*?)</div>', got, re.S).group(1))
     assert "in dB relative to the tone (dBc)" in note and "the mean of the channels measured (+: the next range is higher)" in note
     if "—" in _text(re.search(r'data-name="Distortion, clip points and range steps">(.*?)</div></div>', got, re.S).group(1)):
-        assert "— : not measured" in note and "“Not read, and why” below says which" in note, note
+        assert "— : not measured" in note and "the causes are under “Not measured, and why”" in note, note
     assert ">Each step<" in got and ">Each part<" not in got and "dB under" not in t and "Step up" not in t
 
 
@@ -670,4 +670,4 @@ def test_the_note_says_what_polarity_found_and_the_dialog_s_dashes_their_deliber
     assert "channel polarity" not in t, t
     got = _text(window_js(tmp, """QA.S.char = %s; QA.S.ui.dates = 'Day first'; QA.S.ui.charView = {};
       return QA.charReadoutSheet();""" % json.dumps(char), ctl.state(), {}))
-    assert "THD is not measured on the ranges with the input attenuator in, by design, and the highest range has no next range to step to." in got
+    assert "THD is not measured on the ranges that use the input attenuator. The highest range has no next range." in got

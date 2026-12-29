@@ -59,7 +59,7 @@
       + by.map((x) => `<p>${x.names.length ? `<b>${esc(x.names.join(', '))}:</b> ` : ''}${esc(x.text)}</p>`).join('');
   };
   const listed = (T) => (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
-      + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
+      + (T.table ? `<div class="hb-table${T.table[0].length === 2 ? ' two' : ''}">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
   // On the hookup sheet, which stays as it was: its first paragraph, and the rest of its paragraphs folded under it
   const sheetBody = (key, T) => {
     const paras = T.paras || [], rest = paras.slice(1).map((p) => `<p>${esc(p)}</p>`).join('') + listed(T);
@@ -268,16 +268,16 @@
     const H = QA.S.help, page = QA.page(), parts = [], ui = QA.S.ui;
     // Search every topic, or browse them all by title
     const q = (ui.guideFind || '').trim().toLowerCase();
-    parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll}" title="Every topic, by title">All</button></div>`);
+    parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll}" title="Lists every topic by its title">All topics</button></div>`);
     if (q || ui.guideAll) {
       const keys = Object.keys(H.topics);
       const text = (k) => { const T = H.topics[k]; return ((T.paras || []).join(' ') + ' ' + (T.items || []).join(' ') + ' ' + (T.table || []).map((r) => r.join(' ')).join(' ') + ' ' + [T.risks || {}, T.settings || {}].map((o) => Object.keys(o).map((s) => o[s]).join(' ')).join(' ')).toLowerCase(); };
       let hits = q ? keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) >= 0).concat(keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) < 0 && text(k).indexOf(q) >= 0)) : keys.slice().sort((a, b) => H.topics[a].title.localeCompare(H.topics[b].title));
-      const n = hits.length;
-      if (q) hits = hits.slice(0, 40);
+      // (topics of one title are one line; the heading counts the lines, and every one of them is in the list)
       const seen = {};
       hits = hits.filter((k) => { const t = H.topics[k].title; if (seen[t]) return false; seen[t] = 1; return true; });
-      parts.push(`<div class="gsec"><div class="ghead">${q ? (n ? n + ' topic' + (n === 1 ? '' : 's') + ' with “' + esc(ui.guideFind.trim()) + '”' : 'Nothing with “' + esc(ui.guideFind.trim()) + '”') : 'Every topic'}</div><div class="hb-links guide-hits">${hits.map((k) => `<button type="button" data-topic="${esc(k)}"${ui.topic === k ? ' class="on"' : ''}>${esc(H.topics[k].title)}</button>`).join('')}</div></div>`);
+      const n = hits.length;
+      parts.push(`<div class="gsec"><div class="ghead">${q ? (n ? n + ' topic' + (n === 1 ? '' : 's') + ' with “' + esc(ui.guideFind.trim()) + '”' : 'No topic with “' + esc(ui.guideFind.trim()) + '”') : 'All topics'}</div><div class="hb-links guide-hits">${hits.map((k) => `<button type="button" data-topic="${esc(k)}"${ui.topic === k ? ' class="on"' : ''}>${esc(H.topics[k].title)}</button>`).join('')}</div></div>`);
     }
     if (QA.S.ui.topic && !QA.S.ui.topicIn && H.topics[QA.S.ui.topic]) parts.push(QA.topicBox(QA.S.ui.topic));
     if (QA.S.ui.explain) {

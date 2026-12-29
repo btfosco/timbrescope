@@ -98,10 +98,10 @@ def test_a1_a_dialog_s_first_focus_is_its_field_or_its_main_button(served):
         assert not (w["act"] or "").endswith(("cancel", "close", "delete")), w
 
 
-def test_a2_a_radio_arrowed_to_draws_what_it_changes_and_keeps_the_keyboard(served):
+def test_a2_a_choice_arrowed_to_and_chosen_draws_what_it_changes_and_keeps_the_keyboard(served):
     out = run(served, [go("thd", "document.querySelector('#titlebar [data-act=report-open]').click();"), SETTLE,
-                       {"eval": """(function () { var rs = Array.prototype.slice.call(document.querySelectorAll('#sheet input[name="rs-scope"]')), i = rs.findIndex(function (r) { return r.dataset.v === 'pick'; });
-                          rs[i - 1].focus(); return i; })()"""}, DOWN, SETTLE,
+                       {"eval": """(function () { var rs = Array.prototype.slice.call(document.querySelectorAll('#sheet [data-act=rs-set][data-k=scope]')), i = rs.findIndex(function (r) { return r.dataset.v === 'pick'; });
+                          rs[i - 1].focus(); return i; })()"""}, DOWN, SPACE, SETTLE,
                        {"eval": "!!document.querySelector('#sheet .rs-pick')"}, {"eval": WHERE}, ESC, SETTLE])
     assert out[-3] is True, "the list of runs to pick never appeared"
     assert out[-2] and out[-2]["act"] == "rs-set" and out[-2]["v"] == "pick", out[-2]

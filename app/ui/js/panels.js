@@ -468,7 +468,7 @@
   const c384RunWords = (p) => 'Run part ' + (p.key === 'dac' ? '2' : '1') + (p.state === 'none' ? '' : ' again');
   function c384Rows() {
     const V = QA.S.c384, busy = QA.jobActive(QA.S.server.job) ? ' disabled title="Wait for the job running now"' : '';
-    if (!V) return ['<div class="row"><span class="muted">Reading what is saved…</span></div>'];
+    if (!V) return ['<div class="row"><span class="muted">Loading the saved results.</span></div>'];
     if (!V.connected) return [`<div class="row"><span class="muted">${esc(V.words)}</span></div>`];
     const rows = [`<div class="row c384-head"><div class="text"><b>${esc(c384Head(V))}</b> <span class="muted">· ${esc(QA.reDay(V.words))}</span></div></div>`];
     (V.parts || []).forEach((p) => {

@@ -178,7 +178,7 @@ main { container: page / inline-size; }
 .nav-sub.current { color: var(--accent); }
 .recipe-card.focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .guide-find { display: flex; gap: 6px; }
-.guide-find input { flex: 1; min-width: 0; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; padding: 0 9px; }
+.guide-find .tool { flex: none; white-space: nowrap; } .guide-find input { flex: 1; min-width: 0; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; padding: 0 9px; }
 .guide-find input:focus { outline: none; border-color: var(--accent); }
 .guide-hits { max-height: 300px; overflow-y: auto; }
 /* the next run's path at the head of the settings column: an item a row, each after the first led by an arrow in a
@@ -271,7 +271,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
    185, 210, 240, 280, 330, 400, 480, 560, 640 px, the first to the ninth); a control that needs more, or always takes the card's width
    (data-fit="wide": a text area, a row with buttons of its own), stays under its label. (The widths asked for below are the
    card's inside: 320 px is a card of 350, for every one of the four, as each has 14 px and its border at either side.) */
-.panel, .cr-sec, .cr-box, .cr-level { container: card / inline-size; }
+.panel, .cr-sec, .cr-box, .cr-level, .rs-card { container: card / inline-size; }
 /* (the control and the lines under it take a row each, of their own height; a label taller than all of them has the last row, which
    is empty and holds what is left, so that it never parts two of those lines) */
 [data-fit] { grid-template-columns: 42% minmax(0, 1fr); grid-template-rows: repeat(12, auto) minmax(0, 1fr); }
@@ -648,17 +648,13 @@ main.place-analyzer #panels > .place-reopen { grid-column: 1 / -1; display: flex
 .welcome h3 { font-size: 14px; font-weight: 600; margin: 0; color: var(--text); }
 .welcome .wstep.off h3, .welcome .wstep.off .wdo { opacity: .5; } .welcome .wstep.off .wdo :disabled { opacity: 1; }
 .welcome .wneed { margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--accent); } .welcome .wneed.bad { color: var(--warn); }
-.welcome .wlead { margin: 0 0 7px; font-size: 12.5px; color: var(--text-2); }
+:is(.welcome .wlead, .welcome .whow) { margin: 0 0 7px; font-size: 12.5px; color: var(--text-2); }
 .welcome .wname { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; } .welcome .wname .wfield { flex: 0 1 420px; flex-direction: row; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
 .welcome .wname .field { flex: 1 1 auto; min-width: 0; } .welcome .wname .tool { height: 34px; font-size: 13px; color: var(--text); border-color: var(--line-strong); background: var(--button); }     /* a button, never the look of the box beside it */
-.welcome .wradios { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; }
-.welcome .wradio { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; min-height: 24px; } .welcome .wradio input { margin: 0; width: 15px; height: 15px; flex: none; accent-color: var(--accent); }
-.welcome .wradio b { font-weight: 600; } .welcome .wradio.off { cursor: not-allowed; }
-.welcome .wsub { margin: 6px 0 0 23px; } .welcome .wstep:not(.off) .wradio.off { opacity: .5; }
-.welcome .wpick { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; max-width: 100%; }
-.welcome .wpick select { height: 32px; font-size: 13px; width: 300px; max-width: 100%; } .welcome .wstep:not(.off) .wpick select:disabled { opacity: .5; }
-.welcome .wmake { margin-left: 23px; height: 32px; font-size: 13px; color: var(--text); border-color: var(--line-strong); }
-.welcome .wabouts { margin-left: 23px; max-width: 900px; }
+.welcome .wsub { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 10px; } .welcome .wsub.off { opacity: .5; } .welcome .wsub.off :disabled { opacity: 1; }
+.welcome .wsub select { height: 32px; font-size: 13px; width: 300px; max-width: 100%; } .welcome .wsub:not(.off) select:disabled { opacity: .5; }
+.welcome .wmake { height: 32px; font-size: 13px; color: var(--text); border-color: var(--line-strong); }
+.welcome .wabouts { margin-top: 10px; max-width: 900px; }
 .welcome .wnotes { padding: 0 18px 0 71px; } .welcome .wstep.off .run { background: var(--text-3); }
 .welcome .wfield { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-3); min-width: 0; }
 .welcome .wfield .field input { font-size: 14px; }
@@ -673,9 +669,10 @@ main.place-analyzer #panels > .place-reopen { grid-column: 1 / -1; display: flex
 .overlay:has(.report-dialog) { padding-top: 28px; padding-bottom: 28px; }
 input::placeholder { color: var(--text-3); opacity: .7; }
 .welcome .wbuttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-.welcome .wseg { max-width: 100%; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: transparent; }
-.welcome .wseg button { height: 32px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--button); color: var(--text); font-size: 13px; }
-.welcome .wseg button.on { border-color: var(--accent-fill); background: var(--accent-fill); color: #FFF; }
+.welcome .wseg { width: fit-content; max-width: 100%; flex-wrap: wrap; border-color: var(--line-strong); }
+.welcome .wseg button { height: 28px; padding: 0 14px; color: var(--text-2); font-size: 13px; }
+.welcome .wseg button.on { background: var(--accent-fill); color: #FFF; }
+.welcome .wmain { height: 32px; padding: 0 16px; font-size: 13px; color: var(--text); border-color: var(--line-strong); }
 .welcome .wend { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; }
 .welcome .wend > span { flex: 0 0 15.5em; max-width: 100%; }
 .welcome .wnote { font-size: 12px; margin: 10px 0 0; }
@@ -687,6 +684,8 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .hb-links button:hover { background: var(--accent-weak); }
 .hb-table { display: flex; flex-direction: column; margin-top: 8px; border-top: 1px solid var(--line); }
 .hb-row { display: grid; grid-template-columns: 1.1fr 1fr 1.1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.35; }
+.hb-table.two .hb-row { grid-template-columns: minmax(0, .8fr) minmax(0, 2fr); }
+.hb-row > span { min-width: 0; overflow-wrap: break-word; }
 .hb-row.head { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .table-head { align-items: end; } .table-head > span { min-width: 0; overflow-wrap: break-word; }
 .sort-head { white-space: normal; overflow-wrap: break-word; min-width: 0; border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; text-align: left; }
@@ -721,7 +720,10 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .menu-items button:hover { background: var(--panel-2); }
 .dialog.wide { max-width: 760px; width: calc(100vw - 32px); }
 .dialog h3 { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
-.rs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
+.rs-card { display: flex; flex-direction: column; gap: 12px; } .rs-card .rs-pick { max-height: 220px; }
+.rs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; }
+/* (a tick box keeps its size where the words beside it wrap; the hookup sheet keeps its own) */
+:is(.report-dialog, .xfer-dialog, .char-dialog) .check input { flex: none; }
 .rs-pick { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; margin: 4px 0 6px; font-size: 12px; }
 @media (max-width: 640px) { .rs-grid { grid-template-columns: minmax(0, 1fr); } }
 .fnote { display: block; margin: 0 12px 6px; font-size: 11.5px; color: var(--text-2); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

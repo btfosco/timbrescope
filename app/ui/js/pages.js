@@ -838,6 +838,8 @@
   };
   // The 384 kHz check's prompt or progress above the Projects page: it runs with no project open, from the Analyzer
   // page, and what it asks for must not go out of sight (the characterisation's are in its own card there)
+  // whether a job waits for an answer: its banner's button is then the main action wherever the banner stands
+  QA.jobAsks = () => { const j = (QA.S.server || {}).job; return !!(j && QA.jobActive(j) && j.state === 'waiting' && j.prompt); };
   const jobOverList = () => {
     const j = (QA.S.server || {}).job;
     if (!j || !QA.jobActive(j) || j.kind === 'characterise') return '';
@@ -1462,11 +1464,11 @@
 
   // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
   // -- the report builder: which runs, which sections, colour or black and white ------------------------------------------------------
-  const RS_SECTIONS = [['cover', 'A cover: the project, the device, the analyzer'], ['summary', 'A summary of the runs and their verdicts'],
-    ['grades', 'Against the limits: pass, fail or marginal, with the margin', 'marginal: a pass close to its limit'], ['contents', 'A contents page'],
-    ['graph', 'Each run’s graph'], ['harmonics', 'Its harmonics: a chart and the table'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
-    ['notes', 'Its note, and the notes on its graph'], ['combined', 'The runs of a measurement together on one chart'], ['log', 'The project’s log'],
-    ['record', 'The full record', 'every reading and each confirmed check’s evidence; the CSV always has them']];
+  const RS_SECTIONS = [['cover', 'Cover: the project, the device and the analyzer'], ['summary', 'Summary of the runs and their verdicts'],
+    ['grades', 'Against the limits: pass, fail or marginal, with the margin', 'a marginal result passes, but is close to its limit'], ['contents', 'Contents page'],
+    ['graph', 'Each run’s graph'], ['harmonics', 'Each run’s harmonics: a chart and a table'], ['readings', 'Each run’s readings'], ['checks', 'Each run’s checks'], ['settings', 'Each run’s settings and wiring'],
+    ['notes', 'Each run’s note, and the notes on its graph'], ['combined', 'The runs of each measurement together on one chart'], ['log', 'Project log'],
+    ['record', 'The full record', 'every reading, and the evidence for each confirmed check; a CSV file always has them']];
   // A recipe's step run, which it is: " · Iteration check, round 2 at 0.3 V, step 1" ('' for a run of its own)
   const recipeOfRun = (r) => {
     const x = r && r.recipe;
@@ -1480,21 +1482,30 @@
     const latest = QA.MEAS.filter((m) => runs.some((r) => r.meas === m)).length;
     const picked = Object.keys(rs.pick).filter((k) => rs.pick[k]).length;
     const n = { shown, latest, all: st.project ? st.project.runs : runs.length, pick: picked, recipeRun: rs.nRun || 0, series: rs.nSeries || 0 }[rs.scope];
-    const radio = (k, v, label, extra) => `<label class="check"><input type="radio" name="rs-${k}" data-act="rs-set" data-k="${k}" data-v="${v}" ${rs[k] === v ? 'checked' : ''}><span>${esc(label)}${extra ? ' <span class="muted num">' + esc(extra) + '</span>' : ''}</span></label>`;
+    // one row: its name, its choices (segmented buttons, or a pulldown from five: QA.choice), and what the choice made means
+    const row = (k, name, options, fact) => {
+      const list = options.map(([v, label]) => ({ v, label })), c = QA.choice({ value: rs[k], name, ck: 'report.' + k, options: list, attrs: QA.isPulldown(list) ? `data-rs-choice="${k}"` : `data-act="rs-set" data-k="${k}"` });
+      return `<div class="row" data-fit="${c.fit}"><div class="row-label"><span>${esc(name)}</span></div>${c.html}<div class="hint fact">${esc(fact)}</div></div>`;
+    };
+    const stated = (name, fact) => `<div class="row" data-fit="1"><div class="row-label"><span>${esc(name)}</span></div><div class="text">${esc(fact)}</div></div>`;
     const pick = rs.scope === 'pick' ? `<div class="rs-pick">${runs.slice().reverse().map((r) => `<label class="check"><input type="checkbox" data-act="rs-pick" data-id="${esc(r.id)}" ${rs.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc((r.created || '').slice(5, 16).replace('T', ' '))}${esc(recipeOfRun(r))} · ${esc(r.summary || '')}</span></label>`).join('')}</div>` : '';
     // (a sequence run by its sequence's name, never its id alone)
     const rrName = rs.recipeRun ? (((st.recipeRuns || []).find((x) => x.id === rs.recipeRun)) || {}).name || '' : '';
     const pdf = rs.format !== 'csv', anySec = RS_SECTIONS.some((s) => rs.sections[s[0]]);
     const ok = n > 0 && (!pdf || anySec);
-    return `<div class="dialog wide report-dialog" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2>`
-      + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
-      + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : rrName ? 'This sequence run: ' + rrName : 'This sequence run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The run each page shows', '(' + shown + ')')}${radio('scope', 'latest', 'The newest run of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
-      + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}`
-      + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">Each step’s results and verdict as they were saved</div>' : radio('analysis', 'now', 'As the window shows them now', '· as measured, unless a run’s page shows it recalculated') + radio('analysis', 'measured', 'As measured', '· each run’s figures and saved verdict, with the settings of its time')}</div>`
-      + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}${s[2] ? ` <span class="muted">· ${esc(s[2])}</span>` : ''}</span></label>`).join('')}`
-      + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view each run’s page shows')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
-        + `<h3>Graphs of a run with several tones</h3><div class="muted" style="font-size: 12px">For a DAC’s Level &amp; distortion run, which plays several test tones.</div>${radio('tones', 'default', 'The default tone, the others in a table')}${radio('tones', 'shown', 'The tone on screen')}${radio('tones', 'every', 'Every tone', '· a graph each')}`
-      + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
+    const seq = rs.scope === 'recipeRun' || rs.scope === 'series';
+    const scopes = [].concat(rs.recipeRun ? [['recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This sequence run' + (rrName ? ': ' + rrName : ', ' + rs.recipeRun)]] : [], rs.series ? [['series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's')]] : [],
+      [['shown', 'Shown'], ['latest', 'Newest'], ['all', 'All'], ['pick', 'Selected']]);
+    const scopeSays = { recipeRun: 'The runs of its steps.', series: 'The runs of all its rounds.', shown: 'The run that each page shows.', latest: 'The newest run of each measurement.', all: 'Every run in the project.', pick: 'The runs ticked in the list.' }[rs.scope];
+    return `<div class="dialog wide report-dialog" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2><div class="rs-card">`
+      + `<div class="row" data-fit="1"><div class="row-label"><label for="rsTitle">Title</label></div><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
+      + row('scope', 'Runs', scopes, scopeSays) + pick
+      + row('format', 'Files', [['pdf', 'PDF'], ['both', 'PDF and CSV'], ['csv', 'CSV']], { pdf: 'One PDF file.', both: 'One PDF file, and a CSV file for each run.', csv: 'A CSV file for each run.' }[rs.format])
+      + (seq ? stated('Figures and verdicts', 'Each step’s results and verdict, as they were saved.') : row('analysis', 'Figures and verdicts', [['now', 'As shown'], ['measured', 'As measured']], rs.analysis === 'measured' ? 'Each run’s figures and saved verdict, with the settings it was measured with.' : 'As each run’s page shows them: as measured, unless you recalculated the run.'))
+      + row('views', 'Graphs', [['shown', 'One view'], ['all', 'Every view']], rs.views === 'all' ? 'Every view of each run, two to a page.' : seq || rs.analysis === 'measured' ? 'The view that each run was measured with.' : 'The view that each run’s page shows.')
+      + row('tones', 'Graphs of a run with several tones', [['default', 'Default tone'], ['shown', 'Tone on screen'], ['every', 'Every tone']], 'For a DAC’s Level & distortion run. ' + { default: 'A graph of the default tone, and a table of the others.', shown: 'A graph of the tone that the page shows.', every: 'A graph of each tone.' }[rs.tones || 'default'])
+      + row('theme', 'Look', [['light', 'Colour'], ['bw', 'Black and white']], rs.theme === 'bw' ? 'For print. The right channel is dashed.' : 'Each channel in its own colour.')
+      + `</div><h3>In the PDF</h3><div class="rs-grid">${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}${s[2] ? ` <span class="muted">· ${esc(s[2])}</span>` : ''}</span></label>`).join('')}</div>`
       + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under In the PDF.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? 'Make the report as chosen' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
   }
 
@@ -1562,11 +1573,11 @@
     const list = out ? QA.runs().slice().reverse() : x.list || [];
     const n = list.filter((r) => x.pick[r.id]).length;
     const rows = list.map((r) => `<label class="check"><input type="checkbox" data-act="xfer-pick" data-id="${esc(r.id)}" ${x.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)}${r.name ? ' “' + esc(r.name) + '”' : ''} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc(QA.fmtDay(r.created, true) + ' ' + String(r.created || '').slice(11, 16))} · ${esc(r.summary || '')}</span></label>`).join('');
-    return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="${out ? 'Export runs' : 'Import runs'}"><h2>${out ? 'Export runs' : 'Import runs from ' + esc(x.from || 'a file')}</h2>`
-      + `<p class="muted" style="margin: 0 0 8px; font-size: 12.5px">${out ? 'The runs you tick go into one file, recordings and all, that another project can import.' : 'The runs you tick are copied into this project, each under its next number. Where they came from stays as it is.'}</p>`
-      + `<div class="rs-pick" style="max-height: 320px">${rows || '<span class="muted">No runs there.</span>'}</div>`
+    return `<div class="dialog wide xfer-dialog" role="dialog" aria-modal="true" aria-label="${out ? 'Export runs' : 'Import runs'}"><h2>${out ? 'Export runs' : 'Import runs from ' + esc(x.from || 'a file')}</h2>`
+      + `<p class="muted" style="margin: 0 0 8px; font-size: 12.5px">${out ? 'The runs that you tick are exported to one file, with their recordings. Another project can import that file.' : 'The runs that you tick are copied into this project, and each copy gets the next number. The original runs are not changed.'}</p>`
+      + `<div class="rs-pick" style="max-height: 320px">${rows || '<span class="muted">There are no runs.</span>'}</div>`
       + `<div style="display: flex; gap: 8px"><button type="button" class="small-btn" data-act="xfer-all" data-v="1">Tick all</button><button type="button" class="small-btn" data-act="xfer-all" data-v="0">Untick all</button></div>`
-      + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export' : 'Import ' + n}</button></div></div>`;
+      + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export' : 'Import ' + n + ' run' + (n === 1 ? '' : 's')}</button></div></div>`;
   }
   // The hookup, drawn from the app's own description of it (hookup.drawing, app/hookupdraw.py: made from the parts the
   // hookup's key and checks are made from, so nothing is drawn that the confirmation does not name). One drawing for the
@@ -2013,11 +2024,14 @@
     if (!w.path) return { next: 3, need: w.mode === 'Mixed' ? 'Choose Unbalanced or Balanced for each end.' : 'Choose how the signal path is wired.' };
     return { next: 4, need: 'Click the button to create the project and open it.' };
   };
+  // A choice of two or three on this page: segmented buttons, as a setting's (docs/ui-rules.md, rule 2). The one chosen is filled as a
+  // choice is everywhere, inside the group's own frame, so it never looks like Create the project
+  const wSegs = (act, key, name, v, opts, dis, needs, more = '') => `<div class="seg wseg" role="radiogroup" aria-required="true" aria-label="${esc(name)}"${needs}${dis ? ' aria-disabled="true"' : ''}>`
+    + opts.map(([id, words]) => `<button type="button" data-act="${act}"${key} data-v="${id}" class="${v === id ? 'on' : ''}"${more} role="radio" aria-checked="${v === id}"${dis}>${words}</button>`).join('') + '</div>';
   const wiringAsk = (dis, needs) => {
     const now = QA.newWiring(), w = dis ? { dac: now.dac, mode: '', out: '', in: '' } : now;      // (not reached: nothing looks answered)
     const ends = [['Unbalanced', 'Unbalanced (RCA)'], ['Balanced', 'Balanced (XLR)']], mark = esc(QA.wiringMark());
-    const seg = (key, name, v, opts) => `<div class="seg wseg" role="radiogroup" aria-required="true" aria-label="${esc(name)}"${needs}${dis ? ' aria-disabled="true"' : ''}>`
-      + opts.map(([id, words]) => `<button type="button" data-act="new-wiring" data-key="${key}" data-v="${id}" class="${v === id ? 'on' : ''}" data-q="${mark}" role="radio" aria-checked="${v === id}"${dis}>${words}</button>`).join('') + '</div>';
+    const seg = (key, name, v, opts) => wSegs('new-wiring', ` data-key="${key}"`, name, v, opts, dis, needs, ` data-q="${mark}"`);
     const end = (key, name, v) => `<div class="wend"><span>${esc(name)}</span>${seg(key, name, v, ends)}</div>`;
     return `<p class="wlead">${w.dac ? 'How the DAC’s outputs are connected to the analyzer’s inputs.' : 'How the analyzer’s outputs and inputs are wired.'} Choose Mixed if the two ends are wired differently.</p>`
       + seg('mode', 'Signal path configuration', w.mode, ends.concat([['Mixed', 'Mixed']]))
@@ -2049,17 +2063,13 @@
       + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
     const about = !chosen ? '' : `<div class="wabouts">${[['', chosen.about], ['Needs:', chosen.needs], ['Before it starts:', chosen.before]].filter((x) => x[1])
       .map(([k, v]) => `<p class="muted wabout">${k ? '<b>' + k + '</b> ' : ''}${esc(v)}</p>`).join('')}</div>`;
-    const radio = (name, v, on, act, words, dis) => `<label class="wradio${dis ? ' off' : ''}"><input type="radio" name="${name}" data-act="${act}" data-v="${v}"${on ? ' checked' : ''}${dis}><span>${words}</span></label>`;
     const how = (dis, needs) => {
       const sub = seq ? dis : ' disabled';
-      return `<div class="wradios" role="radiogroup" aria-labelledby="wStep2" aria-required="true"${needs}>`
-        + radio('wHow', 'manual', ui.wHow === 'manual', 'new-how', '<b>Manual mode</b>: you run each measurement yourself', dis)
-        + radio('wHow', 'sequence', seq, 'new-how', '<b>Test sequence</b>: the app runs a set of measurements in order', dis) + '</div>'
-        + `<div class="wradios wsub" role="radiogroup" aria-label="Test sequence" aria-required="true"${seq ? needs : ''}${sub ? ' aria-disabled="true"' : ''}>`
-        + `<div class="wpick">${radio('wSeq', 'existing', existing, 'new-seq', 'Use an existing sequence', sub)}${kinds(existing ? sub : ' disabled')}</div>`
-        + (seq ? about : '')
-        + radio('wSeq', 'custom', custom, 'new-seq', 'Create a custom sequence', sub)
-        + (custom ? `<button type="button" class="tool wmake" data-act="new-seq-make"${sub}>Create a sequence</button>` : '') + '</div>';
+      return '<p class="whow">In Manual mode, you run each measurement yourself. A test sequence runs a set of measurements in order.</p>'
+        + wSegs('new-how', '', 'How do you want to measure?', ui.wHow, [['manual', 'Manual mode'], ['sequence', 'Test sequence']], dis, needs)
+        + `<div class="wsub${sub && !dis ? ' off' : ''}">${wSegs('new-seq', '', 'Test sequence', existing ? 'existing' : custom ? 'custom' : '', [['existing', 'Use an existing sequence'], ['custom', 'Create a custom sequence']], sub, seq ? needs : '')}`
+        + (custom ? `<button type="button" class="tool wmake" data-act="new-seq-make"${sub}>Create a sequence</button>` : kinds(existing ? sub : ' disabled')) + '</div>'
+        + (seq ? about : '');
     };
     // "Its measurements and limits are for one kind of device" holds for a built-in recipe that names a kind of device and grades
     // a step against a limit of its own; not for one that names no kind, grades nothing, or is one's own
@@ -2072,7 +2082,7 @@
       + step(at, 1, 'Project', '', project)
       + step(at, 2, 'How do you want to measure?', QA.infoBtn('session_kind', 'About what you are testing'), how)
       + step(at, 3, 'How is the signal path wired?', QA.infoBtn('wiring', 'About the signal path’s configuration'), wiringAsk)
-      + step(at, 4, 'Create the project', '', (dis, needs) => `<button type="button" class="run" data-act="project-new"${dis}${needs}>Create the project</button>`)
+      + step(at, 4, 'Create the project', '', (dis, needs) => `<button type="button" class="${QA.jobAsks() ? 'tool wmain' : 'run'}" data-act="project-new"${dis}${needs}>Create the project</button>`)
       + '</ol>'
       + `<div class="wnotes">${at.next > 2 ? `<p class="muted wnote wsource">${QA.keepUnits(esc(sourceLine()))}</p>` : ''}`
       + `<p class="muted wnote">${chosen ? 'The test sequence opens when the project is created. ' + (kindOf ? 'Its measurements and limits are for one kind of device. ' : '') : ''}Enter the device’s details on the Project page afterwards. The project starts with the default settings.</p></div>`
@@ -3053,7 +3063,8 @@
   // announced politely when it appears; empty (and not shown) when nothing would be replaced
   QA.charReplaceLine = (words) => `<p class="char-replaces${words ? ' warn' : ''}" role="status" aria-live="polite">${esc(words || '')}</p>`;
   // under the list: Characterise: Unbalanced inputs | Balanced inputs, what a DAC as the source leaves, the line, the button
-  const chChoose = (C) => {
+  // (main: whether Characterise is the main action where the card is drawn: on the Analyzer page, not on the Projects page)
+  const chChoose = (C, main) => {
     const pick = QA.charPick(C), busy = QA.jobActive(QA.S.server.job);
     const sh = C.sheet ? { ticks: QA.charStartTicks(C, pick), baselineWiring: pick, wiring: pick } : null;
     const eff = sh ? QA.charTicks(sh) : {}, any = Object.keys(eff).some((k) => eff[k]);
@@ -3068,7 +3079,7 @@
       + (dacSays ? `<div class="hint warn char-dac-source">${esc(QA.signed('warn', dacSays))}</div>` : '')
       + QA.charReplaceLine(sh ? QA.charReplaces(C, sh).replace(/^Replaces:/, 'With the default ticks, a characterisation replaces:') : '')
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
-      + `<div class="wbuttons char-go"><button type="button" class="run" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
+      + `<div class="wbuttons char-go"><button type="button" class="${main ? 'run' : 'tool'}" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
   };
   // In a project (0.54.0): the analyzer is characterised with no project open (the owner, 29 November 2026), so one button
   // closes the project and opens the sheet, and says all it does beside it, in view: "it should be clear to the user
@@ -3093,24 +3104,24 @@
     return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen" data-id="${esc(r.id)}"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again. You confirm the hookup again before anything plays.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(QA.signed('warn', why))}</span>` : ''}</div>`;
   };
   const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
-  const CH_PURPOSES = '<div class="hint char-purposes">This analyzer’s own noise and distortion, which results are compared with. A project can be made without it, but DAC results are judged only against it.</div>';
+  const CH_PURPOSES = '<div class="hint char-purposes">Results are compared with these figures. You can create a project without them, but DAC results are judged only against them.</div>';
   const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chItems(Object.assign({ cardRate: chRate(C) }, o), 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
   QA.charCard = (where) => {
     const C = QA.S.char;
     const head = `<div class="card-head"><h2 class="hd"><b>Analyzer characterisation</b></h2>${QA.infoBtn('characterise', 'About the analyzer’s own figures')}${QA.cardLine('characterise')}</div>`;
-    if (!C) return `<section class="card char-card">${head}<p class="muted char-pad">Reading what is saved…</p></section>`;
+    if (!C) return `<section class="card char-card">${head}<p class="muted char-pad">Loading the saved figures.</p></section>`;
     if (!C.connected) return `<section class="card char-card">${head}<div class="char-pad">${QA.charEnding()}<p class="muted">${esc(C.words || 'No analyzer is connected.')}</p>${chOthers(C)}</div></section>`;
-    const body = QA.charRunning() + QA.charEnding() + chUnit(C) + CH_PURPOSES + chItems(C, 'What is saved for this analyzer') + chChoose(C) + chOthers(C);
+    const body = QA.charRunning() + QA.charEnding() + chUnit(C) + CH_PURPOSES + chItems(C, 'What is saved for this analyzer') + chChoose(C, false) + chOthers(C);
     return `<section class="card char-card">${head}<div class="char-pad">${body}</div></section>`;
   };
   // The Analyzer page's section: the same list; with no project open the same choice and button, in a project the button
   // that closes it first
   QA.charRows = () => {
     const C = QA.S.char;
-    if (!C) return '<div class="row"><span class="muted">Reading what is saved…</span></div>';
+    if (!C) return '<div class="row"><span class="muted">Loading the saved figures.</span></div>';
     const inProject = !!QA.S.server.project;
     if (!C.connected) return `<div class="row"><span class="muted">${esc(C.words || 'No analyzer is connected.')}</span></div>` + (inProject ? `<div class="row char-wrap"><div class="char-pad char-pad-page">${chClose(C)}</div></div>` : '');
-    return `<div class="row char-wrap"><div class="char-pad char-pad-page">${chUnit(C)}${CH_PURPOSES}${chItems(C, 'What is saved for this analyzer')}${inProject ? chClose(C) : chChoose(C)}</div></div>`;
+    return `<div class="row char-wrap"><div class="char-pad char-pad-page">${chUnit(C)}${CH_PURPOSES}${chItems(C, 'What is saved for this analyzer')}${inProject ? chClose(C) : chChoose(C, true)}</div></div>`;
   };
   // The sheet: what to measure, ticked for the wiring chosen on the card; the cabling the ticked parts need, in the order the
   // run asks for it (shorted, the unbalanced loopback, the swap, the balanced loopback, the cell: to rewire least); its
@@ -3170,7 +3181,7 @@
   };
   function charSheet() {
     const C = QA.S.char, sh = QA.S.ui.charSheet;
-    if (!C || !C.sheet || !(C.sheet.levels || []).length) return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer</h2><p>${esc((C && C.words) || 'Connect the analyzer first.')}</p><div class="dialog-buttons"><button type="button" class="plain" data-act="char-cancel">Close</button></div></div>`;
+    if (!C || !C.sheet || !(C.sheet.levels || []).length) return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Characterise this analyzer"><h2>Characterise this analyzer</h2><p>${esc((C && C.words) || 'Connect the analyzer first.')}</p><div class="dialog-buttons"><button type="button" class="primary" data-act="char-cancel">Close</button></div></div>`;
     const blocked = C.sheet.playsBlocked, eff = QA.charTicks(sh);
     if (sh.ticks.shorted === undefined) { const p = C.sheet.parts.find((x) => x.key === 'shorted'); if (p) sh.ticks.shorted = QA.charTickedFor(p, QA.charSheetWiring(sh)); }
     // the level this run may play up to, chosen here: its own checks, confirmed again whenever it (or the analyzer) changes
@@ -3271,7 +3282,7 @@
     const dash = (ro.ranges || []).some((r) => [r.thd.L, r.thd.R, r.thdUnderDb, r.clip.L, r.clip.R, r.stepDb].some((v) => v === null || v === undefined || !isFinite(v)));
     const causes = (ro.notReadRows || []).filter((x) => /harmonics|clip points|range steps/.test(String(x.what || ''))).map((x) => QA.lowerFirst(String(x.cause || ''))).filter(Boolean);   // (the causes of this table's dashes alone)
     const rangesNote = `<div class="hint char-ro-note">THD: harmonics 2 to 20 of a 997 Hz tone, summed as powers, in dB relative to the tone (dBc); noise between them is not in it. It is measured with the tone the given distance below the range’s top. Gain step: the next range up minus this range, for the same tone, the mean of the channels measured (+: the next range is higher).`
-      + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}; “Not read, and why” below says which. THD is not measured on the ranges with the input attenuator in, by design, and the highest range has no next range to step to.` : '') + '</div>';
+      + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}; the causes are under “Not measured, and why”. THD is not measured on the ranges that use the input attenuator. The highest range has no next range.` : '') + '</div>';
     const cd = ro.channelDiff, pd = (cd && cd.phaseDeg) || {};
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L−R)' : '— (the swap was not measured)'],
       ['Channel difference, phase', cd ? (Object.keys(pd).map((f) => QA.hzShort(+f) + ': ' + db2(pd[f]) + '°').join(' · ') + (Object.keys(pd).length ? ' (L−R)' : '')) || '—' : '— (the swap was not measured)'],
@@ -3281,7 +3292,7 @@
     const ng2 = 'grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.6fr) minmax(120px, 1fr)';
     const nrr = ro.notReadRows || [];
     const unshown = ['low-frequency second harmonic', 'modulation distortion', 'close-in skirt'].filter((k) => nrr.some((x) => String(x.what || '').indexOf(k) >= 0));
-    const notRead = nrr.length ? `<div class="card-head" style="margin-top: 10px"><b>Not read, and why</b></div><div class="table-scroll" data-name="Not read, and why"><div class="table-head" style="${ng2}"><span>Cause</span><span>What was not read</span><span>What would read it</span></div>${nrr.map((x) => `<div class="table-row" style="${ng2}"><span>${esc(x.cause)}</span><span>${esc(x.what)}</span><span>${esc(x.fix)}</span></div>`).join('')}</div>`
+    const notRead = nrr.length ? `<div class="card-head" style="margin-top: 10px"><b>Not measured, and why</b></div><div class="table-scroll" data-name="Not measured, and why"><div class="table-head" style="${ng2}"><span>Cause</span><span>What was not measured</span><span>How to measure it</span></div>${nrr.map((x) => `<div class="table-row" style="${ng2}"><span>${esc(x.cause)}</span><span>${esc(x.what)}</span><span>${esc(x.fix)}</span></div>`).join('')}</div>`
       + (unshown.length ? `<div class="hint char-ro-unshown">The tables above do not show ${esc(chList(unshown.map((k) => 'the ' + k)))}.</div>` : '') : '';
     const PW = { shorted: 'Shorted inputs', loopback: 'Loopback', 'rate-wait': 'Sample-rate settling time', swap: 'Swap', polarity: 'Polarity' };
     const pg = 'grid-template-columns: minmax(120px, 1fr) minmax(110px, 1fr) minmax(70px, 0.6fr) minmax(80px, 0.7fr)';
@@ -3308,7 +3319,7 @@
     const ros = (r ? r.readouts : byW || C.readouts) || {}, rs = Object.keys(ros).map(Number).sort((a, b) => a - b);
     const pick = rs.indexOf(v.rate) >= 0 ? v.rate : rs[0];
     const ro = rs.length ? ros[String(pick)] : (r ? r.readout : byW ? null : C.readout);
-    const pickRow = rs.length > 1 ? `<div class="muted char-ro-rate-label">Each sample rate’s own figures:</div><div class="seg char-ro-rate" role="radiogroup" aria-label="Analyzer sample rate">${rs.map((x) => `<button type="button" data-act="char-view-rate" data-v="${x}" class="${x === pick ? 'on' : ''}" role="radio" aria-checked="${x === pick}">${chKhz(x)}</button>`).join('')}</div>` : '';
+    const pickRow = rs.length > 1 ? `<div class="muted char-ro-rate-label">Analyzer sample rate</div><div class="seg char-ro-rate" role="radiogroup" aria-label="Analyzer sample rate">${rs.map((x) => `<button type="button" data-act="char-view-rate" data-v="${x}" class="${x === pick ? 'on' : ''}" role="radio" aria-checked="${x === pick}">${chKhz(x)}</button>`).join('')}</div>` : '';
     const head = r ? QA.charEndWords(r) : 'Saved for this analyzer' + (C.unit && C.unit.label ? ', ' + C.unit.label : '');
     return `<div class="dialog char-dialog char-readout" role="dialog" aria-modal="true" aria-label="Characterisation results"><h2>Characterisation results${QA.infoBtn('characterise', 'About the analyzer’s own figures')}</h2>${r ? `<p class="char-saved-note"><b>${esc(QA.charSavedWords(r))}</b></p>` : ''}<p><b>${esc(head || '')}</b></p>${pickRow}${QA.charReadoutHtml(ro, rs.length ? pick : null, rs)}<div class="dialog-buttons"><button type="button" class="primary" data-act="char-view-close">Close</button></div></div>`;
   }
