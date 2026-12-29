@@ -1256,6 +1256,32 @@ def test_a_shard_of_the_self_test_is_named_and_only_of_the_demo(capsys):
     assert a.smoke_serial and a.smoke_shard is None and a.smoke_timeout is None
 
 
+@pytest.mark.parametrize("argv, said", [
+    (["--smoke-serial"], "give --smoke --smoke-serial"),
+    (["--smoke-serial", "--demo"], "give --smoke --smoke-serial"),
+    (["--smoke-hw", "--smoke-serial"], "give --smoke --smoke-serial"),
+    (["--smoke-timeout", "60"], "--smoke-timeout belongs to a self-test"),
+    (["--smoke-report", "r.json"], "--smoke-report belongs to a self-test")])
+def test_an_option_of_the_self_test_without_it_ends_at_once_and_opens_nothing(argv, said, monkeypatch, capsys):
+    """Passed over, it would start the ordinary app, which connects to the analyzer: a usage error instead, before a
+    store, a controller or a look for a running app."""
+    def never(*a, **k):
+        raise AssertionError("the app went on to start")
+    for name in ("Store", "Controller", "AppServer", "_second_start", "adopt_legacy_config", "_smoke_parallel", "_crash_log"):
+        monkeypatch.setattr(M, name, never)
+    with pytest.raises(SystemExit) as e:
+        M.main(argv)
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and said in err and "usage: python -m app" in err
+
+
+def test_the_self_test_s_documented_commands_are_taken():
+    for argv in (["--smoke"], ["--smoke", "--smoke-serial"], ["--smoke", "--smoke-serial", "--smoke-timeout", "9"],
+                 ["--smoke", "--smoke-timeout", "9"], ["--smoke-shard", "report"], ["--smoke-hw", "--smoke-timeout", "9"],
+                 ["--smoke", "--smoke-shard", "start", "--smoke-timeout", "9", "--smoke-report", "r.json"]):
+        assert M._args(argv)
+
+
 class _Running:
     """A shard's process that runs until it is told to stop: told (SIGTERM, as the runner passes a stop on), it writes how
     far it got, as the window would have posted it, into its result file, clears away the folder it made in its TMPDIR,
