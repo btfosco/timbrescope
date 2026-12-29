@@ -39,6 +39,9 @@ These need no analyzer.
 | `app_api_check.py`, `bench_pass.py` | The HTTP API of a running app |
 | `drive_check.py`, `wave_check.py`, `imd_check.py`, `xtalk_check.py`, `ir_check.py`, `analysis_check.py`, `peaks_noise_check.py`, `live_overlap_check.py`, `glitch_check.py` | The HTTP API of a running app |
 
+Give `--out` (or the folder argument) a folder outside the repository. The scripts' own help still suggests `captures/…`:
+this is known, and not yet put right.
+
 What each one measures, and how it asks for the confirmation of the hookup, is in
 [docs/testing.md](../docs/testing.md#checks-on-a-real-analyzer).
 

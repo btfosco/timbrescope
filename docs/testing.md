@@ -83,8 +83,9 @@ CHECK PASSED: … passed, 0 failed, … skipped; shards 14 of 14 passed; … s
   from a real analyzer, which are not in the repository. Any other skip fails the check.
 - **A partial run does not count.** `--partial … -- tests/test_x.py` ends with `PARTIAL CHECK`. The check refuses to run
   while `PYTEST_ADDOPTS` is set.
-- **Time.** The program's own record gives about 50 minutes with 8 jobs, measured when the suite had about 9,700 tests
-  ([changes.md](changes.md)). It depends on the machine.
+- **Time.** On a 10-core Apple silicon Mac the whole check
+  took about 3 hours with `--jobs 2` at version 0.70.0 (27 December 2026). More workers shorten it; it has not been
+  timed with `--jobs 8` at this size.
 - **The folder after `--out`** receives the logs, and is the home folder of everything the check starts. The logs of an
   earlier check in it are replaced. Give it a folder with nothing else in it.
 - **Commit first.** The check says which commit it ran on, but it tests the files as they are in the folder. Run it with
@@ -169,8 +170,8 @@ ask anything.
 
 All are meant for a **loopback**: cables from the analyzer's outputs to its own inputs, and no device. Only one program
 can use the analyzer at a time. A recording or report from a real analyzer does not go into the repository
-([house rules](../CONTRIBUTING.md#house-rules)), so name a folder outside it. The examples in the scripts' own help name
-`captures/`; they are older than that rule.
+([house rules](../CONTRIBUTING.md#house-rules)), so give `--out` (or the folder argument) a folder outside it.
+The scripts' own help still suggests `captures/…`: this is known, and not yet put right.
 
 ### Scripts that use the driver directly
 
