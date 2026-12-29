@@ -4,9 +4,8 @@ Timbrescope is a Mac app for the QuantAsylum QA403 audio analyzer. It communicat
 USB, so you don't need Windows, a virtual machine or QuantAsylum's software. It saves every run and explains each
 setting and reading in plain words.
 
-So far it has been tested on Apple silicon with a single QA403, using loopback cables and one phono stage.
-Measurements that need another kind of device, loads or a DAC have so far run only on the simulated analyzer (see
-[Status](#status)). Timbrescope runs from a checkout of this repository; there is no installer yet.
+So far it has been tested on Apple silicon with a single QA403: on loopback cables, a phono stage, amplifiers and a
+DAC. Some measurements have so far run only on the simulated analyzer (see [Status](#status)). Timbrescope runs from a checkout of this repository; there is no installer yet.
 
 ## What it measures
 
@@ -286,8 +285,10 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 | Every measurement that runs on a loopback, at 48, 96 and 192 kHz; live mode; the loopback test sequences and the baseline they save; reports and exports | Checked on the QA403 (last full pass 12 November 2026): THD+N −107.4 / −107.3 dB at 1 kHz and 0 dBV, flat within ±0.015 dB, noise −112.2 dBV |
 | The driver against QuantAsylum's application | Checked on the QA403: level within 0.011 dB, THD+N within 0.1 dB |
 | A raised ceiling to +17.4 dBV; a limit curve; a solid-state phono stage; unplugging and reconnecting; the window | Checked on the QA403 |
-| Output and input impedance, CMRR, the jig, device sequences with loads, load ratings, overload recovery, levels in watts, valve phono sequences, external attenuation, menu items | Checked on the simulated analyzer only |
-| DAC measurements, the characterisation run from the app, the 384 kHz check | Checked on the simulated analyzer only: no DAC has been on the bench |
+| Amplifiers | Measured on the QA403 by the maintainer; the bench log has no dated pass for them |
+| DAC measurements from test files played by an outside player, Impulse & step response among them | Run on the QA403 with a real DAC (December 2026); the bench log has no dated pass for them |
+| Output and input impedance, CMRR, the jig, device sequences with loads, load ratings, overload recovery, levels in watts, valve phono sequences, external attenuation, menu items | Checked on the simulated analyzer; the bench log has no pass for them |
+| The characterisation run from the app, the 384 kHz check, playing to a DAC through the computer's audio output | Checked on the simulated analyzer only |
 | The 384 kHz sample rate | Built, for recording only. It stays greyed out until the analyzer in use has passed its own 384 kHz check, and no real unit has been through that check yet |
 | DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out; for DSD, use manual file playback with a player that passes DoP untouched |
 | Acoustics | Excluded: Timbrescope measures electronics |
