@@ -79,7 +79,8 @@ will use it, and again if you move the checkout.
 ## A first measurement
 
 This takes about ten minutes and needs only the loopback cables (plus shorting caps for an unbalanced loopback).
-Nothing is at risk. The same steps are in the app's Guide, under "A first measurement, step by step".
+With only the loopback cables connected, nothing can be damaged. The same steps are in the app's Guide, under "A first
+measurement, step by step".
 
 1. Connect each output to its own input. Balanced: OUT L+ to IN L+ and OUT L− to IN L−, and the same for R.
    Unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, with a shorting cap on each IN−. Skip this in demo mode.
@@ -102,7 +103,8 @@ sequence for that type of device, with suitable limits.
 
 | Limit | Value |
 |---|---|
-| Resting state: on connect, on close and after any error | Outputs silent; input range +42 dBV (attenuator in), output range −12 dBV, streaming off |
+| Resting state: on connect and on close | Outputs silent; input range +42 dBV (attenuator in), output range −12 dBV, streaming off |
+| After an error while a signal plays | Outputs disarmed and silent; the input and output ranges stay as they were |
 | Output ceiling | 1.414 V peak at the device, the peak of a 0 dBV sine |
 | Raised ceiling (Generator level limit, Project page) | Up to +17.5 dBV, for a device that needs more than 1 V RMS in |
 | The analyzer's characterisation | Up to +16.5 dBV, in loopback only |
@@ -117,7 +119,9 @@ each leg plays half.
 ### Before anything plays
 
 - A signal plays only after you confirm the hookup, including whether the outputs are wired balanced or unbalanced.
-  Changing the wiring or the test configuration withdraws the confirmation.
+  Changing anything that the hookup check states withdraws the confirmation: the wiring, the channels, the test
+  configuration, the device's name, its load or the load's rating, a gain before the inputs, an attenuator, or a raised
+  ceiling. So does opening another project.
 - A level you type at the generator stays at or under 0 dBV, whatever the project allows. Above 0 dBV, the analyzer
   plays only after it has measured the device's gain. That happens when you set a level at the device's output, run a
   level sweep set that way, or use the Maximum output search. The analyzer's characterisation, below, is the only
@@ -130,9 +134,9 @@ each leg plays half.
 
 ### Levels set at the output, and sweeps
 
-- A level set at the device's output, in volts or watts, is found by a probe tone that climbs from 80 dB below the
-  target. Timbrescope refuses the level if reaching it would take the generator above the ceiling or put more than 40
-  V peak on the inputs.
+- A level set at the device's output, in volts or watts, is found by a probe tone that climbs from 80 dB to
+  40 dB below the target, never below −100 dBV or above −20 dBV. Timbrescope refuses the level if reaching it would
+  take the generator above the ceiling or put more than 40 V peak on the inputs.
 - A level sweep is refused if its highest level would put more than 40 V peak on the inputs, and a running sweep stops
   before any step that would do so. A sweep that would go above the ceiling ends at the ceiling instead, unless its
   first step is already above the ceiling, in which case the sweep is refused.
@@ -145,7 +149,8 @@ each leg plays half.
 Keeping to the input limit is your responsibility. Timbrescope cannot detect a high voltage before it reaches the
 inputs, and its software stop is a last resort:
 
-- it stops a run that plays a signal, or a DAC run, when a captured sample goes past the limit;
+- it stops a run that plays a signal, a DAC run, or a recording of the inputs, once a block has been read in which a
+  sample is more than 0.1 dB past the limit (about 40.5 V peak);
 - it works only on the +30 dBV input ranges and above, because the lower ranges clip first;
 - it never sees DC or a voltage common to both input legs, because the inputs are AC-coupled and measure the
   difference;
@@ -305,9 +310,10 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 .venv/bin/python scripts/check.py --jobs 8 --out /tmp/check   # the release check: the whole suite (about 13,400 tests at 0.72.0) and the self-test
 ```
 
-None of these needs an analyzer. The release check took about 50 minutes when its time was last recorded; it
-depends on the Mac. It ends with CHECK PASSED or CHECK FAILED. [docs/testing.md](docs/testing.md) explains each check, what it needs, and the separate
-checks for a real analyzer, which are for a loopback and for a person at the bench.
+None of these needs an analyzer. The release check ends with CHECK PASSED or CHECK FAILED. On a 10-core Apple silicon
+Mac the whole check took about 3 hours with `--jobs 2` at version 0.70.0 (27 December 2026). More workers shorten it; it
+has not been timed with `--jobs 8` at this size. [docs/testing.md](docs/testing.md) explains each check, what it needs,
+and the separate checks for a real analyzer, which are for a loopback and for a person at the bench.
 
 ## Contributing
 

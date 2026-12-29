@@ -240,8 +240,9 @@ The app enforces these; a script must also respect them in what it asks for.
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
    and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`),
    sending the `key` it read with the checks, so that a hookup changed in between is refused, not confirmed.
-   If the wiring or what's connected changes (an attenuator after the outputs fitted or taken out, `path.pad`,
-   among them), the confirmation lapses by itself and must be given again; the log says what changed ("Hookup
+   If anything that the checks state changes (the wiring, the channels, the test configuration, the device's name, its
+   load or the load's rating, a gain before the inputs, an attenuator after the outputs, `path.pad`, or a raised
+   ceiling), or another project is opened, the confirmation lapses by itself and must be given again; the log says what changed ("Hookup
    confirmation lapsed: the attenuator after the outputs, from 40 dB to none"). Putting the setting back, by hand or by
    Undo, doesn't bring the confirmation back: it has to be given again. What plays by it then stops: live mode
    (`liveStopped` says why), the tone kept between runs, and a `/sequence` job, which plays none of its later measurements
