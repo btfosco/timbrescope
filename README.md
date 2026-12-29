@@ -18,13 +18,13 @@ Every measurement page of the program is listed here: sixteen for analogue devic
 | Noise & hum | Noise in a band, unweighted or weighted (A, C, ITU-R 468, CCIR-ARM, CCIR-RMS, RIAA or a curve of your own); hum lines; noise density; spectrogram; live; cross-correlation averaging through a splitter |
 | Stepped frequency sweep | THD+N, harmonics, gain and phase against frequency, with a noise-floor trace; levels in volts or watts at the output; can record tones from an external source (a test record, a CD, a tape, a DAC playing a file) |
 | Stepped level sweep | THD+N, harmonics, gain and phase against level, with a noise-floor trace; levels in volts or watts at the output |
-| Crosstalk sweep | Crosstalk against frequency, stepped or swept |
+| Crosstalk sweep | Crosstalk vs frequency, stepped or swept |
 | Output & input impedance | Output impedance and damping factor from two loads; input impedance through a known series resistor |
-| CMRR | Common-mode rejection |
+| CMRR | Rejection of common-mode signals |
 | Square & triangle response | Rise time, overshoot, ringing, tilt |
-| IMD | Intermodulation: SMPTE, DIN, CCIF, DIM, tones of your own, multitone, noise power ratio, three tones; against level or frequency |
+| IMD | SMPTE, DIN, CCIF, DIM, tones of your own, multitone, noise power ratio, three tones; against level or frequency |
 | Maximum output | The level at a given distortion: at one frequency, across the band, or with bursts based on CEA-2006 |
-| Data logging | Readings over time, at set intervals or by hand |
+| Data logging | Readings at set intervals or by hand |
 | Switching transients | The largest excursion at switch-on, switch-off, a relay or a mute |
 | Wow & flutter | From a test tone on a record or tape: weighted and unweighted peak and RMS, the speed error, the speed's spectrum |
 | Signal generator | Sines, two tones, bursts, AM, FM, noise, a WAV file |
