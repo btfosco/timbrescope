@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app import present as PR  # noqa: E402
 from app import present_analog as PA  # noqa: E402
+from app import runpage as RP  # noqa: E402
 from dac import names as NM  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -885,6 +886,61 @@ def test_the_window_says_why_these_pages_are_not_read_on_a_converter_project_in_
     assert "viaDac ? 'For a DAC: Stepped frequency sweep'" in pages
     panels = (ROOT / "app" / "ui" / "js" / "panels.js").read_text(encoding="utf-8")
     assert "Not used on a DAC project: " in panels
+
+
+def _plain(t):
+    """An explanation by its words alone: "R: not played into, so crosstalk" and "R: not played into: crosstalk" are one."""
+    return " ".join(w for w in re.findall(r"[^\W_]+", t.lower()) if w != "so")
+
+
+def card_lines(f):
+    """What a card says under its figures, part by part: its note, then its explanation."""
+    said = f["said"]
+    return [_plain(x) for t in (f.get("note") or "", said.get("cardReason", said["reason"])) for x in t.split("; ") if x]
+
+
+def _analog2(name):
+    with gzip.open(HERE.parent / f"analog2_{name}.json.gz", "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _over(channel):
+    """Switching transients with one channel's largest peak over its limit."""
+    r = _analog2("ax_pop_noload")
+    r["results"]["channels"]["L"]["peakV"], r["results"]["channels"]["R"]["peakV"] = (0.080083, -0.080010) if channel == "L" else (0.080010, -0.080083)
+    r["verdict"] = dict(r["verdict"], limit=0.08005, ownPerChannel={"L": channel != "L", "R": channel != "R"}, pass_=False)
+    return r
+
+
+@pytest.mark.parametrize("r, fid, note, why", (
+    (_over("R"), "peak", "R: over the 80.05 mV limit", {"L": "", "R": "over the 80.05 mV limit"}),
+    (_over("L"), "peak", "L: over the 80.05 mV limit", {"L": "over the 80.05 mV limit", "R": ""}),
+    (_analog2("an_gen_left"), "level", "R: not played into, so crosstalk and noise", {"L": "", "R": "not played into: crosstalk and noise"})),
+    ids=("largest peak, R over", "largest peak, L over", "rms level, L played"))
+def test_a_card_says_an_explanation_once_and_its_channels_keep_theirs(r, fid, note, why):
+    p = pres(r, {"on": True})
+    f = next(x for x in p["figures"] if x["id"] == fid)
+    said = card_lines(f)
+    assert f["note"].startswith(note) and _plain(note) in said and len(said) == len(set(said)), said
+    assert {c: f["per"][c].get("why") or "" for c in "LR"} == why                          # (each channel's own, as before)
+    row = next(x for x in RP.Page(r["meas"], r, p).cards()["rows"] if f["name"] in str(x[0]))
+    assert _plain(json.dumps(row, ensure_ascii=False)).count(_plain(note)) == 1, row                     # (the report's row of the card too)
+    assert f["said"]["reason"].startswith(note[:2]), f["said"]                             # (Every reading says which channel)
+
+
+def test_no_card_of_any_saved_run_says_an_explanation_twice():
+    n, twice = 0, []
+    for path in sorted(p for d in (HERE.parent, HERE) for p in d.glob("*.json*")):
+        r = json.loads(gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes())
+        if not isinstance(r, dict) or not isinstance(r.get("results"), dict) or not r.get("meas"):
+            continue
+        p = pres(r, {"on": True})
+        for f in (p or {}).get("figures") or []:
+            said = card_lines(f)
+            n += bool(said)
+            if len(said) != len(set(said)):
+                twice.append((path.name, f["id"], said))
+    assert n > 100 and twice == [], (n, twice)
 
 
 NOISE = {"most": "noise", "share": {"thd": 0.001, "hum": 0.001, "noise": 0.998}}

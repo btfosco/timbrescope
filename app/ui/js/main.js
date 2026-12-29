@@ -883,20 +883,23 @@
     return !!src && (src.seq > QA.S.liveSeq || heldNew());
   };
   let liveBusy = false;
+  // (an answer is the session's it was asked for: one that comes once another is there, Continuous started again after Stop, is let go of)
+  const liveSrc = () => QA.S.server.live || QA.S.server.liveFrozen, sameLive = (a, b) => !!a && !!b && a.measurement === b.measurement && a.id === b.id;
   async function fetchLive() {
     if (liveBusy) return;
     liveBusy = true;
     try {
+      const asked = liveSrc();
       const r = await QA.get('/api/v1/live/latest', { after: heldNew() ? 0 : QA.S.liveSeq });
-      const L = r.latest, on = QA.S.server.live, srv = on || QA.S.server.liveFrozen;
-      if (L && srv) {
+      const L = r.latest, on = QA.S.server.live, srv = liveSrc();
+      if (L && sameLive(asked, srv)) {
         QA.S.live = { measurement: srv.measurement, id: srv.id, results: L, verdict: L.verdict, seq: L.live ? L.live.seq : 0, live: L.live, stopped: on ? null : srv };
         QA.S.liveSeq = QA.S.live.seq;
       }
     } catch (e) { QA.report('live', e); }
     liveBusy = false;
     QA.render();
-    const srv = QA.S.server.live || QA.S.server.liveFrozen;
+    const srv = liveSrc();
     if (srv && (srv.seq > QA.S.liveSeq || heldNew())) setTimeout(fetchLive, 30);
   }
 

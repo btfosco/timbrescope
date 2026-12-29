@@ -623,7 +623,9 @@
     const on = !!(open && open.run === runOf(page) && open.fig === f.id);
     const sn = stimName(p, f.stimulus);
     const toggle = editing ? toggleHtml(f, off) : '';
-    const reason = f.said && f.said.reason ? `<div class="pc-why">${escNb(QA.present.named(page, P.public(f.said.reason)))}</div>` : '';
+    // (what the card's note says already, said once: cardReason)
+    const whole = f.said || {}, why = whole.cardReason === undefined ? whole.reason : whole.cardReason;
+    const reason = why ? `<div class="pc-why">${escNb(QA.present.named(page, P.public(why)))}</div>` : '';
     const bad = Object.keys(f.per || {}).some((ch) => ['withheld', 'clipped'].indexOf((f.per[ch] || {}).standing) >= 0);
     // (its name: its hover line where the presentation gives one, reached by the keyboard, and its (i) beside it)
     // (its last word and its (i) kept on one line: a long name never leaves its (i) on a line of its own)

@@ -290,7 +290,8 @@ class Page:
         return out
 
     def _reason(self, f: Dict[str, Any]) -> str:
-        r = (f.get("said") or {}).get("reason")
+        said = f.get("said") or {}
+        r = said.get("cardReason", said.get("reason"))     # (what the card's note says already, said once)
         return self.w.said(r) if r else ""
 
     def _grade_of(self, f: Dict[str, Any]) -> str:

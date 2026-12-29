@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_layout_1280_browser as L  # noqa: E402
+import test_present_analog as AN  # noqa: E402
 import test_result_cards_browser as C  # noqa: E402
 import test_ui_rules_text as T  # noqa: E402
 from browser import Browser, need_browser, serve_run  # noqa: E402
@@ -200,6 +202,9 @@ def test_runs_of_one_channel_and_of_other_shapes(tmp_path, name):
     m = r["meas"]
     got = drawn(tmp_path, serve_sweep, r, """await layout('columns'); await show('%s'); await at('A', true, false, '%s'); window.before = QA.errors.slice(); await show('%s'); const a = pieces(); await layout('ledger'); await show('%s'); const b = pieces(), out = []; for (const arr of ['A', 'B', 'C']) for (const g of [false, true]) out.push([arr, g, await at(arr, g, false, '%s')]); return [a, b, out];""" % ((m,) * 5), 1280)
     assert got[0] == got[1] and got[0]
+    for fid, x in got[0].items():                      # (what is said under a card's figures, each thing once)
+        said = [AN._plain(t) for h in x["notes"] + x["why"] for t in re.sub(r"<[^>]+>", " ", h).split("; ")]
+        assert len(said) == len(set(said)), (fid, said)
     each(got[2], name)
 
 

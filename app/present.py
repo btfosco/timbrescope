@@ -423,11 +423,17 @@ def _reach_named(out: Any, res: Dict[str, Any]) -> Any:
 CARD_WORDS = 8
 
 
+def _by_words(t: str) -> str:
+    """An explanation by its words alone, to tell the same one written two ways."""
+    return " ".join(w for w in re.findall(r"[^\W_]+", t.lower()) if w != "so")
+
+
 def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str]) -> Dict[str, Any]:
     """What a card says beside its figures: its standing once ({standing} where both channels share it, else {per:
     {channel: standing}}), and its reason: the reading's own qualification where it has one of at most CARD_WORDS
     words that does not only repeat its standing (a withheld figure: the record that broke, as its own reason names
-    it), else nothing, its Detail saying the rest. Never a statement in its place. (own_reason: kept for callers.)"""
+    it), else nothing, its Detail saying the rest. Never a statement in its place. (own_reason: kept for callers.)
+    cardReason, only where the card's own note says some of the reason already: what is left of it, for the card."""
     st = {c: (x or {}).get("standing") for c, x in (f.get("per") or {}).items()}
     words = [w for w in st.values() if w]
     one = words[0] if words and len(set(words)) == 1 and len(words) == len(st) else None
@@ -476,6 +482,11 @@ def card_said(f: Dict[str, Any], own_reason: Optional[str], names: Dict[str, str
     if blank and re.fullmatch(r"(?:[LR]: )?no reading", reason or ""):
         reason = ""
     out = {"standing": one, "per": None if one or not words else st, "reason": reason}
+    noted = {_by_words(x) for x in str(f.get("note") or "").split("; ")}
+    parts = reason.split("; ") if reason else []
+    left = [x for x in parts if not ({_by_words(x)} | {_by_words(f"{c}: {x}") for c in st}) & noted]
+    if len(left) < len(parts):
+        out["cardReason"] = "; ".join(left)
     said = {c: ("no reading" if c in blank else STANDING_WORDS(w, of.get(c), sign.get(c), noisy.get(c))) for c, w in st.items() if w}
     if one and len({of.get(c) for c in st}) == 1:
         out["words"] = said[next(iter(st))]

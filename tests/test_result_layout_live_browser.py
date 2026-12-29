@@ -3,6 +3,8 @@
 - Level & distortion has the chooser before its first run, in continuous mode, in the view held after Stop and with the run kept: the ledger
   shows the cards of a run in all four, Stacked columns its live tiles until there is a run; a card hidden in one of these is hidden in the others;
 - a view held after Stop keeps its figures in the ledger, in its cards and their Detail alike, whatever unit or external gain is set since;
+- an answer to the window's question for the live view that arrives once Continuous has started again is not taken for the new session's;
+- with a digital source chosen while an analogue view is held, Cards has Result layout still;
 - before a DSD run, which has no layout to choose, Cards opens and Done closes, with the keyboard on them;
 - a DAC project's page with nothing run yet has the button Cards too, with Result layout and Done;
 - two presses in quick succession end on the last one; a change made outside the window is drawn with no press at all;
@@ -128,6 +130,46 @@ def test_a_view_held_after_stop_keeps_its_figures_in_the_ledger(app):
     ctl.set_prefs({"resultLayout": "columns"})
     got = app("await until(() => $('#tiles .tile[data-tile=\"level\"] .tval')); return $('#tiles .tile[data-tile=\"level\"]').textContent;")
     assert "mV" in got, got
+
+
+def _hold(ctl):
+    """Continuous run until it has a result, then stopped: its last view held."""
+    ctl.live_start("thd")
+    end = time.monotonic() + 60
+    while ctl.live_latest(1) is None and time.monotonic() < end:
+        time.sleep(0.02)
+    ctl.live_stop()
+
+
+@pytest.mark.parametrize("layout", ("columns", "ledger"))
+def test_an_answer_of_the_session_before_is_not_taken_for_the_new_one_s(app, layout):
+    """Stop, then Continuous again before the held view's answer arrives: the old readings never stand under the new session."""
+    app.ctl.set_prefs({"resultLayout": layout})
+    _hold(app.ctl)
+    got = app("""await until(() => QA.S.live && QA.S.live.stopped && QA.S.live.live.stopped && $('#tiles .tval')); const get = QA.get, clone = (x) => JSON.parse(JSON.stringify(x)), old = clone(QA.S.live.results), held = clone(QA.S.server), H = held.liveFrozen;
+        const asked = []; QA.get = (u, q) => (u === '/api/v1/live/latest' ? new Promise((ok) => asked.push([q.after, ok])) : get(u, q));
+        const stands = () => (QA.S.live ? [QA.S.live.id, QA.S.live.seq] : null);
+        try { // (stopped: the window has the last update still, and asks for the view as it is held)
+          const last = clone(old); last.live.stopped = false; QA.S.live = Object.assign({}, QA.S.live, { results: last, live: last.live, stopped: null }); QA.applyState(clone(held)); await until(() => asked.length === 1);
+          // (Continuous again, one update in, before that answer; then the answer)
+          const next = clone(held); next.liveFrozen = null; next.live = { measurement: 'thd', id: H.id + 1, seq: 1 }; QA.applyState(next); asked[0][1]({ latest: old });
+          await new Promise((r) => setTimeout(r, 300)); const after = stands(), again = asked.length; let taken = null;
+          if (again > 1) { const now = clone(old); now.live.seq = 1; now.live.stopped = false; asked[1][1]({ latest: now }); await until(() => QA.S.live); taken = stands(); }
+          return { id: H.id, seq: H.seq, first: asked[0][0], after, again, second: again > 1 ? asked[1][0] : null, taken };
+        } finally { QA.get = get; }""")
+    assert got["seq"] > 1 and got["first"] == 0, got
+    assert got["after"] is None, ("the old session's readings are under the new one's number", got)
+    assert got["again"] == 2 and got["second"] == 0 and got["taken"] == [got["id"] + 1, 1], got
+
+
+@pytest.mark.parametrize("layout", ("columns", "ledger"))
+def test_result_layout_is_in_cards_with_a_digital_source_chosen_while_an_analogue_view_is_held(app, layout):
+    app.ctl.set_prefs({"resultLayout": layout})
+    _hold(app.ctl)
+    app.ctl.patch_settings({"dac": {"source": "Test files", "player": "This computer"}})
+    got = app("""await until(() => QA.S.live && QA.S.live.stopped && $('#tiles .tval') && $('#tiles [data-act="tiles-edit"]')); const f = [form(), QA.isDigital(QA.settings())]; const said = await cardsOpen(); const first = !!$('#tiles .cards-choose [aria-checked="true"]'); await done(); return [f, said, first];""")
+    assert got[0][0][0] == ("ledger" if layout == "ledger" else "tiles") and got[0][1], got
+    assert "Stacked columns" in (got[1] or "") and got[2], got
 
 
 def test_before_a_dsd_run_cards_opens_and_done_closes_with_the_keyboard_on_them(app):
