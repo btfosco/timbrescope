@@ -9008,8 +9008,9 @@ class Controller:
         baseline for this rate (a stub where none is saved yet), and the driver's wait follows it on "Measured" (1.5
         times the longest figure timed at this rate, never under 45 s: BL.relock_of). A timing that never holds steady is
         saved beside the figure and replaces none; one in which the tone never arrives saves nothing (409 no_tone). The
-        loopback, hookup confirmed (a tone plays); not in demo mode. A minute or two: the lock is held only to start and
-        to save the figure, so the rest of the app answers meanwhile; other uses of the analyzer are refused (busy), and
+        loopback, hookup confirmed (a tone plays), and what is in it taking the tone (_need_relock_tone_ok); not in demo
+        mode. A minute or two: the lock is held only to start and to save the figure, so the rest of the app answers
+        meanwhile; other uses of the analyzer are refused (busy), and
         Outputs off, withdrawing the hookup, or the confirmation it started under lapsing or being replaced stops it
         (409 relock_stopped, nothing saved; the confirmation's identity is checked before the tone is armed and under the
         lock the figure is saved under); an input past its limit stops it as it stops any run (409 input_limit, the
@@ -9024,6 +9025,7 @@ class Controller:
             self._need_analyzer_source("Measuring the relock")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first: measuring the relock plays a tone.")
+            self._need_relock_tone_ok()
             rate0 = int(a["rate"])
             other = BL.relock_away(rate0)
             self._stop_live_and_idle(None)             # a measurement: live stops and a view held from it goes, as for a run
@@ -9143,6 +9145,25 @@ class Controller:
                     self._apply_unit(qa)
                 self._bump()
         return out
+
+    def _need_relock_tone_ok(self) -> None:
+        """(the lock held) The relock's tone refused, before anything changes or plays, where the bench may not take it:
+        by the rule the loopback sequences are refused by where the Project page names a device or the jig (409
+        wrong_bench: what the tone would put into a device's load isn't known before it plays), and in a loopback, where
+        the level that comes back is known, by the rule of a level set at the output (setup_problem, as Level &
+        distortion's: 400 drive_unmet, more than a divider before the inputs or the inputs themselves take).
+        The project's ceiling is never under CEILING_DBV, and the outputs are armed for the tone's own level."""
+        wrong = self._wrong_bench({"name": "Measuring the relock", "session": {"dut": "none"}})
+        if wrong is not None:
+            raise wrong
+        s = copy.deepcopy(self.settings)
+        s["thd"].update(wave="Sine", freq=self.RELOCK_TONE_HZ, drive="Output volts",
+                        outV=10 ** ((self.RELOCK_TONE_DBV - E.pad_db(s)) / 20))      # (played bare: _bench_bare)
+        found = self.setup_problem("thd", s)
+        if found:
+            raise ApiError(400, found["code"], f"Measuring the relock plays 1 kHz at {self.RELOCK_TONE_DBV:g} dBV: {found['say']} "
+                                                       "For this measurement, take out what is fitted before the inputs and "
+                                                       "set Probe / preamp gain to 0 dB.", to="signal")
 
     RELOCK_TONE_HZ = 1000.0        # the tone the relock is timed with (measure_relock's and the characterisation's) ...
     RELOCK_TONE_DBV = -10.0        # ... at this level, read on the 0 dBV range
