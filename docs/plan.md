@@ -16,26 +16,27 @@ when it goes out, so a number here can change.
 |---|---|---|---|
 | 0.75.0 | The start page, the dialogs and the Guide in the common layout and wording. DSDIFF chunk size, and readings near the analyzer's own noise. | 30 December | Nothing |
 | 0.76.0 | Loop gain: margins read on the right branch, a Loop inversion setting, and what a sweep cannot show said on the result. The relock tone and the path tone checked against what is connected. | 2 January | Nothing |
-| 0.77.0 | DSD: a stream over its peak limit says so on the result. The DSD cross-check reworked, with the stored profiles made again. | 4 January | Nothing |
-| 0.78.0 | The DAC check and the hookup confirmation keyed on the device that is named. Later runs show the path words of the last check. | 6 January | Nothing |
-| 0.79.0 | Reports, CSV files and archives without the analyzer's serial number unless it is asked for. Safer writing of exports. Corrections to the help. | 8 January | Nothing |
-| 0.80.0 | What is still open of the 145 points of the DAC review. | 12 January | Answers to the points that are the owner's |
-| 0.81.0 | Feature: analyse a WAV file made elsewhere. | 15 January | Nothing |
-| 0.82.0 | Feature: long synchronous averaging, with damaged blocks left out. | 18 January | Nothing |
-| 0.83.0 | Feature: support for a notch filter ahead of the analyzer (a tuning aid, and the notch's measured response divided out). The analyzer released when the app is idle. | 22 January | A bench check before the analyzer is released when idle |
-| 0.84.0 | Features: ideal-filter overlays (measured less ideal), and mains removal as a measurement choice. | 26 January | Nothing |
-| 0.85.0 to 0.87.0 | Large feature: the live oscilloscope with an oscilloscope's functions: trigger modes (normal, single, glitch, pulse width, window, dropout, runt), hysteresis, persistence, a math channel, a reference trace and an amplitude histogram. | 9 February | A look at pictures of the design |
-| 0.88.0 | Feature: generator extras (dither, duty cycle, export of the generator's signal). | 12 February | Nothing |
-| 0.89.0 | Audit findings: the 12 jobs that were fixed in part (3 high, 7 medium, 2 low), and the 21 medium findings left of the third pass. | 16 February | The go-ahead to resume the audit fixes; answers to its 8 open questions |
-| 0.90.0 to 0.92.0 | Audit findings: the 99 jobs never started (2 medium, 97 low), in three groups by area. 39 of them get a new plan first. | 25 February | Nothing |
-| 0.93.0 | The live cards of Level & distortion in the default layout. What was left over from the Ledger layout. | 27 February | A look at pictures |
-| 0.94.0 to 0.96.0 | The small items carried from earlier releases (about 400 lines in the backlog), sorted first, then in three releases: the window, the DAC measurements, reports and scripts. The six items "known and not cured" go with them. | 10 March | Decisions on the lines that are the owner's |
-| 0.97.0 | Audit findings: the 55 low findings left of the third pass, and the candidates from other analyzers' manuals and from the standards that are still open. | 16 March | Nothing |
-| 0.98.0 | A fresh audit of everything changed since November, the DAC code included, and its fixes. | End of March | Nothing |
-| 0.99.0 | Large feature: potentiometer tracking. How well the two halves of a stereo volume control follow each other as it is turned, with a tolerance and a verdict. | Mid April | Nothing |
-| 0.100.0 to 0.102.0 | Large feature: dockable panels. Settings panels that pin beside the graph or move to a window of their own. | Mid May | A look at pictures of the design |
-| 0.103.0 | Each analyzer input judged by its own Probe / preamp gain. | End of May | Nothing |
-| 0.104.0 | Large feature: cross-correlation averaging for a DAC itself. | June | The characterisation figure it waits for |
+| 0.77.0 | An installer: a disk image with Timbrescope as an app of its own, with Python and everything else it needs inside, so that Homebrew and a checkout are no longer needed. Apple silicon. Signed and notarized if a Developer ID is available; otherwise unsigned, with the steps to open it. | 6 January | A decision on the Developer ID; a moment when the built app may be opened on the bench Mac to try it |
+| 0.78.0 | DSD: a stream over its peak limit says so on the result. The DSD cross-check reworked, with the stored profiles made again. | 8 January | Nothing |
+| 0.79.0 | The DAC check and the hookup confirmation keyed on the device that is named. Later runs show the path words of the last check. | 10 January | Nothing |
+| 0.80.0 | Reports, CSV files and archives without the analyzer's serial number unless it is asked for. Safer writing of exports. Corrections to the help. | 12 January | Nothing |
+| 0.81.0 | What is still open of the 145 points of the DAC review. | 16 January | Answers to the points that are the owner's |
+| 0.82.0 | Feature: analyse a WAV file made elsewhere. | 19 January | Nothing |
+| 0.83.0 | Feature: long synchronous averaging, with damaged blocks left out. | 22 January | Nothing |
+| 0.84.0 | Feature: support for a notch filter ahead of the analyzer (a tuning aid, and the notch's measured response divided out). The analyzer released when the app is idle. | 26 January | A bench check before the analyzer is released when idle |
+| 0.85.0 | Features: ideal-filter overlays (measured less ideal), and mains removal as a measurement choice. | 30 January | Nothing |
+| 0.86.0 to 0.88.0 | Large feature: the live oscilloscope with an oscilloscope's functions: trigger modes (normal, single, glitch, pulse width, window, dropout, runt), hysteresis, persistence, a math channel, a reference trace and an amplitude histogram. | 13 February | A look at pictures of the design |
+| 0.89.0 | Feature: generator extras (dither, duty cycle, export of the generator's signal). | 16 February | Nothing |
+| 0.90.0 | Audit findings: the 12 jobs that were fixed in part (3 high, 7 medium, 2 low), and the 21 medium findings left of the third pass. | 20 February | The go-ahead to resume the audit fixes; answers to its 8 open questions |
+| 0.91.0 to 0.93.0 | Audit findings: the 99 jobs never started (2 medium, 97 low), in three groups by area. 39 of them get a new plan first. | 1 March | Nothing |
+| 0.94.0 | The live cards of Level & distortion in the default layout. What was left over from the Ledger layout. | 3 March | A look at pictures |
+| 0.95.0 to 0.97.0 | The small items carried from earlier releases (about 400 lines in the backlog), sorted first, then in three releases: the window, the DAC measurements, reports and scripts. The six items "known and not cured" go with them. | 14 March | Decisions on the lines that are the owner's |
+| 0.98.0 | Audit findings: the 55 low findings left of the third pass, and the candidates from other analyzers' manuals and from the standards that are still open. | 20 March | Nothing |
+| 0.99.0 | A fresh audit of everything changed since November, the DAC code included, and its fixes. | Early April | Nothing |
+| 0.100.0 | Large feature: potentiometer tracking. How well the two halves of a stereo volume control follow each other as it is turned, with a tolerance and a verdict. | Mid April | Nothing |
+| 0.101.0 to 0.103.0 | Large feature: dockable panels. Settings panels that pin beside the graph or move to a window of their own. | Mid May | A look at pictures of the design |
+| 0.104.0 | Each analyzer input judged by its own Probe / preamp gain. | End of May | Nothing |
+| 0.105.0 | Large feature: cross-correlation averaging for a DAC itself. | June | The characterisation figure it waits for |
 | 1.0.0 | The DAC feature declared acceptable. | After bench trials | When ready |
 
 ## Beside the releases
@@ -60,6 +61,8 @@ blocks' overlap as a setting of its own, and FFT sizes beyond 1,048,576 points.
   already be cured, which would shorten those rows.
 - **The audit findings** were written against November's code. Each is run again on today's code before it is
   fixed or closed, and the scripts that drive the fixes must first be moved to the present way of running tests.
+- **The installer** has not been tried yet. A first disk image is a few days of work; signing and notarizing it
+  needs an Apple Developer ID, and it has to be tried on a Mac that has never had Timbrescope.
 - **Anything that needs the bench** moves with bench time, not with this timeline.
 
 ## Released since this plan began
