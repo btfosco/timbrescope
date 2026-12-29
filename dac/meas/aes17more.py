@@ -1404,6 +1404,7 @@ def noise_mod_low(inp: MeasInput) -> Result:
              and v + NOISE_MOD_BAND_HZ / 2.0 <= min(_reach(p) for p in parts.values())]
     record: Dict[str, Any] = {"levelsDb": levels, "bandHz": NOISE_MOD_BAND_HZ, "frequenciesHz": freqs}
     baselines: Dict[str, set] = {}          # the input ranges and capture rates each channel's levels were read on
+    any_differ = False                      # a channel's levels were read on ranges of different (known) noise
     for ch in _channels(first):
         per: Dict[float, List[float]] = {f: [] for f in freqs}       # one power for each level of `used`
         dofs: List[float] = []
@@ -1446,9 +1447,14 @@ def noise_mod_low(inp: MeasInput) -> Result:
                  _level_ref_note(inp),
                  "highest over lowest at each frequency", "RMS"] + stop_notes
         known = [o for o in owns if o is not None]
+        # ranges of different noise: the figure in the note is the highest of them, and is said to be
+        floors_differ = bool(known) and _W.db(max(known), "dBV") != _W.db(min(known), "dBV")
+        any_differ = any_differ or floors_differ
         if known and len(known) == len(owns):
-            notes.append(f"the analyzer's own noise in a {_W.num(NOISE_MOD_BAND_HZ, 'Hz')} band: "
-                         f"{_W.db(max(known), 'dBV')}, from its shorted-input figure taken as white (7.6)")
+            notes.append((f"the analyzer's highest own noise in a {_W.num(NOISE_MOD_BAND_HZ, 'Hz')} band across the "
+                          f"ranges used: " if floors_differ else
+                          f"the analyzer's own noise in a {_W.num(NOISE_MOD_BAND_HZ, 'Hz')} band: ")
+                         + f"{_W.db(max(known), 'dBV')}, from its shorted-input figure taken as white (7.6)")
         xs, ys, ks, worst, stands = [], [], [], None, []
         gap_deps: List[str] = []
         for f in freqs:
@@ -1527,8 +1533,9 @@ def noise_mod_low(inp: MeasInput) -> Result:
                             "known for all of them, so the change may not come from the DAC.")
         elif "limited by the analyzer" in words:
             # the analyzer's unchanging noise can hide a change: never "within" for such a reading
-            res.summary += (" The analyzer's own noise is within the three-times margin of the lowest readings, so "
-                            "it may hide a change with level: whether the noise changes is not shown.")
+            res.summary += (" The analyzer's own noise is within the three-times margin of "
+                            + ("some readings" if any_differ else "the lowest readings")
+                            + ", so it may hide a change with level: whether the noise changes is not shown.")
         elif "not judged" in words:
             res.summary += (" Within what unchanging noise would read; not judged against the analyzer's own noise, "
                             "which is not known here.")

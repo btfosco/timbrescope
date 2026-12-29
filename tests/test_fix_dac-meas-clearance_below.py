@@ -257,3 +257,38 @@ def test_the_whole_procedure_on_two_ranges_names_each_readings_own_noise(lowmod,
         else:
             assert head.standing.text == ("At every frequency every reading is three times or more clear of the "
                                           "analyzer's own noise on its range (the least 12 dB): verified."), head.standing.text
+
+
+def _whole(parts, floors):
+    fs = next(iter(parts.values())).capture.fs
+    cz = characterisation_from({"noise": [dict({"range": r, "rate": fs}, **v) for r, v in floors.items()]})
+    res = meas.run("aes17more.noise_mod_low", TA._inp(parts, analyzer=cz.to_json()))
+    TA._readable(res)
+    return res
+
+
+def test_on_ranges_of_different_noise_the_note_and_the_summary_say_which_noise_they_mean(lowmod):
+    # the -40 dB level on a range 6 dB up whose noise is the higher; the smallest clearance is under three times
+    low, parts = _on_ranges(lowmod, first_up=6)
+    one = _nmod_run(parts, {low: {c: -160.0 for c in "LR"}, low + 6: {c: -130.0 for c in "LR"}})
+    least = {c: min(r.standing.margin_db for r in bands) for c, (bands, _) in one.items()}
+    res = _whole(parts, {low: {c: -160.0 for c in "LR"}, low + 6: {c: -130.0 + least[c] - 2.0 for c in "LR"}})
+    bands = [r for r in res.readings if r.key.startswith("noiseModLow:")]
+    assert bands and all(any(n.startswith("the analyzer's highest own noise in a 100 Hz band across the ranges used: ")
+                             for n in r.notes) for r in bands)
+    assert not any(n.startswith("the analyzer's own noise in a 100 Hz band: ") for r in bands for n in r.notes)
+    if "three-times margin of" in res.summary:
+        assert "three-times margin of some readings, so it may hide" in res.summary, res.summary
+        assert "the lowest readings" not in res.summary
+
+
+def test_on_one_range_the_note_and_the_summary_read_as_before(lowmod):
+    low, parts = _on_ranges(lowmod)
+    one = _nmod_run(parts, {low: {c: -160.0 for c in "LR"}})
+    least = {c: min(r.standing.margin_db for r in bands) for c, (bands, _) in one.items()}
+    res = _whole(parts, {low: {c: -160.0 + least[c] - 2.0 for c in "LR"}})
+    bands = [r for r in res.readings if r.key.startswith("noiseModLow:")]
+    assert bands and all(any(n.startswith("the analyzer's own noise in a 100 Hz band: ") for n in r.notes)
+                         for r in bands)
+    assert not any("highest own noise" in n for r in bands for n in r.notes)
+    assert "some readings" not in res.summary
