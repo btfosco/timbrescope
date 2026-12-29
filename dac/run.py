@@ -80,6 +80,9 @@ STEADY_GIVE_UP_S = 3.0
 NOT_YET_CODES = ("no_strong_line", "fit_failed")
 # [design 7.2 item 1]: the shortest probe that reads the peak for the range when there is no tone to wait for.
 PROBE_S = 0.1
+# [design 8.1]: a record is checked for a break on the highest-frequency tone within this of the strongest, as its
+# analysis checks it (app.dacanalyse.TONE_WITHIN_DB); the program's choice.
+TONE_WITHIN_DB = 20.0
 # The longest record asked of the analyzer in one acquisition, frames: enough for the longest reading a plan may ask (a
 # measurement's acquisitionS, ACQUISITION_S_MOST) with the margins of [design 8.2] at 384 kHz capture, the highest rate
 # ([design 8.2 "Speed"] names a 60 s record at 384 kHz). A capture that needs more is refused with the longest reading
@@ -681,6 +684,72 @@ def _two_ranges(part: _M.Part, ch_figs: Optional[_CP.Characterisation]) -> Optio
     return out
 
 
+def _tone_checked(part: _M.Part) -> Optional[Tuple[float, str, List[float]]]:
+    """(frequency, channel, the other tones) of the tone a part's record is checked for a break on, as its analysis
+    chooses it (app.dacanalyse._strong_tone) [design 7.3, 8.1]: the highest-frequency tone within TONE_WITHIN_DB of the
+    strongest, inside the audio band and under dac.pathcheck's continuity share of the rate; on the channel where it
+    came back stronger. None for a part with no such tone."""
+    from dac import filters as _FL
+    from dac import pathcheck as _PC
+    rate = int(getattr(part.sent, "rate", part.spec.rate) or part.spec.rate)
+    every = [ln for ln in getattr(part.sent, "lines", ()) or ()
+             if ln.role == "tone" and float(ln.amp) > 0 and float(ln.freq) > 0]
+    lines = [ln for ln in every if _FL.LOWPASS_LO_HZ <= float(ln.freq) <= _PC.CONTINUITY_TOP_SHARE * rate]
+    if not lines:
+        return None
+    top = max(float(ln.amp) for ln in lines)
+    came = part.split.lines if part.split is not None else {}
+
+    def came_back(ln: _M.Line) -> float:
+        for lf in came.get(ln.channel) or ():
+            if lf.line.role == "tone" and abs(float(lf.line.freq) - float(ln.freq)) < 1e-6 * max(float(ln.freq), 1.0):
+                return float(lf.amp_v) if math.isfinite(float(lf.amp_v)) else -1.0
+        return -1.0
+    pick = max((ln for ln in lines if 20.0 * math.log10(float(ln.amp) / top) >= -TONE_WITHIN_DB),
+               key=lambda ln: (float(ln.freq), came_back(ln), float(ln.amp)))
+    others = sorted({float(ln.freq) for ln in every if abs(float(ln.freq) - float(pick.freq)) > 1e-9})
+    return float(pick.freq), pick.channel, others
+
+
+def _broke(part: _M.Part) -> bool:
+    """Whether the first record of a part timed by its own lines slipped or holds a glitch [design 7.3]: its block check
+    (dac.clock.blocks.block_check) or its pilots' failed. Such a record is timed by the break as much as by the clock, so
+    its fit times no other part. The rule the analysis of a saved run follows (app.dacanalyse._block_check and
+    _first_unsound), written here because this package imports no more of the app; a test holds the two alike. The part
+    is not changed."""
+    from dac import pathcheck as _PC
+    from dac.clock import blocks as _BL
+    pilots = _PC.pilots_check(part)
+    if pilots is not None and pilots.get("word") == "failed":
+        return True
+    tone = _tone_checked(part) if part.grid is not None and _PC.timed_as_sine(part) else None
+    if tone is None:
+        return False
+    f, ch, others = tone
+    cap, fit = part.capture, part.grid.fit
+    x = np.asarray(cap.left if ch == "L" else cap.right, float)
+    span = cap.meta.get("signalSpan")
+    if span is not None:
+        x, fit = x[int(span[0]):int(span[1])], _shift(fit, int(span[0]))
+    own = [float(ln.freq) for ln in getattr(part.sent, "lines", ()) or ()
+           if ln.role == "own" and ln.channel == ch and float(ln.amp) > 0]
+    info = cap.meta.get("analysis") or {}
+    # the part of the blocks' scatter that a fit made from this very record took with it [design errata E16]
+    share = _FIT.timing_share(_tone_lines(part.sent), f, ch, info.get("timedHz"), timed_lines=info.get("timedLines"))
+    rate = None
+    if part.spec.fmt == "dsd":                   # held to one DoP carrier frame [DoP 1.1 §2; design 7.3]
+        from dac.files import dop as _DOP
+        rate = _DOP.carrier_rate(int(part.spec.rate))
+    since = cap.meta.get("sinceChangeS")
+    try:
+        rep = _BL.block_check(x, int(cap.fs), f, fit, since_change_s=None if since is None else float(since),
+                              others=others, own=own, fitted=2, fit_share=share, rate=rate)
+    except (ValueError, Refused, FloatingPointError, np.linalg.LinAlgError):
+        return False                             # (not checked: nothing says it broke, as in the analysis)
+    got = rep.to_json()
+    return got.get("word") == "failed" and any(fl.get("kind") in _BL.HARD_KINDS for fl in got.get("flagged") or ())
+
+
 # ---------------------------------------------------------------------------------------------------------- runner
 
 class Runner:
@@ -728,7 +797,10 @@ class Runner:
         self.mains_hz = float(mains_hz) if mains_hz else None
         self.gate = gate
         self.live = live
-        self.session_fit: Optional[_M.ClockFit] = None   # the latest fit from a part's own lines [design 8.4, 8.5]
+        # the session's clock fit (session_fit): the parts whose own lines gave a fit since it was last asked for, the
+        # latest last, and what it was then
+        self._own_timed: List[_M.Part] = []
+        self._session_fit: Optional[_M.ClockFit] = None
         # the DAC's RMS volts of a full-scale sine [AES17 3.12.1], one figure or one per channel, as the caller knows it
         # (the device check's L2 raised by L1): the clock fit holds a sent line found on a USB frame rate or mains
         # multiple against it [design 8.3]; where it is not given, the run's own parts give it (_learn_full_scale)
@@ -1450,11 +1522,24 @@ class Runner:
         return _CP.own_figures(self.characterisation, {"path": {"extL": float(e[0] or 0.0), "extR": float(e[1] or 0.0)}})
 
     # -- parts
+    @property
+    def session_fit(self) -> Optional[_M.ClockFit]:
+        """The latest fit from a part's own lines whose first record holds no break (_broke) [design 7.3, 8.4, 8.5]. The
+        records are checked here, when the fit is asked for, the latest first: hardly any part needs it, and the check of
+        a long record takes the better part of a second, which no run should wait for between its parts."""
+        while self._own_timed:
+            part = self._own_timed.pop()
+            if not _broke(part):
+                self._session_fit = part.grid.fit
+                self._own_timed.clear()
+        return self._session_fit
+
     def part(self, plan: Plan) -> _M.Part:
         """Capture the plan (and, with ranges "two", one range up and the first range again [design 7.2 items 2, 3, 5]),
         then analyse_part, the full scale it gives the fit (_full_scale_for) kept in the first capture's
         meta["fitFullScaleV"]. A fit from the part's own lines becomes the session's (session_fit), unless a line on
-        another clock lay within the record's resolution of a line that timed it (analysis "unresolvedHz"). A PCM part
+        another clock lay within the record's resolution of a line that timed it (analysis "unresolvedHz"), or its first
+        record may have lost frames, slipped or holds a glitch: the rule of the run's analysis too. A PCM part
         whose tone is too weak to time by its own lines (Refused "no_strong_line") is taken again between pilots
         ([design 8.5]'s table), the meta saying so ("retakenWithPilots"); the session's fit is given to analyse_part
         only as the last resort (analysis "fit" is then "session")."""
@@ -1480,16 +1565,16 @@ class Runner:
         if full_scale is not None:
             # the full scale the fit was given, kept with the record, so the record analysed again is timed as here
             first.meta["fitFullScaleV"] = full_scale
-        part = analyse_part(plan.name, sent, first, fit=self.session_fit, up=up, again=again,
-                            single_clock=self.single_clock, characterisation=self._own_figures(),
-                            full_scale_v=full_scale)
+        how = dict(up=up, again=again, single_clock=self.single_clock, characterisation=self._own_figures(),
+                   full_scale_v=full_scale)
+        part = analyse_part(plan.name, sent, first, **how)
         info = first.meta.get("analysis") or {}
         self._learn_full_scale(part, info)
         if info.get("fit") == "own" and part.grid is not None:
             # a line on another clock within the record's resolution of a line that timed the fit could be all that was
             # found there [design 8.3]: the fit times its own part, so marked, but other parts don't inherit it
             if not info.get("unresolvedHz") and not first.meta.get("losses"):
-                self.session_fit = part.grid.fit
+                self._own_timed.append(part)
         elif (info.get("ownFitRefused") == "no_strong_line" and not plan.pilots and not self.single_clock
                 and not isinstance(sent, _M.DsdStream) and _tone_lines(sent) and not first.meta.get("losses")):
             # (not where the record may have lost frames: that, and no weak tone, can be why)
@@ -1501,6 +1586,11 @@ class Runner:
                 "Its own tone was too weak to time the DAC's clock, so the part was taken again between two pilots "
                 "(8.5).")
             return again_part
+        if any((c.meta.get("analysis") or {}).get("fit") is None for c in (first, up, again) if c is not None):
+            # the last resort: what could not time itself is timed by the session's fit, where there is one
+            fit = self.session_fit
+            if fit is not None:
+                part = analyse_part(plan.name, sent, first, fit=fit, **how)
         return part
 
     def _full_scale_for(self, sent: Any) -> Union[None, float, Dict[str, float]]:
