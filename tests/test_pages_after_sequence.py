@@ -1340,7 +1340,9 @@ def plain(v):
     """A saved record less its dates, times taken and versions, its figures at nine figures."""
     if isinstance(v, dict):
         # (Player conversion, a setting that 0.58.1 did not have: left out of the DAC's settings at its default alone)
-        v = {k: ({a: b for a, b in x.items() if (a, b) != ("conversion", "None")} if k == "dac" and isinstance(x, dict) else x) for k, x in v.items()
+        # (and Loop inversion likewise, out of Frequency response's)
+        new = {"dac": ("conversion", "None"), "fr": ("loopInversion", "auto")}
+        v = {k: ({a: b for a, b in x.items() if (a, b) != new[k]} if k in new and isinstance(x, dict) else x) for k, x in v.items()
              # (and Impulse & step response's settings, a page that 0.58.1 did not have, at their defaults alone)
              if not (k == "impulse" and x == ST.defaults()["impulse"])}
         # (the count of recordings that lost frames, which it did not keep: left out where there was none)
