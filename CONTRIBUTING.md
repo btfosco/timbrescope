@@ -42,7 +42,7 @@ code. A new analyzer model, a new measurement and a change to a saved format are
 ## Set up
 
 Install as the [README](README.md#install) says, with both extras (`".[app,dev]"`). Use the Python 3.13 that it names:
-the program needs Python 3.12 or later, and `pyproject.toml` refuses an older one.
+the program needs Python 3.12 or later, and the install fails with an older version.
 
 The release check needs more than the app does:
 

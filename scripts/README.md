@@ -3,9 +3,9 @@
 Tools that are run by hand from the top folder of the repository, with the program's Python (`.venv/bin/python`). All of
 them are in use. [docs/testing.md](../docs/testing.md) says when to use each check, and with which options.
 
-**Read before you run.** The scripts under [For a real analyzer](#for-a-real-analyzer) open the analyzer or play a tone.
-Only a person at the bench runs them. Four of them have no `--help` and start their work all the same when asked for
-it; the table marks them.
+**Read before you run.** The scripts under [For a real analyzer](#for-a-real-analyzer) open the analyzer or play a
+tone. Only a person at the bench runs them. Four of them have no `--help` option and run as usual if you give it. The
+table marks them.
 
 ## For development
 

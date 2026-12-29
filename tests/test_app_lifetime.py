@@ -1257,11 +1257,11 @@ def test_a_shard_of_the_self_test_is_named_and_only_of_the_demo(capsys):
 
 
 @pytest.mark.parametrize("argv, said", [
-    (["--smoke-serial"], "give --smoke --smoke-serial"),
-    (["--smoke-serial", "--demo"], "give --smoke --smoke-serial"),
-    (["--smoke-hw", "--smoke-serial"], "give --smoke --smoke-serial"),
-    (["--smoke-timeout", "60"], "--smoke-timeout belongs to a self-test"),
-    (["--smoke-report", "r.json"], "--smoke-report belongs to a self-test")])
+    (["--smoke-serial"], "use --smoke --smoke-serial"),
+    (["--smoke-serial", "--demo"], "use --smoke --smoke-serial"),
+    (["--smoke-hw", "--smoke-serial"], "use --smoke --smoke-serial"),
+    (["--smoke-timeout", "60"], "--smoke-timeout needs a self-test"),
+    (["--smoke-report", "r.json"], "--smoke-report needs a self-test")])
 def test_an_option_of_the_self_test_without_it_ends_at_once_and_opens_nothing(argv, said, monkeypatch, capsys):
     """Passed over, it would start the ordinary app, which connects to the analyzer: a usage error instead, before a
     store, a controller or a look for a running app."""

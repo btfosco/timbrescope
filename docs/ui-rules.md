@@ -67,24 +67,28 @@ same with the class `cr-f` and `data-fit`; `pick()` in `creator.js` draws a choi
   note on the figures ("15 % of the noise") always stands between them and the footer. Four cards are in one row where every figure fits,
   else two by two. `cardHtml()` and `cardsStack()` in `present.js` draw and place every result card. *Checked by
   `test_result_cards_browser.py`.*
-- **Result layout** gives the results a second form, the ledger: one result per row, in the cards' order, with the columns Result, Left / Both,
-  Right and Status. The link Detail ends the row and has no heading. It is a preference of the app (`resultLayout` in `GET /state`), chosen in
-  the first line of what the button Cards opens, and holds for the results on every measurement page. Stacked columns is the default. Both
-  forms are drawn by `cardHtml()` from the same pieces, so every word, figure, state, hover text and link is the same in both; add what
-  a card is to say there, never to one form alone.
-  - On Level & distortion in continuous mode, held after Stop and before the first run, the ledger shows the cards of a run as rows, with
-    distortion in dB and the percent beside it whatever Distortion unit says, and without the supplementary live tiles. Stacked columns shows the
-    page's live tiles there, as `tiles.js` has always drawn them. *Checked by `test_live_tiles_0730_browser.py`.*
-  - Each figure is under the heading of its channel, whatever order the run's record has. One figure of both channels spans both columns; the
-    right channel's figure alone stands under Right. A figure of no channel (a direction, R−L, a count) spans both columns, side by side from
-    the left where there are several. Where the page has column headings of its own ("L over R", "R, the reference"), or every result is read in
-    two directions, the heading line has those.
-  - The numbers start on one line, whatever the mark before them. What is said of the figures stands directly under them and starts there too.
-  - Status has the verdict and the standing. Where both say the same words ("Not judged"), they are there once. A failed limit gives the row a
-    red bar at its left and its rule in red.
-  - The columns' widths come from the width of the results' area, never from what a row holds. Under 760 px the name, the status and Detail are
-    on one line, the figures under them, and the heading line is left out: from 760 px, two of the longest figures fit beside a name. The area
-    is narrower than the window: with the settings beside the results it is about 685 px at 1280, and with the Guide open 503 px at 1150.
+- **Result layout** gives the results a second form, the ledger: one result per row, in the cards' order, with the
+  columns Result, Left / Both, Right and Status. The link Detail ends the row and has no heading. It is a preference
+  of the app (`resultLayout` in `GET /state`), set under the button Cards, and it applies to every measurement page.
+  Stacked columns is the default. Both forms are drawn by `cardHtml()` from the same pieces, so every word, figure,
+  state, hover text and link is the same in both; add new card text there, never to one form alone.
+  - On Level & distortion in continuous mode, held after Stop and before the first run, the ledger shows the cards of
+    a run as rows, with distortion in dB and percent and without the supplementary live cards. The Distortion unit
+    setting has no effect there. Stacked columns shows the page's live cards there, as `tiles.js` has always drawn
+    them. *Checked by `test_live_tiles_0730_browser.py`.*
+  - Each figure is under the heading of its channel, whatever order the run's record has. One figure for both channels
+    spans both columns. If only the right channel has a figure, it is under Right. A figure that belongs to no single
+    channel (a direction, R−L, a count) spans both columns. Several such figures are side by side, from the left. If
+    the page has its own column headings ("L over R", "R, the reference"), the ledger uses them. If every result is
+    measured in two directions, the headings are the directions.
+  - The numbers are left-aligned, whatever the width of the channel mark before them. Notes are directly under the
+    figures, with the same alignment.
+  - Status has the verdict and the standing. If both have the same words ("Not judged"), they appear once. A row that
+    fails its limit has a red bar at its left and its limit in red.
+  - The columns' widths come from the width of the results' area, never from what a row holds. Under 760 px the name,
+    the status and Detail are on one line, the figures under them, and the heading line is left out. At 760 px and
+    wider, two of the longest figures fit beside a name. The area is narrower than the window: with the settings
+    beside the results it is about 685 px at 1280, and with the Guide open 503 px at 1150.
   - *Checked by `test_result_ledger_browser.py` and `test_result_layout_live_browser.py`.*
 - A card without a control is not drawn. A card that would hold one read-only fact is a line of the card From project.
   *Checked by `test_ui_rules_pattern.py`.* On a page, such a fact is a line of the card that it belongs to. For example,

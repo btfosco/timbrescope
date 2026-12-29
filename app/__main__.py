@@ -6,7 +6,7 @@
   python -m app --smoke       the window clicks through every page and measurement by itself on the demo (app/ui/js/
                               selftest.js), in shards run all at once, each in a process with a hidden window and a
                               throwaway data folder of its own; exits 0 if everything passed (--smoke --smoke-serial: the
-                              whole sequence in one window, as it was; --smoke-shard NAME: one shard)
+                              whole sequence in one window; --smoke-shard NAME: one shard)
   python -m app --smoke-hw    the same on the QA403 with the outputs off, in one window: no tone plays, so no hookup is needed
 
 The window opens on the Projects page (New, Open), unless a project is given or the preference to
@@ -79,19 +79,19 @@ def _args(argv):
     ap.add_argument("--smoke-hw", action="store_true", help="hidden self-test on the QA403 with the outputs off, then exit")
     ap.add_argument("--standard-title-bar", action="store_true", help="keep the window's standard title bar (the close, minimise and zoom buttons are otherwise in the app's own bar)")
     ap.add_argument("--front-if-running", action="store_true", help="when Timbrescope already runs with its window, bring that window to the front and exit 0, with no alert, rather than refuse to start (Timbrescope.app starts the app this way)")
-    ap.add_argument("--smoke-serial", action="store_true", help="with --smoke (--smoke --smoke-serial): the demo self-test as one sequence in one window, at real time, as it ran before it was split into shards (about fifteen minutes)")
+    ap.add_argument("--smoke-serial", action="store_true", help="with --smoke: run the demo self-test as one sequence in one window, in real time (about fifteen minutes)")
     ap.add_argument("--smoke-shard", metavar="NAME", choices=tuple(SMOKE_SHARDS), help="only this shard of the demo self-test, in this process: " + ", ".join(SMOKE_SHARDS))
-    ap.add_argument("--smoke-timeout", type=float, default=None, help=f"with a self-test only: seconds each shard of it may take (default {SMOKE_SHARD_TIMEOUT:g}); with --smoke-serial, the whole of it (default {SMOKE_TIMEOUT:g}); with --smoke-hw, the whole of it (default {SMOKE_HW_TIMEOUT:g})")
+    ap.add_argument("--smoke-timeout", type=float, default=None, help=f"time limit in seconds for each shard of a self-test (default {SMOKE_SHARD_TIMEOUT:g}), or for the whole self-test with --smoke-serial (default {SMOKE_TIMEOUT:g}) or --smoke-hw (default {SMOKE_HW_TIMEOUT:g})")
     ap.add_argument("--smoke-report", help=argparse.SUPPRESS)       # a shard's result, as JSON, for the run that started it
     args = ap.parse_args(argv)
     # An option that says how a self-test runs, given without the self-test it belongs to, would be passed over and the
     # ordinary app would start, on the analyzer: said here instead (exit 2), before anything is opened.
     if args.smoke_serial and (args.smoke_hw or not args.smoke):
-        ap.error("--smoke-serial is a way to run the demo self-test: give --smoke --smoke-serial")
+        ap.error("--smoke-serial works only with the demo self-test: use --smoke --smoke-serial")
     if not (args.smoke or args.smoke_hw or args.smoke_shard):
         for name, given in (("--smoke-timeout", args.smoke_timeout), ("--smoke-report", args.smoke_report)):
             if given is not None:
-                ap.error(f"{name} belongs to a self-test: give it with --smoke, --smoke-shard or --smoke-hw")
+                ap.error(f"{name} needs a self-test: add --smoke, --smoke-shard NAME or --smoke-hw")
     return args
 
 

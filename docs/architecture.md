@@ -222,7 +222,7 @@ tested. The QA402 is not in scope unless it is agreed in an issue.
 | Area | Where |
 |---|---|
 | Identification | `VID` and `PID_QA403` in `qa403/protocol.py`; `UsbTransport.__init__`, `_open` and `_gone` in `qa403/transport.py`. One USB configuration, interface 0, four endpoints (`EP_*`). |
-| What is written at open | `UsbTransport._recover` writes the stop command to register 8 **before the unit's serial number is read**. `QA403.connect(expect_serial=…)` then closes another unit again without writing anything more, and its error says so. A second model must mind this: the write goes to every unit that has the USB number asked for. |
+| What is written at open | `UsbTransport._recover` writes the stop command to register 8 **before the unit's serial number is read**. If the unit is not the expected one, `QA403.connect(expect_serial=…)` then closes it without writing anything more, and the error says so. A second model must mind this: the write goes to every unit that has the USB number asked for. |
 | Registers | `REG_*`, `PUBLISHED_REGISTERS`, `STATUS_REGISTERS`, `pack_write`, `pack_read`, `unpack_read` in `protocol.py`; `Transport.ping`; `QA403.connect`, `_verify_link`, `_read_identity`, `_read_telemetry`, `keepalive`, `_rest`. The LINK indicator follows register 0. |
 | Calibration and scaling | `CAL_PAGE_*`, `decode_calibration`, `encode_calibration`, `volts_to_dac`, `adc_to_volts` and their inverses in `protocol.py`; `Controller.calibration`. |
 | Channel order | `interleave_out` in `protocol.py`: the first output slot is OUT R. |

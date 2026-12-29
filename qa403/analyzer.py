@@ -282,8 +282,8 @@ class QA403:
         info = self.transport.open()
         if expect_serial is not None and (not info.serial or info.serial != expect_serial):
             self.transport.close()
-            raise OtherUnit("The analyzer opened is another one, or one whose serial can't be read. Only the stop "
-                            "command, which is sent whenever an analyzer is opened, was written to it.")
+            raise OtherUnit("This is not the expected analyzer, or its serial number can't be read. Only the stop "
+                            "command was sent to it, as it is to every analyzer that is opened.")
         try:
             self._verify_link()
             self._rest()

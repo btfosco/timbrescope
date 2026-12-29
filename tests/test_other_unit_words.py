@@ -49,5 +49,5 @@ def test_another_unit_gets_the_stop_command_only_and_the_error_says_so(serial, m
     with pytest.raises(OtherUnit) as e:
         QA403(UsbTransport()).connect(expect_serial="EXPECTED")
     assert unit.written == [(P.EP_REG_OUT, P.pack_write(P.REG_STREAM, P.STREAM_STOP))] and unit.closed
-    assert str(e.value) == ("The analyzer opened is another one, or one whose serial can't be read. Only the stop command, "
-                            "which is sent whenever an analyzer is opened, was written to it.")
+    assert str(e.value) == ("This is not the expected analyzer, or its serial number can't be read. Only the stop command "
+                            "was sent to it, as it is to every analyzer that is opened.")

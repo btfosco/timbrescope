@@ -62,8 +62,8 @@ The window clicks through every page of the demo by itself, hidden, and the prog
 - Each part (the code says "shard") is a process with a window, a port and a temporary folder of its own.
 - In the parts that do not depend on real time, the simulated analyzer runs 64 times faster and gives the same data.
 - Ctrl-C stops every part and leaves nothing behind.
-- `--smoke-serial` needs `--smoke` as well. Without it, and for `--smoke-timeout` without a self-test, the program ends
-  at once with a usage error and opens nothing.
+- `--smoke-serial` needs `--smoke`, and `--smoke-timeout` needs a self-test. Otherwise the program ends at once with a
+  usage error and opens nothing.
 
 ### 4. The release check
 
@@ -167,9 +167,9 @@ Two more are conventions that every test follows, not locks:
 
 ## Checks on a real analyzer
 
-**A person at the bench runs these. An assistant never starts them by itself.** Read a hardware script; do not run it to
-see what it does. `scripts/hw_check.py`, `scripts/live_check.py`, `scripts/loopback_sweeps.py` and
-`scripts/stepped_check.py` have no `--help`: asked for it, they start their work all the same, and the first two open
+**A person at the bench runs these. An assistant never starts them by itself.** Read a hardware script; do not run it
+to see what it does. `scripts/hw_check.py`, `scripts/live_check.py`, `scripts/loopback_sweeps.py` and
+`scripts/stepped_check.py` have no `--help` option. If you give `--help`, they run as usual, and the first two open
 the analyzer before they ask anything.
 
 All are meant for a **loopback**: cables from the analyzer's outputs to its own inputs, and no device. Only one program

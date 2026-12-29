@@ -1129,7 +1129,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_recent(self):
         self._json(200, self.ctl.forget_recent(str(self._body().get("path", ""))))
 
-    @route("PATCH", r"/api/v1/prefs", "App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off), resultLayout?: columns or ledger (how a measurement page lays its results out)}.")
+    @route("PATCH", r"/api/v1/prefs", "App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off), resultLayout?: columns or ledger (the layout of the results on every measurement page)}.")
     def patch_prefs(self):
         self._json(200, self.ctl.set_prefs(self._body()))
 

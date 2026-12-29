@@ -770,8 +770,8 @@ The owner's words for its two choices: "how about we give the user layout option
 |---|---|---|
 | Result layout | how the results on a measurement page are laid out (`resultLayout`) | plain engineering wording; "result" by rule 4 |
 | Stacked columns, Ledger | its choices: the result cards in stacks; one result per row | the owner's own wording |
-| Result, Left / Both, Right, Status | the ledger's column heads (the link Detail has none) | Result and Status as in the tables; the others from the picture the owner saw |
-| L over R; R, the reference; L→R; R→L; The part | the ledger's column heads on a page whose figures are of these | the page's own column headings, as its tables have them |
+| Result, Left / Both, Right, Status | the ledger's column headings (the link Detail has none) | Result and Status as in the tables; the others from the picture the owner saw |
+| L over R; R, the reference; L→R; R→L; The part | the ledger's column headings on a page that shows these instead of the left and right channels | the column headings of the page's own tables |
 
 ## How the terminology is kept
 

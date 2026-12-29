@@ -956,7 +956,7 @@ class Client:
 
     def set_prefs(self, **prefs):
         """App preferences, e.g. set_prefs(openLastAtStart=True), set_prefs(followRuns=False), set_prefs(resultLayout="ledger")
-        ("columns" or "ledger": how every measurement page lays its results out)."""
+        ("columns" or "ledger": the layout of the results on every measurement page)."""
         return self.request("PATCH", "/api/v1/prefs", prefs)
 
     def forget_recent(self, path: str):
