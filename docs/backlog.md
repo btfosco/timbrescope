@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 28 December 2026, at version 0.73.0.
+Last updated: 29 December 2026, at version 0.74.0.
 
 This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
 items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
@@ -431,6 +431,33 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.74.0 (a choice of layout for the results, Stacked columns or Ledger); for later:
+    - [ ] Level & distortion in continuous mode with Stacked columns still shows its own live cards: to draw them
+          as a run's cards, with nothing of the live view lost (Distortion unit, Show all, the supplementary cards)
+    - [ ] in Ledger, the live view of Level & distortion gives distortion in dB whatever Distortion unit says
+    - [ ] with Cards open, a ninth card can be marked Shown, and Done drops it
+    - [ ] a window command can show a card through the other of the two hidden lists
+    - [ ] the cards a DAC page shows before a run ignore the hidden cards
+    - [ ] the text of a live result is made while the controller's lock is held (measured: 5.2 ms a block at the
+          median, 12.46 ms at the longest, where the shortest block is 341 ms)
+    - [ ] the ledger has no table roles: a screen reader reads it as a list of named groups
+    - [ ] between 620 and 760 px of results' area the ledger is in its narrow form although some pages would fit
+    - [ ] at 1440 px wide a long name in the ledger's Result column takes two lines
+    - [ ] where both channels are limited by the analyzer, an explanation can give the left figure only
+    - [ ] at 1024 px wide with the Guide open, the text of the Checks line runs under its link "Show checks"
+    - [ ] Noise & hum held after Stop follows today's settings when the window is opened again
+    - [ ] in Ledger, a view of Level & distortion held after Stop keeps the settings it stopped with in its rows
+          and Detail, while the graph follows the settings as they are now (external gain, units)
+    - [ ] in Ledger, turning Limits off after stopping on a failure takes the verdict from the held rows while
+          Checks still reports it
+    - [ ] in Ledger, Detail and All results of a held view show the Band and Weighting menus, which write to the
+          settings as they are now
+    - [ ] a result card can write a small power that is not zero as "0.000 pW"
+    - [ ] the comparison of the live cards with 0.73.0 is made from results before Stop and from markup, not from
+          a held reply and the drawn window
+    - [ ] `tests/test_sweep.py::test_level_sweep_stops_at_the_thdn_limit` fails on Linux; some tests that depend
+          on timing fail there under load
+    - [ ] the numbers of tests in `docs/testing.md` are those of 0.72.0
   - Left from 0.73.0 (result cards in stacks; the four DAC test pages); for later, or the owner's to decide:
     - [ ] the Test card and the setting in it have the same name
     - [ ] with the settings above the results, the Signal source card scrolls, so the DSD warning can be out of view

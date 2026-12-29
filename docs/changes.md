@@ -7,6 +7,115 @@ This is a record: the maintainer adds an entry at each release. An older entry d
 something in it can have changed since. To find when something changed, search for its name in the window or in the
 code. To read about one release, search for `## Version`.
 
+## Version 0.74.0, 29 December 2026: two layouts for the results, Stacked columns and Ledger
+
+**What changed.** Every measurement page can now show its results in one of two layouts. Stacked columns is the layout
+you know and stays the default. Ledger gives each result one row, with the left and right figures side by side. No
+measurement, setting, default or limit has changed, and neither has the hookup confirmation.
+
+**To choose.** Click Cards at the results, then choose Stacked columns or Ledger at Result layout. The choice applies
+to every measurement page, and the app remembers it after a restart. Stacked columns suits the usual six to nine
+results and a wide page. Ledger suits many results. For Level & distortion in continuous mode, see below.
+
+**The ledger.**
+
+- The columns are Result, Left / Both, Right and Status, and the link Detail ends each row. They are in the same place
+  in every row and do not move when a live figure gets longer or shorter.
+- Each figure is under the heading of its channel. One figure for both channels can span both columns. If only the
+  right channel has a figure, it is under Right. Figures that belong to no single channel, such as the two directions
+  of crosstalk on Level & distortion, are side by side from the left. If a page shows something other than left and
+  right, the headings change to match: "L over R" and "R, the reference", or the two crosstalk directions.
+- The second figure, such as the volts beside the dBV, follows the first in small type. Notes are directly under the
+  figures.
+- A result that fails its limit has a red bar at its left, FAIL in the Status column, and the limit in red under its
+  figures.
+- If the results area is narrower than 760 px, the name, the status and Detail are on one line, with the figures under
+  them. This happens in a window 1280 px wide with the settings beside the results, and in most windows with the Guide
+  open.
+- The rows are in the order of the cards. With Cards open, each row has its Shown / Hidden button, and a result hidden
+  in one layout is hidden in the other.
+- For a run, both layouts show the same text, figures, units, notes and links.
+
+**Level & distortion in continuous mode.** With Stacked columns, the page is unchanged in continuous mode, in the view
+held after Stop and before the first run. It shows its live cards as before, with Distortion unit, Show all and the
+supplementary cards. The only addition is Result layout, under Cards. One thing differs: if a limit was changed just
+before Stop, the held view now shows the verdict made with the limits at Stop, which Save uses too. With Ledger, the
+page shows the results of a run as rows, each with its Detail. Distortion is in dB and percent, and the Distortion
+unit setting has no effect. The supplementary live cards are not shown. In the ledger, a view held after Stop keeps
+its figures, units and external gain, even if you change the settings afterwards. Save uses the same values.
+
+**In both layouts.** In a result's name and in the signal beside it, a figure and its unit now stay on one line
+("Noise spectral density at 1 kHz"). Previously, a narrow page could split them. The two directions of crosstalk are
+always in the same order, L→R first. A note that applies to one channel now names the channel ("L: almost all of it
+noise"). If the channels' figures differ, the note gives both ("L: +61, R: +60 dB over the noise round it"). A level
+in volts or watts that is far below the other channel's keeps its own unit. For example, 10 µV beside 1 V is shown as
+"10.000 µV". Previously it could be shown as "0.0000 V". A result that could not be judged against its limit now shows
+"Not judged" once, not twice. The buttons under the results wrap to a second line if the page is too narrow.
+
+**Keyboard and screen readers.** Cards moves the keyboard focus to the selected layout, and Done moves it back to
+Cards. A screen reader reads the marks L→R, R→L and R−L in words, such as "Left driven, heard on the right".
+
+**For scripts.** `GET /api/v1/state` gives the layout in `prefs.resultLayout` (`"columns"` or `"ledger"`), and `PATCH
+/api/v1/prefs` sets it. Any other value is refused with 400 `bad_request`. A live result of Level & distortion (`GET
+/api/v1/live/latest`) now has `present`, as Noise & hum already had. `present.drawnWith` holds the page settings used
+to make it. Before the first run on an analogue project, `GET /api/v1/results/thd` now lists the page's cards in
+`planned`, with `source` `"analogue"`. A figure's `said` has a new key, `cardReason`, only where the card's own note
+already says part of the reason.
+
+**Also in this release.**
+
+- The self-test options now need a self-test. Previously, `python -m app --smoke-serial` opened the ordinary app,
+  which connects to an analyzer if one is plugged in. It now ends at once with a usage error that asks for `--smoke
+  --smoke-serial`. `--smoke-serial` with `--smoke-hw` is refused too; previously it was ignored. `--smoke-timeout` and
+  `--smoke-report` without a self-test are refused in the same way.
+- The installed package now has the app's version number (previously 0.0.1), a description of the whole app, and the
+  app's icon. It requires Python 3.12 or later. The app already needed 3.12, but the package accepted 3.9.
+- The hardware scripts `hw_check.py`, `live_check.py`, `loopback_sweeps.py` and `stepped_check.py` save in
+  `~/timbrescope-checks/` when no folder is given. Previously they saved in `captures/` in the current folder, which
+  is usually inside the repository. Importing one of these scripts no longer starts it or opens the analyzer. The
+  scripts work as before when you run them.
+- If the analyzer is not the expected one, the driver's error (`OtherUnit`) now says that only the stop command was
+  sent to it. Previously the error said that nothing was sent. The driver's behaviour is unchanged.
+- `qa403.__version__` is gone. It always said 0.0.1. The version is `app.APP_VERSION`, or the installed package's
+  metadata.
+
+**Documents.** The repository's documents have been updated for readers who are new to the code. `README.md` lists
+every measurement page and says what has been tested on hardware. `CONTRIBUTING.md` gives the terms, the house rules,
+what to run before proposing a change and what a change must show to be accepted. `docs/README.md` says which document
+answers which question, `docs/architecture.md` describes how the program is built, and `docs/testing.md` gives the
+tests from the quick check to the release check. `NOTICE.md` lists the packages the program needs, and
+`docs/protocol.md` names the source of each statement about the analyzer. `scripts/`, `tests/`, `captures/` and
+`mockup/` each have a README.
+
+**Known limits.**
+
+- In Ledger, Level & distortion in continuous mode gives distortion in dB and percent, ignores the Distortion unit
+  setting and does not show the supplementary live cards.
+- In a window 1280 px wide with the settings beside the results, the ledger uses its narrow form, with the figures
+  under the name.
+- In the ledger at 1440 px, a long name in the Result column takes two lines.
+- With Cards open on a page that shows at most eight cards, you can set a ninth card to Shown, but it disappears when
+  you click Done.
+- In Ledger, a view of Level & distortion held after Stop keeps the settings it stopped with in its rows and in
+  Detail, but the graph follows the settings as they are now. After a change of external gain or of the level unit,
+  the two differ.
+- In Ledger, turning Limits off after stopping on a failure removes the verdict from the held rows, while Checks still
+  reports it.
+- In Ledger, Detail and All results of a held view show the Band and Weighting menus, which change the settings as
+  they are now.
+- If the analyzer limits both channels, a note may give only the left channel's figure.
+- In a window 1024 px wide with the Guide open, the text of the Checks line overlaps the link "Show checks".
+- A screen reader reads the ledger as a list of named groups, not as a table.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
+help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
+on the release's content on two computers: 13,671 tests passed, 2 failed, 9 were skipped as expected, and all 14 parts
+of the window's self-test passed. The two that failed were tests that still expected an earlier arrangement: one
+expected cards on Level & distortion before a run in Stacked columns, where the page has its tiles as before, and one
+looked in the README for a link that is now in the list of the documents. Both tests were corrected and passed when
+run again.
+
 ## Version 0.73.0, 28 December 2026: result cards in stacks, and modified settings marked on the four DAC test pages
 
 **What changed.** On every measurement page, each result card is only as tall as its contents, with no gap below a
