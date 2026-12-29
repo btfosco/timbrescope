@@ -3444,11 +3444,15 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and/or `extR`, of the channels
   played (the other left as typed). Returns `{what, at, channels, gainsDb, probeDbv, hz, applied}` (`channels` `LR`,
   `L` or `R`: the ones measured; `gainsDb` has those alone), saved in the project as `pathMeasured`. Live mode and the tone between runs stop
-  first, as for a run; with no analyzer connected it is 409 `not_connected`. `session.loadTol` (%) is the typed load's
+  first, as for a run; with no analyzer connected it is 409 `not_connected`, and 400 `drive_unmet` before anything plays
+  when the tone is more than the divider before the inputs is rated for (`path.extMaxV`) or than the inputs take, on the
+  channels it plays. The part being measured is never counted on to bring the tone down: a divider is held to its rating
+  with the whole −20 dBV on it (one leg's 6 dB less where a balanced output feeds unbalanced inputs), and a gain already
+  typed before the inputs counts as typed. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away,
   held there 10 s with the outputs silent (since 0.53.0), and back (the driver's wait skipped), then a 1 kHz tone at
-  -10 dBV, on the outputs `path.chan` names (OUT L alone with the impedance jig), on the automatic output range, is read
+  -10 dBV, on the outputs `path.chan` names, on the automatic output range, is read
   (on IN L, or IN R where only the right plays), the readings starting a second apart, until THD+N holds steady: every
   reading showing the tone over at least 10 s within 0.5 dB, the later half's mean within 0.25 dB of the earlier
   half's. The relock is the time from the change back to the end of the first reading of that span. `{rate, relockS,
@@ -3462,7 +3466,15 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   the tone never arrived on the input read (the level expected there is -10 dBV less the attenuator `path.pad`
   declares, plus that input's `path.extL` or `path.extR`, less 6 dB where balanced outputs feed unbalanced inputs; the
   generator still plays -10 dBV), 409 `input_limit` when an input read past its limit (the hookup withdrawn), 409
-  `not_connected` when the analyzer stopped answering: nothing is saved. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call takes a minute or
+  `not_connected` when the analyzer stopped answering: nothing is saved. It
+  is for a loopback with the hookup confirmed (a tone plays): 409 `wrong_bench` when `session.dut` is `device` or `jig`,
+  and 400 `drive_unmet` when the tone, less `path.pad` and less one leg's 6 dB where a balanced output feeds unbalanced
+  inputs, is more than the divider before the inputs is rated for (`path.extMaxV`) or than the inputs take, on the
+  channels it plays. 409 `capture_only` at 384 kHz, 409 `demo` in demo mode. Each is answered before anything plays and
+  before the rate changes. The level is checked again just before the tone is armed (400 `drive_unmet`) and before every
+  reading (409 `relock_stopped`, the words saying what it was over), as a rating typed meanwhile leaves the hookup
+  confirmed. Both changes of rate open the analyzer it started on: when another answers, or one whose serial number can't
+  be read, it is closed again, 409 `other_analyzer`, with nothing played or saved and the rate setting as it was. The call takes a minute or
   two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
   live, connecting, another project, `DELETE /baseline`) are refused 409 `busy`, and `POST /outputs/off` or withdrawing
   the hookup (or a path setting that unconfirms it, or a new confirmation) stops it, the call then answering 409
@@ -5538,12 +5550,48 @@ chirp was long enough for its harmonic echoes to be gated out of the response: 1
 delay, −phase ÷ 360f, µs, the phase unwrapped and its 2π branch anchored at `refHz` as for `pd20kUs`, so an inverting device reads half a cycle
 late and a high-pass leading by more than a quarter cycle there reads as a lead) with the display settings
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
-`fr.ref` `Right input`: an injection; null when the reference is missing, since L against the generator is then −T/(1 + T), not the loop) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
-(the measurement was −T, as an injection reads; taken out), peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
-above (the loop gain reaches 0 dB), hf, lf, closest {dist, hz, peakingDb}, inversionUnclear}` (`closest` read between the graph's points as well as on them; `inversionUnclear` when the band's phase sits within 20° of ±90°, so whether the inversion is in the measurement can't be told) with `hf` (above the band) and `lf` (below)
-each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and its phase margin in degrees, the
-±180° crossing and its gain margin in dB, `null` when the sweep doesn't reach them; `endDb` the loop gain at the sweep's
-end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.
+`fr.ref` `Right input`: an injection; null when the reference is missing, since L against the generator is then −T/(1 + T), not the loop) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted, inversionFrom, inversionUnclear, peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
+above (the loop gain reaches 0 dB anywhere in the sweep), hf, lf, closest {dist, hz, peakingDb, unresolved}}`.
+
+Whether the measurement holds the loop's inversion (it reads −T, not T) is `inverted`: true, and it is then taken out;
+false; or null where it isn't known. `fr.loopInversion` says how it is decided, and `inversionFrom` which way it was:
+
+- `included` and `excluded` (the inversion is in the measurement, or isn't) are taken as given: `inversionFrom` `set`.
+- `auto` with `fr.ref` `Right input`: an injection as the Guide wires it, IN R where the signal goes into the loop and
+  IN L where it comes back, reads −T (`hookup`), unless the response plainly fits T.
+- `auto` otherwise: read from the response alone (`automatic`). The phase, less the phase that the slope of the gain
+  accounts for, is a delay's (T) or a delay's and half a turn (−T). It is answered only where one of the two fits within
+  20° over the band that was well measured, whatever the gain does beyond the sweep, and the other doesn't.
+
+Where that can't be told, `inversionUnclear` is true, `inverted`, `feedback1k`, the fields of `closest` and every margin
+are null, and the phase stays as measured. An all-pass or a zero in the right half plane far below the sweep's start
+looks as an inversion does: set `fr.loopInversion` for a loop that has one.
+
+`hf` (above the band) and `lf` (below) are each `{crossHz, crossPhase, pm, crossings, pmAtMost, gmHz, gm, conditional,
+gmFall, gmFallHz, gmBeyond, gmUnresolved, unresolved, wrongWay, endHz, endDb}`; those after `gm`, `crossings` and
+`pmAtMost` are there only where they apply. The margins are read from the finest bands (1/96 octave; a stepped sweep's own
+tones), before `fr.smooth` smooths the graph, and between two points along the curve (the gain in dB and the phase straight
+against log frequency). Their signs come from one count over the whole sweep, of how often the loop gain goes round −1:
+
+- `pm`, `crossHz`, `crossPhase`: the smallest phase margin of the `crossings` 0 dB crossovers on that side, degrees.
+  Negative: the loop would oscillate. It then counts everything past ±180° (a crossover at −530° reads −350°, not −10°).
+  The gain has to pass 0 dB by 0.1 dB to count as a crossover.
+- `gm`, `gmHz`: how far the loop gain can rise before the loop oscillates, dB, and where. Negative where it would
+  oscillate as it is: how far the gain must fall for it to stop. `gmBeyond` true: ±180° is passed above 0 dB and the
+  sweep ends above 0 dB, so there is no gain margin.
+- `conditional` true, `gmFall`, `gmFallHz`: ±180° is passed above 0 dB and passed back. The loop oscillates if its gain
+  falls by `gmFall` dB. A sweep that ends above 0 dB says it too.
+- `pmAtMost`: the sweep ends above 0 dB after a crossover. `pm` is null, and the margin is that or less.
+- `unresolved` `[Hz, Hz]`: between those two points the phase isn't known (they are more than 90° apart, a tone between
+  them clipped, a delay turns the phase too fast for their spacing, or one of them isn't clear of the noise), and that
+  side's margins hang on it: they are null. `gmUnresolved`: the gain margin alone does. `closest.unresolved`: the loop
+  gain may come nearer to −1 there.
+- `wrongWay` true: the count goes the way no loop's does, so the inversion is probably the wrong way round: no margins.
+- `endHz`, `endDb`: the sweep's end on that side and the loop gain there.
+
+`closest.peakingDb` is −20 log `dist`, how much feedback raises errors there (the peak of |1/(1 + T)|). It is not the peak of
+the amplifier's own response. A run saved by an earlier version keeps the fields and figures it was saved with until it is recalculated.
+`graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.
 
 **A phono stage.** `fr.emph` `"RIAA inv"` shapes the generator by the inverse RIAA curve (the log sweep and the stepped
 tones; not the noise method), as a cartridge's signal is: `level` is then the level at 1 kHz, the bottom of the band
@@ -8181,6 +8229,7 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
+| 409 | `other_analyzer` | `POST /api/v1/analyzer/relock`: another analyzer than the one it started on answered after the rate changed |
 | 409 | `rate_mismatch` | a run, sequence, live start or recording while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a test sequence runs, also every request that writes, but for the few under [Settings while a sequence runs](#settings-while-a-sequence-runs)); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
 | 409 | `settings_not_back` | the settings from before a sequence's run could not be put back: nothing plays, no connection is made and no setting is changed until they are (`POST /settings/put-back`), or the project is opened again |
