@@ -78,7 +78,7 @@ def test_the_choice_has_its_names_on_the_list_and_its_topic_in_the_guide():
     topic = json.loads((ROOT / "app/ui/help.json").read_text(encoding="utf-8"))["topics"]["result_layout"]
     assert topic["title"] == "Result layout" and "Stacked columns" in topic["paras"][0] and "Ledger" in topic["paras"][0]
     assert "one row" in topic["paras"][0] and "every measurement page" in topic["paras"][1]
-    assert all(w in topic["paras"][2] for w in ("in continuous mode and before its first run", "the percent beside it", "the supplementary live tiles"))
+    assert all(w in topic["paras"][2] for w in ("in continuous mode and before its first run", "the percent beside it", "the supplementary live cards"))
 
 
 def _cards(p):
