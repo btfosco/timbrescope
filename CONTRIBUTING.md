@@ -36,7 +36,7 @@ The release check needs more than the app does:
 
 | Also needed | Without it |
 |---|---|
-| Google Chrome and Node | The tests that measure the window as drawn are skipped (`tests/browser.py`), one test file fails (`tests/test_figs.py`), and the release check fails. |
+| Google Chrome, and a Node that has `WebSocket` and `fetch` built in | Without Chrome or Node, the tests that measure the window as drawn are skipped (`tests/browser.py`), one test file fails (`tests/test_figs.py`), and the release check fails. |
 | A C compiler | The tests of the compiled library are skipped (`tests/conftest.py`), and the release check fails. Homebrew's installation brings a compiler. |
 | macOS | The tests that run the window's scripts are skipped, and the release check fails. |
 
@@ -97,7 +97,8 @@ Maintainer's rule, except where a file is named. The repository's history cannot
 - An analyzer's serial number.
 - Recordings, reports or window pictures made on a real analyzer. Evidence from a bench goes in as a text summary,
   without the serial number.
-- A personal path or name. `tests/test_fix_scripts-app_api_check_paths.py` looks for them in `captures/`.
+- A personal path or name. `tests/test_fix_scripts-app_api_check_paths.py` looks for them in `captures/`. Your own name
+  as the author of a commit or in `NOTICE.md` is not meant.
 - The compiled library (`dac/native/__init__.py`).
 - The text of a standard (`NOTICE.md`).
 

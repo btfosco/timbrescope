@@ -17,9 +17,10 @@ and on every page that can measure a DAC.
 
 - **Test files** are WAV for PCM, and DSF or DSDIFF for DSD.
 - **Taking control of the device**: when Timbrescope plays to a device itself, it takes exclusive use of it, sets its
-  sample rate and a 24-bit format, unmutes it and **sets its volume to full (0 dB)**. Afterwards it restores the original
-  settings, also if the app quits or is killed. A setting that you changed yourself in the meantime stays as you set it.
-  What cannot be restored is shown in a banner.
+  sample rate and its format, unmutes it and **sets its volume to full (0 dB)**. The format is a 24-bit one where the
+  device offers it and it carries the signal, otherwise the widest integer format that the device offers. Afterwards
+  Timbrescope restores the original settings, also if the app quits or is killed. A setting that you changed yourself in
+  the meantime stays as you set it. What cannot be restored is shown in a banner.
 - **Loudspeakers**: an output that the Mac reports as its own loudspeakers is refused. A display, a receiver or a
   headphone output is offered, with one more hookup check, because it plays the test signals at full level.
 - **DSD**: the Audio device route and automatic file playback play PCM only. For DSD, choose manual file playback and

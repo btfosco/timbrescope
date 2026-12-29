@@ -18,7 +18,7 @@ No check on this page touches an analyzer or plays a sound, except those under
 |---|---|
 | Any test | The installation in the [README](../README.md#install), with the extras `app` and `dev`. |
 | Tests that use the compiled helper library | A C compiler (`cc`, `clang` or `gcc`). Homebrew's installation brings one. Without a compiler these tests are skipped; with a compiler, a library that does not build is a failure (`need_native` in `tests/conftest.py`). |
-| Tests that measure the window as it is drawn (36 files) | Google Chrome and Node. If either is missing, these tests are skipped (`need_browser` in `tests/browser.py`). `TIMBRESCOPE_TEST_CHROME` names a Chrome in another place. `tests/test_figs.py` fails without Node. |
+| Tests that measure the window as it is drawn (36 files) | Google Chrome, and a Node that has `WebSocket` and `fetch` built in (`tests/browser_drive.mjs` uses both). If Chrome or Node is missing, these tests are skipped (`need_browser` in `tests/browser.py`). `TIMBRESCOPE_TEST_CHROME` names a Chrome in another place. `tests/test_figs.py` fails without Node. |
 | Tests that run the window's scripts without a browser | macOS (`osascript`). They are skipped elsewhere. |
 | The release check | A Mac with all of the above, because a test that is skipped without being expected fails the check. |
 
@@ -71,7 +71,7 @@ The window clicks through every page of the demo by itself, hidden, and the prog
 .venv/bin/python scripts/check.py --jobs 8 --out /tmp/check
 ```
 
-It runs the whole suite (13,396 tests at 0.72.0), then the 14 parts of the self-test. Its last line is the verdict:
+It runs the whole suite (13,396 tests at 0.72.0) and the 14 parts of the self-test. Its last line is the verdict:
 
 ```
 CHECK PASSED: … passed, 0 failed, … skipped; shards 14 of 14 passed; … s
@@ -86,6 +86,10 @@ CHECK PASSED: … passed, 0 failed, … skipped; shards 14 of 14 passed; … s
 - **Time.** On a 10-core Apple silicon Mac the whole check
   took about 3 hours with `--jobs 2` at version 0.70.0 (27 December 2026). More workers shorten it; it has not been
   timed with `--jobs 8` at this size.
+- **The suite is stopped after two hours** by default, and the check then fails. On a machine where the suite takes
+  longer, give a larger value in seconds, for example `--suite-timeout 14400`.
+- **The parts of the self-test start as the suite's workers come free**, not only after the suite. `--shards-after`
+  makes them wait for its end.
 - **The folder after `--out`** receives the logs, and is the home folder of everything the check starts. The logs of an
   earlier check in it are replaced. Give it a folder with nothing else in it.
 - **Commit first.** The check says which commit it ran on, but it tests the files as they are in the folder. Run it with
@@ -180,10 +184,10 @@ Quit the app first.
 | Script | What it does | How a person confirms the hookup |
 |---|---|---|
 | `hw_check.py [folder] [--silent]` | Registers, noise, then a 1 kHz tone | Types YES before the tone. `--silent` plays nothing. |
-| `live_check.py [folder] [--silent]` | Continuous streaming at each rate, then a tone | Types YES before the tone. `--silent` plays nothing. |
-| `loopback_sweeps.py [folder]` | Noise, crosstalk, response and distortion sweeps | Types YES at the start |
+| `live_check.py [folder] [--silent]` | Continuous streaming with the outputs silent, at 48 kHz unless `--rates 48000,96000,192000` (or some of these) is given; then a tone at 48 kHz | Types YES before the tone. `--silent` plays nothing. |
+| `loopback_sweeps.py [folder]` | Noise, response and distortion sweeps, on the left channel with unbalanced wiring unless `--channels`, `--output` and `--input` say otherwise. Crosstalk only with `--channels LR`. | Types YES at the start |
 | `stepped_check.py [folder]` | Stepped sweeps, compared with a recording in `captures/` | Types YES at the start |
-| `link_checks.py --by … --out …` | Whether register 0 can be written while samples stream | `--by "who, and how"` (required) |
+| `link_checks.py --by … --out …` | Whether register 0 can be written while samples stream. It plays sustained 1 kHz tones on both outputs, at 0 and then −6 dBV, and asks nothing before them. | `--by "who, and how"` (required) |
 | `settling_checks.py --by … --out …` | Settling after a change of range or sample rate | `--by "who, and how"` (required). `--demo` uses the simulated analyzer. |
 
 ### Scripts that drive a running app
@@ -202,7 +206,7 @@ Start the app first (`python -m app --headless`). Each needs `--by "who confirme
 
 | Command | What it does |
 |---|---|
-| `python -m app --smoke-hw` | A self-test of its own, shorter than the demo's, with the outputs off. It needs no hookup. |
+| `python -m app --smoke-hw` | A self-test of its own, shorter than the demo's, with the outputs off. It plays no test signal and asks for no hookup confirmation, but connecting writes to the unit: the stop command before the unit is identified, the resting state, and the sample rate where it differs, which resets the converters and puts a click on the outputs. So a person at the bench runs it, with wiring on which a click does no harm. |
 | `scripts/window_follows_api.py` | Starts an app of its own, on the simulated analyzer, and checks that the window follows a script |
 | `scripts/window_follows_api.py --hw` | The same on the analyzer, listening only |
 | `scripts/window_follows_api.py --hw --tones "who confirmed the hookup, and how"` | The same with tones. The value of `--tones` is the confirmation; there is no `--by`. |

@@ -51,9 +51,15 @@ corrects it.
 | [testing.md](testing.md) | The checks, what each needs, which change needs which | Contributors | Guide | By hand | "The ladder, from quick to complete" |
 | [ui-rules.md](ui-rules.md) | How the window is laid out and worded, and what is frozen | Contributors to the window | Rule | By hand. The `tests/test_ui_rules_*.py` files check many of the rules. | "Adding a setting" |
 
-Three guard tests read every document here: `tests/test_docs.py` (links inside a page), `tests/test_terms.py` (names that
-are no longer used; the records are left out) and `tests/test_input_limit_one_statement.py` (the input limit is stated
-one way).
+Three guard tests read the documents here. `tests/test_docs.py` checks the links inside a page, in every document.
+`tests/test_terms.py` looks for names that are no longer used, in every document except `changes.md`, `terminology.md`,
+`backlog.md` and `bench-log.md`. `tests/test_input_limit_one_statement.py` checks that the input limit is stated one way,
+in every document except `changes.md`.
+
+**When two sources disagree.** The code and its tests decide what the program does. `api-reference.md`, which is
+generated from the code, decides what the API offers. `changes.md`, `bench-log.md` and the reviews noted in
+`backlog.md` say what was true on their dates. The maintainer decides anything about limits, refusals and the hookup
+confirmation.
 
 Documents in other folders: [NOTICE.md](../NOTICE.md) (other people's licences), [scripts/README.md](../scripts/README.md),
 [tests/README.md](../tests/README.md), [scripts/dac_profiles/README.md](../scripts/dac_profiles/README.md), and two

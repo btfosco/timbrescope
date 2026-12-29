@@ -123,7 +123,8 @@ In another:
 from app.client import Client
 
 c = Client()                                   # finds the running app through ~/.timbrescope/api.json
-assert c.status()["demo"], "another Timbrescope is running, not the demo: quit it first"
+if not c.status()["demo"]:                     # another Timbrescope, perhaps with a real analyzer: change nothing
+    raise SystemExit("Another Timbrescope is running, not the demo.")
 c.new_project("First script")                  # a run needs a project to be saved in
 c.set(thd={"freq": 1000, "level": -6})         # 1 kHz at -6 dBV, on Level & distortion
 print(c.hookup()["checks"])                    # what has to be true of the bench before a tone plays
@@ -187,7 +188,9 @@ SIGHUP to it), it stops every shard as that signal stops the app, says how far e
 `--smoke-timeout` is then the whole of it, default 1500 s). `--smoke-serial` alone has no effect: the app opens as usual,
 on the analyzer if one is connected. `--smoke-shard NAME` runs one shard in this process.
 `--smoke-hw` runs its own sequence in one window on the real QA403 with the outputs off, as it always has (no tone
-plays, so it needs no hookup; `--smoke-timeout` is the whole of it, default 900 s).
+plays, so it asks for no hookup confirmation; `--smoke-timeout` is the whole of it, default 900 s). A person at the
+bench runs it: connecting to a real analyzer, here and at any start of the app, writes the sample rate where it differs,
+which puts a click on the outputs.
 
 Only one program can hold the QA403's USB at a time: quit the app (or `POST /api/v1/disconnect`) before running a
 script that opens the analyzer itself, and see that neither QuantAsylum's application nor a virtual machine has it.
@@ -8240,9 +8243,11 @@ The app starts with no project open. Open the one the person is working on, or m
 
 ```sh
 .venv/bin/python -m app.client set thd.freq=1000 thd.level=-6 thd.fft=131072 path.mode=Balanced path.chan=Both
-.venv/bin/python -m app.client hookup                    # read the checks and their key; ask the person at the bench
-# only after they have confirmed the wiring, in their own words, with the key printed with the checks they were read:
-.venv/bin/python -m app.client confirm --by "Sam, in chat: balanced stereo loopback" --key "balanced|balanced|LR|none||0"
+.venv/bin/python -m app.client hookup | tee /tmp/hookup.json      # read out these checks; ask the person at the bench
+# only after they have confirmed the wiring, in their own words. The key is the one that came with those checks: take it
+# from that answer, never type it by hand
+KEY=$(.venv/bin/python -c 'import json; print(json.load(open("/tmp/hookup.json"))["key"])')
+.venv/bin/python -m app.client confirm --by "Sam, in chat: balanced stereo loopback" --key "$KEY"
 .venv/bin/python -m app.client run thd --wait
 .venv/bin/python -m app.client readings thd
 .venv/bin/python -m app.client plot thd --view spectrum --out /tmp/thd.png    # then look at the PNG
@@ -8275,7 +8280,12 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
 
 ### A testing iteration after a code change
 
-1. `POST /api/v1/quit` (or quit the window), restart the app with the new code (`python -m app --headless`).
+**These steps are for the person at the bench, with their own app.** `POST /api/v1/quit` ends the running app without
+asking, and `python -m app --headless` connects to an analyzer that is attached. For work without hardware, start
+`python -m app --demo --headless` instead. Never quit an app that you did not start.
+
+1. Quit your own app (`POST /api/v1/quit`, or quit the window), and restart it with the new code
+   (`python -m app --headless`).
 2. Run the tests of what you changed and `python -m app --smoke` (demo, no hardware: its shards at once, about a
    minute). [testing.md](testing.md) says which check a change needs.
 3. On the bench, with the hookup the person has confirmed: `python scripts/app_api_check.py --by "<who, how>"

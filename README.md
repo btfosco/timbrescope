@@ -84,11 +84,13 @@ measurement, step by step".
 
 1. Connect each output to its own input. Balanced: OUT L+ to IN L+ and OUT L− to IN L−, and the same for R.
    Unbalanced: OUT L+ to IN L+ and OUT R+ to IN R+, with a shorting cap on each IN−. Skip this in demo mode.
+   Connecting to a real analyzer plays no test signal, but it can put a click on the outputs: it sets the sample rate
+   where that differs, which resets the converters. Have only the cables connected when Timbrescope starts.
 2. On the Projects page, where the app starts, give the project a name. Choose Test sequence, then Use an existing
    sequence, then Analyzer baseline from the list. Choose Unbalanced or Balanced to match the cables. Click Create the
    project.
 3. Open Test sequences and click Run on Analyzer baseline. Compare the hookup sheet with your bench, tick each line,
-   and click Confirm and run. Nothing plays before that.
+   and click Confirm and run. No test signal plays before that.
 4. Within a minute or two, the sequence measures the analyzer's noise, level, distortion, response and crosstalk, and
    marks each step that has a limit as Pass or Fail. It saves the analyzer's own noise and distortion, against which
    analogue readings are judged. To save this baseline at every sample rate (48, 96 and 192 kHz), click
@@ -130,7 +132,11 @@ each leg plays half.
   still receives the level you set. The hookup check names the attenuator and asks for confirmation again whenever its
   value changes. Without the attenuator in place, the device would receive the full raised level.
 - Don't short an output or leave a terminator on it.
-- A Load power rating entered on the Project page caps the power a run may deliver to the load.
+- With a Load power rating entered on the Project page, a level set at the device's output (volts or watts) that is past
+  the rating is refused before anything plays. A level set at the generator cannot be refused beforehand, because the
+  device's gain is not known: a run that measured more than the rating says so afterwards in red, a stepped sweep stops
+  before a step that it expects to pass the rating or after the first step that did, and Level over time stops if its
+  first reading passed it.
 
 ### Levels set at the output, and sweeps
 
