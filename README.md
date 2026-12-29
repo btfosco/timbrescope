@@ -7,6 +7,8 @@ setting and reading in plain words.
 So far it has been tested on Apple silicon with a single QA403: on loopback cables, a phono stage, amplifiers and a
 DAC. Some measurements have so far run only on the simulated analyzer (see [Status](#status)). Timbrescope runs from a checkout of this repository; there is no installer yet.
 
+What is planned next, with an estimated date for each release, is in the [plan and timeline](docs/plan.md).
+
 ## What it measures
 
 Every measurement page of the program is listed here: sixteen for analogue devices, six more for DACs.
