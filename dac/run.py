@@ -703,7 +703,8 @@ def _tone_checked(part: _M.Part) -> Optional[Tuple[float, str, List[float]]]:
     def came_back(ln: _M.Line) -> float:
         for lf in came.get(ln.channel) or ():
             if lf.line.role == "tone" and abs(float(lf.line.freq) - float(ln.freq)) < 1e-6 * max(float(ln.freq), 1.0):
-                return float(lf.amp_v) if math.isfinite(float(lf.amp_v)) else -1.0
+                v = _PC._finite(lf.amp_v)
+                return v if v is not None else -1.0
         return -1.0
     pick = max((ln for ln in lines if 20.0 * math.log10(float(ln.amp) / top) >= -TONE_WITHIN_DB),
                key=lambda ln: (float(ln.freq), came_back(ln), float(ln.amp)))
@@ -740,9 +741,8 @@ def _broke(part: _M.Part) -> bool:
     if part.spec.fmt == "dsd":                   # held to one DoP carrier frame [DoP 1.1 §2; design 7.3]
         from dac.files import dop as _DOP
         rate = _DOP.carrier_rate(int(part.spec.rate))
-    since = cap.meta.get("sinceChangeS")
     try:
-        rep = _BL.block_check(x, int(cap.fs), f, fit, since_change_s=None if since is None else float(since),
+        rep = _BL.block_check(x, int(cap.fs), f, fit, since_change_s=_PC._finite(cap.meta.get("sinceChangeS")),
                               others=others, own=own, fitted=2, fit_share=share, rate=rate)
     except (ValueError, Refused, FloatingPointError, np.linalg.LinAlgError):
         return False                             # (not checked: nothing says it broke, as in the analysis)
