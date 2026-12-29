@@ -300,7 +300,7 @@ def test_each_figure_is_under_the_heading_of_its_channel_and_says_what_it_is_of(
     assert a["stands"].index("measured") < a["stands"].index("below noise floor")                             # (the standings in the same order)
     assert got["c"] == [["1", "2"], ["1", "2"], ["2"], ["3"], ["4", "5"], ["6"]]                              # (the cards, in the same order)
     assert a["said"] == [["Left1dBV", "Right2dBV"], ["Left1dBV", "Right2dBV"], ["Right2dBV"], ["Both3dBV"],
-                         ["Left driven, measured on the right4dB", "Right driven, measured on the left5dB"], ["Right minus left6dB"]]
+                         ["Left driven, heard on the right4dB", "Right driven, heard on the left5dB"], ["Right minus left6dB"]]
     assert [w for w, *_ in d["rows"]["head"]] == ["Result", "L→R", "R→L", "Status"]
     assert d["at"][0] == d["at"][1] == [["4", round(d["rows"]["head"][1][1])], ["5", round(d["rows"]["head"][2][1])]], d["at"]
     assert [w for w, *_ in e["rows"]["head"]] == ["Result", "L over R", "R, the reference", "Status"]

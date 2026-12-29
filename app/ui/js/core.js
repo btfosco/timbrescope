@@ -731,7 +731,7 @@ window.QA = (() => {
   };
   // A channel's chip as the page writes it ("L", "R"), said by the channels' names the settings give them (Left, Right,
   // Both): the letters seen, the names heard; what the chip holds
-  QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both', 'L×R': 'Both inputs, cross-correlated', 'L→R': 'Left driven, measured on the right', 'R→L': 'Right driven, measured on the left',
+  QA.CH_SAID = { L: 'Left', R: 'Right', LR: 'Both', 'L×R': 'Both inputs, cross-correlated', 'L→R': 'Left driven, heard on the right', 'R→L': 'Right driven, heard on the left',
     'R−L': 'Right minus left', 'L−R': 'Left minus right', 'L over R': 'Left over right' };
   // a channel's mark as the window shows it: a reading of the two channels together is "Both" (it was "LR")
   QA.chShown = (ch) => (ch === 'LR' ? 'Both' : ch);

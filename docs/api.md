@@ -4696,7 +4696,9 @@ today's name. A run saved earlier is shown under the new names; its record is no
   window draws, all strings; `more` the producer's whole finding beside a row, or null; `evidence.head` and `rows` stay
   as the run's words give them); a checkTable row's `hover` and `topic`, checkTable `failedNames`, `notedNames` and
   `topic`; a cell's `limitOf` (the analyzer's own figure a reading limited by it was held against: noise or THD+N, by
-  what the reading is); a figure's `said.words` / `said.perWords` (the standing as the card says it); and
+  what the reading is); a figure's `said.words` / `said.perWords` (the standing as the card says it), with
+  `said.cardReason` only where the card's own note already says part of the reason (what is left of it; since
+  0.74.0); and
   `recordShared [{text, raw, kind ("departure", "clause"), count (readings)}]`, what "All results" says once above
   its tables (the `record` itself unchanged). Since 0.9.1 a check's name where shown (`checks[].name`, checkTable
   rows, `present.record` section titles, the rows of `/api/v1/results/…/readings`) is its plain display name, which may
