@@ -336,11 +336,13 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         def lab(c):
             return "L over R" if (LP[c] or {}).get("label") not in (None, c) else c
 
-        def none(c, side=None):
-            return dash(WD.loop_withheld(LP[c], side) or "no reading")
+        def none(c, side=None, what=""):
+            return dash(WD.loop_withheld(LP[c], side, what) or "no reading")
 
         def fb_none(c):
             x = LP[c] or {}
+            if (x.get("closest") or {}).get("positiveFeedback"):
+                return none(c, x["closest"])
             return dash("the phase isn't resolved at 1 kHz" if x.get("inversionFrom") and _ok(x.get("loop1k")) and not WD.loop_untold(x)
                         else WD.loop_withheld(x) or "no reading")
 
@@ -349,8 +351,8 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 x, s = LP[c] or {}, (LP[c] or {}).get(k) or {}
                 if not x.get("above"):
                     return dash("the loop gain never reaches 0 dB")
-                if WD.loop_withheld(x, s):
-                    return none(c, s)
+                if WD.loop_withheld(x, s, "pm"):
+                    return none(c, s, "pm")
                 if _ok(s.get("pm")):
                     n = s.get("crossings") or 1
                     return PR.cell(s["pm"], _m(s["pm"], 0) + "°", "°", "deg", standing="measured",
@@ -378,6 +380,8 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                                    f"also oscillates if {fall}" if fall else "")
                 if s.get("gmUnresolved"):
                     return dash(WD.loop_near(s["gmUnresolved"]))
+                if s.get("gmBelow"):
+                    return dash(f"{limit} passed below the sweep: sweep lower")
                 if fall:
                     return dash(f"oscillates if {fall}")
                 if s.get("gmBeyond"):
@@ -398,7 +402,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 return f"{_m(s['gmFall'], 1)} dB before it oscillates, at {_hz(s.get('gmFallHz'))}" if _ok(s.get("gmFall")) else ""
             return of("The gain may fall", words)
         figs.append(_fig("pmHigh", "Phase margin, above the band", pm("hf"), True, 1,
-                         detail=[["Comfortable", "45° or more"]]))
+                         detail=[["Comfortable", "45° or more"]] + of("Assumed", lambda c: " ".join((LP[c] or {}).get("assumed") or []))))
         figs.append(_fig("gmHigh", "Gain margin, above the band", gm("hf"), True, 2,
                          detail=[["Where", "where the phase reaches −180°"], ["Comfortable", "6 dB or more"]] + falls("hf")))
         figs.append(_fig("pmLow", "Phase margin, below the band", pm("lf"), True, 3,

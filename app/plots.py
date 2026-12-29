@@ -1526,8 +1526,8 @@ def _loop_said(v: dict) -> str:
         return W.loop_withheld(v)
 
     def pm(s):
-        if W.loop_withheld(v, s):
-            return "not given (" + W.loop_withheld(v, s) + ")"
+        if W.loop_withheld(v, s, "pm"):
+            return "not given (" + W.loop_withheld(v, s, "pm") + ")"
         if s.get("pm") is not None:
             return f"{W.MINUS if round(s['pm']) < 0 else ''}{abs(s['pm']):.0f}°"
         if s.get("pmAtMost") is not None:

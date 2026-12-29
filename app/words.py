@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Optional
+from typing import List, Optional
 
 MINUS = "−"
 _HYPHEN_FIGURE = re.compile(r"(?<![\w.])-(?=\d)")
@@ -224,6 +224,21 @@ def sentences(parts) -> str:
 LOOP_HOW = {"hookup": "known from the hookup", "set": "set", "automatic": "automatic"}
 
 
+# what a loop's margins rest on that no sweep shows (the result's `assumed`, docs/api.md)
+LOOP_TURNS = ("The margins assume that the phase read where the loop gain is largest in the sweep is within half a turn of the loop's "
+              "true phase there: whole turns below the sweep can't be seen.")
+LOOP_AUTOMATIC = ("The inversion was taken from the phase at the largest gain. A loop with a right-half-plane zero can read wrongly: "
+                  "set Loop inversion.")
+LOOP_SPARSE = ("There are fewer than 6 points an octave where the loop gain crosses 0 dB: the phase between them is taken the shortest "
+               "way.")
+LOOP_POSITIVE = "The feedback is positive where the loop gain is largest: the loop oscillates, or Loop inversion is set the wrong way."
+
+
+def loop_assumed(automatic: bool = False, sparse: bool = False, positive: bool = False) -> List[str]:
+    """What the margins of a loop read this way rest on, a sentence each."""
+    return [LOOP_TURNS] + [t for t, on in ((LOOP_AUTOMATIC, automatic), (LOOP_SPARSE, sparse), (LOOP_POSITIVE, positive)) if on]
+
+
 def loop_untold(x: dict) -> bool:
     """The loop's inversion in doubt: nothing that depends on it is given (a run saved by an earlier version, which gave
     its figures all the same, keeps them)."""
@@ -244,20 +259,26 @@ def loop_read_as(x: dict) -> str:
         "; unclear: the band's phase sits near ±90°, so the inversion may be read wrong" if x.get("inversionUnclear") else "")
 
 
-def loop_near(step) -> str:
-    """Where a loop's phase isn't known between two points `step` (Hz, Hz)."""
+def loop_near(step, why: str = "") -> str:
+    """Where a loop's phase isn't known between two points `step` (Hz, Hz), or its curve isn't (`why`)."""
     f = math.sqrt(float(step[0]) * float(step[1]))
-    return "the phase isn't resolved near " + (f"{sig(f / 1000)} kHz" if f >= 1000 else f"{sig(f)} Hz")
+    return (why or "the phase isn't resolved") + " near " + (f"{sig(f / 1000)} kHz" if f >= 1000 else f"{sig(f)} Hz")
 
 
-def loop_withheld(x: dict, side: Optional[dict] = None) -> str:
+def loop_withheld(x: dict, side: Optional[dict] = None, what: str = "") -> str:
     """Why a figure of a loop that hangs on its phase isn't given, "" where nothing says so: for the whole of it, or for
-    one side of the band (`side`: its hf or lf) or the closest approach."""
+    one side of the band (`side`: its hf or lf) or the closest approach; `what` "pm": for its phase margin alone too."""
     if loop_untold(x):
         return ("phase doesn't fit an injection: set Loop inversion" if (x or {}).get("inversionFrom") == "hookup" else
                 "inversion unknown: set Loop inversion")
     if (side or {}).get("unresolved"):
         return loop_near(side["unresolved"])
+    if (side or {}).get("pmUnresolved") and what == "pm":
+        return loop_near(side["pmUnresolved"], "too few points")
+    if (side or {}).get("positiveFeedback"):
+        return "positive feedback at its peak: check Loop inversion"
+    if (side or {}).get("turnUnclear"):
+        return "phase far ahead of the gain's: sweep lower"
     if (side or {}).get("wrongWay"):
         return "fits no working loop: check Loop inversion"
     return ""

@@ -2,18 +2,22 @@
 from their formula: whether the inversion is in the measurement is read from the phase the gain's own slope accounts
 for, so a loop whose phase is far behind in the band is not taken for the other branch; each margin is the smallest over
 every crossover in the sweep; and a margin that can't be known is a dash with its cause."""
-import json
+import copy
+import csv
 import gzip
+import json
 import math
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+import loop_truth as LT
 from app import engine as E
 from app import limits as LM
 from app import present as PR
 from app import settings as ST
+from app import words as W
 from app.readings import readings_rows, write_csv
 from qa403 import QA403
 from qa403.dut import FeedbackLoop
@@ -60,15 +64,18 @@ def margins(fn, sign=1, lo=10.0, hi=90000.0, n=2000):
 
 
 def truth(fn, lo=100.0, hi=90000.0):
-    """[(Hz, phase margin)] at every 0 dB crossing from 100 Hz up, and the least |1 + T| from 10 Hz up with its
+    """[(Hz, phase margin)] at every 0 dB crossing from 100 Hz up, signed: 180 degrees less the phase's own size, followed
+    from 1 mHz (where it is 0, or 90 degrees for each coupling capacitor); and the least |1 + T| from 10 Hz up with its
     frequency."""
-    f = np.geomspace(10.0, hi, 400000)
+    f = np.geomspace(1e-3, hi, 1000000)
     t = fn(f)
-    a = np.abs(t)
+    a, ph = np.abs(t), np.degrees(np.unwrap(np.angle(t)))
+    slope = round(float(np.log(a[1] / a[0]) / np.log(f[1] / f[0])))
+    ph += 360 * round((90 * slope - ph[0]) / 360)
     at = np.flatnonzero(((a[:-1] >= 1) != (a[1:] >= 1)) & (f[1:] >= lo))
-    near = np.abs(1 + t)
+    near = np.where(f >= 10.0, np.abs(1 + t), np.inf)
     k = int(np.argmin(near))
-    return [(float(f[i]), abs(float(np.degrees(np.angle(-t[i]))))) for i in at], (float(near[k]), float(f[k]))
+    return [(float(f[i]), 180.0 - abs(float(ph[i]))) for i in at], (float(near[k]), float(f[k]))
 
 
 @pytest.mark.parametrize("sign", [1, -1], ids=["broken loop, T", "injection, -T"])
@@ -112,18 +119,20 @@ def test_the_phase_margin_is_the_smallest_of_every_crossover_and_names_where():
 
 
 def test_a_resonance_past_minus_180_is_an_unstable_loop_and_the_gain_margin_is_the_worst():
-    # -180 degrees is passed under 0 dB at first, then the resonance takes the gain over 0 dB with the phase through -540
+    # three poles and a resonance: 450 degrees of lag in all, so -180 is the only odd half turn it passes, in the resonance
+    # (whether it oscillates, and what stops it, from the roots of 1 + T at the gain as it is, just past the margin and short of it)
     fn = lambda f: 30 * pole(f, 100) * pole(f, 5e3) * pole(f, 8e3) * resonance(f, 20e3, 40)      # noqa: E731
-    f = np.geomspace(100, 90000, 400000)
-    t = fn(f)
-    ph = np.unwrap(np.angle(t))
-    at = np.flatnonzero(np.floor((ph[:-1] + np.pi) / (2 * np.pi)) != np.floor((ph[1:] + np.pi) / (2 * np.pi)))
-    worst = min(-20 * math.log10(abs(t[i])) for i in at)
-    lm = margins(fn, n=2000)
-    assert lm["hf"]["gm"] == pytest.approx(worst, abs=0.3)
+    loop = LT.Loop(30.0, [100.0, 5e3, 8e3], pair=(20e3, 1 / 80))
+    lm = margins(fn, n=4000)
+    gm = lm["hf"]["gm"]
+    assert loop.stable_by_roots() is (gm > 0)
+    assert loop.stable_by_roots(10 ** ((gm - 0.1) / 20)) and not loop.stable_by_roots(10 ** ((gm + 0.1) / 20))
     # a resonance that takes the phase through -180 degrees over 0 dB: the first crossover alone reads 74 degrees
+    loop = LT.Loop(30.0, [100.0, 12e3], pair=(9e3, 1 / 24))
     osc = margins(lambda f: 30 * pole(f, 100) * pole(f, 12e3) * resonance(f, 9e3, 12))
-    assert osc["hf"]["crossings"] == 3 and osc["hf"]["pm"] < 0 and osc["hf"]["gm"] < -8
+    gm = osc["hf"]["gm"]
+    assert not loop.stable_by_roots() and osc["hf"]["crossings"] == 3 and osc["hf"]["pm"] < 0 and gm < 0
+    assert loop.stable_by_roots(10 ** ((gm - 0.1) / 20)) and not loop.stable_by_roots(10 ** ((gm + 0.1) / 20))
     assert "conditional" not in osc["hf"]
 
 
@@ -228,25 +237,29 @@ def test_what_is_shown_where_a_margin_is_not_known():
     assert ["The gain may fall", "26.2 dB before it oscillates, at 343.5 Hz"] in _figures(res, s)["gmHigh"]["detail"]
 
 
-def test_a_saved_loop_run_reads_the_figures_it_was_saved_with():
-    """The loop run 0.14.0 saved, its L over R curve (-T) read again: every figure as it stands in the run."""
-    import gzip
-    from pathlib import Path
+def test_a_saved_loop_run_read_again_gives_the_simulated_loop_s_own_margins():
+    """The loop run 0.14.0 saved, its L over R curve (-T) read again: the margins of the loop the simulated bench held
+    then (qa403.dut.FeedbackLoop as it comes, LOOPS["valve amplifier"]), from its formula."""
     p = Path(__file__).resolve().parent / "fixtures" / "present" / "analog" / "fr_loop.json.gz"
     with gzip.open(p, "rt", encoding="utf-8") as fh:
         res = json.load(fh)["results"]
-    was, rel = res["loop"]["L"], res["graph"]["rel"]
+    f = np.geomspace(5, 20000, 50)
+    fn = LOOPS["valve amplifier"]
+    assert np.allclose(FeedbackLoop().t(f), fn(f))
+    loop = LT.Loop(10.0 / 4000.0, [40.0, 100.0, 1000.0, 3000.0, 8000.0], dc=2)
+    assert np.allclose(loop.db(f), 20 * np.log10(np.abs(fn(f)))) and loop.stable_by_roots()
+    rel = res["graph"]["rel"]
     # (the graph's gain is against 1 kHz's: the loop gain there added back)
-    lm = E.loop_margins(rel["f"], np.asarray(rel["gain"]) + was["loop1k"], rel["phase"])
-    assert lm["inverted"] is was["inverted"] and lm["above"] is was["above"] and lm["inversionUnclear"] is False
+    lm = E.loop_margins(rel["f"], np.asarray(rel["gain"]) + 20 * math.log10(abs(fn(1000.0))), rel["phase"])
+    tr = LT.truth(loop, np.asarray(rel["f"]))
+    assert lm["inverted"] is True and lm["above"] is True and lm["inversionUnclear"] is False
+    # (measured in bands with the graph's 1/24 octave smoothing: to a degree and 0.2 dB)
     for side in ("hf", "lf"):
-        for k, v in was[side].items():
-            assert lm[side][k] == (None if v is None else pytest.approx(v, abs=0.02, rel=2e-5)), (side, k)
-    # (read along the curve now, not across the chord between two points: its frequency 0.2 % away, the distance as it was)
-    assert lm["closest"]["dist"] == pytest.approx(was["closest"]["dist"], abs=0.0005)
-    assert lm["closest"]["peakingDb"] == pytest.approx(was["closest"]["peakingDb"], abs=0.02)
-    assert lm["closest"]["hz"] == pytest.approx(was["closest"]["hz"], rel=0.003)
-    assert lm["loop1k"] == pytest.approx(was["loop1k"], abs=0.01) and lm["feedback1k"] == pytest.approx(was["feedback1k"], abs=0.01)
+        assert lm[side]["pm"] == pytest.approx(tr[side]["pm"], abs=1.0) and lm[side]["crossHz"] == pytest.approx(tr[side]["pmHz"], rel=0.01)
+    assert lm["hf"]["gm"] == pytest.approx(tr["hf"]["gm"], abs=0.2) and lm["lf"]["gm"] is None
+    _, (dist, hz) = truth(fn)
+    assert lm["closest"]["dist"] == pytest.approx(dist, rel=0.03) and lm["closest"]["hz"] == pytest.approx(hz, rel=0.02)
+    assert lm["feedback1k"] == pytest.approx(20 * math.log10(abs(1 + fn(1000.0))), abs=0.05)
 
 
 # -- the readers' loops ----------------------------------------------------------------------------------------------------
@@ -277,6 +290,13 @@ READERS = {
 }
 
 
+POSITIVE = ("zero in the right half plane", "the same swept from 100 Hz")
+
+
+def test_the_readers_loops_with_a_right_half_plane_zero_do_oscillate():
+    assert not LT.Loop(100.0, [100.0, 5000.0], rhp=30.0).stable_by_roots()
+
+
 def signed(name):
     """The loop's own margin above the band from its formula: 180 degrees less its phase, followed from 1 mHz, where its
     gain falls through 0 dB in the sweep (Hz, degrees), or None where it doesn't; and the least |1 + T| in the sweep."""
@@ -304,7 +324,11 @@ def test_automatic_reads_a_loop_rightly_or_not_at_all_and_the_setting_reads_it(n
             assert lm["hf"]["pm"] is None
         else:
             assert lm["hf"]["pm"] == pytest.approx(at[1], abs=0.7) and lm["hf"]["crossHz"] == pytest.approx(at[0], rel=0.01)
-        assert lm["closest"]["dist"] == pytest.approx(near, rel=0.02)
+        if name in POSITIVE:
+            # half a turn from its start at the largest gain, 50 dB over 0 dB: it oscillates, and nothing reads as distance
+            assert lm["positiveFeedback"] is True and lm["closest"]["dist"] is None and lm["feedback1k"] is None
+            return
+        assert "positiveFeedback" not in lm and lm["closest"]["dist"] == pytest.approx(near, rel=0.02)
         assert lm["feedback1k"] == pytest.approx(20 * math.log10(abs(1 + fn(np.array([1000.0]))[0])), abs=0.1)
     lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)))
     assert lm["inversionFrom"] == "automatic"
@@ -332,13 +356,34 @@ def test_an_injection_s_inversion_is_known_from_the_hookup_unless_the_response_c
     t = -fn(f)
     lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), injection=True)
     assert lm["inverted"] is True and lm["inversionFrom"] == "hookup" and lm["hf"]["pm"] == pytest.approx(-38.0, abs=0.5)
-    # the inputs the other way about: what comes back reads T, and nothing is given on the wrong branch
+    # a curve that plainly reads T there: nothing is given on the wrong branch
     f = np.geomspace(10, 90000, 1200)
     t = LOOPS["single pole"](f)
     lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), injection=True)
     assert lm["inverted"] is None and lm["inversionUnclear"] is True and lm["hf"]["pm"] is None
     lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), "excluded", injection=True)
     assert lm["inverted"] is False and lm["inversionFrom"] == "set" and lm["hf"]["pm"] == pytest.approx(90.1, abs=0.5)
+
+
+def test_the_probes_of_an_injection_swapped_read_one_over_the_loop():
+    """IN R on the return and IN L where the signal goes in: L over R is then x / (-T x), -1/T, not T. With the inversion
+    taken out that is 1/T, which a loop's response can't be told from. What is read: the crossover and the distance to
+    -180 degrees there are the loop's own, but on the other side of the band, and the loop gain is upside down."""
+    fn = LOOPS["single pole"]
+    (hz, pm), = truth(fn)[0]
+    f = np.geomspace(10, 90000, 1200)
+    t = -1 / fn(f)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), injection=True)
+    assert lm["inverted"] is True and lm["inversionFrom"] == "hookup"
+    assert lm["lf"]["pm"] == pytest.approx(pm, abs=0.5) and lm["lf"]["crossHz"] == pytest.approx(hz, rel=0.01)
+    assert lm["hf"]["pm"] is None and lm["hf"]["endDb"] > 0
+    assert lm["loop1k"] == pytest.approx(-20 * math.log10(abs(fn(1000.0))), abs=0.01)
+    # a loop that oscillates: the pass that says so is under 0 dB in 1/T, and the room it shows is not there
+    fn = lambda f: 100 * pole(f, 100) * pole(f, 300) * pole(f, 1000)      # noqa: E731
+    assert not LT.Loop(100.0, [100.0, 300.0, 1000.0]).stable_by_roots()
+    t = -1 / fn(f)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), "included", injection=True)
+    assert lm["loop1k"] < 0 and lm["assumed"]
 
 
 # -- one rule for signs, conditional and both ways the gain may move -------------------------------------------------------
@@ -356,12 +401,12 @@ def test_every_pass_of_180_degrees_in_the_sweep_counts():
 
 def test_the_signs_and_conditional_come_from_one_count_over_the_whole_sweep():
     # -180 passed over 0 dB, 0 dB crossed, back over it, -180 passed back over 0 dB, then the last crossover at -157
-    s = pts((10, -150), (6, -190), (-2, -200), (4, -200), (2, -170), (-1, -150))["hf"]
+    s = pts((10, -140), (6, -190), (-2, -200), (4, -200), (2, -170), (-1, -150))["hf"]
     assert s["pm"] == pytest.approx(17.5, abs=0.1) and s["conditional"] is True and s["crossings"] == 3
     assert s["gm"] is None and s["gmFall"] == pytest.approx(2.67, abs=0.02)
     # the same that never comes back: it would oscillate
-    s = pts((10, -150), (6, -190), (-2, -200), (-4, -200))["hf"]
-    assert s["pm"] < 0 and s["gm"] == pytest.approx(-7.0, abs=0.01) and "conditional" not in s
+    s = pts((10, -140), (6, -190), (-2, -200), (-4, -200))["hf"]
+    assert s["pm"] < 0 and s["gm"] == pytest.approx(-6.8, abs=0.01) and "conditional" not in s
     # over 0 dB twice, the second pass the deeper: both ways the gain may move, each with its frequency
     s = pts((30, -120), (20, -200), (10, -160), (-4, -150), (-10, -200))["hf"]
     assert s["conditional"] is True and s["gmFall"] == pytest.approx(15.0, abs=0.01) and s["gm"] == pytest.approx(7.6, abs=0.01)
@@ -380,11 +425,17 @@ def test_chatter_about_0_db_is_a_crossing_for_the_count_and_the_minimum_or_for_n
     ripple = np.where(np.arange(400) % 2, 1.0, -1.0)
     small = E.loop_margins(f, g + 0.08 * ripple, ph, "excluded")["hf"]
     assert small["crossings"] == 1 and small["pm"] == pytest.approx(80.0, abs=0.4)
-    big = g.copy()
-    big[(f > 1100) & (f < 1300)] = 0.5                    # a real second visit over 0 dB
-    s = E.loop_margins(f, big, ph, "excluded")["hf"]
-    assert s["crossings"] == 3 and s["pm"] == pytest.approx(180 - (100 + 40 * math.log10(s["crossHz"] / 1000)), abs=0.1)
-    assert s["crossHz"] == pytest.approx(1300, rel=0.02)
+    x = np.log10(f / 1000)
+    # a real second visit over 0 dB: 3 dB more about 1250 Hz, so that the gain falls through 0 dB for good where
+    # 20 x = 3 exp(-((x - x0) / 0.03)^2), found here by halving
+    x0 = math.log10(1.25)
+    over = lambda v: -20 * v + 3 * math.exp(-((v - x0) / 0.03) ** 2)      # noqa: E731
+    a, b = x0, x0 + 0.1
+    for _ in range(50):
+        a, b = ((a + b) / 2, b) if over((a + b) / 2) > 0 else (a, (a + b) / 2)
+    s = E.loop_margins(f, g + 3 * np.exp(-((x - x0) / 0.03) ** 2), ph, "excluded")["hf"]
+    assert s["crossings"] == 3 and s["crossHz"] == pytest.approx(1000 * 10 ** a, rel=0.002)
+    assert s["pm"] == pytest.approx(80 - 40 * a, abs=0.1)
 
 
 def test_a_crossing_further_past_180_degrees_never_reads_better():
@@ -470,7 +521,13 @@ def test_a_broken_loop_measured_end_to_end_reads_its_own_margins():
     assert s2["fr"]["loopInversion"] == "included"
     res, s = _broken(fn, loopInversion="included")
     assert res["loop"]["R"]["inverted"] is True and res["loop"]["R"]["inversionFrom"] == "set"
-    assert res["graph"]["loop"]["R"]["phase"][0] != 0
+    # (what is drawn is then the loop's own phase less half a turn, whole turns apart; on automatic the loop's own)
+    auto, _ = _broken(fn)
+    for r, less in ((res, 180.0), (auto, 0.0)):
+        d = r["graph"]["loop"]["R"]
+        i = int(np.argmin(np.abs(np.asarray(d["f"]) - 1000.0)))
+        want = float(np.degrees(np.angle(fn(d["f"][i])))) - less
+        assert abs((d["phase"][i] - want + 180.0) % 360.0 - 180.0) < 1.5
 
 
 def test_the_injection_run_says_how_its_inversion_was_known(tmp_path):
@@ -493,6 +550,42 @@ def test_the_setting_is_a_setting_like_loop_gain():
         assert ST.validate_patch(s, {"fr": {"loopInversion": v}})["fr"]["loopInversion"] == v
     with pytest.raises(ST.SettingsError):
         ST.validate_patch(s, {"fr": {"loopInversion": "yes"}})
+
+
+@pytest.mark.parametrize("gone", ["left out by the sweep", "clipped"])
+def test_a_stepped_run_that_left_out_the_tone_at_the_crossover_gives_no_margin(gone):
+    """A step whose tone wasn't held is kept apart (meta["missing"]) and is not among the steps read: at 12 an octave the
+    two beside it are 1/6 octave apart, and were joined straight across."""
+    loop = LT.Loop(300.0, [10.0, 6000.0])
+    fn = lambda f: 300 * pole(f, 10) * pole(f, 6000)      # noqa: E731
+    jig = FeedbackLoop(mode="broken")
+    jig.t = lambda f: fn(np.asarray(f, dtype=float))
+    qa = QA403(FakeAnalyzer(jig=jig), relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="unbalanced")
+    s = ST.validate_patch(ST.defaults(), {"path": {"mode": "Unbalanced"}, "fr": {"method": "Stepped", "ppo": "12", "level": -60.0, "range": 6,
+                                                                                 "loop": "On", "loopInversion": "excluded", "start": 500.0, "stop": 12000.0}})
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    want = LT.truth(loop, np.geomspace(500, 12000, 400))["hf"]
+    whole = E.ANALYSE["fr"](raw, s)["loop"]["R"]["hf"]
+    assert whole["pm"] == pytest.approx(want["pm"], abs=0.5)
+    steps = raw.meta["steps"]
+    i = min(range(len(steps)), key=lambda k: abs(math.log(steps[k]["f"] / want["pmHz"])))
+    meta = copy.deepcopy(raw.meta)
+    out = meta["steps"].pop(i)
+    if gone == "clipped":
+        meta["steps"].insert(i, dict(out, overloaded=True))
+        cut = E.Raw(raw.meas, raw.fs, raw.arrays, meta)
+    else:
+        meta["missing"] = [{"f": out["f"], "dbv": out["dbv"], "why": "the tone wasn't held"}]
+        cut = E.Raw(raw.meas, raw.fs, {c: np.delete(x, i, axis=0) if x.ndim == 2 else x for c, x in raw.arrays.items()}, meta)
+    res = json.loads(json.dumps(E.ANALYSE["fr"](cut, s)))
+    side = res["loop"]["R"]["hf"]
+    assert side["pm"] is None and side["gm"] is None and side["crossHz"] is None
+    lo, hi = side["unresolved"]
+    assert lo < out["f"] < hi
+    row = next(r for r in readings_rows("fr", res) if r[0] == "  phase margin")
+    assert "the phase isn't resolved near" in row[2]
 
 
 # -- as shown, graded, written and drawn -----------------------------------------------------------------------------------
@@ -529,7 +622,11 @@ def test_a_negative_gain_margin_says_which_way_the_gain_must_move():
 
 
 def test_the_words_of_a_loop_s_cards_are_short_enough_for_a_card():
-    for lm in (margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000), margins(LOOPS["conditionally stable"], -1),
+    f = LT.sweep(10, 20000, 24)
+    back = 180 - np.degrees(np.arctan(f / 100))            # (positive feedback at its largest gain)
+    for lm in (E.loop_margins(f, 20 * np.log10(8 * np.abs(pole(f, 100))), back, "excluded"),
+               E.loop_margins(f[f < 400], 20 * np.log10(8 * np.abs(pole(f, 100)))[f < 400], back[f < 400], "excluded"),
+               margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000), margins(LOOPS["conditionally stable"], -1),
                margins(lambda f: 10000 * pole(f, 15) ** 3), margins(LOOPS["resonance"], -1, hi=9000.0)):
         res, s = _planted(L=lm)
         for fid in ("pmHigh", "gmHigh"):
@@ -539,16 +636,43 @@ def test_the_words_of_a_loop_s_cards_are_short_enough_for_a_card():
             assert "stable now" not in w
 
 
-@pytest.mark.parametrize("least,state", [(90.0, "fail"), (85.11, "fail"), (85.0, "not read"), (45.0, "not read")])
-def test_a_limit_on_n_degrees_or_less_fails_where_that_already_fails_and_is_else_not_judged(least, state):
-    res, s = _planted(L=margins(LOOPS["resonance"], -1, hi=9000.0))
-    most = res["loop"]["L"]["hf"]["pmAtMost"]
-    assert 85.0 < most < 85.11
+def test_a_limit_on_n_degrees_or_less_fails_where_that_already_fails_and_is_else_not_judged():
+    # the bound is the margin at the first crossover of the resonance's loop, from its formula
+    most = min(truth(LOOPS["resonance"], hi=9000.0)[0], key=lambda x: x[1])[1]
+    res, s = _planted(L=margins(LOOPS["resonance"], -1, hi=9000.0, n=8000))
+    assert res["loop"]["L"]["hf"]["pmAtMost"] == pytest.approx(most, abs=0.01) and 85.0 < most < 85.2
     row = [r for r in readings_rows("fr", res) if r[0] == "  phase margin"][0]
     assert row[1] == f"{math.ceil(most * 10) / 10:.1f} ° or less (the sweep ends above 0 dB)"
+    for least, state in ((90.0, "fail"), (most + 0.02, "fail"), (most - 0.02, "not read"), (45.0, "not read")):
+        assert _graded(res, least)["state"] == state, least
+
+
+def _graded(res, least):
     rule = {"meas": "fr", "reading": "phase margin", "under": ["Loop crossover above the band"], "min": least}
-    got = LM.grade_rules("fr", res, LM.check_rules([rule]))[0]
-    assert got["state"] == state, got
+    return LM.grade_rules("fr", res, LM.check_rules([rule]))[0]
+
+
+def test_a_bound_is_graded_as_it_is_and_only_shown_rounded_up(tmp_path):
+    # -94.996 degrees at a crossover, the sweep ending over 0 dB: 85.004 or less
+    f = 100.0 * 2.0 ** (np.arange(41) / 10)
+    g = np.interp(np.arange(41), [0, 10, 20, 40], [10.0, -10.0, 10.0, 10.0])
+    res, s = _planted(L=E.loop_margins(f, g, np.full(41, -94.996), "excluded"))
+    assert res["loop"]["L"]["hf"]["pmAtMost"] == pytest.approx(85.004, abs=1e-6)
+    assert _graded(res, 85.002)["state"] == "not read" and _graded(res, 85.006)["state"] == "fail"
+    assert _cell(_figures(res, s), "pmHigh")["why"] == "86° or less (sweep ends above 0 dB)"
+    write_csv(tmp_path / "fr.csv", "fr", {"id": "r0001", "created": "2026-12-29T12:00:00", "results": res, "settings": s})
+    full = [r for r in csv.reader(open(tmp_path / "fr.csv", encoding="utf-8")) if r[:3] == ["reading", "phase margin", "L"]]
+    assert float(full[0][4]) == pytest.approx(85.004, abs=1e-6) and full[0][5:7] == ["°", "<"], full
+    assert any("or less" in x for x in full[0]), full
+
+
+def test_what_the_margins_assume_stands_in_the_card_and_the_readings():
+    lm = margins(LOOPS["single pole"], 1)
+    res, s = _planted(L=lm)
+    assert lm["assumed"] == [W.LOOP_TURNS, W.LOOP_AUTOMATIC]
+    said = " ".join(lm["assumed"])
+    assert ["Assumed", said] in _figures(res, s)["pmHigh"]["detail"]
+    assert next(r for r in readings_rows("fr", res) if r[0] == "  assumed")[1] == said
 
 
 def test_the_readings_give_the_cause_and_the_fall_as_the_card_does():

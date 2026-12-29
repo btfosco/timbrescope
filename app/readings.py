@@ -675,6 +675,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             lv("  feedback at 1 kHz", lambda v: v["feedback1k"], 2, "dB")
             if any(v.get("inversionFrom") for v in lp.values()):      # (a run saved before it was given says nothing of it)
                 rows.append(["  the loop"] + [W.loop_read_as(lp[c]) if lp.get(c) else "—" for c in "LR"])
+            if any(v.get("assumed") for v in lp.values()):
+                rows.append(["  assumed"] + [" ".join((lp.get(c) or {}).get("assumed") or []) or "—" for c in "LR"])
 
             def why(fn):
                 """The cause beside each dash of the row just added: fn(the channel's loop) in words, "" for none."""
@@ -689,7 +691,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     if n > 1:
                         rows[-1][i] += f" (the smallest phase margin of {n} crossovers)"
                 lv("  phase margin", lambda v: v[k]["pm"], 1, "°")
-                why(lambda v: W.loop_withheld(v, v[k]))
+                why(lambda v: W.loop_withheld(v, v[k], "pm"))
                 most = {c: ((lp.get(c) or {}).get(k) or {}).get("pmAtMost") for c in "LR"}
                 if any(v is not None for v in most.values()):
                     # (at most that: a limit it already fails is failed, any other isn't judged; written rounded up)
@@ -706,7 +708,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     if x is not None and x < 0 and lp[c].get("inversionFrom"):
                         rows[-1][i] += " (would oscillate: the gain must fall this much)"
                 why(lambda v: W.loop_withheld(v, v[k]) or (W.loop_near(v[k]["gmUnresolved"]) if v[k].get("gmUnresolved") else "")
-                    or (f"{ph} passed over 0 dB: sweep wider" if v[k].get("gmBeyond") else ""))
+                    or (f"{ph} passed over 0 dB: sweep wider" if v[k].get("gmBeyond") else "")
+                    or (f"{ph} passed below the sweep: sweep lower" if v[k].get("gmBelow") else ""))
                 if any((v.get(k) or {}).get("gmFall") is not None for v in lp.values()):
                     lv("  the gain may fall, before it oscillates", lambda v: v[k].get("gmFall"), 1, "dB")
                     lv("  at", lambda v: v[k].get("gmFallHz"), 1, "Hz")
@@ -1887,6 +1890,7 @@ def _csv_full(view: dict) -> List[List[str]]:
         return out
     try:
         rows, _raw, raw_rows, _least = readings_rows_raw(pg.m, pg.rec.get("results") or {}, (pg.rec.get("settings") or {}).get(pg.m))
+        ranges = dict(getattr(_LAST, "raw_range", {})) if getattr(_LAST, "range_for", None) == id(rows) else {}
     except Exception:                                  # noqa: BLE001  (a result its rows cannot be read from)
         return out
     parent = ""
@@ -1907,10 +1911,13 @@ def _csv_full(view: dict) -> List[List[str]]:
                 held = raw_rows.get((i, "R"))
             m = _NUM_UNIT.match(cell)
             dash = cell.startswith(("—", "–"))
+            most = ranges.get((i, ch)) if " or less" in cell else None
+            if held is None and most is not None:      # ("85.1 ° or less": the bound itself, as a limit grades it)
+                held = most[1]
             num = DV._csv_num(held) if held is not None and m else ""
             # (a bound in its column: "<", ">", or the words "more than" (a clipped output) and "less than")
             lead = cell.strip()[:9]
-            bound = ">" if lead.startswith((">", "≥", "more than", "at least")) else "<" if lead.startswith(("<", "≤", "less than", "at most")) else ""
+            bound = ">" if lead.startswith((">", "≥", "more than", "at least")) else "<" if most is not None or lead.startswith(("<", "≤", "less than", "at most")) else ""
             unit = (_held_in(float(held), cell, m.group(2) or "") or (m.group(2) or "")) if (m and num) else ""
             rest = cell[m.end():].strip() if (m and num) else ""
             out.append(["reading", key, ch, w.said(name.strip()),
