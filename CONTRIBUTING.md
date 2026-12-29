@@ -21,11 +21,23 @@ the evidence for a change to the driver.
 
 ## Before you write code
 
-- **The licence.** No licence has been chosen for this repository's own code (see the end of the
-  [README](README.md#credits)). Until the maintainer states the terms, you have no stated permission to redistribute
-  the code, and the terms for a contribution are not set. Agree both with the maintainer first.
-- **The scope.** Before a large change, open a GitHub issue. Say what you want to change and why, and agree on it
-  before you write the code. A new analyzer model, a new measurement and a change to a saved format are large changes.
+### Agree the scope
+
+Before a large change, open a GitHub issue. Say what you want to change and why, and agree on it before you write the
+code. A new analyzer model, a new measurement and a change to a saved format are large changes.
+
+### Terms
+
+1. **Timbrescope has no licence.** All rights in its own code and documents are reserved by its authors. Being able to
+   read the repository gives no right to copy, change or redistribute it, apart from what GitHub's terms allow on
+   GitHub itself.
+2. So agree the terms with the maintainer in the issue before you write code: what you may do with the code to prepare
+   your change, and on what terms the maintainer may use what you contribute. Nothing is merged without that agreement.
+3. In the pull request, state that you wrote the change or have the right to submit it, and that nothing in it was
+   copied from a project whose licence does not allow it.
+4. If you want to be named, add your name to [NOTICE.md](NOTICE.md) in the same pull request.
+5. You test on your own analyzer at your own risk. There is no warranty of any kind.
+6. The maintainer may choose a licence later, and other terms for later contributions.
 
 ## Set up
 
@@ -111,7 +123,7 @@ which `tests/test_protocol.py` decodes. They are history: add no new ones.
 - The USB protocol follows the vendor's published code; [NOTICE.md](NOTICE.md) has its licence. Add a notice for
   anything new.
 - Copy nothing from a project that has no licence, or whose licence does not allow it. From such a project take facts
-  and methods only, and name it as the source.
+  and methods only, and name it as the source. You state in the pull request that you kept to this.
 - Cite standards by clause. Do not quote them at length. The standards are not in the repository
   ([docs/README.md](docs/README.md#what-is-not-in-the-repository)).
 
@@ -134,8 +146,8 @@ which `tests/test_protocol.py` decodes. They are history: add no new ones.
 
 - Code, comments, help, documents, tests and commit messages describe the program. They do not mention the tools used
   to write it (maintainer's rule).
-- A commit message is plain prose. Its first line says what changed for the user. Its last line is `Refs #N`, with the
-  number of the issue. Never use a word that closes the issue, such as "Fixes" or "Closes" (maintainer's rule).
+- A commit message is plain prose. Its first line says what changed for the user. It ends with the line `Refs #N`,
+  with the number of the issue. Never use a word that closes the issue, such as "Fixes" or "Closes" (maintainer's rule).
 
 ### `[design …]` in comments
 
@@ -203,7 +215,10 @@ The maintainer is the owner of the repository. The maintainer reviews, merges an
 
 Read [Where a QA403 is assumed](docs/architecture.md#where-a-qa403-is-assumed), which lists the places that a second
 model touches, and [Adding another model](docs/protocol.md#adding-another-model), which says how to record its protocol.
-Agree the design in an issue first.
+Agree the design in an issue first, also how the window treats a feature that the new model does not have.
+
+The QA402 is not in scope unless it is agreed in an issue. The same holds for a calibration page of the new model as test
+data: do not add one without asking the maintainer.
 
 These hold for every model:
 

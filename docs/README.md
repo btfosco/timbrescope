@@ -13,6 +13,7 @@ code? Read [CONTRIBUTING.md](../CONTRIBUTING.md) first, then this page, then [ar
 |---|---|
 | How do I install and use the app? Which limits protect my equipment? | [README](../README.md) |
 | What may I change, what must I run, and what must a change show? | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| Which licence holds, and on which terms do I contribute? | None: all rights are reserved. The terms are agreed first: [CONTRIBUTING.md](../CONTRIBUTING.md#terms) |
 | Which module does this? What is it called in the code? | [architecture.md](architecture.md) |
 | Which test do I run? What does a failed check mean? | [testing.md](testing.md) |
 | What does this USB register do, and who says so? | [protocol.md](protocol.md) |
@@ -61,7 +62,7 @@ generated from the code, decides what the API offers. `changes.md`, `bench-log.m
 `backlog.md` say what was true on their dates. The maintainer decides anything about limits, refusals and the hookup
 confirmation.
 
-Documents in other folders: [NOTICE.md](../NOTICE.md) (other people's licences), [scripts/README.md](../scripts/README.md),
+Documents in other folders: [NOTICE.md](../NOTICE.md) (copyright, and other people's licences), [scripts/README.md](../scripts/README.md),
 [tests/README.md](../tests/README.md), [scripts/dac_profiles/README.md](../scripts/dac_profiles/README.md), and two
 folders of history, [captures/README.md](../captures/README.md) and [mockup/README.md](../mockup/README.md). The Guide
 that the user reads in the app is `app/ui/help.json`.

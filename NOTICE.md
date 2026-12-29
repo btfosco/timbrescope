@@ -1,3 +1,8 @@
+# Notices
+
+Timbrescope. Copyright 2026 The Timbrescope Authors. All rights reserved: no licence has been granted for Timbrescope's
+own code and documents.
+
 # Third-party notices
 
 The register map, calibration-page layout and streaming scheme used in `qa403/` follow QuantAsylum's PyQa40x.

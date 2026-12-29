@@ -323,8 +323,8 @@ and the separate checks for a real analyzer, which are for a loopback and for a 
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first: the terms, the house rules, the checks to run and what a change must
-show.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: the terms, the house rules, the checks to run and what a
+change must show.
 
 ## Credits
 
@@ -333,5 +333,7 @@ Copyright (c) 2026 QuantAsylum) and in their [QA40x_BareMetal](https://github.co
 see [NOTICE.md](NOTICE.md). Observations from [ASIO401](https://github.com/dechamps/ASIO401) are cited where they are
 used.
 
-Timbrescope is not affiliated with or endorsed by QuantAsylum. No licence has been chosen for this repository's own
-code yet.
+Timbrescope is not affiliated with or endorsed by QuantAsylum.
+
+Timbrescope has no licence: all rights are reserved. Copyright 2026 The Timbrescope Authors. To use the code beyond
+reading it, or to contribute, agree the terms with the maintainer first ([CONTRIBUTING.md](CONTRIBUTING.md#terms)).

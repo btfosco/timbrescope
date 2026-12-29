@@ -247,7 +247,7 @@ These are recorded so that nobody is misled by them. None is an invitation to ch
 
 - **Package metadata.** `pyproject.toml` says version 0.0.1 and describes only the driver, and `qa403/__init__.py` says
   0.0.1. The program's version is `APP_VERSION` in `app/__init__.py`. The package data in `pyproject.toml` does not
-  list `app/ui/icon.png`, and `pyproject.toml` names no licence. The program runs from a checkout, where none of this has an effect.
+  list `app/ui/icon.png`, and `pyproject.toml` names no licence (Timbrescope has none: [CONTRIBUTING.md](../CONTRIBUTING.md#terms)). The program runs from a checkout, where none of this has an effect.
 - **Python version.** `pyproject.toml` accepts Python 3.9 or later. `app/controller.py` holds an f-string that only
   Python 3.12 or later can read, so the app needs 3.12. The README installs 3.13.
 - **The import cycle** between `qa403`, `dac` and `app` ([above](#the-imports-as-they-are)).
