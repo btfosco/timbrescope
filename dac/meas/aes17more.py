@@ -1481,7 +1481,7 @@ def noise_mod_low(inp: MeasInput) -> Result:
         r = _value(key, label, None if worst is None else worst[1], UNIT_DB, ch, notes=hnotes,
                    reason="fewer than two levels read")
         if not r.is_dash:
-            r = _nmod_headline(r, stands)
+            r = _nmod_headline(r, stands, one_noise=len(set(owns)) <= 1)
         res.readings.append(_finish(r, "6.4.5", ch_base + gap_deps))
         ekey, elabel = "noiseModLowExpected", "Low-level noise modulation unchanging noise would read (10.1)"
         if overall is None:
@@ -1546,21 +1546,25 @@ def _nmod_judged(r: Reading, powers: Sequence[float], owns: Sequence[Optional[fl
         st = Standing("not judged", None, None, "The analyzer's own noise in this band is not known here, so the "
                       "readings are not judged against it.")
         return dataclasses.replace(r, standing=st)
-    margins = [10.0 * math.log10(p) - float(o) for p, o in zip(powers, owns) if p > 0]
-    if not margins:
+    pairs = [(10.0 * math.log10(p) - float(o), p, float(o)) for p, o in zip(powers, owns) if p > 0]
+    if not pairs:
         return r
-    margin = min(margins)
-    own = max(float(o) for o in owns)
-    if margin >= _T.THREE_TIMES_DB:
-        st = Standing("verified", margin, own, f"The lowest reading is {_ST.shown_margin(margin)} clear of the "
-                      f"analyzer's own noise in the band, {_W.db(own, 'dBV')}: verified by the three-times rule.")
-        return dataclasses.replace(r, standing=st)
+    # the smallest margin with its own reading and the analyzer's noise on that reading's range: where the ranges'
+    # noise differs, the reading nearest the analyzer's need not be the lowest one
+    margin, power, own = min(pairs)
     # a ">" bound only on one analyzer baseline: its noise the same at every level. Noise that differs between levels,
     # by however little, can make highest over lowest by itself with the DAC's unchanging [AES17 6.4.5, 5.2.11]
     same = max(owns) == min(owns)
+    who = ("The lowest reading" if power == min(p for _, p, _ in pairs) else
+           f"The reading with the smallest clearance, {_W.db(10.0 * math.log10(power), 'dBV')},")
+    noise = "the analyzer's own noise in the band" + ("" if same else " on its range")
+    if margin >= _T.THREE_TIMES_DB:
+        st = Standing("verified", margin, own, f"{who} is {_ST.shown_margin(margin)} clear of {noise}, "
+                      f"{_W.db(own, 'dBV')}: verified by the three-times rule.")
+        return dataclasses.replace(r, standing=st)
     # a lowest reading under the analyzer's own is below it, never "only -0.3 dB clear" of it (dac.standing._near)
-    near, tail = _ST._near(margin, "the analyzer's own noise in the band", "below", only="only")
-    text = f"The lowest reading is {near}, {_W.db(own, 'dBV')}, {tail}: "
+    near, tail = _ST._near(margin, noise, "below", only="only")
+    text = f"{who} is {near}, {_W.db(own, 'dBV')}, {tail}: "
     if same:
         text += "unchanging noise of the analyzer's can only shrink highest over lowest, so the DAC's is above this."
     else:
@@ -1569,9 +1573,10 @@ def _nmod_judged(r: Reading, powers: Sequence[float], owns: Sequence[Optional[fl
                                bound=">" if same else None)
 
 
-def _nmod_headline(r: Reading, stands: Sequence[Reading]) -> Reading:
+def _nmod_headline(r: Reading, stands: Sequence[Reading], one_noise: bool = True) -> Reading:
     """The largest over the frequencies, judged by the frequencies' own standings: where any is a ">" bound the true
-    largest is at least the largest read, so the headline is one too."""
+    largest is at least the largest read, so the headline is one too. one_noise: the analyzer's own noise is the same
+    at every level, so the smallest clearance is the lowest reading's; where it is not, it may be another's."""
     words = [s.standing.word for s in stands if s.standing is not None]
     limited = [s for s in stands if s.standing is not None and s.standing.word == "limited by the analyzer"]
     if limited:
@@ -1581,8 +1586,9 @@ def _nmod_headline(r: Reading, stands: Sequence[Reading]) -> Reading:
         near = (f"the least {_ST.shown_margin(least.standing.margin_db)} clear" if near.startswith("only")
                 else f"the least is {near}")
         st = Standing("limited by the analyzer", least.standing.margin_db, least.standing.own_db,
-                      f"At {len(limited)} of {len(stands)} frequencies the lowest reading is within the three-times "
-                      f"margin of the analyzer's own noise ({near}): "
+                      f"At {len(limited)} of {len(stands)} frequencies {'the lowest' if one_noise else 'a'} reading is "
+                      f"within the three-times margin of the analyzer's own noise"
+                      f"{'' if one_noise else ' on its range'} ({near}): "
                       + ("the largest is at least this." if bound else "the analyzer's own changes with level."))
         return dataclasses.replace(r, standing=st, bound=bound)
     if "not judged" in words or not words:
@@ -1591,8 +1597,9 @@ def _nmod_headline(r: Reading, stands: Sequence[Reading]) -> Reading:
                                                         "against it."))
     least = min(stands, key=lambda s: s.standing.margin_db)
     return dataclasses.replace(r, standing=Standing("verified", least.standing.margin_db, least.standing.own_db,
-                                                    f"At every frequency the lowest reading is three times or more "
-                                                    f"clear of the analyzer's own noise (the least "
+                                                    f"At every frequency {'the lowest' if one_noise else 'every'} "
+                                                    f"reading is three times or more clear of the analyzer's own noise"
+                                                    f"{'' if one_noise else ' on its range'} (the least "
                                                     f"{_ST.shown_margin(least.standing.margin_db)}): verified."))
 
 

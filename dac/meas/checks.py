@@ -810,7 +810,9 @@ def _k2_part(inp: MeasInput, char: Optional[Characterisation], name: str, part: 
                          else f"the analyzer in loopback, {_A17.held_why(lb)}" if lb_db is None
                          else "the analyzer in loopback")
                 limited_any.append(h)
-                held = f"{_db(top, 'dBc')} ({which}, the larger of the difference and the analyzer in loopback)"
+                # (the larger of the two only where both are known)
+                larger = ", the larger of the difference and the analyzer in loopback" if len(known) == 2 else ""
+                held = f"{_db(top, 'dBc')} ({which}{larger})"
                 # a harmonic at or under that figure is level with it or below it, never "Only -3 dB over" it
                 # (dac.standing._near)
                 near, tail = _ST._near(harm_dbc - top, held, "below")
