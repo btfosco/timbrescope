@@ -10,8 +10,9 @@ What is written:
             'FS  ' 4: the sample rate in hertz                                            [DSDIFF 1.5 §3.2.1]
             'CHNL' 2 + 4 per channel: the channel count, then 'SLFT', 'SRGT' (one channel: 'C000', one of the
                    context-specific ids)                                                  [DSDIFF 1.5 §3.2.2]
-            'CMPR' 20: 'DSD ', then the name "not compressed" as a counted string padded to even length
-                                                                                          [DSDIFF 1.5 §3.2.3]
+            'CMPR' 19: 'DSD ', then the name "not compressed" after its length in one byte; the pad byte that
+                   follows is not in the size (versions up to 0.74.0 wrote 20, and such a file is read too)
+                                                                                          [DSDIFF 1.5 §2.3, §3.2.3]
         'DSD ' the sound data: channel bytes interleaved in the order of 'CHNL', the most significant bit the oldest
                                                                                           [DSDIFF 1.5 §3.3]
 
@@ -39,8 +40,7 @@ def _chunk(ck_id: bytes, payload: bytes) -> bytes:
 
 
 def _counted(text: bytes) -> bytes:
-    s = bytes([len(text)]) + text
-    return s + (b"\0" if len(s) & 1 else b"")
+    return bytes([len(text)]) + text
 
 
 def write_dsdiff(path, bits: np.ndarray, rate: int) -> int:

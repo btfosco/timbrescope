@@ -291,9 +291,10 @@ def test_dsdiff_chunk_sizes_add_up_and_header_fields(tmp_path):
     fs, chnl, cmpr = inner
     assert struct.unpack(">I", raw[fs[2] + 12:fs[2] + 16])[0] == 5644800
     assert raw[chnl[2] + 12:chnl[2] + 12 + chnl[1]] == b"\x00\x02SLFTSRGT"
-    # [DSDIFF 1.5 §3.2.3]: 'DSD ', then the name as a count and its text; the pad byte after the odd-length name is
-    # counted in the chunk's size, as common .dff files do (§3.2.3 itself does not say so)
-    assert raw[cmpr[2] + 12:cmpr[2] + 12 + cmpr[1]] == b"DSD \x0enot compressed\x00"
+    # [DSDIFF 1.5 §2.3, §3.2.3]: 'DSD ', then the name as a count and its text, 19 bytes; the pad byte after them is
+    # not counted in the chunk's size
+    assert raw[cmpr[2] + 12:cmpr[2] + 12 + cmpr[1]] == b"DSD \x0enot compressed"
+    assert raw[cmpr[2] + 31:cmpr[2] + 32] == b"\x00"
     assert 12 + fver[1] + 12 + prop[1] + 12 + snd[1] + 4 == struct.unpack(">Q", raw[4:12])[0]
 
 
