@@ -1973,11 +1973,14 @@ class Controller:
     # -- the analyzer ---------------------------------------------------------------------------------------------------
     UNSAVED = "Connected, but the project file couldn't be written"      # the error line, where a connection's settings could not be saved
 
-    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None, asked384: Optional[dict] = None, back: bool = False) -> dict:
+    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None, asked384: Optional[dict] = None, back: bool = False,
+                expect_serial: Optional[str] = None) -> dict:
         """Connect to the analyzer the settings name, `demo` and `rate` a change of them made with it: saved in the project
         whether it connects or not. Where neither the connection nor the save succeeds, that change is not made. `asked384`
         (patch_settings): a request for 384 kHz made with a switch to this analyzer (_without_384). Refused, as every start is, while
-        the settings from before a sequence's run are not back in force, but for the connection made as they are put back (`back`)."""
+        the settings from before a sequence's run are not back in force, but for the connection made as they are put back (`back`).
+        `expect_serial`: the real analyzer it must be (one a check was made on): another is closed again before it is set
+        up (409 other_analyzer)."""
         with self.lock:
             self._need_idle_analyzer("connect")
             if not back:
@@ -2057,7 +2060,14 @@ class Controller:
                                keepalive_s=P.KEEPALIVE_S, capture_384=False)
                 qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
                 qa.on_lost = self._keepalive_lost(qa)
-                qa.connect()
+                if expect_serial and not a["demo"]:
+                    qa.connect(expect_serial=expect_serial)
+                else:
+                    qa.connect()
+            except OtherUnit:
+                raise refused(409, "other_analyzer", "The analyzer that answered is not the one that was connected, or its serial number "
+                                                     "can't be read, so it was not used. Leave only the analyzer you measure with "
+                                                     "plugged in, and connect again.")
             except AnalyzerNotFound as e:
                 raise refused(409, "analyzer_not_found", str(e), demoAvailable=True)
             except AnalyzerBusy as e:
@@ -9008,8 +9018,10 @@ class Controller:
         baseline for this rate (a stub where none is saved yet), and the driver's wait follows it on "Measured" (1.5
         times the longest figure timed at this rate, never under 45 s: BL.relock_of). A timing that never holds steady is
         saved beside the figure and replaces none; one in which the tone never arrives saves nothing (409 no_tone). The
-        loopback, hookup confirmed (a tone plays), and what is in it taking the tone (_need_relock_tone_ok); not in demo
-        mode. A minute or two: the lock is held only to start and to save the figure, so the rest of the app answers
+        loopback, hookup confirmed (a tone plays), and what is in it taking the tone (_relock_refusal: asked at the start,
+        again just before the tone is armed, and before every reading, as a divider's rating can be typed without the
+        hookup's confirmation lapsing); at 192 kHz or below, as 384 kHz is capture only; not in demo mode. Both
+        connections open the analyzer it started on and no other (409 other_analyzer). A minute or two: the lock is held only to start and to save the figure, so the rest of the app answers
         meanwhile; other uses of the analyzer are refused (busy), and
         Outputs off, withdrawing the hookup, or the confirmation it started under lapsing or being replaced stops it
         (409 relock_stopped, nothing saved; the confirmation's identity is checked before the tone is armed and under the
@@ -9025,8 +9037,10 @@ class Controller:
             self._need_analyzer_source("Measuring the relock")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first: measuring the relock plays a tone.")
-            self._need_relock_tone_ok()
             rate0 = int(a["rate"])
+            if rate0 == P.CAPTURE_RATE:
+                raise ApiError(409, "capture_only", "384 kHz is capture only: measuring the relock plays a tone. Choose 192 kHz or lower.")
+            self._need_relock_tone_ok()
             other = BL.relock_away(rate0)
             self._stop_live_and_idle(None)             # a measurement: live stops and a view held from it goes, as for a run
             wiring = ST.wiring(self.settings["path"])
@@ -9035,22 +9049,25 @@ class Controller:
             conf = self.hookup                         # the confirmation it runs under: lapsed or replaced, the timing stops
             self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz for "
                                   f"{self.RELOCK_AWAY_S:g} s with the outputs silent, and back, then THD+N read until it holds steady.")
-            self.connect(rate=other)
+            unit = self.qa.info.serial if self.qa is not None and self.qa.info else None      # the one it is checked on
+            try:
+                self.connect(rate=other, expect_serial=unit)
+            except ApiError:                               # nothing timed: the settings name the rate it started at
+                self._rate_named(rate0)
+                raise
+            if unit is None and self.qa is not None and self.qa.info:
+                unit = self.qa.info.serial                 # (none was connected: the one that answered)
             stop = self._relocking = threading.Event()     # the analyzer busy from here; Outputs off and the hookup withdrawn set it
             self._bump()
         def back() -> None:
             # (the lock held) back to the rate it started at, whatever ended the wait
             self._relocking = None
             try:
-                self.connect(rate=rate0)
+                self.connect(rate=rate0, expect_serial=unit)
             except ApiError:
                 if not stop.is_set():
                     raise
-                try:                                       # (stopped as the app quits: the settings name the rate it started at)
-                    self.settings["analyzer"]["rate"] = rate0
-                    self._save_settings()
-                except Exception:                          # noqa: BLE001
-                    pass
+                self._rate_named(rate0)                    # (stopped as the app quits: the settings name the rate it started at)
         try:
             self._relock_sleep(stop, self.RELOCK_AWAY_S)   # the clock held at the other rate, nothing playing, without the lock
         except BaseException:
@@ -9061,13 +9078,18 @@ class Controller:
         # what reaches the input read: the level played, less the attenuator the hookup declares after the outputs and one
         # leg's 6 dB where a balanced output feeds unbalanced inputs, plus that input's Probe / preamp gain
         heard_on = "L" if "L" in chans else "R"
-        expect = (self.RELOCK_TONE_DBV - pad + ext[0 if heard_on == "L" else 1]
-                  - (6.0206 if wiring["out"] == "balanced" and wiring["in"] == "unbalanced" else 0.0))
+        expect = self.RELOCK_TONE_DBV - pad + ext[0 if heard_on == "L" else 1] - self._one_leg_db(self.settings)
+        unfit: List[ApiError] = []                         # the refusal its tone met on the way, if any
 
         def holds() -> bool:
             with self.lock:                                # the confirmation it started under no longer standing (lapsed or
-                return bool(self.qa is qa and qa.connected and self.hookup is conf     # replaced) ends it too, and a lost
-                            and self.hookup_info()["confirmed"])                     # analyzer
+                if not (self.qa is qa and qa.connected and self.hookup is conf         # replaced) ends it too, a lost
+                        and self.hookup_info()["confirmed"]):                        # analyzer, and a rating typed since
+                    return False                                                     # that its tone is over
+                wrong = self._relock_refusal()
+                if wrong is not None:
+                    unfit.append(wrong)
+                return wrong is None
         tripped = None
         reads: List[dict] = []
         out = None
@@ -9079,6 +9101,7 @@ class Controller:
                                                           "hookup withdrawn, changed or confirmed again) before its first "
                                                           "reading: nothing was saved. The wait after a rate change is as it "
                                                           "was.")
+                self._need_relock_tone_ok()                # (a rating typed while the clock was away doesn't end the confirmation)
                 qa = self.qa
                 qa.relock_s = 0.0                          # the readings are what time it
                 self._bench_bare(qa)                       # the loopback: -10 dBV played as asked, read as heard
@@ -9102,6 +9125,11 @@ class Controller:
                 if not (self.qa is qa and qa.connected):
                     raise ApiError(409, "not_connected", "The analyzer stopped answering during the relock measurement: nothing "
                                                          "was saved.")
+                if unfit:
+                    raise ApiError(409, "relock_stopped", f"The relock measurement was stopped after {len(reads)} "
+                                                          f"reading{'s' if len(reads) != 1 else ''}, and nothing was saved: a "
+                                                          "setting changed, and its tone may be too much for what is connected. "
+                                                          + unfit[0].message.replace(" Nothing was played.", ""), to=unfit[0].extra.get("to"))
                 if stop.is_set() or self.hookup is not conf:
                     raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the "
                                                           f"hookup withdrawn, changed or confirmed again) after {len(reads)} "
@@ -9146,24 +9174,55 @@ class Controller:
                 self._bump()
         return out
 
-    def _need_relock_tone_ok(self) -> None:
-        """(the lock held) The relock's tone refused, before anything changes or plays, where the bench may not take it:
-        by the rule the loopback sequences are refused by where the Project page names a device or the jig (409
-        wrong_bench: what the tone would put into a device's load isn't known before it plays), and in a loopback, where
-        the level that comes back is known, by the rule of a level set at the output (setup_problem, as Level &
-        distortion's: 400 drive_unmet, more than a divider before the inputs or the inputs themselves take).
-        The project's ceiling is never under CEILING_DBV, and the outputs are armed for the tone's own level."""
+    def _rate_named(self, rate: int) -> None:
+        """(the lock held) The settings name this rate again, where a connection at another one came to nothing."""
+        try:
+            self.settings["analyzer"]["rate"] = rate
+            self._save_settings()
+        except Exception:                                  # noqa: BLE001
+            pass
+
+    @staticmethod
+    def _one_leg_db(s: dict) -> float:
+        """How far under a balanced output's level what reaches the inputs is, dB: one leg's 6.02 where the inputs are
+        unbalanced, else 0."""
+        w = ST.wiring(s["path"])
+        return 6.0206 if w["out"] == "balanced" and w["in"] == "unbalanced" else 0.0
+
+    def _tone_problem(self, s: dict, dbv: float) -> Optional[dict]:
+        """(the lock held) What setup_problem finds against a 1 kHz sine that puts `dbv` on the analyzer's outputs of a loop
+        with settings `s`: more than a divider before the inputs, or the inputs, take. Of the parts before the inputs, only
+        those on the channels that play count, and of a balanced output only the leg unbalanced inputs hear."""
+        s = copy.deepcopy(s)
+        chans = self.hookup_outputs(s)
+        ext = dict(zip("LR", E.ext_db(s)))
+        if len(chans) == 1:                                # (the other input's part is out of this tone's way)
+            s["path"]["ext" + ("R" if chans == "L" else "L")] = ext[chans]
+        s["thd"].update(wave="Sine", freq=self.RELOCK_TONE_HZ, drive="Output volts", outV=10 ** ((dbv - self._one_leg_db(s)) / 20))
+        return self.setup_problem("thd", s)
+
+    def _relock_refusal(self) -> Optional[ApiError]:
+        """(the lock held) The refusal of the relock's tone where the bench may not take it, or None: by the rule the
+        loopback sequences are refused by where the Project page names a device or the jig (409 wrong_bench: what the
+        tone would put into a device's load isn't known before it plays), and in a loopback, where the level that comes
+        back is known, by the rule of a level set at the output (_tone_problem, as Level & distortion's: 400
+        drive_unmet). The project's ceiling is never under CEILING_DBV, and the outputs are armed for the tone's own
+        level."""
         wrong = self._wrong_bench({"name": "Measuring the relock", "session": {"dut": "none"}})
         if wrong is not None:
+            return wrong
+        found = self._tone_problem(self.settings, self.RELOCK_TONE_DBV - E.pad_db(self.settings))      # (played bare: _bench_bare)
+        if not found:
+            return None
+        return ApiError(400, found["code"], f"Measuring the relock plays 1 kHz at {self.RELOCK_TONE_DBV:g} dBV: {found['say']} "
+                                            "For this measurement, take out what is fitted before the inputs and "
+                                            "set Probe / preamp gain to 0 dB.", to="signal")
+
+    def _need_relock_tone_ok(self) -> None:
+        """(the lock held) _relock_refusal, raised."""
+        wrong = self._relock_refusal()
+        if wrong is not None:
             raise wrong
-        s = copy.deepcopy(self.settings)
-        s["thd"].update(wave="Sine", freq=self.RELOCK_TONE_HZ, drive="Output volts",
-                        outV=10 ** ((self.RELOCK_TONE_DBV - E.pad_db(s)) / 20))      # (played bare: _bench_bare)
-        found = self.setup_problem("thd", s)
-        if found:
-            raise ApiError(400, found["code"], f"Measuring the relock plays 1 kHz at {self.RELOCK_TONE_DBV:g} dBV: {found['say']} "
-                                                       "For this measurement, take out what is fitted before the inputs and "
-                                                       "set Probe / preamp gain to 0 dB.", to="signal")
 
     RELOCK_TONE_HZ = 1000.0        # the tone the relock is timed with (measure_relock's and the characterisation's) ...
     RELOCK_TONE_DBV = -10.0        # ... at this level, read on the 0 dBV range
@@ -9294,6 +9353,25 @@ class Controller:
     PATH_PROBE_HZ = 1000.0
     PATH_PROBE_DBV = -20.0
 
+    def _need_path_tone_ok(self, what: str) -> None:
+        """(the lock held) measure_path's tone refused, before anything plays, where it is more than a divider before the
+        inputs or the inputs themselves take (400 drive_unmet), on the channels it plays. The part being measured is never
+        counted on to bring the level down: its figure is what isn't known. So an attenuator after the outputs counts for
+        nothing, and a divider being measured is held to its rating with the whole level on it; a gain typed before the
+        inputs counts as typed. The Project page's device doesn't matter: it is out of the loop."""
+        s = copy.deepcopy(self.settings)
+        s["session"].update(dut="none", load=0)
+        s["path"]["pad"] = 0
+        if what == "divider":                              # (a hair under 0 dB: a divider, so its rating counts)
+            for k, v in zip(("extL", "extR"), E.ext_db(s)):
+                s["path"][k] = v if v > 0 else -1e-9
+        found = self._tone_problem(s, self.PATH_PROBE_DBV)
+        if found:
+            raise ApiError(400, found["code"], f"Measuring the path plays 1 kHz at {self.PATH_PROBE_DBV:g} dBV: {found['say']} " +
+                           ("Type its gain on Signal path instead." if what == "divider" else
+                            "Take out what is fitted before the inputs and set Probe / preamp gain to 0 dB, or type the "
+                            "attenuation on Signal path instead."), to="signal")
+
     def measure_path(self, what: str, by: Optional[str] = None) -> dict:
         """Measure the attenuator after the outputs ("pad") or the gain before the inputs ("divider") instead of typing
         it (E4): with that part alone in the loop (the device out), a 1 kHz tone at PATH_PROBE_DBV plays on the outputs
@@ -9301,7 +9379,7 @@ class Controller:
         level against the generator is its gain. The figure goes into the path settings (pad: the mean of the channels
         played, as attenuation; divider: Probe / preamp gain (L) and/or IN R, one each for the channels played, the other left
         as typed) and is kept with the project (session pathMeasured) with the time, the channels and the readings. The
-        hookup must be confirmed with the part in the loop."""
+        hookup must be confirmed with the part in the loop, and the parts must take the tone (_need_path_tone_ok)."""
         if what not in ("pad", "divider"):
             raise ApiError(400, "bad_part", "what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs).")
         with self.lock:
@@ -9310,6 +9388,7 @@ class Controller:
             self._need_analyzer_source("Measuring the path")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
+            self._need_path_tone_ok(what)
             qa = self._need_qa()                       # 409 not_connected with none, as a run says
             self._stop_live_and_idle(None)             # live and the tone between runs stop first, as for a run
             w = dict(ST.wiring(self.settings["path"]), channels=self.hookup_outputs(self.settings))    # the outputs the hookup names
