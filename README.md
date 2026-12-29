@@ -317,6 +317,9 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 | The QA451 load | Not supported |
 | A signed installer | Not yet: Timbrescope runs from this checkout |
 
+What comes next, and roughly when, is in [docs/plan.md](docs/plan.md): the coming releases in order, with an estimated
+date for each.
+
 ## How it fits together
 
 | Part | What it is |
@@ -325,7 +328,7 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 | `dac/` | What is special to DACs: test signals and files, playing to a device, simulated DACs, and the DAC measurements |
 | `app/` | The Mac app: a controller behind a local HTTP API, with the window as one client |
 | `app/ui/help.json` | The Guide: notes, page guides, tutorial, glossary and handbook |
-| `docs/` | The documents: what each one holds is in [docs/README.md](docs/README.md). Two of them are records: `changes.md` (every release) and `backlog.md` (what is open) |
+| `docs/` | The documents: what each one holds is in [docs/README.md](docs/README.md). Three of them are records: `changes.md` (every release), `backlog.md` (what is open) and `plan.md` (what comes next, and roughly when) |
 | `scripts/` | Checks for developers, checks for a real analyzer, the app builder: see [scripts/README.md](scripts/README.md) |
 | `tests/` | Tests on the simulated analyzer: see [tests/README.md](tests/README.md) |
 | `captures/` | History: summaries, figures and pictures from the bench, and three recordings, all of November 2026 |
