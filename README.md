@@ -9,26 +9,47 @@ DAC. Some measurements have so far run only on the simulated analyzer (see [Stat
 
 ## What it measures
 
+Every measurement page of the program is listed here: sixteen for analogue devices, six more for DACs.
+
 | Measurement | What it covers |
 |---|---|
-| Level & distortion | Level, THD, THD+N, SNR, SINAD, ENOB, harmonics to H20, the residual; live |
-| Frequency response | Sweep, stepped tones or noise; gain, phase, group delay, impulse response, step response; RIAA for phono stages |
-| Noise & hum | Weighted and unweighted noise, hum, noise density, spectrogram; live |
-| Stepped frequency sweep, Stepped level sweep | THD+N, harmonics, gain and phase; levels in volts or watts at the output |
-| Crosstalk sweep | Crosstalk vs frequency |
-| Output & input impedance | Output impedance, damping factor, input impedance |
-| CMRR | Rejection of common-mode signals |
+| Level & distortion | Level, THD, THD+N, SNR, SINAD, ENOB; harmonics to H20 with their phase; crosstalk; 1/N-octave bands; the waveform with a trigger; the residual; X–Y; live, with peak hold and a recorder |
+| Frequency response | Stepped tones, noise, or log sweeps (averaged, with coherence); gain, phase, Bode, group and phase delay, impulse response, step response, a spectrogram of the sweep, harmonics against frequency, Nyquist and Nichols plots; RIAA for phono stages |
+| Noise & hum | Noise in a band, unweighted or weighted (A, C, ITU-R 468, CCIR-ARM, CCIR-RMS, RIAA or a curve of your own); hum lines; noise density; spectrogram; live; cross-correlation averaging through a splitter |
+| Stepped frequency sweep | THD+N, harmonics, gain and phase against frequency, with a noise-floor trace; levels in volts or watts at the output; can record tones from an external source (a test record, a CD, a tape, a DAC playing a file) |
+| Stepped level sweep | THD+N, harmonics, gain and phase against level, with a noise-floor trace; levels in volts or watts at the output |
+| Crosstalk sweep | Crosstalk against frequency, stepped or swept |
+| Output & input impedance | Output impedance and damping factor from two loads; input impedance through a known series resistor |
+| CMRR | Common-mode rejection |
 | Square & triangle response | Rise time, overshoot, ringing, tilt |
-| IMD | SMPTE, DIN, CCIF, DIM, multitone, noise power ratio |
-| Maximum output | The level at a given distortion, including CEA-2006 bursts |
-| Data logging | Readings at set intervals or by hand |
+| IMD | Intermodulation: SMPTE, DIN, CCIF, DIM, tones of your own, multitone, noise power ratio, three tones; against level or frequency |
+| Maximum output | The level at a given distortion: at one frequency, across the band, or with bursts based on CEA-2006 |
+| Data logging | Readings over time, at set intervals or by hand |
 | Switching transients | The largest excursion at switch-on, switch-off, a relay or a mute |
-| Wow & flutter | From a test record's or tape's tone |
-| Signal generator | Sines, two tones, bursts, AM, FM, noise, WAV files |
-| Impedance | A part's impedance, through a series-resistor jig |
-| DACs, PCM and DSD | AES17-2020's measurements and more, the signal path checked on every run |
-| Impulse & step response of a DAC | From one test file, played on this computer or on any player: how long the filter rings before and after the peak, and how far a step overshoots |
-| Test sequences | A kind of device measured as one job, with limits; built in or your own |
+| Wow & flutter | From a test tone on a record or tape: weighted and unweighted peak and RMS, the speed error, the speed's spectrum |
+| Signal generator | Sines, two tones, bursts, AM, FM, noise, a WAV file |
+| Impedance | A part's impedance against frequency, through a series-resistor jig |
+
+For a DAC (PCM and DSD), Timbrescope supplies the digital test signals and the analyzer only listens. Level &
+distortion, Noise & hum, the stepped sweeps, Crosstalk sweep, IMD and Data logging measure a DAC too; these six pages
+are for DACs only:
+
+| DAC measurement | What it covers |
+|---|---|
+| DAC: device and path | The maximum input level and the output there, the gain, the DAC's clock against the analyzer's, DSD's offset against PCM; the signal path checked by measurement on every run |
+| Noise modulation | Whether the noise changes with the signal: signal modulation noise and low-level noise modulation, both from AES17-2020 |
+| Out-of-band tests | Out-of-band noise, images, the reconstruction filter's pass band, edge, ripple and stop band, intersample peaks and headroom, the impulse and step, compression at full scale against frequency |
+| Low-level signals | A −90.31 dBFS tone as an averaged waveform, a monotonicity staircase, a small tone on DC offsets, the offset sweep for idle tones, a test for a shortened word |
+| J-test & jitter | The J-test with a high and a mid-band tone: sidebands read as jitter |
+| Impulse & step response | From one test file, played on this computer or on any player: how long the filter rings before and after the peak, and how far a step overshoots |
+
+The DAC pages follow AES17-2020 where it has a method: maximum levels, gain and compression, frequency response, gain
+matching, interchannel phase, polarity, THD+N (also against frequency and level), dynamic range, idle channel noise,
+crosstalk, difference-frequency and modulation distortion, gain non-linearity, gain stability, power-line products,
+phase linearity and group delay, images and overload. Every headline figure is compared with the analyzer's own,
+which Characterise on the Analyzer page measures.
+
+**Test sequences** run a kind of device as one job, with limits: built in, or your own.
 
 [docs/measurements.md](docs/measurements.md) describes each measurement in full, with the tools for reading results,
 the window and how Timbrescope names standards.
