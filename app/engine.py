@@ -6208,7 +6208,7 @@ def _group_delay(f, phase_deg) -> list:
 
 
 PASSBAND = (100.0, 10000.0)        # the band whose median gain the corners are read against (a decade about 1 kHz)
-INVERSION_UNCLEAR_DEG = 20.0       # a loop's in-band phase this near +/-90 degrees leaves its inversion in doubt
+INVERSION_UNCLEAR_DEG = 45.0       # a loop's phase, less what its gain accounts for, this near +/-90 degrees: the inversion in doubt
 IR_EDGE = 0.15                     # the impulse and step views roll off as a Gaussian, -3 dB at 0.15 x the rate (as the
                                    # square wave's stimulus does): a flat device's step doesn't overshoot
 IR_TOP = 0.35                      # ... and no higher than this fraction of the sweep's top: past the sweep there is nothing,
@@ -6367,15 +6367,44 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
     return out
 
 
-def loop_margins(f, gain_db, phase_deg) -> dict:
-    """A feedback loop's stability from its measured loop gain T: where |T| falls through 1 above and below the band
-    (a valve amplifier's loop gain falls at both ends, through coupling capacitors and the output transformer's
-    inductance below, its leakage and the valves' capacitances above), the phase margin there (180 degrees less
-    |phase|), the gain margin where the phase reaches -180 (above) or +180 (below), and how close T comes to -1.
+def _slope_phase(f, gain_db) -> Tuple[np.ndarray, np.ndarray]:
+    """The phase, degrees, that a loop's gain accounts for by its slope alone (Bode's relation between gain and phase:
+    -90 degrees for each 20 dB a decade it falls, weighed by how near in frequency the slope is), at points an even step
+    of log frequency apart: (log f, phase). Beyond the sweep the slope at its ends is taken to go on. What a loop's phase
+    holds over this is a delay's, or half a turn where the measurement holds the inversion."""
+    lf, a = np.log(f), np.asarray(gain_db, dtype=float) * math.log(10) / 20
+    m = max(8, int(math.ceil((lf[-1] - lf[0]) / (math.log(2) / 48))))              # 48 steps an octave
+    u = np.linspace(lf[0], lf[-1], m + 1)
+    h = float(u[1] - u[0])
+    d = np.diff(np.interp(u, lf, a))
+    k, pad = max(1, int(round(math.log(2) / 2 / h))), int(round(math.log(100) / h))
+    d = np.concatenate([np.full(pad, d[:k].mean()), d, np.full(pad, d[-k:].mean())])
+    lag = np.abs(np.arange(1 - len(d), len(d))) * h
+    lag[len(d) - 1] = 1.0                                                          # (its own step: the mean over it, below)
+    w = -np.log(np.tanh(lag / 2))
+    w[len(d) - 1] = math.log(4 / h) + 1
+    ph = [float(np.dot(d, w[len(d) - 1 - i:2 * len(d) - 1 - i])) / math.pi for i in range(pad, pad + m)]
+    return (u[:-1] + u[1:]) / 2, np.degrees(ph)
 
-    The phase is unwrapped from the band outward. Whether the measurement includes the loop's inversion is read from
-    the phase where the loop gain is largest: near 180 degrees (an injection measurement reads -T, the voltage
-    returning over the voltage going in) it is taken out; near 0 (a broken loop, A x beta) it is left."""
+
+def loop_margins(f, gain_db, phase_deg) -> dict:
+    """A feedback loop's stability from its measured loop gain T: where |T| crosses 1 above and below the band (a valve
+    amplifier's loop gain falls at both ends, through coupling capacitors and the output transformer's inductance below,
+    its leakage and the valves' capacitances above), the phase margin there (how far the phase is from +/-180 degrees),
+    the gain margin where the phase reaches -180 (above) or +180 (below), and how close T comes to -1.
+
+    The phase is unwrapped from the band outward. Whether the measurement includes the loop's inversion (an injection
+    measurement reads -T, the voltage returning over the voltage going in; a broken loop reads T, A x beta) is read where
+    the band's loop gain is largest, from the phase there less the phase the gain's own slope accounts for (_slope_phase):
+    near 180 degrees the inversion is in it and is taken out; near 0 it is not. The phase alone does not tell: two poles
+    under the band put T itself near -180 there. Nearer to +/-90 than INVERSION_UNCLEAR_DEG allows, it can't be told
+    (inversionUnclear): nothing that depends on it is given (None), and the phase stays as measured.
+
+    On each side of the band every crossing in the sweep counts, and each margin is the smallest: a resonance can take
+    the gain over 1 again with less phase left. A phase margin is negative where the phase has passed 180 degrees over 0
+    dB and not come back (a loop that would oscillate). A gain margin under 0 dB with every such pass come back is a
+    conditionally stable loop's (`conditional`): how far the loop gain may fall. A sweep that ends over 0 dB hasn't seen
+    its last crossover: no phase margin, pmAtMost what those seen allow."""
     f = np.asarray(f, dtype=float)
     g = np.asarray(gain_db, dtype=float)
     ph = np.asarray(phase_deg, dtype=float)
@@ -6387,32 +6416,61 @@ def loop_margins(f, gain_db, phase_deg) -> dict:
     ph = np.degrees(np.unwrap(np.radians(ph)))
     band = (f >= PASSBAND[0]) & (f <= PASSBAND[1])
     i0 = int(np.argmax(np.where(band, g, -np.inf))) if band.sum() >= 3 else int(np.argmax(g))
-    k = int(round(ph[i0] / 180.0))
-    ph_raw_i0 = float(ph[i0])
-    ph = ph - 180.0 * k                                   # the band's phase near 0: T itself, not -T
-    T = 10 ** (g / 20) * np.exp(1j * np.radians(ph))
     lf = np.log(f)
+    u, own = _slope_phase(f, g)
+    near = np.abs(u - lf[i0]) <= max(math.log(2), float(np.min(np.abs(u - lf[i0]))))      # an octave either way
+    over = float(np.median((np.interp(u, lf, ph) - own)[near]))
+    k = int(round(over / 180.0))
+    unclear = bool(abs(over - 180.0 * k) > 90.0 - INVERSION_UNCLEAR_DEG)
+    if unclear:
+        k = 2 * int(round(float(ph[i0]) / 360.0))         # whole turns only: the phase as measured
+    ph = ph - 180.0 * k                                   # T itself, not -T
+    T = 10 ** (g / 20) * np.exp(1j * np.radians(ph))
 
     def side(step):
+        end = -1 if step > 0 else 0
         s = {"crossHz": None, "pm": None, "gmHz": None, "gm": None,
-             "endHz": num(float(f[-1 if step > 0 else 0]), 4), "endDb": num(float(g[-1 if step > 0 else 0]), 3)}
-        limit = -180.0 if step > 0 else 180.0
+             "endHz": num(float(f[end]), 4), "endDb": num(float(g[end]), 3)}
+        if unclear:
+            return s
+        turn = lambda p: math.floor((p + 180.0) / 360.0)       # noqa: E731  how often +/-180 degrees was passed on the way to p
+        under = turn(ph[i0]) if g[i0] < 0 else 0               # ... and of those, how often with |T| under 1 (harmless)
+        cross, turns, count, was = [], [], 0, bool(g[i0] >= 0)
         i = i0
         while 0 <= i + step < len(f):
             j = i + step
-            if s["crossHz"] is None and g[j] < 0 <= g[i]:
-                t = g[i] / (g[i] - g[j])
-                p = ph[i] + t * (ph[j] - ph[i])
-                s["crossHz"] = num(float(np.exp(lf[i] + t * (lf[j] - lf[i]))), 4)
-                s["pm"] = num(180.0 - abs(p), 2)
-                s["crossPhase"] = num(p, 2)
-            if s["gmHz"] is None and (ph[j] - limit) * (ph[i] - limit) <= 0 and ph[j] != ph[i]:
-                t = (limit - ph[i]) / (ph[j] - ph[i])
-                s["gmHz"] = num(float(np.exp(lf[i] + t * (lf[j] - lf[i]))), 4)
-                s["gm"] = num(-(g[i] + t * (g[j] - g[i])), 2)
-            if s["crossHz"] is not None and s["gmHz"] is not None:
-                break
+            at = []
+            if (g[i] >= 0) != (g[j] >= 0):
+                at.append((g[i] / (g[i] - g[j]), None))
+            a, b = turn(ph[i]), turn(ph[j])
+            for n in range(min(a, b) + 1, max(a, b) + 1):
+                at.append(((360.0 * n - 180.0 - ph[i]) / (ph[j] - ph[i]), 360.0 * n - 180.0))
+            for t, limit in sorted(at, key=lambda x: x[0]):
+                hz = float(np.exp(lf[i] + t * (lf[j] - lf[i])))
+                if limit is None:
+                    p = float(ph[i] + t * (ph[j] - ph[i]))
+                    left = abs(p % 360.0 - 180.0)
+                    cross.append((left if turn(p) == under else -left, hz, p))
+                else:
+                    db = float(g[i] + t * (g[j] - g[i]))
+                    if db < 0:
+                        under += 1 if b > a else -1
+                    if db < 0 or limit * step < 0:             # (over 0 dB, -180 above the band and +180 below it alone)
+                        turns.append((-db, hz))
+            if abs(g[j]) > 0.1 and (g[j] >= 0) != was:         # (noise about 0 dB isn't a crossover each time)
+                count, was = count + 1, not was
             i = j
+        if cross and g[end] < 0:
+            pm, hz, p = min(cross)
+            s.update(crossHz=num(hz, 4), pm=num(pm, 2), crossPhase=num(p, 2), crossings=max(1, count))
+        elif cross:
+            s["pmAtMost"] = num(min(cross)[0], 2)
+        if turns:
+            stable = bool(g[end] < 0 and turn(ph[end]) == under)      # every pass of 180 degrees over 0 dB came back
+            gm, hz = min(turns, key=(lambda x: abs(x[0])) if stable else (lambda x: x[0]))
+            s.update(gm=num(gm, 2), gmHz=num(hz, 4))
+            if stable and gm < 0:
+                s["conditional"] = True
         return s
     # the closest approach to -1: between the grid's points as well (on the grid alone a distance of 0.111 read 0.134
     # at the default length and 0.200 at 1/3 octave), the response taken straight between neighbours
@@ -6426,17 +6484,14 @@ def loop_margins(f, gain_db, phase_deg) -> dict:
         dist = abs(-1 - (a + s_ * v))
         if dist < best[0]:
             best = (float(dist), float(math.exp(lf[i] + s_ * (lf[i + 1] - lf[i]))))
-    # whether the loop's inversion is in the measurement is read from the band's phase (near 0: T; near 180: -T): within
-    # INVERSION_UNCLEAR_DEG of +/-90 it can't be told, and the margins may be read on the wrong branch
-    r90 = abs(((ph_raw_i0 + 90.0) % 180.0) - 90.0)
-    unclear = bool(r90 > 90.0 - INVERSION_UNCLEAR_DEG)
     t1 = _interp(f, g, 1000.0)
     p1 = _interp(f, ph, 1000.0)
-    fb1 = abs(1 + 10 ** (t1 / 20) * np.exp(1j * math.radians(p1))) if t1 is not None and p1 is not None else None
-    out.update(ok=True, inverted=bool(k % 2), peak={"hz": num(float(f[i0]), 4), "db": num(float(g[i0]), 3)},
+    fb1 = abs(1 + 10 ** (t1 / 20) * np.exp(1j * math.radians(p1))) if t1 is not None and p1 is not None and not unclear else None
+    out.update(ok=True, inverted=None if unclear else bool(k % 2), peak={"hz": num(float(f[i0]), 4), "db": num(float(g[i0]), 3)},
                loop1k=num(t1, 3), feedback1k=num(20 * math.log10(fb1), 3) if fb1 else None,
-               above=bool(g[i0] >= 0), hf=side(1), lf=side(-1), inversionUnclear=unclear,
-               closest={"dist": num(best[0], 4), "hz": num(best[1], 4), "peakingDb": num(-20 * math.log10(max(best[0], 1e-9)), 2)})
+               above=bool(np.max(g) >= 0), hf=side(1), lf=side(-1), inversionUnclear=unclear,
+               closest={"dist": None, "hz": None, "peakingDb": None} if unclear else
+               {"dist": num(best[0], 4), "hz": num(best[1], 4), "peakingDb": num(-20 * math.log10(max(best[0], 1e-9)), 2)})
     out["_phase"] = ph
     return out
 

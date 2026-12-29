@@ -675,6 +675,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             lv("  feedback at 1 kHz", lambda v: v["feedback1k"], 2, "dB")
             for k, word, ph in (("hf", "above", "−180°"), ("lf", "below", "+180°")):
                 lv(f"Loop crossover {word} the band", lambda v: v[k]["crossHz"], 1, "Hz")
+                for i, c in enumerate("LR", 1):
+                    n = ((lp.get(c) or {}).get(k) or {}).get("crossings") or 1
+                    if n > 1:
+                        rows[-1][i] += f" (the smallest phase margin of {n} crossovers)"
                 lv("  phase margin", lambda v: v[k]["pm"], 1, "°")
                 lv(f"Loop phase {ph} {word} the band", lambda v: v[k]["gmHz"], 1, "Hz")
                 lv("  gain margin", lambda v: v[k]["gm"], 1, "dB")
