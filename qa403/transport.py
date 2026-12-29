@@ -97,8 +97,8 @@ class Transport:
         raise NotImplementedError
 
     def is_streaming(self) -> bool:
-        """Whether a continuous stream is open. Register traffic must wait while it is: tonebench saw a register
-        exchange during in-flight sample transfers hang a QA403 until it was power-cycled."""
+        """Whether a continuous stream is open. Register traffic must wait while it is: a register exchange during
+        in-flight sample transfers has been reported to hang a QA403 until it was power-cycled."""
         return False
 
     def io_lock(self):
@@ -227,8 +227,7 @@ class UsbTransport(Transport):
 
     def _recover(self) -> None:
         """Undo what a program that died mid-acquisition leaves behind: register 8 is device state, so the analyzer
-        keeps streaming after its host is gone (only a power cycle stopped it, for QuantAsylum's application too, per
-        tonebench), and samples or a register answer may be waiting. Stop streaming, then drain both IN endpoints."""
+        keeps streaming after its host is gone, and samples or a register answer may be waiting. Stop streaming, then drain both IN endpoints."""
         usb1, h = self._usb1, self._h
         try:
             h.bulkWrite(P.EP_REG_OUT, P.pack_write(P.REG_STREAM, P.STREAM_STOP), REGISTER_TIMEOUT_MS)

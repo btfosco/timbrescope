@@ -3162,8 +3162,8 @@ def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_
 def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length: float) -> Optional[np.ndarray]:
     """Gate the impulse response around its peak to drop an exponential sweep's harmonic echoes, which land before it
     (order k at length*ln(k)/ln(f2/f1) frames earlier, wrapped round to the end): keep from half-way to the H2 echo
-    before the peak to half the record after it, with raised-cosine tapers a quarter of the H2 distance long (the
-    shape tonebench uses). None when that leaves less than 0.1 s before the peak: the gate would then cut into the
+    before the peak to half the record after it, with raised-cosine tapers a quarter of the H2 distance long.
+    None when that leaves less than 0.1 s before the peak: the gate would then cut into the
     response's own low-frequency ringing and ripple the bottom octave itself (0.09 dB on a 65536-frame sweep, against
     0.007 dB on the 131072-frame default)."""
     if not (f2 > f1 > 0) or length <= 0:

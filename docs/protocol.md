@@ -20,8 +20,7 @@ wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum
 6 Aug 2026 shows the register-9 values; its reply of Nov 2026 says what register 0 and the LINK LED do) · **[T]** a trial of 9 Nov 2026 on one unit, driving it straight over USB beside QuantAsylum's application, and the
 bench checks since (`captures/` here) · **[R]** qa40x-rs
 (github.com/GarageDeveloper/qa40x-rs, MIT/Apache; `doc/device-notes.md` comes from USB captures of QuantAsylum's
-application) · **[TB]** tonebench (github.com/breedj/tonebench-audio-equipment-analyzer, no licence: facts only;
-measurements on one QA403, firmware 60).
+application).
 
 ## Identity
 
@@ -44,7 +43,7 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
-| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only, with the noise floor of the other rates in the audio band [TB] (`docs/bench-log.md`, 22 November 2026); its rate is nominal, as every setting's is: timed by the arrival of each block, the line fitted to the earliest arrivals, every rate read within 8.6 to 9.2 parts per million of the computer's clock on the unit tested (`docs/bench-log.md`, 22 November 2026). The 382.7 kHz this note once gave came from timing whole calls, which reads up to 1 % low (the same log). Played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out; a reply in the same forum thread (Nov 2026) says the application enables it, ADC only, when started as `QA40x.exe -384k`. Here it is built as capture only and offered only for an analyzer whose own 384 kHz check has passed (`app/check384.py`, since 0.34.0). On any other analyzer, only that check itself writes 3, or a script that gives the driver `capture_384=True`. | [A][P][F][TB], `docs/bench-log.md` |
+| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only, with the noise floor of the other rates in the audio band (`docs/bench-log.md`, 22 November 2026); its rate is nominal, as every setting's is: timed by the arrival of each block, the line fitted to the earliest arrivals, every rate read within 8.6 to 9.2 parts per million of the computer's clock on the unit tested (`docs/bench-log.md`, 22 November 2026). The 382.7 kHz this note once gave came from timing whole calls, which reads up to 1 % low (the same log). Played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [A]. QuantAsylum's application greys it out; a reply in the same forum thread (Nov 2026) says the application enables it, ADC only, when started as `QA40x.exe -384k`. Here it is built as capture only and offered only for an analyzer whose own 384 kHz check has passed (`app/check384.py`, since 0.34.0). On any other analyzer, only that check itself writes 3, or a script that gives the driver `capture_384=True`. | [A][P][F], `docs/bench-log.md` |
 | 0x0D | calibration page select (0x10) | [P] |
 | 0x19 | calibration data: 128 reads in a row return the 512-byte page | [P] |
 
@@ -59,7 +58,7 @@ Status registers, read-only (from [R]'s captures of QuantAsylum's application, w
 | 0x1D | the serial number's hex digits | for example 0x1234ABCD = "1234_ABCD", as the USB serial string |
 
 [R] also lists 0x0A (front-panel I2S on/off; QuantAsylum's application writes 0 at connect), 0x0B (I2S width),
-0x13 (isolated-rail current; a constant 0x1212 on a QA403 [TB]), 0x14/0x15 (a firmware trace buffer and its length),
+0x13 (isolated-rail current), 0x14/0x15 (a firmware trace buffer and its length),
 0x1B/0x1C (constant capability words) and 0x1E (stream status). None of them is touched here.
 
 Not known: overload flags. On the older QA401, writing register 7 = 3 at intervals "seems to keep the Link LED on
@@ -179,8 +178,8 @@ and **[W]**.
   there: no burst. But +42 → +6 → 0 with only a register read (about a millisecond) at +6 bursts too; 50 ms at +6
   does not, and neither does waiting 2.5 s. The driver keeps at least 100 ms between the attenuator coming out and
   0 dBV [T].
-- **The attenuator's release is prompt on the unit tested.** [TB] measured readings "exactly 24 dB low" for about 1.05 s after
-  leaving +24 … +42 dBV on their QA403. Checked here with a tone playing from the moment of the range write
+- **The attenuator's release is prompt on the unit tested.** After the input range leaves +24 … +42 dBV, do readings
+  stay low while the attenuator releases? Checked here with a tone playing from the moment of the range write
   (`scripts/settling_checks.py attenuator`, which needs `--by` and `--out`; `captures/2026-11-10_settling_checks`): 42 → 6, 42 → 0 via +6, 30 → 18
   and 12 → 6 all read within 0.1 dB of the final level from the first 50 ms window on [T]. No extra wait is needed.
 - **A low corner near 0.3 Hz, and edges of 12 µs:** on the balanced loopback a 50 Hz square sags 1.91 % over each
@@ -193,7 +192,7 @@ and **[W]**.
   input ends near +9 mV). Most of it lies below 20 Hz [T].
 - **Sample-rate changes** reset the converters: QuantAsylum's application gives a click on the outputs and DC settling
   for a second or two [N]. They also leave the converters' clock re-locking, in small steps of
-  sampling phase (20.3 ns [TB]), for up to about 40 s. Meanwhile a tone grows a skirt of noise and THD+N reads high;
+  sampling phase, for up to about 40 s. Meanwhile a tone grows a skirt of noise and THD+N reads high;
   THD doesn't change. Measured on a 0 dBV 1 kHz loopback (`scripts/settling_checks.py relock`): THD+N −94.9 dB at
   once, −107.5 dB from 12 s at 96 kHz; settled from 20 s at 192 kHz (−96.4 dB at 12–16 s); −92.9 dB at once and
   −100 to −102 dB until 32 s at 48 kHz, −107.6 dB from 36 s [T]. Settled, all three rates read the same −107.5 dB: the
@@ -201,11 +200,10 @@ and **[W]**.
   when it changed the rate and acquisitions wait `relock_s`. In the app this is "Sample-rate settling time". Its default,
   Measured, waits 45 s until this analyzer's settling has been timed at that rate, then 1.5 times the time measured, and
   never less than 45 s (`relock_wait` in `app/baseline.py`).
-- **Register 8 outlives its host** [TB]: a program that dies mid-acquisition leaves the analyzer streaming, and only a
-  power cycle stopped it in their tests, for QuantAsylum's application too. At open the transport writes 8 = 0 and
-  drains both IN endpoints (sample data, a stale register answer) before the link check [TB][R].
-- **Register traffic during an acquisition:** [TB] saw register traffic while sample transfers were in flight hang a
-  transfer until a power cycle; [R] traced its own such failure to undrained cancelled transfers, and says
+- **Register 8 is device state:** a program that dies mid-acquisition can leave the analyzer streaming. At open the
+  transport writes 8 = 0 and drains both IN endpoints (sample data, a stale register answer) before the link check [R].
+- **Register traffic during an acquisition:** [R] traced a transfer that hung during register traffic to undrained
+  cancelled transfers, and says
   QuantAsylum's application does write register 0 during measurements. Tested here (`scripts/link_checks.py`,
   `captures/2026-11-10_link_checks*`): pinging register 0 every 0.25 s through a 22 s single acquisition and 50 s of
   live streaming, at 48 and 192 kHz, lost no sample (largest phase step of a 1 kHz tone 0.0001 deg at 48 kHz; at

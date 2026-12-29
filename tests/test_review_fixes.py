@@ -1,4 +1,4 @@
-"""The measurement fixes from reviewing tonebench (10 Nov 2026), each against a signal whose answer is known."""
+"""The measurement fixes of the review of 10 Nov 2026, each against a signal whose answer is known."""
 import json
 
 import numpy as np

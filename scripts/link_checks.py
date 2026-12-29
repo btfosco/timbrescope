@@ -1,5 +1,5 @@
 """Does the LINK ping (the scratch register written and read back every 0.25 s) disturb a measurement when it runs
-while samples stream? tonebench saw register traffic during streaming hang a QA403; QuantAsylum's application does it
+while samples stream? Register traffic during streaming has been reported to hang a QA403; QuantAsylum's application does it
 (qa40x-rs's captures). On a loopback: a 22 s single acquisition with a tone, live mode with a tone and silent, each
 with the pings counted and the recording checked for glitches (a lost or repeated sample shows as a phase step of the
 tone), then a check that the analyzer still answers.

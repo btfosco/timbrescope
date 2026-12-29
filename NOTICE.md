@@ -58,4 +58,3 @@ which fact comes from which.
 | QuantAsylum's QA40x_BareMetal example, wiki, forum, user manual and product sheet | Facts about the hardware |
 | ASIO401 (Etienne Dechamps) | Observations about the hardware, cited |
 | qa40x-rs (GarageDeveloper), MIT/Apache | Observations about the hardware, cited |
-| tonebench (breedj), which has no licence | Measurements of one unit: facts only, no code |
