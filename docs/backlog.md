@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 28 December 2026, at version 0.72.0.
+Last updated: 28 December 2026, at version 0.73.0.
 
 ## Next, in this order (decided 4 December)
 
@@ -427,6 +427,34 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.73.0 (result cards in stacks; the four DAC test pages); for later, or the owner's to decide:
+    - [ ] the Test card and the setting in it have the same name
+    - [ ] with the settings above the results, the Signal source card scrolls, so the DSD warning can be out of view
+    - [ ] pages with no settings of their own still say "Takes all its settings from the DAC page", beside the new
+          "Uses … from this page. All other settings come from the DAC page."
+    - [ ] Generator level still says "No voltage until the DAC check has measured the gain" and "from the last
+          check’s gain", where Low-level signals now names the levels that the check measured
+    - [ ] with DSD, Out-of-band tests, Low-level signals and IMD still say "plays a set of its own here: it reads
+          nothing from this page"
+    - [ ] "This page has no DSD form" (the window, the refusal a script gets, `docs/api.md`): whether "DSD form" is
+          a term a newcomer understands
+    - [ ] in the sequence editor the explanation of DC offset takes two lines beside its label, and a folded card
+          hides its warnings
+    - [ ] on DAC: device and path, 1150 px wide with the Guide open, the DAC check's table "As run / Set now" runs
+          past its box (as before this release)
+    - [ ] while a change to a setting is being applied, other lines taken from the plan (sweep counts, Data
+          logging) still show the earlier figures
+    - [ ] at 1440 px wide with the settings at the right, four result cards stand two by two; at 1280 px they are
+          in one row
+    - [ ] the DC offset in the words a run says before it plays can differ from its result by one LSB; with a
+          4-bit word and an offset between 0.6875 and 0.74, the editor's figure can differ from the lowered offset
+    - [ ] from the bench's verification of 0.72.0 (issue #12): with a player that the person starts, the hookup
+          was asked for again before every job of a series, also after a cancelled job: to look whether that is
+          intended (the owner's to decide: nothing of the confirmation changes without his word)
+    - [ ] from the bench's verification of 0.71.0 (issue #7): in a saved DAC check, two checks that could not
+          have seen a slip are named in a period's doubts and have no row under Evidence: to look whether the
+          window shows them
+    - [ ] two tests of the limits of Impulse & step response need about 2.7 GB of memory for each worker
   - Left from 0.72.0 (impulse and step response of a DAC from a test file; issue #12); for later, or the bench's:
     - [ ] the bench's: the measurement has run on simulated players, DACs and analyzers only
     - [ ] the names Sweep direction, Up and Down are not yet decided (asked in issue #6)
@@ -1476,7 +1504,9 @@ and feedback are queued in issue #6.
   - [x] (0.65.0) fifteen measurement pages, with their older text shortened in the same pass: the three sweeps,
         Maximum output, Impedance, Square & triangle response, Data logging, Switching transients, Signal
         generator, Wow & flutter, Noise & hum, IMD, Crosstalk sweep, CMRR, Output & input impedance
-  - [ ] the pages that are left: the DAC measurements; Project, Signal path, Analyzer, DAC: device and path
+  - [x] (0.70.0, 0.73.0) the pages that were left: Project, Signal path, Analyzer and DAC: device and path
+        (0.70.0); Noise modulation, Out-of-band tests, Low-level signals and J-test & jitter, and the result cards
+        of every measurement page in stacks (0.73.0)
   - [ ] the start page, the sheets and the Guide
 - [x] **6d. The pages put back after a sequence run** (0.66.0; from 0.57.0; issue #6): a run leaves every
       measurement page as it was before the run, with the results still shown as measured

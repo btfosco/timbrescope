@@ -3,6 +3,95 @@
 Changes to Timbrescope, newest first: what changed, why, and how far readings move. Changes to the window and the
 settings are listed too, and say so where they leave every reading as it was.
 
+## Version 0.73.0, 28 December 2026: result cards in stacks, and modified settings marked on the four DAC test pages
+
+**What changed.** On every measurement page, each result card is only as tall as its contents, with no gap below a
+short card. Noise modulation, Out-of-band tests, Low-level signals and J-test & jitter now follow the layout of the
+other measurement pages: a setting that is not at its default has a blue row, and the line under its control names the
+default and offers a reset ("Default Both · Reset"). When the settings are below the results (in a narrow window, or
+with the Guide open), the cards of settings on these pages stand in two stacks. No setting, default, limit or
+measurement has changed, and neither has the hookup confirmation.
+
+**Result cards.**
+
+- The cards stand in stacks side by side, as many as fit. The stacks start on one line and may end at different
+  heights. Previously, a card such as "Hum, every mains line" on Noise & hum was much taller than its neighbours and
+  left a gap under them.
+- The order of the cards is the same: the first row reads as before, and Tab goes through the cards in that order.
+- A channel's second figure, such as the peak-to-peak value beside the RMS value, is on the channel's line. It goes
+  under that line only where the card is too narrow for both.
+- A note on the figures ("15 % of the noise") is always between the figures and the last line of the card. Previously,
+  it was under the last line.
+- In a window about 1280 px wide, four cards are in one row, as before, or two by two if a figure would not fit in its
+  card.
+- Detail is always beside the status of its card ("not judged"). Previously, it could move below the status.
+- Nothing is left out: every figure, unit, note and Detail is still on its card.
+
+**Buttons for two to four choices.** The words of a button are always inside it. A button with a long label, such as
+"Resampled or converted" under Player conversion, is now wider than its neighbour, so the label fits on one line where
+possible. Previously, the label took two lines in a narrow column, and the second line could fall below the button
+after the window was resized.
+
+**The four DAC test pages, when the settings are below the results.** Signal source is alone in the left stack, and
+every other card is at the right. The closed line of settings that a run does not use is at the right as well, so no
+card changes sides when you choose DSD or another Test.
+
+**A closed line of unused settings, on every measurement page.**
+
+- The settings under "Not used with DSD", "Settings a DAC run does not take" and "Not used on a DAC project" no longer
+  have a blue row, a default or a reset. Previously, some pages marked them and offered a reset, although no run of
+  the project uses them.
+- "Not used by the DAC check" on DAC: device and path is the exception: Generator level and Sequence formats are set
+  there for other runs, and they are still marked.
+- With DSD, the line now begins with "Not used with DSD" on Noise modulation, Out-of-band tests, Low-level signals,
+  J-test & jitter and Impulse & step response. Previously, its words differed from page to page.
+
+**DSD on Noise modulation, J-test & jitter and Impulse & step response.** These pages do not support DSD. If DSD is
+selected, the warning and the button to the DAC page now stay in view, even when the Signal source card is folded.
+Previously, both were inside a closed line.
+
+**The line under Format, on the pages that a DAC can play.** It now says which settings come from which page in two
+sentences, for example "Uses FFT size and Window from this page. All other settings come from the DAC page."
+
+**J-test & jitter.** The help of Word length says what 24 bits and 16 bits are for, and what a 16-bit stream plays.
+
+**Low-level signals.**
+
+- While Test is Tone on an offset or All, a warning under DC offset mode says that a DC-coupled DAC passes the offset
+  to its output, and asks you to check that the connected equipment can accept DC. It stays in view when the card is
+  folded. The help of DC offset mode and of DC offset begins with the same caution.
+- The page now shows the same volts for an offset as the run and its result. They are calculated from the maximum
+  input and output levels measured by the DAC check, or from Rated full-scale output if there are none. Previously,
+  the page used the measured gain. Its figure could differ from the run's (353 mV instead of 356 mV), and it could
+  show volts when the run gave none.
+- While a change to a setting is being applied, the volts and the line about a lowered offset are hidden.
+- An offset very near full scale leaves no room for the tone, so the run lowers it. A line under DC offset now shows
+  the lowered offset, and the volts are for that offset. The runs themselves have not changed.
+- In the sequence editor, the volts of an offset near full scale are shown as a maximum ("At most 2.14 V DC"). A step
+  that plays DSD has no offset, so it shows neither volts nor the warning.
+- The unit of DC offset, "of full scale", is on one line. Previously, it was on two lines and partly cut off.
+- Each of the two offset settings has a help text of its own, and so does each choice of DC offset mode and of
+  Low-level tone frequency.
+- The line under Format now names only the settings that the selected test uses.
+- The help for Low-level tone frequency is corrected. Near 1 kHz avoids the harmonics of both 50 Hz and 60 Hz mains,
+  up to the fifth, whatever Mains frequency is set on Noise & hum.
+
+**For programs.** In `GET /state`, `dac.plan` has a new entry, `lowlevel`. For each offset it gives the value
+requested (`asked`), the value the run plays (`played`), whether it was lowered (`lowered`), the volts at the DAC's
+output (`volts`) and their source (`from`: `levels` or `maker`).
+
+**Known limits.**
+
+- The Test card and the setting in it have the same name.
+- When the settings are above the results, the Signal source card scrolls, so you may have to scroll to see the DSD
+  warning.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
+help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
+on the release's content on two computers: 13,510 tests passed, none failed, 8 were skipped as expected, and all 14
+parts of the window's self-test passed.
+
 ## Version 0.72.0, 28 December 2026: Impulse & step response of a DAC from a test file
 
 **What this release is.** A new DAC measurement. One test file, played on this computer or on any player, gives the
