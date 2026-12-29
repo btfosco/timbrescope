@@ -73,17 +73,19 @@ BOTH = pytest.mark.parametrize("W", (1440, 1280))
 @BOTH
 def test_the_editor_s_header_says_the_state_and_no_path(an, W):
     """Draft while never saved, Unsaved once a saved one is changed, neither while it is as saved; Reveal in Finder, for a saved one,
-    sends the file's place; one button filled in the window, also while the name's question stands."""
+    sends the file's place; one filled button that can be pressed: Save the sequence, and while the name's question stands, that
+    question's Change the name (the header behind it, its Save as it was, can't be pressed)."""
     ctl, drive = an
     rid = ctl.save_recipe(seq({"meas": "thd"}, name="Header"), if_exists="replace")["id"]
-    got = drive("""const head = () => { QA.renderNow(); return { badge: text('#creator .cr-badge'), words: text('#creator .cr-top'), link: ($('#creator .cr-top [data-act="reveal"]') || { dataset: {} }).dataset.path || null, primary: $$('#creator .primary').map(text),
+    got = drive("""const head = () => { QA.renderNow(); return { badge: text('#creator .cr-badge'), words: text('#creator .cr-top'), link: ($('#creator .cr-top [data-act="reveal"]') || { dataset: {} }).dataset.path || null, primary: $$('#creator .primary').filter((e) => !e.closest('[inert]')).map(text), top: $$('#creator .cr-top .primary').map(text),
           h: Math.round(box($('#creator .cr-top')).height), path: /\\/[A-Za-z]+\\/|\\.json/.test($('#creator .cr-top').innerText) }; };
       const out = []; await C.open({}); await still(); out.push(head()); await C.open({ from: '%s' }); await still(); out.push(head());
       const c = await C.open({ edit: '%s' }); await still(); out.push(head()); C.write(0, 'thd', 'freq', '2k'); await still(); out.push(head()); C.unset(0, 'thd', 'freq'); await still(); out.push(head());
       await C.open({}); QA.S.ui.creator.draft.name = 'Header'; C.changed(); await still(); await C.save(); out.push(Object.assign(head(), { ask: text('#creator .cr-ask') })); C.close(true); return out;""" % (rid, rid), W)
     new, copy, kept, changed, again, asked = got
     assert [x["badge"] for x in got] == ["Draft", "Draft", None, "Unsaved", None, "Draft"]
-    assert all(not x["path"] and x["primary"] == ["Save the sequence"] and x["h"] < 62 for x in got), got
+    assert all(not x["path"] and x["top"] == ["Save the sequence"] and x["h"] < 62 for x in got), got
+    assert [x["primary"] for x in got] == [["Save the sequence"]] * 5 + [["Change the name"]], got
     assert [bool(x["link"]) for x in got] == [False, False, True, True, True, False] and kept["link"] == str(Path(ctl.recipe_folder()) / f"{rid}.json")
     assert "Reveal in Finder" in kept["words"] and "Overwrite it" in asked["ask"]
 
