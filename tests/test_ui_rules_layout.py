@@ -352,7 +352,9 @@ def test_the_stated_minimum_macos_is_13_3_where_a_person_and_the_system_read_it(
 def test_the_rules_are_written_down_and_listed_with_the_documents():
     doc = (ROOT / "docs" / "ui-rules.md").read_text(encoding="utf-8")
     assert "22 December 2026" in doc and "## Decided, not built yet" in doc
-    assert "](docs/ui-rules.md)" in (ROOT / "README.md").read_text(encoding="utf-8")
+    # (the README names the list of the documents, and that list names this one)
+    assert "](docs/README.md)" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "](ui-rules.md)" in (ROOT / "docs" / "README.md").read_text(encoding="utf-8")
     for name in re.findall(r"`(test_\w+\.py)`", doc):
         assert (ROOT / "tests" / name).is_file(), name
     for fn in re.findall(r"`(?:R|QA)\.(\w+)", doc):

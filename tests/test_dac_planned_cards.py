@@ -77,8 +77,12 @@ def test_a_dac_project_s_page_shows_the_dac_cards_empty_before_its_first_run_and
                                    % json.dumps(thd["planned"]), ctl.state(), c.schema()))
     fresh, stale = kept.split("|STALE|")
     assert re.findall(r'<span class="pc-name">([^<]*)</span>', fresh) == names and 'class="pc planned"' not in stale
-    # the same project with the analyzer's outputs as the source: the analogue page, its own cards on Level & distortion, with no DAC view
+    # the same project with the analyzer's outputs as the source: the analogue page, with no DAC view. In Stacked columns
+    # Level & distortion has its tiles as before; in the ledger it has its own cards, empty
     c.set(dac={"source": "Analyzer outputs"})
+    got = html.unescape(window_js(tmp, DRAW % (json.dumps(ctl.results("thd")), json.dumps(ctl.results("noise"))), ctl.state(), c.schema()))
+    assert 'class="pc planned"' not in got["thd"] and "data-tile=" in got["thd"] and 'class="pc planned"' not in got["noise"] and got["views"] == ""
+    c.set_prefs(resultLayout="ledger")
     got = html.unescape(window_js(tmp, DRAW % (json.dumps(ctl.results("thd")), json.dumps(ctl.results("noise"))), ctl.state(), c.schema()))
     names = [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="pc-name">(.*?)</span></span>', got["thd"])]
     assert "THD+N" in names and "Polarity" in names and "ENOB" not in names and 'class="pc planned"' not in got["noise"] and got["views"] == ""
