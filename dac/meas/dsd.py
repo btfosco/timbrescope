@@ -241,7 +241,7 @@ def _over_peak(*parts: Any) -> Optional[str]:
         return f"{int(round(v * w))}/{w} ({_W.db(_FG.sacd_db(v), 'dB SA-CD', signed=True)})"
     said = ", ".join(names[:-1]) + " and " + names[-1] if many else names[0]
     return _W.minus(f"{PEAK_WHAT}the test signal{'s' if many else ''} {said} reach{'' if many else 'es'} up to "
-                    f"{of(max(over.values()))} over {_FG.MOD_WINDOW} bits in a row, and the limit is "
+                    f"{of(max(over.values()))} of full modulation over {_FG.MOD_WINDOW} bits in a row, and the limit is "
                     f"{of(_T.DSD_MOD_LIMIT)}. {'They were' if many else 'It was'} played unchanged")
 
 
