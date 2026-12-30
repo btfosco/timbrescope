@@ -23,6 +23,7 @@ from app.controller import ApiError, Controller
 from app.server import ROUTES, AppServer
 from app.store import Store
 from dac.sink import restore as RS
+from qa403.errors import TransferError
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = "Applications/Timbrescope.app"
@@ -785,6 +786,28 @@ def test_the_shutdown_says_what_did_not_end(ctl, monkeypatch):
     broken = Broken()
     assert MAIN._shut_down(broken, Srv(), "test", 0) == ["RuntimeError: stuck"]
     assert MAIN._shut_down(broken, Srv(), "test", 0, answering=True) == ["it was shut down from elsewhere"]          # (a logout came first: nothing is moved)
+
+
+def test_a_stream_that_did_not_stop_and_a_project_not_saved_stop_it(way, monkeypatch):
+    """Both are logged at most, and the app shuts down all the same; but it isn't moved to the Trash after them."""
+    ctl = way.ctl
+    settings_in(way.home)
+    way.answer = False
+    way.chosen()
+
+    def stuck():
+        raise TransferError("The analyzer's stream has not stopped.")
+
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+    ctl._log("app", "a line not saved yet")
+    monkeypatch.setattr(ctl.qa, "close", stuck)
+    monkeypatch.setattr(ctl.session, "save", full)
+    trouble = MAIN._shut_down(ctl, way.srv, "test", 0, answering=True)
+    assert trouble == ["the connection to the analyzer did not close", "the project could not be saved (No space left on device)"]
+    assert ctl.qa is None and ctl.session is None                    # (shut down as ever)
+    way.finish(trouble)
+    assert way.said[0][0] == "Timbrescope was not uninstalled" and "No space left on device" in way.said[0][1] and (way.home / APP).exists()
 
 
 RUN = """import builtins, json, sys

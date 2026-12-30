@@ -2250,7 +2250,9 @@ class Controller:
             return False
         return self._reconnect is not None and self._reconnect.is_alive() and not self._reconnect_stop.is_set()
 
-    def _close_qa(self) -> None:
+    def _close_qa(self) -> List[str]:
+        """The analyzer let go. What of it stayed open, in words (for the uninstall, which then moves nothing)."""
+        left: List[str] = []
         if self.qa is not None:
             # (the lock held) a block past the inputs' limit not yet said: said before the driver that holds its stop
             # goes, so a new one (which starts clear) never plays on a hookup still confirmed
@@ -2259,9 +2261,11 @@ class Controller:
                 self.qa.close()
             except TransferError as e:                 # its stream would not stop: what is left open is said
                 self._log("analyzer", str(e))
+                left.append("the connection to the analyzer did not close")
             except Exception:
                 pass
             self.qa = None
+        return left
 
     def _need_qa(self) -> QA403:
         if self.qa is None or not self.qa.connected:
@@ -3589,8 +3593,9 @@ class Controller:
                 except RuntimeError:                   # no thread to be had (the interpreter on its way out): written now
                     self._save_log_now()
 
-    def _save_log_now(self) -> None:
-        """The open project's file written now if it has log lines not yet in it."""
+    def _save_log_now(self) -> List[str]:
+        """The open project's file written now if it has log lines not yet in it. Why it could not be, in words (for the
+        uninstall, which then moves nothing)."""
         with self.lock:
             t, self._log_timer = self._log_timer, None
             if t is not None and t is not threading.current_thread():
@@ -3599,8 +3604,9 @@ class Controller:
             if s is not None and s.dirty:
                 try:
                     s.save()
-                except OSError:                        # left as it is: the next save writes them (the log must never stop the app)
-                    pass
+                except OSError as e:                   # left as it is: the next save writes them (the log must never stop the app)
+                    return [f"the project could not be saved ({e.strerror or e})"]
+        return []
 
     def _log(self, kind: str, text: str, local: Optional[Dict[str, Any]] = None, **extra) -> dict:
         """An event in the open project's log, or the app's own while no project is open; and in the app's log file.
@@ -19159,7 +19165,8 @@ class Controller:
         woken to end; the relock measurement is stopped, as withdrawing the hookup does; live and the tone between runs
         stop at once. They are waited for, without the lock, for up to SHUTDOWN_WAIT_S; one still running then (live's
         reader among them) keeps what it uses (the analyzer, the DAC and its files are not let go under it, and the
-        process's end lets them go) (the program's own way). Returned: what did not end in time, in words."""
+        process's end lets them go) (the program's own way). Returned: what did not end in time, stayed open or could not be
+        saved, in words: only the uninstall asks for it."""
         with self.lock:
             self._closing = True
             self._reconnect_stop.set()
@@ -19216,10 +19223,11 @@ class Controller:
             if busy:
                 self._log("app", "Quitting with a measurement still ending: the analyzer and the DAC are left to the "
                                  "process's end rather than let go under it.")
+                left = []
             else:
                 self._dac_let_go("the app is quitting")    # [design 4.1]: the DAC's settings put back, its record removed, the guard told
-                self._close_qa()
-            self._save_log_now()                       # the log lines not yet in the project file
+                left = self._close_qa()
+            left += self._save_log_now()               # the log lines not yet in the project file
             if self._dac_tmp is not None and not busy:
                 shutil.rmtree(self._dac_tmp, ignore_errors=True)
                 self._dac_tmp = None
@@ -19230,4 +19238,4 @@ class Controller:
                 sess.log_later = None
                 sess.release()
             return ([f"a measurement had not ended after {self.SHUTDOWN_WAIT_S:.0f} s"] if busy else []) + \
-                   (["a report or an archive was still being written"] if writing else [])
+                   (["a report or an archive was still being written"] if writing else []) + left
