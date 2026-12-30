@@ -96,9 +96,6 @@ libusb.
 | libusb, a library of its own beside the package that loads it | LGPL-2.1-or-later | <https://github.com/libusb/libusb> |
 | libusb1 (python-libusb1) | LGPL-2.1-or-later | <https://github.com/vpelletier/python-libusb1> |
 | NumPy | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 | <https://github.com/numpy/numpy> |
-| In NumPy: OpenBLAS with LAPACK | BSD-3-Clause | <https://github.com/OpenMathLib/OpenBLAS> |
-| … libgfortran, libgcc | GPL-3.0-or-later, with the GCC Runtime Library Exception | <https://gcc.gnu.org> |
-| … libquadmath | LGPL-2.1-or-later | <https://gcc.gnu.org> |
 | Matplotlib, with the DejaVu and STIX fonts | Matplotlib's licence, which is based on the PSF licence; the fonts' own | <https://github.com/matplotlib/matplotlib> |
 | Pillow, with the image libraries in its package (libjpeg-turbo, libtiff, OpenJPEG, Little CMS, libwebp, libavif, libxcb, libXau, XZ Utils, zlib-ng) | MIT-CMU; the licences of the libraries are in Pillow's licence file | <https://github.com/python-pillow/Pillow> |
 | ContourPy, kiwisolver, cycler, python-dateutil | BSD-3-Clause | <https://github.com/contourpy/contourpy>, <https://github.com/nucleic/kiwi>, <https://github.com/matplotlib/cycler>, <https://github.com/dateutil/dateutil> |

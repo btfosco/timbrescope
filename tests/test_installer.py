@@ -172,16 +172,6 @@ def test_an_older_macos_is_told_why_before_anything_is_loaded(tmp_path):
     assert r.stderr.count(text) == 3
 
 
-def test_the_app_s_numpy_calculates_on_one_thread_and_is_told_before_it_loads(tmp_path):
-    code = ("import os, sys\nfrom app import installed as I\n"
-            "I.open_app = lambda args: print(os.environ['OPENBLAS_NUM_THREADS'], 'numpy' in sys.modules) or 0\nI.main([])")
-    env = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
-    for asked, said in ((None, "1 False"), ("3", "3 False")):        # (somebody's own setting counts)
-        r = subprocess.run([sys.executable, "-c", code], env={**env, "HOME": str(tmp_path), **({"OPENBLAS_NUM_THREADS": asked} if asked else {})},
-                           cwd=ROOT, capture_output=True, text=True, timeout=120)
-        assert r.stdout.strip() == said, r.stderr
-
-
 def test_no_alert_without_a_window_or_when_another_timbrescope_runs(tmp_path):
     from app import __main__ as M
     assert I.ALREADY_RUNNING == M.ALREADY_RUNNING
@@ -268,7 +258,7 @@ def test_the_pins_agree_with_pyproject_and_the_steps():
         have = [int(x) for x in pins[name].split(".")]
         least = [int(x) for x in version.split(".")]
         assert have == least if how == "==" else have >= least, line
-    assert all(re.fullmatch(r"\S+==\S+ --hash=sha256:[0-9a-f]{64}", x) for x in MI.PINS.read_text(encoding="utf-8").splitlines() if x and x[0] != "#")
+    assert all(re.fullmatch(r"\S+==\S+ --hash=sha256:[0-9a-f]{64}( --config-settings \"[^\"]+\")*", x) for x in MI.PINS.read_text(encoding="utf-8").splitlines() if x and x[0] != "#")
     doc = (ROOT / "docs" / "testing.md").read_text(encoding="utf-8")
     part = doc[doc.index("## The installer"):doc.index("## Checks on a real analyzer")]
     named = dict(re.findall(r"`([\w.-]+)==([\d.]+)`", part))
@@ -276,6 +266,23 @@ def test_the_pins_agree_with_pyproject_and_the_steps():
     assert {k: pins[k] for k in named} == named
     # libusb is compiled as the app's own library is: for arm64 and this macOS alone, in an environment of its own
     assert f"MACOSX_DEPLOYMENT_TARGET={MI.OLDEST_MACOS}" in part and "env -i " in part and "-arch arm64" in part and "-Werror=unguarded-availability-new" in part
+
+
+def test_the_app_calculates_with_the_same_library_as_a_checkout():
+    """NumPy's file for macOS 11 to 13 brings OpenBLAS: slower here, and other last digits than a checkout's. A check on a DSD
+    loop then said "failed" where it is confirmed. Its own source, built for this macOS, uses Apple's Accelerate as the file
+    for macOS 14 and later does."""
+    MI.check_numpy("accelerate")
+    for other in ("scipy-openblas", "none"):
+        with pytest.raises(MI.CannotBuild, match=f"NumPy calculates with {other}, not with Apple's Accelerate"):
+            MI.check_numpy(other)
+    line = next(x for x in MI.PINS.read_text(encoding="utf-8").splitlines() if x.startswith("numpy=="))
+    assert {"setup-args=-Dblas=accelerate", "setup-args=-Duse-ilp64=true", "setup-args=-Dallow-noblas=false"} <= set(re.findall(r'--config-settings "([^"]+)"', line))
+    # what builds it is there before it, and the steps take its source, never a finished file
+    doc = (ROOT / "docs" / "testing.md").read_text(encoding="utf-8")
+    first = re.search(r'grep -E "\^\((.+?)\)=="', doc).group(1).split("|")
+    assert set(first) >= {"setuptools", "cython", "meson", "meson-python", "ninja"} and set(first) <= set(MI.pins())
+    assert "--no-binary numpy" in doc and "CXX=/usr/bin/c++" in doc
 
 
 def test_no_binary_goes_where_git_would_take_it(tmp_path):

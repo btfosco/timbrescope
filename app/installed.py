@@ -92,13 +92,6 @@ def _own_font_list() -> None:
     os.environ.setdefault("MPLCONFIGDIR", str(CONFIG_DIR / "matplotlib"))
 
 
-def _one_blas_thread() -> None:
-    """The app's NumPy, the one that runs on macOS 13.3, brings OpenBLAS, which starts a thread for every core and keeps them
-    all busy waiting for the next of our many small products and fits. That took ten times the processor's time for the same
-    calculation, and the more else the Mac did, the longer it took. One thread also gives the same figures on any Mac."""
-    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-
-
 def open_app(args, run=None, log: Path = LOG, alert=_alert) -> int:
     """The app opened: the exit code. `run` stands in for app.__main__.main."""
     try:
@@ -164,7 +157,6 @@ def main(argv=None) -> int:
         return 1
     uninstall.remember_start()
     _own_font_list()
-    _one_blas_thread()                                 # (before NumPy is loaded)
     if args[:1] == ["-m"]:
         return run_module(args[1] if len(args) > 1 else "", args[2:])
     return open_app(args)

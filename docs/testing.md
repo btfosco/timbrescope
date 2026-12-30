@@ -202,19 +202,25 @@ tar -xf libusb-1.0.30.tar.bz2
    CFLAGS="-O2 -arch arm64 -Werror=unguarded-availability-new" LDFLAGS="-arch arm64" \
    sh -c './configure --prefix="$HOME/libusb" --disable-static && make install' && cp COPYING "$B/libusb/")
 python/bin/python3 -m venv env
-grep "^setuptools" "$C/scripts/installer_requirements.txt" > first.txt
-env/bin/python -m pip install --require-hashes -r first.txt
-env/bin/python -m pip install --require-hashes --no-deps --no-build-isolation -r "$C/scripts/installer_requirements.txt"
+grep -E "^(setuptools|cython|meson|meson-python|ninja|packaging|pyproject-metadata)==" "$C/scripts/installer_requirements.txt" > first.txt
+env/bin/python -m pip install --require-hashes --no-deps -r first.txt
+W="-arch arm64 -Werror=unguarded-availability-new"
+env -i PATH="$B/env/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$B" TMPDIR="$B" LC_ALL=C MACOSX_DEPLOYMENT_TARGET=13.3 \
+  CC=/usr/bin/cc CXX=/usr/bin/c++ CFLAGS="$W" CXXFLAGS="$W" LDFLAGS="-arch arm64" \
+  env/bin/python -m pip install --require-hashes --no-deps --no-build-isolation --no-binary numpy -r "$C/scripts/installer_requirements.txt"
 ```
 
 - The three checksums are the publishers': `SHA256SUMS` on python-build-standalone's release page, and the one that
   Homebrew's formula has for libusb's release. `scripts/installer_requirements.txt` has one for each package, and pip refuses any
   other file.
-- The checksum of a package also chooses the right file: NumPy has one for macOS 14 and later, which pip would take on
-  a newer Mac, and one for macOS 11 and later, which is the one listed.
+- NumPy is the one large package that is built here from its source, in about a minute. NumPy's own files leave a choice of two:
+  the one for macOS 14 and later uses Apple's Accelerate, as a checkout does, and the one for macOS 11 and later has OpenBLAS.
+  With OpenBLAS the app was slower and its last digits differed from a checkout's, and with them now and then a word near a limit.
+  Accelerate's present interface is there from macOS 13.3 on, so the build is for that macOS. The build script refuses a NumPy
+  with another library.
 - The main ones are `pyinstaller==6.22.3`, `numpy==2.5.4`, `matplotlib==3.11.2`, `pywebview==6.2.1`, `pyobjc-core==13.0` and
   `libusb1==3.4.0`. The build script refuses an environment in which any package of the list has another version.
-- libusb is compiled with nothing of your own environment (`env -i`), for Apple silicon alone. A call of something that macOS
+- libusb and NumPy are compiled with nothing of your own environment (`env -i`), for Apple silicon alone. A call of something that macOS
   13.3 does not have is an error. The build script compiles the helper library in the same way.
 - For a newer version of a part, change its version and its checksum together. PyInstaller's version is in
   `pyproject.toml` too. `tests/test_installer.py` compares the three places.

@@ -127,6 +127,17 @@ def check_packages(installed=_installed) -> None:
         raise CannotBuild("; ".join(wrong) + '. docs/testing.md, "The installer", says how the environment is made.')
 
 
+def check_numpy(library=None) -> None:
+    """NumPy calculates with Apple's Accelerate, as it does in a checkout on macOS 14 and later. Its own finished file for an
+    older macOS has OpenBLAS: slower here, and other last digits, on which a result near a limit can turn."""
+    if library is None:
+        import numpy
+        library = numpy.show_config(mode="dicts")["Build Dependencies"]["blas"]["name"]
+    if library != "accelerate":
+        raise CannotBuild(f"NumPy calculates with {library}, not with Apple's Accelerate, so the app's results would differ from a "
+                          f"checkout's. docs/testing.md, \"The installer\", says how it is built.")
+
+
 def check_out(out: Path) -> None:
     """Outside the repository, or its dist/ folder, which .gitignore names."""
     out, dist = out.resolve(), (ROOT / "dist").resolve()
@@ -495,6 +506,7 @@ def main(argv=None) -> int:
     try:
         check_machine()
         check_packages()
+        check_numpy()
         check_out(out)
         if not args.as_is:
             check_clean(changed_files())
