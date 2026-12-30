@@ -1710,6 +1710,7 @@ def x18_clock(inp: MeasInput) -> Result:
     time, from the fits of every part with a grid (the program's own two-clock fit, [design 8.1]); labelled relative
     to the analyzer's clock, of unknown accuracy."""
     from dac.clock.fit import OFFSET_LABEL
+    from dac.meas.dsd import _peak_marked
     res = Result("lowlevel.x18_clock")
     label = "Clock offset"
     fits = [(k, p) for k, p in inp.parts.items() if p.grid is not None and p.grid.fit is not None
@@ -1728,6 +1729,7 @@ def x18_clock(inp: MeasInput) -> Result:
     sig = f.sigma_s
     res.readings.append(_value("clockSigma", "Timing scatter about the fit", None if not math.isfinite(sig)
                                else sig * 1e9, UNIT_NS, "", reason="fewer than two blocks in the record"))
+    _peak_marked(res.readings, -3, [head])              # [SA-CD Part 2 D.3.1]: a DSD stream over its limit is said
     # the drift over the run from the parts their fit describes: not one timed by a tone over the continuity share of
     # its rate (the rate check's, its image beside it; at 176.4 kHz its fit read 1246 ppm and the drift -9.2 ppm/s)
     from dac.pathcheck import CONTINUITY_TOP_SHARE as _TOP
@@ -1742,6 +1744,7 @@ def x18_clock(inp: MeasInput) -> Result:
         slope = float(np.polyfit(ts, pp, 1)[0]) if np.ptp(ts) > 0 else None
         res.readings.append(_value("clockDriftOverTime", "Clock drift over the run", slope, "ppm/s", "",
                                    reason="the parts were read at one time", notes=(note,)))
+        _peak_marked(res.readings, -1, [inp.parts[k] for k, _, _ in timed])
         res.series.append(_A17.linked(Series(key="clock", label="Clock offset", view="clock",
                                              x=[float(v) for v in ts], y=[float(v) for v in pp], x_unit="s",
                                              y_unit="ppm", kind="points"),

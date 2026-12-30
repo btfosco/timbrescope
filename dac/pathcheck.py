@@ -4625,7 +4625,14 @@ def _proc_continuity(inp: MeasInput) -> Result:
         why = why.removeprefix("The pilots can't tell for ") or "nothing in the records could show a slip"
     rd = _fig_reading("smallestSlipNs", "Smallest slip the records could show", None if slip is None else slip * 1e9,
                       "ns", why)
-    return _result(proc, pc, [rd])
+    # [SA-CD Part 2 D.3.1]: the figure is that of the record it is the smallest in, whose DSD stream over its limit is said
+    from dac.meas.dsd import _peak_marked              # here: dac.meas.dsd imports this module
+    by = pc.figures.get("parts") or {}
+    rds = [rd]
+    _peak_marked(rds, 0, [p for p in inp.parts.values() if slip is not None and any(
+        lb in (*pc.figures.get("checked", ()), *pc.figures.get("notChecked", ()))
+        and (by.get(lb) or {}).get("smallestSlipS") == slip for lb, _ in _records([p]))])
+    return _result(proc, pc, rds)
 
 
 def _proc_channels(inp: MeasInput) -> Result:
@@ -4767,6 +4774,8 @@ def _proc_dop(inp: MeasInput) -> Result:
     for ch, info in pc.figures.get("channels", {}).items():
         rds.append(_fig_reading("dopThdnDb", "Decoded DSD tone's THD+N, 20 Hz to 20 kHz", info.get("thdnDb"), "dB",
                                 "no decoded tone", channel=ch))
+    from dac.meas.dsd import _peak_marked              # here: dac.meas.dsd imports this module
+    _peak_marked(rds, 0, [chosen])                     # [SA-CD Part 2 D.3.1]
     return _result(proc, pc, rds)
 
 

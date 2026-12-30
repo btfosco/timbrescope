@@ -233,8 +233,8 @@ _DERIVED_FROM = {"enob": "sinad", "snrBits": "snr", "ownNoiseModulation": ("ownN
 
 # [design 9.2, 10.3]: what a DSD procedure's record adds to the run's (S1's reference output and offset, and S2's
 # highest usable level, which app.dacviews and the controller read; S4's mute on the silence pattern; S10's table).
-DSD_RECORD_KEYS = ("sacdV", "sacdVByChannel", "dsdOffsetDb", "dsdOffsetDbByChannel", "silenceMuteSuspected",
-                   "silenceMuteBy", "silenceMuteWords", "dsdRatesTable", "l1DbSacd", "l1DbSacdByChannel")
+DSD_RECORD_KEYS = ("sacdV", "sacdVByChannel", "sacdVTestSignal", "dsdOffsetDb", "dsdOffsetDbByChannel",
+                   "silenceMuteSuspected", "silenceMuteBy", "silenceMuteWords", "dsdRatesTable", "l1DbSacd", "l1DbSacdByChannel")
 
 # [design 5.5, 11.1]: the record states what was played. The DSD renderer runs every profile with its own dither (the
 # record's "dither", as rendered), so a setting it does not apply is recorded as not applied rather than as played.
@@ -1025,6 +1025,10 @@ def _dsd_levels_dashed(res: _M.Result) -> None:
                 rec.pop(by_key, None)
                 rec.pop(key, None)
         sacd = rec.get("sacdVByChannel") or {}
+        # (what the record says of the test signal behind a channel's output goes with that output)
+        over = {c: v for c, v in (rec.pop("sacdVTestSignal", None) or {}).items() if c in sacd}
+        if over:
+            rec["sacdVTestSignal"] = over
         if sacd:
             low = min(sacd, key=lambda c: sacd[c])
             rec["sacdV"] = sacd[low]

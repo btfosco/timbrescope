@@ -218,18 +218,29 @@ def _own_figs(stream: _M.DsdStream, ch: str) -> Dict[str, Any]:
 # [SA-CD Part 2 D.3.1]: how the departure for a stream over the largest DSD modulation level begins (a sentence the
 # window shows: no clause number in it)
 PEAK_WHAT = "the Scarlet Book's limit on peak modulation: "
+# In S1's record (and the run's), by channel, only where the stream that the output at 0 dB SA-CD was read with is over
+# that limit: {"signal", "peakModulation", "peakModulationWhole"}, for a later reading relative to that output
+SACD_SIGNAL_RECORD = "sacdVTestSignal"
+
+
+@dataclasses.dataclass(frozen=True)
+class _EarlierStream:
+    """The stream an output level saved by an earlier run was read with, as far as _over_peak needs it."""
+    name: str
+    figures: Dict[str, Any]
 
 
 def _over_peak(*parts: Any) -> Optional[str]:
     """[SA-CD Part 2 D.3.1]: the departure of a reading that rests on parts whose streams pass the largest DSD modulation
     level, 20/28 over any 28 consecutive bits (limitsOk.peakModulation false, as dac.dsd.render sets it over the signal
     and over the whole stream), naming them, with the largest window found; None where every stream is within the limit
-    (a part that is no DSD stream, or None, has none). Such a stream is played as made, never refused: a plain 1-bit
-    modulator's shaped noise rides on a sine's crest near the format's highest level (the program's own choice)."""
+    (a part that is no DSD stream, or None, has none; an _EarlierStream has the figures saved with it). Such a stream
+    is played as made, never refused: a plain 1-bit modulator's shaped noise rides on a sine's crest near the format's
+    highest level (the program's own choice)."""
     over: Dict[str, float] = {}
     for p in parts:
-        sent = getattr(p, "sent", None)
-        figs = (sent.figures or {}) if isinstance(sent, _M.DsdStream) else {}
+        sent = p if isinstance(p, _EarlierStream) else getattr(p, "sent", None)
+        figs = (sent.figures or {}) if isinstance(sent, (_M.DsdStream, _EarlierStream)) else {}
         if not (figs.get("limitsOk") or {}).get("peakModulation", True):
             over[p.name] = max(float(figs.get(k) or 0.0) for k in ("peakModulation", "peakModulationWhole"))
     if not over:
@@ -262,6 +273,16 @@ def _peak_marked(readings: List[Reading], start: int, parts: Iterable[Any], stop
         r = readings[i]
         if not r.is_dash:
             readings[i] = dataclasses.replace(r, departures=tuple(r.departures) + (words,))
+
+
+def _peak_saved(part: Any) -> Optional[Dict[str, Any]]:
+    """What a record keeps of the stream over the peak modulation limit that its output at 0 dB SA-CD was read with, so
+    that _sacd_part can give it again; None for a stream within the limit."""
+    if _over_peak(part) is None:
+        return None
+    figs = part.figures if isinstance(part, _EarlierStream) else part.sent.figures
+    name = str(figs.get("signal") or "") if isinstance(part, _EarlierStream) else part.name
+    return {"signal": name, **{k: figs.get(k) for k in ("peakModulation", "peakModulationWhole")}}
 
 
 def _grid_ok(part: _M.Part) -> None:
@@ -559,8 +580,10 @@ def _sacd_from_part(part: _M.Part, ch: str) -> Tuple[float, float, str]:
     return v, f0, part.name
 
 
-def _sacd_part(inp: MeasInput, ch: str) -> Optional[_M.Part]:
-    """The part whose tone _sacd_v reads on channel ch, None where it reads none of this run's."""
+def _sacd_part(inp: MeasInput, ch: str) -> Any:
+    """The part whose tone _sacd_v reads on channel ch. Where that is the record's output of an earlier run: the stream it
+    was read with, if the record says that one was over the peak modulation limit (SACD_SIGNAL_RECORD), else None (an
+    older record does not say)."""
     for name in _SACD_PARTS:
         if inp.has(name):
             try:
@@ -568,7 +591,22 @@ def _sacd_part(inp: MeasInput, ch: str) -> Optional[_M.Part]:
             except _Dash:
                 continue
             return inp.part(name)
-    return None
+    rec = inp.record or {}
+    over = rec.get(SACD_SIGNAL_RECORD)
+    if not isinstance(over, dict) or not over or _sacd_v(inp, ch)[0] is None:
+        return None
+    # (a record without this channel's own output gives the lower of the channels', so any channel's stream may be its)
+    by = rec.get("sacdVByChannel")
+    got = over.get(ch) if isinstance(by, dict) and _fin(by.get(ch)) is not None else next(iter(over.values()))
+    if not isinstance(got, dict):
+        return None
+    return _EarlierStream(f"{got.get('signal') or 'at 0 dB SA-CD'} of an earlier run",
+                          {**got, "limitsOk": {"peakModulation": False}})
+
+
+def _sacd_names(inp: MeasInput) -> List[str]:
+    """The names of this run's parts that the output at 0 dB SA-CD is read on."""
+    return [p.name for p in (_sacd_part(inp, ch) for ch in CHANNELS) if isinstance(p, _M.Part)]
 
 
 def _sacd_v(inp: MeasInput, ch: str) -> Tuple[Optional[float], str]:
@@ -641,8 +679,8 @@ def s1_reference(inp: MeasInput) -> Result:
     full scale, else an estimate by its gain or its L2, else dac.fullScaleV as given; record "pcmFullScale", by channel
     {"v", "measured", "from"}):
     0 dB by the Scarlet Book's recommendation [SA-CD Part 2 E.1], about -6 dB on many DACs. The stream's own tone
-    level as sent is printed beside. The record carries sacdV, sacdVByChannel, dsdOffsetDb and dsdOffsetDbByChannel,
-    which app.dacanalyse keeps with the run [design 11.1]."""
+    level as sent is printed beside. The record carries sacdV, sacdVByChannel, dsdOffsetDb and dsdOffsetDbByChannel, and
+    SACD_SIGNAL_RECORD where it applies, which app.dacanalyse keeps with the run [design 11.1]."""
     res = Result(procedure="dsd.s1_reference")
     lab_v, lab_off = "Output at 0 dB SA-CD (1 kHz)", "DSD-to-PCM offset (the output at 0 dB SA-CD against PCM full scale)"
     if not any(inp.has(n) for n in _SACD_PARTS):
@@ -690,10 +728,13 @@ def s1_reference(inp: MeasInput) -> Result:
     if sacd:
         low = min(sacd, key=lambda c: sacd[c])
         res.record.update({"sacdV": sacd[low], "sacdVByChannel": dict(sacd)})
+        over = {c: _peak_saved(_sacd_part(inp, c)) for c in sacd}
+        if any(over.values()):
+            res.record[SACD_SIGNAL_RECORD] = {c: v for c, v in over.items() if v}
         if offs:
             res.record.update({"dsdOffsetDb": offs.get(low, next(iter(offs.values()))),
                                "dsdOffsetDbByChannel": dict(offs)})
-    res.record["streams"] = _streams_record(inp, list(_SACD_PARTS) + ["pcm:t0"])
+    res.record["streams"] = _streams_record(inp, list(_SACD_PARTS))
     r = res.reading("dsdOffsetDb", "L") or res.reading("dsdOffsetDb")
     v = res.reading("sacdV", "L") or res.reading("sacdV")
     res.summary = _W.minus(f"Output at 0 dB SA-CD: {v.words() if v else '—'}; DSD-to-PCM offset: "
@@ -1034,7 +1075,7 @@ def s2_highest(inp: MeasInput) -> Result:
                                                  y=[_fin(v) for v in thdns], x_unit="dB SA-CD", y_unit="dB",
                                                  channel=ch, kind="points"),
                                           [f"thdnLevel:{_key_num(v)}" for v in levels]))
-    res.record["streams"] = _streams_record(inp, [n for _, n, _ in pts])
+    res.record["streams"] = _streams_record(inp, [n for _, n, _ in pts] + _sacd_names(inp))
     # [design 9.2]: the highest usable level as a figure for the record (GET /state's dac.l1DbSacd), as [design 9.1]'s
     # l1Dbfs is for PCM;
     # null where it is only a bound or a dash
@@ -1271,8 +1312,8 @@ def s4_dynamic_range(inp: MeasInput) -> Result:
             r = _S.judged(r, None if an is None else _db10(an), own_dbv, kind="noise")
             res.readings.append(_named(r, "6.4.2"))
             res.readings.append(_beside(r, own_dbv, unit_n, why=why_own))
-            _peak_marked(res.readings, -2, [part], stop=-1)
-            _peak_marked(res.readings, -1, [part, _sacd_part(inp, ch)])      # (the stream's own in that output's volts)
+            # (the stream's own is in that output's volts, and so is what the reading's standing holds it against)
+            _peak_marked(res.readings, -2, [part, None if own_dbv is None else _sacd_part(inp, ch)])
     # [design 10.3 S4]: a DAC may mute on the silence pattern
     mute: Dict[str, Optional[bool]] = {}
     words: List[str] = []
@@ -1298,7 +1339,8 @@ def s4_dynamic_range(inp: MeasInput) -> Result:
                                     notes=(f"band {_hz(LOW_HZ)} to {_hz(edge)}, unweighted",
                                            _W.minus(f"over {_W.db(MUTE_SUSPECT_DB)}: mute suspected on the silence "
                                                     f"pattern (10.3 S4)"))))
-        _peak_marked(res.readings, -1, [zpart, inp.part("dsd:silence"), _sacd_part(inp, ch)])
+        # (that output counts only where the stream's own was taken off by it)
+        _peak_marked(res.readings, -1, [zpart, inp.part("dsd:silence"), _sacd_part(inp, ch) if own_v2 > 0 else None])
         if mute[ch]:
             words.append(_W.minus(f"{ch}: the silence pattern reads {_W.db(under)} under the DAC's own noise"))
     if mute:
@@ -1307,7 +1349,7 @@ def s4_dynamic_range(inp: MeasInput) -> Result:
         if res.record["silenceMuteSuspected"]:
             res.record["silenceMuteWords"] = ("The DAC may mute on the DSD silence pattern (mute suspected, 10.3 S4): "
                                               + "; ".join(words) + ".")
-    res.record["streams"] = _streams_record(inp, ("dsd:t60", "dsd:zero", "dsd:silence"))
+    res.record["streams"] = _streams_record(inp, ["dsd:t60", "dsd:zero", "dsd:silence"] + _sacd_names(inp))
     bits = []
     for k, lab in (("dynamicRange", "Dynamic range"), ("idleNoise", "idle noise (modulator fed zero)"),
                    ("idleNoiseSilence", "idle noise (silence pattern)")):
@@ -1400,7 +1442,7 @@ def s5_ultrasonic(inp: MeasInput) -> Result:
                 _peak_marked(res.readings, -1, [part])
             if name == "dsd:zero" and ref is not None:
                 res.series.extend(_spectrum_series(part, ch, ref))
-    res.record["streams"] = _streams_record(inp, names)
+    res.record["streams"] = _streams_record(inp, names + _sacd_names(inp))
     r = res.reading("ultra40to100k", "L") or res.reading("ultra40to100k")
     res.summary = _W.minus(f"Ultrasonic noise, 40 to 100 kHz, the modulator fed zero: {r.words() if r else '—'}.")
     return res
@@ -1469,10 +1511,10 @@ def s6_filter(inp: MeasInput) -> Result:
         ps = _bands_of(_stream_above(part.sent, ch), edges)
         notes = [f"bands {_W.num(S6_BAND_HZ / 1000.0, 'kHz')} wide from {_hz(S6_FROM_HZ)} to {_hz(reach)}, the "
                  f"capture's reach", "the output's power over the stream's own as sent (5.5), band by band"]
-        pf = np.zeros_like(pc)
+        pf, floored = np.zeros_like(pc), None                   # (the silence capture, where it was read and taken off)
         if floor_part is not None and not floor_part.capture.overloaded:
             try:
-                pf = _bands_of(_cap_spec(floor_part, ch), edges)
+                pf, floored = _bands_of(_cap_spec(floor_part, ch), edges), floor_part
                 notes.append("the floor (the DAC's own noise and the analyzer's) read on the silence pattern and "
                              "taken off")
             except _Dash:
@@ -1526,8 +1568,8 @@ def s6_filter(inp: MeasInput) -> Result:
             top = float(mid[ok][-1])
             res.readings.append(Reading("dsdFilterCut", lab, top / 1000.0, "kHz", channel=ch, bound=">",
                                         notes=tuple(["not 3 dB down by the highest band read"] + notes)))
-        _peak_marked(res.readings, start, [part, floor_part, None if g2 is None else inp.part(tone_name)])
-    res.record["streams"] = _streams_record(inp, ("dsd:zero", "dsd:silence"))
+        _peak_marked(res.readings, start, [part, floored, None if g2 is None else inp.part(tone_name)])
+    res.record["streams"] = _streams_record(inp, [n for n in ("dsd:zero", "dsd:silence", tone_name) if n])
     r = res.reading("dsdFilterCut", "L") or res.reading("dsdFilterCut")
     res.summary = _W.minus(f"DSD filter, 3 dB down at {r.words() if r else '—'}.")
     return res
@@ -1665,7 +1707,7 @@ def s7_response(inp: MeasInput) -> Result:
             res.series.append(_A17.linked(Series(key=f"response:{ch}", label=f"Response ({ch})", view="response",
                                                  x=xs, y=ys, x_unit="Hz", y_unit="dB", channel=ch, kind="points",
                                                  log_x=True), ks))
-    res.record["streams"] = _streams_record(inp, [n for _, n in pts])
+    res.record["streams"] = _streams_record(inp, [n for _, n in pts] + [ref_name])
     # [AES17 6.2.3; design errata E5]: the sweep judged on the points that stand, each channel's
     from dac.dsd.render import family_rate
     res.record[S7_SWEEP_RECORD] = {
@@ -1879,6 +1921,7 @@ def s9_polarity(inp: MeasInput) -> Result:
             continue
         res.readings.append(Reading("dsdPolarity", label, v, "°", channel=ch, notes=tuple(notes)))
     _peak_marked(res.readings, 0, [part])
+    res.record["streams"] = _streams_record(inp, ["dsd:pol"])
     res.record["polarity"] = words
     res.record["polarityRelativeToUnverifiedInput"] = not char.polarity_known
     res.summary = ("Polarity: " + "; ".join(f"{c} {w}" for c, w in words.items()) + "." if words else
@@ -2014,7 +2057,7 @@ def s10_rates(inp: MeasInput) -> Result:
             sub_parts["pcm:t0"] = inp.part("pcm:t0")
         sub = MeasInput(parts=sub_parts, settings=inp.settings, analyzer=inp.analyzer, l1_dbfs=inp.l1_dbfs,
                         l2_v=inp.l2_v, record={k: v for k, v in (inp.record or {}).items()
-                                               if k not in ("sacdV", "sacdVByChannel")})
+                                               if k not in ("sacdV", "sacdVByChannel", SACD_SIGNAL_RECORD)})
         row: Dict[str, Any] = {}
         done: Dict[str, Result] = {}
         for proc, key, _, _ in _RATE_FIGURES:
@@ -2046,6 +2089,7 @@ def s10_rates(inp: MeasInput) -> Result:
             for ch in CHANNELS:
                 res.readings.append(_earlier_reading(row, key, ch, rate, lab, unit))
     res.record["dsdRatesTable"] = table
+    res.record["streams"] = _streams_record(inp, [n for parts in by_rate.values() for n in parts])
     n = len(table)
     res.summary = (f"Across DSD rates: {n} rate{'s' if n != 1 else ''} in the table"
                    + ("" if n > 1 else "; the other rates come from runs at those rates (dac.formats)") + ".")
@@ -2103,6 +2147,7 @@ def s11_lock(inp: MeasInput) -> Result:
                                             float(len(info.get("bursts") or [])), "", channel=ch,
                                             notes=(f"on {part.name}",)))
             _peak_marked(res.readings, 0, [part])
+            res.record["streams"] = _streams_record(inp, [part.name])
     if inp.has("pcm:t0"):
         p = inp.part("pcm:t0")
         for ch in CHANNELS:
@@ -2164,6 +2209,7 @@ def s12_lowpass(inp: MeasInput) -> Result:
     if not res.readings:
         res.readings = [_M.dash("ultraAtInput", "Ultrasonic noise at the analyzer's input", "dB",
                                 f"{NOT_MEASURED}; {K3_DEPARTURE}")]
+    res.record["streams"] = _streams_record(inp, _dsd_parts(inp))
     res.checks.append(_M.PathCheck("K3 for DSD", "not shown", K3_DEPARTURE[len("10.4: "):] + "."))
     res.summary = "K3 for DSD: not shown (no low-pass comparison in this run)."
     return res
@@ -2278,7 +2324,8 @@ def s13_whose(inp: MeasInput) -> Result:
             else:
                 res.readings.append(Reading(f"whose:{k}", label, spread, "dB", channel=ch,
                                             notes=notes + ("the spread between the parts (highest less lowest)",)))
-    _peak_marked(res.readings, 0, [inp.part(n) for n in names])
+                _peak_marked(res.readings, -1, [inp.part(n) for n, v in zip(names, vals)
+                                                if v is not None and math.isfinite(v)])
     res.record["whose"] = verdict
     res.record["whoseParts"] = names
     if not any(n.startswith("dsd:offset:") for n in names):

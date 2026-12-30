@@ -46,8 +46,13 @@ def test_the_bound_is_said_to_be_on_what_was_read_and_not_on_the_dac(noisy, monk
 def test_the_words_move_no_figure(noisy, monkeypatch):
     """The control: with the stream's line read, the same harmonics are bounds on the DAC's own, the stream's line
     allowed for, and no such words are said."""
-    for r in _harmonics(noisy):
+    read = _harmonics(noisy)
+    for r in read:
         assert r.bound != "<" or "not a bound on the DAC's own" not in r.standing.text, r.standing.text
+    monkeypatch.setattr(D, "_stream_line_dbc", lambda *a: (None, False))
+    unread = _harmonics(noisy)
+    assert [(r.key, r.value, r.bound) for r in unread] == [(r.key, r.value, r.bound) for r in read]
+    assert [r.key for r in read if r.bound == "<"], [(r.key, r.value, r.bound) for r in read]
 
 
 def test_the_document_says_the_same():

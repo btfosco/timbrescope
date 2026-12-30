@@ -47,7 +47,10 @@ def _part(name, stream):
 
 
 def _peak_deps(r):
-    return [d for d in r.departures if d.startswith(D.PEAK_WHAT)]
+    """The reading's departures for a stream over the limit: none or one, never two."""
+    got = [d for d in r.departures if d.startswith(D.PEAK_WHAT)]
+    assert len(got) <= 1, (r.key, got)
+    return got
 
 
 # ---- the words ---------------------------------------------------------------------------------------------------------
@@ -217,8 +220,9 @@ def test_what_is_relative_to_the_output_at_0_db_rests_on_that_stream(clean):
     yes, no = got["s3_thdn"]
     assert {"thdn", "thdnSent", "h2", "h3"} <= yes and {"thdnLevel:-20", "thdnLevel:-60", "h2:-20"} <= no
     yes, no = got["s4_dynamic_range"]
-    # the dynamic range is that output over the noise; idle noise is in volts, and only the stream's own is scaled by it
-    assert {"dynamicRange", "idleNoiseSent"} <= yes and {"dynamicRangeSent", "idleNoise", "idleNoiseSilence"} <= no
+    # the dynamic range is that output over the noise; the stream's own noise is put in that output's volts, and the idle
+    # noise's standing is held against it
+    assert {"dynamicRange", "idleNoise", "idleNoiseSent"} <= yes and {"dynamicRangeSent", "idleNoiseSilence"} <= no
     yes, no = got["s5_ultrasonic"]
     assert {"ultra20to50k", "ultra20to50k:tone", "ultra20to50k:toneSent"} <= yes and {"ultra20to50kSent"} <= no
     assert got["s6_filter"][0] and not got["s6_filter"][1]                  # against 1 kHz's gain, read on dsd:t0
@@ -226,7 +230,7 @@ def test_what_is_relative_to_the_output_at_0_db_rests_on_that_stream(clean):
     assert not got["s11_lock"][0]                                           # judged on the quieter tone
     assert "ultraAtInput:dsd:t0" in got["s12_lowpass"][0] and "ultraAtInput:dsd:t20" in got["s12_lowpass"][1]
     yes, no = got["s10_rates"]
-    assert {k.split(":")[-1] for k in yes} == {"sacdV", "thdn", "dynamicRange", "ultra40to100k"}, yes
+    assert {k.split(":")[-1] for k in yes} == {"sacdV", "thdn", "dynamicRange", "idleNoise", "ultra40to100k"}, yes
 
 
 def test_the_streams_read_by_one_procedure_each(clean):

@@ -4098,8 +4098,13 @@ in `departures` that starts with `the Scarlet Book's limit on peak modulation:`.
 largest value found in them, such as 24/28. `record.departures` lists it under `other`. The figures are in
 `record.dsd.<signal>.streamFigures`: `peakModulation` (the signal), `peakModulationWhole` (the whole stream, with the
 fades before and after the signal), both as a share of full modulation, and `limitsOk.peakModulation`, false for a stream
-over the limit. A DSD procedure's own `record.streams.<signal>.figures` has them too. A stream within the limit adds
-nothing to a reading, and a dash has no such entry.
+over the limit. Each DSD procedure's own `record.streams.<signal>` has the profile, seed, digest and figures of every DSD
+signal of the run that one of its readings rests on, so of every signal such an entry can name. The path checks
+(`path.dop`, `path.continuity`) and the clock readings have the entry too, but no `streams`. The run's record has
+`sacdVTestSignal` (by channel: `signal`, `peakModulation`, `peakModulationWhole`) only where the output at 0 dB SA-CD was read
+with a stream over the limit: a reading relative to that output of an earlier run then names the signal as `dsd:t0 of an
+earlier run`, and `streams` does not have that one. A stream within the limit adds nothing to a reading, and a dash has no
+such entry.
 
 ### The signal as sent
 

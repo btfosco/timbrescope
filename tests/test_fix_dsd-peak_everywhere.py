@@ -1,0 +1,205 @@
+"""Every reading made with a DSD stream over the peak modulation limit [SA-CD Part 2 D.3.1] says so once, whichever
+procedure made it: a whole device check in demo with every stream over the limit, and each procedure on parts played to a
+simulated DAC. Only the streams that entered a figure are named, each DSD procedure's record holds every stream it can
+name, and an output level saved by an earlier run says what its own stream was.
+
+The parts are tests/test_dac_dsd_meas.py's; the whole run is app.dacsource.acquire and app.dacanalyse.analyse on the
+simulated analyzer. Skipped without a C compiler."""
+import dataclasses
+import importlib
+import json
+import re
+
+import pytest
+
+from dac import run as RUN
+from dac import thresholds as T
+from dac.meas import dsd as D
+from dac.model import MeasInput
+
+_MEAS = importlib.import_module("test_dac_dsd_meas")
+_APP = importlib.import_module("test_dac_dsd_app")
+native, streams, clean, noisy = _MEAS.native, _MEAS.streams, _MEAS.clean, _MEAS.noisy      # that module's fixtures
+
+# readings of a DSD run that rest on no DSD stream, each with its reason
+NOT_ON_A_DSD_STREAM = {"pcmAfterDsd": "read on pcm:t0, plain PCM words"}
+
+
+def _said(departures):
+    return [d for d in departures if d.startswith(D.PEAK_WHAT)]
+
+
+def _names(departure):
+    """The signals a departure names."""
+    m = re.match(re.escape(D.PEAK_WHAT) + r"the test signals? (.*?) reach", departure)
+    return [n for n in re.split(r", | and ", m.group(1))]
+
+
+def _flagged(part):
+    sent = part.sent
+    figs = dict(sent.figures, peakModulation=22 / 28, peakModulationWhole=22 / 28,
+                limitsOk=dict(sent.figures["limitsOk"], peakModulation=False))
+    return dataclasses.replace(part, sent=dataclasses.replace(sent, figures=figs))
+
+
+def _run(proc, parts, over, **kw):
+    from dac import meas as MEAS
+    res = MEAS.run(proc, _MEAS._inp({n: _flagged(p) if n in over else p for n, p in parts.items()}, **kw))
+    for r in res.readings:
+        assert len(_said(r.departures)) <= 1, (r.key, r.departures)
+        if proc.startswith("dsd."):
+            for d in _said(r.departures):
+                for n in _names(d):
+                    assert n in res.record["streams"] or n.endswith("of an earlier run"), (r.key, n, res.record.get("streams"))
+    return res
+
+
+def _by_key(res, ch="L"):
+    """{key: the signals its departure names, [] with none} for the readings that are no dash."""
+    return {r.key: [n for d in _said(r.departures) for n in _names(d)]
+            for r in res.readings if r.channel in (ch, "") and not r.is_dash}
+
+
+# ---- a whole run ----------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("meas", ["dac", "noise", "lowlevel"])
+def test_every_reading_of_a_whole_dsd_run_says_that_its_streams_are_over_the_limit(native, tmp_path, monkeypatch, meas):
+    monkeypatch.setattr(RUN, "DSD_WAIT_S", 1.0)
+    monkeypatch.setattr(T, "DSD_MOD_LIMIT", 1 / 28)              # (every stream is over it, silence and all)
+    _, res = _APP._demo(tmp_path, meas, _APP._settings(acquisitionS=0.25))
+    d = json.loads(json.dumps(res["dac"]))
+    assert d["record"]["dsd"] and not any(e["streamFigures"]["limitsOk"]["peakModulation"]
+                                          for e in d["record"]["dsd"].values())
+    seen = {}
+    for r in d["results"]:
+        for x in r["readings"]:
+            if x["value"] is None:
+                continue
+            n = len(_said(x.get("departures") or []))
+            assert n == (0 if x["key"] in NOT_ON_A_DSD_STREAM else 1), (r["procedure"], x["key"], x.get("departures"))
+            seen.setdefault(r["procedure"], set()).add(x["key"])
+    if meas == "dac":
+        assert seen["path.dop"] == {"dopThdnDb"} and seen["path.continuity"] == {"smallestSlipNs"}, seen
+        assert {"clockPpm", "clockDrift", "clockSigma", "clockDriftOverTime"} <= seen["lowlevel.x18_clock"], seen
+        assert "pcmAfterDsd" in seen["dsd.s11_lock"]
+    else:
+        assert "smallestSlipNs" in seen["path.continuity"] and len(seen) >= 4, seen
+
+
+# ---- the procedures outside dac.meas.dsd: the streams that entered the figure ---------------------------------------------
+
+def test_the_dop_check_names_the_tone_it_judged(clean):
+    parts = {n: clean[n] for n in ("dsd:t0", "dsd:t20", "pcm:t0")}
+    assert _by_key(_run("path.dop", parts, ("dsd:t20",))) == {"dopThdnDb": ["dsd:t20"]}
+    assert _by_key(_run("path.dop", parts, ("dsd:t0",))) == {"dopThdnDb": []}
+
+
+def test_the_clock_names_the_part_it_was_read_from(clean):
+    parts = {n: clean[n] for n in ("dsd:t0", "dsd:t20")}
+    head = _by_key(_run("lowlevel.x18_clock", parts, ("dsd:t0", "dsd:t20")), "")
+    one = head["clockPpm"]
+    assert len(one) == 1 and head["clockDrift"] == one
+    other = [n for n in parts if n not in one]
+    assert _by_key(_run("lowlevel.x18_clock", parts, other), "")["clockPpm"] == []
+
+
+# ---- the DSD measurements ------------------------------------------------------------------------------------------------
+
+def test_s7_and_s8_and_s13(native, streams):
+    pl = _MEAS.Player(_MEAS._dac())
+    f = {f"dsd:f:{x}": pl.part(f"dsd:f:{x}", _MEAS._dsd("sine", -20.0, float(x))) for x in (1000, 4000)}
+    got = _by_key(_run("dsd.s7_response", f, ("dsd:f:4000",)))
+    assert got == {"response:1000": [], "response:4000": ["dsd:f:4000"]}
+    got = _by_key(_run("dsd.s7_response", f, ("dsd:f:1000",)))
+    assert got == {"response:1000": ["dsd:f:1000"], "response:4000": ["dsd:f:1000"]}
+    # the reference is another part of the run: named, and in the record
+    f2 = {"dsd:t20": pl.part("dsd:t20", streams["dsd:t20"]), "dsd:f:4000": f["dsd:f:4000"]}
+    assert _by_key(_run("dsd.s7_response", f2, ("dsd:t20",))) == {"response:4000": ["dsd:t20"]}
+
+    dac = _MEAS._dac()
+    dac.final_stages.append(_MEAS._cubic_stage(c2=2e-3, c3=2e-3))
+    pl = _MEAS.Player(dac)
+    pairs = {f"dsd:pair:{n}": pl.part(f"dsd:pair:{n}", _MEAS._dsd("pair", -1.0, None, name=n, seconds=s))
+             for n, s in (("hf", _MEAS.RENDER_S), ("mod", 1.15))}
+    got = _by_key(_run("dsd.s8_pairs", pairs, ("dsd:pair:hf",)))
+    assert got["diffFreq"] == ["dsd:pair:hf"] and got["modDist"] == [], got
+
+    two = {"dsd:t0": pl.part("dsd:t0", streams["dsd:t0"]),
+           "dsd:profile2:t0": pl.part("dsd:profile2:t0", streams["dsd:t0:hl"])}
+    got = _by_key(_run("dsd.s13_whose", two, ("dsd:profile2:t0",)))
+    assert got["whose:h3"] == ["dsd:profile2:t0"], got
+
+
+def test_the_mute_reading_names_the_reference_only_where_something_was_taken_off(noisy, clean):
+    parts = dict(noisy[False], **{"dsd:t0": clean["dsd:t0"]})
+    got = _by_key(_run("dsd.s4_dynamic_range", parts, ("dsd:t0",)))
+    assert got["silenceUnderZero"] == ["dsd:t0"]                     # the stream's own noise, in that output's volts
+    assert got["idleNoise"] == ["dsd:t0"] and got["idleNoiseSent"] == ["dsd:t0"]      # its standing uses them
+    assert got["idleNoiseSilence"] == []
+    got = _by_key(_run("dsd.s4_dynamic_range", parts, ("dsd:silence",)))
+    assert got["silenceUnderZero"] == ["dsd:silence"] and got["idleNoise"] == []
+
+
+def test_the_mute_reading_names_no_reference_where_nothing_was_taken_off(noisy, clean, monkeypatch):
+    monkeypatch.setattr(D, "_stream_noise_db_sacd", lambda *a, **k: None)
+    parts = dict(noisy[False], **{"dsd:t0": clean["dsd:t0"]})
+    got = _by_key(_run("dsd.s4_dynamic_range", parts, ("dsd:t0",)))
+    assert got["silenceUnderZero"] == [] and got["idleNoise"] == []
+
+
+def test_the_filter_names_the_silence_capture_only_where_it_was_taken_off(clean):
+    parts = {n: clean[n] for n in ("dsd:t0", "dsd:zero", "dsd:silence")}
+    got = _by_key(_run("dsd.s6_filter", parts, ("dsd:silence",)))
+    assert got and all(v == ["dsd:silence"] for v in got.values()), got
+    lost = parts["dsd:silence"]
+    parts["dsd:silence"] = dataclasses.replace(lost, capture=dataclasses.replace(lost.capture, overloaded=True))
+    got = _by_key(_run("dsd.s6_filter", parts, ("dsd:silence",)))
+    assert got and not any(got.values()), got
+
+
+def test_each_dsd_procedures_record_holds_the_streams_it_can_name(clean):
+    parts = {n: clean[n] for n in ("dsd:t0", "dsd:t20", "dsd:t60", "dsd:zero", "dsd:silence", "dsd:pol", "pcm:t0")}
+    dsd = [n for n in parts if n.startswith("dsd:")]
+    for proc in _MEAS.PROCEDURES:
+        res = _run(f"dsd.{proc}", parts, dsd)                        # (_run holds the names against the record)
+        if any(_said(r.departures) for r in res.readings):
+            assert res.record["streams"], proc
+
+
+# ---- an output level of an earlier run ------------------------------------------------------------------------------------
+
+def test_an_output_saved_with_a_stream_over_the_limit_says_so_in_a_later_run(clean):
+    ref = {"dsd:t0": clean["dsd:t0"], "pcm:t0": clean["pcm:t0"]}
+    later = {n: clean[n] for n in ("dsd:zero", "dsd:silence")}
+    kept = json.loads(json.dumps(_run("dsd.s1_reference", ref, ("dsd:t0",)).record))
+    assert kept[D.SACD_SIGNAL_RECORD]["L"]["signal"] == "dsd:t0"
+    got = _by_key(_run("dsd.s5_ultrasonic", later, (), record=kept))
+    assert got["ultra40to100k"] == ["dsd:t0 of an earlier run"] and got["ultra40to100kSent"] == []
+    # a level of an earlier run read once more is saved with what it said
+    res = D._sacd_part(_MEAS._inp(later, record=kept), "R")
+    assert D._peak_saved(res) == kept[D.SACD_SIGNAL_RECORD]["R"]
+    # saved with a stream within the limit, or by an older version: nothing is said
+    fine = _run("dsd.s1_reference", ref, ()).record
+    assert D.SACD_SIGNAL_RECORD not in fine
+    old = {k: v for k, v in kept.items() if k != D.SACD_SIGNAL_RECORD}
+    for rec in (fine, old):
+        assert not any(_by_key(_run("dsd.s5_ultrasonic", later, (), record=rec)).values())
+
+
+def test_the_run_keeps_what_the_output_was_read_with_and_drops_it_with_the_output():
+    from app import dacanalyse as DA
+    from dac.model import Result, dash
+    assert D.SACD_SIGNAL_RECORD in DA.DSD_RECORD_KEYS
+    sig = {"signal": "dsd:t0", "peakModulation": 22 / 28, "peakModulationWhole": 22 / 28}
+    res = Result(procedure="dsd.s1_reference", readings=[dash("sacdV", "", "V", "gone", channel="L")],
+                 record={"sacdV": 1.0, "sacdVByChannel": {"L": 1.0, "R": 1.1}, D.SACD_SIGNAL_RECORD: {"L": sig, "R": sig}})
+    DA._dsd_levels_dashed(res)
+    assert res.record["sacdVByChannel"] == {"R": 1.1} and res.record[D.SACD_SIGNAL_RECORD] == {"R": sig}
+
+
+def test_the_document_says_what_the_records_hold():
+    from pathlib import Path
+    text = " ".join((Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8").split())
+    at = text.index("**A DSD stream over the peak modulation limit.**")
+    said = text[at:at + 2600]
+    assert D.SACD_SIGNAL_RECORD in said and "of an earlier run" in said and "path.continuity" in said, said
