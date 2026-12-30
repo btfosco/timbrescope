@@ -464,3 +464,56 @@ def test_the_build_record_says_what_went_in(monkeypatch, tmp_path):
             MI.read_archives(sums)
     with pytest.raises(MI.CannotBuild, match="can't be read"):
         MI.read_archives(tmp_path / "none")
+
+
+# ---- the checkout's own Timbrescope.app, which may stand in the same folder -----------------------------------------------
+
+@pytest.fixture
+def make_launcher(monkeypatch, tmp_path):
+    """scripts/make_app.py run for a folder: its exit code."""
+    import make_app as MA
+    (tmp_path / "checkout" / ".venv" / "bin").mkdir(parents=True)
+    (tmp_path / "checkout" / ".venv" / "bin" / "python").write_text("x")
+    monkeypatch.setattr(MA, "ROOT", tmp_path / "checkout")
+    monkeypatch.setattr(MA, "make_icns", lambda png, icns: icns.write_bytes(b"i"))
+    monkeypatch.setattr(MA, "_version", lambda: "1.0")
+
+    def run(dest):
+        monkeypatch.setattr(sys, "argv", ["make_app.py", "--dest", str(dest)])
+        return MA.main()
+    return run
+
+
+def test_the_launcher_replaces_its_own_kind(make_launcher, tmp_path):
+    app = tmp_path / "Timbrescope.app"
+    assert make_launcher(tmp_path) == 0
+    (app / "Contents" / "old").write_text("x")
+    assert make_launcher(tmp_path) == 0 and not (app / "Contents" / "old").exists()
+    assert (app / "Contents" / "MacOS" / "Timbrescope").read_text().startswith("#!/bin/bash\n# Timbrescope.app: run the app from its checkout")
+
+
+@pytest.mark.parametrize("what", ["the installed app", "another script", "no program", "a linked program", "a linked app", "a file"])
+def test_the_launcher_never_replaces_another_app(make_launcher, tmp_path, capsys, what):
+    dest, own = tmp_path / "Applications", tmp_path / "own"
+    dest.mkdir()
+    assert make_launcher(own) == 0
+    app, exe = dest / "Timbrescope.app", dest / "Timbrescope.app" / "Contents" / "MacOS" / "Timbrescope"
+    if what == "a linked app":
+        app.symlink_to(own / "Timbrescope.app")
+    elif what == "a file":
+        app.write_text("x")
+    else:
+        exe.parent.mkdir(parents=True)
+        (app / "Contents" / "Info.plist").write_text("mine")
+    if what == "the installed app":
+        exe.write_bytes(b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01" * 40)
+    elif what == "another script":
+        exe.write_text("#!/bin/bash\necho hello\n")
+    elif what == "a linked program":
+        exe.symlink_to(own / "Timbrescope.app" / "Contents" / "MacOS" / "Timbrescope")
+    tree = lambda: {str(p.relative_to(tmp_path)): p.read_bytes() if p.is_file() else None for p in [*dest.rglob("*"), *own.rglob("*")]}      # noqa: E731
+    before = tree()
+    capsys.readouterr()
+    assert make_launcher(dest) == 1 and tree() == before
+    said = capsys.readouterr().err
+    assert str(app) in said and "Nothing was changed" in said and "Move it to another folder" in said and "--dest" in said

@@ -181,7 +181,8 @@ make sure that no virtual machine has claimed the USB device.
 
 Optionally, `.venv/bin/python scripts/make_app.py` puts a Timbrescope.app in `~/Applications` that starts this
 checkout with a double-click and logs to `~/.timbrescope/app.log`. It is not signed, so build it on the Mac where you
-will use it, and again if you move the checkout.
+will use it, and again if you move the checkout. The script never replaces an installed Timbrescope.app that is already in that
+folder: move that one first, or name another folder with `--dest`.
 
 ## A first measurement
 

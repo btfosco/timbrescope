@@ -5,7 +5,8 @@ virtual environment, so it always runs the latest code and needs no rebuild afte
     python scripts/make_app.py --dest /Applications  # elsewhere
 
 What it means: the app runs the code in this folder, so moving or deleting the folder (or its .venv) breaks it until it
-is built again. There is no Terminal: what the app prints goes to ~/.timbrescope/app.log, between a start line and an exit line
+is built again. It replaces a Timbrescope.app that this script made, and never another one, such as the installed app from the
+disk image: it then changes nothing and says so. There is no Terminal: what the app prints goes to ~/.timbrescope/app.log, between a start line and an exit line
 with the exit code, and a failed start shows an alert. Opening it while Timbrescope runs brings the window of the one
 that runs to the front, and nothing else starts (the launcher starts the app with --front-if-running).
 It isn't signed: fine on this Mac, where it was built; another Mac would need it notarized (an Apple developer
@@ -13,6 +14,7 @@ account) or allowed once under System Settings > Privacy & Security (Open Anyway
 from __future__ import annotations
 
 import argparse
+import os
 import plistlib
 import shutil
 import subprocess
@@ -82,6 +84,16 @@ exit $code
 """
 
 
+def is_launcher(app: Path) -> bool:
+    """Whether `app` is one that this script made: its program is this launcher, a script, and no part of it is a link."""
+    exe = app / "Contents" / "MacOS" / "Timbrescope"
+    if not exe.is_file() or any(p.is_symlink() for p in (exe, *exe.parents[:3])):
+        return False
+    own = LAUNCHER[:LAUNCHER.index(" (built by")].encode()
+    with open(exe, "rb") as f:
+        return f.read(len(own)) == own
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dest", default=str(Path.home() / "Applications"), help="folder to put Timbrescope.app in")
@@ -92,10 +104,14 @@ def main() -> int:
     if not ICON_PNG.exists():
         draw_icon(ICON_PNG)
     dest = Path(args.dest).expanduser()
-    dest.mkdir(parents=True, exist_ok=True)
     app = dest / "Timbrescope.app"
-    if app.exists():
+    if os.path.lexists(app):
+        if not is_launcher(app):
+            print(f"{app} is not one that this script made (the installed app from the disk image, perhaps). Nothing was changed. "
+                  "Move it to another folder, or name another one for the new app with --dest.", file=sys.stderr)
+            return 1
         shutil.rmtree(app)
+    dest.mkdir(parents=True, exist_ok=True)
     (app / "Contents" / "MacOS").mkdir(parents=True)
     (app / "Contents" / "Resources").mkdir()
     make_icns(ICON_PNG, app / "Contents" / "Resources" / "Timbrescope.icns")
