@@ -2264,8 +2264,9 @@ class Controller:
             except TransferError as e:                 # its stream would not stop: what is left open is said
                 self._log("analyzer", str(e))
                 left.append("the connection to the analyzer did not close")
-            except Exception:
-                pass
+            except Exception as e:                     # noqa: BLE001  (whatever it is, it may still be open)
+                left.append(f"the connection to the analyzer did not close ({str(e) or type(e).__name__})")
+                self._log("analyzer", left[0][:1].upper() + left[0][1:])
             self.qa = None
         return left
 

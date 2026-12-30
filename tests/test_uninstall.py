@@ -901,6 +901,16 @@ def test_a_stream_that_did_not_stop_and_a_project_not_saved_stop_it(way, monkeyp
     assert way.said[0][0] == "Timbrescope was not uninstalled" and "No space left on device" in way.said[0][1] and (way.home / APP).exists()
 
 
+def test_any_error_of_the_analyzer_s_close_stops_it(way, monkeypatch):
+    def broken():
+        raise RuntimeError("LIBUSB_ERROR_OTHER [-99]")
+    ctl = way.ctl
+    monkeypatch.setattr(ctl.qa, "close", broken)
+    trouble = MAIN._shut_down(ctl, way.srv, "test", 0, answering=True)
+    assert trouble == ["the connection to the analyzer did not close (LIBUSB_ERROR_OTHER [-99])"] and ctl.qa is None
+    assert any("did not close (LIBUSB_ERROR_OTHER [-99])" in e["text"] for e in ctl.app_log)
+
+
 RUN = """import builtins, json, sys
 from pathlib import Path
 import app.__main__ as M, app.controller as C, app.uninstall as U, app.menus
