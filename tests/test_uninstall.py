@@ -196,6 +196,19 @@ def test_a_link_among_the_sequences_or_in_their_place_keeps_the_settings_folder(
     assert UN.foreign(settings) == ["recipes"]
 
 
+def test_the_finder_is_not_named_for_what_was_left_after_a_replaced_folder(mac):
+    """Another folder in a target's place stops the move there: what comes after it was not looked at, so no word to throw it away."""
+    plan = look(mac)
+    at = mac / PINNED[2]
+    at.rename(mac / "elsewhere")
+    at.mkdir()
+    done = UN.carry_out(plan)
+    assert done.moved == [mac / APP, mac / PINNED[0], mac / PINNED[1]] and [p for p, _ in done.left] == [mac / p for p in PINNED[2:]]
+    text = UN.done_words(done)[1]
+    assert "Finder" not in text and "Could not be moved" not in text
+    assert f"{at}: it was replaced by another after it was checked" in text and f"{mac / PINNED[3]}: nothing more was moved after {at}" in text
+
+
 def test_the_finder_is_named_for_what_an_error_left_alone(mac):
     (mac / ".timbrescope" / "my notes.txt").write_text("mine")
     plan, stuck = look(mac), mac / PINNED[2]

@@ -359,12 +359,14 @@ def _cause(e: BaseException) -> str:
 
 def carry_out(plan: Plan) -> Done:
     """Move the plan's targets, the app first: where it stays, everything stays. Each must still be the very file or folder
-    that was checked; at the first that isn't, or an error nobody foresaw, that one and all after it stay."""
-    moved, left, by_error, stop = [], [], [], ""
+    that was checked; at the first that isn't, or an error nobody foresaw, that one and all after it stay. What stays after one that
+    was replaced was not looked at again, so it is not among those an error left."""
+    moved, left, by_error, stop, replaced = [], [], [], "", False
     for t in plan.targets:
         if stop:
             left.append((t.path, stop))
-            by_error.append(t.path)
+            if not replaced:
+                by_error.append(t.path)
             continue
         try:
             if identity(t.path) != t.id:
@@ -373,7 +375,8 @@ def carry_out(plan: Plan) -> Done:
             moved.append(t.path)
         except BaseException as e:                     # noqa: BLE001  (said in the last alert, whatever it is)
             left.append((t.path, _cause(e)))
-            if not isinstance(e, Refused):
+            replaced = isinstance(e, Refused)
+            if not replaced:
                 by_error.append(t.path)
             if not moved:
                 stop = "the app was not moved"
