@@ -39,6 +39,7 @@ ITEMS = (
     (f"Library/Preferences/{IDENTIFIER}.plist", False, "window"),
 )
 KEPT_WITH_SETTINGS = ("settings", "window")     # what the switch Keep my settings leaves where it is
+WRITTEN_AT_THE_END = ("temporary", "window")    # what macOS and the web view may still write while the app closes
 
 # Everything the app writes at the top of ~/.timbrescope, by name: with anything else in it, the folder is left where it is
 # (a test runs the app and reads its source, and fails when something is written there that is missing here).
@@ -125,6 +126,7 @@ def remember_start() -> None:
 class Target(NamedTuple):
     path: Path
     id: Tuple[int, int]
+    kind: str = ""                                     # of ITEMS; "": the app itself
 
 
 class Plan(NamedTuple):
@@ -306,7 +308,7 @@ def check(home, keep: bool, projects: Iterable = (), trash=None, app: Optional[S
             if others:
                 aside.append((found.path, foreign_words(others)))
             elif found is not None:
-                targets.append(found)
+                targets.append(found._replace(kind=kind))
         projects = [Path(os.path.realpath(p)) for p in projects]
         for path in [*(t.path for t in targets), *(at for at, _ in aside)]:      # (a project is a refusal where the folder would stay too)
             _no_project(path, projects)
@@ -319,12 +321,18 @@ def check(home, keep: bool, projects: Iterable = (), trash=None, app: Optional[S
 def agreed(plan: Plan, answered: Plan, listed: Iterable[Path]) -> Plan:
     """`plan`, looked at after the shutdown, cut down to what the person agreed to: a target stays where it is unless the question
     `listed` it as going and it was there, the same one, in the plan `answered` that was looked at after the answer. Refused
-    where the app itself is not among them."""
+    where the app itself is not among them.
+
+    What is WRITTEN_AT_THE_END, and that alone, need only be listed: macOS and the web view make some of these files, or put new
+    ones in their places, while the app closes, so they would stay behind each time. The question names them "as far as they
+    exist", they hold nothing of the person's, and `plan` has just held each to the same checks as any other (_own). The app
+    and the settings folder must be the very ones that were there."""
     listed, was = set(listed), {t.path: t.id for t in answered.targets}
     held = {path for path, _ in answered.aside}
     targets, aside = [], list(plan.aside)
     for t in plan.targets:
         why = "the question listed it among what stays" if t.path not in listed else \
+            "" if t.kind in WRITTEN_AT_THE_END else \
             f"it held files that {APP_NAME} did not put there when you answered" if t.path in held else \
             "it was made after you had answered" if t.path not in was else \
             "it was replaced by another after you had answered" if was[t.path] != t.id else ""
@@ -601,8 +609,8 @@ class Uninstalling:
 
     def finish(self, trouble: Iterable[str] = ()) -> None:
         """The move, once the app has shut down (`trouble`: what of that failed or did not end in time). Everything is looked at once
-        more, and never more is moved than the person was shown and than was there when they had answered. Nothing can be loaded
-        from the app once it is moved: everything the rest needs is there before."""
+        more, and only what the person agreed to is moved (agreed). Nothing can be loaded from the app once it is moved:
+        everything the rest needs is there before."""
         done, said = Done([], []), None
         try:
             try:

@@ -675,20 +675,67 @@ def test_what_the_question_said_would_stay_stays(way):
     assert f"{folder}: the question listed it among what stays" in text and "with the Finder" not in text
 
 
-def test_what_was_not_there_or_not_the_same_when_the_person_answered_stays(way):
-    folder, cache = settings_in(way.home), way.home / PINNED[0]
+def test_another_settings_folder_than_the_one_there_at_the_answer_stays(way):
+    folder = settings_in(way.home)
     way.answer = False
     way.chosen()
     assert way.told == [] and way.keep is False
-    folder.rename(way.home / "elsewhere")                            # during the shutdown: another folder in its place, and a new one
+    folder.rename(way.home / "elsewhere")                            # during the shutdown: another folder in its place
     folder.mkdir()
     (folder / "events.log").write_text("another's")
-    cache.mkdir(parents=True)
     way.finish()
-    assert not (way.home / APP).exists() and (folder / "events.log").exists() and cache.is_dir()
+    assert not (way.home / APP).exists() and (folder / "events.log").exists()
     text = way.said[0][1]
-    assert f"{folder}: it was replaced by another after you had answered" in text and f"{cache}: it was made after you had answered" in text
-    assert "with the Finder" not in text
+    assert f"{folder}: it was replaced by another after you had answered" in text and "with the Finder" not in text
+
+
+def test_a_settings_folder_made_after_the_answer_stays(way):
+    folder = settings_in(way.home)
+    folder.rename(way.home / "elsewhere")
+    way.answer = False
+    way.chosen()
+    folder.mkdir(exist_ok=True)
+    # (the running app may have made it again by itself, before the answer)
+    way.answered = way.answered._replace(targets=[t for t in way.answered.targets if t.path != folder])
+    way.finish()
+    assert folder.is_dir() and f"{folder}: it was made after you had answered" in way.said[0][1]
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_what_macos_writes_for_the_window_while_the_app_closes_goes_too(way, keep):
+    """macOS puts a new preferences file in the old one's place, and makes the folder of the window's state, as an app closes:
+    those listed go all the same, and there is no last alert. With the settings kept, only the temporary files were listed."""
+    cache, web, cookies, state, prefs = (way.home / p for p in (PINNED[0], PINNED[2], PINNED[4], PINNED[5], PINNED[6]))
+    for p in (web, prefs.parent, cookies.parent):
+        p.mkdir(parents=True, exist_ok=True)
+    prefs.write_text("old")
+    way.answer = keep
+    way.chosen()
+    assert way.told == [] and way.keep is keep
+    new = prefs.with_name("new")                                     # (as macOS does it: written beside it, then put in its place)
+    new.write_text("new")
+    os.replace(new, prefs)
+    web.rename(way.home / "elsewhere")
+    for p in (web, cache, state):
+        p.mkdir(parents=True)
+    cookies.write_text("x")
+    way.finish()
+    assert way.said == [] and not (way.home / APP).exists() and not cache.exists()
+    assert [p.exists() for p in (web, cookies, state, prefs)] == [keep] * 4
+
+
+def test_a_link_put_in_a_window_file_s_place_while_the_app_closes_moves_nothing(way, tmp_path):
+    prefs = way.home / PINNED[6]
+    prefs.parent.mkdir(parents=True)
+    prefs.write_text("old")
+    way.answer = False
+    way.chosen()
+    (tmp_path / "mine").write_text("mine")
+    prefs.unlink()
+    prefs.symlink_to(tmp_path / "mine")
+    way.finish()
+    assert way.said[0][0] == "Timbrescope was not uninstalled" and "is a link to another place" in way.said[0][1]
+    assert (way.home / APP).exists() and prefs.is_symlink()
 
 
 def test_a_folder_that_held_another_s_file_when_the_person_answered_stays(way):
