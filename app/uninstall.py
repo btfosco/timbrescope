@@ -321,11 +321,11 @@ def agreed(plan: Plan, answered: Plan, listed: Iterable[Path]) -> Plan:
     `listed` it as going and it was there, the same one, in the plan `answered` that was looked at after the answer. Refused
     where the app itself is not among them."""
     listed, was = set(listed), {t.path: t.id for t in answered.targets}
-    held = dict(answered.aside)
+    held = {path for path, _ in answered.aside}
     targets, aside = [], list(plan.aside)
     for t in plan.targets:
         why = "the question listed it among what stays" if t.path not in listed else \
-            held[t.path] + " when you answered" if t.path in held else \
+            f"it held files that {APP_NAME} did not put there when you answered" if t.path in held else \
             "it was made after you had answered" if t.path not in was else \
             "it was replaced by another after you had answered" if was[t.path] != t.id else ""
         if not why:

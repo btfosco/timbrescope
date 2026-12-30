@@ -691,6 +691,21 @@ def test_what_was_not_there_or_not_the_same_when_the_person_answered_stays(way):
     assert "with the Finder" not in text
 
 
+def test_a_folder_that_held_another_s_file_when_the_person_answered_stays(way):
+    folder = settings_in(way.home)
+    real = way.ask
+
+    def meanwhile(words):
+        real(words)
+        (folder / "my notes.txt").write_text("mine")                 # (put there while the question is up, gone before the end)
+        return False
+    way.ask = meanwhile
+    way.chosen()
+    (folder / "my notes.txt").unlink()
+    way.finish()
+    assert folder.is_dir() and f"{folder}: it held files that Timbrescope did not put there when you answered" in way.said[0][1]
+
+
 def test_nothing_goes_that_the_question_did_not_name(way):
     folder = settings_in(way.home)
     way.ask = lambda words: False                                    # an answer to a question that was never put into words
