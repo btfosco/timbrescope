@@ -1621,6 +1621,8 @@ class Controller:
         self._own_cache: Optional[tuple] = None          # (the folder's stamp, the user's recipes checked, the unreadable, as listed)
         self._series_cache: Optional[tuple] = None       # (what the series previews were worked out from, the previews): _series_listed
         self._log_recipe_sync(getattr(store, "recipe_sync", None) or {})
+        if getattr(store, "prefs_mended", ""):
+            self._log("app", store.prefs_mended)
         if project is None and store.prefs().get("openLastAtStart"):
             last = next((e for e in store.recent() if e["exists"]), None)
             project = last["path"] if last else None

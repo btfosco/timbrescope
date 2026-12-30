@@ -45,8 +45,8 @@ KEPT_WITH_SETTINGS = ("settings", "window")     # what the switch Keep my settin
 WRITTEN = (
     r"api\.(json|tmp)", r"(events|app)\.log(\.[1-3])?", r"crash\.log", r"window\.json",
     r"(recent|prefs|templates|presets|baselines|parts|recipes)\.json", r"recipes\.json\.migrated(\.[0-9]+)?",
-    r"units(\.unreadable(-[0-9]+)?)?\.json", r"recipes", r"dac", r"matplotlib", r"webview",
-    r"(recent|prefs|templates|presets|baselines|parts|units)\.json\.[0-9a-f]{16}\.tmp",              # (a write cut short)
+    r"(units|prefs)(\.unreadable(-[0-9]+)?)?\.json", r"recipes", r"dac", r"matplotlib", r"webview",
+    r"(recent|prefs(\.unreadable(-[0-9]+)?)?|templates|presets|baselines|parts|units)\.json\.[0-9a-f]{16}\.tmp",  # (a write cut short)
 )
 
 ONCE_MORE = f"and choose Uninstall {APP_NAME} again."

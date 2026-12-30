@@ -1405,6 +1405,7 @@ class Store:
         self._seen_at: Optional[tuple] = None           # who_is_at's last look: (what the files were, what it read)
         self._mem_rev = 0                               # in memory: counts the changes to the user's recipes
         self.recipe_sync = self.sync_recipes()
+        self.prefs_mended = self._mend_prefs()          # what was done about preferences that can't be read, for the log
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -2171,25 +2172,57 @@ class Store:
         self._write("recent", keep)
         return True
 
+    def _saved_prefs(self) -> Tuple[dict, str]:
+        """The preferences as saved, and why they can't be used ("": they can, or nothing was saved). Then the one that lets GitHub be
+        asked for a newer release is off: it may have been turned off."""
+        if self.config_dir is None:
+            return self._mem["prefs"], ""
+        try:
+            saved = json.loads((self.config_dir / "prefs.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}, ""
+        except OSError as e:
+            return {"checkForRelease": False}, e.strerror or str(e)
+        except RecursionError:
+            return {"checkForRelease": False}, "it is nested too deeply"
+        except ValueError as e:                            # (no JSON, or not UTF-8)
+            return {"checkForRelease": False}, f"it is damaged: {e}"
+        return (saved, "") if isinstance(saved, dict) else ({"checkForRelease": False}, "it holds no preferences")
+
+    def _mend_prefs(self) -> str:
+        """Preferences that can't be used are kept aside under a name of their own, never over another file, and the defaults take
+        their place, with the question for a newer release off. What was done, for the log ("": nothing to do)."""
+        why = self._saved_prefs()[1]
+        if not why:
+            return ""
+        at, k = self.config_dir / "prefs.json", 2
+        to = at.with_name("prefs.unreadable.json")
+        while os.path.lexists(to):
+            to, k = at.with_name(f"prefs.unreadable-{k}.json"), k + 1
+        said = f"The preferences ({at.name}) can't be read: {why}. "
+        try:
+            _replace_with(to, lambda f: f.write(at.read_bytes()))
+        except OSError:
+            return said + "The file is left as it is, the defaults are used, and no newer release is looked for."
+        try:
+            self._write("prefs", {**DEFAULT_PREFS, "checkForRelease": False})
+        except OSError:
+            to.unlink(missing_ok=True)
+            return said + "The file is left as it is, the defaults are used, and no newer release is looked for."
+        return said + f"The file is kept as {to.name}, the defaults are used, and no newer release is looked for until that is turned on again."
+
     def prefs(self) -> dict:
-        p = dict(DEFAULT_PREFS, **(self._read("prefs") or {}))
+        p = {**DEFAULT_PREFS, **self._saved_prefs()[0]}
         # (a stored choice that this version doesn't know: the default, as the window shows it)
         return {k: DEFAULT_PREFS[k] if k in PREF_CHOICES and v not in PREF_CHOICES[k] else v for k, v in p.items()}
 
     def asks_for_release(self) -> bool:
         """Whether the preference lets GitHub be asked for a newer release (app/releases.py): on where nothing was ever saved,
         and off where what was saved can't be read, or says anything but on."""
-        if self.config_dir is None:
-            return self._mem["prefs"].get("checkForRelease") is True
-        try:
-            saved = json.loads((self.config_dir / "prefs.json").read_text(encoding="utf-8"))
-            return isinstance(saved, dict) and saved.get("checkForRelease", DEFAULT_PREFS["checkForRelease"]) is True
-        except FileNotFoundError:
-            return DEFAULT_PREFS["checkForRelease"]
-        except (OSError, ValueError, RecursionError):
-            return False
+        return self.prefs()["checkForRelease"] is True
 
     def set_prefs(self, patch: dict) -> dict:
+        self._mend_prefs()                                 # (damaged while the app ran: kept aside before it is written over)
         p = self.prefs()
         for k, v in patch.items():
             if k not in DEFAULT_PREFS or not isinstance(v, type(DEFAULT_PREFS[k])):

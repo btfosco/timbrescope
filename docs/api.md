@@ -8028,6 +8028,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
 - `PATCH /api/v1/prefs` `{openLastAtStart?: bool, followRuns?: bool, resultLayout?, checkForRelease?: bool}`. `followRuns` (on unless turned off; in the window
   under Scripts and the API on the Analyzer page): the window goes to whatever starts running. The state carries the
   preferences as `prefs`.
+  Saved preferences that can't be read are kept as `prefs.unreadable.json` in the app's own folder (then `-2`, `-3` ...), and the
+  defaults take their place, with `checkForRelease` off; the app's log says so.
   `resultLayout` (Result layout in the window, under the button Cards): the layout of the results on every measurement
   page, `"columns"` (Stacked columns, the default) or `"ledger"` (Ledger, one result per row). Any other value is
   refused with 400 `bad_request`. It applies to every measurement page. With `"columns"`, Level & distortion shows its

@@ -17,6 +17,8 @@ import pytest
 
 from app import APP_VERSION
 from app import releases as RL
+from app import store as SR
+from app import uninstall as UN
 from app.controller import Controller
 from app.store import Store
 from browser import Browser, need_browser
@@ -240,6 +242,34 @@ def test_with_nothing_saved_it_is_on(github, ctl):
     (ctl.store.config_dir / "prefs.json").unlink(missing_ok=True)
     ctl.look_for_release().join(10)
     assert len(github.asked) == 1
+
+
+@pytest.mark.parametrize("saved", [b'{"checkForRelease": true, "x": "\xff\xfe"}', b"[1, 2]", b"[]", b'"x"', b"null", b"{ torn", b"", b"[" * 100000])
+def test_damaged_preferences_are_kept_aside_and_the_app_opens(github, tmp_path, saved):
+    """The app opens with the defaults, but asks GitHub nothing: that may have been turned off."""
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "prefs.json").write_bytes(saved)
+    for _ in range(2):                                              # (the next start finds sound preferences, and the question still off)
+        c = Controller(Store(tmp_path / "projects", config_dir=config), demo=True)
+        try:
+            assert c.store.prefs() == {**SR.DEFAULT_PREFS, "checkForRelease": False} and not c.store.asks_for_release()
+            assert (config / "events.log").read_text(encoding="utf-8").count("prefs.unreadable.json") == 1
+            assert (config / "prefs.unreadable.json").read_bytes() == saved and not (config / "prefs.unreadable-2.json").exists()
+        finally:
+            c.shutdown()
+    assert UN.foreign(config) == []
+    c.store.set_prefs({"checkForRelease": True})
+    assert c.store.asks_for_release()
+
+
+def test_preferences_damaged_while_the_app_runs(ctl):
+    p = ctl.store.config_dir / "prefs.json"
+    p.write_bytes(b"\xff")
+    assert ctl.store.prefs()["checkForRelease"] is False
+    ctl.set_prefs({"followRuns": False})                             # another choice made: the damaged file is kept, the question stays off
+    assert p.with_name("prefs.unreadable.json").read_bytes() == b"\xff"
+    assert json.loads(p.read_text()) == {**SR.DEFAULT_PREFS, "followRuns": False, "checkForRelease": False}
 
 
 def test_the_link_opens_in_the_mac_s_browser(monkeypatch):
