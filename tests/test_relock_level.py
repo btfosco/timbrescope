@@ -141,6 +141,49 @@ def test_the_gains_and_what_is_connected_changed_there_silence_it_too(ctl, monke
     assert _played(vt) == 2
 
 
+@pytest.mark.parametrize("patch", [{"path": {"extMaxV": 0.1}}, {"path": {"extL": 50.0}}, {"session": {"dut": "device"}}],
+                         ids=["a rating", "a gain before the inputs", "a device"])
+def test_no_recording_starts_under_settings_its_check_never_saw(ctl, monkeypatch, patch):  # noqa: F811
+    """The edit is held at the very point where the new settings are in force and nothing after it has run, while the
+    recording whose check passed before the edit starts: the outputs must be off by then."""
+    published, go, seen = threading.Event(), threading.Event(), {}
+    held = {"on": False}
+
+    def get(self):
+        return self.__dict__["settings"]
+
+    def put(self, new):
+        self.__dict__["settings"] = new
+        if held["on"] and threading.current_thread() is seen.get("editor"):
+            published.set()
+            seen["released"] = go.wait(30)
+
+    def on_read(qa, k):                                    # (called after the check, before the recording)
+        if k != 3:
+            return
+        held["on"] = True
+        seen["editor"] = threading.Thread(target=lambda: ctl.patch_settings(copy.deepcopy(patch)))
+        seen["editor"].start()
+        assert published.wait(30), "the edit never came to put its settings in force"
+        seen["armed"], seen["chunks"] = qa.armed, getattr(qa.transport, "chunks_handed", 0)
+    vt = _divided(ctl, monkeypatch, on_read)
+    monkeypatch.setattr(type(ctl), "settings", property(get, put), raising=False)
+    record = QA403.record
+
+    def recorded(self, *a, **kw):
+        try:
+            return record(self, *a, **kw)
+        finally:
+            if published.is_set():
+                seen.setdefault("played", getattr(self.transport, "chunks_handed", 0) - seen["chunks"])
+                go.set()
+    monkeypatch.setattr(QA403, "record", recorded)
+    _stopped(ctl)
+    seen["editor"].join(30)
+    assert seen["released"] is True and not seen["editor"].is_alive()
+    assert seen["armed"] is False and seen["played"] == 0 and _played(vt) == 2
+
+
 def test_a_rating_that_still_takes_the_tone_changed_there_stops_nothing(ctl, monkeypatch):  # noqa: F811
     _divided(ctl, monkeypatch, lambda qa, k: ctl.patch_settings({"path": {"extMaxV": 5.0}}) if k == 3 else None)
     assert ctl.measure_relock(by=BY)["steady"] is True

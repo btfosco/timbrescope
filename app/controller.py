@@ -2695,6 +2695,7 @@ class Controller:
                     and limit_was["level"] != kept_as["level"]):
                 touched.append(("limits", "noise"))    # (the same figure of the other metric is another limit: a step for Undo too)
             self._demo_withdraw(old, new)
+            self._relock_silenced_for(new)             # (before they are in force: a recording may start at any moment)
             self.settings = new
             if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
                 # a confirmation covers one hookup: once the settings need another it is gone, and putting the setting
@@ -2723,17 +2724,6 @@ class Controller:
                         job.cancel.set()
                         job.resume.set()
                         self._silence_job(job)
-            relock = self._relocking
-            if relock is not None and not relock.is_set() and self.qa is not None and self.qa.armed:
-                # a rating, a gain or what is connected changed while the relock's tone is armed: over what the bench now
-                # takes, it stops here, silent, not at the check before its next reading (while the clock is away nothing
-                # is armed, and the check before the arming finds it)
-                self._relock_unfit = self._relock_refusal()
-                if self._relock_unfit is not None:
-                    relock.set()
-                    self.qa.disarm()
-                    self._log("analyzer", "The relock measurement stopped: a setting changed, and its tone may be too much for what "
-                                          "is connected.")
             cj = self.job if self.job is not None and self.job.kind == "characterise" and self.job.state in ("running", "waiting") else None
             if cj is not None:
                 why = self._char_unsafe(cj, new)
@@ -6103,10 +6093,11 @@ class Controller:
             self._bump()
             return job.public()
 
-    def _wrong_bench(self, recipe: dict) -> Optional[ApiError]:
-        """(the lock held) The refusal of a recipe that is for something else than the Project page says is connected, or None."""
+    def _wrong_bench(self, recipe: dict, s: Optional[dict] = None) -> Optional[ApiError]:
+        """(the lock held) The refusal of a recipe that is for something else than the Project page says is connected (in the
+        settings `s`, else those in force), or None."""
         want = (recipe.get("session") or {}).get("dut")
-        have = self.settings["session"]["dut"]
+        have = (s or self.settings)["session"]["dut"]
         if not want or want == have:
             return None
         return ApiError(409, "wrong_bench", f"{recipe['name']} is for " + ("cables only, with nothing between the outputs and the inputs"
@@ -9223,18 +9214,39 @@ class Controller:
         s["thd"].update(wave="Sine", freq=self.RELOCK_TONE_HZ, drive="Output volts", outV=10 ** ((dbv - self._one_leg_db(s)) / 20))
         return self.setup_problem("thd", s)
 
-    def _relock_refusal(self) -> Optional[ApiError]:
-        """(the lock held) The refusal of the relock's tone where the bench may not take it, or None: by the rule the
+    def _relock_silenced_for(self, new: dict) -> None:
+        """(the lock held) The settings `new` are about to be put in force while the relock's tone may be armed: where they end
+        the confirmation it plays under, or what they say of the bench may not take the tone, it is stopped first. Each
+        recording starts without the lock once its check has passed, so with the settings in force first one could still
+        start under a rating no check has seen. A disarm and the handing over of each chunk exclude each other
+        (QA403.arm_gate): from here on nothing more of it plays. While the clock is away nothing is armed, and the check
+        before the arming finds it."""
+        relock = self._relocking
+        if relock is None or relock.is_set() or self.qa is None or not self.qa.armed:
+            return
+        if self.hookup is None or self.hookup_key_of(new) == self.hookup["key"]:       # (a lapse says so itself: patch_settings)
+            self._relock_unfit = self._relock_refusal(new)
+            if self._relock_unfit is None:
+                return
+        relock.set()
+        self.qa.disarm()
+        if self._relock_unfit is not None:
+            self._log("analyzer", "The relock measurement stopped: a setting changed, and its tone may be too much for what is "
+                                  "connected.")
+
+    def _relock_refusal(self, s: Optional[dict] = None) -> Optional[ApiError]:
+        """(the lock held) The refusal of the relock's tone where the bench, by the settings `s` or those in force, may not
+        take it, or None: by the rule the
         loopback sequences are refused by where the Project page names a device or the jig (409 wrong_bench: what the
         tone would put into a device's load isn't known before it plays), and in a loopback, where the level that comes
         back is known, by the rule of a level set at the output (_tone_problem, as Level & distortion's: 400
         drive_unmet). The project's ceiling is never under CEILING_DBV, and the outputs are armed for the tone's own
         level."""
-        wrong = self._wrong_bench({"name": "Measuring the relock", "session": {"dut": "none"}})
+        s = s or self.settings
+        wrong = self._wrong_bench({"name": "Measuring the relock", "session": {"dut": "none"}}, s)
         if wrong is not None:
             return wrong
-        found = self._tone_problem(self.settings, self.RELOCK_TONE_DBV - E.pad_db(self.settings),      # (played bare: _bench_bare)
-                                   self.hookup_outputs(self.settings))
+        found = self._tone_problem(s, self.RELOCK_TONE_DBV - E.pad_db(s), self.hookup_outputs(s))      # (played bare: _bench_bare)
         if not found:
             return None
         return ApiError(400, found["code"], f"Measuring the relock plays 1 kHz at {self.RELOCK_TONE_DBV:g} dBV: {found['say']} "
