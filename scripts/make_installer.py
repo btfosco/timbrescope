@@ -391,7 +391,8 @@ ALGEBRA = (("_core", "_multiarray_umath", True), ("linalg", "_umath_linalg", Tru
 
 def wrong_algebra(app: Path, said=load_commands) -> list:
     """What is wrong with NumPy's modules for linear algebra in the finished app: each must load Apple's Accelerate and no other
-    library of that kind (check_numpy asks only what NumPy says of itself). The last of ALGEBRA may be missing."""
+    library of that kind (check_numpy asks only what NumPy says of itself). The last of ALGEBRA may be missing. As NumPy is
+    built for the app they load macOS's own libraries alone, so one from anywhere else is wrong, whatever its name."""
     out = []
     for folder, name, needed in ALGEBRA:
         files = sorted((app / "Contents" / "Frameworks" / "numpy" / folder).glob(f"{name}.*so"))
@@ -399,7 +400,7 @@ def wrong_algebra(app: Path, said=load_commands) -> list:
             out.append(f"numpy/{folder}/{name} is not in the app")
         for p in files:
             refs = re.findall(LOADS, said(p))
-            other = [x for x in refs if re.search(r"blas|lapack|mkl|flame", Path(x).name, re.I)]
+            other = [x for x in refs if not x.startswith(SYSTEM) or re.search(r"blas|lapack|mkl|flame", Path(x).name, re.I)]
             if other or not any(x.startswith("/System/Library/Frameworks/Accelerate.framework/") for x in refs):
                 out.append(f"{p.relative_to(app)}: calculates with {', '.join(other) or 'a library of its own'}, not with Apple's Accelerate alone")
     return out

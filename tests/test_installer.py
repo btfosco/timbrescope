@@ -467,6 +467,8 @@ def test_every_module_of_numpy_s_linear_algebra_uses_accelerate(tmp_path):
     assert [x.split(": ")[0] for x in MI.wrong_algebra(app, said.get)] == [str(linalg.relative_to(app)), str(lite.relative_to(app))]
     said[linalg] = loads(apple, "@rpath/liblapack.3.dylib")
     assert "liblapack.3.dylib" in MI.wrong_algebra(app, said.get)[0]
+    said[linalg], said[lite] = loads(apple, "@rpath/libblis.dylib"), loads(apple, "/usr/lib/libSystem.B.dylib")      # (under any name)
+    assert [x.split(": ")[0] for x in MI.wrong_algebra(app, said.get)] == [str(linalg.relative_to(app))] and "libblis.dylib" in MI.wrong_algebra(app, said.get)[0]
     core.unlink()
     assert MI.wrong_algebra(app, said.get)[0] == "numpy/_core/_multiarray_umath is not in the app"
 
