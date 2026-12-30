@@ -146,7 +146,7 @@ def twins():
                        "steps": [{"meas": "thd", "settings": {"thd": {"level": {"level": "dBV", "param": k}}}} for k in ("p", "q")]})
 
 
-NOT_LISTED = [("twins.json", twins())]
+NOT_LISTED = [("twins.json", twins()), ("odd.json", '{"levels": true, "picks": {}, "steps": 1}'), ("far.json", '{"version": 1%s, "name": "F", "steps": []}' % ("0" * 400))]
 
 
 @pytest.mark.parametrize("name,content", NOT_LISTED + [
@@ -170,7 +170,7 @@ def test_a_file_that_is_no_sequence_of_the_app_s_keeps_the_settings_folder(mac, 
 
 @pytest.mark.parametrize("name,content", NOT_LISTED + [("mine.json", '{"name": "Mine", "steps": [{"meas": "thd"}]}')])
 def test_the_list_of_sequences_and_the_uninstall_agree_on_what_a_sequence_is(mac, name, content):
-    """What the app calls unreadable is somebody's own file."""
+    """What the app calls unreadable is somebody's own file; nothing about one file raises."""
     settings = mac / ".timbrescope"
     store = Store(mac / "Documents" / "Timbrescope", config_dir=settings)
     if name == "twins.json":

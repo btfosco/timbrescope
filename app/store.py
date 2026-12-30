@@ -30,7 +30,6 @@ import numpy as np
 
 from . import canned
 from . import jsonin
-from . import levels as LV
 from . import recipes as RC
 from . import settings as ST
 from .engine import Raw
@@ -687,12 +686,15 @@ def not_sequences(folder: Path) -> List[str]:
             return False
         what, held = Store._read_recipe_file(Path(e.path), canned_ids)
         if what == "user":
-            try:
-                RC.listed(held, e.name[:-len(".json")])
-            except (RC.RecipeError, LV.LevelError):
-                return False
+            RC.listed(held, e.name[:-len(".json")])    # (raises where it can't be listed)
         return what != "bad"
-    return sorted(e.name for e in os.scandir(folder) if not ours(e))
+
+    def taken(e: os.DirEntry) -> bool:
+        try:
+            return ours(e)
+        except Exception:                              # noqa: BLE001  (whatever is wrong with one file, it is not the app's)
+            return False
+    return sorted(e.name for e in os.scandir(folder) if not taken(e))
 
 
 def _file_seen(st: os.stat_result) -> tuple:
