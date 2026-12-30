@@ -4089,6 +4089,17 @@ raises the bottom; a harmonic not 9.54 dB clear of such a stream line's limit (o
 not) is `limited by the test signal`, the analyzer's own figure known or not under the noise. A DSD harmonic whose
 stream line could not be read is `not judged`, with no bound.
 
+**A DSD stream over the peak modulation limit.** The Scarlet Book (SA-CD Part 2, D.3.1) limits the modulation of a DSD
+stream to 20/28 over any 28 consecutive bits, which corresponds to a sine's peak at +3.10 dB SA-CD. Near that level, the
+program's plain 1-bit modulators can pass the limit, because their shaped noise adds to the tone. Such a stream is still
+played, unchanged. Each reading that was made with it, or that is relative to an output level read with it, has an entry
+in `departures` that starts with `the Scarlet Book's limit on peak modulation:`. The entry names the signals and gives the
+largest value found in them, such as 24/28. `record.departures` lists it under `other`. The figures are in
+`record.dsd.<signal>.streamFigures`: `peakModulation` (the signal), `peakModulationWhole` (the whole stream, with the
+fades before and after the signal), both as a share of full modulation, and `limitsOk.peakModulation`, false for a stream
+over the limit. A DSD procedure's own `record.streams.<signal>.figures` has them too. A stream within the limit adds
+nothing to a reading, and a dash has no such entry.
+
 ### The signal as sent
 
 `POST /api/v1/dac/signal` `{spec}` reads a signal description as it would be sent, with no hardware: `spec` is
