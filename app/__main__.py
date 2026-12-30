@@ -706,9 +706,9 @@ _ended = weakref.WeakSet()          # the controllers whose shutdown has run (it
 def _shut_down(ctl, srv, cause: str, code: int, answering: bool = False) -> list:
     """The app's shutdown, the same however it ends: why it stops (said once), a running job cancelled, the analyzer
     left at rest and let go, the API stopped (not with `answering`: the caller does it), then the exit code in the log.
-    Runs once. What of it failed or did not end in time, in words."""
+    Runs once. What of it failed or did not end in time, in words; a second call says that it was the second."""
     if ctl in _ended:
-        return []
+        return ["it was shut down from elsewhere"]
     _ended.add(ctl)
     ctl.stopping(cause)
     trouble = []

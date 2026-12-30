@@ -667,7 +667,9 @@ def test_the_shutdown_says_what_did_not_end(ctl, monkeypatch):
 
         def shutdown(self):
             raise RuntimeError("stuck")
-    assert MAIN._shut_down(Broken(), Srv(), "test", 0) == ["RuntimeError: stuck"]
+    broken = Broken()
+    assert MAIN._shut_down(broken, Srv(), "test", 0) == ["RuntimeError: stuck"]
+    assert MAIN._shut_down(broken, Srv(), "test", 0, answering=True) == ["it was shut down from elsewhere"]          # (a logout came first: nothing is moved)
 
 
 RUN = """import builtins, json, sys
