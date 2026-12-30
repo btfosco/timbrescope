@@ -837,6 +837,11 @@ def _harmonics(inp: MeasInput, part: _M.Part, ch: str, suffix: str = "") -> List
                              "the DAC's as a vector and may cancel it, so this figure is not judged and no bound on "
                              "the DAC's is given (5.5, 11.2).")
             if p <= floor:
+                # the "<" is on the level read, never on the DAC's own: said so, as docs/api.md does
+                st = _M.Standing("not judged", None, None, "The \"<\" says that what was read is under the noise. It is "
+                                 "not a bound on the DAC's own harmonic: the test signal's own line here could not be "
+                                 "read, and it adds to the DAC's as a vector and may cancel it, so this figure is not "
+                                 "judged (5.5, 11.2).")
                 r = Reading(key=key, label=label, value=_db20(math.sqrt(floor / (0.5 * lf.amp_v ** 2))), unit="dBc",
                             channel=ch, bound="<", standing=st, notes=notes + (
                                 f"not {_W.db(LINE_SEEN_OVER_NOISE_DB)} over the noise in its bin: what was read is "

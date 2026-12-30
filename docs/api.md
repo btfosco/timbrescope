@@ -4087,7 +4087,8 @@ line (or its bound under the stream's floor), which adds to the DAC's as a vecto
 limit (the noise floor, a stream line not seen over its floor) raises the interval's top and lowers its bottom, never
 raises the bottom; a harmonic not 9.54 dB clear of such a stream line's limit (or, under the noise, whose floor is
 not) is `limited by the test signal`, the analyzer's own figure known or not under the noise. A DSD harmonic whose
-stream line could not be read is `not judged`, with no bound.
+stream line could not be read is `not judged`. If it is also under the noise, its `bound` is `<`: that applies to the
+level read and is not a bound on the DAC's own harmonic, because the stream's line may cancel it.
 
 **A DSD stream over the peak modulation limit.** The Scarlet Book (SA-CD Part 2, D.3.1) limits the modulation of a DSD
 stream to 20/28 over any 28 consecutive bits, which corresponds to a sine's peak at +3.10 dB SA-CD. Near that level, the
