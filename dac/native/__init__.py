@@ -28,6 +28,11 @@ On first use it is looked for in the cache and, when absent, built there with th
   the file that was built (a regular file whose bytes give its record's digest); anything else under such a name stays,
   and a build that could not take the cache's lock removes nothing.
 
+In the installed app (Timbrescope.app from the disk image, scripts/make_installer.py) none of that happens: the library
+was compiled when the app was built and lies beside this module (``BUILT_IN``). It is loaded from there, held to the same
+known-answer check, and nothing is looked for in the cache, compiled or written; ``TIMBRESCOPE_NATIVE_DIR`` and
+``TIMBRESCOPE_NATIVE_CC`` mean nothing there, and ``TIMBRESCOPE_NATIVE=off`` forces the plain references as ever.
+
 Tests set ``TIMBRESCOPE_NATIVE_DIR`` to their own temporary folder (``monkeypatch.setenv``) before anything here can
 build, so the suite never writes outside temporary folders.
 
@@ -66,6 +71,7 @@ COMPILERS = ("cc", "clang", "gcc")
 CFLAGS = ("-O2", "-std=c99", "-fPIC", "-ffp-contract=off", "-fno-fast-math")
 BUILD_TIMEOUT_S = 120.0
 EXT = ".dylib" if sys.platform == "darwin" else ".so"
+BUILT_IN = Path(__file__).with_name("libdacnative" + EXT)      # the installed app's library, compiled when it was built
 _MAX_POS = float(2 ** 62)               # an output position beyond this cannot be a frame number
 DIGESTS_NAME = "digests"                # the folder inside the cache that keeps each built library's SHA-256
 DIGEST_SUFFIX = ".sha256"               # a library's record in it: <library name>.sha256, the hex digest
@@ -95,6 +101,11 @@ _built: Dict[str, str] = {}                     # library path -> sha256 of the 
 
 
 # --- where the library lives ---------------------------------------------------------------------------------------
+
+def installed_app() -> bool:
+    """This is the installed app (packaged with its own Python), not a checkout."""
+    return bool(getattr(sys, "frozen", False))
+
 
 def source_hash() -> str:
     """The sha256 (hex) of dacnative.c as it is now."""
@@ -288,6 +299,8 @@ def build(dest_dir: Optional[Path] = None, cc: Optional[str] = None) -> Path:
 
     Built into a temporary name in the same folder and moved into place atomically. Raises BuildFailed saying why
     when there is no compiler or the compiler fails (``available()`` catches it and keeps the reason)."""
+    if installed_app():
+        raise BuildFailed("the installed app has its compiled library built in and compiles nothing")
     compiler, why = find_compiler(cc)
     if compiler is None:
         raise BuildFailed(why)
@@ -454,10 +467,27 @@ def _load_checked(path: Path) -> Optional[ctypes.CDLL]:
     return lib
 
 
+def _built_in() -> Tuple[Optional[ctypes.CDLL], Optional[Path], str]:
+    """_library() in the installed app: the library built into it, or why it can't be used. Nothing is compiled."""
+    key = (str(BUILT_IN), "")
+    with _lock:
+        lib = _loaded.get(str(BUILT_IN))
+        if lib is None and key not in _failed:
+            try:
+                found = _load(BUILT_IN)
+                _known_answer(found)
+                lib = _loaded[str(BUILT_IN)] = found
+            except Exception as e:           # missing, damaged or not this program's: use the references
+                _failed[key] = f"the compiled library in the app could not be used: {e}"
+        return (lib, BUILT_IN, "") if lib is not None else (None, None, _failed[key])
+
+
 def _library() -> Tuple[Optional[ctypes.CDLL], Optional[Path], str]:
     """(library, its path, "") when available, else (None, None, why not). Never raises."""
     if switched_off():
         return None, None, f"the compiled library is turned off ({ENV_SWITCH}=off)"
+    if installed_app():
+        return _built_in()
     try:
         path = cache_dir() / library_name()
     except Exception as e:           # no source to hash, or no home folder for the cache

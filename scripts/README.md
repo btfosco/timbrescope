@@ -29,6 +29,17 @@ These need no analyzer.
 |---|---|
 | `make_app.py` | Builds a Timbrescope.app in `~/Applications` (or `--dest <folder>`) that starts this checkout. It replaces the one that is there. |
 
+## For a release
+
+These need no analyzer and open no window.
+
+| Script | What it does |
+|---|---|
+| `make_installer.py` | Builds the disk image `Timbrescope-<version>-arm64.dmg` and the Timbrescope.app in it, which needs no Homebrew, Python or checkout. Needs a Mac with Apple silicon, Python 3.13 and the packaging tool PyInstaller 6.22.3, which the extra `installer` in `pyproject.toml` installs. It writes to `dist/`, or to `--out <folder>` outside the repository. It builds only from committed files, unless you give `--as-is`. |
+| `check_installer.py` | Starts the app of such an image on the simulated analyzer, away from everything that another Mac would not have, and takes two measurements |
+
+[docs/testing.md](../docs/testing.md#the-installer) has the commands and says what each shows.
+
 ## For a real analyzer
 
 | Script | How it reaches the analyzer |

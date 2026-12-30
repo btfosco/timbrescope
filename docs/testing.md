@@ -9,7 +9,7 @@ No check on this page touches an analyzer or plays a sound, except those under
 **On this page:** [What you need](#what-you-need) · [The ladder](#the-ladder-from-quick-to-complete) ·
 [Which change needs which check](#which-change-needs-which-check) · [Kinds of test](#the-kinds-of-test) ·
 [Helpers, data and fixtures](#helpers-data-and-fixtures) ·
-[What the tests are kept away from](#what-the-tests-are-kept-away-from) ·
+[What the tests are kept away from](#what-the-tests-are-kept-away-from) · [The installer](#the-installer) ·
 [Checks on a real analyzer](#checks-on-a-real-analyzer)
 
 ## What you need
@@ -164,6 +164,34 @@ Two more are conventions that every test follows, not locks:
   `QA403()` without a stand-in would open a real analyzer. Never write one.
 - **The home folder and the app's port.** Tests give the store temporary folders and the server a free port.
   `scripts/check.py` also sets `HOME` to its own folder.
+
+## The installer
+
+The disk image is built and checked by hand, on a Mac with Apple silicon. Neither is part of the test suite or of the
+release check: `tests/test_installer.py` tests only what needs no build (which compiled library the app loads, how it
+starts, what goes in, what the build script refuses).
+
+Build from a clean checkout, with an environment of its own that is not the checkout's `.venv`:
+
+```sh
+/opt/homebrew/bin/python3.13 -m venv /tmp/build-env
+/tmp/build-env/bin/python -m pip install ".[app,installer]"
+/tmp/build-env/bin/python scripts/make_installer.py --out /tmp/installer
+/tmp/build-env/bin/python scripts/check_installer.py /tmp/installer/Timbrescope-*-arm64.dmg
+```
+
+`pip install .` may leave a `build/` folder and an `.egg-info` folder in the checkout. Git passes over both.
+
+| Step | What it shows |
+|---|---|
+| `make_installer.py` | Builds the app and the image. At its end it looks at every program file in the app: for arm64 only, with a valid ad-hoc signature, and loading libraries only from the app and from macOS. Otherwise there is no image. |
+| `check_installer.py` | Takes the app out of the image and starts it with no window, on the simulated analyzer and with its sound off, in a sandbox without Homebrew, the developer tools and this checkout, with an empty home folder outside which it can write nothing. It takes one Level & distortion run and one DAC check, which must use the library built into the app, makes a report and quits. The last line is `INSTALLER CHECK PASSED` or `INSTALLER CHECK FAILED`. |
+| A person | The window, which neither script opens: start the app with a double-click and look. Then the steps in the [README](../README.md#from-the-disk-image) on a Mac that has never had Timbrescope, with the image downloaded, because macOS asks its question only about a downloaded app. |
+
+**The oldest macOS.** The app needs the newest macOS that one of its libraries was built for. Homebrew builds Python and
+libusb for the macOS of the Mac they are installed on, so an image made with them needs that macOS or a later one. The
+build script writes the version into the app and prints it; keep "What you need" in the README equal to it. For an older
+macOS, build with a Python 3.13 and a libusb (`--libusb <file>`) that were made for it.
 
 ## Checks on a real analyzer
 

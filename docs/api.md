@@ -165,6 +165,11 @@ adds a line to `events.log` and exits 0, with no alert. When that can't be done,
 `api.json`), or its window didn't come forward within 3 s (one still starting whose window isn't open by then). Any other start (from the command line without the option,
 or a headless one: `--headless` wins over `--front-if-running`) is refused as above.
 
+The app from the disk image (`scripts/make_installer.py`) does the same without a launcher. Its program,
+`Timbrescope.app/Contents/MacOS/Timbrescope`, takes the options below, and what it prints goes to `~/.timbrescope/app.log`.
+With `-m app` or `-m app.client` first it stands in for `python -m app` and `python -m app.client`, so a Mac without Python can
+use the client from the shell: `/Applications/Timbrescope.app/Contents/MacOS/Timbrescope -m app.client status`.
+
 Options: `--port N` (default 8403; a free port is used if a program other than Timbrescope holds it), `--projects-dir PATH` (the projects folder,
 default `~/Documents/Timbrescope`; `--data-dir` is the same option's older name, and `dataDir` its name in the API),
 `--project PATH` (open that project), `--rate 48000|96000|192000`, `--no-connect`, `--standard-title-bar` (the window keeps macOS's own title bar; otherwise its three buttons sit in

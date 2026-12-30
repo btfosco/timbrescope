@@ -1,0 +1,379 @@
+"""Build the disk image: Timbrescope-<version>-arm64.dmg, which holds a Timbrescope.app that needs nothing else on the
+Mac (no Homebrew, no Python, no checkout, no compiler) and a link to Applications to drag it to.
+
+    python3.13 -m venv /tmp/build-env
+    /tmp/build-env/bin/python -m pip install ".[app,installer]"      # the exact packaging tool is in pyproject.toml
+    /tmp/build-env/bin/python scripts/make_installer.py              # dist/, or --out <folder outside the repository>
+
+The app holds the Python that runs this script, the installed packages it needs, the libusb library, the packages app,
+dac and qa403 with their files, and the DAC measurements' compiled library, built here (dac/native). It is built for
+Apple silicon only. It carries an ad-hoc signature, which every program on Apple silicon needs; it is not signed by a
+developer and not notarized, so macOS asks before the first start (README, Install).
+
+The oldest macOS it runs on is worked out from what goes in: each library says which macOS it was built for, and the
+newest of them counts. A Python or a libusb from Homebrew is built for the macOS of the Mac it is installed on, so an
+image built with them needs that macOS or a later one. The figure is written into the app and printed at the end.
+
+It refuses to build on anything but an Apple silicon Mac, with another Python than 3.13 or another version of the
+packaging tool, into a folder of the repository that git would take, and from files that differ from the commit
+(--as-is builds from them all the same). At the end it checks every program file in the app; scripts/check_installer.py
+then starts it. The binaries are never committed."""
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import os
+import platform
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+PYTHON = (3, 13)
+OLDEST_MACOS = "13.3"       # what the window needs (scripts/make_app.py): the app never says less, whatever its libraries say
+LIBUSB = "libusb-1.0.dylib"
+LIBUSB_AT = ("/opt/homebrew/opt/libusb/lib/" + LIBUSB, "/opt/local/lib/" + LIBUSB)
+NEEDED = ("numpy", "matplotlib", "pywebview", "libusb1")
+SYSTEM = ("/usr/lib/", "/System/")
+INSIDE = ("@rpath/", "@loader_path/", "@executable_path/")
+
+SOURCES = "sources.json"
+
+ENTRY = """import os, sys
+from app.installed import main
+code = main()
+for stream in (sys.stdout, sys.stderr):
+    if stream is not None:
+        stream.flush()
+os._exit(code)          # as app/__main__.py ends: a request still in flight can't keep the app open
+"""
+
+SPEC = """import json
+a = Analysis([{entry!r}], pathex=[{root!r}], binaries={binaries!r}, datas={datas!r}, hiddenimports={modules!r},
+             hooksconfig={{"matplotlib": {{"backends": ["agg", "pdf"]}}}},
+             excludes=["tkinter", "PyQt5", "PyQt6", "PySide2", "PySide6", "IPython", "pytest", "setuptools", "pip"])
+# matplotlib keeps its folder in the home folder, as from a checkout: the packaging tool's own hook would give it a new
+# temporary one at every start, and it would list the Mac's fonts again each time.
+a.scripts = [s for s in a.scripts if s[0] != "pyi_rth_mplconfig"]
+with open({sources!r}, "w", encoding="utf-8") as f:         # where each file came from: whose licences go in
+    json.dump(sorted({{str(x[1]) for x in [*a.pure, *a.binaries, *a.datas] if x[1]}}), f)
+exe = EXE(PYZ(a.pure), a.scripts, [], exclude_binaries=True, name="Timbrescope", console=False, upx=False,
+          target_arch="arm64", icon={icon!r})
+app = BUNDLE(COLLECT(exe, a.binaries, a.datas, name="Timbrescope", upx=False), name="Timbrescope.app", icon={icon!r},
+             bundle_identifier="com.btfosco.timbrescope", version={version!r}, info_plist={info!r})
+"""
+
+
+class CannotBuild(Exception):
+    """Why there is no disk image, in words."""
+
+
+# --- what it refuses -------------------------------------------------------------------------------------------------
+
+def tool_wanted() -> tuple:
+    """(name, version) of the packaging tool: the extra `installer` of pyproject.toml, the one place that says it."""
+    p = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    name, version = p["project"]["optional-dependencies"]["installer"][0].split("==")
+    return name, version
+
+
+def check_machine(system: str = sys.platform, machine: str = "", python: tuple = sys.version_info[:2]) -> None:
+    machine = machine or platform.machine()
+    if system != "darwin":
+        raise CannotBuild("Timbrescope.app can be built only on a Mac.")
+    if machine != "arm64":
+        raise CannotBuild(f"The disk image is for Apple silicon only, and this Python runs as {machine}: build it on an "
+                          f"Apple silicon Mac, with a Python for arm64.")
+    if tuple(python) != PYTHON:
+        raise CannotBuild(f"The app holds the Python that builds it, which must be {PYTHON[0]}.{PYTHON[1]}: this one is "
+                          f"{python[0]}.{python[1]}.")
+
+
+def check_packages(installed=None) -> None:
+    """The packaging tool in its exact version, and the packages the app needs."""
+    if installed is None:
+        def installed(dist):
+            try:
+                return importlib.metadata.version(dist)
+            except importlib.metadata.PackageNotFoundError:
+                return None
+    how = 'python -m pip install ".[app,installer]"'
+    name, version = tool_wanted()
+    got = installed(name)
+    if got != version:
+        raise CannotBuild(f"{name} {version} is needed, and {got or 'none'} is installed: {how}")
+    missing = [dist for dist in NEEDED if installed(dist) is None]
+    if missing:
+        raise CannotBuild(f"Not installed: {', '.join(missing)}. {how}")
+
+
+def check_out(out: Path) -> None:
+    """Outside the repository, or its dist/ folder, which .gitignore names."""
+    out, dist = out.resolve(), (ROOT / "dist").resolve()
+    if out == dist or dist in out.parents:
+        return
+    if out == ROOT or ROOT in out.parents:
+        raise CannotBuild(f"{out} is inside the repository, where no binary may go: give a folder outside it, or leave out "
+                          f"--out for dist/, which git passes over.")
+
+
+def changed_files() -> list:
+    """What differs from the commit, as `git status --porcelain` says it."""
+    try:
+        r = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise CannotBuild(f"git can't say whether this checkout is clean ({e}); --as-is builds all the same.") from None
+    if r.returncode:
+        raise CannotBuild(f"This is not a git checkout ({r.stderr.strip()}); --as-is builds all the same.")
+    return r.stdout.splitlines()
+
+
+def check_clean(changed) -> None:
+    if changed:
+        more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
+        raise CannotBuild(f"These files differ from the commit: {', '.join(x[3:] for x in changed[:5])}{more}. Commit them "
+                          f"first, or build from them as they are with --as-is.")
+
+
+def find_libusb(asked=None) -> Path:
+    for p in (asked,) if asked else LIBUSB_AT:
+        if Path(p).is_file():
+            return Path(p)
+    raise CannotBuild(f"No libusb at {asked}." if asked else
+                      "The libusb library is missing: brew install libusb, or name it with --libusb <file>.")
+
+
+# --- what goes in ----------------------------------------------------------------------------------------------------
+
+def modules() -> list:
+    """Every module of the program by name: some are imported by a name made at run time, which no search finds."""
+    out = []
+    for top in ("app", "dac", "qa403"):
+        for p in sorted((ROOT / top).rglob("*.py")):
+            parts = p.relative_to(ROOT).with_suffix("").parts
+            out.append(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
+    return out
+
+
+def data_files() -> list:
+    """(file, folder in the app) of the package data that pyproject.toml names, but for the C source: the app holds the
+    library compiled from it."""
+    p = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    out = []
+    for package, patterns in p["tool"]["setuptools"]["package-data"].items():
+        folder = ROOT.joinpath(*package.split("."))
+        for pattern in patterns:
+            out += [(str(f), str(f.parent.relative_to(ROOT))) for f in sorted(folder.glob(pattern)) if f.suffix != ".c"]
+    return out
+
+
+def compile_native(work: Path) -> Path:
+    """The DAC measurements' compiled library, held to its known-answer check before it goes in."""
+    from dac import native
+    cc, why = native.find_compiler()
+    if cc is None:
+        raise CannotBuild(f"The DAC measurements' library can't be compiled: {why}.")
+    out = work / native.BUILT_IN.name
+    r = subprocess.run(native.compile_command(cc, out), capture_output=True, text=True,
+                       env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": OLDEST_MACOS})
+    if r.returncode:
+        raise CannotBuild(f"The DAC measurements' library can't be compiled: {r.stderr.strip()[-600:]}")
+    native._known_answer(native._load(out))
+    return out
+
+
+def info_plist(version: str) -> dict:
+    return {"CFBundleName": "Timbrescope", "CFBundleDisplayName": "Timbrescope", "CFBundleVersion": version, "NSHighResolutionCapable": True,
+            # the window's page comes from the app itself, over http on this Mac: macOS allows an app that only if it says so
+            "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}}
+
+
+def package(work: Path, libusb: Path, version: str) -> Path:
+    """Run the packaging tool; the app it made, in the work folder."""
+    from make_app import ICON_PNG, make_icns
+    icon, entry, spec = work / "Timbrescope.icns", work / "Timbrescope.py", work / "Timbrescope.spec"
+    make_icns(ICON_PNG, icon)
+    entry.write_text(ENTRY, encoding="utf-8")
+    usb = work / LIBUSB
+    shutil.copyfile(libusb.resolve(), usb)
+    # (usb1 looks for the library beside itself first)
+    binaries = [(str(compile_native(work)), "dac/native"), (str(usb), "usb1")]
+    spec.write_text(SPEC.format(entry=str(entry), root=str(ROOT), binaries=binaries, datas=data_files(), modules=modules(),
+                                icon=str(icon), version=version, info=info_plist(version), sources=str(work / SOURCES)), encoding="utf-8")
+    # The checkout and the installed packages only, never what the caller's PYTHONPATH adds; nothing in the home folder.
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "PYINSTALLER_CONFIG_DIR": str(work / "tool"),
+           "MPLCONFIGDIR": str(work / "mpl"), "TIMBRESCOPE_AUDIO_LAYER": "off"}
+    r = subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN", "--distpath", str(work / "made"),
+                        "--workpath", str(work / "build"), str(spec)], cwd=work, env=env)
+    app = work / "made" / "Timbrescope.app"
+    if r.returncode or not app.is_dir():
+        raise CannotBuild(f"The packaging tool failed (exit {r.returncode}); what it said is above.")
+    return app
+
+
+def add_licences(app: Path, sources, libusb: Path) -> list:
+    """The licence of everything that went in, in Contents/Resources/licences: of each installed package that a source
+    file belongs to, and of each Homebrew package that Python, libusb or a library came from. Their names."""
+    dest = app / "Contents" / "Resources" / "licences"
+    real = {Path(s).resolve() for s in sources}
+    names = set()
+
+    def take(name, files):
+        for f in files:
+            if re.match(r"LICEN[SC]E|COPYING|COPYRIGHT|NOTICE", f.name) and f.is_file():
+                # (a package may hold those of several others, all of one name: their folders tell them apart)
+                inner = f.parts[f.parts.index("licenses") + 1:] if "licenses" in f.parts else (f.name,)
+                to = dest / name / "-".join(inner)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, to)
+                names.add(name)
+
+    for dist in importlib.metadata.distributions():
+        files = [Path(dist.locate_file(f)) for f in dist.files or []]
+        if any(f.suffix in (".py", ".so") and f.resolve() in real for f in files):
+            take(dist.metadata["Name"], files)
+    for p in {*real, libusb.resolve(), Path(sys.base_prefix).resolve()}:
+        m = re.match(r"(.*/Cellar/([^/]+)/[^/]+)", str(p))
+        if m and m.group(2) not in names:
+            take(m.group(2), Path(m.group(1)).iterdir())
+    return sorted(names, key=str.lower)
+
+
+# --- what came out ---------------------------------------------------------------------------------------------------
+
+def _say(*cmd) -> str:
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    return r.stdout + r.stderr
+
+
+def program_files(app: Path) -> list:
+    """Every Mach-O file in the app (a link is not a second one)."""
+    out = []
+    for p in sorted(app.rglob("*")):
+        if p.is_file() and not p.is_symlink():
+            with open(p, "rb") as f:
+                if f.read(4) in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf", b"\xce\xfa\xed\xfe"):
+                    out.append(p)
+    return out
+
+
+def _version(text: str) -> tuple:
+    return tuple(int(x) for x in text.split("."))
+
+
+def built_for(load_commands: str) -> list:
+    """The macOS versions that `otool -l` says a file was built for (one for each processor in it)."""
+    out = []
+    for c in load_commands.split("Load command")[1:]:
+        m = re.search(r"cmd LC_BUILD_VERSION\n(?:.*\n)*?\s+minos (\S+)", c) or re.search(r"cmd LC_VERSION_MIN_MACOSX\n.*\n\s+version (\S+)", c)
+        out += [m.group(1)] if m else []
+    return out
+
+
+def macos_needed(files) -> str:
+    """The newest macOS that one of these files was built for, and never older than what the window needs."""
+    found = [OLDEST_MACOS]
+    for p in files:
+        found += built_for(_say("otool", "-l", str(p)))
+    return max(found, key=_version)
+
+
+def outside(libraries, rpaths=()) -> list:
+    """The paths among a file's libraries and search paths that are neither in the app nor macOS's own."""
+    bad = [x for x in libraries if not x.startswith(SYSTEM + INSIDE)]
+    return bad + [x for x in rpaths if not (x + "/").startswith(SYSTEM + INSIDE)]
+
+
+def check_app(app: Path) -> list:
+    """What is wrong with the app's program files, a line each: one not for arm64 alone, one without a valid ad-hoc
+    signature, one that loads a library from outside the app and macOS."""
+    wrong = []
+    for p in program_files(app):
+        name = p.relative_to(app)
+        arch = _say("lipo", "-archs", str(p)).split()
+        if arch != ["arm64"]:
+            wrong.append(f"{name}: for {' '.join(arch)}, not arm64")
+        r = subprocess.run(["codesign", "-v", str(p)], capture_output=True, text=True)
+        if r.returncode:
+            wrong.append(f"{name}: its signature is not valid: {r.stderr.strip()}")
+        if "Signature=adhoc" not in _say("codesign", "-d", "-vv", str(p)):
+            wrong.append(f"{name}: not signed ad hoc")
+        libraries = re.findall(r"^\t(.+?) \(compatibility", _say("otool", "-L", str(p)), re.M)
+        rpaths = re.findall(r"cmd LC_RPATH\n.*\n\s+path (.+?) \(offset", _say("otool", "-l", str(p)))
+        wrong += [f"{name}: loads from {x}" for x in outside(libraries, rpaths)]
+    r = subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], capture_output=True, text=True)
+    if r.returncode:
+        wrong.append(f"the app's signature is not valid: {r.stderr.strip()}")
+    return wrong
+
+
+def finish(app: Path, sources, libusb: Path) -> tuple:
+    """The licences and the oldest macOS go in, and the app is sealed again: (macOS, licences)."""
+    licences = add_licences(app, sources, libusb)
+    plist = app / "Contents" / "Info.plist"
+    info = plistlib.loads(plist.read_bytes())
+    info["LSMinimumSystemVersion"] = macos = macos_needed(program_files(app))
+    plist.write_bytes(plistlib.dumps(info))
+    subprocess.run(["codesign", "--force", "-s", "-", str(app)], check=True, capture_output=True)
+    return macos, licences
+
+
+def make_image(app: Path, image: Path, work: Path, version: str) -> None:
+    stage = work / "image"
+    stage.mkdir()
+    subprocess.run(["ditto", str(app), str(stage / app.name)], check=True)
+    (stage / "Applications").symlink_to("/Applications")
+    subprocess.run(["hdiutil", "create", "-quiet", "-ov", "-volname", f"Timbrescope {version}", "-srcfolder", str(stage),
+                    "-fs", "HFS+", "-format", "UDZO", str(image)], check=True)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--out", default=str(ROOT / "dist"), help="the folder for the app and the disk image, outside the repository (default: its dist/, which git passes over). It replaces those that are there.")
+    ap.add_argument("--libusb", help=f"the {LIBUSB} to put in (default: Homebrew's)")
+    ap.add_argument("--as-is", action="store_true", help="build although files differ from the commit")
+    args = ap.parse_args(argv)
+    out = Path(args.out).expanduser()
+    try:
+        check_machine()
+        check_packages()
+        check_out(out)
+        if not args.as_is:
+            check_clean(changed_files())
+        libusb = find_libusb(args.libusb)
+        from app import APP_VERSION as version
+        out.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="timbrescope-installer-") as tmp:
+            work = Path(tmp).resolve()
+            made = package(work, libusb, version)
+            macos, licences = finish(made, json.loads((work / SOURCES).read_text(encoding="utf-8")), libusb)
+            wrong = check_app(made)
+            if wrong:
+                raise CannotBuild("The app is not right:\n  " + "\n  ".join(wrong))
+            count = len(program_files(made))
+            app, image = out / "Timbrescope.app", out / f"Timbrescope-{version}-arm64.dmg"
+            if app.exists():
+                shutil.rmtree(app)
+            subprocess.run(["ditto", str(made), str(app)], check=True)
+            make_image(made, image, work, version)
+    except CannotBuild as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(f"Built {app}\n      {image} ({image.stat().st_size / 1e6:.0f} MB)")
+    print(f"{count} program files: all for arm64, signed ad hoc, and loading only from the app and macOS")
+    print(f"Needs macOS {macos} or later")
+    print("Licences:", ", ".join(licences))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -30,7 +30,8 @@ and on every page that can measure a DAC.
 
 ## The compiled helper
 
-On first use, Timbrescope compiles a small helper library with the Mac's C compiler (`cc`) into a cache folder,
+The app from the disk image holds a small compiled helper library, and needs no compiler. From a checkout, Timbrescope
+compiles it on first use with the Mac's C compiler (`cc`) into a cache folder,
 `~/Library/Caches/Timbrescope/native`. Homebrew's installation already provides the compiler. Without the library, the
 calculations use slower code with the same method, and playing to an audio device is not available.
 

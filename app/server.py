@@ -11,6 +11,7 @@ import mimetypes
 import os
 import re
 import secrets
+import socketserver
 import subprocess
 import sys
 import threading
@@ -1569,6 +1570,12 @@ def dac_refusal(e: Exception) -> Optional[ApiError]:
 
 class _Server(ThreadingHTTPServer):
     request_queue_size = 128          # the listen queue: a burst of connections (the window and scripts at once) waits its turn, not reset
+
+    def server_bind(self):
+        """As Python's own HTTP server binds, but without asking the network for this address's name, which nothing here
+        uses: in the installed app macOS left that question unanswered, and every start waited 35 s for it."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class AppServer:

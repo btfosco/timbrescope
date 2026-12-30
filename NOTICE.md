@@ -40,7 +40,8 @@ of the program does. The audio-device route, which plays to the computer's audio
 
 The compiled library (the inner loops of the DSD modulator and the resampler, and the part that hands samples to an audio
 device) is the program's own code. It is built from the one C source file under `dac/native/`, `dacnative.c`, with no
-third-party code in it. Each computer builds it for itself, into a cache folder; it is never in this repository.
+third-party code in it. From a checkout, each computer builds it for itself, into a cache folder; the app in the disk
+image holds it. It is never in this repository.
 
 The standards and format specifications the DAC measurements follow are cited by clause, not included: AES17-2020
 (Audio Engineering Society), ITU-R BS.468-4 (International Telecommunication Union), the Super Audio CD System
@@ -61,7 +62,10 @@ which fact comes from which.
 
 ## Packages the program needs
 
-None of these is in this repository: `pip` and Homebrew install them (README, Install), each under its own licence.
+None of these is in this repository. For a checkout, `pip` and Homebrew install them (README, Install), each under its
+own licence. The app in the disk image holds all but pytest and pytest-xdist, of PyInstaller only the start program, and
+with them Python itself and the packages and libraries that they need in turn. Their licences are in the app, in
+`Contents/Resources/licences`.
 
 | Package | Used for | Licence |
 |---|---|---|
@@ -70,3 +74,4 @@ None of these is in this repository: `pip` and Homebrew install them (README, In
 | pywebview | The window | BSD-3-Clause |
 | Matplotlib | The graphs in reports and in the pictures the API gives | Matplotlib's licence, which is based on the PSF licence |
 | pytest, pytest-xdist | Running the tests | MIT |
+| PyInstaller | Building the app in the disk image | GPL-2.0-or-later, with an exception that allows programs under any licence to be built with it |

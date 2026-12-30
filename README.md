@@ -5,7 +5,8 @@ USB, so you don't need Windows, a virtual machine or QuantAsylum's software. It 
 setting and reading in plain words.
 
 So far it has been tested on Apple silicon with a single QA403: on loopback cables, a phono stage, amplifiers and a
-DAC. Some measurements have so far run only on the simulated analyzer (see [Status](#status)). Timbrescope runs from a checkout of this repository; there is no installer yet.
+DAC. Some measurements have so far run only on the simulated analyzer (see [Status](#status)). There is a disk image to
+install it from ([Install](#install)), for Macs with Apple silicon.
 
 What is planned next, with an estimated date for each release, is in the [plan and timeline](docs/plan.md).
 
@@ -58,13 +59,29 @@ the window and how Timbrescope names standards.
 
 ## What you need
 
-- A Mac with macOS 13.3 or later and [Homebrew](https://brew.sh) installed. Timbrescope has been tested only on Apple
-  silicon.
+- For the disk image: a Mac with Apple silicon and macOS 27 or later. Nothing else has to be installed.
+- To run from a checkout: a Mac with macOS 13.3 or later and [Homebrew](https://brew.sh) installed. Timbrescope has been
+  tested only on Apple silicon.
 - A QA403 is optional: demo mode simulates the analyzer, so you can try every feature without one.
 - For a first measurement, BNC cables to connect the analyzer's outputs to its own inputs: two per channel for a
   balanced loopback, or one per channel and a shorting cap on each IN− for an unbalanced one.
 
 ## Install
+
+### From the disk image
+
+1. Download `Timbrescope-<version>-arm64.dmg` from a release that has one, on this repository's
+   [Releases page](https://github.com/btfosco/timbrescope/releases).
+2. Open it and drag Timbrescope onto Applications. If an older Timbrescope is there, choose Replace. Your projects and
+   settings are kept elsewhere and stay.
+3. Open Timbrescope from Applications. It is not signed or notarized, so macOS says that it could not verify the app and
+   does not open it. Click Done, not Move to Trash.
+4. Open System Settings > Privacy & Security, scroll down to the message about Timbrescope and click Open Anyway.
+   Confirm with Open Anyway in the next message, and with your password if macOS asks for it.
+
+From then on, Timbrescope opens with a double-click. A newer version needs steps 3 and 4 once more.
+
+### From a checkout
 
 ```sh
 brew install libusb python@3.13
@@ -85,6 +102,9 @@ residual through the Mac's sound output (whatever device macOS has selected). Pl
 tried on the bench with a real DAC.
 
 ## Start it
+
+Open Timbrescope from Applications. To try it without an analyzer, click Connect in demo
+mode on the Analyzer page. From a checkout:
 
 ```sh
 .venv/bin/python -m app --demo    # with the simulated analyzer
@@ -317,7 +337,7 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 | DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out; for DSD, use manual file playback with a player that passes DoP untouched |
 | Acoustics | Excluded: Timbrescope measures electronics |
 | The QA451 load | Not supported |
-| A signed installer | Not yet: Timbrescope runs from this checkout |
+| An installer | A disk image for Apple silicon, not signed or notarized: macOS asks before the first start ([Install](#install)). Its app has been started and has measured on the simulated analyzer, on the Mac that built it. It has not been tried on another Mac, or with a QA403 |
 
 What comes next, and roughly when, is in [docs/plan.md](docs/plan.md): the coming releases in order, with an estimated
 date for each.

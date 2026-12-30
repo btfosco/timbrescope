@@ -8,7 +8,7 @@ It names modules and functions, not line numbers. Sizes and counts are of versio
 
 **On this page:** [Packages](#the-three-packages) · [The driver](#the-driver-in-layers) ·
 [Safety](#where-safety-is-enforced) · [Simulation](#what-is-simulated) · [The app](#the-app) ·
-[Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
+[The installed app](#the-installed-app) · [Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
 [Names](#a-map-of-names) · [Modules of app/](#modules-of-app-whose-names-do-not-say-what-they-hold) ·
 [QA403 assumptions](#where-a-qa403-is-assumed) · [Known, not yet put right](#known-and-not-yet-put-right)
 
@@ -107,6 +107,27 @@ audio layer; the tests set it to `off` ([testing.md](testing.md#what-the-tests-a
 - **What a result page shows** is prepared in Python, in `app/present.py` and the `app/present_*.py` modules, and drawn
   by `app/ui/js/present.js`. `app/report.py` and `app/runpage.py` use the same presentation for the PDF and the CSV.
 
+## The installed app
+
+`scripts/make_installer.py` packages the program with PyInstaller into a Timbrescope.app that holds its own Python 3.13,
+the packages, the libusb library and the compiled helper library, and puts it into a disk image. In that app
+`sys.frozen` is set. The code is the same as in a checkout. These points differ:
+
+| | From a checkout | In the installed app |
+|---|---|---|
+| The way in | `python -m app`, or the launcher script that `scripts/make_app.py` writes | `app/installed.py`. It does what that launcher does: `--front-if-running`, `~/.timbrescope/app.log`, an alert with the cause when a start fails. |
+| The program's own files (`app/ui/`, `app/recipes/`) | Beside the modules that read them | The same: the package data named in `pyproject.toml` lies in the same folders in the app. No code asks which case it is. |
+| The compiled helper library | Compiled on first use into the cache (`dac/native/__init__.py`) | Compiled when the app is built, and loaded from the app (`BUILT_IN`) after the same known-answer check. No compiler is looked for and no cache is used: `TIMBRESCOPE_NATIVE_DIR` and `TIMBRESCOPE_NATIVE_CC` have no effect. `TIMBRESCOPE_NATIVE=off` works as ever. |
+| A process that the program starts (`sys.executable -m NAME`: the guard of an audio device's settings, the parts of the self-test) | Python | The app's own program, which runs the modules listed in `MODULES` in `app/installed.py`. A new module that is started this way must be added there; `tests/test_installer.py` checks it. |
+| libusb | Homebrew's | In the app, beside the `usb1` package, which looks there first |
+| The build in `GET /api/v1` | The commit | None: the version alone |
+
+A module that is imported by a name made at run time is found too, because the build script names every module of the
+three packages. A new kind of file that the program reads must be in the package data.
+
+The app has an ad-hoc signature, which Apple silicon requires of every program. It is not signed by a developer and not
+notarized.
+
 ## What is stored where
 
 A project is a folder, by default in `~/Documents/Timbrescope` (`app/store.py`, classes `Store` and `Session`):
@@ -120,7 +141,7 @@ A project is a folder, by default in `~/Documents/Timbrescope` (`app/store.py`, 
 
 What belongs to the app and to no project is in `~/.timbrescope`: `api.json`, `events.log`, the recent list and the
 preferences, presets, the person's own sequences (`recipes/`), and the saved figures of each analyzer. The compiled
-helper library is in `~/Library/Caches/Timbrescope/native` (`dac/native/__init__.py`).
+helper library is in `~/Library/Caches/Timbrescope/native` (`dac/native/__init__.py`), or inside the installed app.
 
 ## One run, from a click to a saved result
 
