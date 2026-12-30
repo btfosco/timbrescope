@@ -2066,9 +2066,8 @@ class Controller:
                 else:
                     qa.connect()
             except OtherUnit:
-                raise refused(409, "other_analyzer", "The analyzer that answered is not the one that was connected, or its serial number "
-                                                     "can't be read, so it was not used. Leave only the analyzer you measure with "
-                                                     "plugged in, and connect again.")
+                raise refused(409, "other_analyzer", "A different analyzer answered, or its serial number can't be read. The app did not "
+                                                     "use it. Unplug every other analyzer, then connect again.")
             except AnalyzerNotFound as e:
                 raise refused(409, "analyzer_not_found", str(e), demoAvailable=True)
             except AnalyzerBusy as e:
@@ -9042,7 +9041,7 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first: measuring the relock plays a tone.")
             rate0 = int(a["rate"])
             if rate0 == P.CAPTURE_RATE:
-                raise ApiError(409, "capture_only", "384 kHz is capture only: measuring the relock plays a tone. Choose 192 kHz or lower.")
+                raise ApiError(409, "capture_only", "Measuring the relock plays a tone, and 384 kHz is capture only. Choose 192 kHz or lower.")
             self._need_relock_tone_ok()
             unit = self.qa.info.serial if self.qa is not None and self.qa.info else None      # the one it is checked on
             if unit is not None and not unit:
@@ -9136,9 +9135,9 @@ class Controller:
                                                          "was saved.")
                 unfit = self._relock_unfit
                 if unfit is not None:
-                    raise ApiError(409, "relock_stopped", f"The relock measurement was stopped after {len(reads)} "
-                                                          f"reading{'s' if len(reads) != 1 else ''}, and nothing was saved: a "
-                                                          "setting changed, and its tone may be too much for what is connected. "
+                    raise ApiError(409, "relock_stopped", f"The relock measurement stopped after {len(reads)} "
+                                                          f"reading{'s' if len(reads) != 1 else ''} because a setting changed. "
+                                                          "Its 1 kHz tone may now be too high for what is connected. Nothing was saved. "
                                                           + unfit.message.replace(" Nothing was played.", ""), to=unfit.extra.get("to"))
                 if stop.is_set() or self.hookup is not conf:
                     raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the "
@@ -9184,8 +9183,8 @@ class Controller:
                 self._bump()
         return out
 
-    NO_SERIAL = ("The analyzer's serial number can't be read, so whether the same one answers after the rate changes can't be "
-                 "told: the relock was not measured. Unplug the analyzer, plug it in again and connect.")
+    NO_SERIAL = ("The relock was not measured, because the analyzer's serial number can't be read. The app needs it to check that "
+                 "the same analyzer answers after the sample rate changes. Unplug the analyzer, plug it in again and connect.")
 
     def _rate_named(self, rate: int) -> None:
         """(the lock held) The settings name this rate again, where a connection at another one came to nothing."""
@@ -9231,8 +9230,8 @@ class Controller:
         relock.set()
         self.qa.disarm()
         if self._relock_unfit is not None:
-            self._log("analyzer", "The relock measurement stopped: a setting changed, and its tone may be too much for what is "
-                                  "connected.")
+            self._log("analyzer", "The relock measurement stopped because a setting changed. Its 1 kHz tone may now be too high "
+                                  "for what is connected.")
 
     def _relock_refusal(self, s: Optional[dict] = None) -> Optional[ApiError]:
         """(the lock held) The refusal of the relock's tone where the bench, by the settings `s` or those in force, may not
@@ -9249,9 +9248,9 @@ class Controller:
         found = self._tone_problem(s, self.RELOCK_TONE_DBV - E.pad_db(s), self.hookup_outputs(s))      # (played bare: _bench_bare)
         if not found:
             return None
-        return ApiError(400, found["code"], f"Measuring the relock plays 1 kHz at {self.RELOCK_TONE_DBV:g} dBV: {found['say']} "
-                                            "For this measurement, take out what is fitted before the inputs and "
-                                            "set Probe / preamp gain to 0 dB.", to="signal")
+        return ApiError(400, found["code"], f"Measuring the relock plays 1 kHz at {W.minus(f'{self.RELOCK_TONE_DBV:g}')} dBV, which is too "
+                                            f"high here. {found['say']} Remove anything fitted before the inputs, set Probe / preamp "
+                                            "gain to 0 dB, and measure again.", to="signal")
 
     def _need_relock_tone_ok(self) -> None:
         """(the lock held) _relock_refusal, raised."""
@@ -9403,10 +9402,11 @@ class Controller:
                 s["path"][k] = v if v > 0 else -1e-9
         found = self._tone_problem(s, self.PATH_PROBE_DBV, chans)
         if found:
-            raise ApiError(400, found["code"], f"Measuring the path plays 1 kHz at {self.PATH_PROBE_DBV:g} dBV: {found['say']} " +
-                           ("Type its gain on Signal path instead." if what == "divider" else
-                            "Take out what is fitted before the inputs and set Probe / preamp gain to 0 dB, or type the "
-                            "attenuation on Signal path instead."), to="signal")
+            raise ApiError(400, found["code"], f"Measuring the path plays 1 kHz at {W.minus(f'{self.PATH_PROBE_DBV:g}')} dBV, which is too high "
+                                               f"here. {found['say']} " +
+                           ("Enter the divider's gain on the Signal path page instead." if what == "divider" else
+                            "Remove anything fitted before the inputs and set Probe / preamp gain to 0 dB, or enter the "
+                            "attenuation on the Signal path page."), to="signal")
 
     def measure_path(self, what: str, by: Optional[str] = None) -> dict:
         """Measure the attenuator after the outputs ("pad") or the gain before the inputs ("divider") instead of typing

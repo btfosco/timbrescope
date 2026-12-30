@@ -63,8 +63,8 @@ def test_a_loopback_whose_parts_do_not_take_the_level_is_refused_in_the_words_of
     did = _ready(ctl, monkeypatch, {"path": path})
     e = _refused(ctl, did)
     assert (e.status, e.code) == (400, "drive_unmet") and says in e.message, e.message
-    assert e.message.startswith("Measuring the relock plays 1 kHz at -10 dBV: 0.3162 V ")
-    assert e.message.endswith("For this measurement, take out what is fitted before the inputs and set Probe / preamp gain to 0 dB.")
+    assert e.message.startswith("Measuring the relock plays 1 kHz at −10 dBV, which is too high here. 0.3162 V ")
+    assert e.message.endswith("Remove anything fitted before the inputs, set Probe / preamp gain to 0 dB, and measure again.")
 
 
 @pytest.mark.parametrize("patch", [{}, {"path": {"pad": 50.0}}, {"path": {"extL": -20.0, "extR": -20.0, "extMaxV": 10.0}},
@@ -242,8 +242,8 @@ def test_an_analyzer_whose_serial_cannot_be_read_is_refused_before_anything_chan
     _nameless(ctl)
     e = _refused(ctl, did)
     assert (e.status, e.code) == (409, "other_analyzer")
-    assert e.message == ("The analyzer's serial number can't be read, so whether the same one answers after the rate changes "
-                         "can't be told: the relock was not measured. Unplug the analyzer, plug it in again and connect.")
+    assert e.message == ("The relock was not measured, because the analyzer's serial number can't be read. The app needs it to check "
+                         "that the same analyzer answers after the sample rate changes. Unplug the analyzer, plug it in again and connect.")
 
 
 @pytest.mark.parametrize("serials", [[""], ["AAAA0001", ""]], ids=["the first that answers", "as it changes back"])
@@ -323,7 +323,7 @@ def test_at_384_khz_it_is_refused_before_the_rate_changes(ctl, monkeypatch):  # 
     with pytest.raises(ApiError) as e:
         ctl.measure_relock(by=BY)
     assert (e.value.status, e.value.code) == (409, "capture_only") and did == [] and ctl._relocking is None
-    assert e.value.message.startswith("384 kHz is capture only") and "192 kHz or lower" in e.value.message
+    assert e.value.message.startswith("Measuring the relock plays a tone, and 384 kHz is capture only.") and "192 kHz or lower" in e.value.message
 
 
 # -- measuring the path plays a tone too -------------------------------------------------------------------------------------
@@ -348,7 +348,7 @@ def test_measuring_the_path_is_refused_where_its_tone_is_more_than_the_parts_tak
     with pytest.raises(ApiError) as e:
         ctl.measure_path(what, by=BY)
     assert (e.value.status, e.value.code) == (400, "drive_unmet") and says in e.value.message, e.value.message
-    assert e.value.message.startswith("Measuring the path plays 1 kHz at -20 dBV: ")
+    assert e.value.message.startswith("Measuring the path plays 1 kHz at −20 dBV, which is too high here. ")
     assert arms == [] and ctl.settings == before and ctl.hookup_info()["confirmed"]
 
 
