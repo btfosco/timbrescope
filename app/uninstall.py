@@ -464,7 +464,7 @@ def _other_programs(bundle: Path, mine_too: bool) -> List[int]:
     """The processes that run a program of the app at `bundle`, other than this one; those it started itself only with
     `mine_too`."""
     try:
-        out = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=10, check=True).stdout
+        out = subprocess.run(["/bin/ps", "-axwwo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=10, check=True).stdout
     except (OSError, subprocess.SubprocessError) as e:
         raise Refused(f"{APP_NAME} could not tell whether another {APP_NAME} is running ({e}).", AGAIN) from None
     rows = [line.split(None, 2) for line in out.splitlines()]
