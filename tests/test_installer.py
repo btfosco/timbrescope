@@ -230,8 +230,8 @@ def test_the_packaging_tool_is_named_once_with_an_exact_version():
 def test_it_builds_only_on_apple_silicon_with_python_3_13():
     MI.check_machine("darwin", "arm64", (3, 13))
     for args, why in ((("linux", "x86_64", (3, 13)), "only on a Mac"),
-                      (("darwin", "x86_64", (3, 13)), "Apple silicon only, and this Python runs as x86_64"),
-                      (("darwin", "arm64", (3, 12)), "must be 3.13: this one is 3.12")):
+                      (("darwin", "x86_64", (3, 13)), "only on an Apple silicon Mac with an arm64 Python. This Python runs as x86_64"),
+                      (("darwin", "arm64", (3, 12)), "with Python 3.13, .* This is Python 3.12")):
         with pytest.raises(MI.CannotBuild, match=why):
             MI.check_machine(*args)
 
@@ -274,7 +274,7 @@ def test_the_app_calculates_with_the_same_library_as_a_checkout():
     for macOS 14 and later does."""
     MI.check_numpy("accelerate")
     for other in ("scipy-openblas", "none"):
-        with pytest.raises(MI.CannotBuild, match=f"NumPy calculates with {other}, not with Apple's Accelerate"):
+        with pytest.raises(MI.CannotBuild, match=f"This NumPy uses {other} instead of Apple's Accelerate"):
             MI.check_numpy(other)
     line = next(x for x in MI.PINS.read_text(encoding="utf-8").splitlines() if x.startswith("numpy=="))
     assert {"setup-args=-Dblas=accelerate", "setup-args=-Duse-ilp64=true", "setup-args=-Dallow-noblas=false"} <= set(re.findall(r'--config-settings "([^"]+)"', line))
@@ -410,7 +410,7 @@ def test_python_and_libusb_go_in_only_with_their_licences(monkeypatch, tmp_path)
     MI.add_licences(tmp_path / "2.app", [], usb / "lib" / MI.LIBUSB)
     assert at(tmp_path / "2.app") == {"Python/LICENSE.txt", "libusb/COPYING"}
     (usb / "COPYING").unlink()
-    with pytest.raises(MI.CannotBuild, match="No licence of libusb"):
+    with pytest.raises(MI.CannotBuild, match="No licence text for libusb"):
         MI.add_licences(tmp_path / "3.app", [], usb / "lib" / MI.LIBUSB)
 
 
@@ -519,7 +519,7 @@ def test_the_build_record_says_what_went_in(monkeypatch, tmp_path):
     assert re.fullmatch(r"[0-9a-f]{64}", r["packages"]["numpy"]["archiveSha256"])
     for text in ("", "nonsense", "a" * 63 + "  x"):
         sums.write_text(text)
-        with pytest.raises(MI.CannotBuild, match="not a list of checksums"):
+        with pytest.raises(MI.CannotBuild, match="not a checksum list"):
             MI.read_archives(sums)
     with pytest.raises(MI.CannotBuild, match="can't be read"):
         MI.read_archives(tmp_path / "none")

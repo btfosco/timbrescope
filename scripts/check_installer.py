@@ -229,7 +229,7 @@ def check_start(app: Path, home: Path) -> None:
             need(c.state()["newRelease"] is None, "no newer release is said")
             need(not_there(c, "GET") and not_there(c, "POST"), "no request can uninstall it")
             c.quit()
-        need(not gh.asked, "with the question turned off, nothing was asked")
+        need(not gh.asked, "with the check turned off, GitHub was not asked")
         check_uninstall(app, home, [x[0] for x in ITEMS])
     finally:
         gh.shutdown()
@@ -278,14 +278,14 @@ def check_uninstall(app: Path, home: Path, items: list) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("image", help="the disk image")
-    ap.add_argument("--out", help="the empty home folder to start the app from, with all that it writes: a folder that does not exist yet (default: a temporary one, removed at the end)")
+    ap.add_argument("--out", help="the folder to use as the app's home folder; it must not exist yet (default: a temporary one, removed at the end)")
     args = ap.parse_args(argv)
     image = Path(args.image).resolve()
     with tempfile.TemporaryDirectory(prefix="timbrescope-installer-check-") as t:
         work = Path(t).resolve()
         home = Path(args.out).resolve() if args.out else work / "home"
         if home.exists():
-            print(f"{home} is there already: name a folder that is not.", file=sys.stderr)
+            print(f"{home} already exists. Choose a folder that does not exist yet.", file=sys.stderr)
             return 1
         try:
             app = take_out(image, work)

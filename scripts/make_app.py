@@ -78,7 +78,7 @@ echo "=== $(date '+%Y-%m-%d %H:%M:%S') start" >>"$LOG"
 code=$?
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') exit $code" >>"$LOG"
 if [ $code -ne 0 ] && [ $code -ne 3 ]; then     # (3: another Timbrescope runs; the app has said so in an alert of its own)
-  osascript -e "display alert \\"Timbrescope stopped with an error ($code)\\" message \\"What it said is at the end of ~/.timbrescope/app.log.\\"" >/dev/null 2>&1
+  osascript -e "display alert \\"Timbrescope stopped because of an error (code $code)\\" message \\"For details, see the end of ~/.timbrescope/app.log.\\"" >/dev/null 2>&1
 fi
 exit $code
 """
@@ -107,8 +107,8 @@ def main() -> int:
     app = dest / "Timbrescope.app"
     if os.path.lexists(app):
         if not is_launcher(app):
-            print(f"{app} is not one that this script made (the installed app from the disk image, perhaps). Nothing was changed. "
-                  "Move it to another folder, or name another one for the new app with --dest.", file=sys.stderr)
+            print(f"{app} was not made by this script. It may be the app installed from the disk image. Nothing was changed. "
+                  "Move it to another folder, or use --dest to choose another folder for the new app.", file=sys.stderr)
             return 1
         shutil.rmtree(app)
     dest.mkdir(parents=True, exist_ok=True)

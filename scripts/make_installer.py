@@ -101,10 +101,10 @@ def check_machine(system: str = sys.platform, machine: str = "", python: tuple =
     if system != "darwin":
         raise CannotBuild("Timbrescope.app can be built only on a Mac.")
     if machine != "arm64":
-        raise CannotBuild(f"The disk image is for Apple silicon only, and this Python runs as {machine}: build it on an "
-                          f"Apple silicon Mac, with a Python for arm64.")
+        raise CannotBuild(f"The disk image can be built only on an Apple silicon Mac with an arm64 Python. This Python runs as "
+                          f"{machine}.")
     if tuple(python) != PYTHON:
-        raise CannotBuild(f"The app holds the Python that builds it, which must be {PYTHON[0]}.{PYTHON[1]}: this one is "
+        raise CannotBuild(f"Run this script with Python {PYTHON[0]}.{PYTHON[1]}, which is packaged into the app. This is Python "
                           f"{python[0]}.{python[1]}.")
 
 
@@ -137,7 +137,7 @@ def check_numpy(library=None) -> None:
         import numpy
         library = numpy.show_config(mode="dicts")["Build Dependencies"]["blas"]["name"]
     if library != "accelerate":
-        raise CannotBuild(f"NumPy calculates with {library}, not with Apple's Accelerate, so the app's results would differ from a "
+        raise CannotBuild(f"This NumPy uses {library} instead of Apple's Accelerate, so the app's results would differ from a "
                           f"checkout's. docs/testing.md, \"The installer\", says how it is built.")
 
 
@@ -147,8 +147,8 @@ def check_out(out: Path) -> None:
     if out == dist or dist in out.parents:
         return
     if out == ROOT or ROOT in out.parents:
-        raise CannotBuild(f"{out} is inside the repository, where no binary may go: give a folder outside it, or leave out "
-                          f"--out for dist/, which git passes over.")
+        raise CannotBuild(f"{out} is inside the repository, and built files must stay out of it. Choose a folder outside it, or "
+                          f"omit --out to use dist/, which git ignores.")
 
 
 def changed_files() -> list:
@@ -156,9 +156,9 @@ def changed_files() -> list:
     try:
         r = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as e:
-        raise CannotBuild(f"git can't say whether this checkout is clean ({e}); --as-is builds all the same.") from None
+        raise CannotBuild(f"git could not check for uncommitted changes ({e}). To build anyway, use --as-is.") from None
     if r.returncode:
-        raise CannotBuild(f"This is not a git checkout ({r.stderr.strip()}); --as-is builds all the same.")
+        raise CannotBuild(f"This is not a git checkout ({r.stderr.strip()}). To build anyway, use --as-is.")
     return r.stdout.splitlines()
 
 
@@ -166,7 +166,7 @@ def check_clean(changed) -> None:
     if changed:
         more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
         raise CannotBuild(f"These files differ from the commit: {', '.join(x[3:] for x in changed[:5])}{more}. Commit them "
-                          f"first, or build from them as they are with --as-is.")
+                          f"first, or use --as-is to build with the uncommitted changes.")
 
 
 def find_libusb(asked=None) -> Path:
@@ -174,7 +174,7 @@ def find_libusb(asked=None) -> Path:
         if Path(p).is_file():
             return Path(p)
     raise CannotBuild(f"No libusb at {asked}." if asked else
-                      "No libusb library: name it with --libusb <file>. docs/testing.md, \"The installer\", says how one is made.")
+                      "No libusb library was found. Give its path with --libusb <file>. docs/testing.md, \"The installer\", says how one is made.")
 
 
 # --- what goes in ----------------------------------------------------------------------------------------------------
@@ -285,8 +285,8 @@ def add_licences(app: Path, sources, libusb: Path) -> list:
         if name.lower() not in {n.lower().split("@")[0] for n in names}:
             take(name, files)
             if name not in names:
-                raise CannotBuild(f"No licence of {name} in {where}, and the app may not go out without it. docs/testing.md, "
-                                  f"\"The installer\", says where it comes from.")
+                raise CannotBuild(f"No licence text for {name} was found in {where}. The app can't be distributed without it. "
+                                  f"docs/testing.md, \"The installer\", says where it comes from.")
     return sorted(names, key=str.lower)
 
 
@@ -402,7 +402,7 @@ def wrong_algebra(app: Path, said=load_commands) -> list:
             refs = re.findall(LOADS, said(p))
             other = [x for x in refs if not x.startswith(SYSTEM) or re.search(r"blas|lapack|mkl|flame", Path(x).name, re.I)]
             if other or not any(x.startswith("/System/Library/Frameworks/Accelerate.framework/") for x in refs):
-                out.append(f"{p.relative_to(app)}: calculates with {', '.join(other) or 'a library of its own'}, not with Apple's Accelerate alone")
+                out.append(f"{p.relative_to(app)}: uses {', '.join(other) or 'a library of its own'} instead of only Apple's Accelerate")
     return out
 
 
@@ -443,7 +443,7 @@ def refuse_newer(app: Path, macos: str) -> None:
     new = too_new(program_files(app), macos)
     if new:
         raise CannotBuild(f"These files need a newer macOS than {macos}:\n  " + "\n  ".join(f"{p.relative_to(app)}: {figure}" for p, figure in new)
-                          + "\ndocs/testing.md, \"The installer\", says how to make an environment whose files don't.")
+                          + "\ndocs/testing.md, \"The installer\", explains how to make an environment that works on that version.")
 
 
 def check_built(app: Path, macos: str) -> int:
@@ -451,7 +451,7 @@ def check_built(app: Path, macos: str) -> int:
     refuse_newer(app, macos)
     wrong = check_app(app)
     if wrong:
-        raise CannotBuild("The app is not right:\n  " + "\n  ".join(wrong))
+        raise CannotBuild("The app failed these checks:\n  " + "\n  ".join(wrong))
     return len(program_files(app))
 
 
@@ -501,7 +501,7 @@ def read_archives(p) -> dict:
         raise CannotBuild(f"The list of archives can't be read: {e}.") from None
     found = [re.fullmatch(r"([0-9a-f]{64})  (\S+)", x) for x in lines if x.strip()]
     if not found or None in found:
-        raise CannotBuild(f"{p} is not a list of checksums as shasum -a 256 -c reads it.")
+        raise CannotBuild(f"{p} is not a checksum list in the format of shasum -a 256.")
     return {m.group(2): m.group(1) for m in found}
 
 
@@ -520,10 +520,10 @@ def build_record(image: Path, version: str, macos: str, libusb: Path, archives: 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--out", default=str(ROOT / "dist"), help="the folder for the app and the disk image, outside the repository (default: its dist/, which git passes over). It replaces those that are there.")
+    ap.add_argument("--out", default=str(ROOT / "dist"), help="the folder for the app and the disk image, outside the repository (default: its dist/, which git ignores). An existing app and disk image there are replaced.")
     ap.add_argument("--libusb", help=f"the {LIBUSB} to put in (default: Homebrew's, which is built for this Mac's own macOS)")
-    ap.add_argument("--min-macos", default=OLDEST_MACOS, metavar="VERSION", help=f"the oldest macOS that the app must run on: the build fails, naming the files, when one needs a newer macOS (default {OLDEST_MACOS}, the oldest the window works on)")
-    ap.add_argument("--archives", metavar="FILE", help="the checksums of the archives that the environment was made from, as docs/testing.md has them checked: they go into the build record")
+    ap.add_argument("--min-macos", default=OLDEST_MACOS, metavar="VERSION", help=f"the oldest macOS that the app must support; the build fails and lists any files that need a newer one (default {OLDEST_MACOS}, the oldest the window works on)")
+    ap.add_argument("--archives", metavar="FILE", help="the checksum list of the archives used for the environment (see docs/testing.md), to include in the build record")
     ap.add_argument("--as-is", action="store_true", help="build although files differ from the commit")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"\d+(\.\d+){0,2}", args.min_macos) or _version(args.min_macos) < _version(OLDEST_MACOS):
@@ -564,7 +564,7 @@ def main(argv=None) -> int:
         return 1
     print(f"Built {app}\n      {image} ({image.stat().st_size / 1e6:.0f} MB)")
     print(f"      {record}")
-    print(f"{count} program files in the image's app: all for arm64, signed ad hoc, and loading only what is in the app or macOS")
+    print(f"{count} program files checked in the disk image: arm64 only, ad-hoc signed, and using only libraries from the app or macOS")
     print(f"Needs macOS {macos} or later")
     print("Licences:", ", ".join(licences))
     return 0
