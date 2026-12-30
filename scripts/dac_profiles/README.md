@@ -3,7 +3,8 @@
 The DSD modulator profiles (`dac/dsd/profiles.py`) and their checks (`dac/dsd/checks.py`) carry tables of figures that
 take far too long to compute when the program starts or in the test suite. The scripts here compute them again from
 the code, with the same arithmetic, seeds and rounding, so that anyone can see where each figure comes from and remake
-it after a change. Every run is deterministic: on the same code a remake gives the same figures, digit for digit.
+it after a change. Every run is deterministic: on the same code and machine a remake gives the same figures, digit for
+digit. Another kind of machine can differ in the last digits, far below what the tables show.
 
 | Script | Remakes | Takes (one process, a current machine) | Prints |
 |---|---|---|---|

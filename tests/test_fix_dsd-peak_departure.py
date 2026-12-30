@@ -57,7 +57,7 @@ def test_the_departure_gives_the_largest_window_found_in_plain_words():
     w = D._over_peak(over)
     # 22/28 of full modulation as a sine's peak: 20 lg (22 / 28 / 0.5) = +3.93 dB SA-CD; the limit's 20/28 +3.10
     assert w is not None and w.startswith("the Scarlet Book's limit on peak modulation: ")
-    assert "22/28 (+3.93 dB SA-CD)" in w and "20/28 (+3.1 dB SA-CD)" in w
+    assert "22/28 of full modulation (+3.93 dB SA-CD)" in w and "20/28 (+3.1 dB SA-CD)" in w
     assert "dsd:lvl:3.1" in w
     # a sentence for the window: no clause number in it
     assert "D.3" not in w and "SB " not in w
