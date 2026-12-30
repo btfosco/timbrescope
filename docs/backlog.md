@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 29 December 2026, at version 0.74.0.
+Last updated: 29 December 2026, at version 0.75.0.
 
 This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
 items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
@@ -431,6 +431,22 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.75.0 (the start page, the dialogs and the Guide; DAC results near the analyzer's own noise);
+    for later:
+    - [ ] continuous mode: when a calculation fails with no tone playing, the message at the top still says that
+          continuous mode stopped, although it goes on
+    - [ ] continuous mode: the message about a failed calculation stays after a later block succeeds, and it can
+          show briefly while the last block plays out after an input went over its limit
+    - [ ] that message repeats "analysis failed" from the error's own text
+    - [ ] the sequence editor's header still gives a file name
+    - [ ] on the start page, Create the project can be clicked while a characterisation waits for an answer
+    - [ ] one keyboard test of the DC page failed once on a busy computer and passed four times; the script that
+          walks the page can record an interrupted walk as finished
+    - [ ] with ranges of different noise, the note beside the noise modulation readings gives only the highest of
+          the ranges' own noise in a 100 Hz band
+    - [ ] wording, for one later pass: a standing's sentences without a subject and a doubled bracket in the DAC
+          checks; "with none of the three-times margin"; "unchanging noise" in the summaries; the Guide's line on
+          a one-channel pass, to be read against 0.52.0; the words of warning in the Guide's older topics
   - Left from 0.74.0 (a choice of layout for the results, Stacked columns or Ledger); for later:
     - [ ] Level & distortion in continuous mode with Stacked columns still shows its own live cards: to draw them
           as a run's cards, with nothing of the live view lost (Distortion unit, Show all, the supplementary cards)
@@ -1524,7 +1540,7 @@ and feedback are queued in issue #6.
       taken from a measurement page; the choice "Settings this step does not set" and Take the page's settings
       go; "Load Level & distortion presets" (named by the step's measurement) loads a preset's values into the
       step
-- [ ] **6c. One layout and one way of wording for the whole window** (decided 22 December; it takes in the
+- [x] **6c. One layout and one way of wording for the whole window** (decided 22 December; it takes in the
       page-by-page proofread of the older text): the text under a control parted into explanation, computed fact
       and warning, with a switch Show descriptions; the (i) as a popover; five or more choices as a pulldown;
       label left and control right in a wide card; two column stacks in place of the grid; a changed setting
@@ -1538,11 +1554,19 @@ and feedback are queued in issue #6.
   - [x] (0.70.0, 0.73.0) the pages that were left: Project, Signal path, Analyzer and DAC: device and path
         (0.70.0); Noise modulation, Out-of-band tests, Low-level signals and J-test & jitter, and the result cards
         of every measurement page in stacks (0.73.0)
-  - [ ] the start page, the sheets and the Guide
+  - [x] (0.75.0) the start page, the dialogs and the Guide
 - [x] **6d. The pages put back after a sequence run** (0.66.0; from 0.57.0; issue #6): a run leaves every
       measurement page as it was before the run, with the results still shown as measured
 - [ ] **7. Tabled work**: the answers adopted for the 25 held questions (batches 38 and 39); the twelve changes an
       analogue user meets, written into `docs/changes.md`; corrections to `docs/api.md`
+  - [x] (0.75.0) the DSDIFF compression type chunk's size; readings below the analyzer's own noise or distortion
+        said as such; the noise figure a clearance is held against; no timing carried from a part that slipped
+  - [ ] DSD: a stream over its peak limit says so on the result; the DSD cross-check reworked, with the stored
+        profiles made again
+  - [ ] the DAC check and the hookup confirmation keyed on the device that is named; later runs show the path
+        words of the last check
+  - [ ] reports, CSV files and archives without the analyzer's serial number unless it is asked for; safer
+        writing of exports; corrections to the help
 - [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
       "worth doing first" first
 - [x] **9. Balanced characterisation**, when balanced inputs are to be judged (placed by the owner on
@@ -1604,15 +1628,28 @@ and feedback are queued in issue #6.
 
 The order of everything that is open, with an estimated date for each release, is in [plan.md](plan.md).
 
-- [ ] The audit-fix campaign, paused at batch 23 (110 findings queued; then the third pass's findings, the
-      candidates from another analyzer's manual, a fresh audit that includes `dac/`)
+- [ ] An installer (asked 29 December): a disk image with Timbrescope as an app of its own, with Python and
+      everything else it needs inside, for Apple silicon; not signed or notarized for now
+- [ ] Feature ideas, placed ahead of the audit fixes (decided 29 December), in this order: analysing a WAV file
+      made elsewhere; long synchronous averaging, with damaged blocks left out; support for a notch filter ahead
+      of the analyzer, and the analyzer released when the app is idle (after a bench check); ideal-filter overlays
+      and mains removal as a measurement choice; the live oscilloscope (the next line); generator extras (dither,
+      duty cycle, export of the generator's signal)
+- [ ] A live oscilloscope with an oscilloscope's functions (asked 13 December, confirmed 29 December): trigger
+      modes beyond an edge (normal, single, glitch, pulse width, window, dropout, runt), hysteresis, persistence,
+      a math channel, a reference trace (a simulated transient among them) and an amplitude histogram
+- [ ] The audit-fix campaign, on hold since batch 23 and placed after the feature ideas. Its lists were read
+      against 0.74.0 on 29 December, and what was already cured or overtaken was removed (49 jobs, 24 candidates
+      and all but 8 of the collected questions). Left: 12 jobs fixed in part (3 high, 7 medium, 2 low); 99 jobs
+      never started (2 medium, 97 low), 39 of which need a new plan; 79 findings of the third pass (1 high,
+      23 medium, 55 low; the high one and two of the medium ones go with the loop gain release); 54 candidates
+      from other analyzers' manuals and from the standards; then a fresh audit that includes `dac/`. Each finding
+      is run again on today's code before it is fixed or closed. It resumes on the owner's word
 - [ ] The DAC design specification brought up to date (its errata folded in, and every design change since)
 - [ ] 1.0.0, when the DAC feature is acceptable
 - [ ] before 1.0.0: the branch `cont` merged in part, archived or deleted (the owner's call then)
 - [ ] Potentiometer tracking (asked 13 December): a measurement of how well the two halves of a stereo volume
       control follow each other as it is turned: left less right vs attenuation, a tolerance, a verdict
 - [ ] Dockable panels (asked 13 December): settings panels that pin beside the graph or move to a window of their own
-- [ ] A full oscilloscope (asked 13 December): triggers beyond an edge (pulse width, window, dropout, runt),
-      persistence, a math channel, a simulated transient as a reference trace
 - [ ] Each analyzer input judged by its own Probe / preamp gain (deferred by the owner, 20 December 2026, until
       nothing else is left in this backlog; see "Left from 0.42.0")

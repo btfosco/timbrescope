@@ -7,6 +7,118 @@ This is a record: the maintainer adds an entry at each release. An older entry d
 something in it can have changed since. To find when something changed, search for its name in the window or in the
 code. To read about one release, search for `## Version`.
 
+## Version 0.75.0, 29 December 2026: a clearer start page and dialogs, a plainer Guide, and DAC corrections
+
+**The start page**
+
+- The page has one filled button, Create the project. Characterise, in the card under it, is a plain button. While a
+  characterisation waits for you, the button that continues it is filled instead. If that button is not on the page
+  (the saved figures are not loaded yet, or the analyzer is disconnected), Create the project stays filled.
+- Step 2 has segmented buttons instead of radio buttons: Manual mode or Test sequence, then Use an existing sequence
+  or Create a custom sequence. With the keyboard, the arrows move between them, and Space or Return chooses.
+
+**The dialogs**
+
+- Make a report: each setting has its name at the left and its choices at the right, with a line under them that
+  describes the selected choice. Runs has the choices Shown, Newest, All and Selected. When you open the dialog from a
+  sequence run, Runs is a pulldown that also lists that run and its series. The parts of the PDF are under In the PDF.
+  The report itself has not changed.
+- Export runs and Import runs: plainer sentences, and the button says how many runs it imports ("Import 17 runs").
+- Characterisation results: the table of missing results is called "Not measured".
+- Characterise this analyzer, opened with no analyzer connected: Close is the filled button.
+- The sequence editor's questions have a filled button: Change the name, or Save the sequence. Overwrite it is a plain
+  button with red text. The buttons, their order, and the one that Return presses have not changed. The questions no
+  longer give file names.
+- In Make a report and in step 2 of the start page, a screen reader reads the description of the selected choice
+  together with the control.
+
+**Continuous mode**
+
+- If continuous mode cannot calculate its readings while its tone still plays, the message at the top of the page now
+  says so, and says to click Stop. Before, it said that continuous mode had stopped.
+
+**The Guide**
+
+- The search now lists every topic that it finds. Before, it listed 40 at most. The button All is now called All
+  topics, and it also works while there is something in the search box. It is highlighted only while the list shows
+  every topic. If several topics have the same title, such as Generator frequency, the list opens the one for the
+  current page.
+- That also works after you have used the sequence editor.
+- Tables with two columns, such as Words used here, use the whole width of the panel.
+- The topics about the window, projects, files, runs, the API and the bench handbook are rewritten in plainer
+  sentences.
+- The Guide gives the names of folders, not their paths.
+
+Corrected in the Guide:
+
+- The button that saves a recording is Save recording as WAV.
+- The marks on a run's card are "! with caveats" and "✗ check failed".
+- The list at the left shows up to four sequences.
+- The verdict in the list at the left is the one saved with the run or, after Regrade against current limits, the new
+  one.
+- The keys for Undo and Redo are listed.
+- 384 kHz is listed among the sample rates.
+- The Guide says which errors turn the analyzer's outputs off and which do not. After an error, check also that no
+  player and no stream to a DAC is still playing into the device: the pill shows the analyzer's outputs only.
+- Esc does not stop a run. Use ⌘. or Stop.
+- The Guide says what Return does in a dialog, in a text field and in the sequence editor.
+- After Regrade against current limits, the run's card and a report made with As shown have the new verdict.
+
+Corrected in the bench handbook:
+
+- The Guide now says never to disconnect the protective earth of mains-powered equipment to remove hum. Its advice on
+  grounds is about signal grounds only.
+- The Guide now says to measure a device's DC offset with a multimeter before you connect it, because the analyzer
+  does not show DC.
+- The Guide now says which loads and powers the amplifier sequences use, and which measurements the built-in sequences
+  leave out.
+- Output impedance: the solid-state sequence uses the project's load and then half of it, and the valve sequence the
+  project's load and then twice its value.
+- Power bandwidth: the Guide says which frequencies are measured with each measurement bandwidth. The sequences
+  measure up to 5 kHz.
+
+**DAC test files and DAC results**
+
+**DSDIFF test files.** The compression type chunk ('CMPR') now gives its size as 19 bytes, as DSDIFF 1.5 requires. The
+pad byte after the chunk is not counted. Previously the size was 20, which a strict player or file checker may refuse.
+The DSD data, the length of the file and every other chunk are unchanged. Timbrescope still reads files written by
+earlier versions. If your player accepts your existing test files, you do not need to write them again.
+
+**Readings below the analyzer's own noise or distortion.** In the two-ranges check and in low-level noise modulation,
+the text about a reading limited by the analyzer could say "Only −3 dB over" or "only −0.3 dB clear". It now says "3
+dB below" or "level with", as SINAD and the noise readings already did. Readings, bounds and verdicts are unchanged.
+
+**The noise figure used for a clearance.** In low-level noise modulation, the levels can be measured on input ranges
+whose own noise differs. Previously, the text gave the smallest clearance with the highest noise figure of these
+ranges, even if that figure belonged to a different range. It now gives the analyzer's noise on the range used for
+that reading, and says which reading it is. The note beside each reading and the summary say so too when the ranges'
+noise differs. In the two-ranges check, when the analyzer's own distortion in loopback is not known, the text now
+names only the difference between ranges.
+
+**Plainer sentences in low-level noise modulation.** The text about a reading's clearance, the headline's text and the
+summary are shorter sentences that say what they mean. No figure in them has changed.
+
+**Timing a weak part during a run.** If a part's signal is too weak to time the DAC's clock, the app can use the
+timing from an earlier part. Previously, during a run, the app could use the timing from an earlier part whose
+recording had a slip or a glitch. The analysis that gives the results already ignored such a part. The recording step
+now ignores it too. Results are unchanged.
+
+**How far readings move.** No reading, limit or verdict in the app moves. The analyzer's noise figure saved with a
+low-level noise modulation result changes if the levels were measured on input ranges with different noise. The app
+plays the same signals as before.
+
+**Programs that read the files or the API.** A DSDIFF file written by this version differs from the same file written
+by 0.74.0 in one byte, so its checksum differs too. Test-file folders written earlier keep their own checksums and
+stay valid. No field of the API or of a saved run is added or removed. In the cases described above, a standing's text
+changes for the two-ranges check and for low-level noise modulation, and so does the summary of low-level noise
+modulation. A standing's `ownDb` also changes for low-level noise modulation if the noise of the input ranges differs.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
+help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
+on the release's content on two computers: 13,773 tests passed, 8 were skipped as expected, and all 14 parts of the
+window's self-test passed.
+
 ## Version 0.74.0, 29 December 2026: two layouts for the results, Stacked columns and Ledger
 
 **What changed.** Every measurement page can now show its results in one of two layouts. Stacked columns is the layout
