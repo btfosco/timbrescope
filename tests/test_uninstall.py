@@ -919,9 +919,11 @@ def test_any_error_of_the_analyzer_s_close_stops_it(way, monkeypatch):
         raise RuntimeError("LIBUSB_ERROR_OTHER [-99]")
     ctl = way.ctl
     monkeypatch.setattr(ctl.qa, "close", broken)
+    logged = []
+    monkeypatch.setattr(ctl, "_log", lambda kind, text, *a, real=ctl._log, **k: logged.append(text) or real(kind, text, *a, **k))
     trouble = MAIN._shut_down(ctl, way.srv, "test", 0, answering=True)
     assert trouble == ["the connection to the analyzer did not close (LIBUSB_ERROR_OTHER [-99])"] and ctl.qa is None
-    assert any("did not close (LIBUSB_ERROR_OTHER [-99])" in e["text"] for e in ctl.app_log)
+    assert "The connection to the analyzer did not close (LIBUSB_ERROR_OTHER [-99])" in logged
 
 
 RUN = """import builtins, json, sys
