@@ -16,7 +16,7 @@ when it goes out, so a number here can change.
 |---|---|---|---|
 | 0.75.0 | The start page, the dialogs and the Guide in the common layout and wording. DSDIFF chunk size, and readings near the analyzer's own noise. | 30 December | Nothing |
 | 0.76.0 | Loop gain: margins read on the right branch, a Loop inversion setting, and what a sweep cannot show said on the result. The relock tone and the path tone checked against what is connected. | 2 January | Nothing |
-| 0.77.0 | An installer: a disk image with Timbrescope as an app of its own, with Python and everything else it needs inside, so that Homebrew and a checkout are no longer needed. Apple silicon. Signed and notarized if a Developer ID is available; otherwise unsigned, with the steps to open it. | 6 January | A decision on the Developer ID; a moment when the built app may be opened on the bench Mac to try it |
+| 0.77.0 | An installer: a disk image with Timbrescope as an app of its own, with Python and everything else it needs inside, so that Homebrew and a checkout are no longer needed. Apple silicon. Not signed or notarized for now: the README gives the steps to open it. | 6 January | Nothing |
 | 0.78.0 | DSD: a stream over its peak limit says so on the result. The DSD cross-check reworked, with the stored profiles made again. | 8 January | Nothing |
 | 0.79.0 | The DAC check and the hookup confirmation keyed on the device that is named. Later runs show the path words of the last check. | 10 January | Nothing |
 | 0.80.0 | Reports, CSV files and archives without the analyzer's serial number unless it is asked for. Safer writing of exports. Corrections to the help. | 12 January | Nothing |
@@ -61,8 +61,8 @@ blocks' overlap as a setting of its own, and FFT sizes beyond 1,048,576 points.
   already be cured, which would shorten those rows.
 - **The audit findings** were written against November's code. Each is run again on today's code before it is
   fixed or closed, and the scripts that drive the fixes must first be moved to the present way of running tests.
-- **The installer** has not been tried yet. A first disk image is a few days of work; signing and notarizing it
-  needs an Apple Developer ID, and it has to be tried on a Mac that has never had Timbrescope.
+- **The installer** has not been tried yet. A first disk image is a few days of work, and it has to be tried on a
+  Mac that has never had Timbrescope. Signing and notarizing it is left for later.
 - **Anything that needs the bench** moves with bench time, not with this timeline.
 
 ## Released since this plan began
