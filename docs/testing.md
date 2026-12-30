@@ -183,11 +183,12 @@ P=cpython-3.13.18+20261215-aarch64-apple-darwin
 curl -fLO "$R/$P-install_only_stripped.tar.gz"
 curl -fLO "$R/$P-pgo+lto-full.tar.zst"
 curl -fLO https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
-shasum -a 256 -c <<END
+cat > archives.txt <<END
 d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8  $P-install_only_stripped.tar.gz
 6ad47cac88184b0b23167ac7554c3a11f73f455c0df8420f4c32ec18a992759a  $P-pgo+lto-full.tar.zst
 fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf  libusb-1.0.30.tar.bz2
 END
+shasum -a 256 -c archives.txt
 ```
 
 Go on only if it says OK three times.
@@ -196,8 +197,10 @@ Go on only if it says OK three times.
 tar -xf "$P-install_only_stripped.tar.gz"                # Python itself
 tar -xf "$P-pgo+lto-full.tar.zst" python/licenses        # the licences of what is built into it
 tar -xf libusb-1.0.30.tar.bz2
-(cd libusb-1.0.30 && export MACOSX_DEPLOYMENT_TARGET=13.3 &&
- ./configure --prefix="$B/libusb" --disable-static && make install && cp COPYING "$B/libusb/")
+(cd libusb-1.0.30 &&
+ env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$B" LC_ALL=C MACOSX_DEPLOYMENT_TARGET=13.3 CC=/usr/bin/cc \
+   CFLAGS="-O2 -arch arm64 -Werror=unguarded-availability-new" LDFLAGS="-arch arm64" \
+   sh -c './configure --prefix="$HOME/libusb" --disable-static && make install' && cp COPYING "$B/libusb/")
 python/bin/python3 -m venv env
 grep "^setuptools" "$C/scripts/installer_requirements.txt" > first.txt
 env/bin/python -m pip install --require-hashes -r first.txt
@@ -209,22 +212,26 @@ env/bin/python -m pip install --require-hashes --no-deps --no-build-isolation -r
   other file.
 - The checksum of a package also chooses the right file: NumPy has one for macOS 14 and later, which pip would take on
   a newer Mac, and one for macOS 11 and later, which is the one listed.
+- The main ones are `pyinstaller==6.22.3`, `numpy==2.5.4`, `matplotlib==3.11.2`, `pywebview==6.2.1`, `pyobjc-core==13.0` and
+  `libusb1==3.4.0`. The build script refuses an environment in which any package of the list has another version.
+- libusb is compiled with nothing of your own environment (`env -i`), for Apple silicon alone. A call of something that macOS
+  13.3 does not have is an error. The build script compiles the helper library in the same way.
 - For a newer version of a part, change its version and its checksum together. PyInstaller's version is in
-  `pyproject.toml` too.
+  `pyproject.toml` too. `tests/test_installer.py` compares the three places.
 
 **The build and its check:**
 
 ```sh
 cd "$C"
-"$B/env/bin/python" scripts/make_installer.py --libusb "$B/libusb/lib/libusb-1.0.dylib" --out /tmp/installer
+"$B/env/bin/python" scripts/make_installer.py --libusb "$B/libusb/lib/libusb-1.0.dylib" --archives "$B/archives.txt" --out /tmp/installer
 "$B/env/bin/python" scripts/check_installer.py /tmp/installer/Timbrescope-*-arm64.dmg
 ```
 
 | Step | What it shows |
 |---|---|
-| `make_installer.py` | Builds the app and the image. At its end it looks at every program file in the app: for arm64 only, built for no newer macOS than `--min-macos` (13.3 unless given), with a valid ad-hoc signature, and loading libraries only from the app and from macOS. Otherwise there is no image, and the files are named. |
-| `check_installer.py` | Takes the app out of the image and starts it three times with no window, on the simulated analyzer and with its sound off, in a sandbox without Homebrew, the developer tools and this checkout, with an empty home folder outside which it can write nothing. It takes one Level & distortion run and one DAC check, which must use the library built into the app, makes a report and quits. A stand-in on this Mac takes GitHub's place: a newer release must be found, this version must not be taken for one, and with the question turned off nothing may be asked. Last, the app uninstalls itself into a folder in the Trash's place. The last line is `INSTALLER CHECK PASSED` or `INSTALLER CHECK FAILED`. |
-| A person | The window, which neither script opens: start the app with a double-click and look. Then the steps in the [README](../README.md#from-the-disk-image) on a Mac that has never had Timbrescope, with the image downloaded, because macOS asks its question only about a downloaded app. Then Uninstall Timbrescope, on a Mac whose settings may go. |
+| `make_installer.py` | Builds the app and the image. It looks at every program file in the app, and once more at those of the app in the finished image: for arm64 only, built for no newer macOS than `--min-macos` (13.3 unless given), with a valid ad-hoc signature, and loading only libraries of macOS and files that are in the app. A link that leads out of the app, or a tool that could not look, is a failure too. Otherwise there is no image, and the files are named. Beside the image it writes `Timbrescope-<version>-arm64.build.json`, the build record: the commit, the archives and packages with their versions and checksums, the compiler and the SDK. |
+| `check_installer.py` | Takes the app out of the image, looks at its program files again, and starts it three times with no window, on the simulated analyzer and with its sound off, in a sandbox without Homebrew, the developer tools and this checkout, with an empty home folder outside which it can write nothing. It takes one Level & distortion run and one DAC check, which must use the library built into the app, makes a report and quits. A stand-in on this Mac takes GitHub's place: a newer release must be found, this version must not be taken for one, and with the question turned off nothing may be asked. No request may be able to uninstall the app. Last, the script itself moves the app and what it saved into a folder in the Trash's place, with the app's own function for it. The last line is `INSTALLER CHECK PASSED` or `INSTALLER CHECK FAILED`. |
+| A person | The window, which neither script opens: start the app with a double-click and look. Then the steps in the [README](../README.md#from-the-disk-image) on a Mac that has never had Timbrescope, with the image downloaded, because macOS asks its question only about a downloaded app. Then Uninstall Timbrescope in the app's menu, on a Mac whose settings may go: that the app moves itself once a person has answered is tried nowhere else in the installed app. |
 
 **The oldest macOS.** The build script writes the largest figure it finds into the app and prints it. Keep "What you need" in
 the README equal to it. That every file is built for macOS 13.3 does not show that the app works there: that takes a Mac

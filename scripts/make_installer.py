@@ -18,11 +18,14 @@ the macOS of the Mac it is installed on.
 
 It refuses to build on anything but an Apple silicon Mac, with another Python than 3.13 or another version of the
 packaging tool, into a folder of the repository that git would take, and from files that differ from the commit
-(--as-is builds from them all the same). At the end it checks every program file in the app; scripts/check_installer.py
-then starts it. The binaries are never committed."""
+(--as-is builds from them all the same). At the end it checks every program file in the app, and once more in the app
+that is in the image; scripts/check_installer.py then starts it. Beside the image it writes the build record: what went
+in, with checksums, and which tools made it. The binaries are never committed."""
 from __future__ import annotations
 
 import argparse
+import contextlib
+import hashlib
 import importlib.metadata
 import json
 import os
@@ -44,9 +47,11 @@ PYTHON = (3, 13)
 OLDEST_MACOS = "13.3"       # what the window needs (scripts/make_app.py): the app never says less, whatever its libraries say
 LIBUSB = "libusb-1.0.dylib"
 LIBUSB_AT = ("/opt/homebrew/opt/libusb/lib/" + LIBUSB, "/opt/local/lib/" + LIBUSB)
-NEEDED = ("numpy", "matplotlib", "pywebview", "libusb1")
+PINS = ROOT / "scripts" / "installer_requirements.txt"
+CC = "/usr/bin/cc"          # Apple's compiler
 SYSTEM = ("/usr/lib/", "/System/")
 INSIDE = ("@rpath/", "@loader_path/", "@executable_path/")
+LOADS = r"cmd LC_(?:LOAD|LOAD_WEAK|REEXPORT|LAZY_LOAD|LOAD_UPWARD)_DYLIB\n.*\n\s+name (.+?) \(offset"
 
 SOURCES = "sources.json"
 
@@ -100,22 +105,26 @@ def check_machine(system: str = sys.platform, machine: str = "", python: tuple =
                           f"{python[0]}.{python[1]}.")
 
 
-def check_packages(installed=None) -> None:
-    """The packaging tool in its exact version, and the packages the app needs."""
-    if installed is None:
-        def installed(dist):
-            try:
-                return importlib.metadata.version(dist)
-            except importlib.metadata.PackageNotFoundError:
-                return None
-    how = 'docs/testing.md, "The installer", says how the environment is made.'
+def pins() -> dict:
+    """{package: version} of the build environment, as scripts/installer_requirements.txt has them."""
+    lines = [x.split()[0].split("==") for x in PINS.read_text(encoding="utf-8").splitlines() if x.strip() and x[0] != "#"]
+    return {name: version for name, version in lines}
+
+
+def _installed(dist: str):
+    try:
+        return importlib.metadata.version(dist)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def check_packages(installed=_installed) -> None:
+    """Every package of the build environment in its exact version, the packaging tool among them."""
     name, version = tool_wanted()
-    got = installed(name)
-    if got != version:
-        raise CannotBuild(f"{name} {version} is needed, and {got or 'none'} is installed; {how}")
-    missing = [dist for dist in NEEDED if installed(dist) is None]
-    if missing:
-        raise CannotBuild(f"Not installed: {', '.join(missing)}. {how}")
+    wrong = [f"{dist} {want} is needed, and {installed(dist) or 'none'} is installed" for dist, want in {**pins(), name: version}.items()
+             if installed(dist) != want]
+    if wrong:
+        raise CannotBuild("; ".join(wrong) + '. docs/testing.md, "The installer", says how the environment is made.')
 
 
 def check_out(out: Path) -> None:
@@ -178,15 +187,21 @@ def data_files() -> list:
     return out
 
 
+def tool_env(work: Path, macos: str) -> dict:
+    """All that the compiler hears from outside: nothing of the caller's environment."""
+    return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(work), "TMPDIR": str(work), "LC_ALL": "C", "MACOSX_DEPLOYMENT_TARGET": macos}
+
+
 def compile_native(work: Path, macos: str) -> Path:
-    """The DAC measurements' compiled library, built for `macos` and held to its known-answer check before it goes in."""
+    """The DAC measurements' compiled library, built for `macos` and held to its known-answer check before it goes in. A call
+    of something that only a newer macOS has is an error."""
     from dac import native
-    cc, why = native.find_compiler()
-    if cc is None:
-        raise CannotBuild(f"The DAC measurements' library can't be compiled: {why}.")
     out = work / native.BUILT_IN.name
-    r = subprocess.run(native.compile_command(cc, out), capture_output=True, text=True,
-                       env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": macos})
+    cc, *rest = native.compile_command(CC, out)
+    try:
+        r = subprocess.run([cc, "-arch", "arm64", "-Werror=unguarded-availability-new", *rest], capture_output=True, text=True, env=tool_env(work, macos))
+    except OSError as e:
+        raise CannotBuild(f"The DAC measurements' library can't be compiled: {e}.") from None
     if r.returncode:
         raise CannotBuild(f"The DAC measurements' library can't be compiled: {r.stderr.strip()[-600:]}")
     native._known_answer(native._load(out))
@@ -263,7 +278,10 @@ def add_licences(app: Path, sources, libusb: Path) -> list:
 # --- what came out ---------------------------------------------------------------------------------------------------
 
 def _say(*cmd) -> str:
+    """What a tool says. A tool that fails has looked at nothing, so its silence is never taken for a good answer."""
     r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        raise CannotBuild(f"{' '.join(map(str, cmd))} failed (exit {r.returncode}): {(r.stderr or r.stdout).strip()[-300:]}")
     return r.stdout + r.stderr
 
 
@@ -283,7 +301,8 @@ def program_files(app: Path) -> list:
 
 
 def _version(text: str) -> tuple:
-    return tuple(int(x) for x in text.split("."))
+    """As three numbers: 13.3 is 13.3.0."""
+    return (*(int(x) for x in text.split(".")), 0, 0)[:3]
 
 
 def built_for(said: str) -> list:
@@ -321,10 +340,47 @@ def outside(libraries, rpaths=()) -> list:
     return bad + [x for x in rpaths if not (x + "/").startswith(SYSTEM + INSIDE)]
 
 
+def rpaths_of(said: str) -> list:
+    return re.findall(r"cmd LC_RPATH\n.*\n\s+path (.+?) \(offset", said)
+
+
+def unresolved(p: Path, app: Path, said: str, main_rpaths=()) -> list:
+    """The references of a program file to libraries of the app that lead to no file in it. `@rpath` is looked up in the
+    file's own search paths and in the main program's, as macOS does it."""
+    program, real = app / "Contents" / "MacOS", app.resolve()
+
+    def place(ref: str, loader: Path) -> Path:
+        for word, at in (("@loader_path", loader), ("@executable_path", program)):
+            if ref.startswith(word):
+                return at / ref[len(word):].lstrip("/")
+        return Path(ref)
+
+    def there(at: Path) -> bool:
+        return at.is_file() and real in at.resolve().parents
+    bad = []
+    for ref in re.findall(LOADS, said):
+        if ref.startswith("@rpath/"):
+            folders = [place(x, p.parent) for x in rpaths_of(said)] + [place(x, program) for x in main_rpaths]
+            ok = any(there(folder / ref[len("@rpath/"):]) for folder in folders)
+        else:
+            ok = not ref.startswith(INSIDE) or there(place(ref, p.parent))
+        if not ok:
+            bad.append(ref)
+    return bad
+
+
+def bad_links(app: Path) -> list:
+    """The links in the app that lead nowhere, or out of it."""
+    real = app.resolve()
+    return [p for p in sorted(app.rglob("*")) if p.is_symlink() and not (p.exists() and real in p.resolve().parents)]
+
+
 def check_app(app: Path) -> list:
     """What is wrong with the app's program files, a line each: one not for arm64 alone, one without a valid ad-hoc
-    signature, one that loads a library from outside the app and macOS."""
-    wrong = []
+    signature, one that loads a library from outside the app and macOS, or one that is not there; and a link that leads
+    out of the app. CannotBuild where a tool could not look."""
+    wrong = [f"{p.relative_to(app)}: a link that leads to nothing in the app" for p in bad_links(app)]
+    main_rpaths = rpaths_of(load_commands(app / "Contents" / "MacOS" / "Timbrescope"))
     for p in program_files(app):
         name = p.relative_to(app)
         arch = _say("lipo", "-archs", str(p)).split()
@@ -333,15 +389,33 @@ def check_app(app: Path) -> list:
         r = subprocess.run(["codesign", "-v", str(p)], capture_output=True, text=True)
         if r.returncode:
             wrong.append(f"{name}: its signature is not valid: {r.stderr.strip()}")
-        if "Signature=adhoc" not in _say("codesign", "-d", "-vv", str(p)):
+        elif "Signature=adhoc" not in _say("codesign", "-d", "-vv", str(p)):
             wrong.append(f"{name}: not signed ad hoc")
+        said = load_commands(p)
         libraries = re.findall(r"^\t(.+?) \(compatibility", _say("otool", "-L", str(p)), re.M)
-        rpaths = re.findall(r"cmd LC_RPATH\n.*\n\s+path (.+?) \(offset", _say("otool", "-l", str(p)))
-        wrong += [f"{name}: loads from {x}" for x in outside(libraries, rpaths)]
+        wrong += [f"{name}: loads from {x}" for x in outside(libraries, rpaths_of(said))]
+        wrong += [f"{name}: {x} is not in the app" for x in unresolved(p, app, said, main_rpaths)]
     r = subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], capture_output=True, text=True)
     if r.returncode:
         wrong.append(f"the app's signature is not valid: {r.stderr.strip()}")
     return wrong
+
+
+def refuse_newer(app: Path, macos: str) -> None:
+    """CannotBuild naming the program files that need a newer macOS than `macos`."""
+    new = too_new(program_files(app), macos)
+    if new:
+        raise CannotBuild(f"These files need a newer macOS than {macos}:\n  " + "\n  ".join(f"{p.relative_to(app)}: {figure}" for p, figure in new)
+                          + "\ndocs/testing.md, \"The installer\", says how to make an environment whose files don't.")
+
+
+def check_built(app: Path, macos: str) -> int:
+    """How many program files the app has, once each is right and runs on `macos`; CannotBuild naming those that don't."""
+    refuse_newer(app, macos)
+    wrong = check_app(app)
+    if wrong:
+        raise CannotBuild("The app is not right:\n  " + "\n  ".join(wrong))
+    return len(program_files(app))
 
 
 def finish(app: Path, sources, libusb: Path) -> tuple:
@@ -364,11 +438,55 @@ def make_image(app: Path, image: Path, work: Path, version: str) -> None:
                     "-fs", "HFS+", "-format", "UDZO", str(image)], check=True)
 
 
+@contextlib.contextmanager
+def attached(image: Path, at: Path):
+    """The image's folder, read-only and out of the Finder's sight."""
+    at.mkdir()
+    subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", str(at), str(image)], check=True)
+    try:
+        yield at
+    finally:
+        subprocess.run(["hdiutil", "detach", "-quiet", str(at)], check=False)
+
+
+def _sha256(p: Path) -> str:
+    with open(p, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def read_archives(p) -> dict:
+    """{file: checksum} of the list that docs/testing.md has checked with shasum."""
+    if p is None:
+        return {}
+    try:
+        lines = Path(p).read_text(encoding="utf-8").splitlines()
+    except OSError as e:
+        raise CannotBuild(f"The list of archives can't be read: {e}.") from None
+    found = [re.fullmatch(r"([0-9a-f]{64})  (\S+)", x) for x in lines if x.strip()]
+    if not found or None in found:
+        raise CannotBuild(f"{p} is not a list of checksums as shasum -a 256 -c reads it.")
+    return {m.group(2): m.group(1) for m in found}
+
+
+def build_record(image: Path, version: str, macos: str, libusb: Path, archives: dict, changed: list) -> dict:
+    """What went into this image and what made it. It stands beside the image, never in the app."""
+    sums = {x.split("==")[0]: re.search(r"sha256:(\w+)", x).group(1) for x in PINS.read_text(encoding="utf-8").splitlines() if "--hash" in x}
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True)
+    return {"image": image.name, "sha256": _sha256(image), "version": version, "needsMacOS": macos,
+            "commit": commit.stdout.strip() or None, "changedFiles": [x[3:] for x in changed],
+            "archives": archives, "libusb": {"file": libusb.name, "sha256": _sha256(libusb)},
+            "packages": {dist: {"version": _installed(dist), "archiveSha256": sums.get(dist)} for dist in pins()},
+            "python": sys.version, "compiler": _say(CC, "--version").splitlines()[0],
+            "sdk": _say("/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version").strip(),
+            "builtOn": f"macOS {platform.mac_ver()[0]}, {platform.machine()}"}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", default=str(ROOT / "dist"), help="the folder for the app and the disk image, outside the repository (default: its dist/, which git passes over). It replaces those that are there.")
     ap.add_argument("--libusb", help=f"the {LIBUSB} to put in (default: Homebrew's, which is built for this Mac's own macOS)")
     ap.add_argument("--min-macos", default=OLDEST_MACOS, metavar="VERSION", help=f"the oldest macOS that the app must run on: the build fails, naming the files, when one needs a newer macOS (default {OLDEST_MACOS}, the oldest the window works on)")
+    ap.add_argument("--archives", metavar="FILE", help="the checksums of the archives that the environment was made from, as docs/testing.md has them checked: they go into the build record")
     ap.add_argument("--as-is", action="store_true", help="build although files differ from the commit")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"\d+(\.\d+){0,2}", args.min_macos) or _version(args.min_macos) < _version(OLDEST_MACOS):
@@ -380,32 +498,35 @@ def main(argv=None) -> int:
         check_out(out)
         if not args.as_is:
             check_clean(changed_files())
-        libusb = find_libusb(args.libusb)
+        libusb, archives = find_libusb(args.libusb), read_archives(args.archives)
         from app import APP_VERSION as version
         out.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="timbrescope-installer-") as tmp:
             work = Path(tmp).resolve()
             made = package(work, libusb, version, args.min_macos)
-            new = too_new(program_files(made), args.min_macos)
-            if new:
-                raise CannotBuild(f"These files need a newer macOS than {args.min_macos}:\n  "
-                                  + "\n  ".join(f"{p.relative_to(made)}: {figure}" for p, figure in new)
-                                  + "\ndocs/testing.md, \"The installer\", says how to make an environment whose files don't.")
+            refuse_newer(made, args.min_macos)
             macos, licences = finish(made, json.loads((work / SOURCES).read_text(encoding="utf-8")), libusb)
-            wrong = check_app(made)
-            if wrong:
-                raise CannotBuild("The app is not right:\n  " + "\n  ".join(wrong))
-            count = len(program_files(made))
+            check_built(made, args.min_macos)
             app, image = out / "Timbrescope.app", out / f"Timbrescope-{version}-arm64.dmg"
             if app.exists():
                 shutil.rmtree(app)
             subprocess.run(["ditto", str(made), str(app)], check=True)
-            make_image(made, image, work, version)
+            finished = work / image.name                    # (nothing of the name of a finished image before it is found right)
+            make_image(made, finished, work, version)
+            with attached(finished, work / "attached") as at:
+                count = check_built(at / app.name, args.min_macos)
+            record = out / (image.stem + ".build.json")
+            shutil.copyfile(finished, image)
+            record.write_text(json.dumps(build_record(image, version, macos, libusb, archives, changed_files()), indent=1) + "\n", encoding="utf-8")
     except CannotBuild as e:
         print(e, file=sys.stderr)
         return 1
+    except subprocess.CalledProcessError as e:
+        print(f"{e.cmd[0]} failed (exit {e.returncode}): {' '.join(map(str, e.cmd))}", file=sys.stderr)
+        return 1
     print(f"Built {app}\n      {image} ({image.stat().st_size / 1e6:.0f} MB)")
-    print(f"{count} program files: all for arm64, signed ad hoc, and loading only from the app and macOS")
+    print(f"      {record}")
+    print(f"{count} program files in the image's app: all for arm64, signed ad hoc, and loading only what is in the app or macOS")
     print(f"Needs macOS {macos} or later")
     print("Licences:", ", ".join(licences))
     return 0

@@ -11,8 +11,11 @@ empty home folder, and it can reach no USB device. It is started three times:
 1. Through the API it takes one Level & distortion run and one DAC check, which uses the DAC measurements' compiled
    library, makes a report, and quits. A stand-in for GitHub on 127.0.0.1 names a newer release, which the app must say.
 2. The stand-in names this version: the app must say nothing.
-3. The question is turned off: the stand-in must hear nothing. Then the app uninstalls itself, into a folder in the Trash's
-   place: the app and what it saved must be in it, and the project where it was.
+3. The question is turned off: the stand-in must hear nothing. No request can uninstall the app.
+
+At the end this script itself, not the app, moves the app and what it saved to a folder in the Trash's place, with the app's own
+function for it (app/uninstall.py): they must be there, and the project where it was. The question in a window, and the app
+moving itself, are for a person to try: without a window there is no such command.
 
 GitHub itself is never asked. The app opens no window, so it says nothing about the window: a person looks at that (docs/testing.md). Exits 0 if all is well."""
 from __future__ import annotations
@@ -36,6 +39,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from make_installer import CannotBuild, _version, attached, built_for, check_app, load_commands, macos_needed, program_files, too_new  # noqa: E402
 
 BY = "the simulated analyzer: no bench to ask"
 START_S = 30.0              # the longest a start may take; a first start on this Mac's own disk takes a few seconds
@@ -65,17 +70,12 @@ def profile(home: Path) -> str:
 
 def take_out(image: Path, work: Path) -> Path:
     """The image attached (out of the Finder's sight), looked at, and the app copied out of it as a person would."""
-    at = work / "image"
-    at.mkdir()
-    subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", str(at), str(image)], check=True)
-    try:
+    with attached(image, work / "image") as at:
         held = sorted(p.name for p in at.iterdir() if not p.name.startswith("."))
         need(held == ["Applications", "Timbrescope.app"], f"the image holds {', '.join(held)}")
         need(os.readlink(at / "Applications") == "/Applications", "its Applications is a link to /Applications")
         app = work / "Timbrescope.app"
         subprocess.run(["ditto", str(at / "Timbrescope.app"), str(app)], check=True)
-    finally:
-        subprocess.run(["hdiutil", "detach", "-quiet", str(at)], check=False)
     return app
 
 
@@ -93,6 +93,7 @@ def measure(c, api: Path, program: Path, env: dict, sandbox: list, pid: int) -> 
     index, status = c.index(), c.status()
     need(status["demo"] is True and status["connected"], "the simulated analyzer is connected")      # (before anything is asked of it)
     need(index["version"] == APP_VERSION, f"version {index['version']}, build {index.get('build')}")
+    need(c.state()["app"]["slow"] is None, "its compiled library is in use: no word of slow calculations")
     c.new_project("Installer check")
     c.confirm_hookup(by=BY, key=c.hookup()["key"])
     job = c.run("thd", wait=True)
@@ -130,9 +131,9 @@ class Releases(http.server.ThreadingHTTPServer):
         class Answer(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 self.server.asked.append((self.path, {k: v for k, v in self.headers.items() if k not in ("Host", "Connection", "Accept-Encoding")}))
-                from app.releases import PAGES, REPOSITORY
-                tag = "v" + self.server.version
-                raw = json.dumps({"tag_name": tag, "html_url": f"{PAGES}/tag/{tag}"}).encode()
+                from app.releases import REPOSITORY
+                # (a link of its own, which the app must not take)
+                raw = json.dumps({"tag_name": "v" + self.server.version, "draft": False, "prerelease": False, "html_url": "https://example.com/"}).encode()
                 self.send_response(200 if self.path == f"/repos/{REPOSITORY}/releases/latest" else 404)
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
@@ -224,8 +225,12 @@ def check_start(app: Path, home: Path) -> None:
             c.quit()
 
         gh.asked.clear()
-        check_uninstall(app, home, [x[0] for x in ITEMS])
+        with started(app, home, "off") as (c, *_):
+            need(c.state()["newRelease"] is None, "no newer release is said")
+            need(not_there(c, "GET") and not_there(c, "POST"), "no request can uninstall it")
+            c.quit()
         need(not gh.asked, "with the question turned off, nothing was asked")
+        check_uninstall(app, home, [x[0] for x in ITEMS])
     finally:
         gh.shutdown()
         for at in (log, home / "trash" / ".timbrescope" / "app.log"):
@@ -233,9 +238,19 @@ def check_start(app: Path, home: Path) -> None:
                 print("---- app.log\n" + at.read_text(encoding="utf-8", errors="replace") + "----", flush=True)
 
 
+def not_there(c, method: str) -> bool:
+    from app.client import ClientError
+    try:
+        c.request(method, "/api/v1/uninstall", {} if method == "POST" else None)
+    except ClientError as e:
+        return e.status == 404
+    return False
+
+
 def check_uninstall(app: Path, home: Path, items: list) -> None:
-    """The app uninstalls itself. What the web view would have saved is laid out by hand, as no window opens here, and so are
-    things of other programs beside it, which must stay."""
+    """The app's own function for it, on what the app left in its empty home. What the web view would have saved is laid out
+    by hand, as no window opens here, and so are things of other programs beside it, which must stay."""
+    from app import uninstall
     lib = home / "Library"
     for place in [x for x in items if x.startswith("Library/")]:
         at = home / place
@@ -252,11 +267,8 @@ def check_uninstall(app: Path, home: Path, items: list) -> None:
     projects = home / "Documents" / "Timbrescope"
     before = sorted(str(p.relative_to(home)) for p in projects.rglob("*"))
     need(len(before) > 5, f"{len(before)} files and folders of the project are there")
-    with started(app, home, "off") as (c, *_):
-        info = c.uninstall_info()
-        need(info == {"installed": True, "refused": None, "appStays": None, "projectsFolder": "Timbrescope"}, f"it can be uninstalled: {info}")
-        need(c.state()["newRelease"] is None, "no newer release is said")
-        c.uninstall("Timbrescope")
+    done = uninstall.carry_out(uninstall.check(home, False, [projects], home / "trash", uninstall.started(app / "Contents" / "MacOS" / "Timbrescope")))
+    need(uninstall.done_words(done) is None and done.moved[0] == app, f"{len(done.moved)} files and folders moved, the app first" + "".join(f"; left: {p}: {why}" for p, why in done.left))
     trash = home / "trash"
     need((trash / app.name / "Contents" / "MacOS").is_dir() and len(list(trash.iterdir())) == len(items) + 1, "in the Trash's place: " + ", ".join(sorted(p.name for p in trash.iterdir())))
     need(not app.exists() and not [x for x in items if (home / x).exists()], "the app and all that it saved for itself are gone from where they were")
@@ -268,7 +280,6 @@ def main(argv=None) -> int:
     ap.add_argument("image", help="the disk image")
     ap.add_argument("--out", help="the empty home folder to start the app from, with all that it writes: a folder that does not exist yet (default: a temporary one, removed at the end)")
     args = ap.parse_args(argv)
-    from make_installer import _version, built_for, check_app, load_commands, macos_needed, program_files, too_new
     image = Path(args.image).resolve()
     with tempfile.TemporaryDirectory(prefix="timbrescope-installer-check-") as t:
         work = Path(t).resolve()
@@ -288,7 +299,9 @@ def main(argv=None) -> int:
             # (into the empty home folder, where the app can move itself to the Trash's place)
             (home / "Applications").mkdir(parents=True)
             check_start(Path(shutil.move(str(app), str(home / "Applications"))), home)
-        except Wrong:
+        except (Wrong, CannotBuild) as e:
+            if isinstance(e, CannotBuild):              # (what is Wrong is said already)
+                print(e)
             print("INSTALLER CHECK FAILED")
             return 1
         finally:

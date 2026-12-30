@@ -35,8 +35,8 @@ These need no analyzer and open no window.
 
 | Script | What it does |
 |---|---|
-| `make_installer.py` | Builds the disk image `Timbrescope-<version>-arm64.dmg` and the Timbrescope.app in it, which needs no Homebrew, Python or checkout. Needs a Mac with Apple silicon, and an environment with a Python 3.13, a libusb and the packages that were built for macOS 13.3, PyInstaller 6.22.3 among them. The build fails if a file needs a newer macOS than `--min-macos`. It downloads nothing. It writes to `dist/`, or to `--out <folder>` outside the repository. It builds only from committed files, unless you give `--as-is`. |
-| `check_installer.py` | Starts the app of such an image on the simulated analyzer, away from everything that another Mac would not have, takes two measurements, checks the notice of a newer release against a stand-in, and lets the app uninstall itself into a folder in the Trash's place |
+| `make_installer.py` | Builds the disk image `Timbrescope-<version>-arm64.dmg` and the Timbrescope.app in it, which needs no Homebrew, Python or checkout, and writes a record of the build beside it. Needs a Mac with Apple silicon, and an environment with a Python 3.13, a libusb and the packages that were built for macOS 13.3, PyInstaller 6.22.3 among them. The build fails if a file needs a newer macOS than `--min-macos`. It downloads nothing. It writes to `dist/`, or to `--out <folder>` outside the repository. It builds only from committed files, unless you give `--as-is`. |
+| `check_installer.py` | Starts the app of such an image on the simulated analyzer, away from everything that another Mac would not have, takes two measurements, checks the notice of a newer release against a stand-in, and moves the app and what it saved into a folder in the Trash's place |
 | `installer_requirements.txt` | The packages of that environment, each with its version and checksum |
 
 [docs/testing.md](../docs/testing.md#the-installer) has the commands and says what each shows.
