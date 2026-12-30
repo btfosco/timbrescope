@@ -367,23 +367,21 @@ def test_an_injection_s_inversion_is_known_from_the_hookup_unless_the_response_c
 
 def test_the_probes_of_an_injection_swapped_read_one_over_the_loop():
     """IN R on the return and IN L where the signal goes in: L over R is then x / (-T x), -1/T, not T. With the inversion
-    taken out that is 1/T, which a loop's response can't be told from. What is read: the crossover and the distance to
-    -180 degrees there are the loop's own, but on the other side of the band, and the loop gain is upside down."""
-    fn = LOOPS["single pole"]
-    (hz, pm), = truth(fn)[0]
+    taken out that is 1/T, which a response can't tell from a loop's. What is read: the loop gain upside down, the crossover
+    above the band and its phase margin, sign included, as the loop's own but under "below the band", and what the gain may
+    rise as what it may fall."""
     f = np.geomspace(10, 90000, 1200)
-    t = -1 / fn(f)
-    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), injection=True)
-    assert lm["inverted"] is True and lm["inversionFrom"] == "hookup"
-    assert lm["lf"]["pm"] == pytest.approx(pm, abs=0.5) and lm["lf"]["crossHz"] == pytest.approx(hz, rel=0.01)
-    assert lm["hf"]["pm"] is None and lm["hf"]["endDb"] > 0
-    assert lm["loop1k"] == pytest.approx(-20 * math.log10(abs(fn(1000.0))), abs=0.01)
-    # a loop that oscillates: the pass that says so is under 0 dB in 1/T, and the room it shows is not there
-    fn = lambda f: 100 * pole(f, 100) * pole(f, 300) * pole(f, 1000)      # noqa: E731
-    assert not LT.Loop(100.0, [100.0, 300.0, 1000.0]).stable_by_roots()
-    t = -1 / fn(f)
-    lm = E.loop_margins(f, 20 * np.log10(np.abs(t)), np.degrees(np.angle(t)), "included", injection=True)
-    assert lm["loop1k"] < 0 and lm["assumed"]
+    for loop in (LT.Loop(1000.0, [10.0]), LT.Loop(5.0, [100.0, 300.0, 1000.0]), LT.Loop(100.0, [100.0, 300.0, 1000.0])):
+        own = LT.truth(loop, f)["hf"]                      # (from the loop's poles)
+        assert (own["pm"] > 0) is loop.stable_by_roots()
+        lm = E.loop_margins(f, -loop.db(f), (180.0 - loop.phase(f) + 180.0) % 360.0 - 180.0, injection=True)
+        assert lm["inverted"] is True and lm["inversionFrom"] == "hookup"
+        assert lm["loop1k"] == pytest.approx(-float(loop.db(np.array([1000.0]))[0]), abs=0.01)
+        assert lm["lf"]["pm"] == pytest.approx(own["pm"], abs=0.5) and lm["lf"]["crossHz"] == pytest.approx(own["pmHz"], rel=0.01)
+        assert lm["hf"]["pm"] is None and lm["hf"]["endDb"] > 0
+        if loop.gain == 5.0:
+            assert own["gm"] == pytest.approx(11.63, abs=0.05) and lm["lf"]["gm"] is None
+            assert lm["lf"]["gmFall"] == pytest.approx(own["gm"], abs=0.05)
 
 
 # -- one rule for signs, conditional and both ways the gain may move -------------------------------------------------------
