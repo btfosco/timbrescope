@@ -32,6 +32,10 @@ if not os.environ.get("TIMBRESCOPE_TRASH", "").strip():
 # this process the function is a stand-in for every test (no_finder, below).
 os.environ["TIMBRESCOPE_FINDER"] = "off"
 
+# Nor GitHub: no app that a test starts asks for a newer release (app/releases.py). The tests of that question answer it
+# themselves, on 127.0.0.1.
+os.environ["TIMBRESCOPE_UPDATE_CHECK"] = "off"
+
 # The run's one folder for the compiled library, as the run began (the folder made above in the process that started
 # the run, which pytest-xdist's workers inherit, or the caller's): the library is built there once and every test that
 # only needs it uses it (run_native_dir()). A test about the build itself (tests/test_dac_native*.py,

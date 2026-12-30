@@ -1130,7 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_recent(self):
         self._json(200, self.ctl.forget_recent(str(self._body().get("path", ""))))
 
-    @route("PATCH", r"/api/v1/prefs", "App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off), resultLayout?: columns or ledger (the layout of the results on every measurement page)}.")
+    @route("PATCH", r"/api/v1/prefs", "App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off), resultLayout?: columns or ledger (the layout of the results on every measurement page), checkForRelease?: bool (GitHub is asked once, as the window opens, whether a newer version is out; on unless turned off)}.")
     def patch_prefs(self):
         self._json(200, self.ctl.set_prefs(self._body()))
 
@@ -1338,6 +1338,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, {"quitting": False})
 
+    @route("GET", r"/api/v1/uninstall", "What the window shows before Timbrescope is uninstalled: {installed: whether this is the installed app (a checkout can't be uninstalled), refused: {code, say} while it can't be done now, else null, appStays: why the app itself can't be moved to the Trash, or null, projectsFolder: the name of the projects folder, which is not touched}.")
+    def get_uninstall(self):
+        self._json(200, self.ctl.uninstall_info())
+
+    @route("POST", r"/api/v1/uninstall", "Uninstall the installed app: {confirm: Timbrescope, keepSettings?: bool (its settings, its logs and what the window saved stay)}. The app quits, and moves itself and what it saved for itself to the Trash; projects, runs, reports and recordings are not touched. Refused (409) from a checkout (not_installed), and while a measurement or continuous mode runs, the outputs are on or an audio device is held (busy).")
+    def post_uninstall(self):
+        b = self._body()
+        plan = self.ctl.uninstall(b.get("confirm"), b.get("keepSettings", False))
+        self.app.uninstall = plan
+        self.ctl.stopping("Timbrescope is being uninstalled" + (", its settings kept" if plan["keep_settings"] else ""))
+        self._json(200, {"quitting": True, "keepSettings": plan["keep_settings"]})
+        self.app.request_quit()
+
     @route("GET", r"/api/v1/help", "The window's Guide: {topics: {key: {title, paras}}, guides, explain}.")
     def get_help(self):
         p = UI_DIR / "help.json"
@@ -1526,6 +1539,7 @@ BODY: Dict[str, tuple] = {
     "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
     "post_selftest_reads": ("hold",),
     "post_quit_answer": ("answer",),
+    "post_uninstall": ("confirm", "keepSettings"),
 }
 
 # The refusals of DAC work [design 12.6], each with its status. The controller answers them by the
@@ -1597,6 +1611,7 @@ class AppServer:
         self.on_quit: Optional[Callable[[], None]] = None
         self.dialog: Optional[Callable[[str], Optional[str]]] = None      # a folder chooser, when there is a window
         self.front: Optional[Callable[[], bool]] = None    # brings the window to the front (True once done), when there is one to show
+        self.uninstall: Optional[dict] = None        # what POST /uninstall asked for, carried out once the app has shut down (app.uninstall)
         self.selftest_trace: Optional[list] = None   # in a self-test: (time, beat, step, steps done) per progress post
         self.request_trace: Optional[dict] = None    # in a self-test: requests in flight and the last ones done
         self.trace_lock = threading.Lock()           # held by whoever changes request_trace or copies it

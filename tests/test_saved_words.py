@@ -41,7 +41,7 @@ def test_the_guard_finds_storage_said_kept_and_lets_each_other_sense_stand():
                  "readings that keep updating", "Unlike A, it keeps hum in the result.", "a DAC may keep 16 or 20 bits of the 24 it is sent",
                  "Keep the level low:", "keep one hand away", "a difference pair keeps its spacing", "the second acquisition is kept.",
                  "Every acquisition counts, kept or not", "POST /api/v1/live/keep", "run-analyse RUN --keep", "Saved as r0004 in the run history.",
-                 "Each page and view keeps its own zoom", "the readings so far are saved", "Every block of the listening kept"):
+                 "Each page and view keeps its own zoom", "the readings so far are saved", "Every block of the listening kept", "With Keep my settings on, only the app is moved"):
         assert not kept_words(good), (good, kept_words(good))
     # (one sense let stand never lets another by: the storage "kept" beside "Keep running" is found)
     assert kept_words("Keep running: the run is kept as cancelled") and not kept_words("Keep running: the run is saved as cancelled")

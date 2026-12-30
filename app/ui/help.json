@@ -6464,6 +6464,24 @@
     "The version of Timbrescope that is running. Each run is saved with the version that made it."
    ]
   },
+  "new_releases": {
+   "title": "New releases",
+   "paras": [
+    "When Timbrescope opens its window, it asks GitHub once which release is the latest. If that release is newer than the version you have, a line says so, with a link to the release’s page. The link opens in your browser. Close hides the line until the next start. The app never downloads or installs anything.",
+    "The question is one ordinary web request to api.github.com for the latest release of Timbrescope. It carries the name Timbrescope and the version that you have. Nothing about your projects, your settings, your Mac or your analyzer is sent. As with any web request, GitHub sees the network address that it comes from.",
+    "Opening the window never waits for the answer. Without a network connection, or without an answer within 5 seconds, nothing is shown.",
+    "Off: the app asks nothing. The setting applies to every project, from the next start."
+   ]
+  },
+  "uninstall": {
+   "title": "Uninstall Timbrescope",
+   "paras": [
+    "The installed app, from the disk image, has Uninstall Timbrescope in its own menu, the one named Timbrescope. It moves the app and what the app saved for itself to the Trash, and then quits. Nothing is deleted until you empty the Trash.",
+    "What the app saved for itself: its settings and logs, with your presets, your own sequences and the analyzer’s characterisation; its temporary files; and what the window remembers, such as the layout and the appearance. With Keep my settings on, only the app and its temporary files are moved.",
+    "Your projects are not touched, nor are the runs, reports and recordings in them.",
+    "You can’t uninstall while something runs or plays, or while an audio device is held. The dialog says what to stop first."
+   ]
+  },
   "project_created": {
    "title": "Created",
    "paras": [

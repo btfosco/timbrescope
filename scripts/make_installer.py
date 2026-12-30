@@ -1,18 +1,20 @@
 """Build the disk image: Timbrescope-<version>-arm64.dmg, which holds a Timbrescope.app that needs nothing else on the
 Mac (no Homebrew, no Python, no checkout, no compiler) and a link to Applications to drag it to.
 
-    python3.13 -m venv /tmp/build-env
-    /tmp/build-env/bin/python -m pip install ".[app,installer]"      # the exact packaging tool is in pyproject.toml
-    /tmp/build-env/bin/python scripts/make_installer.py              # dist/, or --out <folder outside the repository>
+    <environment>/bin/python scripts/make_installer.py --libusb <libusb-1.0.dylib>       # dist/, or --out <folder>
+
+The environment is a Python 3.13 and a libusb that were built for the oldest macOS the app is to run on, with the wheels
+of the packages for it. docs/testing.md, "The installer", makes it step by step. This script downloads nothing.
 
 The app holds the Python that runs this script, the installed packages it needs, the libusb library, the packages app,
 dac and qa403 with their files, and the DAC measurements' compiled library, built here (dac/native). It is built for
 Apple silicon only. It carries an ad-hoc signature, which every program on Apple silicon needs; it is not signed by a
 developer and not notarized, so macOS asks before the first start (README, Install).
 
-The oldest macOS it runs on is worked out from what goes in: each library says which macOS it was built for, and the
-newest of them counts. A Python or a libusb from Homebrew is built for the macOS of the Mac it is installed on, so an
-image built with them needs that macOS or a later one. The figure is written into the app and printed at the end.
+The oldest macOS it runs on is worked out from what went in: each program file says which macOS it was built for, and the
+newest of them counts. The figure is written into the app and printed at the end. The build fails, naming the files, when
+one needs a newer macOS than --min-macos (13.3 unless given). A Python or a libusb from Homebrew does: it is built for
+the macOS of the Mac it is installed on.
 
 It refuses to build on anything but an Apple silicon Mac, with another Python than 3.13 or another version of the
 packaging tool, into a folder of the repository that git would take, and from files that differ from the commit
@@ -61,8 +63,8 @@ SPEC = """import json
 a = Analysis([{entry!r}], pathex=[{root!r}], binaries={binaries!r}, datas={datas!r}, hiddenimports={modules!r},
              hooksconfig={{"matplotlib": {{"backends": ["agg", "pdf"]}}}},
              excludes=["tkinter", "PyQt5", "PyQt6", "PySide2", "PySide6", "IPython", "pytest", "setuptools", "pip"])
-# matplotlib keeps its folder in the home folder, as from a checkout: the packaging tool's own hook would give it a new
-# temporary one at every start, and it would list the Mac's fonts again each time.
+# matplotlib keeps its list of the Mac's fonts in the app's own folder (app/installed.py): the packaging tool's own hook
+# would give it a new temporary folder at every start, and it would list them again each time.
 a.scripts = [s for s in a.scripts if s[0] != "pyi_rth_mplconfig"]
 with open({sources!r}, "w", encoding="utf-8") as f:         # where each file came from: whose licences go in
     json.dump(sorted({{str(x[1]) for x in [*a.pure, *a.binaries, *a.datas] if x[1]}}), f)
@@ -106,11 +108,11 @@ def check_packages(installed=None) -> None:
                 return importlib.metadata.version(dist)
             except importlib.metadata.PackageNotFoundError:
                 return None
-    how = 'python -m pip install ".[app,installer]"'
+    how = 'docs/testing.md, "The installer", says how the environment is made.'
     name, version = tool_wanted()
     got = installed(name)
     if got != version:
-        raise CannotBuild(f"{name} {version} is needed, and {got or 'none'} is installed: {how}")
+        raise CannotBuild(f"{name} {version} is needed, and {got or 'none'} is installed; {how}")
     missing = [dist for dist in NEEDED if installed(dist) is None]
     if missing:
         raise CannotBuild(f"Not installed: {', '.join(missing)}. {how}")
@@ -149,7 +151,7 @@ def find_libusb(asked=None) -> Path:
         if Path(p).is_file():
             return Path(p)
     raise CannotBuild(f"No libusb at {asked}." if asked else
-                      "The libusb library is missing: brew install libusb, or name it with --libusb <file>.")
+                      "No libusb library: name it with --libusb <file>. docs/testing.md, \"The installer\", says how one is made.")
 
 
 # --- what goes in ----------------------------------------------------------------------------------------------------
@@ -176,15 +178,15 @@ def data_files() -> list:
     return out
 
 
-def compile_native(work: Path) -> Path:
-    """The DAC measurements' compiled library, held to its known-answer check before it goes in."""
+def compile_native(work: Path, macos: str) -> Path:
+    """The DAC measurements' compiled library, built for `macos` and held to its known-answer check before it goes in."""
     from dac import native
     cc, why = native.find_compiler()
     if cc is None:
         raise CannotBuild(f"The DAC measurements' library can't be compiled: {why}.")
     out = work / native.BUILT_IN.name
     r = subprocess.run(native.compile_command(cc, out), capture_output=True, text=True,
-                       env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": OLDEST_MACOS})
+                       env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": macos})
     if r.returncode:
         raise CannotBuild(f"The DAC measurements' library can't be compiled: {r.stderr.strip()[-600:]}")
     native._known_answer(native._load(out))
@@ -197,7 +199,7 @@ def info_plist(version: str) -> dict:
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}}
 
 
-def package(work: Path, libusb: Path, version: str) -> Path:
+def package(work: Path, libusb: Path, version: str, macos: str) -> Path:
     """Run the packaging tool; the app it made, in the work folder."""
     from make_app import ICON_PNG, make_icns
     icon, entry, spec = work / "Timbrescope.icns", work / "Timbrescope.py", work / "Timbrescope.spec"
@@ -206,7 +208,7 @@ def package(work: Path, libusb: Path, version: str) -> Path:
     usb = work / LIBUSB
     shutil.copyfile(libusb.resolve(), usb)
     # (usb1 looks for the library beside itself first)
-    binaries = [(str(compile_native(work)), "dac/native"), (str(usb), "usb1")]
+    binaries = [(str(compile_native(work, macos)), "dac/native"), (str(usb), "usb1")]
     spec.write_text(SPEC.format(entry=str(entry), root=str(ROOT), binaries=binaries, datas=data_files(), modules=modules(),
                                 icon=str(icon), version=version, info=info_plist(version), sources=str(work / SOURCES)), encoding="utf-8")
     # The checkout and the installed packages only, never what the caller's PYTHONPATH adds; nothing in the home folder.
@@ -222,7 +224,8 @@ def package(work: Path, libusb: Path, version: str) -> Path:
 
 def add_licences(app: Path, sources, libusb: Path) -> list:
     """The licence of everything that went in, in Contents/Resources/licences: of each installed package that a source
-    file belongs to, and of each Homebrew package that Python, libusb or a library came from. Their names."""
+    file belongs to, of Python and what is built into it, of libusb, and of any other Homebrew package that a library came
+    from. Their names. CannotBuild where Python's or libusb's isn't to be found: neither may be passed on without it."""
     dest = app / "Contents" / "Resources" / "licences"
     real = {Path(s).resolve() for s in sources}
     names = set()
@@ -245,6 +248,15 @@ def add_licences(app: Path, sources, libusb: Path) -> list:
         m = re.match(r"(.*/Cellar/([^/]+)/[^/]+)", str(p))
         if m and m.group(2) not in names:
             take(m.group(2), Path(m.group(1)).iterdir())
+    base, usb = Path(sys.base_prefix).resolve(), libusb.resolve().parents[1]
+    # (a standalone Python: licenses/, a file for each library built into it; else the one that every Python has)
+    texts = sorted((base / "licenses").glob("*")) or list((base / "lib" / "python{}.{}".format(*PYTHON)).glob("LICENSE*"))
+    for name, files, where in (("Python", texts, base / "licenses"), ("libusb", list(usb.iterdir()), usb)):
+        if name.lower() not in {n.lower().split("@")[0] for n in names}:
+            take(name, files)
+            if name not in names:
+                raise CannotBuild(f"No licence of {name} in {where}, and the app may not go out without it. docs/testing.md, "
+                                  f"\"The installer\", says where it comes from.")
     return sorted(names, key=str.lower)
 
 
@@ -253,6 +265,10 @@ def add_licences(app: Path, sources, libusb: Path) -> list:
 def _say(*cmd) -> str:
     r = subprocess.run(cmd, capture_output=True, text=True)
     return r.stdout + r.stderr
+
+
+def load_commands(p: Path) -> str:
+    return _say("otool", "-l", str(p))
 
 
 def program_files(app: Path) -> list:
@@ -270,10 +286,10 @@ def _version(text: str) -> tuple:
     return tuple(int(x) for x in text.split("."))
 
 
-def built_for(load_commands: str) -> list:
+def built_for(said: str) -> list:
     """The macOS versions that `otool -l` says a file was built for (one for each processor in it)."""
     out = []
-    for c in load_commands.split("Load command")[1:]:
+    for c in said.split("Load command")[1:]:
         m = re.search(r"cmd LC_BUILD_VERSION\n(?:.*\n)*?\s+minos (\S+)", c) or re.search(r"cmd LC_VERSION_MIN_MACOSX\n.*\n\s+version (\S+)", c)
         out += [m.group(1)] if m else []
     return out
@@ -283,8 +299,20 @@ def macos_needed(files) -> str:
     """The newest macOS that one of these files was built for, and never older than what the window needs."""
     found = [OLDEST_MACOS]
     for p in files:
-        found += built_for(_say("otool", "-l", str(p)))
+        found += built_for(load_commands(p))
     return max(found, key=_version)
+
+
+def too_new(files, limit: str, said=load_commands) -> list:
+    """[(file, the macOS it was built for)] of those that need a newer macOS than `limit`, and of those that don't say
+    ("no figure")."""
+    out = []
+    for p in files:
+        found = built_for(said(p))
+        most = max(found, key=_version) if found else None
+        if most is None or _version(most) > _version(limit):
+            out.append((p, most or "no figure"))
+    return out
 
 
 def outside(libraries, rpaths=()) -> list:
@@ -339,9 +367,12 @@ def make_image(app: Path, image: Path, work: Path, version: str) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", default=str(ROOT / "dist"), help="the folder for the app and the disk image, outside the repository (default: its dist/, which git passes over). It replaces those that are there.")
-    ap.add_argument("--libusb", help=f"the {LIBUSB} to put in (default: Homebrew's)")
+    ap.add_argument("--libusb", help=f"the {LIBUSB} to put in (default: Homebrew's, which is built for this Mac's own macOS)")
+    ap.add_argument("--min-macos", default=OLDEST_MACOS, metavar="VERSION", help=f"the oldest macOS that the app must run on: the build fails, naming the files, when one needs a newer macOS (default {OLDEST_MACOS}, the oldest the window works on)")
     ap.add_argument("--as-is", action="store_true", help="build although files differ from the commit")
     args = ap.parse_args(argv)
+    if not re.fullmatch(r"\d+(\.\d+){0,2}", args.min_macos) or _version(args.min_macos) < _version(OLDEST_MACOS):
+        ap.error(f"--min-macos is a macOS version, {OLDEST_MACOS} or later")
     out = Path(args.out).expanduser()
     try:
         check_machine()
@@ -354,7 +385,12 @@ def main(argv=None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="timbrescope-installer-") as tmp:
             work = Path(tmp).resolve()
-            made = package(work, libusb, version)
+            made = package(work, libusb, version, args.min_macos)
+            new = too_new(program_files(made), args.min_macos)
+            if new:
+                raise CannotBuild(f"These files need a newer macOS than {args.min_macos}:\n  "
+                                  + "\n  ".join(f"{p.relative_to(made)}: {figure}" for p, figure in new)
+                                  + "\ndocs/testing.md, \"The installer\", says how to make an environment whose files don't.")
             macos, licences = finish(made, json.loads((work / SOURCES).read_text(encoding="utf-8")), libusb)
             wrong = check_app(made)
             if wrong:

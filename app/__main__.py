@@ -993,6 +993,12 @@ def main(argv=None) -> int:
         except Exception as e:                       # anything else on the way: the app starts without the analyzer, and says why
             ctl.error = f"The analyzer couldn't be opened: {type(e).__name__}: {e}"
             print("Not connected:", ctl.error, flush=True)
+    if not smoke:
+        from . import releases
+        # A newer release: GitHub is asked as the window opens, never by a self-test or with --headless. (An address on this
+        # Mac in GitHub's place is asked with --headless too: how the installed app is checked without a window.)
+        if not args.headless or releases.stand_in():
+            ctl.look_for_release()
     code = 1                                         # (an error out of the window or the API's loop: Python's own exit code)
     try:
         code = _headless(srv) if args.headless else _window(srv, smoke, _smoke_timeout(args, smoke), not args.standard_title_bar, args.smoke_shard)
@@ -1002,7 +1008,23 @@ def main(argv=None) -> int:
         _shut_down(ctl, srv, "the API's loop ended" if args.headless else "the window's run loop stopped", code)
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+    if srv.uninstall is not None:
+        _uninstall(srv, None if args.headless else _alert)
     return code
+
+
+def _uninstall(srv: AppServer, alert) -> None:
+    """The app and what it saved for itself to the Trash (POST /uninstall), the last thing it does: the analyzer is at rest and
+    nothing of the app writes any more. What could not be moved is said in an alert, where there is a window."""
+    from . import uninstall as UN
+    from .store import trash_folder
+    done = UN.carry_out(Path.home(), srv.ctl.store.trash or trash_folder(), **srv.uninstall)
+    print("Uninstalled. Moved to the Trash: " + (", ".join(done["moved"]) or "nothing"), flush=True)
+    left = UN.left_words(done)
+    if left:
+        print("Left where it was: " + "; ".join(f"{x['what']} ({x['why']})" for x in done["left"]), flush=True)
+        if alert is not None:
+            alert(f"{APP_NAME} is uninstalled, but not everything could be moved", left)
 
 
 if __name__ == "__main__":

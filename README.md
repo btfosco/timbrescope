@@ -59,7 +59,8 @@ the window and how Timbrescope names standards.
 
 ## What you need
 
-- For the disk image: a Mac with Apple silicon and macOS 27 or later. Nothing else has to be installed.
+- For the disk image: a Mac with Apple silicon and macOS 13.3 or later. Nothing else has to be installed. The image is
+  built for macOS 13.3, but it has been started only on macOS 27.
 - To run from a checkout: a Mac with macOS 13.3 or later and [Homebrew](https://brew.sh) installed. Timbrescope has been
   tested only on Apple silicon.
 - A QA403 is optional: demo mode simulates the analyzer, so you can try every feature without one.
@@ -73,13 +74,14 @@ the window and how Timbrescope names standards.
 1. Download `Timbrescope-<version>-arm64.dmg` from a release that has one, on this repository's
    [Releases page](https://github.com/btfosco/timbrescope/releases).
 2. Open it and drag Timbrescope onto Applications. If an older Timbrescope is there, choose Replace. Your projects and
-   settings are kept elsewhere and stay.
-3. Open Timbrescope from Applications. It is not signed or notarized, so macOS says that it could not verify the app and
-   does not open it. Click Done, not Move to Trash.
-4. Open System Settings > Privacy & Security, scroll down to the message about Timbrescope and click Open Anyway.
-   Confirm with Open Anyway in the next message, and with your password if macOS asks for it.
+   settings are saved elsewhere and stay.
+3. Open Timbrescope from Applications. It is not signed or notarized, so macOS does not open it the first time, and says
+   so. Close that message without moving the app to the Trash.
+4. In System Settings, open Privacy & Security and find the line about Timbrescope, below the other settings there. Choose
+   Open Anyway beside it, then confirm what macOS asks. It may want your password. The line is there only for a while
+   after step 3: if you don't see it, do step 3 again.
 
-From then on, Timbrescope opens with a double-click. A newer version needs steps 3 and 4 once more.
+From then on, Timbrescope opens with a double-click. A newer version needs all four steps once more.
 
 ### From a checkout
 
@@ -100,6 +102,36 @@ never goes through Core Audio. Timbrescope uses the Mac's audio output for two t
 measurement's test signals ([docs/dac-playback.md](docs/dac-playback.md)), and the Listen button, which plays a run's
 residual through the Mac's sound output (whatever device macOS has selected). Playing to a device has not yet been
 tried on the bench with a real DAC.
+
+## New releases
+
+When Timbrescope opens its window, it asks GitHub once, in the background, which release is the latest. If that one is
+newer than yours, a line in the window says so, with a link to its page. The app never downloads or installs anything. The
+question is one ordinary web request to `api.github.com` that carries the app's name and version. It sends nothing about
+your projects, your settings, your Mac or your analyzer. GitHub sees your network address, as every website does. To turn it
+off, open the Analyzer page and set Check at startup, under New releases, to Off. With `--headless` the app asks nothing.
+
+## Remove it
+
+**The installed app**: choose Uninstall Timbrescope in the menu named Timbrescope. It moves the app and the files below to
+the Trash and quits. With Keep my settings on, the settings, the logs and what the window saved stay. Your projects are not
+touched.
+
+**From a checkout** there is no such command: quit Timbrescope, then move these to the Trash yourself. The same list serves
+for an installed app that no longer opens. In the Finder, Go > Go to Folder opens a folder by its path.
+
+| What | Where |
+|---|---|
+| The app | `/Applications/Timbrescope.app`. For a checkout: its folder, and `~/Applications/Timbrescope.app` if you made one |
+| Settings and logs, with your presets, your own sequences and the analyzer's characterisation | `~/.timbrescope` |
+| The compiled library of a checkout | `~/Library/Caches/Timbrescope` |
+| What macOS saved for the installed app's window (some may not exist) | In `~/Library`: `Caches/com.btfosco.timbrescope`, `WebKit/com.btfosco.timbrescope`, `HTTPStorages/com.btfosco.timbrescope`, `HTTPStorages/com.btfosco.timbrescope.binarycookies`, `Saved Application State/com.btfosco.timbrescope.savedState`, `Preferences/com.btfosco.timbrescope.plist` |
+
+- Your projects are in `~/Documents/Timbrescope`, unless you chose another folder. Leave them there if you want to keep them.
+- An installed app and a checkout on the same Mac use the same settings folder, `~/.timbrescope`. To remove only one of
+  them, turn on Keep my settings, or leave that folder where it is.
+- The window of a checkout saves its data under Python's own name (`org.python.python`), together with that of any other
+  Python program, so leave that where it is.
 
 ## Start it
 
@@ -337,7 +369,7 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 | DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out; for DSD, use manual file playback with a player that passes DoP untouched |
 | Acoustics | Excluded: Timbrescope measures electronics |
 | The QA451 load | Not supported |
-| An installer | A disk image for Apple silicon, not signed or notarized: macOS asks before the first start ([Install](#install)). Its app has been started and has measured on the simulated analyzer, on the Mac that built it. It has not been tried on another Mac, or with a QA403 |
+| An installer | A disk image for Apple silicon, not signed or notarized: macOS asks before the first start ([Install](#install)). It is built for macOS 13.3 and later. Its app has been started and has measured on the simulated analyzer, without its window, on the Mac that built it (macOS 27). It has not been tried on another Mac, on an older macOS, or with a QA403 |
 
 What comes next, and roughly when, is in [docs/plan.md](docs/plan.md): the coming releases in order, with an estimated
 date for each.

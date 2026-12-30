@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 166 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 168 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -145,7 +145,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/project/close` | `reopen`, `project` | Close the open project and show the Projects page: {reopen?: false, project?: the folder of the project to close}. If another project is open, nothing is closed (409 project_changed). With reopen true, which needs project, as the window's Close the project and characterise sends it, the Analyzer page is shown instead, and GET /state's reopen offers the project to be opened again (since 0.54.0). It answers when the outputs have stopped. If that takes more than a few seconds, the project stays open (409 still_playing). |
 | DELETE | `/api/v1/project` | `confirm` | Close the open project and move its folder, with everything in it, to the Trash: {confirm: its name}. |
 | DELETE | `/api/v1/projects/recent` | `path` | Take a project off the recent list (nothing on disk is touched): {path}, as the list gives it or one that comes to the same place (404 no_such_project: none on the list is there). |
-| PATCH | `/api/v1/prefs` | a preference: `openLastAtStart`, `followRuns`, `resultLayout` | App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off), resultLayout?: columns or ledger (the layout of the results on every measurement page)}. |
+| PATCH | `/api/v1/prefs` | a preference: `openLastAtStart`, `followRuns`, `resultLayout`, `checkForRelease` | App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off), resultLayout?: columns or ledger (the layout of the results on every measurement page), checkForRelease?: bool (GitHub is asked once, as the window opens, whether a newer version is out; on unless turned off)}. |
 | POST | `/api/v1/dialog` | `start`, `kind`, `types`, `name` | Ask the person at the window to choose: {start?, kind?: folder/open/save/project (a project folder, or a project exported as a .zip), types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled); for project, {path, folder: whether it is a folder} (since 0.56.0). Window only. |
 | POST | `/api/v1/references` | `path`, `text`, `name`, `traces`, `f0`, `cycles` | Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion. |
 | GET | `/api/v1/references/{refId}` |  | An imported simulation: {id, name, kind: ac/tran, traces: [{name, step, f, gain, phase}]}, or for a transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}], wave: {dt, v}}]. |
@@ -175,6 +175,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/quit` | none | Quit the app: the analyzer is left at rest, the window closes. |
 | GET | `/api/v1/quit/ask` |  | Whether quitting now would stop something, and the question the window puts first: {ask: true while a job runs or waits, live mode plays or the tone kept between runs plays, question: its words (null when nothing would stop), asked: the question the window is putting now, {n, question}, or null}. With the window, the red button, Cmd-W and Quit ask first; POST /quit, the signals and the headless app never do. |
 | POST | `/api/v1/quit/answer` | `answer` | The person's answer to the question put before quitting (the state's quitAsk): {answer: quit (quit now, as POST /quit: the outputs go silent, a running job is saved as cancelled) / keep (keep running: the question goes away, nothing stops)}. |
+| GET | `/api/v1/uninstall` |  | What the window shows before Timbrescope is uninstalled: {installed: whether this is the installed app (a checkout can't be uninstalled), refused: {code, say} while it can't be done now, else null, appStays: why the app itself can't be moved to the Trash, or null, projectsFolder: the name of the projects folder, which is not touched}. |
+| POST | `/api/v1/uninstall` | `confirm`, `keepSettings` | Uninstall the installed app: {confirm: Timbrescope, keepSettings?: bool (its settings, its logs and what the window saved stay)}. The app quits, and moves itself and what it saved for itself to the Trash; projects, runs, reports and recordings are not touched. Refused (409) from a checkout (not_installed), and while a measurement or continuous mode runs, the outputs are on or an audio device is held (busy). |
 | GET | `/api/v1/help` |  | The window's Guide: {topics: {key: {title, paras}}, guides, explain}. |
 
 ## Settings

@@ -83,6 +83,12 @@ def _code(e: SystemExit) -> int:
     return 1
 
 
+def _own_font_list() -> None:
+    """Matplotlib's list of the Mac's fonts in the app's own folder, not in ~/.matplotlib, which other programs share: what
+    the app writes for itself is then all its own, and goes with it when it is uninstalled (app/uninstall.py)."""
+    os.environ.setdefault("MPLCONFIGDIR", str(CONFIG_DIR / "matplotlib"))
+
+
 def open_app(args, run=None, log: Path = LOG, alert=_alert) -> int:
     """The app opened: the exit code. `run` stands in for app.__main__.main."""
     try:
@@ -128,6 +134,7 @@ def run_module(name: str, args) -> int:
 
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    _own_font_list()
     if args[:1] == ["-m"]:
         return run_module(args[1] if len(args) > 1 else "", args[2:])
     return open_app(args)

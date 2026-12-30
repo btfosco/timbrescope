@@ -6,13 +6,21 @@ that has nothing for it.
 The app runs with no window (--demo --headless) on the simulated analyzer, with its sound off, on a free port, from an
 empty home folder of its own, and in a sandbox of macOS that hides what another Mac would not have: Homebrew, /usr/local,
 this checkout, the developer tools and the real home folder's Timbrescope. In the sandbox it can write only under its
-empty home folder, and it can reach no USB device. Through the API it then takes one Level & distortion run and one DAC
-check, which uses the DAC measurements' compiled library, makes a report, and quits.
+empty home folder, and it can reach no USB device. It is started three times:
 
-It opens no window, so it says nothing about the window: a person looks at that (docs/testing.md). Exits 0 if all is well."""
+1. Through the API it takes one Level & distortion run and one DAC check, which uses the DAC measurements' compiled
+   library, makes a report, and quits. A stand-in for GitHub on 127.0.0.1 names a newer release, which the app must say.
+2. The stand-in names this version: the app must say nothing.
+3. The question is turned off: the stand-in must hear nothing. Then the app uninstalls itself, into a folder in the Trash's
+   place: the app and what it saved must be in it, and the project where it was.
+
+GitHub itself is never asked. The app opens no window, so it says nothing about the window: a person looks at that (docs/testing.md). Exits 0 if all is well."""
 from __future__ import annotations
 
 import argparse
+import contextlib
+import http.server
+import json
 import os
 import plistlib
 import shutil
@@ -20,7 +28,9 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,29 +121,55 @@ def measure(c, api: Path, program: Path, env: dict, sandbox: list, pid: int) -> 
     need(r.returncode == 0, "asked to quit with the app's own -m app.client")
 
 
-def check_start(app: Path, home: Path) -> None:
+class Releases(http.server.ThreadingHTTPServer):
+    """GitHub's part, on 127.0.0.1: it answers the question for the latest release with `version`, and notes who asked what."""
+
+    def __init__(self):
+        self.version, self.asked = "", []
+
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.server.asked.append((self.path, {k: v for k, v in self.headers.items() if k not in ("Host", "Connection", "Accept-Encoding")}))
+                from app.releases import PAGES, REPOSITORY
+                tag = "v" + self.server.version
+                raw = json.dumps({"tag_name": tag, "html_url": f"{PAGES}/tag/{tag}"}).encode()
+                self.send_response(200 if self.path == f"/repos/{REPOSITORY}/releases/latest" else 404)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *a):
+                pass
+        super().__init__(("127.0.0.1", 0), Answer)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+
+@contextlib.contextmanager
+def started(app: Path, home: Path, releases: str):
+    """The app running in the sandbox: (its client, its process, its program, its environment, the sandbox). It must have ended
+    by itself, with exit 0, when the block ends."""
     from app.client import Client
     program, api = app / "Contents" / "MacOS" / "Timbrescope", home / ".timbrescope" / "api.json"
-    tmp, called = home / "tmp", home / "compiler-called"
-    tmp.mkdir(parents=True)
-    # a compiler that only says it was called, where the program would take one
-    cc = home / "cc"
-    cc.write_text(f'#!/bin/sh\necho "$@" >>"{called}"\nexit 1\n')
-    cc.chmod(0o755)
-    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "TMPDIR": str(tmp), "TIMBRESCOPE_AUDIO_LAYER": "off", "TIMBRESCOPE_NATIVE_CC": str(cc),
-           "TIMBRESCOPE_FINDER": "off", "TIMBRESCOPE_TRASH": str(home / "trash")}
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "TMPDIR": str(home / "tmp"), "TIMBRESCOPE_AUDIO_LAYER": "off",
+           "TIMBRESCOPE_NATIVE_CC": str(home / "cc"), "TIMBRESCOPE_FINDER": "off", "TIMBRESCOPE_TRASH": str(home / "trash"),
+           "TIMBRESCOPE_UPDATE_CHECK": releases}
     sandbox = ["/usr/bin/sandbox-exec", "-p", profile(home)]
+    api.unlink(missing_ok=True)
     t0 = time.monotonic()
     proc = subprocess.Popen([*sandbox, str(program), "--demo", "--headless", "--port", str(free_port())], env=env, cwd=home,
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         while not api.exists() and proc.poll() is None and time.monotonic() - t0 < START_S:
             time.sleep(0.2)
-        need(api.exists() and proc.poll() is None, f"started in {time.monotonic() - t0:.1f} s, with an empty home folder")
+        need(api.exists() and proc.poll() is None, f"started in {time.monotonic() - t0:.1f} s")
         c = Client(api_file=api)
         while not c.status()["connected"] and time.monotonic() - t0 < START_S:
             time.sleep(0.2)
-        measure(c, api, program, env, sandbox, proc.pid)
+        yield c, proc, program, env, sandbox
         need(proc.wait(60) == 0, "it ended with exit 0")
     finally:
         if proc.poll() is None:
@@ -142,12 +178,89 @@ def check_start(app: Path, home: Path) -> None:
                 proc.wait(20)
             except subprocess.TimeoutExpired:
                 proc.kill()
-        log = home / ".timbrescope" / "app.log"
-        print("---- app.log\n" + (log.read_text(encoding="utf-8", errors="replace") if log.exists() else "(none)") + "----", flush=True)
-    need(not called.exists(), "no compiler was called")
-    need(not (home / "Library" / "Caches" / "Timbrescope").exists(), "no compiled library was written")
-    need(not list(tmp.iterdir()), "nothing is left in the temporary folder: " + (", ".join(p.name for p in tmp.iterdir()) or "empty"))
-    print("It wrote:", *sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file()), sep="\n  ")
+
+
+def release_line(home: Path) -> str:
+    """What the app's log says of the last question for a newer release (waited for up to 10 s)."""
+    until = time.monotonic() + 10
+    while time.monotonic() < until:
+        log = home / ".timbrescope" / "events.log"
+        said = [x for x in (log.read_text(encoding="utf-8") if log.exists() else "").splitlines() if "New release: " in x]
+        if said:
+            return said[-1].split("New release: ")[1]
+        time.sleep(0.2)
+    return ""
+
+
+def check_start(app: Path, home: Path) -> None:
+    from app import APP_NAME, APP_VERSION
+    from app.uninstall import ITEMS
+    called = home / "compiler-called"
+    (home / "tmp").mkdir(parents=True)
+    # a compiler that only says it was called, where the program would take one
+    cc = home / "cc"
+    cc.write_text(f'#!/bin/sh\necho "$@" >>"{called}"\nexit 1\n')
+    cc.chmod(0o755)
+    gh = Releases()
+    major, minor = APP_VERSION.split(".")[:2]
+    log = home / ".timbrescope" / "app.log"
+    try:
+        gh.version = f"{major}.{int(minor) + 1}.0"
+        with started(app, home, gh.url) as (c, proc, program, env, sandbox):
+            need(release_line(home) == f"{gh.version} is available", f"a newer release is found: {release_line(home)}")
+            told = c.state()["newRelease"]
+            need(told == {"version": gh.version, "url": f"https://github.com/btfosco/timbrescope/releases/tag/v{gh.version}", "have": APP_VERSION}, f"the window is told: {told}")
+            measure(c, home / ".timbrescope" / "api.json", program, env, sandbox, proc.pid)
+        need(gh.asked == [("/repos/btfosco/timbrescope/releases/latest", {"User-Agent": f"{APP_NAME}/{APP_VERSION}"})], f"asked once, and told nothing more: {gh.asked}")
+        need(not called.exists(), "no compiler was called")
+        need(not (home / "Library" / "Caches" / "Timbrescope").exists(), "no compiled library was written")
+        need(not list((home / "tmp").iterdir()), "nothing is left in the temporary folder: " + (", ".join(p.name for p in (home / "tmp").iterdir()) or "empty"))
+        print("It wrote:", *sorted(str(p.relative_to(home)) for p in home.rglob("*") if p.is_file() and app not in p.parents), sep="\n  ")
+
+        gh.version, gh.asked[:] = APP_VERSION, []
+        (home / ".timbrescope" / "events.log").unlink()
+        with started(app, home, gh.url) as (c, *_):
+            need(release_line(home) == f"none newer (the latest is {APP_VERSION})" and c.state()["newRelease"] is None and len(gh.asked) == 1, f"this version is the latest: nothing is said ({release_line(home)})")
+            c.quit()
+
+        gh.asked.clear()
+        check_uninstall(app, home, [x[0] for x in ITEMS])
+        need(not gh.asked, "with the question turned off, nothing was asked")
+    finally:
+        gh.shutdown()
+        for at in (log, home / "trash" / ".timbrescope" / "app.log"):
+            if at.exists():
+                print("---- app.log\n" + at.read_text(encoding="utf-8", errors="replace") + "----", flush=True)
+
+
+def check_uninstall(app: Path, home: Path, items: list) -> None:
+    """The app uninstalls itself. What the web view would have saved is laid out by hand, as no window opens here, and so are
+    things of other programs beside it, which must stay."""
+    lib = home / "Library"
+    for place in [x for x in items if x.startswith("Library/")]:
+        at = home / place
+        at.parent.mkdir(parents=True, exist_ok=True)
+        if at.suffix in (".plist", ".binarycookies"):
+            at.write_text("x")
+        else:
+            at.mkdir()
+            (at / "x").write_text("x")
+    others = [lib / "WebKit" / "org.python.python" / "x", lib / "Preferences" / "com.example.plist", home / ".matplotlib" / "x"]
+    for p in others:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x")
+    projects = home / "Documents" / "Timbrescope"
+    before = sorted(str(p.relative_to(home)) for p in projects.rglob("*"))
+    need(len(before) > 5, f"{len(before)} files and folders of the project are there")
+    with started(app, home, "off") as (c, *_):
+        info = c.uninstall_info()
+        need(info == {"installed": True, "refused": None, "appStays": None, "projectsFolder": "Timbrescope"}, f"it can be uninstalled: {info}")
+        need(c.state()["newRelease"] is None, "no newer release is said")
+        c.uninstall("Timbrescope")
+    trash = home / "trash"
+    need((trash / app.name / "Contents" / "MacOS").is_dir() and len(list(trash.iterdir())) == len(items) + 1, "in the Trash's place: " + ", ".join(sorted(p.name for p in trash.iterdir())))
+    need(not app.exists() and not [x for x in items if (home / x).exists()], "the app and all that it saved for itself are gone from where they were")
+    need(all(p.exists() for p in others) and sorted(str(p.relative_to(home)) for p in projects.rglob("*")) == before, "the project is as it was, and so are other programs' files")
 
 
 def main(argv=None) -> int:
@@ -155,7 +268,7 @@ def main(argv=None) -> int:
     ap.add_argument("image", help="the disk image")
     ap.add_argument("--out", help="the empty home folder to start the app from, with all that it writes: a folder that does not exist yet (default: a temporary one, removed at the end)")
     args = ap.parse_args(argv)
-    from make_installer import check_app, macos_needed, program_files
+    from make_installer import _version, built_for, check_app, load_commands, macos_needed, program_files, too_new
     image = Path(args.image).resolve()
     with tempfile.TemporaryDirectory(prefix="timbrescope-installer-check-") as t:
         work = Path(t).resolve()
@@ -169,9 +282,12 @@ def main(argv=None) -> int:
             wrong = check_app(app)
             need(not wrong, f"{len(files)} program files, all for arm64, signed ad hoc and loading only from the app and macOS" + "".join("\n      " + w for w in wrong))
             info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
-            need(info["LSMinimumSystemVersion"] == macos_needed(files), f"it says it needs macOS {info['LSMinimumSystemVersion']}, as its files do")
-            home.mkdir(parents=True)
-            check_start(app, home)
+            macos = info["LSMinimumSystemVersion"]
+            need(macos == macos_needed(files) and not too_new(files, macos), f"it says it needs macOS {macos}, and no program file needs a newer one: "
+                 + ", ".join(f"{n} for {v}" for v, n in sorted(Counter(max(built_for(load_commands(p)), key=_version) for p in files).items())))
+            # (into the empty home folder, where the app can move itself to the Trash's place)
+            (home / "Applications").mkdir(parents=True)
+            check_start(Path(shutil.move(str(app), str(home / "Applications"))), home)
         except Wrong:
             print("INSTALLER CHECK FAILED")
             return 1

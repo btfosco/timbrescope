@@ -29,6 +29,8 @@ OTHER_SENSES = [
                        r"|\bkeep the run (?:if it repeats|and report it)\b|\bWhat it can’t keep\b|\bearns its keep\b"
                        r"|\bkeep the window's standard title bar\b|\bkeep the window off screen\b|\bit is kept off screen otherwise\b|\bkeep the tone clear of the mains\b|\bkeep the whole height\b"
                        r"|\bkeep hum out of a result\b|\bkeep a hum loop out of the measurement\b|\bkeep both to the band\b"),
+    # leaving something where it is, when the app is uninstalled: the switch's name, and the README's words on it
+    ("left where it is", r"\bKeep my settings\b"),
     # a measurement's or a filter's own behaviour: what it holds on to, holds clear or holds within
     ("held as it works", r"\bAuto keeps 3 dB\b|\bKeeps the DUT output at the target level\b|\bkeeps hum in the result\b|\bhum kept\b|\bkeeps detail like a crossover notch\b|\bKeeps detail like\b"
                          r"|\bkeeps (?:both to the (?:same )?band|a signal present|a steady ramp|a ramp|an amplifier out of hard clipping)\b"

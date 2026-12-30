@@ -171,27 +171,64 @@ The disk image is built and checked by hand, on a Mac with Apple silicon. Neithe
 release check: `tests/test_installer.py` tests only what needs no build (which compiled library the app loads, how it
 starts, what goes in, what the build script refuses).
 
-Build from a clean checkout, with an environment of its own that is not the checkout's `.venv`:
+**The environment.** The app needs the newest macOS that one of its files was built for. Homebrew's Python and libusb are
+built for the macOS of the Mac they are installed on, so they don't serve. These steps make an environment whose files all
+run on macOS 13.3, in a folder of its own, and install nothing anywhere else. They download from GitHub and PyPI; the build script
+itself downloads nothing. `C` is a clean checkout. The compiler comes from Apple's command line tools (`xcode-select --install`).
 
 ```sh
-/opt/homebrew/bin/python3.13 -m venv /tmp/build-env
-/tmp/build-env/bin/python -m pip install ".[app,installer]"
-/tmp/build-env/bin/python scripts/make_installer.py --out /tmp/installer
-/tmp/build-env/bin/python scripts/check_installer.py /tmp/installer/Timbrescope-*-arm64.dmg
+C=~/timbrescope; B=/tmp/timbrescope-build; mkdir "$B"; cd "$B"
+R=https://github.com/astral-sh/python-build-standalone/releases/download/20261215
+P=cpython-3.13.18+20261215-aarch64-apple-darwin
+curl -fLO "$R/$P-install_only_stripped.tar.gz"
+curl -fLO "$R/$P-pgo+lto-full.tar.zst"
+curl -fLO https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
+shasum -a 256 -c <<END
+d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8  $P-install_only_stripped.tar.gz
+6ad47cac88184b0b23167ac7554c3a11f73f455c0df8420f4c32ec18a992759a  $P-pgo+lto-full.tar.zst
+fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf  libusb-1.0.30.tar.bz2
+END
 ```
 
-`pip install .` may leave a `build/` folder and an `.egg-info` folder in the checkout. Git passes over both.
+Go on only if it says OK three times.
+
+```sh
+tar -xf "$P-install_only_stripped.tar.gz"                # Python itself
+tar -xf "$P-pgo+lto-full.tar.zst" python/licenses        # the licences of what is built into it
+tar -xf libusb-1.0.30.tar.bz2
+(cd libusb-1.0.30 && export MACOSX_DEPLOYMENT_TARGET=13.3 &&
+ ./configure --prefix="$B/libusb" --disable-static && make install && cp COPYING "$B/libusb/")
+python/bin/python3 -m venv env
+grep "^setuptools" "$C/scripts/installer_requirements.txt" > first.txt
+env/bin/python -m pip install --require-hashes -r first.txt
+env/bin/python -m pip install --require-hashes --no-deps --no-build-isolation -r "$C/scripts/installer_requirements.txt"
+```
+
+- The three checksums are the publishers': `SHA256SUMS` on python-build-standalone's release page, and the one that
+  Homebrew's formula has for libusb's release. `scripts/installer_requirements.txt` has one for each package, and pip refuses any
+  other file.
+- The checksum of a package also chooses the right file: NumPy has one for macOS 14 and later, which pip would take on
+  a newer Mac, and one for macOS 11 and later, which is the one listed.
+- For a newer version of a part, change its version and its checksum together. PyInstaller's version is in
+  `pyproject.toml` too.
+
+**The build and its check:**
+
+```sh
+cd "$C"
+"$B/env/bin/python" scripts/make_installer.py --libusb "$B/libusb/lib/libusb-1.0.dylib" --out /tmp/installer
+"$B/env/bin/python" scripts/check_installer.py /tmp/installer/Timbrescope-*-arm64.dmg
+```
 
 | Step | What it shows |
 |---|---|
-| `make_installer.py` | Builds the app and the image. At its end it looks at every program file in the app: for arm64 only, with a valid ad-hoc signature, and loading libraries only from the app and from macOS. Otherwise there is no image. |
-| `check_installer.py` | Takes the app out of the image and starts it with no window, on the simulated analyzer and with its sound off, in a sandbox without Homebrew, the developer tools and this checkout, with an empty home folder outside which it can write nothing. It takes one Level & distortion run and one DAC check, which must use the library built into the app, makes a report and quits. The last line is `INSTALLER CHECK PASSED` or `INSTALLER CHECK FAILED`. |
-| A person | The window, which neither script opens: start the app with a double-click and look. Then the steps in the [README](../README.md#from-the-disk-image) on a Mac that has never had Timbrescope, with the image downloaded, because macOS asks its question only about a downloaded app. |
+| `make_installer.py` | Builds the app and the image. At its end it looks at every program file in the app: for arm64 only, built for no newer macOS than `--min-macos` (13.3 unless given), with a valid ad-hoc signature, and loading libraries only from the app and from macOS. Otherwise there is no image, and the files are named. |
+| `check_installer.py` | Takes the app out of the image and starts it three times with no window, on the simulated analyzer and with its sound off, in a sandbox without Homebrew, the developer tools and this checkout, with an empty home folder outside which it can write nothing. It takes one Level & distortion run and one DAC check, which must use the library built into the app, makes a report and quits. A stand-in on this Mac takes GitHub's place: a newer release must be found, this version must not be taken for one, and with the question turned off nothing may be asked. Last, the app uninstalls itself into a folder in the Trash's place. The last line is `INSTALLER CHECK PASSED` or `INSTALLER CHECK FAILED`. |
+| A person | The window, which neither script opens: start the app with a double-click and look. Then the steps in the [README](../README.md#from-the-disk-image) on a Mac that has never had Timbrescope, with the image downloaded, because macOS asks its question only about a downloaded app. Then Uninstall Timbrescope, on a Mac whose settings may go. |
 
-**The oldest macOS.** The app needs the newest macOS that one of its libraries was built for. Homebrew builds Python and
-libusb for the macOS of the Mac they are installed on, so an image made with them needs that macOS or a later one. The
-build script writes the version into the app and prints it; keep "What you need" in the README equal to it. For an older
-macOS, build with a Python 3.13 and a libusb (`--libusb <file>`) that were made for it.
+**The oldest macOS.** The build script writes the largest figure it finds into the app and prints it. Keep "What you need" in
+the README equal to it. That every file is built for macOS 13.3 does not show that the app works there: that takes a Mac
+with that macOS.
 
 ## Checks on a real analyzer
 

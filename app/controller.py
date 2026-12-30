@@ -44,6 +44,7 @@ from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403 import measure as M
 from qa403.fake import FakeAnalyzer, LoudspeakerDriver
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
+from dac.native import installed_app
 
 from . import APP_VERSION, CONFIG_DIR, app_build
 from . import awake
@@ -1632,6 +1633,7 @@ class Controller:
         self._ask_n = 0
         self.quit_ask: Optional[dict] = None          # the question the window puts before quitting while something plays: {n, question}
         self._quit_n = 0
+        self.new_release: Optional[dict] = None       # a release newer than this one, once GitHub has named one (app.releases)
         self._asks: Dict[int, list] = {}              # asks waiting for the window's answer: n -> [event, done]
         self._results: Dict[str, Optional[dict]] = Shown(self._stamps, ST.MEASUREMENTS)
         self._fresh_modes()
@@ -3394,6 +3396,79 @@ class Controller:
         text = f"Stopped (exit {code})"
         self._to_file("app", text)
         print(text, flush=True)
+
+    # -- a newer release (app.releases) ------------------------------------------------------------------------------------------
+    def look_for_release(self) -> Optional[threading.Thread]:
+        """Ask once, on a thread of its own, whether a newer release is out: GET /state's newRelease then names it. Nothing
+        waits for the answer, and one that doesn't come, or names nothing newer, is a line in the app's log alone. The thread,
+        or None where nobody is asked: the preference checkForRelease is off, or TIMBRESCOPE_UPDATE_CHECK says so."""
+        from . import releases as RL
+        base = RL.host()
+        if base is None or not self.store.prefs().get("checkForRelease"):
+            return None
+
+        def go():
+            try:
+                found = RL.ask(base)
+                new = RL.newer(found)
+                said = f"{found['version']} is available" if new else f"none newer (the latest is {found['version']})"
+            except RL.NoAnswer as e:
+                new, said = None, f"not known: {e}"
+            except Exception as e:                     # noqa: BLE001  (never more than a line in the log)
+                new, said = None, f"not known: {type(e).__name__}: {e}"
+            self._to_file("app", f"New release: {said}")
+            if new:
+                with self.lock:
+                    self.new_release = new
+                    self._bump()
+        t = threading.Thread(target=go, name="qa403-new-release", daemon=True)
+        t.start()
+        return t
+
+    # -- uninstalling the installed app (app.uninstall) ----------------------------------------------------------------------------
+    def _uninstall_refused(self) -> Optional[dict]:
+        """(the lock held) Why the app can't be uninstalled now, {code, say}, or None."""
+        from . import uninstall as UN
+        what = "uninstall Timbrescope"
+        if not installed_app() or UN.app_bundle() is None:
+            return {"code": "not_installed", "say": "Only the installed app can be uninstalled. This Timbrescope runs from a checkout."}
+        try:
+            self._need_nothing_running(what)
+            playing = self._output_on()
+            if playing is not None:
+                raise ApiError(409, "busy", f"The outputs are on ({playing}): turn them off before you {what}.")
+            if self._exports:
+                raise ApiError(409, "busy", f"A project is being exported: wait for it before you {what}.")
+            if self._dac_held is not None:
+                name = getattr(getattr(self._dac_held["stream"], "device", None), "name", None) or "An audio device"
+                raise ApiError(409, "busy", f"{name} is held for DAC measurements: release it before you {what}.")
+        except ApiError as e:
+            return {"code": e.code, "say": str(e)}
+        return None
+
+    def uninstall_info(self) -> dict:
+        """What the window shows before Timbrescope is uninstalled (GET /uninstall)."""
+        from . import uninstall as UN
+        with self.lock:
+            bundle = UN.app_bundle() if installed_app() else None
+            return {"installed": bundle is not None, "refused": self._uninstall_refused(),
+                    "appStays": UN.why_the_app_stays(bundle) if bundle is not None else None,
+                    "projectsFolder": self.store.root.name}
+
+    def uninstall(self, confirm: Any, keep_settings: Any = False) -> dict:
+        """Uninstall Timbrescope (POST /uninstall): from here nothing new starts, and the caller quits the app; what is
+        returned then says to app.uninstall.carry_out what to move."""
+        from . import uninstall as UN
+        if confirm != "Timbrescope" or not isinstance(keep_settings, bool):
+            raise ApiError(400, "bad_request", "confirm is \"Timbrescope\", and keepSettings true or false.")
+        with self.lock:
+            refused = self._uninstall_refused()
+            if refused:
+                raise ApiError(409, refused["code"], refused["say"])
+            self._closing = True
+            known = [x.get("path") for x in [*self.store.recent(), *self.store.known_projects()]]
+            return {"bundle": UN.app_bundle(), "keep_settings": keep_settings,
+                    "projects": [self.store.root, *([self.session.path] if self.session else []), *(p for p in known if p)]}
 
     # -- asking before quitting while something plays ---------------------------------------------------------------------------
     QUIT_JOB_QUESTION = "A measurement is running. Quit anyway? The outputs go silent and the run is saved as cancelled."
@@ -17725,7 +17800,7 @@ class Controller:
                        "layout-A", "layout-B", "layout-C", "layout-D", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
                        "zoom", "zoom-back", "zoom-reset", "cursor", "cursor-clear", "pin", "pin-remove", "pins-clear", "marker", "marker-close",
                        "channel", "snap", "dates", "descriptions", "fold", "tile", "tiles-all", "sort", "plot-height", "stimulus", "graph-view", "fitted",
-                       "topic-close", "topic-KEY", "page-PAGE")
+                       "topic-close", "uninstall", "topic-KEY", "page-PAGE")
 
     def ask_window(self, command: str, args: Optional[dict] = None, timeout: float = 3.0) -> dict:
         """Ask the window to do something of its own: a menu command, a Guide topic opened, a graph zoomed, a cursor
@@ -18963,7 +19038,8 @@ class Controller:
             offer = self.reopen_info()                 # (first: an offer that has gone moves the revision)
             recipes, unreadable = self._recipe_listing()
             return {"rev": self.rev, "app": {"version": APP_VERSION, "build": app_build(), "dataDir": str(self.store.root),
-                                             "projectsFolder": str(self.store.root)},
+                                             "projectsFolder": str(self.store.root), "installed": installed_app()},
+                    "newRelease": self.new_release,
                     "analyzer": self.status(), "project": info, "session": info, "closeRefused": self.close_refused(),
                     "reopen": offer, "projectChange": self.project_change,
                     "settings": copy.deepcopy(self.settings),

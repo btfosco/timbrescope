@@ -28,7 +28,7 @@ from browser import Browser, need_browser  # noqa: E402
 CARDS = {
     "session": {"left": ["Project", "Save a copy", "Runs between projects", "Settings & sharing", "Other projects"], "right": ["Device under test", "Hookup checks"]},
     "signal": {"over": ["Wiring"], "left": ["Generator outputs", "Generator reference", "Device under test"], "right": ["Analyzer inputs", "Pin assignments"]},
-    "analyzer": {"left": ["Analyzer characterisation", "Connection", "Front panel"],
+    "analyzer": {"left": ["Analyzer characterisation", "Connection", "New releases", "Front panel"],
                  "right": ["Analyzer sample rate", "384 kHz check", "Generator safety", "Analyzer settling", "Demo mode", "Diagnostics", "Scripts and the API", "Appearance"]},
     "dac": {"left": ["Signal source", "Format", "Acquisition"], "right": ["Analysis", "DUT specifications", "DUT display", "Test conditions", "Sequence formats", "Presets"]},
 }

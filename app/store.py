@@ -53,7 +53,8 @@ MARKER_WORDS = ("carries the built-in marker (\"builtin\": true), so it isn't re
                 "make the file yours")
 DEFAULT_PREFS = {"openLastAtStart": False,
                  "followRuns": True,       # the window goes to a measurement when something starts it running
-                 "resultLayout": "columns"}                     # how a measurement page lays its results out
+                 "resultLayout": "columns",                     # how a measurement page lays its results out
+                 "checkForRelease": True}  # GitHub asked once, as the window opens, for the latest release (app/releases.py)
 PREF_CHOICES = {"resultLayout": ("columns", "ledger")}          # (cards in stacks; one result per row)
 
 
@@ -228,23 +229,25 @@ def _system_trash(path: Path) -> None:
         raise OSError(str(err.localizedDescription()) if err is not None else "the system refused")
 
 
-def to_trash(path, folder=None) -> None:
-    """Move a project's folder to the Trash: the one way the program deletes a project, so that it can be taken out again.
-    `folder`, or the one TIMBRESCOPE_TRASH names, takes the Trash's part (a self-test's, the test suite's). So does .Trash
-    in HOME where that isn't this account's own home folder: a run with a home of its own never reaches the person's.
-    OSError where it can't be moved; it is then where it was, and nothing is erased. Never a link: what it leads to is
-    elsewhere."""
+def trash_folder(home=None) -> Optional[Path]:
+    """The folder that takes the Trash's part, or None for this computer's own Trash: the one TIMBRESCOPE_TRASH names, else
+    .Trash in `home` (HOME unless given) where that isn't this account's own home folder: a run with a home of its own
+    never reaches the person's."""
+    named = os.environ.get(TRASH_ENV, "").strip()
+    if named:
+        return Path(named)
+    import pwd
+    home = Path(home) if home is not None else Path.home()
+    return None if home.resolve() == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve() else home / ".Trash"
+
+
+def move_to_trash(path, folder=None) -> None:
+    """Move a file or a folder to the Trash, or into `folder` in its place (beside what is there: never over it). OSError
+    where it can't be moved; it is then where it was, and nothing is erased."""
     path = Path(path)
-    if path.is_symlink() or not path.is_dir():
-        raise OSError("it is a link, not a folder" if path.is_symlink() else "its folder is not there")
-    folder = folder or os.environ.get(TRASH_ENV, "").strip() or None
     if folder is None:
-        import pwd
-        own = Path(pwd.getpwuid(os.getuid()).pw_dir)
-        if Path.home().resolve() == own.resolve():
-            _system_trash(path)
-            return
-        folder = Path.home() / ".Trash"
+        _system_trash(path)
+        return
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     dest, k = folder / path.name, 2
@@ -252,6 +255,16 @@ def to_trash(path, folder=None) -> None:
         dest = folder / f"{path.stem} {k}{path.suffix}"
         k += 1
     shutil.move(str(path), str(dest))
+
+
+def to_trash(path, folder=None) -> None:
+    """Move a project's folder to the Trash: the one way the program deletes a project, so that it can be taken out again.
+    `folder`, or the one trash_folder() names, takes the Trash's part (a self-test's, the test suite's). OSError where it
+    can't be moved (move_to_trash). Never a link: what it leads to is elsewhere."""
+    path = Path(path)
+    if path.is_symlink() or not path.is_dir():
+        raise OSError("it is a link, not a folder" if path.is_symlink() else "its folder is not there")
+    move_to_trash(path, folder or trash_folder())
 
 
 def _now_utc() -> str:

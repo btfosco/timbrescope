@@ -4584,7 +4584,8 @@
    "status": "decided",
    "built": true,
    "of": [
-    "analyzer.demo"
+    "analyzer.demo",
+    "prefs.checkForRelease"
    ],
    "value": false,
    "ids": [
@@ -4600,7 +4601,8 @@
    "status": "decided",
    "built": true,
    "of": [
-    "analyzer.demo"
+    "analyzer.demo",
+    "prefs.checkForRelease"
    ],
    "value": true,
    "ids": [
@@ -5136,6 +5138,27 @@
     "fr.sgRange"
    ],
    "value": 60
+  },
+  {
+   "name": "New releases",
+   "kind": "panel",
+   "hint": "Whether a newer version of Timbrescope is out.",
+   "basis": "a new name, for the notice of a newer release",
+   "was": [],
+   "status": "not yet decided",
+   "built": true
+  },
+  {
+   "name": "Check at startup",
+   "kind": "setting",
+   "keys": [
+    "prefs.checkForRelease"
+   ],
+   "hint": "Asks GitHub once at startup. Downloads nothing.",
+   "basis": "a new name, for the notice of a newer release",
+   "was": [],
+   "status": "not yet decided",
+   "built": true
   },
   {
    "name": "Result layout",
@@ -27243,6 +27266,7 @@
   "sRuns": "Copies the runs and the reports too.",
   "pName": "The name of the saved preset.",
   "openLast": "What the window shows at startup.",
+  "newRelease": "Asks GitHub once at startup. Downloads nothing.",
   "follow": "Whether the window follows runs that a script starts.",
   "theme": "Light, dark, or the same as the Mac.",
   "dates": "How dates are written.",

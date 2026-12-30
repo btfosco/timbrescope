@@ -1109,7 +1109,7 @@
       ['tilesHead', 'tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
       // asked before quitting; or the analyzer's own figures: its sheet, its readout and its 384 kHz check's, which need
       // no project
-      const wsheet = !!st.quitAsk || !!QA.S.ui.projects || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
+      const wsheet = !!st.quitAsk || !!QA.S.ui.uninstall || !!QA.S.ui.projects || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
       if (show('sheet', wsheet) && wsheet) QA.setHTML($('sheet'), sheetWithTopic());
       // an (i) pressed here: its topic beside the page at once (the rest of the guide is a project's pages')
       const tp = QA.S.ui.topic && !QA.S.ui.topicIn && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
@@ -1163,7 +1163,7 @@
     }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     QA.setHTML($('foot'), QA.pages.foot());
-    const sheetOn = !!st.quitAsk || !!QA.S.ui.projects || !!QA.S.ui.imported || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
+    const sheetOn = !!st.quitAsk || !!QA.S.ui.uninstall || !!QA.S.ui.projects || !!QA.S.ui.imported || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer || !!QA.S.ui.charSheet || !!QA.S.ui.charView || !!QA.S.ui.c384Open;
     if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), sheetWithTopic());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
@@ -2243,6 +2243,7 @@
     if (name === 'undo') return press('.bar [data-act="settings-undo"]');
     if (name === 'redo') return press('.bar [data-act="settings-redo"]');
     if (name === 'explain') return press('.bar [data-act="explain"]');
+    if (name === 'uninstall') { if (!(st.app || {}).installed || QA.modalBox()) return false; QA.actions['uninstall-open'](); return true; }
     if (name === 'find') { const f = document.getElementById('navFind'); if (f) { f.focus(); f.select(); return true; } return false; }
     // Until stopped beside Run: pressed (on: true), released (on: false), or flipped; only where the page runs both ways
     if (name === 'run-mode') {
@@ -2385,6 +2386,7 @@
     need('undo', can('.bar [data-act="settings-undo"]'));
     need('redo', can('.bar [data-act="settings-redo"]'));
     need('find', !!document.getElementById('navFind'));
+    need('uninstall', !!(st.app || {}).installed && !QA.modalBox());
     // (with no project open: the one of its two places not on show; Projects closes the project open, where it may)
     need('page-projects', can('.bar [data-act="project-close"]') || QA.place() === 'analyzer');
     ['session', 'recipes', 'analyzer', 'signal'].concat(QA.MEAS).forEach((p) => need('page-' + p, st.project ? !!document.querySelector('[data-act="nav"][data-page="' + p + '"]') : p === 'analyzer' && QA.place() === 'projects'));
@@ -2564,6 +2566,19 @@
     if (r) QA.toast('Moved ' + p.name + ' to the Trash.');
   });
   QA.on('pref-open-last', async (t) => { await call(() => QA.patch('/api/v1/prefs', { openLastAtStart: t.dataset.v === 'true' })); fetchProjects(); });
+  QA.on('pref-release', (t) => call(() => QA.patch('/api/v1/prefs', { checkForRelease: t.dataset.v === 'true' })));
+  QA.on('release-close', () => { QA.S.ui.releaseClosed = ((QA.S.server || {}).newRelease || {}).version; QA.render(); });
+  // Uninstall Timbrescope, from the installed app's menu: what goes and what stays is asked of the app as the dialog opens, and
+  // again when it refuses (something started meanwhile)
+  const uninstallAsk = async () => { const info = await call(() => QA.get('/api/v1/uninstall')); if (info) { QA.S.ui.uninstall = { info }; QA.render(); } };
+  QA.on('uninstall-open', () => { QA.S.ui.uninstallKeep = false; return uninstallAsk(); });
+  QA.on('uninstall-cancel', () => { if (QA.S.ui.uninstall && QA.S.ui.uninstall.busy) return; QA.S.ui.uninstall = null; QA.render(); });
+  QA.on('uninstall-go', async () => {
+    const u = QA.S.ui.uninstall;
+    if (!u || u.busy || u.info.refused) return;
+    u.busy = true; QA.render();
+    if (!(await call(() => QA.post('/api/v1/uninstall', { confirm: 'Timbrescope', keepSettings: !!QA.S.ui.uninstallKeep })))) await uninstallAsk();
+  });
   QA.on('pref-follow', (t) => call(() => QA.patch('/api/v1/prefs', { followRuns: t.dataset.v === 'true' })));
   QA.on('limit-handle', () => {});
   QA.on('curve-handle', () => {});
@@ -2918,6 +2933,7 @@
     if (e.key === 'Escape') {
       if (QA.S.ui.topic && QA.S.ui.topicIn) { QA.closeTopic(); return; }
       if (QA.S.server && QA.S.server.quitAsk) { QA.actions['quit-answer']({ dataset: { v: 'keep' } }); return; }     // Escape keeps it running
+      if (QA.S.ui.uninstall) { QA.actions['uninstall-cancel'](); return; }
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
       else if (QA.S.ui.creator && QA.S.ui.topic) { QA.closeTopic(); return; }
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;

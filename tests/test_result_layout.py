@@ -34,7 +34,7 @@ def test_the_result_layout_is_in_the_state_is_set_over_the_api_and_holds_after_a
         before = c.state()["rev"]
         assert c.set_prefs(resultLayout="ledger")["resultLayout"] == "ledger"
         s = c.state()
-        assert s["prefs"] == {"openLastAtStart": False, "followRuns": True, "resultLayout": "ledger"} and s["rev"] > before      # (a window follows)
+        assert s["prefs"] == {"openLastAtStart": False, "followRuns": True, "resultLayout": "ledger", "checkForRelease": True} and s["rev"] > before      # (a window follows)
         c.new_project("Layout", dut="none")                                          # the app's, not a project's
         assert c.state()["prefs"]["resultLayout"] == "ledger"
     finally:
@@ -57,7 +57,7 @@ def test_an_unknown_layout_is_refused_as_any_bad_value_and_the_one_in_force_stay
         assert e.value.status == 400 and e.value.code == "bad_request" and "resultLayout" in str(e.value)
         if isinstance(value, str):
             assert "'columns', 'ledger'" in str(e.value), str(e.value)
-        assert c.state()["prefs"] == {"openLastAtStart": False, "followRuns": True, "resultLayout": "ledger"}        # nothing of the refused request
+        assert c.state()["prefs"] == {"openLastAtStart": False, "followRuns": True, "resultLayout": "ledger", "checkForRelease": True}        # nothing of the refused request
     finally:
         stop()
 
@@ -68,7 +68,7 @@ def test_a_stored_layout_this_version_does_not_know_is_read_as_the_default(tmp_p
     kept = [p for p in (tmp_path / "config").iterdir() if p.is_file() and '"ledger"' in p.read_text(encoding="utf-8")]
     assert len(kept) == 1, kept
     kept[0].write_text(kept[0].read_text(encoding="utf-8").replace('"ledger"', '"matrix"'), encoding="utf-8")
-    assert Store(tmp_path / "data", config_dir=tmp_path / "config").prefs() == {"openLastAtStart": False, "followRuns": False, "resultLayout": "columns"}
+    assert Store(tmp_path / "data", config_dir=tmp_path / "config").prefs() == {"openLastAtStart": False, "followRuns": False, "resultLayout": "columns", "checkForRelease": True}
 
 
 def test_the_choice_has_its_names_on_the_list_and_its_topic_in_the_guide():

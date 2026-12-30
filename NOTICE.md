@@ -63,9 +63,7 @@ which fact comes from which.
 ## Packages the program needs
 
 None of these is in this repository. For a checkout, `pip` and Homebrew install them (README, Install), each under its
-own licence. The app in the disk image holds all but pytest and pytest-xdist, of PyInstaller only the start program, and
-with them Python itself and the packages and libraries that they need in turn. Their licences are in the app, in
-`Contents/Resources/licences`.
+own licence.
 
 | Package | Used for | Licence |
 |---|---|---|
@@ -75,3 +73,38 @@ with them Python itself and the packages and libraries that they need in turn. T
 | Matplotlib | The graphs in reports and in the pictures the API gives | Matplotlib's licence, which is based on the PSF licence |
 | pytest, pytest-xdist | Running the tests | MIT |
 | PyInstaller | Building the app in the disk image | GPL-2.0-or-later, with an exception that allows programs under any licence to be built with it |
+
+## What is inside the app in the disk image
+
+The app holds the parts below, unchanged. Their licence texts are in the app, in `Contents/Resources/licences`, one folder for
+each; that of Python also has the texts of some libraries that the app leaves out. Exact versions, with checksums:
+`scripts/installer_requirements.txt` for the packages, [docs/testing.md](docs/testing.md#the-installer) for Python and
+libusb.
+
+| Part | Licence | Source |
+|---|---|---|
+| Python 3.13, as python-build-standalone builds it | PSF-2.0 | <https://github.com/python/cpython>, <https://github.com/astral-sh/python-build-standalone> |
+| In that Python: OpenSSL | Apache-2.0 | <https://github.com/openssl/openssl> |
+| … libffi, Expat | MIT | <https://github.com/libffi/libffi>, <https://github.com/libexpat/libexpat> |
+| … mpdecimal | BSD-2-Clause | <https://www.bytereef.org/mpdecimal/> |
+| … libuuid, libedit | BSD-3-Clause | <https://sourceforge.net/projects/libuuid/>, <https://thrysoee.dk/editline/> |
+| … bzip2 | bzip2-1.0.6 | <https://sourceware.org/bzip2/> |
+| … liblzma (XZ Utils) | 0BSD | <https://github.com/tukaani-project/xz> |
+| … zlib-ng | Zlib | <https://github.com/zlib-ng/zlib-ng> |
+| libusb, a library of its own beside the package that loads it | LGPL-2.1-or-later | <https://github.com/libusb/libusb> |
+| libusb1 (python-libusb1) | LGPL-2.1-or-later | <https://github.com/vpelletier/python-libusb1> |
+| NumPy | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 | <https://github.com/numpy/numpy> |
+| In NumPy: OpenBLAS with LAPACK | BSD-3-Clause | <https://github.com/OpenMathLib/OpenBLAS> |
+| … libgfortran, libgcc | GPL-3.0-or-later, with the GCC Runtime Library Exception | <https://gcc.gnu.org> |
+| … libquadmath | LGPL-2.1-or-later | <https://gcc.gnu.org> |
+| Matplotlib, with the DejaVu and STIX fonts | Matplotlib's licence, which is based on the PSF licence; the fonts' own | <https://github.com/matplotlib/matplotlib> |
+| Pillow, with the image libraries in its package (libjpeg-turbo, libtiff, OpenJPEG, Little CMS, libwebp, libavif, libxcb, libXau, XZ Utils, zlib-ng) | MIT-CMU; the licences of the libraries are in Pillow's licence file | <https://github.com/python-pillow/Pillow> |
+| ContourPy, kiwisolver, cycler, python-dateutil | BSD-3-Clause | <https://github.com/contourpy/contourpy>, <https://github.com/nucleic/kiwi>, <https://github.com/matplotlib/cycler>, <https://github.com/dateutil/dateutil> |
+| fontTools, pyparsing | MIT | <https://github.com/fonttools/fonttools>, <https://github.com/pyparsing/pyparsing> |
+| packaging | Apache-2.0 or BSD-2-Clause | <https://github.com/pypa/packaging> |
+| pywebview | BSD-3-Clause | <https://github.com/r0x0r/pywebview> |
+| bottle | MIT | <https://github.com/bottlepy/bottle> |
+| proxy_tools | MIT (its package has no licence text) | <https://github.com/jtushman/proxy_tools> |
+| typing_extensions | PSF-2.0 | <https://github.com/python/typing_extensions> |
+| PyObjC (core, Cocoa, WebKit, UniformTypeIdentifiers) | MIT | <https://github.com/ronaldoussoren/pyobjc> |
+| PyInstaller's start program | GPL-2.0-or-later, with an exception that allows programs under any licence to be built with it | <https://github.com/pyinstaller/pyinstaller> |

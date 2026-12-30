@@ -95,6 +95,14 @@ def test_a_start_that_fails_shows_an_alert_with_the_cause(tmp_path, body, code, 
     assert alerts == [[f"Timbrescope stopped with an error ({code})", cause + "\n\nWhat it said is at the end of ~/.timbrescope/app.log."]]
 
 
+def test_the_app_keeps_matplotlib_s_font_list_with_its_own_files(tmp_path):
+    env = {**os.environ, "HOME": str(tmp_path)}
+    env.pop("MPLCONFIGDIR", None)
+    code = "import os\nfrom app import installed as I\nI.open_app = lambda args: print(os.environ['MPLCONFIGDIR']) or 0\nI.main([])"
+    r = subprocess.run([sys.executable, "-c", code], env=env, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert r.stdout.strip() == str(tmp_path / ".timbrescope" / "matplotlib"), r.stderr
+
+
 def test_no_alert_without_a_window_or_when_another_timbrescope_runs(tmp_path):
     from app import __main__ as M
     assert I.ALREADY_RUNNING == M.ALREADY_RUNNING
@@ -191,7 +199,7 @@ def test_a_missing_libusb_is_said(tmp_path, monkeypatch):
     with pytest.raises(MI.CannotBuild, match="No libusb at"):
         MI.find_libusb(tmp_path / "libusb-1.0.dylib")
     monkeypatch.setattr(MI, "LIBUSB_AT", ())
-    with pytest.raises(MI.CannotBuild, match="brew install libusb"):
+    with pytest.raises(MI.CannotBuild, match="--libusb <file>"):
         MI.find_libusb()
     (tmp_path / "libusb-1.0.dylib").write_bytes(b"x")
     assert MI.find_libusb(tmp_path / "libusb-1.0.dylib").is_file()
@@ -205,6 +213,54 @@ def test_the_oldest_macos_is_read_from_the_load_commands():
             "Load command 10\n      cmd LC_VERSION_MIN_MACOSX\n  cmdsize 16\n  version 10.9\n      sdk 11.0\n")
     assert MI.built_for(said) == ["14.0", "10.9"]
     assert MI.macos_needed([]) == MI.OLDEST_MACOS == "13.3"
+
+
+def test_a_file_that_needs_a_newer_macos_fails_the_build_by_name(monkeypatch, tmp_path, capsys):
+    build = "Load command 8\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos {}\n      sdk 15.5\n"
+    said = {"a.so": build.format("11.0"), "b.so": build.format("13.3"), "numpy.so": build.format("14.0"), "none.so": "Load command 1\n",
+            "both.so": build.format("11.0") + build.format("13.4")}
+    assert MI.too_new(said, "13.3", said.get) == [("numpy.so", "14.0"), ("none.so", "no figure"), ("both.so", "13.4")]
+    assert MI.too_new(["numpy.so", "both.so"], "14.0", said.get) == [] and MI.too_new(["a.so"], "9.10", said.get) == [("a.so", "11.0")]
+
+    # the build as a whole, up to that check: no image, and the file named with its figure
+    def packaged(work, libusb, version, macos):
+        assert macos == "13.3"
+        app = work / "Timbrescope.app"
+        app.mkdir()
+        return app
+    for name in ("check_machine", "check_packages"):
+        monkeypatch.setattr(MI, name, lambda: None)
+    (tmp_path / MI.LIBUSB).write_bytes(b"x")
+    monkeypatch.setattr(MI, "package", packaged)
+    monkeypatch.setattr(MI, "program_files", lambda app: [app / "numpy.so"])
+    monkeypatch.setattr(MI, "load_commands", lambda p: said[p.name])
+    monkeypatch.setattr(MI.too_new, "__defaults__", (lambda p: said[p.name],))
+    monkeypatch.setattr(MI, "finish", lambda *a: pytest.fail("it went on"))
+    out = tmp_path / "out"
+    assert MI.main(["--as-is", "--out", str(out), "--libusb", str(tmp_path / MI.LIBUSB)]) == 1
+    err = capsys.readouterr().err
+    assert "need a newer macOS than 13.3" in err and "numpy.so: 14.0" in err and list(out.iterdir()) == []
+    for bad in ("13.2", "x", "13.3-beta"):
+        with pytest.raises(SystemExit):
+            MI.main(["--min-macos", bad])
+
+
+def test_python_and_libusb_go_in_only_with_their_licences(monkeypatch, tmp_path):
+    base, usb = tmp_path / "python", tmp_path / "libusb"
+    for p, text in ((base / "licenses" / "LICENSE.openssl-3.txt", "O"), (base / "lib" / "python3.13" / "LICENSE.txt", "P"), (usb / "COPYING", "U"), (usb / "lib" / MI.LIBUSB, "x")):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    monkeypatch.setattr(MI.sys, "base_prefix", str(base))
+    monkeypatch.setattr(MI.importlib.metadata, "distributions", lambda: [])
+    at = lambda app: {str(p.relative_to(app / "Contents" / "Resources" / "licences")) for p in app.rglob("*") if p.is_file()}      # noqa: E731
+    assert MI.add_licences(tmp_path / "1.app", [], usb / "lib" / MI.LIBUSB) == ["libusb", "Python"]
+    assert at(tmp_path / "1.app") == {"Python/LICENSE.openssl-3.txt", "libusb/COPYING"}
+    (base / "licenses" / "LICENSE.openssl-3.txt").unlink()
+    MI.add_licences(tmp_path / "2.app", [], usb / "lib" / MI.LIBUSB)
+    assert at(tmp_path / "2.app") == {"Python/LICENSE.txt", "libusb/COPYING"}
+    (usb / "COPYING").unlink()
+    with pytest.raises(MI.CannotBuild, match="No licence of libusb"):
+        MI.add_licences(tmp_path / "3.app", [], usb / "lib" / MI.LIBUSB)
 
 
 def test_a_library_from_elsewhere_on_the_mac_is_found():

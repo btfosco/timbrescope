@@ -16,6 +16,8 @@ import json
 import threading
 from typing import List, Optional, Tuple
 
+from dac.native import installed_app
+
 from . import settings as ST
 
 Item = Optional[tuple]                               # (title, command, key, with Shift[, with Option]); None: a separator
@@ -38,7 +40,15 @@ HELP: List[Item] = [("Guide", "guide", "/", False), None, ("A First Measurement"
                     ("Typing Values", "topic-typing", "", False), ("Arranging the Window", "topic-arrange", "", False),
                     ("Safety with Valve Gear", "topic-hb_safety", "", False)]
 MENUS = [("Measure", MEASURE), ("Go", GO), ("Arrange", VIEW), ("Help", HELP)]
+# the installed app's own command, in the menu named after the app: not in a checkout, which has nothing to uninstall
+APP: List[Item] = [("Uninstall Timbrescope", "uninstall", "", False)]
+APP_MENU = "__app__"                                 # what pywebview calls that menu: it puts the items under About
 MERGE_INTO_VIEW = "Arrange"                          # this menu's items go into the View menu that is already there
+
+
+def menus() -> list:
+    """MENUS, and in the installed app its own command."""
+    return MENUS + ([(APP_MENU, APP)] if installed_app() else [])
 
 
 FOLLOW_EVERY_S = 0.7                                 # how often the page is asked what its commands could do
@@ -47,7 +57,7 @@ _items: dict = {}                                    # command -> its NSMenuItem
 
 def commands() -> dict:
     """{title: command} for every item."""
-    return {it[0]: it[1] for _, items in MENUS for it in items if it}
+    return {it[0]: it[1] for _, items in menus() for it in items if it}
 
 
 def plan(state: Optional[dict]) -> dict:
@@ -128,7 +138,7 @@ def build(window) -> list:
             threading.Thread(target=go, name="qa403-menu", daemon=True).start()
         run.__name__ = "menu_" + "".join(ch if ch.isalnum() else "_" for ch in command)
         return run
-    return [Menu(title, [MenuSeparator() if it is None else MenuAction(it[0], send(it[1])) for it in items]) for title, items in MENUS]
+    return [Menu(title, [MenuSeparator() if it is None else MenuAction(it[0], send(it[1])) for it in items]) for title, items in menus()]
 
 
 def polish() -> List[str]:
@@ -147,8 +157,8 @@ def polish() -> List[str]:
         it = main.itemAtIndex_(i)
         tops[str(it.submenu().title() if it.submenu() is not None and it.submenu().title() else it.title())] = it
     n = 0
-    for title, _ in MENUS:
-        top = tops.get(title)
+    for title, _ in menus():
+        top = main.itemAtIndex_(0) if title == APP_MENU else tops.get(title)      # (the app's own is the first)
         sub = top.submenu() if top is not None else None
         if sub is None:
             continue

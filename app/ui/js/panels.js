@@ -2002,6 +2002,9 @@
           R.txt('Projects folder', baseName((QA.S.server.app || {}).dataDir), 'var(--text-2)', 'projects_folder', null, reveal((QA.S.server.app || {}).dataDir)), R.txt('Version', (QA.S.server.app || {}).version || '', 'var(--text-2)', 'app_version'),
           actRow('Script and sequence runs', 'follow_runs', 'pref-follow', follows, [{ v: true, label: 'Follow' }, { v: false, label: 'Stay' }], 'follow', 's-h-pref-follow')],
           [follows ? 'Follows' : 'Stays', follows ? 'var(--accent-weak)' : 'transparent', follows ? 'var(--accent)' : 'var(--text-3)']),
+        // (what was found: said whether or not its line over the page was closed)
+        panel('New releases', 'new_releases', [actRow('Check at startup', 'new_releases', 'pref-release', (QA.S.server.prefs || {}).checkForRelease !== false, [{ v: true, label: 'On' }, { v: false, label: 'Off' }], 'newRelease', 's-h-release',
+          QA.releaseWords() ? QA.releaseWords() + '.' : '')]),
         panel('Appearance', 'appearance', [
           actRow('Appearance', 'appearance', 'theme', QA.S.ui.theme, [{ v: 'dark', label: 'Dark' }, { v: 'light', label: 'Light' }, { v: 'auto', label: 'Auto' }], 'theme', 's-h-appearance', QA.S.ui.theme === 'auto' ? 'Follows the Mac' : ''),
           actRow('Date format', 'date_format', 'dates', QA.S.ui.dates, [{ v: 'Auto', label: 'System setting' }, { v: 'ISO', label: '2026-11-11' }, { v: 'Day first', label: '11 Nov 2026' }, { v: 'Month first', label: 'Nov 11, 2026' }], 'dates', 's-h-dates', 'Today is ' + QA.fmtDay(new Date().toISOString(), true))]),
@@ -2353,7 +2356,7 @@
   const STACKS = {
     session: { left: ['Project', 'Save a copy', 'Runs between projects', 'Settings & sharing', 'Other projects'] },
     signal: { over: ['Wiring'], left: ['Generator outputs', 'Generator reference', 'Device under test'] },
-    analyzer: { left: ['Analyzer characterisation', 'Connection', 'Front panel'] },
+    analyzer: { left: ['Analyzer characterisation', 'Connection', 'New releases', 'Front panel'] },
     dac: { left: ['Signal source', 'Format', 'Acquisition'] },
     nmod: { left: ['Signal source'] }, oob: { left: ['Signal source'] }, jtest: { left: ['Signal source'] },
     lowlevel: { left: ['Signal source'] },

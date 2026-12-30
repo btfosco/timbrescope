@@ -8,7 +8,7 @@ It names modules and functions, not line numbers. Sizes and counts are of versio
 
 **On this page:** [Packages](#the-three-packages) · [The driver](#the-driver-in-layers) ·
 [Safety](#where-safety-is-enforced) · [Simulation](#what-is-simulated) · [The app](#the-app) ·
-[The installed app](#the-installed-app) · [Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
+[The installed app](#the-installed-app) · [New releases](#the-question-for-a-newer-release) · [Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
 [Names](#a-map-of-names) · [Modules of app/](#modules-of-app-whose-names-do-not-say-what-they-hold) ·
 [QA403 assumptions](#where-a-qa403-is-assumed) · [Known, not yet put right](#known-and-not-yet-put-right)
 
@@ -120,6 +120,8 @@ the packages, the libusb library and the compiled helper library, and puts it in
 | The compiled helper library | Compiled on first use into the cache (`dac/native/__init__.py`) | Compiled when the app is built, and loaded from the app (`BUILT_IN`) after the same known-answer check. No compiler is looked for and no cache is used: `TIMBRESCOPE_NATIVE_DIR` and `TIMBRESCOPE_NATIVE_CC` have no effect. `TIMBRESCOPE_NATIVE=off` works as ever. |
 | A process that the program starts (`sys.executable -m NAME`: the guard of an audio device's settings, the parts of the self-test) | Python | The app's own program, which runs the modules listed in `MODULES` in `app/installed.py`. A new module that is started this way must be added there; `tests/test_installer.py` checks it. |
 | libusb | Homebrew's | In the app, beside the `usb1` package, which looks there first |
+| Matplotlib's list of the Mac's fonts | `~/.matplotlib`, shared with other programs | `~/.timbrescope/matplotlib` (`MPLCONFIGDIR`, set by `app/installed.py`), so that all that the app writes is its own |
+| Uninstall Timbrescope | Not there | In the app's own menu (`APP` in `app/menus.py`) |
 | The build in `GET /api/v1` | The commit | None: the version alone |
 
 A module that is imported by a name made at run time is found too, because the build script names every module of the
@@ -127,6 +129,31 @@ three packages. A new kind of file that the program reads must be in the package
 
 The app has an ad-hoc signature, which Apple silicon requires of every program. It is not signed by a developer and not
 notarized.
+
+**The identifier.** Both the installed app and the launcher that `scripts/make_app.py` makes for a checkout have the
+identifier `com.btfosco.timbrescope`. macOS sorts these things by an app's identifier: which app opens when it is asked for by name
+(with both on one Mac, either may), what the person has allowed it, such as access to Documents, and, in `~/Library`, the folders
+`WebKit`, `Caches`, `HTTPStorages` and `Saved Application State` and the file in `Preferences`. The window's own memory (layout,
+appearance, date format, folded cards) is the web view's, under `WebKit`. The installed app's data there goes by this
+identifier. The launcher only starts Python, and the window then belongs to Python, so a checkout's data is under
+`org.python.python`. Each of the two therefore remembers its window for itself. The settings, which are in `~/.timbrescope`,
+are the same for both.
+
+**Uninstalling** (`app/uninstall.py`). `POST /api/v1/uninstall` checks that nothing runs, plays or is held, and quits the
+app. The files are moved last, when `main()` in `app/__main__.py` has shut everything down, because anything written
+later would make the folders again. `ITEMS` is the whole list of what is moved besides the app. Each place is looked at first:
+a link, another user's file, or a folder with a project in it stays where it is, and the person is told. If the app starts
+to write to a new place, add it to `ITEMS` and to "Remove it" in the README. Under pytest the function refuses the account's
+own home folder.
+
+## The question for a newer release
+
+`app/releases.py` holds it all: the host and the repository (the only place that names them), the comparison of versions, and
+what is accepted as an answer. `Controller.look_for_release` asks once, on a thread of its own, as the app opens with its window,
+and the answer goes into the state as `newRelease`. A release's page is shown as a link only if it is a page of this
+repository's releases. `TIMBRESCOPE_UPDATE_CHECK=off` turns the question off; an address that starts with `http://127.0.0.1`
+is asked in GitHub's place, also with `--headless`. The tests and `scripts/check_installer.py` use these two, and never ask
+GitHub.
 
 ## What is stored where
 
@@ -227,11 +254,13 @@ The pages have short ids, used as settings groups, in routes and in file names:
 | `outside.py` | Sweeps whose tones come from an external source |
 | `present.py`, `present_*.py` | What a result page shows, one module for each group of pages |
 | `reads.py` | Reads saved recordings in the background, so that the window does not wait |
+| `releases.py` | Asks GitHub for the latest release |
 | `readings.py` | A run's results as rows of text, for the report, the CSV and the API |
 | `reanalyse.py` | Analyses a saved run again from its recording |
 | `runpage.py` | A result page as the PDF and the CSV draw it |
 | `shown.py` | The last changes of wording before a text is shown |
 | `terms.py` | Reads the list of names, `app/ui/terms.json` |
+| `uninstall.py` | Moves the installed app and what it saved for itself to the Trash |
 | `titlebar.py`, `menus.py`, `plots.py` | The window's title bar; the menu bar; graphs drawn in Python for pictures and reports |
 
 ## Where a QA403 is assumed
