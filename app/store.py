@@ -2196,6 +2196,8 @@ class Store:
             return {"checkForRelease": False}, f"it is damaged: {e}"
         try:
             json.dumps(saved, allow_nan=False)             # (the state could not be sent with it)
+        except RecursionError:
+            return {"checkForRelease": False}, "it is nested too deeply"
         except ValueError:
             return {"checkForRelease": False}, "it holds a value that is no finite number"
         return (saved, "") if isinstance(saved, dict) else ({"checkForRelease": False}, "it holds no preferences")
