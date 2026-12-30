@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -243,6 +244,12 @@ def _over_peak(*parts: Any) -> Optional[str]:
     return _W.minus(f"{PEAK_WHAT}the test signal{'s' if many else ''} {said} reach{'' if many else 'es'} up to "
                     f"{of(max(over.values()), ' of full modulation')} over {_FG.MOD_WINDOW} bits in a row, and the limit is "
                     f"{of(_T.DSD_MOD_LIMIT)}. {'They were' if many else 'It was'} played unchanged")
+
+
+def peak_share(departure: str) -> Optional[str]:
+    """The largest window that _over_peak's departure names, as it names it ("22/28"); None for any other departure."""
+    m = re.match(re.escape(PEAK_WHAT) + r".*? up to (\d+/\d+) of full modulation", str(departure))
+    return m.group(1) if m else None
 
 
 def _peak_marked(readings: List[Reading], start: int, parts: Iterable[Any], stop: Optional[int] = None) -> None:

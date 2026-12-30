@@ -1791,7 +1791,9 @@ def _fixed_cell(r: Dict[str, Any], spec: Tuple[str, str, int, bool]) -> str:
 
 def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Optional[float]) -> Dict[str, Any]:
     """Every step a row: its frequency (or level), then each quantity's figure per channel, at each level read; a cell
-    the run did not read is a dash; a step whose figures are bounds, limited or not judged says so in its note."""
+    the run did not read is a dash; a step whose figures are bounds, limited or not judged, or whose DSD test signal passes
+    the Scarlet Book's peak modulation limit, says so in its note."""
+    from dac.meas.dsd import peak_share
     codes = STEP_CODES[m]
     cols = []                                       # (code, level, channel, header group, sub)
     for code, (name, unit, dp, signed) in codes.items():
@@ -1862,6 +1864,12 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
                 ways = list(dict.fromkeys(w.split("|")[0] for w in who if w.split("|")[0]))
                 names = list(dict.fromkeys(w.split("|")[1] for w in who))
                 said.append(" ".join(x for x in (", ".join(ways), ", ".join(names)) if x) + ": " + key)
+        # a DSD step played over the peak modulation limit: its share as the reading's own departure gives it
+        over = next((share for code, lv, c, group, sub in cols
+                     for d in (((by.get(code) or {}).get((xc(c), lv)) or {}).get(c) or {}).get("departures") or ()
+                     if (share := peak_share(d))), None)
+        if over:
+            said.append(f"test signal over the Scarlet Book's peak modulation limit ({over})")
         said = list(dict.fromkeys(said))
         row.append("; ".join(said))
         rows.append(row)
