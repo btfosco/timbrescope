@@ -167,17 +167,18 @@ Two more are conventions that every test follows, not locks:
 
 ## The installer
 
-The disk image is built and checked by hand, on a Mac with Apple silicon. Neither is part of the test suite or of the
-release check: `tests/test_installer.py` tests only what needs no build (which compiled library the app loads, how it
+The disk image is built and checked by hand, on a Mac with Apple silicon. Neither step is part of the test suite or the
+release check. `tests/test_installer.py` tests only what needs no build (which compiled library the app loads, how it
 starts, what goes in, what the build script refuses).
 
-**The environment.** The app needs the newest macOS that one of its files was built for. Homebrew's Python and libusb are
-built for the macOS of the Mac they are installed on, so they don't serve. These steps make an environment whose files all
-run on macOS 13.3, in a new folder of its own, and install nothing anywhere else. They download from GitHub and PyPI; the build script
-itself downloads nothing. `C` is a clean checkout. The compiler comes from Apple's command line tools (`xcode-select --install`).
+**The environment.** The oldest macOS that the app supports is set by the file that was built for the newest version.
+Homebrew's Python and libusb are built for the macOS version of the Mac where they are installed, so they can't be used
+here. These steps make an environment whose files all run on macOS 13.3, in a new folder of its own, and install nothing
+anywhere else. They download from GitHub and PyPI; the build script itself downloads nothing. `C` is a clean checkout. The
+compiler comes from Apple's command line tools (`xcode-select --install`).
 
-Give the three blocks in one Terminal window, one after the other. Each stops at the first step that fails. Then find out why, and
-don't go on to the next one.
+Run the three blocks in one Terminal window, one after the other. Each stops at the first step that fails. If one fails,
+find the cause before you run the next.
 
 ```sh
 C=~/timbrescope; P=cpython-3.13.18+20261215-aarch64-apple-darwin
@@ -195,8 +196,8 @@ END
 shasum -a 256 -c archives.txt)
 ```
 
-It must say OK three times. The next block unpacks Python itself, the licences of what is built into it, and libusb, and makes the
-environment:
+The output must show OK three times. The next block unpacks Python itself, the licences of what is built into it, and
+libusb, and makes the environment:
 
 ```sh
 (set -e; cd "${B:?}"
@@ -220,15 +221,15 @@ env -i PATH="$B/env/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$B" TMPDIR="$B" LC_
 - The three checksums are the publishers': `SHA256SUMS` on python-build-standalone's release page, and the one that
   Homebrew's formula has for libusb's release. `scripts/installer_requirements.txt` has one for each package, and pip refuses any
   other file.
-- NumPy is the one large package that is built here from its source, in about a minute. NumPy's own files leave a choice of two:
-  the one for macOS 14 and later uses Apple's Accelerate, as a checkout does, and the one for macOS 11 and later has OpenBLAS.
-  With OpenBLAS the app was slower and its last digits differed from a checkout's, and with them now and then a word near a limit.
-  Accelerate's present interface is there from macOS 13.3 on, so the build is for that macOS. The build script refuses a NumPy
-  with another library.
-- The main ones are `pyinstaller==6.22.3`, `numpy==2.5.4`, `matplotlib==3.11.2`, `pywebview==6.2.1`, `pyobjc-core==13.0` and
+- NumPy is the one large package that is built here from its source, in about a minute. NumPy publishes two builds: the one
+  for macOS 14 and later uses Apple's Accelerate, as a checkout does, and the one for macOS 11 and later has OpenBLAS. With
+  OpenBLAS the app was slower, its last digits differed from a checkout's, and now and then a result near a limit passed in
+  one and failed in the other. Accelerate's current interface requires macOS 13.3, so NumPy is built for that version. The
+  build script refuses a NumPy with another library.
+- The main packages are `pyinstaller==6.22.3`, `numpy==2.5.4`, `matplotlib==3.11.2`, `pywebview==6.2.1`, `pyobjc-core==13.0` and
   `libusb1==3.4.0`. The build script refuses an environment in which any package of the list has another version.
-- libusb and NumPy are compiled with nothing of your own environment (`env -i`), for Apple silicon alone. A call of something that macOS
-  13.3 does not have is an error. The build script compiles the helper library in the same way.
+- libusb and NumPy are compiled for Apple silicon only, without your environment variables (`env -i`). A call to a function
+  that macOS 13.3 does not have is an error. The build script compiles the helper library in the same way.
 - For a newer version of a part, change its version and its checksum together. PyInstaller's version is in
   `pyproject.toml` too. `tests/test_installer.py` compares the three places.
 
@@ -244,13 +245,13 @@ echo "$O")
 
 | Step | What it shows |
 |---|---|
-| `make_installer.py` | Builds the app and the image. It looks at every program file in the app, and once more at those of the app in the finished image: for arm64 only, built for no newer macOS than `--min-macos` (13.3 unless given), with a valid ad-hoc signature, and loading only libraries of macOS and files that are in the app. A link that leads out of the app, a module of NumPy's linear algebra that loads another library than Apple's Accelerate, or a tool that could not look, is a failure too. Otherwise there is no image, and the files are named. Beside the image it writes `Timbrescope-<version>-arm64.build.json`, the build record: the commit, the archives and packages with their versions and checksums, the compiler and the SDK. |
-| `check_installer.py` | Takes the app out of the image, looks at its program files again, and starts it three times with no window, on the simulated analyzer and with its sound off, in a sandbox without Homebrew, the developer tools and this checkout, with an empty home folder outside which it can write nothing. It takes one Level & distortion run and one DAC check, which must use the library built into the app, makes a report and quits. A stand-in on this Mac takes GitHub's place: a newer release must be found, this version must not be taken for one, and with the question turned off nothing may be asked. No request may be able to uninstall the app. Last, the script itself moves the app and what it saved into a folder in the Trash's place, with the app's own function for it. The last line is `INSTALLER CHECK PASSED` or `INSTALLER CHECK FAILED`. |
-| A person | The window, which neither script opens: start the app with a double-click and look. Then the steps in the [README](../README.md#from-the-disk-image) on a Mac that has never had Timbrescope, with the image downloaded, because macOS asks its question only about a downloaded app. Then Uninstall Timbrescope in the app's menu, on a Mac whose settings may go: that the app moves itself once a person has answered is tried nowhere else in the installed app. |
+| `make_installer.py` | Builds the app and the image. It looks at every program file in the app, and once more at those of the app in the finished image: for arm64 only, built for no newer macOS than `--min-macos` (13.3 unless given), with a valid ad-hoc signature, and loading only libraries of macOS and files that are in the app. A link that leads out of the app, a module of NumPy's linear algebra that loads another library than Apple's Accelerate, or a check that could not run, is also a failure. If anything fails, no image is written, and the files are listed. Beside the image it writes `Timbrescope-<version>-arm64.build.json`, the build record: the commit, the archives and packages with their versions and checksums, the compiler and the SDK. |
+| `check_installer.py` | Takes the app out of the image, looks at its program files again, and starts it three times with no window, on the simulated analyzer and with its sound off, in a sandbox without Homebrew, the developer tools and this checkout, with an empty home folder outside which it can write nothing. It takes one Level & distortion run and one DAC check, which must use the library built into the app, makes a report and quits. A local test server replaces GitHub. The app must report a newer release, must not report its own version as newer, and must send no request when the check is turned off. No request may be able to uninstall the app. Finally, the script uses the app's own uninstall function to move the app and its data to a folder that stands for the Trash. The last line is `INSTALLER CHECK PASSED` or `INSTALLER CHECK FAILED`. |
+| A person | The window, which neither script opens. Start the app with a double-click and look at its pages. Then the steps in the [README](../README.md#from-the-disk-image) on a Mac that has never had Timbrescope, with the image downloaded, because macOS asks its question only about a downloaded app. Then choose Uninstall Timbrescope in the app's menu, on a Mac whose settings you can lose. No script tests this step in the installed app. |
 
-**The oldest macOS.** The build script writes the largest figure it finds into the app and prints it. Keep "What you need" in
-the README equal to it. That every file is built for macOS 13.3 does not show that the app works there: that takes a Mac
-with that macOS.
+**The oldest macOS.** The build script writes the highest macOS version it finds into the app and prints it. Keep "What you
+need" in the README in step with it. Files built for macOS 13.3 do not prove that the app works on it. Test it on a Mac with
+that version.
 
 ## Checks on a real analyzer
 

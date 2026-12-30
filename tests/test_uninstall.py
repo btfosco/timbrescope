@@ -99,9 +99,8 @@ def test_the_list_is_this_one():
 def test_the_readme_lists_what_goes_and_nothing_else():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     part = text[text.index("## Remove it"):]
-    part = part[:part.index("\n## ")]
-    assert re.findall(r"^\s*- `~/([^`]+)`", part, re.M) == PINNED
-    assert "`~/Library/Caches/Timbrescope`" not in re.findall(r"^\s*- (`[^`]+`)", part, re.M)
+    part = part[:part.index("Before you uninstall:")]
+    assert re.findall(r"`~/([^`]+)`", part) == PINNED                # (the first with the app, the others in a list)
 
 
 def test_the_app_goes_first_then_all_that_is_its_own_and_nothing_else(mac, tmp_path):

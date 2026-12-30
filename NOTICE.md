@@ -40,8 +40,8 @@ of the program does. The audio-device route, which plays to the computer's audio
 
 The compiled library (the inner loops of the DSD modulator and the resampler, and the part that hands samples to an audio
 device) is the program's own code. It is built from the one C source file under `dac/native/`, `dacnative.c`, with no
-third-party code in it. From a checkout, each computer builds it for itself, into a cache folder; the app in the disk
-image holds it. It is never in this repository.
+third-party code in it. When you run from a checkout, your computer builds it into a cache folder. The app in the disk image
+includes it. It is never in this repository.
 
 The standards and format specifications the DAC measurements follow are cited by clause, not included: AES17-2020
 (Audio Engineering Society), ITU-R BS.468-4 (International Telecommunication Union), the Super Audio CD System
@@ -62,8 +62,8 @@ which fact comes from which.
 
 ## Packages the program needs
 
-The licences named here are those of the packages, not of Timbrescope itself. None of these is in this repository. For a checkout, `pip` and Homebrew install them (README, Install), each under its
-own licence.
+The licences named here are those of the packages, not of Timbrescope itself. None of these packages is in this repository.
+For a checkout, `pip` and Homebrew install them (README, Install), each under its own licence.
 
 | Package | Used for | Licence |
 |---|---|---|
@@ -78,8 +78,8 @@ own licence.
 
 The licences named here are those of the parts that the app holds, not of Timbrescope itself.
 
-The app holds the parts below, unchanged. Their licence texts are in the app, in `Contents/Resources/licences`, one folder for
-each; that of Python also has the texts of some libraries that the app leaves out. Exact versions, with checksums:
+The app holds the parts below, unchanged. Their licence texts are in the app, in `Contents/Resources/licences`, one folder
+for each. Python's folder also has the texts of some libraries that are not in the app. Exact versions and checksums are in
 `scripts/installer_requirements.txt` for the packages, [docs/testing.md](docs/testing.md#the-installer) for Python and
 libusb.
 
@@ -87,13 +87,13 @@ libusb.
 |---|---|---|
 | Python 3.13, as python-build-standalone builds it | PSF-2.0 | <https://github.com/python/cpython>, <https://github.com/astral-sh/python-build-standalone> |
 | In that Python: OpenSSL | Apache-2.0 | <https://github.com/openssl/openssl> |
-| … libffi, Expat | MIT | <https://github.com/libffi/libffi>, <https://github.com/libexpat/libexpat> |
-| … mpdecimal | BSD-2-Clause | <https://www.bytereef.org/mpdecimal/> |
-| … libuuid, libedit | BSD-3-Clause | <https://sourceforge.net/projects/libuuid/>, <https://thrysoee.dk/editline/> |
-| … bzip2 | bzip2-1.0.6 | <https://sourceware.org/bzip2/> |
-| … liblzma (XZ Utils) | 0BSD | <https://github.com/tukaani-project/xz> |
-| … zlib-ng | Zlib | <https://github.com/zlib-ng/zlib-ng> |
-| libusb, a library of its own beside the package that loads it | LGPL-2.1-or-later | <https://github.com/libusb/libusb> |
+| In that Python: libffi, Expat | MIT | <https://github.com/libffi/libffi>, <https://github.com/libexpat/libexpat> |
+| In that Python: mpdecimal | BSD-2-Clause | <https://www.bytereef.org/mpdecimal/> |
+| In that Python: libuuid, libedit | BSD-3-Clause | <https://sourceforge.net/projects/libuuid/>, <https://thrysoee.dk/editline/> |
+| In that Python: bzip2 | bzip2-1.0.6 | <https://sourceware.org/bzip2/> |
+| In that Python: liblzma (XZ Utils) | 0BSD | <https://github.com/tukaani-project/xz> |
+| In that Python: zlib-ng | Zlib | <https://github.com/zlib-ng/zlib-ng> |
+| libusb (a separate library file) | LGPL-2.1-or-later | <https://github.com/libusb/libusb> |
 | libusb1 (python-libusb1) | LGPL-2.1-or-later | <https://github.com/vpelletier/python-libusb1> |
 | NumPy | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 | <https://github.com/numpy/numpy> |
 | Matplotlib, with the DejaVu and STIX fonts | Matplotlib's licence, which is based on the PSF licence; the fonts' own | <https://github.com/matplotlib/matplotlib> |
@@ -106,4 +106,4 @@ libusb.
 | proxy_tools | MIT (its package has no licence text) | <https://github.com/jtushman/proxy_tools> |
 | typing_extensions | PSF-2.0 | <https://github.com/python/typing_extensions> |
 | PyObjC (core, Cocoa, WebKit, UniformTypeIdentifiers) | MIT | <https://github.com/ronaldoussoren/pyobjc> |
-| PyInstaller's start program | GPL-2.0-or-later, with an exception that allows programs under any licence to be built with it | <https://github.com/pyinstaller/pyinstaller> |
+| PyInstaller's bootloader | GPL-2.0-or-later, with an exception that allows programs under any licence to be built with it | <https://github.com/pyinstaller/pyinstaller> |

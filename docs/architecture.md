@@ -8,7 +8,7 @@ It names modules and functions, not line numbers. Sizes and counts are of versio
 
 **On this page:** [Packages](#the-three-packages) · [The driver](#the-driver-in-layers) ·
 [Safety](#where-safety-is-enforced) · [Simulation](#what-is-simulated) · [The app](#the-app) ·
-[The installed app](#the-installed-app) · [New releases](#the-question-for-a-newer-release) · [Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
+[The installed app](#the-installed-app) · [New releases](#the-check-for-newer-releases) · [Storage](#what-is-stored-where) · [One run](#one-run-from-a-click-to-a-saved-result) ·
 [Names](#a-map-of-names) · [Modules of app/](#modules-of-app-whose-names-do-not-say-what-they-hold) ·
 [QA403 assumptions](#where-a-qa403-is-assumed) · [Known, not yet put right](#known-and-not-yet-put-right)
 
@@ -115,15 +115,15 @@ the packages, the libusb library and the compiled helper library, and puts it in
 
 | | From a checkout | In the installed app |
 |---|---|---|
-| The way in | `python -m app`, or the launcher script that `scripts/make_app.py` writes | `app/installed.py`. It does what that launcher does: `--front-if-running`, `~/.timbrescope/app.log`, an alert with the cause when a start fails. |
+| Entry point | `python -m app`, or the launcher script that `scripts/make_app.py` writes | `app/installed.py`. It does what that launcher does: `--front-if-running`, `~/.timbrescope/app.log`, an alert with the cause when a start fails. |
 | The program's own files (`app/ui/`, `app/recipes/`) | Beside the modules that read them | The same: the package data named in `pyproject.toml` lies in the same folders in the app. No code asks which case it is. |
-| The compiled helper library | Compiled on first use into the cache (`dac/native/__init__.py`) | Compiled when the app is built, and loaded from the app (`BUILT_IN`) after the same known-answer check. No compiler is looked for and no cache is used: `TIMBRESCOPE_NATIVE_DIR` and `TIMBRESCOPE_NATIVE_CC` have no effect. `TIMBRESCOPE_NATIVE=off` works as ever. |
+| The compiled helper library | Compiled on first use into the cache (`dac/native/__init__.py`) | Compiled when the app is built, and loaded from the app (`BUILT_IN`) after the same known-answer check. No compiler is looked for and no cache is used: `TIMBRESCOPE_NATIVE_DIR` and `TIMBRESCOPE_NATIVE_CC` have no effect. `TIMBRESCOPE_NATIVE=off` still works. |
 | A process that the program starts (`sys.executable -m NAME`: the guard of an audio device's settings, the parts of the self-test) | Python | The app's own program, which runs the modules listed in `MODULES` in `app/installed.py`. A new module that is started this way must be added there; `tests/test_installer.py` checks it. |
 | libusb | Homebrew's | In the app, beside the `usb1` package, which looks there first |
 | Matplotlib's list of the Mac's fonts | `~/.matplotlib`, shared with other programs | `~/.timbrescope/matplotlib` (`MPLCONFIGDIR`, set by `app/installed.py`), so that all that the app writes is its own |
 | NumPy | The wheel that pip chooses: on macOS 14 and later the one that uses Apple's Accelerate for linear algebra | The same version, built from its source for macOS 13.3, also with Accelerate. NumPy's own wheel for macOS 11 and later has OpenBLAS instead: it is slower here and gives other last digits, so results would differ from a checkout's. |
 | Uninstall Timbrescope | Not there | In the app's own menu (`APP` in `app/menus.py`), and not with `--headless` |
-| An older macOS than the app is built for | Not looked at | `app/installed.py` says so in an alert before anything else is loaded |
+| A macOS older than the app supports | Not checked | `app/installed.py` says so in an alert before anything else is loaded |
 | Without the compiled helper library | The slow reference code runs, and each run's record says so | The same, and the app says it at every start, in its log and in a line in the window (the state's `app.slow`) |
 | The build in `GET /api/v1` | The commit | None: the version alone |
 
@@ -134,43 +134,46 @@ The app has an ad-hoc signature, which Apple silicon requires of every program. 
 notarized.
 
 **The identifier.** Both the installed app and the launcher that `scripts/make_app.py` makes for a checkout have the
-identifier `com.btfosco.timbrescope`. macOS sorts these things by an app's identifier: which app opens when it is asked for by name
-(with both on one Mac, either may), what the person has allowed it, such as access to Documents, and, in `~/Library`, the folders
-`WebKit`, `Caches`, `HTTPStorages` and `Saved Application State` and the file in `Preferences`. The window's own memory (layout,
-appearance, date format, folded cards) is the web view's, under `WebKit`. The installed app's data there goes by this
-identifier. The launcher only starts Python, and the window then belongs to Python, so a checkout's data is under
-`org.python.python`. Each of the two therefore remembers its window for itself. The settings, which are in `~/.timbrescope`,
-are the same for both.
+identifier `com.btfosco.timbrescope`. macOS uses the identifier for three things:
+
+- which app opens by name (with both on one Mac, either may open)
+- the permissions that the user has given it, such as access to Documents
+- its data in `~/Library`, in `WebKit`, `Caches`, `HTTPStorages`, `Saved Application State` and `Preferences`
+
+The window's own memory (layout, appearance, date format, folded cards) is the web view's, under `WebKit`. The installed
+app's data there goes by this identifier. The launcher only starts Python, and the window then belongs to Python, so a
+checkout's data is under `org.python.python`. The two therefore keep separate window settings. The settings, which are in
+`~/.timbrescope`, are the same for both.
 
 **Uninstalling** (`app/uninstall.py`). Only a person can start it: the menu calls `Uninstalling.chosen` itself, and macOS's own
 alert asks. No HTTP route, window command or option carries it out or prepares it. The steps:
 
-1. `check` decides everything before anything is moved. It either refuses, with a cause and a remedy, or gives a plan that has the
-   device and file number of each thing to move. It refuses the whole where anything is not plainly the app's own: a link, another
-   user's file, a folder with a project in it, a folder that it can't read. The running app adds what speaks against it
-   (`Controller.uninstall_refusal`, `AppServer.nothing_at_work`): a job, a held audio device, settings still to be put back, a
-   request under way that writes something, another Timbrescope.
-2. The app shuts down as it always does, but its server goes on answering who runs here, so that another start finds it. If the
-   shutdown fails or something does not end in time, nothing is moved.
+1. `check` decides everything before anything is moved. It either refuses, with a cause and a remedy, or gives a plan that
+   has the device and file number of each thing to move. It refuses to uninstall if anything is not clearly the app's own: a
+   link, another user's file, a folder with a project in it, a folder that it can't read. The running app adds its own
+   reasons to refuse (`Controller.uninstall_refusal`, `AppServer.nothing_at_work`): a job, a held audio device, settings
+   still to be put back, a request under way that writes something, another Timbrescope.
+2. The app shuts down as it always does, but its server keeps answering `GET /api/v1`, so that another copy that is started
+   can find it. If the shutdown fails or something does not end in time, nothing is moved.
 3. `finish` checks everything again. `carry_out` moves the app first, and nothing else if that fails. The numbers are compared once
    more just before each move. No module may be imported from here on, because the app's own files are in the Trash.
 
 The app to move is the one that this process was started from (`remember_start`, at the very beginning). `ITEMS` is the whole list of
 what is moved besides it, and `WRITTEN` the names that the app writes at the top of `~/.timbrescope`: with any other name there,
 that folder stays. If the app starts to write a new file there, add it to `WRITTEN`; if it writes to a new place, add that to `ITEMS`
-and to "Remove it" in the README. Tests hold all three. For the account's own home folder only this Mac's Trash is used, and
+and to "Remove it" in the README. Tests check all three. For the account's own home folder only this Mac's Trash is used, and
 under pytest the function refuses that home folder.
 
-## The question for a newer release
+## The check for newer releases
 
-`app/releases.py` holds it all: the host and the repository (the only place that names them), the comparison of versions, and
-what is accepted as an answer. `Controller.look_for_release` asks once, on a thread of its own, as the app opens with its window,
-and the answer goes into the state as `newRelease`. No redirect is followed, a draft or a pre-release is not offered, and the
-whole question has 5 seconds, the look-up of the host's name included. The link to the release's page is made from its
-tag, never taken from the answer. It is an ordinary link with `target="_blank"`, which pywebview opens in the default browser. A
-preference that can't be read counts as off. `TIMBRESCOPE_UPDATE_CHECK=off` turns the question off; an address on this Mac, `http://127.0.0.1:PORT`,
-is asked in GitHub's place, also with `--headless`. The tests and `scripts/check_installer.py` use these two. Under pytest the app
-never asks GitHub, whatever the variable says.
+`app/releases.py` contains all of this: the host and the repository (the only place that names them), the comparison of
+versions, and what is accepted as an answer. `Controller.look_for_release` asks once, on a thread of its own, as the app
+opens with its window, and the answer goes into the state as `newRelease`. No redirect is followed, a draft or a pre-release
+is not offered, and the whole request is limited to 5 seconds, including the DNS lookup. The link to the release's page is
+made from its tag, never taken from the answer. It is an ordinary link with `target="_blank"`, which pywebview opens in the
+default browser. A preference that can't be read counts as off. `TIMBRESCOPE_UPDATE_CHECK=off` turns the check off; if it is
+set to an address on this Mac, `http://127.0.0.1:PORT`, that address is asked instead of GitHub, also with `--headless`. The
+tests and `scripts/check_installer.py` use these two. Under pytest the app never asks GitHub, whatever the variable says.
 
 ## What is stored where
 
@@ -277,7 +280,7 @@ The pages have short ids, used as settings groups, in routes and in file names:
 | `runpage.py` | A result page as the PDF and the CSV draw it |
 | `shown.py` | The last changes of wording before a text is shown |
 | `terms.py` | Reads the list of names, `app/ui/terms.json` |
-| `uninstall.py` | Moves the installed app and what it saved for itself to the Trash |
+| `uninstall.py` | Moves the installed app and its own data to the Trash |
 | `titlebar.py`, `menus.py`, `plots.py` | The window's title bar; the menu bar; graphs drawn in Python for pictures and reports |
 
 ## Where a QA403 is assumed

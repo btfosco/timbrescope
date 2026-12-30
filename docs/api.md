@@ -165,10 +165,11 @@ adds a line to `events.log` and exits 0, with no alert. When that can't be done,
 `api.json`), or its window didn't come forward within 3 s (one still starting whose window isn't open by then). Any other start (from the command line without the option,
 or a headless one: `--headless` wins over `--front-if-running`) is refused as above.
 
-The app from the disk image (`scripts/make_installer.py`) does the same without a launcher. Its program,
+The app from the disk image (`scripts/make_installer.py`) behaves in the same way, without a launcher. Its program,
 `Timbrescope.app/Contents/MacOS/Timbrescope`, takes the options below, and what it prints goes to `~/.timbrescope/app.log`.
-With `-m app` or `-m app.client` first it stands in for `python -m app` and `python -m app.client`, so a Mac without Python can
-use the client from the shell: `/Applications/Timbrescope.app/Contents/MacOS/Timbrescope -m app.client status`.
+With `-m app` or `-m app.client` as the first arguments, it works like `python -m app` or `python -m app.client`. You can
+therefore use the client on a Mac without Python:
+`/Applications/Timbrescope.app/Contents/MacOS/Timbrescope -m app.client status`.
 
 Options: `--port N` (default 8403; a free port is used if a program other than Timbrescope holds it), `--projects-dir PATH` (the projects folder,
 default `~/Documents/Timbrescope`; `--data-dir` is the same option's older name, and `dataDir` its name in the API),
@@ -417,7 +418,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | Field | What |
 |---|---|
 | `rev` | A number that goes up at every change |
-| `app` | `{version, build, dataDir, projectsFolder, installed, slow}`; `installed` is true in the app from the disk image, false when the app runs from a checkout; `slow` is a sentence where the installed app can't use its compiled library, so that DAC measurements are calculated much more slowly, else `null` |
+| `app` | `{version, build, dataDir, projectsFolder, installed, slow}`; `installed` is true in the app from the disk image, false when the app runs from a checkout; `slow` is a message if the installed app can't use its compiled library, which makes DAC calculations much slower. Otherwise it is `null` |
 | `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS, unitLabel, rateWait` |
 | `project` (also as `session`) | `{id, name, path, who, created, fields, runs}`, or `null` with no project open |
 | `closeRefused` | Since 0.54.0: why `POST /project/close` would be refused now, as `{code, say}`, or `null`. `say` is the message that the refusal would give (a measurement runs, a report is being written). It is `null` with no project open. The window's Projects button is off while it is set. The same checks run again when you close the project |
@@ -439,7 +440,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `dac` | The DAC as set up, as `GET /api/v1/dac`: the source, the device and whether it is held, the last DAC check's path checks, L1, L2, the gain, the clock, `restorePending` and `silent` (see [The DAC check, and what GET /dac says](#the-dac-check-and-what-get-dac-says)) |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns, resultLayout, checkForRelease}` |
-| `newRelease` | A release of Timbrescope that is newer than the one running, `{version, url, have}`: its version, its page on GitHub, and the version running; else `null`, also when GitHub was not asked or gave no answer. See the preference `checkForRelease` |
+| `newRelease` | A release of Timbrescope that is newer than the one running, `{version, url, have}`: its version, its page on GitHub and the version that is running. It is `null` if there is no newer release, or if GitHub was not asked or did not answer. See the preference `checkForRelease` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be recalculated, whatever the cause (a run, an analysis setting, the mains frequency, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call, and a read of the run's recording that has brought what it was for: see [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path)): fetch `GET /results/{m}` again when it changes |
 | `reading` | What is being read of a saved run's recording just now, off the window's path: `[{page, run, for, state, since}]`, `for` one of `analysis` (the run on show recalculated under today's settings), `spectrum` (a DAC tone's spectrum drawn from its raw capture), `axis` (a spectrum's columns for today's frequency axis), `zoom` (a zoomed stretch) and `overlay` (a run laid over the graph, analysed as the page is set); `state` `waiting` (behind another of the same kind) or `reading`. See [Reading a run's recording](#reading-a-runs-recording-off-the-windows-path) |
 | `readsLanded` | Per measurement, how many of those reads have brought its page something; each moves its stamp too (the window's overlays follow the stamp less this count) |
@@ -8028,8 +8029,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
 - `PATCH /api/v1/prefs` `{openLastAtStart?: bool, followRuns?: bool, resultLayout?, checkForRelease?: bool}`. `followRuns` (on unless turned off; in the window
   under Scripts and the API on the Analyzer page): the window goes to whatever starts running. The state carries the
   preferences as `prefs`.
-  Saved preferences that can't be read are kept as `prefs.unreadable.json` in the app's own folder (then `-2`, `-3` ...), and the
-  defaults take their place, with `checkForRelease` off; the app's log says so.
+  Saved preferences that can't be read are kept as `prefs.unreadable.json` in the app's own folder (then
+  `prefs.unreadable-2.json` and so on). The defaults are used, with `checkForRelease` off, and the app's log says so.
   `resultLayout` (Result layout in the window, under the button Cards): the layout of the results on every measurement
   page, `"columns"` (Stacked columns, the default) or `"ledger"` (Ledger, one result per row). Any other value is
   refused with 400 `bad_request`. It applies to every measurement page. With `"columns"`, Level & distortion shows its
@@ -8038,8 +8039,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   `checkForRelease` (Check at startup in the window, under New releases on the Analyzer page; on unless turned off): when the
   app opens with its window, it asks `api.github.com` once, in the background, for the latest release. It sends its own name and
   version and nothing else, follows no redirect, and gives up after 5 seconds in all. The state's `newRelease` then names a newer one,
-  never a draft or a pre-release. With `--headless` GitHub is not asked, nor where the preference can't be read. The app
-  downloads and installs nothing. A change applies from the next start.
+  never a draft or a pre-release. GitHub is not asked with `--headless`, or if the preference can't be read. The app
+  downloads and installs nothing. A change takes effect the next time the app is opened.
 - `POST /api/v1/dialog` `{start?, kind?, types?, name?}` → `{path}` (`null` if cancelled; for `project`, `{path, folder}`, with `folder` true if it is a folder): ask the person at the window to
   choose a folder (`kind` `folder`, the default), a file to open (`open`), where to save one (`save`) or, since 0.56.0, a project's folder or
   its `.zip` (`project`). Only with a window (409 `no_window` when headless): from a script, give paths.
@@ -8257,7 +8258,7 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
   (`question` null when nothing would stop; `asked` the question out now, or `null`). Nothing else asks:
   `POST /api/v1/quit`, the signals, a logout, restart or shut-down, and the headless app quit at once.
 
-- Uninstalling the installed app is not in the API. Only a person can do it, with Uninstall Timbrescope in the app's own menu
+- The API can't uninstall the app. Use Uninstall Timbrescope in the Timbrescope menu
   ([README](../README.md#remove-it)). While it is under way, every request but `GET /api/v1` is refused with 409 `busy`.
 
 ## Errors
