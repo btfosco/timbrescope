@@ -344,7 +344,7 @@ def test_a_file_that_needs_a_newer_macos_fails_the_build_by_name(monkeypatch, tm
         app = work / "Timbrescope.app"
         app.mkdir()
         return app
-    for name in ("check_machine", "check_packages"):
+    for name in ("check_machine", "check_packages", "check_numpy"):
         monkeypatch.setattr(MI, name, lambda: None)
     (tmp_path / MI.LIBUSB).write_bytes(b"x")
     monkeypatch.setattr(MI, "package", packaged)
