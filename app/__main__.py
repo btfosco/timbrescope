@@ -709,7 +709,7 @@ def _shut_down(ctl, srv, cause: str, code: int, answering: bool = False) -> list
     left at rest and let go, the API stopped (not with `answering`: the caller does it), then the exit code in the log.
     Runs once. What of it failed or did not end in time, in words; a second call says that it was the second."""
     if ctl in _ended:
-        return ["it was shut down from elsewhere"]
+        return ["it had already been shut down"]
     _ended.add(ctl)
     ctl.stopping(cause)
     trouble = []
@@ -836,7 +836,7 @@ def _no_folder(root: Path, e: OSError) -> str:
     once whether an app may use the Documents folder, and refuses it from then on where the answer was no."""
     what = f"{APP_NAME} can’t use its projects folder {root}: {e.strerror or e}."
     if isinstance(e, PermissionError) and Path.home() / "Documents" in [root, *root.parents]:
-        what += f" In System Settings, under Privacy & Security, let {APP_NAME} use the Documents folder. Then open it again."
+        what += f" In System Settings, under Privacy & Security, allow {APP_NAME} to use the Documents folder. Then open {APP_NAME} again."
     return what
 
 

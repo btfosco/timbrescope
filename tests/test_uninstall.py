@@ -129,10 +129,10 @@ def test_a_name_that_is_in_the_trash_already_is_not_written_over(mac, tmp_path):
 def test_a_file_of_somebody_else_s_leaves_the_settings_folder_where_it_is(mac):
     (mac / ".timbrescope" / "my notes.txt").write_text("mine")
     done = UN.carry_out(look(mac))
-    why = "it holds files that Timbrescope did not put there (my notes.txt)"
+    why = "it contains files that Timbrescope did not create (my notes.txt)"
     assert done.left == [(mac / ".timbrescope", why)] and done.moved == [mac / APP] + [mac / p for p in PINNED if p != ".timbrescope"]
     title, text = UN.done_words(done)
-    assert title == "Timbrescope is uninstalled, but not everything was moved" and f"{mac / '.timbrescope'}: {why}" in text and str(mac / APP) in text
+    assert title == "Timbrescope was uninstalled, but some items were not moved" and f"{mac / '.timbrescope'}: {why}" in text and str(mac / APP) in text
     asked = UN.asked_words(mac, mac / APP, False, mac / "Documents" / "Timbrescope")
     assert f"{mac / '.timbrescope'}: {why}" in asked.split("These stay:")[1]        # said before the answer too
 
@@ -161,10 +161,10 @@ def test_a_file_that_is_no_sequence_of_the_app_s_keeps_the_settings_folder(mac, 
     else:
         (folder / name).write_bytes(content if isinstance(content, bytes) else content.encode())
     done = UN.carry_out(look(mac))
-    why = f"it holds files that Timbrescope did not put there (recipes/{name})"
+    why = f"it contains files that Timbrescope did not create (recipes/{name})"
     assert done.moved[0] == mac / APP and settings.is_dir()
     text = UN.done_words(done)[1]
-    assert f"{settings}: {why}" in text and "with the Finder" not in text       # (it holds the person's files: no word to throw it away)
+    assert f"{settings}: {why}" in text and "in the Finder" not in text       # (it holds the person's files: no word to throw it away)
     assert f"{settings}: {why}" in UN.asked_words(mac, mac / APP, False, mac / "Documents" / "Timbrescope").split("These stay:")[1]
 
 
@@ -206,7 +206,7 @@ def test_the_finder_is_not_named_for_what_was_left_after_a_replaced_folder(mac):
     assert done.moved == [mac / APP, mac / PINNED[0], mac / PINNED[1]] and [p for p, _ in done.left] == [mac / p for p in PINNED[2:]]
     text = UN.done_words(done)[1]
     assert "Finder" not in text and "Could not be moved" not in text
-    assert f"{at}: it was replaced by another after it was checked" in text and f"{mac / PINNED[3]}: nothing more was moved after {at}" in text
+    assert f"{at}: it was replaced during the uninstall" in text and f"{mac / PINNED[3]}: uninstalling stopped at {at}" in text
 
 
 def test_the_finder_is_named_for_what_an_error_left_alone(mac):
@@ -219,8 +219,8 @@ def test_the_finder_is_named_for_what_an_error_left_alone(mac):
             raise PermissionError(1, "Operation not permitted")
         move(path)
     title, text = UN.done_words(UN.carry_out(plan._replace(move=moved)))
-    by_error, others = text.split("Left where it is:")
-    assert f"Could not be moved:\n{stuck}: Operation not permitted\nYou can move this to the Trash with the Finder." in by_error
+    by_error, others = text.split("Not moved:")
+    assert f"Could not be moved:\n{stuck}: Operation not permitted\nYou can move these items to the Trash in the Finder." in by_error
     assert str(mac / ".timbrescope") in others and "Finder" not in others
 
 
@@ -292,7 +292,7 @@ def test_the_app_that_can_t_be_moved(mac, monkeypatch):
     finally:
         app.parent.chmod(0o755)
     assert e.say == f"You don’t have permission to move {app}." and e.remedy == UN.FINDER == (
-        "Move Timbrescope to the Applications folder with the Finder, open it from there, and choose Uninstall Timbrescope again.")
+        "In the Finder, move Timbrescope to the Applications folder. Open it from there, and choose Uninstall Timbrescope again.")
     app.chmod(0o555)
     try:
         assert "permission to move" in refusal(mac).say
@@ -305,7 +305,8 @@ def test_the_app_that_can_t_be_moved(mac, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(UN.os, "statvfs", lambda p: type("V", (), {"f_flag": os.ST_RDONLY})())
         e = refusal(mac, app=start._replace(bundle=Path("/Volumes/Timbrescope 1/Timbrescope.app")))
-        assert "opened from the disk image" in e.say and e.remedy == "Eject the disk image; nothing was installed from here."
+        assert "running from the disk image" in e.say and e.remedy == (
+            "This copy is not installed. Quit Timbrescope and eject the disk image. To uninstall a copy in the Applications folder, open that copy.")
         assert refusal(mac).remedy == UN.FINDER
 
 
@@ -314,12 +315,12 @@ def test_the_app_is_the_one_that_runs(mac, tmp_path):
     app.rename(tmp_path / "old.app")
     make_app(app.parent)                                             # (a newer one put in its place while it runs)
     e = refusal(mac, app=start)
-    assert "not the one that is running" in e.say and str(app) in e.say
+    assert "was replaced after you opened Timbrescope" in e.say and str(app) in e.say
     # started through a link: to the app, or to a folder on the way
     (tmp_path / "link").symlink_to(app.parent)
     through = UN.started(tmp_path / "link" / "Timbrescope.app" / "Contents" / "MacOS" / "Timbrescope")
     assert through.linked and through.bundle == app and not start_of(mac).linked
-    assert "started through a link" in refusal(mac, app=through).say
+    assert "opened from a symbolic link" in refusal(mac, app=through).say
     other = make_app(tmp_path / "b", "com.example.app")
     assert UN.started(other / "Contents" / "MacOS" / "Timbrescope").bundle is None and UN.started().bundle is None and UN.started("/python").bundle is None
     with pytest.raises(UN.Refused, match="runs from a checkout"):
@@ -335,13 +336,13 @@ def test_what_is_not_plainly_its_own(mac, tmp_path, place):
     at, elsewhere = mac / place, tmp_path / "elsewhere"
     at.rename(elsewhere)
     at.symlink_to(elsewhere)
-    assert f"{at} is a link to another place" in refusal(mac).say
+    assert f"{at} is a symbolic link" in refusal(mac).say
     at.unlink()
     at.symlink_to(at)                                                # a link to itself
-    assert "is a link" in refusal(mac).say
+    assert "is a symbolic link" in refusal(mac).say
     at.unlink()
     at.write_text("x")
-    assert refusal(mac).say == f"{at} is not what Timbrescope writes there."
+    assert refusal(mac).say == f"{at} is not a folder, so Timbrescope did not create it."
     at.unlink()
     elsewhere.rename(at)
     at.chmod(0o555)                                                  # (a folder can't be moved from under a new one without it)
@@ -356,20 +357,20 @@ def test_what_is_not_plainly_its_own(mac, tmp_path, place):
 def test_a_folder_on_the_way_that_is_a_link(mac, tmp_path):
     (mac / "Library").rename(tmp_path / "elsewhere")
     (mac / "Library").symlink_to(tmp_path / "elsewhere")
-    assert f"{mac / 'Library'} is a link" in refusal(mac, keep=True).say
+    assert f"{mac / 'Library'} is a symbolic link" in refusal(mac, keep=True).say
     (mac / "Library").unlink()
     (tmp_path / "elsewhere").rename(mac / "Library")
     start = start_of(mac)
     (mac / "Applications").rename(tmp_path / "apps")
     (mac / "Applications").symlink_to(tmp_path / "apps")
-    assert "a link" in refusal(mac, keep=True, app=start).say
+    assert "a symbolic link" in refusal(mac, keep=True, app=start).say
 
 
 def test_a_loop_of_links_and_any_other_error_is_a_refusal(mac, monkeypatch):
     for err in (RuntimeError("Symlink loop from 'x'"), OSError(5, "Input/output error", "/x")):
         with monkeypatch.context() as m:
             m.setattr(UN, "_own", lambda *a: (_ for _ in ()).throw(err))
-            assert "could not look at everything" in refusal(mac).say
+            assert "could not check all the items" in refusal(mac).say
 
 
 def test_another_user_s_file(mac, monkeypatch):
@@ -391,11 +392,14 @@ def test_a_project_in_it(mac, where):
     for name, folder in (("Old.qa403", True), ("OLD.QA403", True), ("Packed.Qa403", False), ("project.json", False), ("session.json", False), ("Session.JSON", False)):
         (at / name).mkdir() if folder else (at / name).write_text("{}")
         e = refusal(mac)
-        assert "there is a project in it" in e.say and str(at) in e.say, name
+        assert "it contains a project, " in e.say and str(at) in e.say, name
         (at / name).rmdir() if folder else (at / name).unlink()
-    for known in (at, at.parent):                                    # the projects folder itself, there or around it
-        assert "projects" in refusal(mac, projects=[known]).say
-    assert "in a folder with projects" in refusal(mac, projects=[mac]).say
+    # the projects folder itself, there or around it; a project that is not there any more
+    top, cant = mac / (APP if where.startswith(APP) else where), "can’t be moved to the Trash because"
+    assert refusal(mac, projects=[at]).say == f"{top} {cant} it contains {at}, where projects are saved."
+    assert refusal(mac, projects=[top]).say == f"{top} {cant} projects are saved in it."
+    assert refusal(mac, projects=[mac]).say == f"{mac / APP} {cant} it is inside {mac}, where projects are saved."
+    assert refusal(mac, projects=[at / "Gone.qa403"]).say == f"{top} {cant} it contains a project, {at / 'Gone.qa403'}."
     assert look(mac)
 
 
@@ -403,17 +407,17 @@ def test_a_project_in_it(mac, where):
 def test_a_project_around_it(mac, name):
     (mac / "Applications" / name).write_text("{}")
     e = refusal(mac)
-    assert "is in a project" in e.say and str(mac / "Applications") in e.say
+    assert "it is inside a project, " in e.say and str(mac / "Applications") in e.say
     (mac / "Applications" / name).unlink()
     (mac / name).write_text("{}")
-    assert "is in a project" in refusal(mac).say
+    assert "it is inside a project, " in refusal(mac).say
 
 
 def test_an_app_kept_in_a_project_s_folder(mac):
     (mac / "Applications").rename(mac / "Mine.QA403")
     (mac / "Applications").mkdir()
     e = refusal(mac, app=UN.started(mac / "Mine.QA403" / "Timbrescope.app" / "Contents" / "MacOS" / "Timbrescope"))
-    assert "is in a project" in e.say
+    assert "it is inside a project, " in e.say
 
 
 def test_a_folder_in_it_that_can_t_be_read(mac):
@@ -425,7 +429,7 @@ def test_a_folder_in_it_that_can_t_be_read(mac):
             e = refusal(mac)
         finally:
             at.chmod(0o755)
-        assert f"{at} can’t be read" in e.say and "whether there is a project" in e.say
+        assert f"{at} can’t be read" in e.say and "can’t check it for projects" in e.say
         at.rmdir()
 
 
@@ -438,9 +442,9 @@ def test_a_folder_swapped_after_the_check_stays_and_all_after_it(mac, tmp_path):
     (at / "mine").write_text("x")
     done = UN.carry_out(plan)
     assert done.moved == [mac / APP, mac / PINNED[0], mac / PINNED[1]] and [p for p, _ in done.left] == [mac / p for p in PINNED[2:]]
-    assert "replaced by another" in done.left[0][1] and (at / "mine").exists()
+    assert "replaced during the uninstall" in done.left[0][1] and (at / "mine").exists()
     title, text = UN.done_words(done)
-    assert title.startswith("Timbrescope is uninstalled, but") and all(str(p) in text for p in done.moved) and all(f"{p}: {why}" in text for p, why in done.left)
+    assert title.startswith("Timbrescope was uninstalled, but") and all(str(p) in text for p in done.moved) and all(f"{p}: {why}" in text for p, why in done.left)
 
 
 def test_the_app_swapped_after_the_check_stays_and_everything_with_it(mac, tmp_path):
@@ -467,7 +471,7 @@ def test_a_move_that_fails(mac, error):
     assert done.moved == [] and left_in(mac) == before and "was not uninstalled" in UN.done_words(done)[0]
     done = UN.carry_out(fails(mac / PINNED[1]))
     title, text = UN.done_words(done)
-    assert "is uninstalled, but not everything" in title and str(mac / PINNED[1]) in text and not (mac / APP).exists()
+    assert "was uninstalled, but some items" in title and str(mac / PINNED[1]) in text and not (mac / APP).exists()
     if isinstance(error, OSError):                                   # the rest is still its own, and goes
         assert [p for p, _ in done.left] == [mac / PINNED[1]] and "Operation not permitted" in text
     else:                                                            # nobody foresaw it: nothing more is touched
@@ -546,12 +550,12 @@ def test_a_held_audio_device_and_the_outputs(ctl, monkeypatch):
     ctl.patch_settings({"dac": {"source": "Audio device", "device": "sim-slow-filter"}})
     with ctl.lock:
         ctl._dac_hold(ctl.settings)
-    assert "is held for DAC measurements: release it" in against(ctl)
+    assert "is held for DAC measurements. Release it" in against(ctl)
     ctl.dac_release()
     ctl.uninstall_refusal()
     with monkeypatch.context() as m:
         m.setattr(ctl, "_output_on", lambda: "idle tone")
-        assert "The outputs are on (idle tone): turn them off" in against(ctl)
+        assert "The outputs are on (idle tone). Turn them off" in against(ctl)
 
 
 def test_settings_of_a_device_still_to_be_put_back(ctl):
@@ -560,11 +564,11 @@ def test_settings_of_a_device_still_to_be_put_back(ctl):
     p = RS.record_path(folder, "gone-dac")
     RS.atomic_write_json(p, RS.RestoreRecord("gone-dac", "A Lost DAC", {"rate": 48000}, "file:" + str(folder / "sim-devices.json")).to_json())
     said = against(ctl)
-    assert "The settings of A Lost DAC are still to be put back" in said and "Connect the device" in said
+    assert "Timbrescope changed the settings of A Lost DAC for a measurement" in said and "Connect the device" in said
     with pytest.raises(UN.Refused, match="A Lost DAC"):              # and once more, after the shutdown
         ctl.uninstall_records()
     p.write_text("{ torn")
-    assert "can’t be read" in against(ctl) and str(p) in against(ctl)
+    assert "can’t read the saved settings of an audio device" in against(ctl) and str(p) in against(ctl)
     p.unlink()
     ctl.uninstall_refusal()
 
@@ -670,7 +674,7 @@ def test_cancel_leaves_everything_as_it_is(way):
     goes, stays = all_goes.split("These stay:")
     assert re.findall(r"^/.*", goes, re.M) == [str(home / p) for p in [APP] + PINNED]
     assert re.findall(r"^/.*", stays, re.M) == [f"{folder} (your projects folder)"]
-    assert "source checkout on this Mac uses the same settings" in all_goes and "source checkout" not in kept
+    assert "from a source checkout on this Mac, it will lose these settings too" in all_goes and "source checkout" not in kept
     assert "presets" in all_goes and "sequences" in all_goes and "characterisation" in all_goes
 
 
@@ -709,12 +713,12 @@ def test_what_the_question_said_would_stay_stays(way):
         return answer
     way.ask = meanwhile
     way.chosen()
-    assert way.told == [] and f"{folder}: it holds files" in way.asked[0][1].split("These stay:")[1]
+    assert way.told == [] and f"{folder}: it contains files" in way.asked[0][1].split("These stay:")[1]
     way.finish()
     assert not (way.home / APP).exists() and (folder / "prefs.json").exists()
     (title, text), = way.said
-    assert title == "Timbrescope is uninstalled, but not everything was moved"
-    assert f"{folder}: the question listed it among what stays" in text and "with the Finder" not in text
+    assert title == "Timbrescope was uninstalled, but some items were not moved"
+    assert f"{folder}: it was listed as staying" in text and "in the Finder" not in text
 
 
 def test_another_settings_folder_than_the_one_there_at_the_answer_stays(way):
@@ -728,7 +732,7 @@ def test_another_settings_folder_than_the_one_there_at_the_answer_stays(way):
     way.finish()
     assert not (way.home / APP).exists() and (folder / "events.log").exists()
     text = way.said[0][1]
-    assert f"{folder}: it was replaced by another after you had answered" in text and "with the Finder" not in text
+    assert f"{folder}: it was replaced after you chose Uninstall" in text and "in the Finder" not in text
 
 
 def test_a_settings_folder_made_after_the_answer_stays(way):
@@ -740,7 +744,7 @@ def test_a_settings_folder_made_after_the_answer_stays(way):
     # (the running app may have made it again by itself, before the answer)
     way.answered = way.answered._replace(targets=[t for t in way.answered.targets if t.path != folder])
     way.finish()
-    assert folder.is_dir() and f"{folder}: it was made after you had answered" in way.said[0][1]
+    assert folder.is_dir() and f"{folder}: it was created after you chose Uninstall" in way.said[0][1]
 
 
 @pytest.mark.parametrize("keep", [False, True])
@@ -776,7 +780,7 @@ def test_a_link_put_in_a_window_file_s_place_while_the_app_closes_moves_nothing(
     prefs.unlink()
     prefs.symlink_to(tmp_path / "mine")
     way.finish()
-    assert way.said[0][0] == "Timbrescope was not uninstalled" and "is a link to another place" in way.said[0][1]
+    assert way.said[0][0] == "Timbrescope was not uninstalled" and "is a symbolic link" in way.said[0][1]
     assert (way.home / APP).exists() and prefs.is_symlink()
 
 
@@ -792,7 +796,7 @@ def test_a_folder_that_held_another_s_file_when_the_person_answered_stays(way):
     way.chosen()
     (folder / "my notes.txt").unlink()
     way.finish()
-    assert folder.is_dir() and f"{folder}: it held files that Timbrescope did not put there when you answered" in way.said[0][1]
+    assert folder.is_dir() and f"{folder}: when you chose Uninstall, it contained files that Timbrescope did not create" in way.said[0][1]
 
 
 def test_nothing_goes_that_the_question_did_not_name(way):
@@ -820,11 +824,11 @@ def test_what_starts_while_the_question_is_up_stops_it(way):
 def test_another_timbrescope_on_this_mac(way, monkeypatch):
     way.another = lambda: {"pid": 77, "port": 8499}
     way.chosen()
-    assert "Another Timbrescope is running on this Mac (pid 77, port 8499)" in way.told[0][1] and "Quit it" in way.told[0][1] and way.asked == []
+    assert "Another copy of Timbrescope is running on this Mac (pid 77, port 8499)" in way.told[0][1] and "Quit it" in way.told[0][1] and way.asked == []
     # one that came up between the answer and the end: nothing is moved either
     way.keep = True
     way.finish()
-    assert way.said[0][0] == "Timbrescope was not uninstalled" and "Another Timbrescope" in way.said[0][1] and (way.home / APP).exists()
+    assert way.said[0][0] == "Timbrescope was not uninstalled" and "Another copy of Timbrescope" in way.said[0][1] and (way.home / APP).exists()
     # a program of the same app that is not this process's own
     way.another = lambda: None
     monkeypatch.setattr(UN, "_other_programs", lambda bundle, mine_too: [4711])
@@ -859,7 +863,7 @@ def test_programs_of_the_app_are_found_among_the_processes(tmp_path):
             x.wait()
 
 
-@pytest.mark.parametrize("trouble", [["a measurement had not ended after 10 s"], ["RuntimeError: x"]])
+@pytest.mark.parametrize("trouble", [["a measurement was still running after 10 s"], ["RuntimeError: x"]])
 def test_a_shutdown_that_failed_moves_nothing(way, trouble):
     way.keep = False
     way.finish(trouble)
@@ -874,7 +878,7 @@ def test_the_shutdown_says_what_did_not_end(ctl, monkeypatch):
     monkeypatch.setattr(ctl, "SHUTDOWN_WAIT_S", 0.1)
     ctl.reports_writing += 1
     try:
-        assert MAIN._shut_down(ctl, Srv(), "test", 0) == ["a report or an archive was still being written"]
+        assert MAIN._shut_down(ctl, Srv(), "test", 0) == ["a report or an export was still being written"]
     finally:
         ctl.reports_writing -= 1
 
@@ -889,7 +893,7 @@ def test_the_shutdown_says_what_did_not_end(ctl, monkeypatch):
             raise RuntimeError("stuck")
     broken = Broken()
     assert MAIN._shut_down(broken, Srv(), "test", 0) == ["RuntimeError: stuck"]
-    assert MAIN._shut_down(broken, Srv(), "test", 0, answering=True) == ["it was shut down from elsewhere"]          # (a logout came first: nothing is moved)
+    assert MAIN._shut_down(broken, Srv(), "test", 0, answering=True) == ["it had already been shut down"]          # (a logout came first: nothing is moved)
 
 
 def test_a_stream_that_did_not_stop_and_a_project_not_saved_stop_it(way, monkeypatch):
@@ -986,7 +990,7 @@ def test_the_app_shuts_down_moves_itself_first_and_writes_nothing_after(tmp_path
 
 def test_what_speaks_against_it_is_told_and_the_app_goes_on(tmp_path):
     home, trash, app, said, out = run_it(tmp_path, "all", lambda home: (home / "Applications" / "project.json").write_text("{}"))
-    assert said[0][:2] == ["TOLD", "Timbrescope can’t be uninstalled now"] and "is in a project" in said[0][2] and app.exists() and not trash.exists()
+    assert said[0][:2] == ["TOLD", "Timbrescope can’t be uninstalled now"] and "it is inside a project, " in said[0][2] and app.exists() and not trash.exists()
 
 
 def test_without_a_window_there_is_no_such_command(tmp_path):

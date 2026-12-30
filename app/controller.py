@@ -1611,8 +1611,8 @@ class Controller:
             from dac import native
             why = native.unavailable_reason()
             if why:
-                self.slow = (f"DAC measurements are calculated much more slowly than they should be: {why}. The results are "
-                             "the same to rounding. Install Timbrescope again from the disk image.")
+                self.slow = (f"DAC measurements will take much longer to calculate because {why}. The results are the same, "
+                             "apart from rounding. Install Timbrescope again from the disk image.")
                 self._to_file("app", self.slow)
                 print(self.slow, flush=True)
         self._canned_pub: Optional[List[dict]] = None   # the built-in recipes as listed (they don't change while the app runs)
@@ -3455,12 +3455,12 @@ class Controller:
                 self._need_nothing_running(what)
                 playing = self._output_on()
                 if playing is not None:
-                    raise ApiError(409, "busy", f"The outputs are on ({playing}): turn them off before you {what}.")
+                    raise ApiError(409, "busy", f"The outputs are on ({playing}). Turn them off before you {what}.")
                 if self._exports:
-                    raise ApiError(409, "busy", f"A project is being exported: wait for it before you {what}.")
+                    raise ApiError(409, "busy", f"A project is being exported. Wait until it finishes before you {what}.")
                 if self._dac_held is not None:
                     name = getattr(getattr(self._dac_held["stream"], "device", None), "name", None) or "An audio device"
-                    raise ApiError(409, "busy", f"{name} is held for DAC measurements: release it before you {what}.")
+                    raise ApiError(409, "busy", f"{name} is held for DAC measurements. Release it before you {what}.")
             except ApiError as e:
                 raise UN.Refused(str(e)) from None
         self.uninstall_records()
@@ -3479,14 +3479,14 @@ class Controller:
             names = sorted({rec.device_name or rec.device_id for _, rec in RS.read_records(folder)})
             bad = RS.unreadable(folder)
         except Exception as e:                         # noqa: BLE001
-            raise UN.Refused(f"The records of audio devices’ settings can’t be read ({e}): {folder}.", UN.AGAIN) from None
+            raise UN.Refused(f"Timbrescope can’t read the saved settings of audio devices in {folder} ({e}).", UN.AGAIN) from None
         if bad:
-            raise UN.Refused(f"A record of an audio device’s settings can’t be read: {bad[0]}. The device may still be set as "
-                             "Timbrescope set it.", "Check the device’s volume, rate and mute in Audio MIDI Setup, move the record to "
-                             "another folder, and choose Uninstall Timbrescope again.")
+            raise UN.Refused(f"Timbrescope can’t read the saved settings of an audio device: {bad[0]}. The device may still have the "
+                             "settings that Timbrescope applied.", "Check the device’s volume, sample rate and mute in Audio MIDI Setup. "
+                             "Move the file named above to another folder, and choose Uninstall Timbrescope again.")
         if names:
-            raise UN.Refused(f"The settings of {', '.join(names)} are still to be put back as they were before a measurement.",
-                             "Connect the device and open Timbrescope again: it puts them back as it starts. Then choose Uninstall "
+            raise UN.Refused(f"Timbrescope changed the settings of {', '.join(names)} for a measurement and has not yet restored them.",
+                             "Connect the device, then quit and reopen Timbrescope to restore them. Then choose Uninstall "
                              "Timbrescope again.")
 
     def uninstall_projects(self) -> List[Path]:
@@ -19234,5 +19234,5 @@ class Controller:
                 sess, self.session = self.session, None
                 sess.log_later = None
                 sess.release()
-            return ([f"a measurement had not ended after {self.SHUTDOWN_WAIT_S:.0f} s"] if busy else []) + \
-                   (["a report or an archive was still being written"] if writing else []) + left
+            return ([f"a measurement was still running after {self.SHUTDOWN_WAIT_S:.0f} s"] if busy else []) + \
+                   (["a report or an export was still being written"] if writing else []) + left

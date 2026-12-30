@@ -2199,8 +2199,8 @@ class Store:
         except RecursionError:
             return {"checkForRelease": False}, "it is nested too deeply"
         except ValueError:
-            return {"checkForRelease": False}, "it holds a value that is no finite number"
-        return (saved, "") if isinstance(saved, dict) else ({"checkForRelease": False}, "it holds no preferences")
+            return {"checkForRelease": False}, "it contains a number that is not finite"
+        return (saved, "") if isinstance(saved, dict) else ({"checkForRelease": False}, "it contains no preferences")
 
     def _mend_prefs(self) -> Tuple[str, str]:
         """Preferences that can't be used are kept aside under a name of their own, never over another file, and the defaults take
@@ -2214,7 +2214,7 @@ class Store:
         while os.path.lexists(to):
             to, k = at.with_name(f"prefs.unreadable-{k}.json"), k + 1
         said = f"The preferences ({at.name}) can't be read: {why}. "
-        left = said + "The file is left as it is, the defaults are used, and no newer release is looked for."
+        left = said + "The file was not changed. The default preferences are used, and GitHub is not asked for a newer release."
         try:
             _replace_with(to, lambda f: f.write(at.read_bytes()))
         except OSError as e:
@@ -2225,12 +2225,13 @@ class Store:
             with contextlib.suppress(OSError):         # (the copy: one too many does no harm)
                 to.unlink()
             return left, e.strerror or str(e)
-        return said + f"The file is kept as {to.name}, the defaults are used, and no newer release is looked for until that is turned on again.", ""
+        return said + (f"The file was saved as {to.name}, and the default preferences are used. Check at startup is off until you turn "
+                       "it on again."), ""
 
     def _odd_prefs(self) -> str:
         """The saved preferences whose value is of another type than their default's, for the log ("": none)."""
         odd = [k for k, v in self._saved_prefs()[0].items() if k in DEFAULT_PREFS and type(v) is not type(DEFAULT_PREFS[k])]
-        return f"The preferences (prefs.json) hold a value of the wrong kind for {', '.join(odd)}: " + ", ".join(
+        return f"The preferences file (prefs.json) has a value of the wrong type for {', '.join(odd)}: " + ", ".join(
             f"{k} is off" if k == "checkForRelease" else f"{k} is at its default" for k in odd) + "." if odd else ""
 
     def prefs(self) -> dict:
@@ -2250,8 +2251,9 @@ class Store:
     def set_prefs(self, patch: dict) -> dict:
         left = self._mend_prefs()[1]                       # (damaged while the app ran: kept aside before it is written over)
         if left:
-            raise PrefsLeft(f"The preferences were not changed: {self.config_dir / 'prefs.json'} can't be used, and it could not be "
-                            f"kept aside ({left}). Move that file to another place, then make the change again.")
+            raise PrefsLeft(f"The preferences were not changed. {self.config_dir / 'prefs.json'} is damaged or can't be read, and "
+                            f"Timbrescope could not save a copy of it ({left}). Move that file to another folder, then make the "
+                            "change again.")
         p = self.prefs()
         for k, v in patch.items():
             if k not in DEFAULT_PREFS or not isinstance(v, type(DEFAULT_PREFS[k])):

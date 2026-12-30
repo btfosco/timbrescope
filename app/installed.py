@@ -118,15 +118,15 @@ def open_app(args, run=None, log: Path = LOG, alert=_alert) -> int:
     cause = _last_said(log, start) if code else ""
     _log_line(log, f"exit {code}")
     if code not in (0, ALREADY_RUNNING) and "--headless" not in args:
-        alert(f"{APP_NAME} stopped with an error ({code})",
-              (cause + "\n\n" if cause else "") + "What it said is at the end of ~/.timbrescope/app.log.")
+        alert(f"{APP_NAME} stopped because of an error (code {code})",
+              (cause + "\n\n" if cause else "") + "For details, see the end of ~/.timbrescope/app.log.")
     return code
 
 
 def run_module(name: str, args) -> int:
     """`python -m name args`, for the modules of MODULES: the exit code."""
     if name not in MODULES:
-        print(f"{APP_NAME}'s program runs these modules with -m: {', '.join(MODULES)}; not {name or 'none'}.", file=sys.stderr)
+        print((f"{name} can't be run with -m." if name else "Name a module after -m.") + f" Available modules: {', '.join(MODULES)}.", file=sys.stderr)
         return 2
     sys.argv = [name, *args]
     try:

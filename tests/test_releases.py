@@ -317,7 +317,7 @@ def test_a_preference_of_another_type_takes_the_default(tmp_path):
     c = Controller(Store(tmp_path / "projects", config_dir=config), demo=True)
     try:
         assert c.store.prefs() == {**SR.DEFAULT_PREFS, "checkForRelease": False, "later": 7}
-        line = [x for x in (config / "events.log").read_text(encoding="utf-8").splitlines() if "of the wrong kind" in x]
+        line = [x for x in (config / "events.log").read_text(encoding="utf-8").splitlines() if "of the wrong type" in x]
         assert len(line) == 1 and all(k in line[0] for k in SR.DEFAULT_PREFS)
         assert json.loads((config / "prefs.json").read_text())["later"] == 7 and not list(config.glob("prefs.unreadable*"))
     finally:

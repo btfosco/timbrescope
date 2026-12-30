@@ -51,7 +51,7 @@ WRITTEN = (
 )
 
 ONCE_MORE = f"and choose Uninstall {APP_NAME} again."
-FINDER = f"Move {APP_NAME} to the Applications folder with the Finder, open it from there, {ONCE_MORE}"
+FINDER = f"In the Finder, move {APP_NAME} to the Applications folder. Open it from there, {ONCE_MORE}"
 AGAIN = f"Quit {APP_NAME}, open it again, {ONCE_MORE}"
 
 
@@ -161,30 +161,32 @@ def _project_name(name: str) -> bool:
 
 def _no_project(path: Path, projects: Iterable[Path]) -> None:
     """Refused where a project, or one of the folders in `projects`, lies in `path` or holds it. Every folder in it is read."""
-    move_it = f"Move it to another folder with the Finder, {ONCE_MORE}"
-    move_out = f"Move {path.name} to another folder with the Finder, {ONCE_MORE}"
+    move_it = f"In the Finder, move it to another folder, {ONCE_MORE}"
+    move_out = f"In the Finder, move {path.name} to another folder, {ONCE_MORE}"
+    cant = f"{path} can’t be moved to the Trash because"
     for p in projects:
+        what = f"a project, {p}" if _project_name(p.name) else f"{p}, where projects are saved"
         if _within(p, path):
-            raise Refused(f"{path} would go to the Trash, and there are projects in it: {p}.", move_it)
+            raise Refused(f"{cant} projects are saved in it." if p == path else f"{cant} it contains {what}.", move_it)
         if _within(path, p):
-            raise Refused(f"{path} would go to the Trash, and it is in a folder with projects: {p}.", move_out)
+            raise Refused(f"{cant} it is inside {what}.", move_out)
     for up in path.parents:
         try:
             found = _project_name(up.name) or any(map(_project_file, os.listdir(up)))
         except PermissionError:                        # (a folder this account can't list holds no project of its own)
             continue
         if found:
-            raise Refused(f"{path} would go to the Trash, and it is in a project: {up}.", move_out)
+            raise Refused(f"{cant} it is inside a project, {up}.", move_out)
     if not path.is_dir():
         return
 
     def unread(e: OSError):
-        raise Refused(f"{e.filename or path} can’t be read ({e.strerror}), so {APP_NAME} can’t tell whether there is a project in it.",
-                      f"Give your account permission to read it, {ONCE_MORE}")
+        raise Refused(f"{e.filename or path} can’t be read ({e.strerror}), so {APP_NAME} can’t check it for projects.",
+                      f"Give your account read permission for it, {ONCE_MORE}")
     for at, dirs, files in os.walk(path, onerror=unread):
         for name in dirs + files:
             if _project_name(name) or _project_file(name):
-                raise Refused(f"{path} would go to the Trash, and there is a project in it: {Path(at) / name if _project_name(name) else at}.", move_it)
+                raise Refused(f"{cant} it contains a project, {Path(at) / name if _project_name(name) else at}.", move_it)
 
 
 def _movable(path: Path) -> bool:
@@ -197,15 +199,17 @@ def _the_app(app: Optional[Started]) -> Target:
         raise Refused(f"Only the installed app can be uninstalled. This {APP_NAME} runs from a checkout.")
     at = app.bundle
     if "AppTranslocation" in at.parts:
-        raise Refused(f"macOS opened {APP_NAME} from a temporary copy, and the app itself can’t be found from there.", FINDER)
+        raise Refused(f"macOS is running a temporary copy of {APP_NAME}, so the original app can’t be found.", FINDER)
     if os.statvfs(at).f_flag & os.ST_RDONLY:
         if at.parts[1:2] == ("Volumes",):
-            raise Refused(f"{APP_NAME} was opened from the disk image: {at}.", "Eject the disk image; nothing was installed from here.")
-        raise Refused(f"{APP_NAME} is on a disk that can’t be changed: {at}.", FINDER)
+            raise Refused(f"{APP_NAME} is running from the disk image, {at}.", f"This copy is not installed. Quit {APP_NAME} and eject the disk "
+                          "image. To uninstall a copy in the Applications folder, open that copy.")
+        raise Refused(f"{APP_NAME} is on a read-only disk, {at}.", FINDER)
     if app.linked or os.path.realpath(at) != str(at):
-        raise Refused(f"{APP_NAME} was started through a link: {app.program}.", f"Quit it, open the app itself, {at}, {ONCE_MORE}")
+        raise Refused(f"{APP_NAME} was opened from a symbolic link, {app.program}.",
+                      f"Quit {APP_NAME}, open the original app at {at}, {ONCE_MORE}")
     if identity(at) != app.id:
-        raise Refused(f"The app at {at} is not the one that is running: it was replaced after {APP_NAME} was opened.", AGAIN)
+        raise Refused(f"The app at {at} was replaced after you opened {APP_NAME}.", AGAIN)
     if not _movable(at):
         raise Refused(f"You don’t have permission to move {at}.", FINDER)
     return Target(at, app.id)
@@ -218,17 +222,18 @@ def _own(home: Path, place: str, folder: bool) -> Optional[Target]:
     for part in Path(place).parts:
         path = path / part
         if path.is_symlink():
-            raise Refused(f"{path} is a link to another place, and {APP_NAME} moves nothing through a link.",
-                          f"Remove the link, or put the folder itself in its place, {ONCE_MORE}")
+            raise Refused(f"{path} is a symbolic link. {APP_NAME} does not move linked files or folders.",
+                          f"Replace the link with the original folder, or remove the link, {ONCE_MORE}")
     if not os.path.lexists(path):
         return None
     if not (path.is_dir() if folder else path.is_file()):
-        raise Refused(f"{path} is not what {APP_NAME} writes there.", f"Move it to another folder with the Finder, {ONCE_MORE}")
+        raise Refused(f"{path} is not a {'folder' if folder else 'file'}, so {APP_NAME} did not create it.",
+                      f"In the Finder, move it to another folder, {ONCE_MORE}")
     st = os.lstat(path)
     if st.st_uid != os.getuid():
-        raise Refused(f"{path} belongs to another user of this Mac.", "Ask that user, or whoever looks after this Mac, to remove it.")
+        raise Refused(f"{path} belongs to another user of this Mac.", "Ask that user or an administrator of this Mac to remove it.")
     if not _movable(path):
-        raise Refused(f"You don’t have permission to move {path}.", f"Give your account permission to change it, {ONCE_MORE}")
+        raise Refused(f"You don’t have permission to move {path}.", f"Give your account write permission for it, {ONCE_MORE}")
     return Target(path, (st.st_dev, st.st_ino))
 
 
@@ -247,7 +252,7 @@ def foreign(folder: Path) -> List[str]:
 
 def foreign_words(names: List[str]) -> str:
     few = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
-    return f"it holds files that {APP_NAME} did not put there ({few})"
+    return f"it contains files that {APP_NAME} did not create ({few})"
 
 
 def _into(folder: Path) -> Callable[[Path], None]:
@@ -299,7 +304,7 @@ def check(home, keep: bool, projects: Iterable = (), trash=None, app: Optional[S
             for part in targets[0].path.relative_to(home).parts:
                 at = at / part
                 if at.is_symlink():
-                    raise Refused(f"{at} is a link to another place, and {APP_NAME} moves nothing through a link.", FINDER)
+                    raise Refused(f"{at} is a symbolic link. {APP_NAME} does not move linked files or folders.", FINDER)
         for place, folder, kind in ITEMS:
             if keep and kind in KEPT_WITH_SETTINGS:
                 continue
@@ -314,7 +319,7 @@ def check(home, keep: bool, projects: Iterable = (), trash=None, app: Optional[S
             _no_project(path, projects)
         return Plan(targets, aside, _way(home, trash, targets))
     except (OSError, RuntimeError) as e:               # (pathlib gives a loop of links as a RuntimeError)
-        raise Refused(f"{APP_NAME} could not look at everything that it would move: {_cause(e)}"
+        raise Refused(f"{APP_NAME} could not check all the items to be moved: {_cause(e)}"
                       + (f" ({e.filename})" if getattr(e, "filename", None) else "") + ".", AGAIN) from None
 
 
@@ -324,22 +329,22 @@ def agreed(plan: Plan, answered: Plan, listed: Iterable[Path]) -> Plan:
     where the app itself is not among them.
 
     What is WRITTEN_AT_THE_END, and that alone, need only be listed: macOS and the web view make some of these files, or put new
-    ones in their places, while the app closes, so they would stay behind each time. The question names them "as far as they
-    exist", they hold nothing of the person's, and `plan` has just held each to the same checks as any other (_own). The app
+    ones in their places, while the app closes, so they would stay behind each time. The question names them "if they exist",
+    they hold nothing of the person's, and `plan` has just held each to the same checks as any other (_own). The app
     and the settings folder must be the very ones that were there."""
     listed, was = set(listed), {t.path: t.id for t in answered.targets}
     held = {path for path, _ in answered.aside}
     targets, aside = [], list(plan.aside)
     for t in plan.targets:
-        why = "the question listed it among what stays" if t.path not in listed else \
+        why = "it was listed as staying" if t.path not in listed else \
             "" if t.kind in WRITTEN_AT_THE_END else \
-            f"it held files that {APP_NAME} did not put there when you answered" if t.path in held else \
-            "it was made after you had answered" if t.path not in was else \
-            "it was replaced by another after you had answered" if was[t.path] != t.id else ""
+            f"when you chose Uninstall, it contained files that {APP_NAME} did not create" if t.path in held else \
+            "it was created after you chose Uninstall" if t.path not in was else \
+            "it was replaced after you chose Uninstall" if was[t.path] != t.id else ""
         if not why:
             targets.append(t)
         elif not targets:                              # (the app: the first of all)
-            raise Refused(f"{t.path} is not what you agreed to move to the Trash: {why}.", AGAIN)
+            raise Refused(f"{t.path} was not moved: {why}.", AGAIN)
         else:
             aside.append((t.path, why))
     return plan._replace(targets=targets, aside=aside)
@@ -370,7 +375,7 @@ def carry_out(plan: Plan) -> Done:
             continue
         try:
             if identity(t.path) != t.id:
-                raise Refused("it was replaced by another after it was checked")
+                raise Refused("it was replaced during the uninstall")
             plan.move(t.path)
             moved.append(t.path)
         except BaseException as e:                     # noqa: BLE001  (said in the last alert, whatever it is)
@@ -381,7 +386,7 @@ def carry_out(plan: Plan) -> Done:
             if not moved:
                 stop = "the app was not moved"
             elif not isinstance(e, OSError):
-                stop = f"nothing more was moved after {t.path}"
+                stop = f"uninstalling stopped at {t.path}"
     return Done(moved, left + list(plan.aside), tuple(by_error))
 
 
@@ -395,18 +400,18 @@ def done_words(done: Done, error: str = "") -> Optional[Tuple[str, str]]:
         return None
     failed = [f"{p}: {why}" for p, why in done.left if p in done.by_error]
     others = [f"{p}: {why}" for p, why in done.left if p not in done.by_error]
-    return f"{APP_NAME} is uninstalled, but not everything was moved", "\n\n".join(p for p in (
+    return f"{APP_NAME} was uninstalled, but some items were not moved", "\n\n".join(p for p in (
         "Moved to the Trash:\n" + "\n".join(map(str, done.moved)),
         # (only what an error left is there to be thrown away: another folder holds the person's own files, or may be another's)
-        "Could not be moved:\n" + "\n".join(failed) + "\nYou can move this to the Trash with the Finder." if failed else "",
-        "Left where it is:\n" + "\n".join(others) if others else "",
-        f"What went wrong: {error}." if error else "") if p)
+        "Could not be moved:\n" + "\n".join(failed) + "\nYou can move these items to the Trash in the Finder." if failed else "",
+        "Not moved:\n" + "\n".join(others) if others else "",
+        f"Error: {error}." if error else "") if p)
 
 
 # -- the question --------------------------------------------------------------------------------------------------------
 
 QUESTION = f"Uninstall {APP_NAME}?"
-CHECKOUT_NOTE = (f"A {APP_NAME} that you run from a source checkout on this Mac uses the same settings. It loses them too: your "
+CHECKOUT_NOTE = (f"If you also run {APP_NAME} from a source checkout on this Mac, it will lose these settings too, including your "
                  "presets, your own sequences and the analyzer’s characterisation.")
 
 
@@ -439,9 +444,9 @@ def asked_words(home, app: Optional[Path], keep: bool, projects_folder, named: O
     """The alert's text: what goes to the Trash and what stays, each with its full path, as the switch stands."""
     goes, stays = named or listed(home, app, keep)
     return "\n\n".join(p for p in (
-        f"{APP_NAME} quits, and moves these to the Trash, as far as they exist:\n" + "\n".join(map(str, goes)),
+        f"{APP_NAME} will quit and move these items to the Trash, if they exist:\n" + "\n".join(map(str, goes)),
         "These stay:\n" + "\n".join([f"{projects_folder} (your projects folder)", *stays]),
-        "No project is touched, wherever it is, nor its runs, reports and recordings.",
+        "Your projects are not touched, including their runs, reports and recordings.",
         "" if keep else CHECKOUT_NOTE) if p)
 
 
@@ -528,7 +533,7 @@ def _other_programs(bundle: Path, mine_too: bool) -> List[int]:
     try:
         out = subprocess.run(["/bin/ps", "-axwwo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=10, check=True).stdout
     except (OSError, subprocess.SubprocessError) as e:
-        raise Refused(f"{APP_NAME} could not tell whether another {APP_NAME} is running ({e}).", AGAIN) from None
+        raise Refused(f"{APP_NAME} could not check whether another copy is running ({e}).", AGAIN) from None
     rows = [line.split(None, 2) for line in out.splitlines()]
     return [int(r[0]) for r in rows if len(r) == 3 and r[2].startswith(f"{bundle}/Contents/") and int(r[0]) != os.getpid()
             and (mine_too or int(r[1]) != os.getpid())]
@@ -554,11 +559,11 @@ class Uninstalling:
         r = self.another()
         if r is not None:
             who = ", ".join(f"{k} {r[k]}" for k in ("pid", "port") if r.get(k))
-            raise Refused(f"Another {APP_NAME} is running on this Mac" + (f" ({who})" if who else "") + ".", f"Quit it, {ONCE_MORE}")
+            raise Refused(f"Another copy of {APP_NAME} is running on this Mac" + (f" ({who})" if who else "") + ".", f"Quit it, {ONCE_MORE}")
         until = time.monotonic() + (self.ENDING_S if ended else 0.0)
         while others := _other_programs(_started.bundle, mine_too=ended):
             if time.monotonic() >= until:
-                raise Refused(f"Another {APP_NAME} from {_started.bundle} is running (pid {', '.join(map(str, others))}).", f"Quit it, {ONCE_MORE}")
+                raise Refused(f"Another copy of {APP_NAME} is running from {_started.bundle} (pid {', '.join(map(str, others))}).", f"Quit it, {ONCE_MORE}")
             time.sleep(0.2)
 
     def _look(self, keep: bool) -> Plan:
@@ -623,7 +628,7 @@ class Uninstalling:
                 pass
             trouble = list(trouble)
             if trouble:
-                raise Refused(f"{APP_NAME} did not shut down as it should: {'; '.join(trouble)}.", AGAIN)
+                raise Refused(f"{APP_NAME} did not shut down properly: {'; '.join(trouble)}.", AGAIN)
             self.ctl.uninstall_records()
             self._nobody_else(ended=True)
             plan = check(self.home, self.keep, self.projects, self.trash)

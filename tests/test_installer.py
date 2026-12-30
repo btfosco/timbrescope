@@ -51,7 +51,7 @@ def test_the_installed_app_loads_the_library_built_into_it_and_compiles_nothing(
 def test_the_installed_app_without_its_library_says_so_and_compiles_nothing(in_the_app, monkeypatch, tmp_path):
     monkeypatch.setattr(N, "BUILT_IN", tmp_path / "none.dylib")
     assert not N.available() and N.library_path() is None
-    assert N.unavailable_reason().startswith("the compiled library in the app could not be used: ")
+    assert N.unavailable_reason().startswith("the app’s compiled library could not be used (")
     with pytest.raises(N.BuildFailed, match="built in and compiles nothing"):
         N.build(tmp_path / "made")
     assert not in_the_app.exists() and not (tmp_path / "made").exists()
@@ -82,7 +82,7 @@ def test_the_installed_app_without_its_library_says_so_in_the_log_and_the_window
     c = C.Controller(Store(tmp_path / "b", config_dir=tmp_path / "bc"), demo=True)
     said = c.state()["app"]["slow"]
     c.shutdown()
-    assert "much more slowly" in said and "no such file" in said and said in (tmp_path / "bc" / "events.log").read_text(encoding="utf-8") and said in capfd.readouterr().out
+    assert "much longer" in said and "no such file" in said and said in (tmp_path / "bc" / "events.log").read_text(encoding="utf-8") and said in capfd.readouterr().out
     page = (ROOT / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
     assert "(st.app || {}).slow) out.push(`<div class=\"banner warn\"" in page
 
@@ -123,7 +123,7 @@ def test_the_app_opened_starts_as_its_launcher_starts_it_and_logs_where_it_does(
 def test_a_start_that_fails_shows_an_alert_with_the_cause(tmp_path, body, code, cause):
     got, log, alerts = opened(tmp_path, body)
     assert got == code and cause in log and log.splitlines()[-1].endswith(f"exit {code}")
-    assert alerts == [[f"Timbrescope stopped with an error ({code})", cause + "\n\nWhat it said is at the end of ~/.timbrescope/app.log."]]
+    assert alerts == [[f"Timbrescope stopped because of an error (code {code})", cause + "\n\nFor details, see the end of ~/.timbrescope/app.log."]]
 
 
 def test_the_app_keeps_matplotlib_s_font_list_with_its_own_files(tmp_path):
@@ -147,7 +147,7 @@ def test_a_documents_folder_that_macos_refuses_is_an_alert_with_the_cause(tmp_pa
     (title, text), = alerts
     root = tmp_path / "Documents" / "Timbrescope"
     assert code == 2 and "Traceback" not in log
-    assert text.startswith(f"Timbrescope can’t use its projects folder {root}: Permission denied. In System Settings, under Privacy & Security, let Timbrescope use the Documents folder.")
+    assert text.startswith(f"Timbrescope can’t use its projects folder {root}: Permission denied. In System Settings, under Privacy & Security, allow Timbrescope to use the Documents folder.")
 
 
 def test_a_helper_process_is_sent_on_before_anything_else(monkeypatch):
@@ -190,7 +190,7 @@ def test_every_module_the_program_starts_as_a_process_can_be_started_from_the_ap
     assert r.returncode == 2 and "usage: python -m dac.sink.guard RECORD GENERATION" in r.stderr
     r = subprocess.run([sys.executable, "-c", "import sys; from app.installed import main; sys.exit(main())", "-m", "http.server"],
                        cwd=ROOT, capture_output=True, text=True, timeout=120)
-    assert r.returncode == 2 and "app, app.client, dac.sink.guard; not http.server" in r.stderr
+    assert r.returncode == 2 and "http.server can't be run with -m. Available modules: app, app.client, dac.sink.guard." in r.stderr
 
 
 def test_the_server_starts_without_asking_the_network_for_a_name(monkeypatch):

@@ -480,7 +480,7 @@ def _built_in() -> Tuple[Optional[ctypes.CDLL], Optional[Path], str]:
                 _known_answer(found)
                 lib = _loaded[str(BUILT_IN)] = found
             except Exception as e:           # missing, damaged or not this program's: use the references
-                _failed[key] = f"the compiled library in the app could not be used: {e}"
+                _failed[key] = f"the app’s compiled library could not be used ({e})"
         return (lib, BUILT_IN, "") if lib is not None else (None, None, _failed[key])
 
 

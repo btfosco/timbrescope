@@ -1649,7 +1649,7 @@ class AppServer:
         me = threading.get_ident()
         with self._change_lock:
             if self.held and (method, path) != ("GET", "/api/v1"):
-                raise ApiError(409, "busy", "The app is quitting: it is being uninstalled.")
+                raise ApiError(409, "busy", "Timbrescope is being uninstalled.")
             if method not in ("GET", "HEAD"):
                 self._changing[me] = path
         try:
@@ -1664,11 +1664,11 @@ class AppServer:
             at = sorted(self._changing.values())
         if at:
             from . import uninstall as UN
-            what = "The diagnostics are being written" if any("diagnostics" in p for p in at) else \
-                "A report is being written" if any(p.endswith("/report") for p in at) else \
-                "A file is being written" if any(re.search(r"export|/audio|/residual|/save|testfile", p) for p in at) else \
-                "A dialog is open or a change is being made"
-            raise UN.Refused(f"{what}: wait for it before you uninstall Timbrescope.")
+            what = "The diagnostics are being written. Wait until they are finished" if any("diagnostics" in p for p in at) else \
+                "A report is being written. Wait until it is finished" if any(p.endswith("/report") for p in at) else \
+                "A file is being written. Wait until it is finished" if any(re.search(r"export|/audio|/residual|/save|testfile", p) for p in at) else \
+                "A dialog is open, or a change is being made. Close the dialog, or wait until the change is made,"
+            raise UN.Refused(f"{what} before you uninstall Timbrescope.")
 
     def request_quit(self) -> None:
         """Quit soon, after the reply to the request that asked has gone out."""
