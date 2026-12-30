@@ -66,6 +66,13 @@ it too, fails when either finds a slip, and where both confirm carries the large
 signal's blocks start where its cycle is flattest and move by whole cycles only, so up to a cycle at each end lies
 outside them; the report says how much (BlockReport.unread_s) (the program's own).
 
+A DSD record is band-limited first (block_check's band_limited). A 1-bit stream's own noise rises steeply over 20 kHz, and
+a block's fit has no window: noise far from the tone leaks into each block's phase, while the scatter it is held against
+is worked out from the noise beside the tone (noise_density, through a window). A tone 60 dB down on a stream whose noise
+stood 35 dB under 0 dB SA-CD scattered by hundreds of nanoseconds against 5 predicted, and a sound record was flagged. So
+what lies over the audio band is taken off the whole record (_band_limited) before its blocks are cut, and their phases
+and the scatter are read from the same record. A PCM record is read as captured (the program's own).
+
 The gate [design 8.4]. sigma, the RMS of the blocks' timing against the fit, is compared with the scatter the tone
 predicts, and only the excess counts, taken in power. Read over few blocks, sigma squared scatters as a chi-square with
 few degrees of freedom, so an excess counts only where sigma squared stands over the point of that distribution a clean
@@ -94,6 +101,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from dac import filters as _FL
 from dac import model as _M
 from dac import spectra as _S
 from dac import text as _text
@@ -523,6 +531,7 @@ class BlockReport:
     kept: float = math.nan
     fitted: int = 0
     fit_share: float = 0.0
+    band_limited: bool = False     # what lies over the audio band was taken off the record first (_band_limited)
 
     def __post_init__(self):
         if self.word not in _M.WORDS:
@@ -567,7 +576,7 @@ class BlockReport:
                 "tS": [_f(v) for v in np.asarray(self.t_s, dtype=float)],
                 "levelDb": [_f(v) for v in self.level_db],
                 "flagged": [{k: (_f(v) if isinstance(v, float) else v) for k, v in fl.items()} for fl in self.flagged],
-                "label": CLOCK_LABEL}
+                "label": CLOCK_LABEL, **({"bandLimitHz": _FL.LOWPASS_EDGE_HZ} if self.band_limited else {})}
 
 
 def _poly_base(t: np.ndarray, single_clock: bool) -> np.ndarray:
@@ -590,6 +599,29 @@ def _level_round(lv: np.ndarray) -> np.ndarray:
         a = min(max(0, i - w // 2), nb - w)
         out[i] = float(np.median(lv[a:a + w]))
     return out
+
+
+# Why band_limited is, for the person: said beside the smallest slip a run could show (dac.pathcheck)
+BAND_LIMIT_WORDS = ("In DSD recordings, what lies over {edge} is taken off before the tone's timing is read block by block: "
+                    "the stream's own noise is strongest there and would move the timing of each block")
+
+
+def _band_limited(x: np.ndarray, fs: int) -> Tuple[np.ndarray, int]:
+    """(x with what lies over the audio band taken off, the frames cut from each of its ends): AES17's low-pass [AES17
+    5.2.5] on the samples, flat to dac.filters.LOWPASS_EDGE_HZ (the band-edge the DSD in-band readings use) and
+    LOWPASS_STOP_DB down from LOWPASS_STOP_HZ, as a linear-phase filter: a sinc times a Kaiser window, by
+    the same 1974 formulas of Kaiser's as dac.meas.checks.chain_band_fir. It moves nothing in time, and only the frames
+    it reads whole are given. A capture that reaches no higher than LOWPASS_STOP_HZ, or is shorter than the filter, is given as it is."""
+    if fs / 2.0 <= _FL.LOWPASS_STOP_HZ:
+        return x, 0
+    a = _FL.LOWPASS_STOP_DB + 20.0 * math.log10(2.0)     # (the formulas are near, not exact: designed 6 dB further down)
+    half = int(math.ceil((a - 7.95) / (2.285 * 2.0 * math.pi * (_FL.LOWPASS_STOP_HZ - _FL.LOWPASS_EDGE_HZ) / fs) / 2.0))
+    if len(x) <= 2 * half:
+        return x, 0
+    k = np.arange(-half, half + 1)
+    cut = (_FL.LOWPASS_EDGE_HZ + _FL.LOWPASS_STOP_HZ) / fs                       # (the middle of the two, twice over fs)
+    h = cut * np.sinc(cut * k) * np.kaiser(2 * half + 1, 0.1102 * (a - 8.7))
+    return np.convolve(x, h / float(np.sum(h)), mode="valid"), half
 
 
 def _events(t: np.ndarray, d: np.ndarray, inc: np.ndarray, thr: float, single_clock: bool):
@@ -751,7 +783,7 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
                 density_v_rthz: Optional[float] = None, single_clock: bool = False,
                 since_change_s: Optional[float] = None, others: Sequence[float] = (),
                 rate: Optional[int] = None, own: Sequence[float] = (), fitted: int = 0,
-                fit_share: float = 1.0) -> BlockReport:
+                fit_share: float = 1.0, band_limited: bool = False) -> BlockReport:
     """The record x (one channel, volts at capture rate fs) checked block by block against the clock fit [design 7.3],
     the program's own check, on
     the tone at freq_hz (Hz on the DAC's grid). others: the signal's other strong lines (Hz, DAC grid), fitted in
@@ -766,7 +798,9 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
     1: the ratio alone; 0, the default: a fit made elsewhere, the session's, the pilots', one clock); fit_share: the
     share of that fit's timing the tone read here gave (dac.clock.fit.timing_share: 1 for this tone on one channel
     alone, about a half for the same tone on two). A fit made from the record takes part of its blocks' scatter with
-    it, and the gate's degrees of freedom and the blocks kept say so [design errata E16]."""
+    it, and the gate's degrees of freedom and the blocks kept say so [design errata E16]. band_limited: a DSD record: what
+    lies over the audio band is taken off x first (_band_limited), its ends cut by the filter's half length, and every
+    phase and the noise are read from that."""
     x = np.asarray(x, dtype=float)
     if x.ndim != 1:
         raise ValueError("block_check reads one channel: a 1-D array")
@@ -782,6 +816,10 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
         raise ValueError("fitted is 0, 1 or 2, and fit_share between 0 and 1")
     frame_s = 1.0 / rate
     others = [float(o) for o in others if float(o) > 0 and abs(float(o) - f) > 1e-9 * f]
+    given, trim = len(x), 0
+    if band_limited:
+        x, trim = _band_limited(x, fs)
+        fit = _shifted(fit, trim) if trim else fit
     blk = int(round(block_s * fs))
     nb = len(x) // blk if blk > 0 else 0
     if blk < 2 or nb < 1:
@@ -857,10 +895,11 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
         hum = _F.interference_hz(fs, nb * blk, at + on_own)
     hum = sorted(list(hum) + list(beside))
     def read(x, fit, t0):
+        t0 = t0 + trim / float(fs)                        # (times are counted from the first frame of the record as given)
         args = (x, fs, f, block_s, others)
         tail = (density_v_rthz, single_clock, since_change_s, rate)
         # the fit was made over x as given, all of it: the blocks' place in it, for what it took of their scatter
-        own_fit = (fitted, float(fit_share), (int(round(t0 * fs)), len(x_all)))
+        own_fit = (fitted, float(fit_share), (int(round(t0 * fs)), given))
         rep, _ = _check_once(*args, fit, hum, *tail, t0=t0, leave=(), own_fit=own_fit)
         if not rep.flagged:
             return _noted(rep, shortened, coincident, beside, few)
@@ -925,9 +964,10 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
                 rep = end
             elif rep.word == "confirmed" and end.smallest_slip_s > rep.smallest_slip_s:
                 rep = end
-    unread = (k_start, len(x_all) - covered)
+    unread = (trim + k_start, given - trim - covered)
+    rep.band_limited = trim > 0
     rep.unread_s = (unread[0] / float(fs), unread[1] / float(fs))
-    if rep.word == "confirmed" and max(unread) >= 1:
+    if rep.word == "confirmed" and k0 is not None and max(unread) >= 1:
         rep.text += (f" The blocks start where the signal's cycle is flattest and move by whole cycles only, so its "
                      f"first {_t(rep.unread_s[0])} and last {_t(rep.unread_s[1])}, each under one cycle of the tone, "
                      f"were not read.")

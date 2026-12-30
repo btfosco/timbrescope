@@ -737,13 +737,13 @@ def _broke(part: _M.Part) -> bool:
     info = cap.meta.get("analysis") or {}
     # the part of the blocks' scatter that a fit made from this very record took with it [design errata E16]
     share = _FIT.timing_share(_tone_lines(part.sent), f, ch, info.get("timedHz"), timed_lines=info.get("timedLines"))
-    rate = None
-    if part.spec.fmt == "dsd":                   # held to one DoP carrier frame [DoP 1.1 §2; design 7.3]
+    rate, dsd = None, part.spec.fmt == "dsd"
+    if dsd:                                      # held to one DoP carrier frame [DoP 1.1 §2; design 7.3]
         from dac.files import dop as _DOP
         rate = _DOP.carrier_rate(int(part.spec.rate))
     try:
         rep = _BL.block_check(x, int(cap.fs), f, fit, since_change_s=_PC._finite(cap.meta.get("sinceChangeS")),
-                              others=others, own=own, fitted=2, fit_share=share, rate=rate)
+                              others=others, own=own, fitted=2, fit_share=share, rate=rate, band_limited=dsd)
     except (ValueError, Refused, FloatingPointError, np.linalg.LinAlgError):
         return False                             # (not checked: nothing says it broke, as in the analysis)
     got = rep.to_json()

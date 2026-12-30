@@ -626,15 +626,16 @@ def _block_check(part: _M.Part, single_clock: bool) -> Tuple[Optional[Any], Opti
                               timed_lines=analysis.get("timedLines")) if own_fit else 0.0
     # a DSD stream, carried over DoP, is held to one carrier frame (sixteen DSD samples a channel), the least a
     # transport can drop or repeat, as path.continuity holds it (dac.pathcheck._frame_of) [DoP 1.1 §2; design 7.3];
-    # PCM to one frame of the fit's rate
+    # PCM to one frame of the fit's rate. Its blocks are timed on what lies in the audio band
     rate = None
-    if getattr(part.spec, "fmt", None) == "dsd":
+    dsd = getattr(part.spec, "fmt", None) == "dsd"
+    if dsd:
         from dac.files import dop as _DOP
         rate = _DOP.carrier_rate(int(part.spec.rate))
     try:
         rep = _B.block_check(x, int(part.capture.fs), f, fit, single_clock=single_clock,
                              since_change_s=_num(part.capture.meta.get("sinceChangeS")), others=others, own=own,
-                             fitted=2 if own_fit else 0, fit_share=share, rate=rate)
+                             fitted=2 if own_fit else 0, fit_share=share, rate=rate, band_limited=dsd)
     except (ValueError, Refused, FloatingPointError, np.linalg.LinAlgError) as e:
         return None, getattr(e, "words", None) or str(e)
     part.blocks = dict(rep.to_json(), channel=ch)

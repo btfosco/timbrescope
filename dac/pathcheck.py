@@ -4628,6 +4628,9 @@ def _proc_continuity(inp: MeasInput) -> Result:
     # [SA-CD Part 2 D.3.1]: the figure is that of the record it is the smallest in, whose DSD stream over its limit is said
     from dac.meas.dsd import _peak_marked              # here: dac.meas.dsd imports this module
     by = pc.figures.get("parts") or {}
+    if any(isinstance(p.blocks, Mapping) and p.blocks.get("bandLimitHz") for _, p in _records(inp.parts.values())):
+        rd = dataclasses.replace(rd, notes=tuple(rd.notes) + (_BK.BAND_LIMIT_WORDS.format(
+            edge=_X.num(_T.UPPER_BAND_EDGE_HZ / 1000.0, "kHz")),))
     rds = [rd]
     _peak_marked(rds, 0, [p for p in inp.parts.values() if slip is not None and any(
         lb in (*pc.figures.get("checked", ()), *pc.figures.get("notChecked", ()))
