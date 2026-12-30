@@ -1060,6 +1060,16 @@ def stored(clean: dict, meta: Optional[dict] = None) -> dict:
     return out
 
 
+def listed(recipe: dict, rid: str) -> Tuple[dict, dict]:
+    """(the stored form, as the window and the API get it) of the user's sequence in the file `rid`.json. Raises, whatever is
+    wrong with it, where the app can't list it: this alone says whether a file is one of the user's sequences, for the list of
+    them (Controller._own_cached) and for the uninstall (store.not_sequences)."""
+    kept = stored(check(recipe, idle=True), {k: str(recipe[k])[:80] for k in ("from", "made", "changed") if isinstance(recipe.get(k), str)})
+    entry = public(dict(kept, id=rid, kind="user", file=f"{rid}.json"))
+    json.dumps(entry, default=str, allow_nan=False)      # as the state sends it: one that can't be sent is left out alone
+    return kept, entry
+
+
 # -- working a step's settings out ------------------------------------------------------------------------------------------
 def resolve(value: Any, settings: dict, prior: Optional[dict] = None, unit: Optional[str] = None, label: str = "") -> Any:
     """A step's setting as a plain value: a level token bound to its choice (levels.apply) the level it stands for,

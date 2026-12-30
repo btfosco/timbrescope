@@ -30,6 +30,7 @@ import numpy as np
 
 from . import canned
 from . import jsonin
+from . import levels as LV
 from . import recipes as RC
 from . import settings as ST
 from .engine import Raw
@@ -673,7 +674,7 @@ def _recipe_seen(name: str, st: os.stat_result) -> tuple:
 def not_sequences(folder: Path) -> List[str]:
     """What is in the folder of sequences that the app does not write there, by name. It writes its list of the built-in ones and a
     file for each sequence (either may be left as a write cut short), and never a folder or a link. A file that the app does
-    not read as a sequence is somebody's own."""
+    not list as a sequence (RC.listed) is somebody's own."""
     canned_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
 
     def ours(e: os.DirEntry) -> bool:
@@ -687,8 +688,8 @@ def not_sequences(folder: Path) -> List[str]:
         what, held = Store._read_recipe_file(Path(e.path), canned_ids)
         if what == "user":
             try:
-                RC.check(held, idle=True)              # (as the list of sequences takes it: Controller._own_cached)
-            except RC.RecipeError:
+                RC.listed(held, e.name[:-len(".json")])
+            except (RC.RecipeError, LV.LevelError):
                 return False
         return what != "bad"
     return sorted(e.name for e in os.scandir(folder) if not ours(e))

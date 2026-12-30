@@ -17,6 +17,7 @@ import pytest
 import app.__main__ as MAIN
 import app.store as SR
 from app import menus as MN
+from app import recipes as RC
 from app import uninstall as UN
 from app.client import Client, ClientError
 from app.controller import ApiError, Controller
@@ -136,7 +137,19 @@ def test_a_file_of_somebody_else_s_leaves_the_settings_folder_where_it_is(mac):
     assert f"{mac / '.timbrescope'}: {why}" in asked.split("These stay:")[1]        # said before the answer too
 
 
-@pytest.mark.parametrize("name,content", [
+def twins():
+    """A sequence with two levels whose labels are the same once the second is cut to its 60 characters: it passes the first check,
+    and the list of sequences can't show it."""
+    choices = [{"id": "a", "label": "1 V", "volts": 1.0}]
+    return json.dumps({"name": "Twins", "levels": {"p": {"label": "x" * 59, "default": "a", "choices": choices},
+                                                   "q": {"label": "x" * 59 + " y", "default": "a", "choices": choices}},
+                       "steps": [{"meas": "thd", "settings": {"thd": {"level": {"level": "dBV", "param": k}}}} for k in ("p", "q")]})
+
+
+NOT_LISTED = [("twins.json", twins())]
+
+
+@pytest.mark.parametrize("name,content", NOT_LISTED + [
     ("notes.txt", "mine"), ("notes.json", "[1, 2]"), ("list.json", '{"shopping": ["milk"]}'), ("torn.json", '{"name": "Mine", "st'), ("not utf-8.json", b"\xff\xfe{"),
     ("My amp.json", '{"name": "My amp", "steps": [{"meas": "thd"}]}'), ("newer.json", '{"version": 99, "name": "N", "steps": []}'), (".builtin-ids.old", "x"), ("sub", None)])
 def test_a_file_that_is_no_sequence_of_the_app_s_keeps_the_settings_folder(mac, name, content):
@@ -153,6 +166,22 @@ def test_a_file_that_is_no_sequence_of_the_app_s_keeps_the_settings_folder(mac, 
     text = UN.done_words(done)[1]
     assert f"{settings}: {why}" in text and "with the Finder" not in text       # (it holds the person's files: no word to throw it away)
     assert f"{settings}: {why}" in UN.asked_words(mac, mac / APP, False, mac / "Documents" / "Timbrescope").split("These stay:")[1]
+
+
+@pytest.mark.parametrize("name,content", NOT_LISTED + [("mine.json", '{"name": "Mine", "steps": [{"meas": "thd"}]}')])
+def test_the_list_of_sequences_and_the_uninstall_agree_on_what_a_sequence_is(mac, name, content):
+    """What the app calls unreadable is somebody's own file."""
+    settings = mac / ".timbrescope"
+    store = Store(mac / "Documents" / "Timbrescope", config_dir=settings)
+    if name == "twins.json":
+        RC.check(json.loads(content), idle=True)                     # (raises nothing)
+    (settings / "recipes" / name).write_text(content)
+    c = Controller(store, demo=True)
+    try:
+        bad = [b["file"] for b in c.recipe_unreadable()]
+        assert [f"recipes/{x}" for x in bad] == UN.foreign(settings) == ([] if name == "mine.json" else [f"recipes/{name}"])
+    finally:
+        c.shutdown()
 
 
 def test_a_link_among_the_sequences_or_in_their_place_keeps_the_settings_folder(mac, tmp_path):

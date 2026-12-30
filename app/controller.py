@@ -4956,21 +4956,13 @@ class Controller:
         changed = hit is not None and hit[0] != stamp
         own, bad = self.store.user_recipes()
         out: Dict[str, dict] = {}
+        entries: Dict[str, dict] = {}
         for rid, r in own.items():
             try:
-                clean = RC.check(r, idle=True)
-                out[rid] = RC.stored(clean, {k: str(r[k])[:80] for k in ("from", "made", "changed") if isinstance(r.get(k), str)})
+                out[rid], entries[rid] = RC.listed(r, rid)
             except Exception as e:                # noqa: BLE001  (one file, whatever is wrong with it, is listed as unreadable)
                 bad.append({"file": f"{rid}.json", "error": self._unreadable_words(e)})
-        listed = []
-        for rid, r in sorted(out.items(), key=lambda kv: (RC.fold(kv[1].get("name")), kv[0])):
-            try:
-                entry = RC.public(dict(r, id=rid, kind="user", file=f"{rid}.json"))
-                json.dumps(entry, default=str, allow_nan=False)      # as the state sends it: one that can't be sent is left out alone
-                listed.append(entry)
-            except Exception as e:                # noqa: BLE001
-                bad.append({"file": f"{rid}.json", "error": self._unreadable_words(e)})
-                del out[rid]
+        listed = [entries[rid] for rid in sorted(out, key=lambda x: (RC.fold(out[x].get("name")), x))]
         self._own_cache = (stamp, out, sorted(bad, key=lambda b: b["file"]), listed)
         if changed:
             with self.lock:                        # a long poll on the state wakes to the new listing, not at its timeout
