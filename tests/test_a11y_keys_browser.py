@@ -230,7 +230,7 @@ def test_e_what_is_said_comes_in_order_and_once(served):
 
 # -- the closing points --------------------------------------------------------------------------------------------------
 def test_n1_return_on_the_name_taken_question_overwrites_nothing(served):
-    """The question "Change the name, or overwrite it?" opens on Change the name: Return there overwrites nothing."""
+    """The question about a name that is taken opens on Change the name: Return there overwrites nothing."""
     out = run(served, [go("recipes", "document.querySelector('[data-act=creator-open]').click();"), SETTLE,
                        {"eval": "(function () { var c = QA.S.ui.creator; c.draft.name = 'Kept name'; window.__n = (QA.S.server.recipes || []).length; c.ask = { kind: 'exists', name: 'Kept name', file: 'kept-name.json', by: 'name' }; QA.render(); return true; })()"},
                        SETTLE, {"eval": WHERE}, ENTER, SETTLE,

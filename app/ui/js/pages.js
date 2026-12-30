@@ -878,7 +878,11 @@
     const stop = stopped(page);
     if (stop) out.push(stop);
     if (job && job.state === 'running') out.push(progressLine(job));
-    if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Continuous mode stopped: ${esc(QA.present.savedLog(String(st.live.error)))}</span></div>`);
+    // (an error in the analysis alone: the stream goes on and so does its tone, which the status's outputOn says, as the pill does)
+    if (st.live && st.live.error) {
+      const said = esc(QA.present.savedLog(String(st.live.error)));
+      out.push(`<div class="banner bad"><span class="grow">${a.outputOn ? 'Continuous mode cannot calculate its readings: ' + said.replace(/\.+$/, '') + '. The tone is still playing. Click Stop to turn it off.' : 'Continuous mode stopped: ' + said}</span></div>`);
+    }
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
     const al = st.alerts || {};
     const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
@@ -1463,10 +1467,10 @@
   // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
   // -- the report builder: which runs, which sections, colour or black and white ------------------------------------------------------
   const RS_SECTIONS = [['cover', 'Cover: the project, the device and the analyzer'], ['summary', 'Summary of the runs and their verdicts'],
-    ['grades', 'Against the limits: pass, fail or marginal, with the margin', 'a marginal result passes, but is close to its limit'], ['contents', 'Contents page'],
-    ['graph', 'Each run’s graph'], ['harmonics', 'Each run’s harmonics: a chart and a table'], ['readings', 'Each run’s readings'], ['checks', 'Each run’s checks'], ['settings', 'Each run’s settings and wiring'],
-    ['notes', 'Each run’s note, and the notes on its graph'], ['combined', 'The runs of each measurement together on one chart'], ['log', 'Project log'],
-    ['record', 'The full record', 'every reading, and the evidence for each confirmed check; a CSV file always has them']];
+    ['grades', 'Against the limits', 'each run’s verdict and margin'], ['contents', 'Contents page'],
+    ['graph', 'Each run’s graph'], ['harmonics', 'Each run’s harmonics: a chart and a table'], ['readings', 'Each run’s results'], ['checks', 'Each run’s checks'], ['settings', 'Each run’s settings and wiring'],
+    ['notes', 'Each run’s note, and the notes on its graph'], ['combined', 'Combined chart for each measurement'], ['log', 'Project log'],
+    ['record', 'The full record', 'every result, and the evidence for each confirmed check']];
   // A recipe's step run, which it is: " · Iteration check, round 2 at 0.3 V, step 1" ('' for a run of its own)
   const recipeOfRun = (r) => {
     const x = r && r.recipe;
@@ -1492,14 +1496,14 @@
     const pdf = rs.format !== 'csv', anySec = RS_SECTIONS.some((s) => rs.sections[s[0]]);
     const ok = n > 0 && (!pdf || anySec);
     const seq = rs.scope === 'recipeRun' || rs.scope === 'series';
-    const scopes = [].concat(rs.recipeRun ? [['recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This sequence run' + (rrName ? ': ' + rrName : ', ' + rs.recipeRun)]] : [], rs.series ? [['series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's')]] : [],
+    const scopes = [].concat(rs.recipeRun ? [['recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This sequence run' + (rrName ? ': ' + rrName : ', ' + rs.recipeRun)]] : [], rs.series ? [['series', 'Whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's')]] : [],
       [['shown', 'Shown'], ['latest', 'Newest'], ['all', 'All'], ['pick', 'Selected']]);
-    const scopeSays = { recipeRun: 'The runs of its steps.', series: 'The runs of all its rounds.', shown: 'The run that each page shows.', latest: 'The newest run of each measurement.', all: 'Every run in the project.', pick: 'The runs ticked in the list.' }[rs.scope];
+    const scopeSays = { recipeRun: 'The run of each step.', series: 'The runs of every round.', shown: 'The run that each page shows.', latest: 'The newest run of each measurement.', all: 'Every run in the project.', pick: 'The runs ticked in the list.' }[rs.scope];
     return `<div class="dialog wide report-dialog" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2><div class="rs-card">`
       + `<div class="row" data-fit="1"><div class="row-label"><label for="rsTitle">Title</label></div><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
       + row('scope', 'Runs', scopes, scopeSays) + pick
       + row('format', 'Files', [['pdf', 'PDF'], ['both', 'PDF and CSV'], ['csv', 'CSV']], { pdf: 'One PDF file.', both: 'One PDF file, and a CSV file for each run.', csv: 'A CSV file for each run.' }[rs.format])
-      + (seq ? stated('Figures and verdicts', 'Each step’s results and verdict, as they were saved.') : row('analysis', 'Figures and verdicts', [['now', 'As shown'], ['measured', 'As measured']], rs.analysis === 'measured' ? 'Each run’s figures and saved verdict, with the settings it was measured with.' : 'As each run’s page shows them: as measured, unless you recalculated the run or graded it with Regrade against current limits.'))
+      + (seq ? stated('Figures and verdicts', 'Each step’s results and verdict, as they were saved.') : row('analysis', 'Figures and verdicts', [['now', 'As shown'], ['measured', 'As measured']], rs.analysis === 'measured' ? 'Each run’s figures and saved verdict, with the settings it was measured with.' : 'The figures and the verdict that each run’s page shows, after any recalculation or Regrade against current limits.'))
       + row('views', 'Graphs', [['shown', 'One view'], ['all', 'Every view']], rs.views === 'all' ? 'Every view of each run, two to a page.' : seq || rs.analysis === 'measured' ? 'The view that each run was measured with.' : 'The view that each run’s page shows.')
       + row('tones', 'Graphs of a run with several tones', [['default', 'Default tone'], ['shown', 'Tone on screen'], ['every', 'Every tone']], 'For a DAC’s Level & distortion run. ' + { default: 'A graph of the default tone, and a table of the others.', shown: 'A graph of the tone that the page shows.', every: 'A graph of each tone.' }[rs.tones || 'default'])
       + row('theme', 'Look', [['light', 'Colour'], ['bw', 'Black and white']], rs.theme === 'bw' ? 'For print. The right channel is dashed.' : 'Each channel in its own colour.')
@@ -3081,7 +3085,7 @@
       + (dacSays ? `<div class="hint warn char-dac-source">${esc(QA.signed('warn', dacSays))}</div>` : '')
       + QA.charReplaceLine(sh ? QA.charReplaces(C, sh).replace(/^Replaces:/, 'With the default ticks, a characterisation replaces:') : '')
       // nothing is saved by hand (the owner, 16 December 2026): each part is saved by the procedure as it finishes
-      + `<div class="wbuttons char-go"><button type="button" class="${main ? 'run' : 'tool'}" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured.</span></div></div>`;
+      + `<div class="wbuttons char-go"><button type="button" class="${main ? 'run' : 'tool'}" data-act="char-open" data-wiring="${pick}"${why ? ' disabled title="' + esc(why) + '"' : ''}>Characterise</button><span class="hint">Each step’s figures are saved as soon as they are measured.</span></div></div>`;
   };
   // In a project (0.54.0): the analyzer is characterised with no project open (the owner, 29 November 2026), so one button
   // closes the project and opens the sheet, and says all it does beside it, in view: "it should be clear to the user
@@ -3106,7 +3110,7 @@
     return `<div class="place-reopen"><span>You closed <b>${esc(r.name)}</b> to characterise the analyzer.</span><button type="button" class="tool" data-act="project-reopen" data-id="${esc(r.id)}"${why ? ' disabled' : ''} title="${esc(why || 'Opens the project again. You confirm the hookup again before anything plays.')}">Reopen ${esc(r.name)}</button>${why ? `<span class="hint warn">${esc(QA.signed('warn', why))}</span>` : ''}</div>`;
   };
   const chUnit = (C) => `<div class="char-unit">QA403 <b>${esc((C.unit || {}).label || 'this unit')}</b><span class="muted"> · this unit’s name in exported files, in place of its serial number</span></div>`;
-  const CH_PURPOSES = '<div class="hint char-purposes">Results are compared with these figures. You can create a project without them, but DAC results are judged only against them.</div>';
+  const CH_PURPOSES = '<div class="hint char-purposes">Results are compared with these figures. You can create a project without them, but DAC results are then not judged.</div>';
   const chOthers = (C) => ((C.others || []).length ? `<details class="char-others"${QA.foldAttrs('char-others')}><summary>${C.others.length} other analyzer${C.others.length === 1 ? '' : 's'} with figures saved</summary>${C.others.map((o) => `<div class="char-other"><b>${esc(o.label)}</b>${chItems(Object.assign({ cardRate: chRate(C) }, o), 'What is saved for ' + o.label, true)}</div>`).join('')}</details>` : '');
   QA.charCard = (where) => {
     const C = QA.S.char;
@@ -3284,7 +3288,7 @@
     const dash = (ro.ranges || []).some((r) => [r.thd.L, r.thd.R, r.thdUnderDb, r.clip.L, r.clip.R, r.stepDb].some((v) => v === null || v === undefined || !isFinite(v)));
     const causes = (ro.notReadRows || []).filter((x) => /harmonics|clip points|range steps/.test(String(x.what || ''))).map((x) => QA.lowerFirst(String(x.cause || ''))).filter(Boolean);   // (the causes of this table's dashes alone)
     const rangesNote = `<div class="hint char-ro-note">THD: harmonics 2 to 20 of a 997 Hz tone, summed as powers, in dB relative to the tone (dBc); noise between them is not in it. It is measured with the tone the given distance below the range’s top. Gain step: the next range up minus this range, for the same tone, the mean of the channels measured (+: the next range is higher).`
-      + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}; the causes are under “Not measured, and why”. THD is not measured on the ranges that use the input attenuator. The highest range has no next range.` : '') + '</div>';
+      + (dash ? ` — : not measured${causes.length ? ' (' + esc(causes.join('; ')) + ')' : ''}. The causes are under “Not measured”. THD is not measured on the ranges that use the input attenuator. The highest range has no next range.` : '') + '</div>';
     const cd = ro.channelDiff, pd = (cd && cd.phaseDeg) || {};
     const kv = [['Channel difference, level', cd ? db2(cd.levelDb) + ' dB (L−R)' : '— (the swap was not measured)'],
       ['Channel difference, phase', cd ? (Object.keys(pd).map((f) => QA.hzShort(+f) + ': ' + db2(pd[f]) + '°').join(' · ') + (Object.keys(pd).length ? ' (L−R)' : '')) || '—' : '— (the swap was not measured)'],
@@ -3294,7 +3298,7 @@
     const ng2 = 'grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.6fr) minmax(120px, 1fr)';
     const nrr = ro.notReadRows || [];
     const unshown = ['low-frequency second harmonic', 'modulation distortion', 'close-in skirt'].filter((k) => nrr.some((x) => String(x.what || '').indexOf(k) >= 0));
-    const notRead = nrr.length ? `<div class="card-head" style="margin-top: 10px"><b>Not measured, and why</b></div><div class="table-scroll" data-name="Not measured, and why"><div class="table-head" style="${ng2}"><span>Cause</span><span>What was not measured</span><span>How to measure it</span></div>${nrr.map((x) => `<div class="table-row" style="${ng2}"><span>${esc(x.cause)}</span><span>${esc(x.what)}</span><span>${esc(x.fix)}</span></div>`).join('')}</div>`
+    const notRead = nrr.length ? `<div class="card-head" style="margin-top: 10px"><b>Not measured</b></div><div class="table-scroll" data-name="Not measured"><div class="table-head" style="${ng2}"><span>Cause</span><span>Result</span><span>How to measure it</span></div>${nrr.map((x) => `<div class="table-row" style="${ng2}"><span>${esc(x.cause)}</span><span>${esc(x.what)}</span><span>${esc(x.fix)}</span></div>`).join('')}</div>`
       + (unshown.length ? `<div class="hint char-ro-unshown">The tables above do not show ${esc(chList(unshown.map((k) => 'the ' + k)))}.</div>` : '') : '';
     const PW = { shorted: 'Shorted inputs', loopback: 'Loopback', 'rate-wait': 'Sample-rate settling time', swap: 'Swap', polarity: 'Polarity' };
     const pg = 'grid-template-columns: minmax(120px, 1fr) minmax(110px, 1fr) minmax(70px, 0.6fr) minmax(80px, 0.7fr)';

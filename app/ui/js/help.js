@@ -275,9 +275,10 @@
     keys.forEach((k) => { const t = T[k]; low[k] = t.title.toLowerCase(); text[k] = ((t.paras || []).join(' ') + ' ' + (t.items || []).join(' ') + ' ' + (t.table || []).map((r) => r.join(' ')).join(' ') + ' ' + all(t.risks) + ' ' + all(t.settings)).toLowerCase(); });
     return (index = { of: T, keys, low, text, sorted: keys.slice().sort((a, b) => T[a].title.localeCompare(T[b].title)) });
   };
-  // Of the topics behind one line of the list, the one that an (i) of the page on show opens; the first where the page has none
+  // Of the topics behind one line of the list, the one that an (i) of the page on show opens; the first where the page has none.
+  // Only an (i) that is displayed counts: the sequence editor's markup stays in the page, hidden, once it is closed
   QA.topicHere = (keys) => {
-    const on = Array.prototype.filter.call(document.querySelectorAll('.info[data-topic]'), (b) => !b.closest('#guide')).map((b) => b.dataset.topic);
+    const on = Array.prototype.filter.call(document.querySelectorAll('.info[data-topic]'), (b) => !b.closest('#guide') && b.getClientRects().length > 0).map((b) => b.dataset.topic);
     return keys.find((k) => on.indexOf(k) >= 0) || keys[0];
   };
 
@@ -285,7 +286,7 @@
     const H = QA.S.help, page = QA.page(), parts = [], ui = QA.S.ui;
     // Search every topic, or browse them all by title
     const q = (ui.guideFind || '').trim().toLowerCase();
-    parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll && !q ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll && !q}" title="Lists every topic by its title">All topics</button></div>`);
+    parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the Guide" aria-label="Search the Guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll && !q ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll && !q}" title="Lists every topic by its title">All topics</button></div>`);
     if (q || ui.guideAll) {
       const I = guideIndex();
       const found = q ? I.keys.filter((k) => I.low[k].indexOf(q) >= 0).concat(I.keys.filter((k) => I.low[k].indexOf(q) < 0 && I.text[k].indexOf(q) >= 0)) : I.sorted;

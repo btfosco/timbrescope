@@ -880,7 +880,7 @@ def test_report_this_run_opens_the_report_builder_on_the_round_or_its_series(app
       QA.S.ui.report.scope = 'pick';
       return { scope: rs.scope, sheet: sheet, series: series, one: one, again: again, pick: QA.pages.sheet() };""")
     assert ans["scope"] == "series"                                            # a series' card reports the series first
-    assert f"This round, {rounds[1]['id']}" in ans["sheet"] and "Its whole series: 2 rounds" in ans["sheet"] and ">2 runs · saved in" in ans["sheet"]
+    assert f"This round, {rounds[1]['id']}" in ans["sheet"] and "Whole series: 2 rounds" in ans["sheet"] and ">2 runs · saved in" in ans["sheet"]
     assert ans["series"][0] == "/api/v1/report" and ans["series"][1]["series"] == job["id"] and "scope" not in ans["series"][1]
     assert ans["one"][1]["recipeRun"] == rounds[1]["id"]
     assert ans["again"] == "shown"                                             # the title bar's Report starts on the runs on show again
@@ -2971,6 +2971,23 @@ def test_a_new_state_restarts_the_countdown_from_its_own_figure_and_nothing_tick
       return { a: a, b: b, c: c, d0: d0, d: d, e: e, timers: timers.length };""", st, c.schema())
     assert (ans["a"], ans["b"], ans["c"], ans["d0"], ans["d"]) == (45, 43, 30, 30, 29)
     assert ans["e"] is None and ans["timers"] == 0
+
+
+def test_continuous_mode_is_not_said_to_have_stopped_while_the_outputs_are_on(app):
+    """An error in the analysis alone leaves the stream and its tone going (the status's outputOn, which the pill shows): the
+    banner says so, and what turns the tone off. With the outputs off it says that continuous mode stopped, and why."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["live"] = {"measurement": "thd", "id": "x", "running": False, "seq": 3, "error": "analysis failed: no block.", "averaged": 1, "of": 4, "blocks": 3,
+                  "dropped": 0, "underruns": 0, "toneOn": True, "clockSettling": None, "probing": None, "drive": None,
+                  "starting": False, "recording": None, "glitches": []}
+    ans = window_js(tmp, """
+      QA.S.server.view.page = 'thd'; var a = QA.S.server.analyzer, out = {};
+      a.outputOn = '1.000 kHz at 0 dBV'; out.on = QA.pages.banners(); a.outputOn = null; out.off = QA.pages.banners(); return out;""", st, c.schema())
+    said = "Continuous mode cannot calculate its readings: analysis failed: no block. The tone is still playing. Click Stop to turn it off."
+    assert f">{said}</span>" in ans["on"] and "Continuous mode stopped" not in ans["on"], ans["on"]
+    assert ">Continuous mode stopped: analysis failed: no block.</span>" in ans["off"] and "still playing" not in ans["off"], ans["off"]
 
 
 def test_the_live_line_counts_the_clock_down_too(app):

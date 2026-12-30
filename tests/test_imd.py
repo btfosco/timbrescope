@@ -2092,5 +2092,6 @@ def test_smpte_offers_rp_120_s_own_reach_and_names_whose_the_750_hz_is():
     assert max(p["hz"] for p in r["channels"]["L"]["products"]) < 7000 + 400 + 5
     import json
     from pathlib import Path
-    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["imd_orders"]["paras"][1]
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["imd_orders"]["paras"]
+    help_ = " ".join(help_)
     assert "RP120’s demodulator" not in help_ and "Audio Precision’s SMPTE" in help_ and "RP 120-2005" in help_

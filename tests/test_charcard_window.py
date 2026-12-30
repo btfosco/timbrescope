@@ -85,7 +85,7 @@ def test_with_nothing_saved_every_rate_says_not_characterised_on_its_own_line(ap
             "For analogue measurements", "For DAC measurements"] * 2
         assert 'data-topic="char_balanced"' not in h
         assert len(re.findall(r'data-act="char-open"', h)) == 1
-        assert re.search(r'>Characterise</button><span class="hint">Saves each step’s figures as soon as they are measured\.</span>', h)
+        assert re.search(r'>Characterise</button><span class="hint">Each step’s figures are saved as soon as they are measured\.</span>', h)
         for gone in GONE:
             assert gone not in _text(h), (where, gone)
 
@@ -587,7 +587,7 @@ def test_the_card_says_what_it_holds_and_what_its_label_and_note_mean(app):
     t = _text(_draw(tmp, ctl, char)["page"])
     assert "Results are compared with these figures." in t
     assert "this unit’s name in exported files, in place of its serial number" in t
-    assert "Saves each step’s figures as soon as they are measured." in t
+    assert "Each step’s figures are saved as soon as they are measured." in t
     for gone in ("set against the baseline", "the label its exports carry", "not read (the level played to)", "each completed part"):
         assert gone not in t, gone
 
@@ -607,7 +607,7 @@ def test_the_results_dialog_says_which_set_each_rate_s_own_columns_and_every_das
     note = _text(re.search(r'<div class="hint char-ro-note">(.*?)</div>', got, re.S).group(1))
     assert "in dB relative to the tone (dBc)" in note and "the mean of the channels measured (+: the next range is higher)" in note
     if "—" in _text(re.search(r'data-name="Distortion, clip points and range steps">(.*?)</div></div>', got, re.S).group(1)):
-        assert "— : not measured" in note and "the causes are under “Not measured, and why”" in note, note
+        assert "— : not measured" in note and "The causes are under “Not measured”." in note, note
     assert ">Each step<" in got and ">Each part<" not in got and "dB under" not in t and "Step up" not in t
 
 

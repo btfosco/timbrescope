@@ -114,20 +114,20 @@ def test_no_figure_outside_aes17_is_called_aes17():
     for p in ("lowlevel",):
         assert "AES17-2020 does not define these measurements" in _guide_text(GUIDES[p])
     # the posting set and the quick look are not the standard's set
-    assert "none carries the standard’s name" in _text(TOPICS["recipe_dac_posting"])
+    assert "none of them has the name of a standard" in _text(TOPICS["recipe_dac_posting"])
     assert "not the standard’s set" in _text(TOPICS["recipe_dac_quick"])
 
 
 def test_the_standards_topic_is_up_to_date():
     s = _text(TOPICS["standards"])
     for needed in ("AES17-2020", "ITU-R BS.468-4", "CCIR-RMS", "DoP", "DSF", "DSDIFF", "Super Audio CD",
-                   "only where every clause it rests on was met"):
+                   "only if every clause that applies to it was met"):
         assert needed in s, needed
     # [design 10.1]'s list of where the bench falls short, each said by what it is (changed on purpose in 0.17.1: the
     # Guide names no clause number, as the rest of the window)
     for short in ("the power-supply clause", "the gain-control clauses", "dither at 32 bits", "the high-pass filter",
                   "the standard band-pass filter", "the three-times rule", "jitter susceptibility", "the triggered capture"):
-        assert short in s, short
+        assert short in s.lower(), short
     assert not re.search(r"\(\d+(?:\.\d+)+(?:, \d+(?:\.\d+)+)*\)", s), s
     assert "have not been checked against it" not in s          # AES17-2020 and BS.468-4 have been read
 

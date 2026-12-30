@@ -23,6 +23,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import a11y_tree as T  # noqa: E402
+import older_sequence  # noqa: E402
 from app import characterise as CH  # noqa: E402
 from app import engine as E  # noqa: E402
 from app.controller import Controller  # noqa: E402
@@ -119,10 +120,15 @@ INSIDE = {
     "imported_none": ("QA.S.ui.imported = { changed: 0, also: [], ignored: [] };", "Close"),
 }
 ASK = EDITOR + "QA.S.ui.creator.ask = %s;"
+# a sequence that an earlier version saved, with a setting that is now the project's: saving it changes the step, so the editor asks
+OLD = {"name": "Older", "steps": [{"meas": "thd", "name": "Level"}, {"meas": "noise", "name": "Hum", "settings": {"noise": {"mains": 50}}}]}
+OLDER = ("await nav('recipes'); const c = await QA.creator.open({ edit: 'older' }), save = '#creator [data-act=creator-save]:not([data-as])'; "
+         "await until(() => { QA.renderNow(); return QA.creator.checked() && $(save) && !$(save).disabled; }); $(save).click(); await until(() => { QA.renderNow(); return $('#creator .cr-ask'); });")
+ENTER = {"key": "Enter", "code": "Enter", "vk": 13, "text": "\r"}
 CREATOR = {"editor": (EDITOR, "Save the sequence"),
            "editor_name_taken": (ASK % "{ kind: 'taken', by: 'name', name: 'My sequence', file: 'my-sequence.json' }", "Change the name"),
            "editor_name_built_in": (ASK % "{ kind: 'builtin' }", "Change the name"),
-           "editor_older": (ASK % "{ kind: 'older' }", "Save the sequence")}
+           "editor_older": (OLDER, "Save the sequence")}
 # a row's line that says what its choice does, and whether each control of the row is tied to it
 TIED = """$$(%s).filter((r) => $('.hint.fact', r)).map((r) => { const h = $('.hint.fact', r), c = $$('[role=radio], select', r);
   return [txt(r.children[0]), !!h.id && $$('#' + h.id).length === 1, c.length > 0 && c.every((x) => (x.getAttribute('aria-describedby') || '').split(' ').indexOf(h.id) >= 0)]; })"""
@@ -180,7 +186,12 @@ def inside(tmp_path_factory):
     try:
         with Browser(tmp / "b") as b:
             url = srv.url + "/"
+            assert older_sequence.put(ctl, OLD) == "older"
             got = {"sheets": drawn(b, url, IN_PROJECT, RESET, INSIDE, "#sheet"), "creator": drawn(b, url, IN_PROJECT, RESET, CREATOR, "#creator")}
+            asks = "return [$$('#creator .cr-ask button').map((x) => x.dataset.act), ((document.activeElement || {}).dataset || {}).act || '', QA.S.ui.creator.open]; })()"
+            run = b.run(url, 1440, 900, IN_PROJECT, [{"eval": "(async () => { " + LIB + RESET + "await draw(); " + OLDER + " await draw(); " + asks}, ENTER,
+                                                     {"eval": "(async () => { " + LIB + "await draw(); " + asks}], timeout=120)
+            got["older_return"] = [x for x in run if isinstance(x, list)]
             got["rows"] = drawn(b, url, IN_PROJECT, RESET, {"r": INSIDE["report"]}, "#sheet .rs-card > .row", ret="""$$(%s).map((r) => { const a = r.children[0].getBoundingClientRect(), c = r.children[1].getBoundingClientRect(); return [txt(r.children[0]), a.right <= c.left + 1, Math.round(c.left)]; })""")["r"]
             got["tied"] = {k: drawn(b, url, IN_PROJECT, RESET, {k: INSIDE[k]}, "#sheet .rs-card > .row", ret=TIED)[k] for k in ("report", "report_five", "report_pulldown")}
             topics = {k: ("QA.S.ui.guide = true; await draw(); QA.openTopic('%s');" % k, "") for k in ("glossary", "hb_trouble", "tutorial")}
@@ -202,6 +213,9 @@ def inside(tmp_path_factory):
             got["built"] = drawn(b, url, IN_PROJECT, RESET, {"c": (count, "")}, "", ret="(%s, window.outC)")["c"]
             same = "await nav('%s'); QA.S.ui.guide = true; QA.S.ui.guideFind = 'Generator frequency'; await draw(); $$('#guide .guide-hits button').find((x) => txt(x) === 'Generator frequency').click(); await draw();"
             got["same"] = drawn(b, url, IN_PROJECT, RESET, {k: (same % k, "") for k in ("thd", "wave", "session")}, "", ret="(%s, [QA.S.ui.topic, $$('#guide .guide-hits button.on').map(txt)])")
+            # (the sequence editor opened on a step with a Generator frequency, and closed: its markup stays in the page, hidden)
+            used = EDITOR + "window.outE = $$('#creator .info[data-topic=gen_freq]').length; QA.creator.close(true); await draw(); window.outE = [window.outE, $$('#creator .info[data-topic=gen_freq]').length, vis($('#creator'))]; "
+            got["after_editor"] = drawn(b, url, IN_PROJECT, RESET, {"wave": (used + same % "wave", "")}, "", ret="(%s, [QA.S.ui.topic, window.outE])")["wave"]
             # (more runs than the window's own list of the latest 60)
             rec = ctl.session.run_record(_runs["thd"])
             while len(ctl.session.runs) < 64:
@@ -254,9 +268,16 @@ def test_every_sheet_has_one_filled_button(outside, inside):
 @need_browser
 def test_a_question_of_the_sequence_editor_starts_where_it_did_and_overwrites_in_red(inside):
     got = inside["creator"]
-    # (the keyboard is on the button that Return pressed before a main action was marked)
-    assert [got[k]["focus"] for k in ("editor_name_taken", "editor_name_built_in", "editor_older")] == ["creator-rename", "creator-rename", "creator-older-back"]
+    # (the keyboard is on the first button; of an older sequence's question that is the first change, which opens its step)
+    assert [got[k]["focus"] for k in ("editor_name_taken", "editor_name_built_in", "editor_older")] == ["creator-rename", "creator-rename", "creator-step-open"]
     assert {k: v["red"] for k, v in got.items()} == {"editor": [], "editor_name_taken": ["Overwrite it"], "editor_name_built_in": [], "editor_older": []}
+
+
+@need_browser
+def test_return_in_the_question_about_an_older_sequence_opens_the_step_and_leaves_the_question_open(inside):
+    before, after = inside["older_return"]
+    assert before == [["creator-step-open", "creator-older-back", "creator-older-save"], "creator-step-open", 0], before
+    assert after[0] == before[0] and after[2] == 1, after
 
 
 def test_every_sheet_of_the_window_is_on_the_list():
@@ -272,7 +293,7 @@ def test_every_sheet_of_the_window_is_on_the_list():
 def test_a_choice_has_the_form_its_number_of_choices_gives_it(outside, inside):
     looks = {**outside["start"], **outside["sheets"], **inside["sheets"]}
     assert not {k: v["radios"] for k, v in looks.items() if v["radios"]}
-    # (the levels of a characterisation are cards: each shows the figures that it is chosen by, docs/ui-rules.md, rule 2)
+    # (the levels of a characterisation are cards: each shows the figures for its level, on which the choice is based, docs/ui-rules.md, rule 2)
     assert not {k: g for k, v in looks.items() for g in v["groups"] if not 2 <= g[1] <= 4 and not g[2]}
     assert not {k: s for k, v in inside["sheets"].items() for s in v["pulldowns"] if s[1] < 5}
     for k, n in (("report_five", 5), ("report_pulldown", 6)):
@@ -338,6 +359,15 @@ def test_a_line_for_several_topics_of_one_title_opens_the_page_s_own(inside):
     assert [HELP["topics"][k]["title"] for k in own.values()] == ["Generator frequency"] * 3
     assert own["wave"] == "wave_freq" and own["thd"] == own["session"] == "gen_freq", own
     assert all(v[1] == ["Generator frequency"] for v in inside["same"].values()), inside["same"]      # (its line is marked, whichever it is)
+
+
+@need_browser
+def test_a_closed_sequence_editor_does_not_answer_for_the_page(inside):
+    """Generator frequency on Square & triangle response, after the editor was used: the page's own topic. The (i)s of the closed
+    editor are still in the page, hidden, and do not count."""
+    topic, (was, left, shown) = inside["after_editor"]
+    assert was > 0 and left > 0 and shown is False, inside["after_editor"]
+    assert topic == "wave_freq"
 
 
 # where "kept" is not "saved", phrase by phrase: what an output or a limit does, a block of a sweep that counts, the name of a check
