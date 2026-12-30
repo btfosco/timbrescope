@@ -60,7 +60,7 @@ DEEP = {
     "tvl": [("watts at the output", {**DEVICE, "tvl": {"drive": "Output watts"}}), ("a list", {**DEVICE, "tvl": {"plan": "Custom"}})],
     "thd": [("the spectrogram", {**DEVICE, "thd": {"view": "Spectrogram", "avg": 16}}), ("listening", {**DEVICE, "thd": {"wave": "Off: listen only"}}),
             ("the bands in dBr", {**DEVICE, "thd": {"view": "Bands", "units": "dBr", "dbrRef": "Typed", "fund": "Typed", "trig": "Rising"}})],
-    "fr": [("noise", {**DEVICE, "fr": {"method": "Noise"}}), ("stepped", {**DEVICE, "fr": {"method": "Stepped"}}), ("the spectrogram", {**DEVICE, "fr": {"view": "Spectrogram"}})],
+    "fr": [("noise", {**DEVICE, "fr": {"method": "Noise"}}), ("stepped", {**DEVICE, "fr": {"method": "Stepped"}}), ("the spectrogram", {**DEVICE, "fr": {"view": "Spectrogram"}}), ("the loop gain", {**DEVICE, "fr": {"loop": "On"}})],
     "noise": [("averages", {**DEVICE, "noise": {"avg": 16, "detector": "Quasi-peak", "input": "Terminated"}})],
     "wave": [("a triangle set at the output", {**DEVICE, "wave": {"shape": "Triangle", "drive": "Output volts"}}), ("a square set at the output", {**DEVICE, "wave": {"drive": "Output volts"}})],
     "gen": [(w, {**DEVICE, "gen": {"signal": w}}) for w in ("Two tones", "Burst", "AM", "FM", "File", "White noise")] + [("a burst longer than its default period", {**DEVICE, "gen": {"signal": "Burst", "on": 2000, "period": 3000, "down": 20}}), ("typed", {**DEVICE, "gen": {"fund": "Typed", "view": "Spectrogram", "trig": "Rising"}})],

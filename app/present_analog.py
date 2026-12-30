@@ -1327,9 +1327,10 @@ def help_of(m: str, fid: str, inp: bool = False) -> Tuple[str, Optional[str]]:
 
 CARD_TOPICS = {
     "card_fr_margins": ("Phase and gain margins", "Where the loop gain falls through 0 dB, how far its phase still is from "
-                        "±180°: the phase margin, read above the band and again below it. Where the phase reaches ±180°, how "
-                        "far under 0 dB the gain is: the gain margin. 45° and 6 dB or more are comfortable; a small margin "
-                        "below the band means motorboating."),
+                        "±180°: the phase margin, read above the band and again below it, the smallest where the gain "
+                        "crosses more than once. Where the phase reaches ±180°, how far under 0 dB the gain is: the gain "
+                        "margin. 45° and 6 dB or more are comfortable; a small margin below the band means motorboating. "
+                        "A margin under zero means that the loop would oscillate."),
     "card_fr_loop": ("Loop gain", "The loop gain at 1 kHz and the feedback it gives, read from the response measured as the "
                      "loop's own gain (the inversion taken out where the loop inverts). The modulus margin, its closest approach to −1, sums up both margins: "
                      "over 0.7 is comfortable, under 0.4 rings."),

@@ -1503,6 +1503,7 @@
         c.inputPanel('fr', c.driveSig('fr', lv)),
         panel('Analysis', 'fr_analysis', [R.pick('fr', 'ref', 'Reference signal', ['Generator', 'Right input'], 'fr_ref'),
           R.pick('fr', 'loop', 'Loop gain', ['Off', 'On'], 'fr_loop'),
+          ...(F.loop === 'On' ? [R.pick('fr', 'loopInversion', 'Loop inversion', [{ v: 'auto', label: 'Automatic' }, { v: 'included', label: 'In the measurement' }, { v: 'excluded', label: 'Not in the measurement' }], 'fr_loop')] : []),
           R.pick('fr', 'bwRef', 'Bandwidth reference', [{ v: 'Passband median', label: 'Passband median' }, { v: '1 kHz', label: QA.hzShort(+F.normHz || 1000) }], 'fr_corners', { fact: F.bwRef === '1 kHz' ? 'Relative to the gain at ' + QA.hzShort(+F.normHz || 1000) : 'Relative to the median gain from ' + QA.hzShort((+F.normHz || 1000) / Math.sqrt(10)) + ' to ' + QA.hzShort((+F.normHz || 1000) * Math.sqrt(10)) }),
           ...(() => {
             const fc = S.frCorrection || {}, cal = fc.cal, cv = fc.curve;

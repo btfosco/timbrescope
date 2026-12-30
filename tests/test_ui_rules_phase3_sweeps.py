@@ -39,7 +39,7 @@ BASE = {AN: {"session": {"dut": "device", "device": "Power amplifier", "load": 8
         JIG: {"session": {"dut": "jig", "device": "Woofer", "rs": 100}, "dac": {"source": "Analyzer outputs"}, "path": {"mode": "Unbalanced"}},
         DAC: {"session": {"dut": "none"}, "dac": {"source": "Test files", "player": "This computer", "format": "PCM", "rate": 96000, "bits": 24, "capture": 192000}, "path": {"mode": "Balanced"}}}
 STATES = {
-    "fr": [(AN, {}), (AN, {"drive": "Output volts", "corr": "On", "view": "Phase"}), (AN, {"drive": "Output watts", "method": "Stepped"}), (AN, {"method": "Noise"}), (AN, {"view": "Spectrogram", "sgTop": "Typed"})],
+    "fr": [(AN, {}), (AN, {"drive": "Output volts", "corr": "On", "view": "Phase"}), (AN, {"drive": "Output watts", "method": "Stepped"}), (AN, {"method": "Noise"}), (AN, {"view": "Spectrogram", "sgTop": "Typed"}), (AN, {"loop": "On"})],
     "tvf": [(AN, {}), (AN, {"drive": "Output volts", "pts": "PPO", "band": "Custom"}), (AN, {"drive": "Output watts", "pts": "N"}), (AN, {"pts": "Custom"}), (AN, {"source": "Outside source", "pts": "31"}),
             (AN, {"source": "Outside source", "fit": "Window"}), (DAC, {"pts": "3"}), (DAC, {"pts": "Custom"})],
     "tvl": [(AN, {}), (AN, {"band": "Custom", "drive": "Output volts"}), (AN, {"drive": "Output watts"}), (AN, {"plan": "Custom"}), (AN, {"plan": "Custom", "drive": "Output volts"}), (AN, {"plan": "Custom", "drive": "Output watts"})],
@@ -61,7 +61,7 @@ STEP = {"nest": ("", "empty"), "dwell": (0, "None"), "floor": ("On", "On"), "fft
 OUT = {"outV": (1, "1 V"), "outW": (1, "1 W")}
 WANT = {
     "fr": dict(OUT, method=("Chirp", "Log sweep"), start=(10, "10 Hz"), stop=(23000, "23000 Hz"), drive=STEP["drive"], level=LEVEL_0, emph=("None", "Flat"), sweeps=(1, "None"),
-               len=(131072, "128k points"), fade=(5, "5 ms"), range=(6, "+6 dBV"), ref=("Generator", "Generator"), loop=OFF, bwRef=("Passband median", "Passband median"), cal=OFF, target=("Flat", "Flat"),
+               len=(131072, "128k points"), fade=(5, "5 ms"), range=(6, "+6 dBV"), ref=("Generator", "Generator"), loop=OFF, loopInversion=("auto", "Automatic"), bwRef=("Passband median", "Passband median"), cal=OFF, target=("Flat", "Flat"),
                corr=OFF, corrOn=("Both inputs", "IN L and IN R"), smooth=("24", "1/24 octave"), norm=("1 kHz", "Relative"), normHz=HZ_1K, marks=("20, 100, 1k, 10k, 20k", "20, 100, 1k, 10k, 20k Hz"),
                delay=("Removed", "Removed"), ppo=ISO3, dwell=(0, "None"), noise=("Pink", "Pink"), nfft=(16384, "16k points"), periodic=("Periodic", "Periodic"), navg=(16, "16"), sgFrame=(2048, "2048 points · 42.7 ms")),
     "tvf": dict(READ, **STEP, **OUT, start=HZ_20, stop=HZ_20K, pts=ISO3, perOct=(24, "24"), count=(50, "50"), emph=("None", "Flat"), level=LEVEL_0, settle=(0.05, "Within 0.05 dB"),

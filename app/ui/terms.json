@@ -8632,6 +8632,106 @@
    ]
   },
   {
+   "name": "Loop inversion",
+   "kind": "setting",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "Whether what was measured holds the loop’s inversion.",
+   "basis": "issue 5: plain engineering wording, for the sign that negative feedback has once round the loop",
+   "was": [],
+   "where": [
+    "app/settings.py fr.loopInversion",
+    "app/ui/js/panels.js fr.loopInversion"
+   ],
+   "keys": [
+    "fr.loopInversion"
+   ]
+  },
+  {
+   "name": "Automatic",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "issue 5: plain engineering wording",
+   "was": [],
+   "where": [],
+   "of": [
+    "fr.loopInversion"
+   ],
+   "value": "auto"
+  },
+  {
+   "name": "auto",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "the value stored for “Automatic”, as a test sequence's words give a choice until its name is decided",
+   "was": [],
+   "where": [],
+   "of": [
+    "fr.loopInversion"
+   ],
+   "value": "auto"
+  },
+  {
+   "name": "In the measurement",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "issue 5: plain engineering wording",
+   "was": [],
+   "where": [],
+   "of": [
+    "fr.loopInversion"
+   ],
+   "value": "included"
+  },
+  {
+   "name": "included",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "the value stored for “In the measurement”, as a test sequence's words give a choice until its name is decided",
+   "was": [],
+   "where": [],
+   "of": [
+    "fr.loopInversion"
+   ],
+   "value": "included"
+  },
+  {
+   "name": "Not in the measurement",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "issue 5: plain engineering wording",
+   "was": [],
+   "where": [],
+   "of": [
+    "fr.loopInversion"
+   ],
+   "value": "excluded"
+  },
+  {
+   "name": "excluded",
+   "kind": "choice",
+   "status": "not yet decided",
+   "built": true,
+   "hint": "",
+   "basis": "the value stored for “Not in the measurement”, as a test sequence's words give a choice until its name is decided",
+   "was": [],
+   "where": [],
+   "of": [
+    "fr.loopInversion"
+   ],
+   "value": "excluded"
+  },
+  {
    "name": "Smoothing",
    "kind": "setting",
    "status": "not yet decided",

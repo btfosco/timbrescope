@@ -773,6 +773,18 @@ The owner's words for its two choices: "how about we give the user layout option
 | Result, Left / Both, Right, Status | the ledger's column headings (the link Detail has none) | Result and Status as in the tables; the others from the picture the owner saw |
 | L over R; R, the reference; L→R; R→L; The part | the ledger's column headings on a page that shows these instead of the left and right channels | the column headings of the page's own tables |
 
+## Loop inversion (29 December 2026), not yet decided
+
+One setting is added to Frequency response, shown while Loop gain is On. Its four names are on the list as not yet decided.
+
+| Name | What it is | Basis |
+|---|---|---|
+| Loop inversion | whether the measurement includes the sign that negative feedback has once round the loop (`fr.loopInversion`) | plain engineering wording |
+| Automatic, In the measurement, Not in the measurement | its choices: `auto`, `included`, `excluded` | plain engineering wording |
+
+A margin's words stay: phase margin, gain margin and modulus margin. The graph's marker **Fall** and the Detail row **The
+gain may fall** say how far the loop gain can fall before a conditionally stable loop oscillates.
+
 ## How the terminology is kept
 
 Renaming once is not enough: the next change can coin a new phrase or use two words for one thing. These are
