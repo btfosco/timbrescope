@@ -3446,8 +3446,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   `L` or `R`: the ones measured; `gainsDb` has those alone), saved in the project as `pathMeasured`. Live mode and the tone between runs stop
   first, as for a run; with no analyzer connected it is 409 `not_connected`, and 400 `drive_unmet` before anything plays
   when the tone is more than the divider before the inputs is rated for (`path.extMaxV`) or than the inputs take, on the
-  channels it plays. The part being measured is never counted on to bring the tone down: a divider is held to its rating
-  with the whole −20 dBV on it (one leg's 6 dB less where a balanced output feeds unbalanced inputs), and a gain already
+  channels it plays. The check ignores the attenuation of the part being measured, because it isn't known yet. A divider must
+  be rated for the whole −20 dBV (one leg's 6 dB less where a balanced output feeds unbalanced inputs), and a gain already
   typed before the inputs counts as typed. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away,
@@ -3471,11 +3471,11 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   and 400 `drive_unmet` when the tone, less `path.pad` and less one leg's 6 dB where a balanced output feeds unbalanced
   inputs, is more than the divider before the inputs is rated for (`path.extMaxV`) or than the inputs take, on the
   channels it plays. 409 `capture_only` at 384 kHz, 409 `demo` in demo mode. Each is answered before anything plays and
-  before the rate changes. The level is checked again just before the tone is armed (400 `drive_unmet`) and before every
-  reading (409 `relock_stopped`, the words saying what it was over), as a rating typed meanwhile leaves the hookup
-  confirmed. A settings change that puts the level over while the tone is armed turns the outputs off before it is in force, so
-  no recording starts under it, and the call answers the same 409 with nothing saved. An analyzer whose serial number can't be read is refused, 409 `other_analyzer`: whether
-  the same one answers after the rate changes couldn't be told. Both changes of rate open the analyzer it started on: when another answers, or one whose serial number can't
+  before the rate changes. The level is checked again just before the tone (400 `drive_unmet`) and before every
+  reading (409 `relock_stopped`; the message names the limit), because entering a rating doesn't cancel the hookup's
+  confirmation. A settings change that puts the level over while the tone is armed turns the outputs off before it is in force, so
+  no recording starts under it, and the call answers the same 409 with nothing saved. An analyzer whose serial number can't be read is refused, 409 `other_analyzer`: without
+  it the app can't check that the same analyzer answers after the rate changes. Both changes of rate open the analyzer it started on: when another answers, or one whose serial number can't
   be read, it is closed again, 409 `other_analyzer`, with nothing played or saved and the rate setting as it was. The call takes a minute or
   two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
   live, connecting, another project, `DELETE /baseline`) are refused 409 `busy`, and `POST /outputs/off` or withdrawing
@@ -5555,19 +5555,19 @@ late and a high-pass leading by more than a quarter cycle there reads as a lead)
 `fr.ref` `Right input`: an injection; null when the reference is missing, since L against the generator is then −T/(1 + T), not the loop) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted, inversionFrom, inversionUnclear, peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
 above (the loop gain reaches 0 dB anywhere in the sweep), hf, lf, closest {dist, hz, peakingDb, unresolved}, assumed, positiveFeedback}`.
 
-Whether the measurement holds the loop's inversion (it reads −T, not T) is `inverted`: true, and it is then taken out;
-false; or null where it isn't known. `fr.loopInversion` says how it is decided, and `inversionFrom` which way it was:
+`inverted` says whether the measurement includes the loop's inversion (−T, not T): `true` (the inversion is taken out),
+`false`, or `null` if it isn't known. `fr.loopInversion` says how it is decided, and `inversionFrom` which way it was:
 
 - `included` and `excluded` (the inversion is in the measurement, or isn't) are taken as given: `inversionFrom` `set`.
 - `auto` with `fr.ref` `Right input`: an injection as the Guide wires it, IN R where the signal goes into the loop and
   IN L where it comes back, reads −T (`hookup`), unless the response plainly fits T.
 - `auto` otherwise: read from the response alone (`automatic`). The phase, less the phase that the slope of the gain
-  accounts for, is a delay's (T) or a delay's and half a turn (−T). It is answered only where one of the two fits within
+  accounts for, is that of a delay (T), or of a delay plus 180° (−T). It is answered only where one of the two fits within
   20° over the band that was well measured, whatever the gain does beyond the sweep, and the other doesn't.
 
 Where that can't be told, `inversionUnclear` is true, `inverted`, `feedback1k`, the fields of `closest` and every margin
 are null, and the phase stays as measured. An all-pass or a zero in the right half plane far below the sweep's start
-looks as an inversion does: set `fr.loopInversion` for a loop that has one.
+looks the same as an inversion: set `fr.loopInversion` for a loop that has one.
 
 `hf` (above the band) and `lf` (below) are each `{crossHz, crossPhase, pm, crossings, pmAtMost, gmHz, gm, conditional,
 gmFall, gmFallHz, gmBeyond, gmBelow, pmUnresolved, gmUnresolved, unresolved, positiveFeedback, turnUnclear, delayTurnsMs,
@@ -5579,56 +5579,61 @@ whole sweep, of how often the loop gain goes round −1. It starts at the larges
 each side: every pass of ±180° above 0 dB counts, with its direction. Where a side's passes don't cancel, the loop would oscillate.
 
 - `pm`, `crossHz`, `crossPhase`: the smallest phase margin of the `crossings` 0 dB crossovers on that side, degrees.
-  Negative: the loop would oscillate. It then counts everything past ±180° (a crossover at −530° reads −350°, not −10°),
-  but not the whole turns a delay made below the band, before the gain rose over 0 dB: they do no harm.
+  Negative: the loop would oscillate. It then counts everything past ±180° (a crossover at −530° reads −350°, not −10°).
+  Turns of 360° that a delay adds below the band, before the gain rises above 0 dB, are not counted. They don't affect stability.
   The gain has to pass 0 dB by 0.1 dB to count as a crossover. Where it only touches 0 dB, goes back and forth over it within 0.1 dB,
   or is that near it when the sweep ends, every point there still counts for the smallest margin: `crossHz` is then that point's.
 - `gm`, `gmHz`: how far the loop gain can rise before the loop oscillates, dB, and where. Negative where it would
   oscillate as it is: how far the gain must fall for it to stop. `gmBeyond` true: ±180° is passed above 0 dB and the
   sweep ends above 0 dB, so there is no gain margin. `gmBelow` true: the loop would oscillate, and the pass that says how far
   the gain must fall lies below the sweep's start.
-- `conditional` true, `gmFall`, `gmFallHz`: ±180° is passed above 0 dB and passed back. The loop oscillates if its gain
-  falls by `gmFall` dB. A sweep that ends above 0 dB says it too.
+- `conditional` true, `gmFall`, `gmFallHz`: the phase goes past ±180° and comes back while the gain is above 0 dB (a
+  conditionally stable loop). The loop oscillates if its gain falls by `gmFall` dB. Where that can't be read, `gmFall` is
+  absent and `gmUnresolved` holds the step. A sweep that ends above 0 dB says it too.
 - `pmAtMost`: the sweep ends above 0 dB after a crossover. `pm` is null, and the margin is that or less. It isn't rounded, and a
-  limit is held against it as it is; the card and the readings show it rounded up. The CSV carries the figure, with the bound `<`.
-- `unresolved` `[Hz, Hz]`: between those two points the phase isn't known (they are more than 90° apart, a tone between
-  them clipped, was left out of the sweep or has no figure, a delay turns the phase too fast for their spacing, or one of them
-  isn't clear of the noise), and that side's margins hang on it: they are null. Nothing past such a step counts on either side.
-  They hang on it where the loop gain beside it is above 0 dB, or less than 6 dB under it (beside a point that isn't clear of the
-  noise), or less than 20 dB under it (where a tone or a point is missing). Further down, the figures are given and `assumed` names
-  what is missing.
-  `gmUnresolved`: the gain margin alone does. `pmUnresolved`: the points there are too few to read the phase margin within 0.15°
+  limit is held against it as it is. The card and the readings show it rounded up. From 179.5° it says nothing, so they say only
+  that the crossover is beyond the sweep. The CSV carries the figure, with the bound `<`.
+- `unresolved` `[Hz, Hz]`: the phase between these two points is unknown, and the margins on that side depend on it, so they are
+  null. Nothing past such a step counts on either side. The causes:
+  - the phase changes by more than 90° between them;
+  - a tone between them clipped, was left out or has no figure;
+  - a delay turns the phase too fast for their spacing;
+  - one of them isn't clear of the noise.
+
+  The margins depend on it if the loop gain beside it is higher than 0 dB, than −6 dB (beside a point that isn't clear of the
+  noise) or than −20 dB (where a tone or a point is missing). Further down, the figures are given and `assumed` names what is
+  missing.
+  `gmUnresolved`: only the gain margin depends on such a step. `pmUnresolved`: the points there are too few to read the phase margin within 0.15°
   (a sharp resonance at 12 points an octave); `gmUnresolved` says it too where the gain margin can't be read within 0.05 dB.
   `closest.unresolved`: the loop gain may come nearer to −1 there.
 - `positiveFeedback` true (on `loop` itself too): the loop gain is above 0 dB at its largest with its phase within 30° of ±180°,
-  and the response doesn't bear the reading out. The loop oscillates, or `fr.loopInversion` is set the wrong way. A negative
+  and the rest of the response doesn't confirm that reading. The loop oscillates or latches, or `fr.loopInversion` is wrong. A negative
   margin is given; where there is none, the margins, `feedback1k` and the fields of `closest` are null.
-- `turnUnclear` true: the phase at the largest loop gain is more than 90° ahead of what the gain's slope accounts for, in a
-  sweep that starts above 0 dB, so it may be a whole turn further behind: no margins. Sweep from lower down.
+- `turnUnclear` true: the phase at the largest loop gain leads the phase expected from the gain's slope by more than 90°, in a
+  sweep that starts above 0 dB. The true phase may be 360° lower, so the margins are null. Start the sweep lower.
 - `delayTurnsMs`: the phase falls with frequency as a delay of this many ms would make it. The delay alone turns the phase by more than
   180° at the largest loop gain, and the sweep doesn't show from where, so which side a pass of ±180° belongs to isn't known: no
   margins. Where the response tells the whole turns too (a sweep from low enough down), the margins are given.
-- `wrongWay` true: the count goes the way no loop's does, so the inversion is probably the wrong way round: no margins.
+- `wrongWay` true: the count has a sign that no real loop can give. The inversion is probably wrong, and the margins are null.
 - `endHz`, `endDb`: the sweep's end on that side and the loop gain there.
 
-`assumed` holds what the margins rest on that the sweep doesn't show, a sentence each (where `inversionUnclear`, only the ones on the
+`assumed` lists the assumptions behind the margins and what the sweep can't show, one sentence each (where `inversionUnclear`, only the ones on the
 tones of a stepped sweep and on what was left out):
 
-- unless `inversionUnclear`: "The margins assume that the phase read where the loop gain is largest in the sweep is within half a turn of the loop's
-  true phase there: whole turns below the sweep can't be seen."
-- `inversionFrom` `automatic`: "The inversion was taken from the phase at the largest gain. A loop with a right-half-plane zero can
-  read wrongly: set Loop inversion."
-- fewer than 6 points an octave at a crossover: "There are fewer than 6 points an octave where the loop gain crosses 0 dB: the
-  phase between them is taken the shortest way."
-- a stepped sweep, always: "Between the tones the loop gain is taken to run smoothly: a resonance narrower than the spacing of the
-  tones is not seen."
-- a tone inside the sweep that was left out, clipped or gave no figure: "The tone at 4 kHz was left out: what the loop does there is
-  not seen.", "The tones at 4 kHz, 4.24 kHz and 4.49 kHz were left out: …" (the first six are named, then "and 3 more"; "The point
-  at …" on the other methods).
-- `positiveFeedback`: "The feedback is positive where the loop gain is largest: the loop oscillates, or Loop inversion is set the
-  wrong way."
-- `delayTurnsMs`: "The phase falls with frequency as a delay of 0.78 ms would make it: whole turns are hidden, and the margins cannot be
-  read from this sweep."
+- unless `inversionUnclear`: "The phase at the largest loop gain is taken to be within 180° of the loop's true phase. Extra turns of 360° below
+  the start of the sweep can't be seen." (The card and the readings leave it out where no margin is given.)
+- `inversionFrom` `automatic`: "The app found the inversion by comparing the phase with the slope of the gain over the band. This can
+  be wrong for a loop with a right-half-plane zero. For such a loop, set Loop inversion yourself."
+- fewer than 6 points an octave at a crossover: "The sweep has fewer than 6 points per octave where the loop gain crosses 0 dB. The
+  phase is assumed to change by less than 180° from one point to the next."
+- a stepped sweep, always: "The loop gain is assumed to be smooth between the tones. A resonance narrower than their spacing doesn't
+  show."
+- a tone or a point inside the sweep that was left out, clipped or gave no figure: "There is no reading at 4 kHz, 4.24 kHz and 4.49 kHz. The
+  sweep can't show what the loop does there." (the first six are named, then "and 3 more").
+- `positiveFeedback`: "The feedback is positive at the largest loop gain. The loop oscillates or latches, or Loop inversion is
+  wrong."
+- `delayTurnsMs`: "The phase falls with frequency like that of a 0.78 ms delay. The sweep doesn't show how many turns of 360° came
+  before it, so the margins can't be calculated. Start the sweep lower."
 
 `closest.peakingDb` is −20 log `dist`, how much feedback raises errors there (the peak of |1/(1 + T)|). It is not the peak of
 the amplifier's own response. A run saved by an earlier version keeps the fields and figures it was saved with until it is recalculated.
@@ -8270,7 +8275,7 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
-| 409 | `other_analyzer` | `POST /api/v1/analyzer/relock`: another analyzer than the one it started on answered after the rate changed |
+| 409 | `other_analyzer` | `POST /api/v1/analyzer/relock`: a different analyzer answered after the rate changed, or a serial number can't be read |
 | 409 | `rate_mismatch` | a run, sequence, live start or recording while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a test sequence runs, also every request that writes, but for the few under [Settings while a sequence runs](#settings-while-a-sequence-runs)); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
 | 409 | `settings_not_back` | the settings from before a sequence's run could not be put back: nothing plays, no connection is made and no setting is changed until they are (`POST /settings/put-back`), or the project is opened again |

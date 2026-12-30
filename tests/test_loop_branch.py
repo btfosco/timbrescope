@@ -202,7 +202,7 @@ def test_a_loop_measured_by_injection_reads_its_own_margins(name, pm, hz, dist):
     c = _cell(_figures(res, s), "pmHigh")
     assert float(c["value"]) == lp["hf"]["pm"]
     if name == "resonance":
-        assert c["where"].endswith(", the smallest of 3 crossovers"), c
+        assert c["where"].endswith(" (smallest margin of 3 crossovers)"), c
         row = next(r for r in readings_rows("fr", res) if r[0] == "Loop crossover above the band")
         assert row[1].endswith(" (the smallest phase margin of 3 crossovers)"), row
     else:
@@ -217,7 +217,7 @@ def test_what_is_shown_where_a_margin_is_not_known():
     lp["lf"] = {"endHz": 10.0, "endDb": -3.0}              # under 0 dB from the band down
     c = _cell(_figures(res, s), "pmHigh")
     assert c["value"] is None and c["why"] == "86° or less (sweep ends above 0 dB)"      # (85.1: a bound is rounded up)
-    assert _cell(_figures(res, s), "pmLow")["why"] == "the loop gain stays under 0 dB there"
+    assert _cell(_figures(res, s), "pmLow")["why"] == "no crossover: loop gain stays under 0 dB"
     # neither branch
     fn = lambda f: 1000 * pole(f, 10) * (1 - 1j * f / 150) / (1 + 1j * f / 150)      # noqa: E731
     lm = margins(fn)
@@ -233,8 +233,8 @@ def test_what_is_shown_where_a_margin_is_not_known():
     lm.pop("_phase")
     res["loop"]["L"] = dict(lm, label="L over R")
     c = _cell(_figures(res, s), "gmHigh")
-    assert c["value"] is None and c["why"] == "oscillates if the gain falls 26.2 dB"
-    assert ["The gain may fall", "26.2 dB before it oscillates, at 343.5 Hz"] in _figures(res, s)["gmHigh"]["detail"]
+    assert c["value"] is None and c["why"] == "conditionally stable: oscillates if gain falls 26.2 dB"
+    assert ["Maximum gain drop", "26.2 dB, at 343.5 Hz"] in _figures(res, s)["gmHigh"]["detail"]
 
 
 def test_a_saved_loop_run_read_again_gives_the_simulated_loop_s_own_margins():
@@ -513,7 +513,7 @@ def test_a_broken_loop_measured_end_to_end_reads_its_own_margins():
     lp = res["loop"]["R"]
     assert lp["label"] == "R" and lp["inverted"] is False and lp["inversionFrom"] == "automatic"
     assert lp["hf"]["pm"] == pytest.approx(pm, abs=1.5) and lp["hf"]["crossHz"] == pytest.approx(hz, rel=0.02)
-    assert ["The loop", "read as T, with no inversion in it (automatic)"] in _figures(res, s)["loop1k"]["detail"]
+    assert ["The loop", "T, no inversion in the measurement (automatic)"] in _figures(res, s)["loop1k"]["detail"]
     # the setting: the same loop taken for -T, as told
     s2 = ST.validate_patch(s, {"fr": {"loopInversion": "included"}})
     assert s2["fr"]["loopInversion"] == "included"
@@ -536,9 +536,9 @@ def test_the_injection_run_says_how_its_inversion_was_known(tmp_path):
         write_csv(tmp_path / "fr.csv", "fr", {"id": "r0001", "created": "2026-12-29T12:00:00", "results": now, "settings": s})
         assert f"loop phase L over R deg {head}" in (tmp_path / "fr.csv").read_text(encoding="utf-8")
     assert res["loop"]["L"]["inversionFrom"] == "hookup"
-    assert ["The loop", "read as −T, the inversion taken out (known from the hookup)"] in _figures(res, s)["loop1k"]["detail"]
-    row = next(r for r in readings_rows("fr", res) if r[0] == "  the loop")
-    assert row[1] == "read as −T, the inversion taken out (known from the hookup)"
+    assert ["The loop", "−T, inversion taken out (from the hookup)"] in _figures(res, s)["loop1k"]["detail"]
+    row = next(r for r in readings_rows("fr", res) if r[0] == "  loop measured as")
+    assert row[1] == "−T, inversion taken out (from the hookup)"
 
 
 def test_the_setting_is_a_setting_like_loop_gain():
@@ -585,9 +585,9 @@ def test_a_stepped_run_that_left_out_the_tone_at_the_crossover_gives_no_margin(g
     row = next(r for r in readings_rows("fr", res) if r[0] == "  phase margin")
     assert "the phase isn't resolved near" in row[2]
     # the one tone it has no figure for is named among what the margins assume, there and in the readings
-    named = [t for t in res["loop"]["R"]["assumed"] if "left out" in t]
+    named = [t for t in res["loop"]["R"]["assumed"] if "no reading at" in t]
     assert len(named) == 1 and W.sig(out["f"] / 1000 if out["f"] >= 1000 else out["f"]) in named[0]
-    assert named[0] in next(r for r in readings_rows("fr", res) if r[0] == "  assumed")[2]
+    assert named[0] in next(r for r in readings_rows("fr", res) if r[0] == "  assumptions and limits")[2]
 
 
 def _stepped(fn, **fr):
@@ -609,8 +609,8 @@ def test_a_stepped_sweep_says_that_a_resonance_between_its_tones_is_not_seen():
     f = 1e4 * 2.0 ** ((np.arange(-72, 12) + 0.5) / 12)
     lm = E.loop_margins(f, 20 * np.log10(np.abs(fn(f))), np.degrees(np.angle(fn(f))), "excluded", stepped=True)
     assert lm["hf"]["pm"] == pytest.approx(84.3, abs=0.2) and W.LOOP_BETWEEN in lm["assumed"]
-    assert W.LOOP_BETWEEN == ("Between the tones the loop gain is taken to run smoothly: a resonance narrower than the spacing of the "
-                              "tones is not seen.")
+    assert W.LOOP_BETWEEN == ("The loop gain is assumed to be smooth between the tones. A resonance narrower than their spacing doesn't "
+                              "show.")
 
 
 def test_every_stepped_run_says_so_in_its_result_and_no_other_run_does(tmp_path):
@@ -619,8 +619,8 @@ def test_every_stepped_run_says_so_in_its_result_and_no_other_run_does(tmp_path)
         res, s = _stepped(fn, start=100.0, stop=20000.0, ppo="6", loopInversion=inversion)
         said = res["loop"]["R"]["assumed"]
         assert said.count(W.LOOP_BETWEEN) == 1
-        assert any(W.LOOP_BETWEEN in v for k, v in _figures(res, s)["pmHigh"]["detail"] if k.startswith("Assumed"))
-        assert W.LOOP_BETWEEN in next(r for r in readings_rows("fr", res) if r[0] == "  assumed")[2]
+        assert any(W.LOOP_BETWEEN in v for k, v in _figures(res, s)["pmHigh"]["detail"] if k.startswith("Assumptions and limits"))
+        assert W.LOOP_BETWEEN in next(r for r in readings_rows("fr", res) if r[0] == "  assumptions and limits")[2]
         write_csv(tmp_path / "fr.csv", "fr", {"id": "r0001", "created": "2026-12-29T12:00:00", "results": res, "settings": s})
         assert W.LOOP_BETWEEN in (tmp_path / "fr.csv").read_text(encoding="utf-8")
     for method in ("Chirp", "Noise"):
@@ -643,21 +643,21 @@ def test_each_channel_of_a_stereo_loop_says_its_own():
     unclear = margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000)
     res, s = _planted(L=margins(LOOPS["single pole"], 1), R=margins(LOOPS["single pole"], -1))
     d = dict(map(tuple, _figures(res, s)["loop1k"]["detail"]))
-    assert d["The loop, L"].startswith("read as T") and d["The loop, R"].startswith("read as −T")
+    assert d["The loop, L"].startswith("T, no inversion") and d["The loop, R"].startswith("−T, inversion taken out")
     res, s = _planted(L=margins(LOOPS["single pole"], 1), R=unclear)
     figs = _figures(res, s)
     d = dict(map(tuple, figs["loop1k"]["detail"]))
-    assert d["The loop, L"].startswith("read as T") and d["The loop, R"].endswith("Set Loop inversion")
+    assert d["The loop, L"].startswith("T, no inversion") and d["The loop, R"] == "The app can't tell T from −T. The phase is shown as measured. Set Loop inversion."
     assert figs["pmHigh"]["per"]["L"]["value"] is not None and figs["pmHigh"]["per"]["R"]["value"] is None
 
 
 def test_a_negative_gain_margin_says_which_way_the_gain_must_move():
     res, s = _planted(L=margins(lambda f: 10000 * pole(f, 15) ** 3))
     c = _figures(res, s)["gmHigh"]["per"]["L"]
-    assert c["text"] == "−61.9" and c["why"] == "would oscillate: the gain must fall 61.9 dB"
+    assert c["text"] == "−61.9" and c["why"] == "would oscillate: gain must fall by 61.9 dB"
     assert _figures(res, s)["pmHigh"]["per"]["L"]["why"] == "the loop would oscillate"
     row = [r for r in readings_rows("fr", res) if r[0] == "  gain margin"][0]
-    assert row[1] == "-61.9 dB (would oscillate: the gain must fall this much)"
+    assert row[1] == "-61.9 dB (would oscillate: the gain must fall by this much)"
 
 
 def test_the_words_of_a_loop_s_cards_are_short_enough_for_a_card():
@@ -665,7 +665,7 @@ def test_the_words_of_a_loop_s_cards_are_short_enough_for_a_card():
     back = 180 - np.degrees(np.arctan(f / 100))            # (positive feedback at its largest gain)
     turned, at = LT.Loop(2.225 / 1000.0, [1000.0, 1000.0], dc=1, delay=780e-6), 1000 * 1.7 ** (np.arange(-50, 51) / 50)
     hidden = E.loop_margins(at, turned.db(at), turned.phase(at), "excluded")
-    assert W.loop_withheld(hidden, hidden["hf"]).startswith("whole turns hidden by a 0.")
+    assert W.loop_withheld(hidden, hidden["hf"]).startswith("360° turns unknown with a 0.")
     for lm in (E.loop_margins(f, 20 * np.log10(8 * np.abs(pole(f, 100))), back, "excluded"),
                E.loop_margins(f[f < 400], 20 * np.log10(8 * np.abs(pole(f, 100)))[f < 400], back[f < 400], "excluded"),
                margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000), margins(LOOPS["conditionally stable"], -1),
@@ -674,7 +674,10 @@ def test_the_words_of_a_loop_s_cards_are_short_enough_for_a_card():
         for fid in ("pmHigh", "gmHigh"):
             f = _figures(res, s)[fid]
             w = f["per"]["L"]["why"]
-            assert len(w.split()) <= PR.CARD_WORDS and "; " not in w
+            # (a card leaves a reason of more words out beside a figure; a dash's cause stands whole under it, whatever its length)
+            dash = f["per"]["L"]["value"] is None
+            assert "; " not in w and (dash or len(w.split()) <= PR.CARD_WORDS), w
+            assert not dash or w and (len(w.split()) <= PR.CARD_WORDS or not PR.card_said(f, None, {})["reason"]), w
             assert "stable now" not in w
 
 
@@ -708,13 +711,67 @@ def test_a_bound_is_graded_as_it_is_and_only_shown_rounded_up(tmp_path):
     assert any("or less" in x for x in full[0]), full
 
 
+def test_a_bound_that_says_nothing_is_no_figure_on_the_card_or_in_the_readings():
+    for deg, why, row in ((179.5, "beyond the sweep (it ends above 0 dB): sweep wider", "— (beyond the sweep (it ends above 0 dB): sweep wider)"),
+                          (179.4, "179.4° or less (sweep ends above 0 dB)", "179.4 ° or less (the sweep ends above 0 dB)")):
+        lm = margins(LOOPS["resonance"], -1, hi=9000.0)
+        lm["hf"]["pmAtMost"] = deg
+        res, s = _planted(L=lm)
+        assert _figures(res, s)["pmHigh"]["per"]["L"]["why"] == why
+        assert [r for r in readings_rows("fr", res) if r[0] == "  phase margin"][0][1] == row
+        assert res["loop"]["L"]["hf"]["pmAtMost"] == deg and _graded(res, 179.6)["state"] == "fail"      # (the figure stays, and is graded)
+
+
+def test_a_distance_is_called_comfortable_only_where_the_margins_show_that_the_loop_is_stable():
+    detail = lambda lm: dict(map(tuple, _figures(*_planted(L=lm))["closest"]["detail"]))      # noqa: E731
+    fine = margins(LOOPS["valve amplifier"], 1, 1.0)
+    assert detail(fine) == {"Comfortable": "over 0.7; under 0.4 rings"}
+    turned, at = LT.Loop(2.225 / 1000.0, [1000.0, 1000.0], dc=1, delay=780e-6), 1000 * 1.7 ** (np.arange(-50, 51) / 50)
+    hidden = E.loop_margins(at, turned.db(at), turned.phase(at), "excluded")
+    assert hidden["closest"]["dist"] is not None
+    d = detail(hidden)
+    assert "Comfortable" not in d and d["This distance alone"].startswith("doesn't show that the loop is stable (360° turns unknown with a 0.")
+    d = detail(margins(LOOPS["conditionally stable"], -1))
+    assert d == {"This distance alone": "doesn't show that the loop is stable (it oscillates if its gain falls by 26.2 dB)"}
+    assert detail(margins(lambda f: 10000 * pole(f, 15) ** 3)) == {"This distance alone": "doesn't show that the loop is stable (the loop would oscillate)"}
+
+
+def test_a_fall_that_is_not_resolved_is_said_beside_the_gain_margin():
+    lm = margins(LOOPS["conditionally stable"], -1)
+    lm["hf"].update(gm=11.6, gmHz=20000.0, gmUnresolved=[9000.0, 9528.0])
+    lm["hf"].pop("gmFall")
+    res, s = _planted(L=lm)
+    f = _figures(res, s)["gmHigh"]
+    assert f["per"]["L"]["why"] == "may oscillate if gain falls: how far unresolved" and PR.card_said(f, None, {})["reason"]
+    assert ["Maximum gain drop", "how far isn't resolved near 9.26 kHz"] in f["detail"]
+    assert [r for r in readings_rows("fr", res) if r[0] == "  gain margin"][0][1] == "11.6 dB (may oscillate if the gain falls: how far isn't resolved near 9.26 kHz)"
+
+
+def test_a_card_never_rounds_a_sign_or_a_fall_away():
+    lm = margins(LOOPS["conditionally stable"], -1)
+    lm["hf"].update(pm=-0.5, gm=-0.04, gmHz=2990.0, gmFall=0.04)
+    figs = _figures(*_planted(L=lm))
+    pm, gm = figs["pmHigh"]["per"]["L"], figs["gmHigh"]["per"]["L"]
+    assert pm["text"] == "−0.5°" and gm["text"] == "−0.04" and gm["why"] == "would oscillate: gain must fall by 0.04 dB"
+    assert ["Maximum gain drop", "0.04 dB, at 343.5 Hz"] in figs["gmHigh"]["detail"]
+
+
+def test_what_the_margins_assume_is_left_out_where_there_are_none():
+    turned, at = LT.Loop(2.225 / 1000.0, [1000.0, 1000.0], dc=1, delay=780e-6), 1000 * 1.7 ** (np.arange(-50, 51) / 50)
+    lm = E.loop_margins(at, turned.db(at), turned.phase(at), "excluded")
+    assert lm["assumed"][0] == W.LOOP_TURNS and len(lm["assumed"]) == 2
+    res, s = _planted(L=lm)
+    assert ["Assumptions and limits", lm["assumed"][1]] in _figures(res, s)["pmHigh"]["detail"]
+    assert next(r for r in readings_rows("fr", res) if r[0] == "  assumptions and limits")[1] == lm["assumed"][1]
+
+
 def test_what_the_margins_assume_stands_in_the_card_and_the_readings():
     lm = margins(LOOPS["single pole"], 1)
     res, s = _planted(L=lm)
     assert lm["assumed"] == [W.LOOP_TURNS, W.LOOP_AUTOMATIC]
     said = " ".join(lm["assumed"])
-    assert ["Assumed", said] in _figures(res, s)["pmHigh"]["detail"]
-    assert next(r for r in readings_rows("fr", res) if r[0] == "  assumed")[1] == said
+    assert ["Assumptions and limits", said] in _figures(res, s)["pmHigh"]["detail"]
+    assert next(r for r in readings_rows("fr", res) if r[0] == "  assumptions and limits")[1] == said
 
 
 def test_the_readings_give_the_cause_and_the_fall_as_the_card_does():
@@ -722,7 +779,7 @@ def test_the_readings_give_the_cause_and_the_fall_as_the_card_does():
     rows = readings_rows("fr", res)
     get = lambda n: next(r for r in rows if r[0] == n)      # noqa: E731
     assert get("  phase margin")[1] == "— (inversion unknown: set Loop inversion)" == get("Modulus margin")[1]
-    assert get("  the gain may fall, before it oscillates")[2] == "26.2 dB"
+    assert get("  maximum gain drop")[2] == "26.2 dB"
 
 
 def test_the_caption_and_the_axis_say_what_was_done():
@@ -743,7 +800,7 @@ def test_the_caption_and_the_axis_say_what_was_done():
     assert label == "degrees, the inversion taken out" and trace[-1] == "L, inversion taken out (automatic)"
     assert "PM 90° above, beyond the sweep below" in said
     said, label = drawn(L=margins(LOOPS["single pole"], 1))
-    assert label == "degrees" and trace[-1] == "L, no inversion in it (automatic)"
+    assert label == "degrees" and trace[-1] == "L, no inversion (automatic)"
     said, label = drawn(L=margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000))
     assert label == "degrees" and "L: inversion unknown: set Loop inversion" in said and "PM" not in said
     said, _ = drawn(L=margins(LOOPS["resonance"], -1, hi=9000.0))
@@ -763,8 +820,8 @@ def test_a_saved_loop_run_opened_again_keeps_its_figures_and_says_nothing_new():
     assert _cell(figs, "pmHigh")["value"] == was["hf"]["pm"] and _cell(figs, "gmHigh")["value"] == was["hf"]["gm"]
     assert _cell(figs, "closest")["value"] == was["closest"]["dist"]
     assert _cell(figs, "gmLow")["why"] == "the phase never reaches +180°"
-    assert ["The loop", "read as −T, the inversion taken out"] in figs["loop1k"]["detail"]
+    assert ["The loop", "−T, inversion taken out"] in figs["loop1k"]["detail"]
     rows = readings_rows("fr", res)
-    assert not any(r[0] in ("  the loop", "  the gain may fall, before it oscillates") for r in rows)
+    assert not any(r[0] in ("  loop measured as", "  maximum gain drop") for r in rows)
     assert [r[1] for r in rows if r[0] == "  phase margin"] == ["17.1 °", "42.3 °"]
     assert [r[1] for r in rows if r[0] == "  gain margin"] == ["4.8 dB", "—"]

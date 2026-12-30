@@ -674,9 +674,9 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             lv("Loop gain at 1 kHz" + tag, lambda v: v["loop1k"], 2, "dB")
             lv("  feedback at 1 kHz", lambda v: v["feedback1k"], 2, "dB")
             if any(v.get("inversionFrom") for v in lp.values()):      # (a run saved before it was given says nothing of it)
-                rows.append(["  the loop"] + [W.loop_read_as(lp[c]) if lp.get(c) else "—" for c in "LR"])
+                rows.append(["  loop measured as"] + [W.loop_read_as(lp[c]) if lp.get(c) else "—" for c in "LR"])
             if any(v.get("assumed") for v in lp.values()):
-                rows.append(["  assumed"] + [" ".join((lp.get(c) or {}).get("assumed") or []) or "—" for c in "LR"])
+                rows.append(["  assumptions and limits"] + [W.loop_assumed_said(lp.get(c)) or "—" for c in "LR"])
 
             def why(fn):
                 """The cause beside each dash of the row just added: fn(the channel's loop) in words, "" for none."""
@@ -699,19 +699,20 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     for i, c in enumerate("LR", 1):
                         if most[c] is not None:
                             _keep_partial(rows, c, None, most[c], "the sweep ends above 0 dB, so the last crossover wasn't swept")
-                            row[i] = _fmt(_outward(most[c], 1, True), 1, "°") + " or less (the sweep ends above 0 dB)"
+                            row[i] = (_fmt(_outward(most[c], 1, True), 1, "°") + " or less (the sweep ends above 0 dB)" if W.loop_at_most(most[c])
+                                      else f"— ({W.LOOP_BEYOND})")      # (a bound that says nothing is no figure)
                     rows.append(row)
                 lv(f"Loop phase {ph} {word} the band", lambda v: v[k]["gmHz"], 1, "Hz")
                 lv("  gain margin", lambda v: v[k]["gm"], 1, "dB")
                 for i, c in enumerate("LR", 1):
                     x = ((lp.get(c) or {}).get(k) or {}).get("gm")
                     if x is not None and x < 0 and lp[c].get("inversionFrom"):
-                        rows[-1][i] += " (would oscillate: the gain must fall this much)"
-                why(lambda v: W.loop_withheld(v, v[k]) or (W.loop_near(v[k]["gmUnresolved"]) if v[k].get("gmUnresolved") else "")
-                    or (f"{ph} passed over 0 dB: sweep wider" if v[k].get("gmBeyond") else "")
-                    or (f"{ph} passed below the sweep: sweep lower" if v[k].get("gmBelow") else ""))
+                        rows[-1][i] += " (would oscillate: the gain must fall by this much)"
+                    elif x is not None and W.loop_fall_unknown(lp[c][k]):
+                        rows[-1][i] += f" (may oscillate if the gain falls: {W.loop_fall_unknown(lp[c][k])})"
+                why(lambda v: W.loop_gm_withheld(v, v[k], ph))
                 if any((v.get(k) or {}).get("gmFall") is not None for v in lp.values()):
-                    lv("  the gain may fall, before it oscillates", lambda v: v[k].get("gmFall"), 1, "dB")
+                    lv("  maximum gain drop", lambda v: v[k].get("gmFall"), 1, "dB")
                     lv("  at", lambda v: v[k].get("gmFallHz"), 1, "Hz")
             lv("Modulus margin", lambda v: v["closest"]["dist"], 3, "")
             why(lambda v: W.loop_withheld(v, v.get("closest")))

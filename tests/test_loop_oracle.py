@@ -131,7 +131,7 @@ def test_positive_feedback_at_the_largest_gain_never_reads_as_comfortable(stop):
         assert lm["hf"]["pm"] == pytest.approx(180 - (180 + np.degrees(np.arctan(63 ** 0.5))), abs=0.2)
         assert lm["hf"]["gm"] is None and lm["hf"]["gmBelow"] is True
     else:
-        assert lm["hf"]["pm"] is None and W.loop_withheld(lm, lm["hf"]) == "positive feedback at its peak: check Loop inversion"
+        assert lm["hf"]["pm"] is None and W.loop_withheld(lm, lm["hf"]) == "positive feedback at peak gain: check Loop inversion"
     # the setting put right: the same measurement of a loop that has room
     lm = E.loop_margins(f, loop.db(f), loop.phase(f), "included")
     assert "positiveFeedback" not in lm and (stop < 1000 or lm["hf"]["pm"] > 90)
@@ -237,7 +237,7 @@ def test_a_turn_that_the_sweep_s_own_phase_slope_shows_is_never_read_past():
         assert LT.hold(tr, lm)[0] == []
         for k in ("hf", "lf"):
             assert lm[k]["pm"] is None and lm[k]["gm"] is None and lm[k]["delayTurnsMs"] == pytest.approx(0.78, rel=0.15)
-            assert W.loop_withheld(lm, lm[k], "pm").startswith("whole turns hidden by a 0.")
+            assert W.loop_withheld(lm, lm[k], "pm").startswith("360° turns unknown with a 0.")
     # swept from where the phase still says which turn it is in, it is read
     wide = read(loop, np.geomspace(30, 4000, 700))
     assert wide["hf"]["pm"] == pytest.approx(high, abs=0.5) and wide["lf"]["pm"] == pytest.approx(low, abs=0.5)
@@ -295,7 +295,7 @@ def test_a_tone_left_out_under_0_db_costs_the_margins_unless_the_gain_is_far_dow
         assert s["pm"] == pytest.approx(180 - np.degrees(np.arctan(9999 ** 0.5)), abs=0.05) and "unresolved" not in s
     else:
         assert s["pm"] is None and s["gm"] is None and s["unresolved"][0] < f[i] < s["unresolved"][1]
-    assert any("left out" in t for t in lm["assumed"])
+    assert any("There is no reading at" in t for t in lm["assumed"])
     # a point there that only isn't clear of the noise has its gain: as before
     assert E.loop_margins(f, loop.db(f), loop.phase(f), "excluded", trusted=on)["hf"]["pm"] is not None
 

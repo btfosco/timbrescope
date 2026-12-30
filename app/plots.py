@@ -1529,10 +1529,11 @@ def _loop_said(v: dict) -> str:
         if W.loop_withheld(v, s, "pm"):
             return "not given (" + W.loop_withheld(v, s, "pm") + ")"
         if s.get("pm") is not None:
-            return f"{W.MINUS if round(s['pm']) < 0 else ''}{abs(s['pm']):.0f}°"
+            return f"{W.MINUS if s['pm'] < 0 else ''}{abs(s['pm']):.{W.loop_places(s['pm'], 0) if s['pm'] < 0 else 0}f}°"
         if s.get("pmAtMost") is not None:
-            return f"{math.ceil(s['pmAtMost'] - 1e-9)}° or less"
-        return "no crossing (under 0 dB)" if s.get("endDb") is not None and s["endDb"] < 0 else "beyond the sweep"
+            most = W.loop_at_most(s["pmAtMost"])
+            return f"{most}° or less" if most else W.LOOP_BEYOND
+        return "no crossover (gain under 0 dB)" if s.get("endDb") is not None and s["endDb"] < 0 else "beyond the sweep"
     return f"PM {pm(v.get('hf') or {})} above, {pm(v.get('lf') or {})} below" if v.get("above") is not False else "never above 0 dB"
 
 
@@ -1541,7 +1542,7 @@ def _loop_label(v: dict, lab: str) -> str:
     how = W.LOOP_HOW.get(v.get("inversionFrom") or "")
     if not how or W.loop_untold(v):
         return lab
-    return f"{lab}, {'inversion taken out' if v.get('inverted') else 'no inversion in it'} ({how})"
+    return f"{lab}, {'inversion taken out' if v.get('inverted') else 'no inversion'} ({how})"
 
 
 def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:

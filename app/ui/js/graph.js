@@ -815,39 +815,58 @@
   const loopName = (res, c) => (res.loop && res.loop[c] ? res.loop[c].label : c);
   // Why a figure of a loop isn't given, in the words of its cards (app/words.py, loop_withheld and loop_near; tests/test_loop_words_window.py
   // holds the two alike): `s` one side of the band (hf, lf) or the closest approach, `pm` for its phase margin alone too. '' where nothing says so
+  const LOOP_SIDES = [['hf', 'above the band', '−180°'], ['lf', 'below the band', '+180°']];
+  const POSITIVE = 'positive feedback at peak gain: check Loop inversion', HOW_FAR = 'how far isn’t resolved';
   const loopNear = (step, why) => { const f = Math.sqrt(step[0] * step[1]); return (why || 'the phase isn’t resolved') + ' near ' + (f >= 1000 ? QA.sig(f / 1000, 3) + ' kHz' : QA.sig(f, 3) + ' Hz'); };
   const loopUntold = (x) => !!(x && x.inversionUnclear) && !ok(x.inverted);      // (a run saved by an earlier version was read one way all the same)
-  const loopWhy = (x, s, pm) => (loopUntold(x) ? (x.inversionFrom === 'hookup' ? 'phase doesn’t fit an injection: set Loop inversion' : 'inversion unknown: set Loop inversion')
+  const loopWhy = (x, s, pm) => (loopUntold(x) ? (x.inversionFrom === 'hookup' ? 'phase doesn’t fit an injection: check the hookup, or set Loop inversion' : 'inversion unknown: set Loop inversion')
     : !s ? '' : s.unresolved ? loopNear(s.unresolved) : pm && s.pmUnresolved ? loopNear(s.pmUnresolved, 'too few points')
-      : s.delayTurnsMs ? 'whole turns hidden by a ' + QA.sig(s.delayTurnsMs, 2) + ' ms delay' : s.positiveFeedback ? 'positive feedback at its peak: check Loop inversion'
-        : s.turnUnclear ? 'phase far ahead of the gain’s: sweep lower' : s.wrongWay ? 'fits no working loop: check Loop inversion' : '');
-  // the gain margin's own cause, where the side has none for both
-  const gmWhy = (x, s, k) => (!s || loopWhy(x, s) || ok(s.gm) ? '' : s.gmUnresolved ? loopNear(s.gmUnresolved) : s.gmBelow ? (k === 'hf' ? '−' : '+') + '180° passed below the sweep: sweep lower'
-    : s.gmBeyond && !ok(s.gmFall) ? (k === 'hf' ? '−' : '+') + '180° passed over 0 dB: sweep wider' : '');
-  // a margin's figure; one under nought never rounded to nought, which would read as none
-  const marginFig = (v, dp) => { let d = dp; while (v < 0 && d < 2 && Math.abs(v) < 0.5 * Math.pow(10, -d)) d += 1; return m(v, d); };
+      : s.delayTurnsMs ? '360° turns unknown with a ' + QA.sig(s.delayTurnsMs, 2) + ' ms delay: start the sweep lower' : s.positiveFeedback ? POSITIVE
+        : s.turnUnclear ? '360° turns unknown at the largest gain: start the sweep lower' : s.wrongWay ? 'inversion looks wrong: check Loop inversion' : '');
+  // the gain margin's own cause, where the side has none for both (loop_gm_withheld)
+  const gmWhy = (x, s, limit) => (!s || loopWhy(x, s) || ok(s.gm) ? '' : s.gmUnresolved ? loopNear(s.gmUnresolved) : s.gmBelow ? 'reaches ' + limit + ' below the sweep: start sweep lower'
+    : s.gmBeyond ? 'gain above 0 dB at ' + limit + ': sweep wider' : '');
+  const nought = (text) => /^−?0(\.0*)?$/.test(text);
+  // a margin's figure; one under nought never written as nought, which would read as none
+  const marginFig = (v, dp) => { let d = dp; while (v < 0 && d < 2 && nought(m(v, d))) d += 1; return m(v, d); };
+  // how far the gain may fall, or must, never written as nought
+  const changeFig = (v) => { const a = Math.abs(v), t = nought(m(a, 1)) ? m(a, 2) : m(a, 1); return nought(t) ? 'under 0.01' : t; };
+  const loopNegative = (s) => !!s && ((ok(s.pm) && s.pm < 0) || (ok(s.gm) && s.gm < 0) || !!s.gmBelow);
+  // that the loop oscillates if its gain falls, by how much or that this isn't known: [the figure, the words after 'it'], one or both
+  const loopFalls = (x) => {
+    const sides = LOOP_SIDES.map(([k]) => x[k] || {}), falls = sides.map((s) => s.gmFall).filter(ok), open = sides.filter((s) => s.conditional && !ok(s.gmFall));
+    return (falls.length ? [['oscillates', ' if its gain falls by ' + changeFig(Math.min(...falls)) + ' dB']] : [])
+      .concat(open.map((s) => ['may oscillate', ' if its gain falls: ' + (s.gmUnresolved ? loopNear(s.gmUnresolved, HOW_FAR) : HOW_FAR)]));
+  };
+  // every cause for which a margin of this loop isn't given, each once
+  const loopCauses = (x) => LOOP_SIDES.map(([k]) => loopWhy(x, x[k], true)).concat(LOOP_SIDES.map(([k, , limit]) => gmWhy(x, x[k], limit))).filter((w, i, all) => w && all.indexOf(w) === i);
   const notGiven = (why) => 'not given (' + why + ')';
   const pmText = (x, s) => {
     const why = loopWhy(x, s, true);
     if (why) return notGiven(why);
-    if (s && ok(s.pm)) return marginFig(s.pm, 0) + '°' + (s.crossings > 1 ? ' (the smallest of ' + s.crossings + ')' : '');
-    if (s && ok(s.pmAtMost)) return Math.ceil(s.pmAtMost - 1e-9) + '° or less (the sweep ends above 0 dB)';      // (rounded up: never less than it may be)
-    return s && ok(s.endDb) && s.endDb < 0 ? 'no crossing (under 0 dB)' : 'beyond the sweep';
+    if (s && ok(s.pm)) return marginFig(s.pm, 0) + '°' + (s.crossings > 1 ? ' (smallest of ' + s.crossings + ' crossovers)' : '');
+    if (s && ok(s.pmAtMost)) {                           // (loop_at_most: rounded up, never less than it may be; at 179.5° and over it says nothing)
+      const whole = Math.ceil(s.pmAtMost - 1e-9);
+      return s.pmAtMost >= 179.5 ? 'beyond the sweep (it ends above 0 dB): sweep wider' : '≤ ' + (whole < 180 ? whole : (Math.ceil(s.pmAtMost * 10 - 1e-9) / 10).toFixed(1)) + '° (sweep ends above 0 dB)';
+    }
+    return s && ok(s.endDb) && s.endDb < 0 ? 'no crossover (gain under 0 dB)' : 'beyond the sweep';
   };
-  // the same said of both sides of the band once
-  const bothSides = (what, hf, lf) => (hf && hf === lf ? [what + 's ' + hf] : [hf ? what + ' ' + hf + ' above' + (lf ? ', ' + lf + ' below' : '') : lf ? what + ' ' + lf + ' below' : '']).filter(Boolean);
+  // the same said of both sides of the band once; '' for a side with nothing to say
+  const bothSides = (what, hf, lf) => (hf && hf === lf ? [what + 's ' + hf] : [hf ? what + ' above the band ' + hf + (lf ? ', below the band ' + lf : '') : lf ? what + ' below the band ' + lf : '']).filter(Boolean);
   // One loop's margins in a line: a cause where a figure isn't given, that it would oscillate, and how far its gain may fall
   const loopSaid = (x) => {
     const sides = [x.hf || {}, x.lf || {}], out = [], closest = x.closest || {}, why = loopWhy(x), near = loopWhy(x, closest);
     if (!x.above) out.push('never above 0 dB');
     if (why) out.push(why);
-    else if (x.above) {
-      const pm = sides.map((s) => pmText(x, s)), withheld = sides.every((s) => loopWhy(x, s, true));
-      out.push(...(withheld && pm[0] === pm[1] ? ['phase margins ' + pm[0]] : ['phase margin ' + pm[0] + ' above, ' + pm[1] + ' below']));
-      const bad = sides.filter((s) => s.pm < 0 && ok(s.pm) || s.gm < 0 && ok(s.gm) || s.gmBelow), falls = sides.map((s) => s.gmFall).filter(ok);
-      if (bad.length) out.push('the loop would oscillate' + (bad.every((s) => ok(s.gm) && s.gm < 0) ? ': its gain must fall ' + marginFig(Math.min(...bad.map((s) => s.gm)), 1).replace('−', '') + ' dB' : ''));
-      if (falls.length) out.push((bad.length ? 'it also oscillates' : 'it oscillates') + ' if its gain falls ' + m(Math.min(...falls), 1) + ' dB');
-      out.push(...bothSides('gain margin', ...['hf', 'lf'].map((k, i) => { const w = gmWhy(x, sides[i], k); return w && notGiven(w); })));
+    else {
+      const pm = sides.map((s) => pmText(x, s)), withheld = sides.map((s) => !!loopWhy(x, s, true));
+      if (!x.above) out.push(...bothSides('phase margin', ...pm.map((t, i) => withheld[i] && t)));
+      else out.push(...(withheld[0] && withheld[1] ? bothSides('phase margin', ...pm) : ['phase margin above the band ' + pm[0] + ', below the band ' + pm[1]]));
+      const bad = sides.filter(loopNegative);
+      if (bad.length) out.push('the loop would oscillate' + (bad.every((s) => ok(s.gm) && s.gm < 0) ? ': its gain must fall by ' + changeFig(Math.min(...bad.map((s) => s.gm))) + ' dB' : ''));
+      loopFalls(x).forEach(([verb, rest]) => out.push('it ' + (bad.length ? (verb === 'oscillates' ? 'also oscillates' : 'may also oscillate') : verb) + rest));
+      out.push(...bothSides('gain margin', ...LOOP_SIDES.map(([k, , limit]) => { const w = gmWhy(x, x[k], limit); return w && notGiven(w); })));
+      if (x.positiveFeedback && !out.some((t) => t.indexOf(POSITIVE) >= 0)) out.push(POSITIVE);
     }
     if (ok(closest.dist)) out.push(('closest to −1: ' + m(closest.dist, 2)).replace(': ', ':\u00a0'));
     else if (near && !out.some((t) => t.indexOf(near) >= 0)) out.push('closest to −1 ' + notGiven(near));
@@ -857,8 +876,15 @@
   // What was done with the loop's inversion, for a graph that shows its phase: taken out of all, of some, of none, or not known
   const loopTurned = (res, keys) => {
     const L = res.loop || {}, taken = keys.filter((c) => L[c] && L[c].inverted === true), untold = keys.filter((c) => loopUntold(L[c])), of = (cs) => (cs.length === keys.length ? '' : ' of ' + cs.map((c) => loopName(res, c)).join(' and '));
-    return (taken.length ? ', the loop’s inversion taken out' + of(taken) : '') + (!untold.length ? '' : untold.length === keys.length ? ', as measured: the loop’s inversion is unknown' : ', ' + untold.map((c) => loopName(res, c)).join(' and ') + ' as measured: its inversion is unknown');
+    return (taken.length ? ', the loop’s inversion taken out' + of(taken) : '') + (!untold.length ? '' : untold.length === keys.length ? ', as measured, inversion unknown' : ', ' + untold.map((c) => loopName(res, c)).join(' and ') + ' as measured, inversion unknown');
   };
+
+  // The odd half turn that the loop's phase passes at `hz`: the one its own graph is at there, as a pass may lie at +180° above the band. A
+  // marker is placed at it and its card names it
+  const loopHalf = (d, hz, k) => { const p = d ? interp(d.f, d.phase, hz, true) : null; return p === null ? (k === 'hf' ? -180 : 180) : 360 * Math.round((p - 180) / 360) + 180; };
+  // The gain at which a phase margin's marker stands: 0 dB, or the graph's own where the gain only comes near 0 dB (engine.LOOP_CHATTER_DB) without
+  // crossing it there
+  const loopCrossDb = (d, hz) => { const g = interp(d.f, d.gain, hz, true); return g !== null && Math.abs(g) > 0.02 && Math.abs(g) <= 0.11 ? g : 0; };
 
   // The crossovers (phase margin) and phase crossings (gain margin) on each side of the band, and the closest approach
   // to -1, placed for the view: Gain and Phase against frequency, Nyquist in the complex plane, Nichols dB against degrees.
@@ -869,21 +895,19 @@
       const lm = L[c], d = G[c];
       const at = (deg, db, hz) => (view === 'Nyquist' ? [Math.pow(10, db / 20) * Math.cos(deg * Math.PI / 180), Math.pow(10, db / 20) * Math.sin(deg * Math.PI / 180)]
         : view === 'Nichols' ? [deg, db] : view === 'Phase' ? [hz, deg] : [hz, db]);
-      // where the phase passes an odd half turn: the one that the graph's own phase is at there, as a pass may lie at +180° above the band
-      const half = (hz, k) => { const p = interp(d.f, d.phase, hz, true); return p === null ? (k === 'hf' ? -180 : 180) : 360 * Math.round((p - 180) / 360) + 180; };
       const put = (id, p, name, prio) => M.markers.push({ id: 'loop:' + c + ':' + id, x: p[0], y: p[1], name, prio });
       ['hf', 'lf'].forEach((k) => {
         const s = lm[k], prio = k === 'hf' ? 3 : 2;
         if (!s || loopUntold(lm)) return;
         // (a margin under nought before every other: a marker placed first is never left out for one beside it)
-        if (ok(s.crossHz) && ok(s.pm)) put('pm' + k, at(s.crossPhase, 0, s.crossHz), 'PM ' + marginFig(s.pm, 0) + '°', prio + (s.pm < 0 ? 4 : 0));
-        if (ok(s.gmHz) && ok(s.gm) && !s.gmBelow) put('gm' + k, at(half(s.gmHz, k), -s.gm, s.gmHz), 'GM ' + marginFig(s.gm, 1) + ' dB', prio + (s.gm < 0 ? 4 : 0));
-        if (ok(s.gmFallHz) && ok(s.gmFall)) put('gf' + k, at(half(s.gmFallHz, k), s.gmFall, s.gmFallHz), 'Fall ' + m(s.gmFall, 1) + ' dB', prio);
+        if (ok(s.crossHz) && ok(s.pm)) put('pm' + k, at(s.crossPhase, loopCrossDb(d, s.crossHz), s.crossHz), 'PM ' + marginFig(s.pm, 0) + '°', prio + (s.pm < 0 ? 4 : 0));
+        if (ok(s.gmHz) && ok(s.gm) && !s.gmBelow) put('gm' + k, at(loopHalf(d, s.gmHz, k), -s.gm, s.gmHz), 'GM ' + marginFig(s.gm, 1) + ' dB', prio + (s.gm < 0 ? 4 : 0));
+        if (ok(s.gmFallHz) && ok(s.gmFall)) put('gf' + k, at(loopHalf(d, s.gmFallHz, k), s.gmFall, s.gmFallHz), 'Max drop ' + changeFig(s.gmFall) + ' dB', prio);
       });
       const cl = lm.closest;
       if (cl && ok(cl.hz) && ok(cl.dist) && (view === 'Nyquist' || view === 'Nichols')) {
-        const p = at(interp(d.f, d.phase, cl.hz, true), interp(d.f, d.gain, cl.hz, true), cl.hz);
-        if (ok(p[0]) && ok(p[1])) put('closest', p, 'Closest', 1);
+        const deg = interp(d.f, d.phase, cl.hz, true), db = interp(d.f, d.gain, cl.hz, true);
+        if (ok(deg) && ok(db)) put('closest', at(deg, db, cl.hz), 'Closest', 1);      // (off the curve's ends there is no place for it)
       }
     });
   }
@@ -891,29 +915,42 @@
   function loopMarkerWords(res, id) {
     const parts = id.split(':'), c = parts[1], kind = parts[2], lm = (res.loop || {})[c];
     if (!lm) return null;
-    const osc = [lm.hf, lm.lf].some((s) => s && (s.gmBelow || (ok(s.pm) && s.pm < 0) || (ok(s.gm) && s.gm < 0)));
+    const G = ((res.graph || {}).loop || {})[c], bad = LOOP_SIDES.filter(([k]) => loopNegative(lm[k])), causes = loopCauses(lm), falls = loopFalls(lm);
     const row = (t) => [{ c, t: lm.label + ' · ' + t }];
+    const alone = (what, why) => 'This ' + what + ' alone doesn’t show that the loop is stable (' + why.join('; ') + ').';
+    const half = (hz, k) => sg(loopHalf(G, hz, k), 0) + '°';
     if (kind === 'closest') {
-      const db = lm.closest.peakingDb, far = db < 0;
+      const db = lm.closest.peakingDb, far = db < 0, doubts = causes.concat(falls.map(([verb, rest]) => 'it ' + verb + rest));
       return { title: 'Modulus margin', sub: QA.hz(lm.closest.hz), rows: row(m(lm.closest.dist, 3) + ' from −1 · ' + sg(db, 1) + ' dB'),
-        note: 'The nearest the loop gain comes to −1. Feedback divides by |1 + T|, so near this frequency the feedback ' + (far ? 'lowers' : 'raises') + ' noise and distortion made inside the loop by ' + m(Math.abs(db), 1) + ' dB'
-          + (far ? '' : ', and a square wave rings at about this frequency') + '. ' + (osc ? 'The loop would oscillate, however far from −1 this is.' : 'Over 0.7 away is comfortable; under 0.4 is close.') };
+        note: 'The nearest the loop gain comes to −1. Feedback divides by |1 + T|, so at this frequency the feedback ' + (far ? 'lowers' : 'raises') + ' the loop’s own noise and distortion by ' + m(Math.abs(db), 1) + ' dB'
+          + (far ? '' : ', and a square wave rings at about this frequency') + '. ' + (bad.length ? 'This loop would oscillate at any distance from −1.' : doubts.length ? alone('distance', doubts) : 'Over 0.7 away is comfortable; under 0.4 is close.') };
     }
-    const k = kind.slice(2), s = lm[k] || {}, word = k === 'hf' ? 'above' : 'below', half = (k === 'hf' ? '−' : '+') + '180°';
+    const k = kind.slice(2), s = lm[k] || {}, word = k === 'hf' ? 'above' : 'below';
+    // what a margin with room says of the loop: comfortable only where no margin of the loop is under nought and none is withheld, and never
+    // without the fall that a conditionally stable loop doesn't take
+    const verdict = (what, fig, fine) => {
+      if (bad.length) return 'This side’s ' + what + ' is ' + fig + ', but the loop would oscillate: see the ' + (ok(lm[bad[0][0]].pm) && lm[bad[0][0]].pm < 0 ? 'phase' : 'gain') + ' margin ' + bad[0][1] + '.';
+      return (causes.length ? alone('margin', causes) : fine) + falls.map(([verb, rest]) => ' This loop ' + (verb === 'oscillates' ? 'also oscillates' : verb) + rest + '.').join('');
+    };
+    const positive = lm.positiveFeedback ? ' The feedback is positive at the largest loop gain: check Loop inversion.' : '';
     if (kind.indexOf('pm') === 0) {
       return { title: 'Phase margin, ' + word + ' the band', sub: QA.hz(s.crossHz),
         rows: row(marginFig(s.pm, 1) + '° · loop phase ' + sg(s.crossPhase, 1) + '°' + (s.crossings > 1 ? ' · the smallest of ' + s.crossings + ' crossovers' : '')),
-        note: s.pm < 0 ? 'The loop would oscillate: at this crossover its phase is past ±180°.'
-          : 'Where the loop gain crosses 1 (0 dB) ' + word + ' the band, how far its phase still is from ±180°, where feedback turns positive. 45° or more is comfortable; under 30° a square wave rings ' + (k === 'hf' ? 'near this frequency' : 'slowly: motorboating') + '; at 0° it oscillates.'
-            + (ok(s.gmFall) ? ' This loop also oscillates if its gain falls ' + m(s.gmFall, 1) + ' dB.' : '') };
+        note: s.pm < 0 ? 'The loop would oscillate: at this crossover its phase is past ±180°.' + positive
+          : 'How far the loop’s phase is from ±180°, where feedback turns positive, at the point where the loop gain crosses 0 dB ' + word + ' the band. '
+            + verdict('phase margin', marginFig(s.pm, 1) + '°', '45° or more is comfortable; under 30° a square wave rings ' + (k === 'hf' ? 'near this frequency' : 'slowly: motorboating') + '; at 0° it oscillates.') };
     }
     if (kind.indexOf('gf') === 0) {
-      return { title: 'The gain may fall', sub: QA.hz(s.gmFallHz), rows: row(m(s.gmFall, 1) + ' dB before it oscillates'),
-        note: (k === 'hf' ? 'Above' : 'Below') + ' the band the loop’s phase passes ' + half + ' with its gain over 1, and comes back. It oscillates if its gain falls this much.' };
+      // (stable now: only where each side has its margin, or stays under 0 dB, and none is under nought)
+      const stable = !bad.length && !causes.length && LOOP_SIDES.every(([q]) => { const y = lm[q] || {}; return ok(y.pm) || (ok(y.endDb) && y.endDb < 0); });
+      return { title: 'Maximum gain drop', sub: QA.hz(s.gmFallHz), rows: row(changeFig(s.gmFall) + ' dB'),
+        note: (k === 'hf' ? 'Above' : 'Below') + ' the band, the loop’s phase goes past ' + half(s.gmFallHz, k) + ' and comes back while its gain is above 0 dB. '
+          + (stable ? 'The loop is stable now, but would oscillate if its gain fell by this much.' : 'The loop would ' + (bad.length ? 'also ' : '') + 'oscillate if its gain fell by this much.') };
     }
     return { title: 'Gain margin, ' + word + ' the band', sub: QA.hz(s.gmHz), rows: row(marginFig(s.gm, 1) + ' dB'),
-      note: s.gm < 0 ? 'Where the loop’s phase reaches ' + half + ' with its gain over 1. The loop would oscillate: its gain must fall this much for it to stop.'
-        : 'Where the loop’s phase reaches ' + half + ', how far its gain is under 1. 6 dB or more is the usual aim: anything that adds that much loop gain there (' + (k === 'hf' ? 'a capacitive load, fresher valves, a larger feedback resistor' : 'a smaller coupling capacitor, a different load') + ') makes it oscillate.' };
+      note: s.gm < 0 ? 'The loop’s phase reaches ' + half(s.gmHz, k) + ' while its gain is still above 0 dB, so the loop would oscillate. Its gain must fall by at least this much.' + positive
+        : 'Where the loop’s phase reaches ' + half(s.gmHz, k) + ', how far its gain is under 1. ' + verdict('gain margin', marginFig(s.gm, 1) + ' dB', '6 dB or more is the usual aim: anything that adds that much loop gain there ('
+          + (k === 'hf' ? 'a capacitive load, fresher valves, a larger feedback resistor' : 'a smaller coupling capacitor, a different load') + ') makes it oscillate.') };
   }
 
   function loopBodeModel(res, S) {

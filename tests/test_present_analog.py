@@ -313,7 +313,7 @@ def test_the_loop_gain_s_margins_are_the_cards_of_a_loop_run_and_named_for_l_ove
     marks = next(t for t in p["tables"] if t["id"] == "marks")
     at1k = next(r for r in marks["rows"] if r[0] == "1 kHz")
     assert "+16.41 dB" in at1k, at1k
-    assert detail(fig(p, "loop1k"))["The loop"].startswith("read as −T")
+    assert detail(fig(p, "loop1k"))["The loop"].startswith("−T, inversion taken out")
     assert rows(fig(p, "closest")) == ["L over R 0.24 at 5 kHz"] and rows(fig(p, "peaking")) == ["L over R +12 dB at 5 kHz"]
 
 

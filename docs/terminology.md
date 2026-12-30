@@ -779,11 +779,11 @@ One setting is added to Frequency response, shown while Loop gain is On. Its fou
 
 | Name | What it is | Basis |
 |---|---|---|
-| Loop inversion | whether the measurement includes the sign that negative feedback has once round the loop (`fr.loopInversion`) | plain engineering wording |
+| Loop inversion | whether the measurement includes the inversion that makes the feedback negative (`fr.loopInversion`) | plain engineering wording |
 | Automatic, In the measurement, Not in the measurement | its choices: `auto`, `included`, `excluded` | plain engineering wording |
 
-A margin's words stay: phase margin, gain margin and modulus margin. The graph's marker **Fall** and the Detail row **The
-gain may fall** say how far the loop gain can fall before a conditionally stable loop oscillates.
+A margin's words stay: phase margin, gain margin and modulus margin. The graph's marker **Max drop** and the Detail
+row **Maximum gain drop** say how far the loop gain can fall before a conditionally stable loop oscillates.
 
 ## How the terminology is kept
 

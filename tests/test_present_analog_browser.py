@@ -192,7 +192,7 @@ DETAIL_OF = r"""
 """
 
 
-@pytest.mark.parametrize("name,fid,said", [("fr_loop", "loop1k", "read as −T"), ("fr", "stepRise", "A flat device reads"),
+@pytest.mark.parametrize("name,fid,said", [("fr_loop", "loop1k", "−T, inversion taken out"), ("fr", "stepRise", "A flat device reads"),
                                           ("zout", "change1k", "at most 153.8 mW"), ("fr_noise", "coherenceMin", "Read over"),
                                           ("cmrr", "counted", "Came through")])
 def test_a_row_of_every_reading_opens_its_figure_s_detail(browser, tmp_path, name, fid, said):

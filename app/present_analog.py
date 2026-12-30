@@ -355,13 +355,14 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                     return none(c, s, "pm")
                 if _ok(s.get("pm")):
                     n = s.get("crossings") or 1
-                    return PR.cell(s["pm"], _m(s["pm"], 0) + "°", "°", "deg", standing="measured",
+                    return PR.cell(s["pm"], _m(s["pm"], WD.loop_places(s["pm"], 0) if s["pm"] < 0 else 0) + "°", "°", "deg", standing="measured",
                                    why="the loop would oscillate" if s["pm"] < 0 else "",
-                                   where="at " + _hz(s.get("crossHz")) + (f", the smallest of {n} crossovers" if n > 1 else ""))
-                if _ok(s.get("pmAtMost")):             # (rounded up: never less than it may be)
-                    return dash(f"{math.ceil(s['pmAtMost'] - 1e-9)}° or less (sweep ends above 0 dB)")
+                                   where="at " + _hz(s.get("crossHz")) + (f" (smallest margin of {n} crossovers)" if n > 1 else ""))
+                if _ok(s.get("pmAtMost")):
+                    most = WD.loop_at_most(s["pmAtMost"])
+                    return dash(f"{most}° or less (sweep ends above 0 dB)" if most else WD.LOOP_BEYOND)
                 if _ok(s.get("endDb")) and s["endDb"] < 0:
-                    return dash("the loop gain stays under 0 dB there")
+                    return dash("no crossover: loop gain stays under 0 dB")
                 return dash(f"the crossover is beyond the sweep: still {_sg(s.get('endDb'), 1)} dB at {_hz(s.get('endHz'))}"
                             if _ok(s.get("endDb")) else "the crossover is beyond the sweep")
             return {lab(c): cell(c) for c in keys}
@@ -373,19 +374,20 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
                 s = (LP[c] or {}).get(k) or {}
                 if WD.loop_withheld(LP[c], s):
                     return none(c, s)
-                fall = f"the gain falls {_m(s['gmFall'], 1)} dB" if _ok(s.get("gmFall")) else ""
+                fall = WD.loop_change(s["gmFall"]) + " dB" if _ok(s.get("gmFall")) else ""
                 if _ok(s.get("gm")):
-                    return PR.cell(s["gm"], _m(s["gm"], 1), "dB", "db", standing="measured", where="at " + _hz(s.get("gmHz")),
-                                   why=f"would oscillate: the gain must fall {_m(-s['gm'], 1)} dB" if s["gm"] < 0 else
-                                   f"also oscillates if {fall}" if fall else "")
+                    return PR.cell(s["gm"], _m(s["gm"], WD.loop_places(s["gm"], 1) if s["gm"] < 0 else 1), "dB", "db", standing="measured", where="at " + _hz(s.get("gmHz")),
+                                   why=f"would oscillate: gain must fall by {WD.loop_change(s['gm'])} dB" if s["gm"] < 0 else      # (8 words: a card shows no more)
+                                   f"also oscillates if gain falls by {fall}" if fall else
+                                   "may oscillate if gain falls: how far unresolved" if WD.loop_fall_unknown(s) else "")
                 if s.get("gmUnresolved"):
                     return dash(WD.loop_near(s["gmUnresolved"]))
                 if s.get("gmBelow"):
-                    return dash(f"{limit} passed below the sweep: sweep lower")
+                    return dash(WD.loop_gm_withheld(LP[c], s, limit))
                 if fall:
-                    return dash(f"oscillates if {fall}")
+                    return dash(f"conditionally stable: oscillates if gain falls {fall}")
                 if s.get("gmBeyond"):
-                    return dash(f"{limit} passed over 0 dB: sweep wider")
+                    return dash(WD.loop_gm_withheld(LP[c], s, limit))
                 return dash(f"the phase never reaches {limit}")
             return {lab(c): cell(c) for c in keys}
 
@@ -399,10 +401,17 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         def falls(k):
             def words(c):
                 s = (LP[c] or {}).get(k) or {}
-                return f"{_m(s['gmFall'], 1)} dB before it oscillates, at {_hz(s.get('gmFallHz'))}" if _ok(s.get("gmFall")) else ""
-            return of("The gain may fall", words)
+                return f"{WD.loop_change(s['gmFall'])} dB, at {_hz(s.get('gmFallHz'))}" if _ok(s.get("gmFall")) else WD.loop_fall_unknown(s)
+            return of("Maximum gain drop", words)
+
+        def comfortable(c):
+            """(a distance is comfortable only where the margins say that the loop is stable)"""
+            return "" if _ok(((LP[c] or {}).get("closest") or {}).get("dist")) and WD.loop_doubts(LP[c]) else "over 0.7; under 0.4 rings"
+
+        def alone(c):
+            return "" if comfortable(c) else f"doesn't show that the loop is stable ({WD.loop_doubts(LP[c])})"
         figs.append(_fig("pmHigh", "Phase margin, above the band", pm("hf"), True, 1,
-                         detail=[["Comfortable", "45° or more"]] + of("Assumed", lambda c: " ".join((LP[c] or {}).get("assumed") or []))))
+                         detail=[["Comfortable", "45° or more"]] + of("Assumptions and limits", lambda c: WD.loop_assumed_said(LP[c]))))
         figs.append(_fig("gmHigh", "Gain margin, above the band", gm("hf"), True, 2,
                          detail=[["Where", "where the phase reaches −180°"], ["Comfortable", "6 dB or more"]] + falls("hf")))
         figs.append(_fig("pmLow", "Phase margin, below the band", pm("lf"), True, 3,
@@ -419,7 +428,7 @@ def _fr(res: Dict[str, Any], got: Dict[str, Any]) -> Dict[str, Any]:
         figs.append(_fig("closest", "Modulus margin", {lab(c): (PR.cell(LP[c]["closest"]["dist"], _m(LP[c]["closest"]["dist"], 2), "", "ratio", standing="measured",
                                                                        where=f"at {_hz(LP[c]['closest'].get('hz'))}")
                                                                if _ok(((LP[c] or {}).get("closest") or {}).get("dist")) else none(c, (LP[c] or {}).get("closest"))) for c in keys},
-                         False, 6, detail=[["Comfortable", "over 0.7; under 0.4 rings"]]))
+                         False, 6, detail=of("Comfortable", comfortable) + of("This distance alone", alone)))
         figs.append(_fig("peaking", "Peaking at the closest point", {lab(c): (PR.cell(LP[c]["closest"]["peakingDb"], _sg(LP[c]["closest"]["peakingDb"], 0), "dB", "db",
                                                                                       standing="measured", where=f"at {_hz(LP[c]['closest'].get('hz'))}")
                                                                               if _ok(((LP[c] or {}).get("closest") or {}).get("peakingDb")) else none(c, (LP[c] or {}).get("closest"))) for c in keys},
@@ -1286,7 +1295,7 @@ HELP.update({
     "speakerMax": ("The response into the loudspeaker at its highest, and where.", "card_zout_speaker"),
     "speakerMin": ("The response into the loudspeaker at its lowest, and where.", "card_zout_speaker"),
     "feedback1k": ("The feedback the loop gives at 1 kHz.", "card_fr_loop"),
-    "peaking": ("How much feedback raises errors where the loop comes closest to −1.", "card_fr_loop"),
+    "peaking": ("The change in the loop's own noise and distortion closest to −1.", "card_fr_loop"),
     "lOverRMax": ("The left input over the right, at its largest across the band.", "card_fr_gain"),
     "sweepThdMax": ("The sweep's own H2 to H5 at their highest, and where.", "card_fr_thd"),
     "coherenceMin": ("The coherence at its lowest, and where.", "card_fr_coherence"),
@@ -1327,13 +1336,14 @@ def help_of(m: str, fid: str, inp: bool = False) -> Tuple[str, Optional[str]]:
 
 CARD_TOPICS = {
     "card_fr_margins": ("Phase and gain margins", "Where the loop gain falls through 0 dB, how far its phase still is from "
-                        "±180°: the phase margin, read above the band and again below it, the smallest where the gain "
-                        "crosses more than once. Where the phase reaches ±180°, how far under 0 dB the gain is: the gain "
-                        "margin. 45° and 6 dB or more are comfortable; a small margin below the band means motorboating. "
-                        "A margin under zero means that the loop would oscillate."),
+                        "±180°: the phase margin, read above the band and again below it (the smallest margin if the gain "
+                        "crosses 0 dB more than once); where the phase reaches ±180°, how far under 0 dB the gain is: the gain "
+                        "margin. As a rule of thumb for a loop with one dominant pole, 45° and 6 dB or more are comfortable; for "
+                        "a conditionally stable loop or one with a delay, read its Nyquist graph too. A negative margin means "
+                        "that the loop would oscillate, and a small one below the band means motorboating."),
     "card_fr_loop": ("Loop gain", "The loop gain at 1 kHz and the feedback it gives, read from the response measured as the "
                      "loop's own gain (the inversion taken out where the loop inverts). The modulus margin, its closest approach to −1, sums up both margins: "
-                     "over 0.7 is comfortable, under 0.4 rings."),
+                     "over 0.7 is comfortable if the margins show that the loop is stable, under 0.4 rings."),
     "card_fr_gain": ("Gain at 1 kHz", "The output over what the generator played, at 1 kHz, the analyzer's own path taken "
                      "out. With the right input as the reference it is the left input over the right instead."),
     "card_fr_corners": ("Bandwidth corners", "Where the response has fallen 3 dB below the passband (its median, or the "

@@ -221,36 +221,38 @@ def sentences(parts) -> str:
 
 
 # -- a feedback loop's margins (engine.loop_margins), said alike by the cards, the readings and the pictures ----------------
-LOOP_HOW = {"hookup": "known from the hookup", "set": "set", "automatic": "automatic"}
+LOOP_HOW = {"hookup": "from the hookup", "set": "from the setting", "automatic": "automatic"}
 
 
 # what a loop's margins rest on that no sweep shows (the result's `assumed`, docs/api.md)
-LOOP_TURNS = ("The margins assume that the phase read where the loop gain is largest in the sweep is within half a turn of the loop's "
-              "true phase there: whole turns below the sweep can't be seen.")
-LOOP_AUTOMATIC = ("The inversion was taken from the phase at the largest gain. A loop with a right-half-plane zero can read wrongly: "
-                  "set Loop inversion.")
-LOOP_SPARSE = ("There are fewer than 6 points an octave where the loop gain crosses 0 dB: the phase between them is taken the shortest "
-               "way.")
-LOOP_BETWEEN = ("Between the tones the loop gain is taken to run smoothly: a resonance narrower than the spacing of the tones is not "
-                "seen.")
-LOOP_POSITIVE = "The feedback is positive where the loop gain is largest: the loop oscillates, or Loop inversion is set the wrong way."
+LOOP_TURNS = ("The phase at the largest loop gain is taken to be within 180° of the loop's true phase. Extra turns of 360° below the "
+              "start of the sweep can't be seen.")
+LOOP_AUTOMATIC = ("The app found the inversion by comparing the phase with the slope of the gain over the band. This can be wrong for a "
+                  "loop with a right-half-plane zero. For such a loop, set Loop inversion yourself.")
+LOOP_SPARSE = ("The sweep has fewer than 6 points per octave where the loop gain crosses 0 dB. The phase is assumed to change by less "
+               "than 180° from one point to the next.")
+LOOP_BETWEEN = ("The loop gain is assumed to be smooth between the tones. A resonance narrower than their spacing doesn't show.")
+LOOP_POSITIVE = "The feedback is positive at the largest loop gain. The loop oscillates or latches, or Loop inversion is wrong."
+LOOP_POSITIVE_SHORT = "positive feedback at peak gain: check Loop inversion"
+LOOP_BOUND_DEG = 179.5       # a phase margin known only to be this or less: the bound says nothing, as none is over 180
+LOOP_BEYOND = "beyond the sweep (it ends above 0 dB): sweep wider"
 
 
 def _hz_said(f: float) -> str:
     return f"{sig(f / 1000)} kHz" if f >= 1000 else f"{sig(f)} Hz"
 
 
-def loop_left_out(hz: Sequence[float], tones: bool = True, most: int = 6) -> str:
+def loop_left_out(hz: Sequence[float], most: int = 6) -> str:
     """The frequencies inside a loop's sweep that have no figure, and what that means."""
     said = [_hz_said(float(f)) for f in hz[:most]] + ([f"{len(hz) - most} more"] if len(hz) > most else [])
-    return (f"The {'tone' if tones else 'point'}{'s' if len(hz) > 1 else ''} at " + " and ".join(x for x in (", ".join(said[:-1]), said[-1]) if x)
-            + f" {'were' if len(hz) > 1 else 'was'} left out: what the loop does there is not seen.")
+    return ("There is no reading at " + " and ".join(x for x in (", ".join(said[:-1]), said[-1]) if x)
+            + ". The sweep can't show what the loop does there.")
 
 
 def loop_delay_hides(ms: float) -> str:
     """Why a loop's margins can't be read where a delay turns its phase round before its largest gain."""
-    return (f"The phase falls with frequency as a delay of {sig(ms, 2)} ms would make it: whole turns are hidden, and the margins cannot "
-            "be read from this sweep.")
+    return (f"The phase falls with frequency like that of a {sig(ms, 2)} ms delay. The sweep doesn't show how many turns of 360° came "
+            "before it, so the margins can't be calculated. Start the sweep lower.")
 
 
 def loop_assumed(automatic: bool = False, sparse: bool = False, positive: bool = False, margins: bool = True, stepped: bool = False,
@@ -258,7 +260,7 @@ def loop_assumed(automatic: bool = False, sparse: bool = False, positive: bool =
     """What the margins of a loop read this way rest on, a sentence each. `margins` False: none are given, so only what
     holds of the curve itself. `left`: the frequencies inside the sweep that have no figure."""
     about = [t for t, on in ((LOOP_TURNS, True), (LOOP_AUTOMATIC, automatic), (LOOP_SPARSE, sparse)) if on and margins]
-    return (about + ([LOOP_BETWEEN] if stepped else []) + ([loop_left_out(left, stepped)] if len(left) else [])
+    return (about + ([LOOP_BETWEEN] if stepped else []) + ([loop_left_out(left)] if len(left) else [])
             + ([LOOP_POSITIVE] if positive else []) + ([loop_delay_hides(delay_ms)] if delay_ms else []))
 
 
@@ -273,12 +275,12 @@ def loop_read_as(x: dict) -> str:
     x = x or {}
     how = x.get("inversionFrom")
     if loop_untold(x):
-        return ("as measured: its phase doesn't fit an injection. Check that IN R is where the signal goes in and IN L where "
-                "it comes back, or set Loop inversion" if how == "hookup" else
-                "as measured: its phase fits neither T nor −T clearly. Set Loop inversion")
+        return ("The phase doesn't fit an injection, so it is shown as measured. Check that IN R is connected where the signal goes "
+                "into the loop and IN L where it comes back, or set Loop inversion." if how == "hookup" else
+                "The app can't tell T from −T. The phase is shown as measured. Set Loop inversion.")
     if how:
-        return ("read as −T, the inversion taken out" if x.get("inverted") else "read as T, with no inversion in it") + f" ({LOOP_HOW.get(how, how)})"
-    return ("read as −T, the inversion taken out" if x.get("inverted") else "read as T: a broken loop") + (
+        return ("−T, inversion taken out" if x.get("inverted") else "T, no inversion in the measurement") + f" ({LOOP_HOW.get(how, how)})"
+    return ("−T, inversion taken out" if x.get("inverted") else "T, a broken loop") + (
         "; unclear: the band's phase sits near ±90°, so the inversion may be read wrong" if x.get("inversionUnclear") else "")
 
 
@@ -292,18 +294,83 @@ def loop_withheld(x: dict, side: Optional[dict] = None, what: str = "") -> str:
     """Why a figure of a loop that hangs on its phase isn't given, "" where nothing says so: for the whole of it, or for
     one side of the band (`side`: its hf or lf) or the closest approach; `what` "pm": for its phase margin alone too."""
     if loop_untold(x):
-        return ("phase doesn't fit an injection: set Loop inversion" if (x or {}).get("inversionFrom") == "hookup" else
+        return ("phase doesn't fit an injection: check the hookup, or set Loop inversion" if (x or {}).get("inversionFrom") == "hookup" else
                 "inversion unknown: set Loop inversion")
     if (side or {}).get("unresolved"):
         return loop_near(side["unresolved"])
     if (side or {}).get("pmUnresolved") and what == "pm":
         return loop_near(side["pmUnresolved"], "too few points")
     if (side or {}).get("delayTurnsMs"):
-        return f"whole turns hidden by a {sig(side['delayTurnsMs'], 2)} ms delay"
+        return f"360° turns unknown with a {sig(side['delayTurnsMs'], 2)} ms delay: start the sweep lower"
     if (side or {}).get("positiveFeedback"):
-        return "positive feedback at its peak: check Loop inversion"
+        return LOOP_POSITIVE_SHORT
     if (side or {}).get("turnUnclear"):
-        return "phase far ahead of the gain's: sweep lower"
+        return "360° turns unknown at the largest gain: start the sweep lower"
     if (side or {}).get("wrongWay"):
-        return "fits no working loop: check Loop inversion"
+        return "inversion looks wrong: check Loop inversion"
     return ""
+
+
+def loop_gm_withheld(x: dict, side: Optional[dict], limit: str) -> str:
+    """Why a side of the band has no gain margin, "" where nothing says so. `limit`: the half turn it is read at ("−180°")."""
+    side = side or {}
+    if loop_withheld(x, side):
+        return loop_withheld(x, side)
+    if side.get("gm") is not None:
+        return ""
+    return (loop_near(side["gmUnresolved"]) if side.get("gmUnresolved") else f"reaches {limit} below the sweep: start sweep lower" if side.get("gmBelow")
+            else f"gain above 0 dB at {limit}: sweep wider" if side.get("gmBeyond") else "")
+
+
+def loop_places(v: float, dp: int) -> int:
+    """The decimals a margin under nought, or a change of the gain, is written to: more than `dp` (2 at most, as the result holds)
+    where it would read as nought."""
+    while dp < 2 and v and float(f"{abs(v):.{dp}f}") == 0:
+        dp += 1
+    return dp
+
+
+def loop_change(db: float) -> str:
+    """How far a loop's gain may fall, or must, in dB: never written as nought."""
+    db = abs(float(db))
+    t = f"{db:.{loop_places(db, 1)}f}"
+    return t if float(t) else "under 0.01"
+
+
+def loop_at_most(deg: float) -> Optional[str]:
+    """The figure of a phase margin known only to be `deg` or less, rounded up (never less than it may be; to a tenth where a whole
+    degree would read 180); None where the bound says nothing."""
+    if deg >= LOOP_BOUND_DEG:
+        return None
+    whole = math.ceil(deg - 1e-9)
+    return str(whole) if whole < 180 else f"{math.ceil(deg * 10 - 1e-9) / 10:.1f}"
+
+
+def loop_fall_unknown(side: Optional[dict]) -> str:
+    """A side that oscillates if its gain falls, with how far not known: "how far isn't resolved near 9.26 kHz", else ""."""
+    side = side or {}
+    if not side.get("conditional") or side.get("gmFall") is not None:
+        return ""
+    return loop_near(side["gmUnresolved"], "how far isn't resolved") if side.get("gmUnresolved") else "how far isn't resolved"
+
+
+def loop_doubts(x: dict) -> str:
+    """Why the distance to −1 alone doesn't show that a loop is stable: that it would oscillate, the causes of its margins that aren't
+    given, that it oscillates if its gain falls; "" where nothing says so."""
+    sides = [((x or {}).get(k) or {}, limit) for k, limit in (("hf", "−180°"), ("lf", "+180°"))]
+    if any((s.get("pm") or 0) < 0 or (s.get("gm") or 0) < 0 or s.get("gmBelow") for s, _ in sides):
+        return "the loop would oscillate"
+    why = [w for w in [loop_withheld(x, s, "pm") for s, _ in sides] + [loop_gm_withheld(x, s, limit) for s, limit in sides] if w]
+    falls = [s["gmFall"] for s, _ in sides if s.get("gmFall") is not None]
+    if falls:
+        why.append(f"it oscillates if its gain falls by {loop_change(min(falls))} dB")
+    why += [f"it may oscillate if its gain falls: {loop_fall_unknown(s)}" for s, _ in sides if loop_fall_unknown(s)]
+    return "; ".join(dict.fromkeys(why))
+
+
+def loop_assumed_said(x: dict) -> str:
+    """A loop's assumptions and limits as the card and the readings give them: the result's `assumed`, without what its margins
+    assume where it has none."""
+    x = x or {}
+    given = any((x.get(k) or {}).get(f) is not None for k in ("hf", "lf") for f in ("pm", "gm", "pmAtMost", "gmFall"))
+    return " ".join(t for t in x.get("assumed") or [] if given or t != LOOP_TURNS)
