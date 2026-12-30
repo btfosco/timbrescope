@@ -1412,7 +1412,7 @@ class Store:
         self._seen_at: Optional[tuple] = None           # who_is_at's last look: (what the files were, what it read)
         self._mem_rev = 0                               # in memory: counts the changes to the user's recipes
         self.recipe_sync = self.sync_recipes()
-        self.prefs_mended = self._mend_prefs()[0]       # what was done about preferences that can't be read, for the log
+        self.prefs_mended = self._mend_prefs()[0] or self._odd_prefs()      # what was done about preferences that can't be read, for the log
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -2194,6 +2194,10 @@ class Store:
             return {"checkForRelease": False}, "it is nested too deeply"
         except ValueError as e:                            # (no JSON, or not UTF-8)
             return {"checkForRelease": False}, f"it is damaged: {e}"
+        try:
+            json.dumps(saved, allow_nan=False)             # (the state could not be sent with it)
+        except ValueError:
+            return {"checkForRelease": False}, "it holds a value that is no finite number"
         return (saved, "") if isinstance(saved, dict) else ({"checkForRelease": False}, "it holds no preferences")
 
     def _mend_prefs(self) -> Tuple[str, str]:
@@ -2221,10 +2225,20 @@ class Store:
             return left, e.strerror or str(e)
         return said + f"The file is kept as {to.name}, the defaults are used, and no newer release is looked for until that is turned on again.", ""
 
+    def _odd_prefs(self) -> str:
+        """The saved preferences whose value is of another type than their default's, for the log ("": none)."""
+        odd = [k for k, v in self._saved_prefs()[0].items() if k in DEFAULT_PREFS and type(v) is not type(DEFAULT_PREFS[k])]
+        return f"The preferences (prefs.json) hold a value of the wrong kind for {', '.join(odd)}: " + ", ".join(
+            f"{k} is off" if k == "checkForRelease" else f"{k} is at its default" for k in odd) + "." if odd else ""
+
     def prefs(self) -> dict:
-        p = {**DEFAULT_PREFS, **self._saved_prefs()[0]}
-        # (a stored choice that this version doesn't know: the default, as the window shows it)
-        return {k: DEFAULT_PREFS[k] if k in PREF_CHOICES and v not in PREF_CHOICES[k] else v for k, v in p.items()}
+        def fit(k, v):
+            """A value of another type, or a choice that this version doesn't know: the default, as the window shows it. Only the
+            question for a newer release is off then: it may have been turned off."""
+            if type(v) is not type(DEFAULT_PREFS.get(k, v)):
+                return False if k == "checkForRelease" else DEFAULT_PREFS[k]
+            return DEFAULT_PREFS[k] if k in PREF_CHOICES and v not in PREF_CHOICES[k] else v
+        return {k: fit(k, v) for k, v in {**DEFAULT_PREFS, **self._saved_prefs()[0]}.items()}
 
     def asks_for_release(self) -> bool:
         """Whether the preference lets GitHub be asked for a newer release (app/releases.py): on where nothing was ever saved,

@@ -244,7 +244,8 @@ def test_with_nothing_saved_it_is_on(github, ctl):
     assert len(github.asked) == 1
 
 
-@pytest.mark.parametrize("saved", [b'{"checkForRelease": true, "x": "\xff\xfe"}', b"[1, 2]", b"[]", b'"x"', b"null", b"{ torn", b"", b"[" * 100000])
+@pytest.mark.parametrize("saved", [b'{"checkForRelease": true, "x": "\xff\xfe"}', b"[1, 2]", b"[]", b'"x"', b"null", b"{ torn", b"", b"[" * 100000,
+                                   b'{"followRuns": 1e999}', b'{"followRuns": NaN}', b'{"checkForRelease": true, "later": [-Infinity]}'])
 def test_damaged_preferences_are_kept_aside_and_the_app_opens(github, tmp_path, saved):
     """The app opens with the defaults, but asks GitHub nothing: that may have been turned off."""
     config = tmp_path / "config"
@@ -304,6 +305,21 @@ def test_a_damaged_file_that_can_t_be_kept_aside_is_never_written_over(github, t
             Store(tmp_path / "projects", config_dir=config)          # (nor does it keep the app from opening)
         assert p.read_bytes() == b"\xff"
         assert c.set_prefs({"followRuns": False})["followRuns"] is False                     # (it can be kept aside now)
+    finally:
+        c.shutdown()
+
+
+def test_a_preference_of_another_type_takes_the_default(tmp_path):
+    """Said in the log; whether GitHub is asked is off then, as for any value but on."""
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "prefs.json").write_text('{"followRuns": 0, "openLastAtStart": "yes", "resultLayout": ["ledger"], "checkForRelease": "no", "later": 7}')
+    c = Controller(Store(tmp_path / "projects", config_dir=config), demo=True)
+    try:
+        assert c.store.prefs() == {**SR.DEFAULT_PREFS, "checkForRelease": False, "later": 7}
+        line = [x for x in (config / "events.log").read_text(encoding="utf-8").splitlines() if "of the wrong kind" in x]
+        assert len(line) == 1 and all(k in line[0] for k in SR.DEFAULT_PREFS)
+        assert json.loads((config / "prefs.json").read_text())["later"] == 7 and not list(config.glob("prefs.unreadable*"))
     finally:
         c.shutdown()
 
