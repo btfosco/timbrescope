@@ -1677,23 +1677,40 @@ def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
     return figs
 
 
+def peak_said(readings: Dict[str, Any]) -> str:
+    """What a row or a card says of the readings on it ({channel: reading}) made with a DSD test signal over the Scarlet
+    Book's peak modulation limit, with its share as the reading's own departure gives it; "" where none was. The channel
+    first where only one of several was."""
+    from dac.meas.dsd import peak_share
+    got = {}
+    for c, r in readings.items():
+        share = next((s for d in (r or {}).get("departures") or () if (s := peak_share(d))), None)
+        if share:
+            got[c] = share
+    if not got:
+        return ""
+    one = f"{next(iter(got))}: " if len(got) < len(readings) else ""
+    return f"{one}test signal over the Scarlet Book's peak modulation limit ({next(iter(got.values()))})"
+
+
 def _dac_tvl(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
     figs = []
     th = by.get("thdnLevel") or {}
     xs = sorted({x for (x, lv) in th}, reverse=True)
-    per, rows = {}, []
+    per, rows, on = {}, [], {}
     for c in ("L", "R"):
         got = _extreme(sorted(((x, rs[c]) for (x, lv), rs in th.items() if c in rs), key=lambda t: -t[0]), min)
         if not got:
             per[c] = dash("no reading")
             continue
         x, r = got
+        on[c] = r
         cl = _dac_cell(r, levels, unverified)
         if _ok(r.get("value")):
             cl["where"] = "at " + _level_name(x, l1)
             rows.append(x)
         per[c] = cl
-    figs.append(_figure("lowestThdn", "Lowest THD+N", per, True, 1, rows))
+    figs.append(_figure("lowestThdn", "Lowest THD+N", per, True, 1, rows, short=peak_said(on)))
     if xs:
         top = xs[0]
         per = {c: (_dac_cell(th[(top, None)][c], levels, unverified) if c in th.get((top, None), {}) else dash("no reading"))
@@ -1701,7 +1718,8 @@ def _dac_tvl(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
         low = figs[0]["per"] if figs and figs[0]["id"] == "lowestThdn" else {}
         same = all((per.get(c) or {}).get("text") == (low.get(c) or {}).get("text") and (per.get(c) or {}).get("value") is not None
                    for c in ("L", "R"))
-        figs.append(_figure("topThdn", f"THD+N at {_level_name(top, l1)}", per, not same, 2, [top]))
+        figs.append(_figure("topThdn", f"THD+N at {_level_name(top, l1)}", per, not same, 2, [top],
+                            short=peak_said(th.get((top, None), {}))))
     gn = by.get("gainNonlinearity") or {}
     per, rows = {}, []
     for c in ("L", "R"):
@@ -1793,7 +1811,6 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
     """Every step a row: its frequency (or level), then each quantity's figure per channel, at each level read; a cell
     the run did not read is a dash; a step whose figures are bounds, limited or not judged, or whose DSD test signal passes
     the Scarlet Book's peak modulation limit, says so in its note."""
-    from dac.meas.dsd import peak_share
     codes = STEP_CODES[m]
     cols = []                                       # (code, level, channel, header group, sub)
     for code, (name, unit, dp, signed) in codes.items():
@@ -1865,11 +1882,10 @@ def _dac_table(m: str, by: Dict[str, Any], levels: Any, unverified: bool, l1: Op
                 names = list(dict.fromkeys(w.split("|")[1] for w in who))
                 said.append(" ".join(x for x in (", ".join(ways), ", ".join(names)) if x) + ": " + key)
         # a DSD step played over the peak modulation limit: its share as the reading's own departure gives it
-        over = next((share for code, lv, c, group, sub in cols
-                     for d in (((by.get(code) or {}).get((xc(c), lv)) or {}).get(c) or {}).get("departures") or ()
-                     if (share := peak_share(d))), None)
+        over = next((w for code, lv, c, group, sub in cols
+                     if (w := peak_said({c: ((by.get(code) or {}).get((xc(c), lv)) or {}).get(c)}))), "")
         if over:
-            said.append(f"test signal over the Scarlet Book's peak modulation limit ({over})")
+            said.append(over)
         said = list(dict.fromkeys(said))
         row.append("; ".join(said))
         rows.append(row)

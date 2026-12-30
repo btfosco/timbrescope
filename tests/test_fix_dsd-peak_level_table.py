@@ -1,6 +1,6 @@
 """A level sweep's table says on the row itself that the step's DSD test signal passes the Scarlet Book's peak modulation
 limit [SA-CD Part 2 D.3.1]: short, after what the row's Note says already, with the figure the reading's own departure
-gives (dac.meas.dsd). A row within the limit says nothing new."""
+gives (dac.meas.dsd). A row within the limit says nothing new. The card of such a level says the same words."""
 import copy
 import gzip
 import json
@@ -96,6 +96,33 @@ def test_it_stands_after_a_note_the_row_has_already():
         SW._DSD.reset(token)
     assert t["rows"][0][-1] == f"THD+N: limited by the test signal; {SAID} (22/28)"
     assert t["rows"][1][-1] == "THD+N: limited by the test signal"
+
+
+def _cards(r):
+    return {f["id"]: f for f in _present(r)["figures"]}
+
+
+def test_the_card_of_a_level_over_the_limit_says_the_same_words(plain):
+    top, second = _levels(plain)[:2]
+    before, after = _cards(plain), _cards(_with(plain, {top: 24}))
+    assert "topThdn" in after and "short" not in before["topThdn"]
+    f = after["topThdn"]
+    assert f["short"] == f"{SAID} (24/28)" and f["per"] == before["topThdn"]["per"]       # no figure moves
+    assert PR.card_said(f, None, {})["reason"] == f"{SAID} (24/28)"
+    # a card read at another level says nothing, and one read at this level (the lowest THD+N may be) the same
+    assert all(("short" in x) == (float(top) in (x.get("rows") or [])) for k, x in after.items() if k != "levels"), [
+        (k, x.get("rows"), x.get("short")) for k, x in after.items()]
+    assert "short" not in _cards(_with(plain, {second: 22}))["topThdn"]
+    # the lowest THD+N, where the level it was read at is the one over the limit
+    every = _cards(_with(plain, {k: 22 for k in _levels(plain)}))
+    assert every["lowestThdn"]["short"] == f"{SAID} (22/28)"
+
+
+def test_a_card_with_one_channel_over_the_limit_names_it():
+    both = {c: {"departures": [_departure(22)]} for c in "LR"}
+    assert SW.peak_said(both) == f"{SAID} (22/28)"
+    assert SW.peak_said(dict(both, L={"departures": []})) == f"R: {SAID} (22/28)"
+    assert SW.peak_said({"L": {}, "R": {"departures": ["another"]}}) == ""
 
 
 def test_the_words_have_no_clause_number_code_or_file_name(plain):
