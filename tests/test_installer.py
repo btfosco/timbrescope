@@ -289,6 +289,37 @@ def test_the_app_calculates_with_the_same_library_as_a_checkout():
     assert all(repr(x) in spec[spec.index("excludes="):spec.index("a.scripts")] for x in MI.BUILD_ONLY)
 
 
+@pytest.mark.parametrize("shell", ["/bin/sh", "/bin/bash", "/bin/zsh"])
+def test_the_steps_start_in_new_folders_and_stop_at_the_first_failure(tmp_path, shell):
+    if not os.path.exists(shell):
+        pytest.skip(f"no {shell} here")
+    doc = (ROOT / "docs" / "testing.md").read_text(encoding="utf-8")
+    part = doc[doc.index("## The installer"):doc.index("## Checks on a real analyzer")]
+    blocks = re.findall(r"```sh\n(.*?)```", part, re.S)
+    assert len(blocks) == 3 and not re.findall(r"/tmp/(?!timbrescope-\w+\.XXXXXX)\S*", part) and "mktemp -d" in blocks[0] and "mktemp -d" in blocks[2]
+    assert not [x for b in blocks for x in b.splitlines() if re.search(r"\s#\s", x)]        # (zsh at the keyboard takes a comment for words)
+    bin, temp, calls = tmp_path / "bin", tmp_path / "temp", tmp_path / "calls"
+    bin.mkdir()
+    temp.mkdir()
+    for name in ("curl", "tar", "mktemp"):
+        (bin / name).write_text(f'#!/bin/sh\necho {name} "$@" >> "{calls}"\n' + ('exec /usr/bin/mktemp "$@"\n' if name == "mktemp" else "exit 1\n"))
+        (bin / name).chmod(0o755)
+
+    def run(text):
+        calls.write_text("")
+        r = subprocess.run([shell], input=text.replace("/tmp/", f"{temp}/"), env={"PATH": f"{bin}:/usr/bin:/bin", "HOME": str(tmp_path)}, cwd=tmp_path,
+                           capture_output=True, text=True, timeout=60)
+        return [x.split()[0] for x in calls.read_text().splitlines()], r.stdout + r.stderr
+    # a download that fails: nothing after it, and no second block on what is not there
+    assert run(blocks[0])[0] == ["mktemp", "curl"], run(blocks[0])[1]
+    assert run(blocks[0] + blocks[1])[0] == ["mktemp", "curl"]
+    assert all(os.listdir(d) == [] for d in temp.iterdir()) and len(list(temp.iterdir())) == 2       # (a new folder each time)
+    # no folder: nothing at all, and nothing in the folder one stands in
+    (bin / "mktemp").write_text("#!/bin/sh\nexit 1\n")
+    here = set(os.listdir(tmp_path))
+    assert run("".join(blocks))[0] == [] and set(os.listdir(tmp_path)) == here
+
+
 def test_no_binary_goes_where_git_would_take_it(tmp_path):
     MI.check_out(tmp_path)
     MI.check_out(ROOT / "dist")

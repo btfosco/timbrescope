@@ -173,13 +173,17 @@ starts, what goes in, what the build script refuses).
 
 **The environment.** The app needs the newest macOS that one of its files was built for. Homebrew's Python and libusb are
 built for the macOS of the Mac they are installed on, so they don't serve. These steps make an environment whose files all
-run on macOS 13.3, in a folder of its own, and install nothing anywhere else. They download from GitHub and PyPI; the build script
+run on macOS 13.3, in a new folder of its own, and install nothing anywhere else. They download from GitHub and PyPI; the build script
 itself downloads nothing. `C` is a clean checkout. The compiler comes from Apple's command line tools (`xcode-select --install`).
 
+Give the three blocks in one Terminal window, one after the other. Each stops at the first step that fails. Then find out why, and
+don't go on to the next one.
+
 ```sh
-C=~/timbrescope; B=/tmp/timbrescope-build; mkdir "$B"; cd "$B"
+C=~/timbrescope; P=cpython-3.13.18+20261215-aarch64-apple-darwin
+B=$(mktemp -d /tmp/timbrescope-build.XXXXXX)
+(set -e; cd "${B:?}"
 R=https://github.com/astral-sh/python-build-standalone/releases/download/20261215
-P=cpython-3.13.18+20261215-aarch64-apple-darwin
 curl -fLO "$R/$P-install_only_stripped.tar.gz"
 curl -fLO "$R/$P-pgo+lto-full.tar.zst"
 curl -fLO https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
@@ -188,14 +192,17 @@ d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8  $P-install_onl
 6ad47cac88184b0b23167ac7554c3a11f73f455c0df8420f4c32ec18a992759a  $P-pgo+lto-full.tar.zst
 fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf  libusb-1.0.30.tar.bz2
 END
-shasum -a 256 -c archives.txt
+shasum -a 256 -c archives.txt)
 ```
 
-Go on only if it says OK three times.
+It must say OK three times. The next block unpacks Python itself, the licences of what is built into it, and libusb, and makes the
+environment:
 
 ```sh
-tar -xf "$P-install_only_stripped.tar.gz"                # Python itself
-tar -xf "$P-pgo+lto-full.tar.zst" python/licenses        # the licences of what is built into it
+(set -e; cd "${B:?}"
+shasum -a 256 -c archives.txt
+tar -xf "$P-install_only_stripped.tar.gz"
+tar -xf "$P-pgo+lto-full.tar.zst" python/licenses
 tar -xf libusb-1.0.30.tar.bz2
 (cd libusb-1.0.30 &&
  env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$B" LC_ALL=C MACOSX_DEPLOYMENT_TARGET=13.3 CC=/usr/bin/cc \
@@ -207,7 +214,7 @@ env/bin/python -m pip install --require-hashes --no-deps -r first.txt
 W="-arch arm64 -Werror=unguarded-availability-new"
 env -i PATH="$B/env/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$B" TMPDIR="$B" LC_ALL=C MACOSX_DEPLOYMENT_TARGET=13.3 \
   CC=/usr/bin/cc CXX=/usr/bin/c++ CFLAGS="$W" CXXFLAGS="$W" LDFLAGS="-arch arm64" \
-  env/bin/python -m pip install --require-hashes --no-deps --no-build-isolation --no-binary numpy -r "$C/scripts/installer_requirements.txt"
+  env/bin/python -m pip install --require-hashes --no-deps --no-build-isolation --no-binary numpy -r "$C/scripts/installer_requirements.txt")
 ```
 
 - The three checksums are the publishers': `SHA256SUMS` on python-build-standalone's release page, and the one that
@@ -225,12 +232,14 @@ env -i PATH="$B/env/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$B" TMPDIR="$B" LC_
 - For a newer version of a part, change its version and its checksum together. PyInstaller's version is in
   `pyproject.toml` too. `tests/test_installer.py` compares the three places.
 
-**The build and its check:**
+**The build and its check.** The image goes into a new folder too, which the last line names:
 
 ```sh
-cd "$C"
-"$B/env/bin/python" scripts/make_installer.py --libusb "$B/libusb/lib/libusb-1.0.dylib" --archives "$B/archives.txt" --out /tmp/installer
-"$B/env/bin/python" scripts/check_installer.py /tmp/installer/Timbrescope-*-arm64.dmg
+O=$(mktemp -d /tmp/timbrescope-image.XXXXXX)
+(set -e; cd "$C"
+"${B:?}/env/bin/python" scripts/make_installer.py --libusb "$B/libusb/lib/libusb-1.0.dylib" --archives "$B/archives.txt" --out "${O:?}"
+"$B/env/bin/python" scripts/check_installer.py "$O"/Timbrescope-*-arm64.dmg
+echo "$O")
 ```
 
 | Step | What it shows |
