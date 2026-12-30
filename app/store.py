@@ -670,6 +670,30 @@ def _recipe_seen(name: str, st: os.stat_result) -> tuple:
     return name, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
+def not_sequences(folder: Path) -> List[str]:
+    """What is in the folder of sequences that the app does not write there, by name. It writes its list of the built-in ones and a
+    file for each sequence (either may be left as a write cut short), and never a folder or a link. A file that the app does
+    not read as a sequence is somebody's own."""
+    canned_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
+
+    def ours(e: os.DirEntry) -> bool:
+        if not e.is_file(follow_symlinks=False):
+            return False
+        name = re.sub(r"\.[0-9a-f]{16}\.tmp$", "", e.name)
+        if name == BUILTIN_LIST or (name != e.name and name.endswith(".json") and RC.ID_RE.match(name[:-len(".json")])):
+            return True
+        if e.name.startswith(".") or not e.name.endswith(".json"):
+            return False
+        what, held = Store._read_recipe_file(Path(e.path), canned_ids)
+        if what == "user":
+            try:
+                RC.check(held, idle=True)              # (as the list of sequences takes it: Controller._own_cached)
+            except RC.RecipeError:
+                return False
+        return what != "bad"
+    return sorted(e.name for e in os.scandir(folder) if not ours(e))
+
+
 def _file_seen(st: os.stat_result) -> tuple:
     """Which file a path names, as it stood: the program rewrites a file by moving a new one into its place
     (_replace_with) and only adds to the end of an older log, so the same file, length and time means the same bytes."""
@@ -1809,7 +1833,8 @@ class Store:
         os.rename(old, dest)
         rep["migratedTo"] = dest.name
 
-    def _read_recipe_file(self, p: Path, canned_ids: set) -> tuple:
+    @staticmethod
+    def _read_recipe_file(p: Path, canned_ids: set) -> tuple:
         """("builtin", None) for a built-in recipe's copy, ("user", content) for one of the user's, ("bad", why)."""
         try:
             if p.stat().st_size > RECIPE_MAX:

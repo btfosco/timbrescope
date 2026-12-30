@@ -135,6 +135,52 @@ def test_a_file_of_somebody_else_s_leaves_the_settings_folder_where_it_is(mac):
     assert f"{mac / '.timbrescope'}: {why}" in asked.split("These stay:")[1]        # said before the answer too
 
 
+@pytest.mark.parametrize("name,content", [
+    ("notes.txt", "mine"), ("notes.json", "[1, 2]"), ("list.json", '{"shopping": ["milk"]}'), ("torn.json", '{"name": "Mine", "st'), ("not utf-8.json", b"\xff\xfe{"),
+    ("My amp.json", '{"name": "My amp", "steps": [{"meas": "thd"}]}'), ("newer.json", '{"version": 99, "name": "N", "steps": []}'), (".builtin-ids.old", "x"), ("sub", None)])
+def test_a_file_that_is_no_sequence_of_the_app_s_keeps_the_settings_folder(mac, name, content):
+    settings, folder = mac / ".timbrescope", mac / ".timbrescope" / "recipes"
+    Store(mac / "Documents" / "Timbrescope", config_dir=settings)
+    assert UN.foreign(settings) == []
+    if content is None:
+        (folder / name).mkdir()
+    else:
+        (folder / name).write_bytes(content if isinstance(content, bytes) else content.encode())
+    done = UN.carry_out(look(mac))
+    why = f"it holds files that Timbrescope did not put there (recipes/{name})"
+    assert done.moved[0] == mac / APP and settings.is_dir()
+    text = UN.done_words(done)[1]
+    assert f"{settings}: {why}" in text and "with the Finder" not in text       # (it holds the person's files: no word to throw it away)
+    assert f"{settings}: {why}" in UN.asked_words(mac, mac / APP, False, mac / "Documents" / "Timbrescope").split("These stay:")[1]
+
+
+def test_a_link_among_the_sequences_or_in_their_place_keeps_the_settings_folder(mac, tmp_path):
+    settings = mac / ".timbrescope"
+    Store(mac / "Documents" / "Timbrescope", config_dir=settings)
+    one = next((settings / "recipes").glob("*.json"))
+    (settings / "recipes" / "linked.json").symlink_to(one)
+    assert UN.foreign(settings) == ["recipes/linked.json"]
+    (settings / "recipes" / "linked.json").unlink()
+    (settings / "recipes").rename(tmp_path / "recipes")
+    (settings / "recipes").symlink_to(tmp_path / "recipes")
+    assert UN.foreign(settings) == ["recipes"]
+
+
+def test_the_finder_is_named_for_what_an_error_left_alone(mac):
+    (mac / ".timbrescope" / "my notes.txt").write_text("mine")
+    plan, stuck = look(mac), mac / PINNED[2]
+    move = plan.move
+
+    def moved(path):
+        if path == stuck:
+            raise PermissionError(1, "Operation not permitted")
+        move(path)
+    title, text = UN.done_words(UN.carry_out(plan._replace(move=moved)))
+    by_error, others = text.split("Left where it is:")
+    assert f"Could not be moved:\n{stuck}: Operation not permitted\nYou can move this to the Trash with the Finder." in by_error
+    assert str(mac / ".timbrescope") in others and "Finder" not in others
+
+
 START = """import sys, time
 import app.__main__ as M
 def headless(srv):
@@ -145,6 +191,7 @@ def headless(srv):
     c.set_prefs({'followRuns': False})
     c.save_template('T')
     c.save_preset('thd', 'P')
+    c.save_recipe({'name': 'Mine too', 'steps': [{'meas': 'thd'}]})
     from app import export
     export.unit_label(c.store, 'S1')
     return 0
@@ -161,6 +208,23 @@ def test_everything_the_app_writes_there_is_on_the_list(tmp_path):
     there = set(os.listdir(tmp_path / ".timbrescope"))
     assert {"api.json", "events.log", "crash.log", "prefs.json", "recent.json", "recipes", "templates.json", "presets.json", "units.json"} <= there
     assert UN.foreign(tmp_path / ".timbrescope") == []
+    # and in the folder of sequences: the built-in ones, their list, the person's own, one brought over from an old version, one
+    # moved out of a built-in one's way, a write cut short; the source writes there under these names alone
+    recipes = tmp_path / ".timbrescope" / "recipes"
+    builtin = sorted(p.stem for p in recipes.glob("*.json"))
+    assert {".builtin-ids", "mine-too.json"} <= set(os.listdir(recipes)) and len(builtin) > 5
+    builtin.remove("mine-too")
+    os.unlink(recipes / f"{builtin[0]}.json")
+    (recipes / "mine-too.json").rename(recipes / f"{builtin[0]}.json")
+    (tmp_path / ".timbrescope" / "recipes.json").write_text(json.dumps({"Old one": {"name": "Old one", "steps": [{"meas": "thd"}]}}))
+    Store(tmp_path / "projects", config_dir=tmp_path / ".timbrescope")
+    (recipes / f"{builtin[0]}.json.0123456789abcdef.tmp").write_text("{")
+    (recipes / ".builtin-ids.0123456789abcdef.tmp").write_text("x")
+    assert {f"{builtin[0]}-2.json", "old-one.json", f"{builtin[0]}.json"} <= set(os.listdir(recipes)) and UN.foreign(tmp_path / ".timbrescope") == []
+    source = (ROOT / "app" / "store.py").read_text(encoding="utf-8")
+    source = source[source.index("def _marked("):source.index("    def parts(self)")]
+    assert set(re.findall(r'(?:self\.recipe_dir|\bd) / (f?"[^"]+"|\w+)', source)) == {'f"{rid}.json"', 'f"{rid}-{k}.json"', 'f"{new}.json"', "BUILTIN_LIST"}
+    assert not [p for p in (ROOT / "app").rglob("*.py") if p.name not in ("store.py", "uninstall.py") and re.search(r"recipe_dir\s*/|RECIPE_FOLDER", p.read_text(encoding="utf-8"))]
     named = set()
     for p in [*(ROOT / "app").rglob("*.py"), ROOT / "scripts" / "make_app.py"]:
         text = p.read_text(encoding="utf-8")

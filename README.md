@@ -150,6 +150,7 @@ What to know about it:
   its settings are still to be put back, while another Timbrescope runs on this Mac, and where the app can't be moved. It is
   refused too where a project lies in one of these folders, or where one of them is a link to another place. The message says why and what to do.
 - **A file in `~/.timbrescope` that Timbrescope did not put there** keeps that folder where it is. The message at the end says so.
+  In its folder `recipes`, that is every file that is not a sequence. Your own sequences go with the settings.
 - **A Timbrescope that runs from a checkout on the same Mac uses the same settings**, those in `~/.timbrescope`. To remove only
   the app, leave Keep my settings on.
 - **macOS may write a few small files again** while the app closes: the file in `Preferences`, and nearly empty folders in

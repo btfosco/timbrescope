@@ -231,8 +231,16 @@ def _own(home: Path, place: str, folder: bool) -> Optional[Target]:
 
 
 def foreign(folder: Path) -> List[str]:
-    """What is at the top of the settings folder that the app did not put there, by name."""
-    return sorted(n for n in os.listdir(folder) if not any(re.fullmatch(w, n) for w in WRITTEN))
+    """What the app did not put in its settings folder, by name: at its top, and in the folder of sequences, where people put files of
+    their own (docs/api.md). The other folders in it are the app's alone."""
+    from .store import RECIPE_FOLDER, not_sequences
+    names = [n for n in os.listdir(folder) if not any(re.fullmatch(w, n) for w in WRITTEN)]
+    recipes = folder / RECIPE_FOLDER
+    if recipes.is_symlink() or recipes.is_file():
+        names.append(RECIPE_FOLDER)
+    elif recipes.is_dir():
+        names += [f"{RECIPE_FOLDER}/{n}" for n in not_sequences(recipes)]
+    return sorted(names)
 
 
 def foreign_words(names: List[str]) -> str:
@@ -334,6 +342,7 @@ def agreed(plan: Plan, answered: Plan, listed: Iterable[Path]) -> Plan:
 class Done(NamedTuple):
     moved: List[Path]                                  # in the Trash now, by where they were
     left: List[Tuple[Path, str]]                       # where they were, and why
+    by_error: Tuple[Path, ...] = ()                    # those of `left` that an error left there: the others are left on purpose
 
 
 def _cause(e: BaseException) -> str:
@@ -343,10 +352,11 @@ def _cause(e: BaseException) -> str:
 def carry_out(plan: Plan) -> Done:
     """Move the plan's targets, the app first: where it stays, everything stays. Each must still be the very file or folder
     that was checked; at the first that isn't, or an error nobody foresaw, that one and all after it stay."""
-    moved, left, stop = [], [], ""
+    moved, left, by_error, stop = [], [], [], ""
     for t in plan.targets:
         if stop:
             left.append((t.path, stop))
+            by_error.append(t.path)
             continue
         try:
             if identity(t.path) != t.id:
@@ -355,11 +365,13 @@ def carry_out(plan: Plan) -> Done:
             moved.append(t.path)
         except BaseException as e:                     # noqa: BLE001  (said in the last alert, whatever it is)
             left.append((t.path, _cause(e)))
+            if not isinstance(e, Refused):
+                by_error.append(t.path)
             if not moved:
                 stop = "the app was not moved"
             elif not isinstance(e, OSError):
                 stop = f"nothing more was moved after {t.path}"
-    return Done(moved, left + list(plan.aside))
+    return Done(moved, left + list(plan.aside), tuple(by_error))
 
 
 def done_words(done: Done, error: str = "") -> Optional[Tuple[str, str]]:
@@ -370,11 +382,14 @@ def done_words(done: Done, error: str = "") -> Optional[Tuple[str, str]]:
         return f"{APP_NAME} was not uninstalled", f"{at} could not be moved to the Trash: {why}. Nothing was moved.\n\n{FINDER}"
     if not done.left and not error:
         return None
+    failed = [f"{p}: {why}" for p, why in done.left if p in done.by_error]
+    others = [f"{p}: {why}" for p, why in done.left if p not in done.by_error]
     return f"{APP_NAME} is uninstalled, but not everything was moved", "\n\n".join(p for p in (
         "Moved to the Trash:\n" + "\n".join(map(str, done.moved)),
-        "Left where it is:\n" + "\n".join(f"{p}: {why}" for p, why in done.left) if done.left else "",
-        f"What went wrong: {error}." if error else "",
-        "You can move what is left to the Trash with the Finder." if done.left else "") if p)
+        # (only what an error left is there to be thrown away: another folder holds the person's own files, or may be another's)
+        "Could not be moved:\n" + "\n".join(failed) + "\nYou can move this to the Trash with the Finder." if failed else "",
+        "Left where it is:\n" + "\n".join(others) if others else "",
+        f"What went wrong: {error}." if error else "") if p)
 
 
 # -- the question --------------------------------------------------------------------------------------------------------
