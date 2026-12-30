@@ -55,6 +55,9 @@ LOADS = r"cmd LC_(?:LOAD|LOAD_WEAK|REEXPORT|LAZY_LOAD|LOAD_UPWARD)_DYLIB\n.*\n\s
 
 SOURCES = "sources.json"
 
+# what only builds packages in the environment, by the names it is imported by. fontTools takes Cython along where it finds it
+BUILD_ONLY = ["setuptools", "pip", "Cython", "cython", "pyximport", "mesonpy", "mesonbuild", "ninja", "pyproject_metadata"]
+
 ENTRY = """import os, sys
 from app.installed import main
 code = main()
@@ -67,7 +70,7 @@ os._exit(code)          # as app/__main__.py ends: a request still in flight can
 SPEC = """import json
 a = Analysis([{entry!r}], pathex=[{root!r}], binaries={binaries!r}, datas={datas!r}, hiddenimports={modules!r},
              hooksconfig={{"matplotlib": {{"backends": ["agg", "pdf"]}}}},
-             excludes=["tkinter", "PyQt5", "PyQt6", "PySide2", "PySide6", "IPython", "pytest", "setuptools", "pip"])
+             excludes=["tkinter", "PyQt5", "PyQt6", "PySide2", "PySide6", "IPython", "pytest", *{left_out!r}])
 # matplotlib keeps its list of the Mac's fonts in the app's own folder (app/installed.py): the packaging tool's own hook
 # would give it a new temporary folder at every start, and it would list them again each time.
 a.scripts = [s for s in a.scripts if s[0] != "pyi_rth_mplconfig"]
@@ -236,7 +239,8 @@ def package(work: Path, libusb: Path, version: str, macos: str) -> Path:
     # (usb1 looks for the library beside itself first)
     binaries = [(str(compile_native(work, macos)), "dac/native"), (str(usb), "usb1")]
     spec.write_text(SPEC.format(entry=str(entry), root=str(ROOT), binaries=binaries, datas=data_files(), modules=modules(),
-                                icon=str(icon), version=version, info=info_plist(version), sources=str(work / SOURCES)), encoding="utf-8")
+                                icon=str(icon), version=version, info=info_plist(version), sources=str(work / SOURCES),
+                                left_out=BUILD_ONLY), encoding="utf-8")
     # The checkout and the installed packages only, never what the caller's PYTHONPATH adds; nothing in the home folder.
     env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1", "PYINSTALLER_CONFIG_DIR": str(work / "tool"),
            "MPLCONFIGDIR": str(work / "mpl"), "TIMBRESCOPE_AUDIO_LAYER": "off"}

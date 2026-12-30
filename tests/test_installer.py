@@ -283,6 +283,10 @@ def test_the_app_calculates_with_the_same_library_as_a_checkout():
     first = re.search(r'grep -E "\^\((.+?)\)=="', doc).group(1).split("|")
     assert set(first) >= {"setuptools", "cython", "meson", "meson-python", "ninja"} and set(first) <= set(MI.pins())
     assert "--no-binary numpy" in doc and "CXX=/usr/bin/c++" in doc
+    # and none of it goes into the app: fontTools takes Cython along where it finds it
+    assert set(MI.BUILD_ONLY) >= {"setuptools", "Cython", "mesonpy", "mesonbuild", "ninja", "pyproject_metadata"}
+    spec = MI.SPEC.format(entry="", root="", binaries=[], datas=[], modules=[], icon="", version="", info={}, sources="", left_out=MI.BUILD_ONLY)
+    assert all(repr(x) in spec[spec.index("excludes="):spec.index("a.scripts")] for x in MI.BUILD_ONLY)
 
 
 def test_no_binary_goes_where_git_would_take_it(tmp_path):
