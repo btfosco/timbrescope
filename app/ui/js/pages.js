@@ -918,6 +918,8 @@
       const checks = r && r.results && !QA.staleChecks(r, live) && !(QA.present && QA.present.of(page)) ? r.results.checks || [] : [];
       checks.filter((c) => !(al.clipped && /^The input clipped/.test(c.text))).forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(QA.keptWords(c.text))}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
     }
+    // (the installed app only: a checkout compiles its library, or runs without one)
+    if ((st.app || {}).slow) out.push(`<div class="banner warn" role="status"><span class="grow">${esc(st.app.slow)}</span></div>`);
     out.push(QA.releaseLine());
     return out.join('');
   }
@@ -1906,20 +1908,6 @@
     return `<div class="dialog quit-dialog" role="alertdialog" aria-modal="true" aria-label="${esc(head)}"><h2>${esc(head)}</h2>${rest ? `<p>${esc(rest)}</p>` : ''}`
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="quit-answer" data-v="quit">Quit</button><button type="button" class="primary" data-act="quit-answer" data-v="keep">Keep running</button></div></div>`;
   }
-  // Uninstall Timbrescope (the installed app's own menu): what goes to the Trash and what stays, in words; Cancel the main
-  // button. It can't be done now: why, and the button greyed out
-  function uninstallSheet() {
-    const u = QA.S.ui.uninstall, x = u.info, keep = !!QA.S.ui.uninstallKeep, no = x.refused ? x.refused.say : '';
-    const goes = (x.appStays ? [] : ['The app']).concat(keep ? [] : ['Its settings and logs, with your presets, your own sequences and the analyzer’s characterisation'],
-      ['Its temporary files'], keep ? [] : ['What the window remembers, such as the layout and the appearance']);
-    return `<div class="dialog uninstall-dialog" role="dialog" aria-modal="true" aria-label="Uninstall Timbrescope?"><h2>Uninstall Timbrescope?${QA.infoBtn('uninstall', 'About uninstalling')}</h2>`
-      + `<p>These are moved to the Trash, and Timbrescope quits:</p><ul>${goes.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>`
-      + `<label class="check"><input type="checkbox" role="switch" data-ui-check="uninstallKeep"${keep ? ' checked' : ''}${u.busy ? ' disabled' : ''}><span>Keep my settings</span></label>`
-      + `<p>Your projects are not touched, nor are their runs, reports and recordings. Projects are in the folder “${esc(x.projectsFolder)}”, unless you chose another.</p>`
-      + (x.appStays ? `<p class="hint warn">⚠ The app itself can’t be moved: ${esc(x.appStays)}. After Timbrescope quits, drag it to the Trash.</p>` : '')
-      + (no ? `<p class="hint bad" role="status">✗ ${esc(no)}</p>` : '')
-      + `<div class="dialog-buttons"><button type="button" class="plain danger" data-act="uninstall-go"${no || u.busy ? ' disabled' : ''}>${u.busy ? 'Moving to the Trash' : 'Move to the Trash'}</button><button type="button" class="primary" data-act="uninstall-cancel"${u.busy ? ' disabled' : ''}>Cancel</button></div></div>`;
-  }
   // The DAC hookup sheet's part "Test conditions" (the owner, 17 December 2026): under the ticks, each test condition
   // whose absence adds a departure from AES17, entered (its value, Change) or as its box, the DAC page's own setting.
   // Optional: it gates nothing (no tick, and not the confirm button). The conditions not entered when the sheet opened
@@ -1952,7 +1940,6 @@
   function sheet() {
     const qa = QA.S.server && QA.S.server.quitAsk;
     if (qa) return quitSheet(qa);
-    if (QA.S.ui.uninstall) return uninstallSheet();
     if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
     if (QA.S.ui.projects) return projectsSheet();
     if (QA.S.ui.imported && QA.S.server.project) return importedSheet();

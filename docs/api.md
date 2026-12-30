@@ -417,7 +417,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | Field | What |
 |---|---|
 | `rev` | A number that goes up at every change |
-| `app` | `{version, build, dataDir, projectsFolder, installed}`; `installed` is true in the app from the disk image, false when the app runs from a checkout |
+| `app` | `{version, build, dataDir, projectsFolder, installed, slow}`; `installed` is true in the app from the disk image, false when the app runs from a checkout; `slow` is a sentence where the installed app can't use its compiled library, so that DAC measurements are calculated much more slowly, else `null` |
 | `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS, unitLabel, rateWait` |
 | `project` (also as `session`) | `{id, name, path, who, created, fields, runs}`, or `null` with no project open |
 | `closeRefused` | Since 0.54.0: why `POST /project/close` would be refused now, as `{code, say}`, or `null`. `say` is the message that the refusal would give (a measurement runs, a report is being written). It is `null` with no project open. The window's Projects button is off while it is set. The same checks run again when you close the project |
@@ -8035,7 +8035,8 @@ changed, but measuring, live mode, reports and runs need one: they answer 409 `n
   script can read and set it with no window open. It changes no result, report or export.
   `checkForRelease` (Check at startup in the window, under New releases on the Analyzer page; on unless turned off): when the
   app opens with its window, it asks `api.github.com` once, in the background, for the latest release. It sends its own name and
-  version and nothing else. The state's `newRelease` then names a newer one. With `--headless` nothing is asked. The app
+  version and nothing else, follows no redirect, and gives up after 5 seconds in all. The state's `newRelease` then names a newer one,
+  never a draft or a pre-release. With `--headless` GitHub is not asked, nor where the preference can't be read. The app
   downloads and installs nothing. A change applies from the next start.
 - `POST /api/v1/dialog` `{start?, kind?, types?, name?}` → `{path}` (`null` if cancelled; for `project`, `{path, folder}`, with `folder` true if it is a folder): ask the person at the window to
   choose a folder (`kind` `folder`, the default), a file to open (`open`), where to save one (`save`) or, since 0.56.0, a project's folder or
@@ -8174,7 +8175,6 @@ when none answered), and the command `looks` asks for that alone.
 | `graph-view` | `{view}` | the same page's graph view, by the presentation's id (a DAC run: `spectrum`, `density`, `checks`, ...) |
 | `fitted` | `{on?}` | a DAC run's spectrum: its fitted tones as stems over it, or not |
 | `dates` | `{format: "Auto"\|"ISO"\|"Day first"\|"Month first"}` | how dates are written |
-| `uninstall` | | the installed app only: open the dialog that asks whether to uninstall it (nothing is moved until a person answers) |
 | `descriptions` | `{on?}` | Show descriptions: the one-line explanations under the settings and under the cards' titles, on every page (left out: flipped) |
 | `fold` | `{panel: "thd:Generator", folded?}` | a settings panel folded or opened, by page and title |
 | `tile` | `{tile, shown?}` | a reading's tile on the page on show (`window.tiles` lists the keys); `tiles-all` brings all back. On a page drawn from its presentation (Level & distortion, the stepped sweeps) a card by its figure id (`window.tiles` lists them) or by the tile key it had before (`gainspread`, `best`, `at0` …: every card of that key) |
@@ -8255,16 +8255,8 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
   (`question` null when nothing would stop; `asked` the question out now, or `null`). Nothing else asks:
   `POST /api/v1/quit`, the signals, a logout, restart or shut-down, and the headless app quit at once.
 
-- Uninstalling the installed app: `GET /api/v1/uninstall`, `POST /api/v1/uninstall` `{confirm: "Timbrescope", keepSettings?}`.
-  `GET` answers `{installed, refused, appStays, projectsFolder}`: whether this is the installed app; `{code, say}` while it
-  can't be uninstalled now, else `null`; why the app itself can't be moved (it was opened from the disk image, or there is no
-  permission), else `null`; and the name of the projects folder. `POST` quits the app, which then moves itself and what it
-  saved for itself to the Trash, as "Remove it" in the [README](../README.md#remove-it) lists it. With `keepSettings` true,
-  the settings, the logs and what the window saved stay. No project is touched. An app that can't be moved stays, and the rest is
-  moved. The window shows an alert that names what stayed; headless, only `app.log` says it. Refused with 409: `not_installed`
-  from a checkout; `busy` while a measurement, a sequence, a characterisation or continuous mode runs, while the outputs are
-  on, while a report or an export is written, and while an audio device is held. In the window: Uninstall Timbrescope, in the
-  app's own menu. The window command `uninstall` opens its dialog, and no more than that; a person answers it.
+- Uninstalling the installed app is not in the API. Only a person can do it, with Uninstall Timbrescope in the app's own menu
+  ([README](../README.md#remove-it)). While it is under way, every request but `GET /api/v1` is refused with 409 `busy`.
 
 ## Errors
 
@@ -8299,7 +8291,6 @@ shown to a person.
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
 | 409 | `other_analyzer` | `POST /api/v1/analyzer/relock`: a different analyzer answered after the rate changed, or a serial number can't be read |
 | 409 | `rate_mismatch` | a run, sequence, live start or recording while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
-| 409 | `not_installed` | `/uninstall` was asked of an app that runs from a checkout |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a test sequence runs, also every request that writes, but for the few under [Settings while a sequence runs](#settings-while-a-sequence-runs)); a report being written holds its project open (opening, making, importing, copying or closing a project); the app is quitting (every start refused from the first moment of shutdown) |
 | 409 | `settings_not_back` | the settings from before a sequence's run could not be put back: nothing plays, no connection is made and no setting is changed until they are (`POST /settings/put-back`), or the project is opened again |
 | 409 | `nothing_to_put_back` | `POST /settings/put-back` with the settings from before the sequence in force |
@@ -8466,7 +8457,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 
 | For | Methods |
 |---|---|
-| The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `selftest_report`, `selftest_hold_reads`, `quit`, `quit_ask`, `quit_answer`, `uninstall_info`, `uninstall`, `diagnostics_bundle` |
+| The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `selftest_report`, `selftest_hold_reads`, `quit`, `quit_ask`, `quit_answer`, `diagnostics_bundle` |
 | Settings | `schema`, `settings`, `windows`, `set`, `undo`, `redo`, `put_settings_back`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |

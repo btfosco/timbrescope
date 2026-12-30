@@ -4,7 +4,9 @@ import http.server
 import json
 import os
 import re
+import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -31,17 +33,24 @@ def github(monkeypatch):
             srv.asked.append((self.path, dict(self.headers)))
             status, body, headers = srv.reply
             time.sleep(srv.wait)
+            if self.path.startswith("/moved/"):
+                status, body, headers = 200, {"tag_name": "v0.999.9"}, {}
             self.send_response(status)
             raw = body if isinstance(body, bytes) else json.dumps(body).encode()
             for k, v in {"Content-Length": str(len(raw)), **headers}.items():
                 self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(raw)
+            for i in range(0, len(raw), srv.piece or max(len(raw), 1)):
+                try:
+                    self.wfile.write(raw[i:i + (srv.piece or len(raw))])
+                except OSError:                                      # (given up at the other end)
+                    return
+                time.sleep(0.05 if srv.piece else 0)
 
         def log_message(self, *a):
             pass
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
-    srv.asked, srv.wait = [], 0.0
+    srv.asked, srv.wait, srv.piece = [], 0.0, 0
     srv.reply = (200, {"tag_name": "v0.999.0", "html_url": PAGE}, {})
     srv.url = f"http://127.0.0.1:{srv.server_address[1]}"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -64,12 +73,19 @@ def log_of(ctl) -> list:
 
 
 def test_the_suite_never_asks_github(monkeypatch, ctl):
+    """Whatever the variable says, or without it: under pytest nobody but a stand-in on this Mac is asked."""
     assert os.environ[RL.CHECK_ENV] == "off" and RL.host() is None and ctl.look_for_release() is None
     monkeypatch.delenv(RL.CHECK_ENV)
-    assert RL.host() == RL.HOST == "https://api.github.com"
-    for other in ("0", "no", "http://localhost:1", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com/", "https://api.github.com", "http://[", "OFF"):
+    assert RL.HOST == "https://api.github.com" and RL.host() is None and ctl.look_for_release() is None
+    for other in ("0", "no", "", "http://localhost:1", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com/", "https://api.github.com", "http://[", "OFF"):
         monkeypatch.setenv(RL.CHECK_ENV, other)                     # nothing but an address on this Mac is ever asked
         assert RL.host() is None, other
+    # outside pytest: GitHub, and only without the variable
+    code = "from app import releases as R; print(R.host())"
+    env = {k: v for k, v in os.environ.items() if k not in (RL.CHECK_ENV, "PYTEST_CURRENT_TEST")}
+    for value, said in ((None, RL.HOST), ("off", "None"), ("http://127.0.0.1:9", "http://127.0.0.1:9")):
+        r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**env, **({RL.CHECK_ENV: value} if value else {})}, capture_output=True, text=True, timeout=60)
+        assert r.stdout.strip() == said, r.stderr
 
 
 def test_where_it_asks_is_named_in_one_place():
@@ -83,7 +99,7 @@ def test_versions_are_compared_as_numbers():
     assert new("0.100.0", "0.99.0") and new("1.0", "0.99.9") and new("0.75.1", "0.75.0")
     assert not new("0.99.0", "0.100.0") and not new("0.75.0", "0.75.0") and not new("0.75", "0.75.0") and not new("0.9.9", "0.75.0")
     assert RL.numbers("v0.76.0") == (0, 76, 0) and RL.numbers("0.76") == (0, 76, 0)
-    assert [RL.numbers(x) for x in ("0.76.0-beta", "latest", "", "1.2.3.4", None, 76, "٣.1")] == [None] * 7
+    assert [RL.numbers(x) for x in ("0.76.0-beta", "latest", "", "1.2.3.4", None, 76, "٣.1", "v...", "..", "v1", "vv1.2", " 1.2", "1.2\n", "1.2.", ".1.2")] == [None] * 15
 
 
 def test_a_newer_release_is_in_the_state_and_one_line_of_the_log(github, ctl):
@@ -108,7 +124,11 @@ def test_a_newer_release_is_in_the_state_and_one_line_of_the_log(github, ctl):
     ((200, b"\xff\xfe\x00", {}), "not known: UnicodeDecodeError"),
     ((200, [1], {}), "not known: the answer names no version"),
     ((200, {"tag_name": "nightly"}, {}), "not known: the answer names no version"),
-    ((302, b"", {"Location": "http://localhost:1/x"}), "not known: the answer sent the question to another host")])
+    ((200, {"tag_name": "..."}, {}), "not known: the answer names no version"),
+    ((200, {"tag_name": "v0.999.0", "draft": True}, {}), "not known: v0.999.0 is not a finished release"),
+    ((200, {"tag_name": "v0.999.0", "prerelease": True}, {}), "not known: v0.999.0 is not a finished release"),
+    ((200, b'{"tag_name": "v0.999.0", "body": "' + b"x" * RL.MOST_BYTES + b'"}', {}), "not known: the answer is too long"),
+    ((302, b"", {"Location": "http://localhost:1/x"}), "not known: the answer sent the question to another address (HTTP 302)")])
 def test_with_nothing_newer_or_no_answer_nothing_is_shown(github, ctl, reply, said):
     github.reply = reply
     ctl.look_for_release().join(10)
@@ -124,6 +144,14 @@ def test_no_network_is_a_line_in_the_log(monkeypatch, ctl):
     assert ctl.state()["newRelease"] is None and log_of(ctl)[0].startswith("not known: ")
 
 
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+def test_no_redirect_is_followed_not_even_on_the_same_host(github, code):
+    github.reply = (code, b"", {"Location": github.url + "/moved/latest"})
+    with pytest.raises(RL.NoAnswer):
+        RL.ask(github.url)
+    assert [p for p, _ in github.asked] == ["/repos/btfosco/timbrescope/releases/latest"]
+
+
 def test_a_slow_answer_holds_nothing_up_and_is_given_up(github, ctl):
     github.wait = 1.5
     t0 = time.monotonic()
@@ -136,16 +164,102 @@ def test_a_slow_answer_holds_nothing_up_and_is_given_up(github, ctl):
     assert RL.LIMIT_S == 5.0
 
 
-def test_the_link_leads_only_to_this_program_s_releases(github):
-    for url in ("https://example.com/", "javascript:alert(1)", PAGE + '"><script>', "https://github.com/btfosco/timbrescope/releases/tag/../../../x/y", 5, None):
+def test_the_limit_is_for_the_whole_question(github, monkeypatch):
+    """A body that comes in little pieces, each within the time, and a name that is looked up for longer than it."""
+    github.piece = 1                                                 # (a whole answer would take over 2 s)
+    t0 = time.monotonic()
+    with pytest.raises(RL.NoAnswer, match="no whole answer within 0.4 s"):
+        RL.ask(github.url, limit=0.4)
+    assert time.monotonic() - t0 < 1.5
+    github.piece, over = 0, threading.Event()
+    real = socket.getaddrinfo
+
+    def slow(*a, **kw):
+        over.wait(20)
+        return real(*a, **kw)
+    monkeypatch.setattr(socket, "getaddrinfo", slow)
+    github.asked.clear()
+    t0 = time.monotonic()
+    with pytest.raises(RL.NoAnswer, match="no whole answer within 0.3 s"):
+        RL.ask(github.url, limit=0.3)
+    assert time.monotonic() - t0 < 1.5 and github.asked == []
+    over.set()                                                       # what it brings later is dropped
+
+
+def test_the_link_is_made_here_from_the_tag(github):
+    for url in ("https://example.com/", "javascript:alert(1)", PAGE + '"><script>', PAGE.replace("0.999.0", "0.1.0"), 5, None):
         github.reply = (200, {"tag_name": "v0.999.0", "html_url": url}, {})
-        assert RL.ask(github.url)["url"] == "https://github.com/btfosco/timbrescope/releases", url
+        assert RL.ask(github.url) == {"version": "0.999.0", "url": PAGE}, url
+    github.reply = (200, {"tag_name": "0.999"}, {})
+    assert RL.ask(github.url)["url"] == "https://github.com/btfosco/timbrescope/releases/tag/0.999"
+
+
+@pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl to make a certificate")
+def test_over_https_the_certificate_is_checked(github, tmp_path, monkeypatch):
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    config = tmp_path / "openssl.cnf"
+    config.write_text("[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN=127.0.0.1\n[e]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\n"
+                      "keyUsage=critical,digitalSignature,keyCertSign\nsubjectKeyIdentifier=hash\n")
+    subprocess.run([shutil.which("openssl"), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config", str(config), "-keyout", str(key), "-out", str(cert)],
+                   check=True, capture_output=True, timeout=60)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, key)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), github.RequestHandlerClass)
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    srv.handle_error = lambda *a: None                               # (a handshake that the other end gave up)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"https://127.0.0.1:{srv.server_address[1]}"
+    try:
+        with pytest.raises(RL.NoAnswer, match="CERTIFICATE_VERIFY_FAILED"):          # nobody vouches for it
+            RL.ask(base)
+        assert github.asked == []
+        monkeypatch.setenv("SSL_CERT_FILE", str(cert))
+        assert RL.ask(base) == {"version": "0.999.0", "url": PAGE} and len(github.asked) == 1
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def test_the_preference_turns_it_off(github, ctl):
     assert ctl.store.prefs()["checkForRelease"] is True
     ctl.set_prefs({"checkForRelease": False})
     assert ctl.look_for_release() is None and github.asked == []
+
+
+@pytest.mark.parametrize("saved", ["{ torn", "[]", '{"checkForRelease": "yes"}', '{"checkForRelease": null}', '{"checkForRelease": 0}', b"\xff\xfe", None])
+def test_a_preference_that_can_t_be_read_is_off(github, ctl, saved):
+    p = ctl.store.config_dir / "prefs.json"
+    if saved is None:                                                # (a folder where the file should be)
+        p.mkdir()
+    else:
+        p.write_bytes(saved if isinstance(saved, bytes) else saved.encode())
+    assert ctl.look_for_release() is None and github.asked == []
+
+
+def test_with_nothing_saved_it_is_on(github, ctl):
+    (ctl.store.config_dir / "prefs.json").unlink(missing_ok=True)
+    ctl.look_for_release().join(10)
+    assert len(github.asked) == 1
+
+
+def test_the_link_opens_in_the_mac_s_browser(monkeypatch):
+    """A click on a link with target=_blank: the web view hands it to pywebview, which opens it in the default browser."""
+    if sys.platform != "darwin":
+        pytest.skip("macOS's web view")
+    webview = pytest.importorskip("webview")
+    import WebKit
+    import webview.platforms.cocoa as cocoa
+    opened = []
+    monkeypatch.setattr(cocoa.webbrowser, "open", lambda url, *a: opened.append(url))
+    assert webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] is True
+    assert "OPEN_EXTERNAL_LINKS_IN_BROWSER" not in "".join(p.read_text(encoding="utf-8") for p in (ROOT / "app").glob("*.py"))
+    said = lambda v: lambda self: v                                  # noqa: E731
+    url = type("Url", (), {"absoluteString": said(PAGE)})()
+    request = type("Request", (), {"URL": said(url), "mainDocumentURL": said(url)})()
+    action = type("Action", (), {"navigationType": said(getattr(WebKit, "WKNavigationTypeLinkActivated", 0)), "request": said(request)})()
+    delegate = cocoa.BrowserView.BrowserDelegate.alloc().init()
+    assert delegate.webView_createWebViewWithConfiguration_forNavigationAction_windowFeatures_(None, None, action, None) is None
+    assert opened == [PAGE]
 
 
 RUN = """import sys, app.__main__ as M, app.releases as R

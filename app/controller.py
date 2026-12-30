@@ -1604,6 +1604,17 @@ class Controller:
                 self._file_log.addHandler(handler)
             except OSError:
                 self._file_log = None
+        # the installed app without its compiled library, in words, or None: said in its log and in the window (a run whose
+        # figures the reference made says so in its record too)
+        self.slow: Optional[str] = None
+        if installed_app():
+            from dac import native
+            why = native.unavailable_reason()
+            if why:
+                self.slow = (f"DAC measurements are calculated much more slowly than they should be: {why}. The results are "
+                             "the same to rounding. Install Timbrescope again from the disk image.")
+                self._to_file("app", self.slow)
+                print(self.slow, flush=True)
         self._canned_pub: Optional[List[dict]] = None   # the built-in recipes as listed (they don't change while the app runs)
         self._canned_steps: Optional[Dict[str, list]] = None    # and their steps as written
         self._own_held: Optional[tuple] = None           # (that stamp, the recipes, the unreadable) while a project is made: _sequences_held
@@ -3401,10 +3412,11 @@ class Controller:
     def look_for_release(self) -> Optional[threading.Thread]:
         """Ask once, on a thread of its own, whether a newer release is out: GET /state's newRelease then names it. Nothing
         waits for the answer, and one that doesn't come, or names nothing newer, is a line in the app's log alone. The thread,
-        or None where nobody is asked: the preference checkForRelease is off, or TIMBRESCOPE_UPDATE_CHECK says so."""
+        or None where nobody is asked: the preference checkForRelease is off or can't be read, or TIMBRESCOPE_UPDATE_CHECK
+        says so."""
         from . import releases as RL
         base = RL.host()
-        if base is None or not self.store.prefs().get("checkForRelease"):
+        if base is None or not self.store.asks_for_release():
             return None
 
         def go():
@@ -3426,49 +3438,62 @@ class Controller:
         return t
 
     # -- uninstalling the installed app (app.uninstall) ----------------------------------------------------------------------------
-    def _uninstall_refused(self) -> Optional[dict]:
-        """(the lock held) Why the app can't be uninstalled now, {code, say}, or None."""
+    def uninstall_refusal(self) -> None:
+        """app.uninstall.Refused where something of the app's own speaks against uninstalling it now: anything that measures,
+        plays or is being written, an audio device held, an audio device's settings still to be put back."""
         from . import uninstall as UN
         what = "uninstall Timbrescope"
-        if not installed_app() or UN.app_bundle() is None:
-            return {"code": "not_installed", "say": "Only the installed app can be uninstalled. This Timbrescope runs from a checkout."}
+        with self.lock:
+            try:
+                self._need_nothing_running(what)
+                playing = self._output_on()
+                if playing is not None:
+                    raise ApiError(409, "busy", f"The outputs are on ({playing}): turn them off before you {what}.")
+                if self._exports:
+                    raise ApiError(409, "busy", f"A project is being exported: wait for it before you {what}.")
+                if self._dac_held is not None:
+                    name = getattr(getattr(self._dac_held["stream"], "device", None), "name", None) or "An audio device"
+                    raise ApiError(409, "busy", f"{name} is held for DAC measurements: release it before you {what}.")
+            except ApiError as e:
+                raise UN.Refused(str(e)) from None
+        self.uninstall_records()
+
+    def uninstall_records(self) -> None:
+        """app.uninstall.Refused while a record is left of an audio device's settings that are still to be put back (or one that
+        can't be read, and so may be that): the record is all that knows them."""
+        from . import uninstall as UN
+        if self.store.config_dir is None:
+            return
+        folder = self.store.config_dir / "dac" / self.DAC_DEVICES
         try:
-            self._need_nothing_running(what)
-            playing = self._output_on()
-            if playing is not None:
-                raise ApiError(409, "busy", f"The outputs are on ({playing}): turn them off before you {what}.")
-            if self._exports:
-                raise ApiError(409, "busy", f"A project is being exported: wait for it before you {what}.")
-            if self._dac_held is not None:
-                name = getattr(getattr(self._dac_held["stream"], "device", None), "name", None) or "An audio device"
-                raise ApiError(409, "busy", f"{name} is held for DAC measurements: release it before you {what}.")
-        except ApiError as e:
-            return {"code": e.code, "say": str(e)}
-        return None
+            if not folder.is_dir():
+                return
+            from dac.sink import restore as RS
+            names = sorted({rec.device_name or rec.device_id for _, rec in RS.read_records(folder)})
+            bad = RS.unreadable(folder)
+        except Exception as e:                         # noqa: BLE001
+            raise UN.Refused(f"The records of audio devices’ settings can’t be read ({e}): {folder}.", UN.AGAIN) from None
+        if bad:
+            raise UN.Refused(f"A record of an audio device’s settings can’t be read: {bad[0]}. The device may still be set as "
+                             "Timbrescope set it.", "Check the device’s volume, rate and mute in Audio MIDI Setup, move the record to "
+                             "another folder, and choose Uninstall Timbrescope again.")
+        if names:
+            raise UN.Refused(f"The settings of {', '.join(names)} are still to be put back as they were before a measurement.",
+                             "Connect the device and open Timbrescope again: it puts them back as it starts. Then choose Uninstall "
+                             "Timbrescope again.")
 
-    def uninstall_info(self) -> dict:
-        """What the window shows before Timbrescope is uninstalled (GET /uninstall)."""
-        from . import uninstall as UN
+    def uninstall_projects(self) -> List[Path]:
+        """Every folder known to hold projects: none of them may lie in what is uninstalled, or around it."""
         with self.lock:
-            bundle = UN.app_bundle() if installed_app() else None
-            return {"installed": bundle is not None, "refused": self._uninstall_refused(),
-                    "appStays": UN.why_the_app_stays(bundle) if bundle is not None else None,
-                    "projectsFolder": self.store.root.name}
-
-    def uninstall(self, confirm: Any, keep_settings: Any = False) -> dict:
-        """Uninstall Timbrescope (POST /uninstall): from here nothing new starts, and the caller quits the app; what is
-        returned then says to app.uninstall.carry_out what to move."""
-        from . import uninstall as UN
-        if confirm != "Timbrescope" or not isinstance(keep_settings, bool):
-            raise ApiError(400, "bad_request", "confirm is \"Timbrescope\", and keepSettings true or false.")
-        with self.lock:
-            refused = self._uninstall_refused()
-            if refused:
-                raise ApiError(409, refused["code"], refused["say"])
-            self._closing = True
             known = [x.get("path") for x in [*self.store.recent(), *self.store.known_projects()]]
-            return {"bundle": UN.app_bundle(), "keep_settings": keep_settings,
-                    "projects": [self.store.root, *([self.session.path] if self.session else []), *(p for p in known if p)]}
+            return [self.store.root, *([self.session.path] if self.session else []), *(Path(p) for p in known if p)]
+
+    def uninstall_begin(self) -> None:
+        """The person chose to uninstall: nothing new starts from here, and the caller quits the app. Refused as
+        uninstall_refusal, looked at together with the promise."""
+        with self.lock:
+            self.uninstall_refusal()
+            self._closing = True
 
     # -- asking before quitting while something plays ---------------------------------------------------------------------------
     QUIT_JOB_QUESTION = "A measurement is running. Quit anyway? The outputs go silent and the run is saved as cancelled."
@@ -17800,7 +17825,7 @@ class Controller:
                        "layout-A", "layout-B", "layout-C", "layout-D", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
                        "zoom", "zoom-back", "zoom-reset", "cursor", "cursor-clear", "pin", "pin-remove", "pins-clear", "marker", "marker-close",
                        "channel", "snap", "dates", "descriptions", "fold", "tile", "tiles-all", "sort", "plot-height", "stimulus", "graph-view", "fitted",
-                       "topic-close", "uninstall", "topic-KEY", "page-PAGE")
+                       "topic-close", "topic-KEY", "page-PAGE")
 
     def ask_window(self, command: str, args: Optional[dict] = None, timeout: float = 3.0) -> dict:
         """Ask the window to do something of its own: a menu command, a Guide topic opened, a graph zoomed, a cursor
@@ -19038,7 +19063,7 @@ class Controller:
             offer = self.reopen_info()                 # (first: an offer that has gone moves the revision)
             recipes, unreadable = self._recipe_listing()
             return {"rev": self.rev, "app": {"version": APP_VERSION, "build": app_build(), "dataDir": str(self.store.root),
-                                             "projectsFolder": str(self.store.root), "installed": installed_app()},
+                                             "projectsFolder": str(self.store.root), "installed": installed_app(), "slow": self.slow},
                     "newRelease": self.new_release,
                     "analyzer": self.status(), "project": info, "session": info, "closeRefused": self.close_refused(),
                     "reopen": offer, "projectChange": self.project_change,
@@ -19128,13 +19153,13 @@ class Controller:
 
     SHUTDOWN_WAIT_S = 10.0              # how long shutdown waits for the job and the relock measurement to end
 
-    def shutdown(self) -> None:
+    def shutdown(self) -> List[str]:
         """Stop everything and let the analyzer and the DAC go. Nothing new starts from the first moment
         (_need_idle_analyzer); the job running is stopped with its outputs silenced at once and, waiting at a prompt,
         woken to end; the relock measurement is stopped, as withdrawing the hookup does; live and the tone between runs
         stop at once. They are waited for, without the lock, for up to SHUTDOWN_WAIT_S; one still running then (live's
         reader among them) keeps what it uses (the analyzer, the DAC and its files are not let go under it, and the
-        process's end lets them go) (the program's own way)."""
+        process's end lets them go) (the program's own way). Returned: what did not end in time, in words."""
         with self.lock:
             self._closing = True
             self._reconnect_stop.set()
@@ -19204,3 +19229,5 @@ class Controller:
                 sess, self.session = self.session, None
                 sess.log_later = None
                 sess.release()
+            return ([f"a measurement had not ended after {self.SHUTDOWN_WAIT_S:.0f} s"] if busy else []) + \
+                   (["a report or an archive was still being written"] if writing else [])

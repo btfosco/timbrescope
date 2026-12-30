@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 168 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 166 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -175,8 +175,6 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/quit` | none | Quit the app: the analyzer is left at rest, the window closes. |
 | GET | `/api/v1/quit/ask` |  | Whether quitting now would stop something, and the question the window puts first: {ask: true while a job runs or waits, live mode plays or the tone kept between runs plays, question: its words (null when nothing would stop), asked: the question the window is putting now, {n, question}, or null}. With the window, the red button, Cmd-W and Quit ask first; POST /quit, the signals and the headless app never do. |
 | POST | `/api/v1/quit/answer` | `answer` | The person's answer to the question put before quitting (the state's quitAsk): {answer: quit (quit now, as POST /quit: the outputs go silent, a running job is saved as cancelled) / keep (keep running: the question goes away, nothing stops)}. |
-| GET | `/api/v1/uninstall` |  | What the window shows before Timbrescope is uninstalled: {installed: whether this is the installed app (a checkout can't be uninstalled), refused: {code, say} while it can't be done now, else null, appStays: why the app itself can't be moved to the Trash, or null, projectsFolder: the name of the projects folder, which is not touched}. |
-| POST | `/api/v1/uninstall` | `confirm`, `keepSettings` | Uninstall the installed app: {confirm: Timbrescope, keepSettings?: bool (its settings, its logs and what the window saved stay)}. The app quits, and moves itself and what it saved for itself to the Trash; projects, runs, reports and recordings are not touched. Refused (409) from a checkout (not_installed), and while a measurement or continuous mode runs, the outputs are on or an audio device is held (busy). |
 | GET | `/api/v1/help` |  | The window's Guide: {topics: {key: {title, paras}}, guides, explain}. |
 
 ## Settings

@@ -43,11 +43,13 @@ import threading
 import weakref
 from pathlib import Path
 
+from dac.native import installed_app
+
 from . import APP_NAME, APP_VERSION, LEGACY_CONFIG_DIR, adopt_legacy_config
 from . import settings as ST
 from .controller import ApiError, Controller
 from .server import API_FILE, DEFAULT_PORT, AppServer
-from .store import CONFIG_DIR, Store
+from .store import CONFIG_DIR, DEFAULT_ROOT, Store, trash_folder
 
 
 # The computer's audio layer the app asks for by name (app.controller.Controller._audio_hal): Core Audio on a Mac; none
@@ -502,7 +504,7 @@ def _self_test_stays_out_of_the_way() -> None:
 _activity: list = []                # a self-test's hold on App Nap (kept for the life of the process)
 
 
-def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True, shard: str | None = None) -> int:
+def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True, shard: str | None = None, uninstalling=None) -> int:
     import webview
 
     if smoke == "demo":                            # (the analyzer's self-test, --smoke-hw, as it always had)
@@ -588,7 +590,7 @@ def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True, sh
     if not smoke:                                    # the menu bar: every command of the window, with its key (app/menus.py)
         try:
             from . import menus as MN
-            menu = MN.build(window)
+            menu = MN.build(window, uninstalling.chosen if uninstalling is not None else None)
             MN.install(lambda text: print(text, flush=True))
             MN.follow(window, lambda text: print(text, flush=True))      # greyed out when a command would do nothing, ticked when in force
         except Exception as e:
@@ -701,19 +703,23 @@ def _headless(srv: AppServer) -> int:
 _ended = weakref.WeakSet()          # the controllers whose shutdown has run (it runs once, whichever way the app ends)
 
 
-def _shut_down(ctl, srv, cause: str, code: int) -> None:
+def _shut_down(ctl, srv, cause: str, code: int, answering: bool = False) -> list:
     """The app's shutdown, the same however it ends: why it stops (said once), a running job cancelled, the analyzer
-    left at rest and let go, the API stopped, then the exit code in the log. Runs once."""
+    left at rest and let go, the API stopped (not with `answering`: the caller does it), then the exit code in the log.
+    Runs once. What of it failed or did not end in time, in words."""
     if ctl in _ended:
-        return
+        return []
     _ended.add(ctl)
     ctl.stopping(cause)
-    for step in (ctl.shutdown, srv.stop):
+    trouble = []
+    for step in (ctl.shutdown, *(() if answering else (srv.stop,))):
         try:
-            step()
+            trouble += step() or []
         except Exception as e:                       # one step failing never keeps the next from running
             print(f"While stopping: {type(e).__name__}: {e}", flush=True)
+            trouble.append(f"{type(e).__name__}: {e}")
     ctl.stopped(code)
+    return trouble
 
 
 _crash_file: list = []              # the file a native crash's trace goes to (kept open for the life of the process)
@@ -785,6 +791,18 @@ def _running_instance(api_file: Path, port: int):
     return None
 
 
+def _another_instance(api_file: Path, own_port: int, asked: int):
+    """Another Timbrescope than this one, found as a start finds one (_running_instance): the one the API file names, or one
+    on the port this start asked for or, with this account's own home folder, the usual one. None when there is none."""
+    from .uninstall import _account_home
+    ports = {asked} | ({DEFAULT_PORT} if Path.home().resolve() == _account_home() else set())
+    for file, port in [(api_file, 0)] + [(Path(os.devnull), p) for p in sorted(ports - {0, own_port})]:
+        r = _running_instance(file, port)
+        if r is not None and r["port"] != own_port:
+            return r
+    return None
+
+
 def _already_running_words(r: dict) -> str:
     """Why this start doesn't go ahead, naming the Timbrescope that runs (headless, when it said it has no window) and
     how to quit it."""
@@ -810,6 +828,15 @@ def _alert(title: str, text: str) -> None:
                         title, text], capture_output=True, timeout=130)
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+def _no_folder(root: Path, e: OSError) -> str:
+    """The projects folder can't be used, in one line: the installed app shows the last line of its log in an alert. macOS asks
+    once whether an app may use the Documents folder, and refuses it from then on where the answer was no."""
+    what = f"{APP_NAME} can’t use its projects folder {root}: {e.strerror or e}."
+    if isinstance(e, PermissionError) and Path.home() / "Documents" in [root, *root.parents]:
+        what += f" In System Settings, under Privacy & Security, let {APP_NAME} use the Documents folder. Then open it again."
+    return what
 
 
 def _event_line(config_dir: Path, text: str) -> None:
@@ -961,8 +988,13 @@ def main(argv=None) -> int:
     tmp = tempfile.mkdtemp(prefix="qa403-smoke-") if smoke else None
     _crash_log(Path(tmp) / "config" if tmp else CONFIG_DIR)
     # A self-test keeps everything, its recent list included, in a throwaway folder.
-    store = Store(Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None,
-                  config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR, trash=Path(tmp) / "config" / "Trash" if tmp else None)
+    root = Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None
+    try:
+        store = Store(root, config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR, trash=Path(tmp) / "config" / "Trash" if tmp else None)
+        os.listdir(store.root)                       # (macOS may refuse this alone, for a folder that is there already)
+    except OSError as e:
+        print(_no_folder(root or DEFAULT_ROOT, e), file=sys.stderr)
+        return 2
     # a shard's simulated analyzer runs as fast as its steps allow (SMOKE_SHARDS); otherwise at real time
     speed = SMOKE_SHARDS[args.smoke_shard] if args.smoke_shard else 1.0
     ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), project=args.project, fake_realtime=True if speed == 1 else speed,
@@ -999,32 +1031,25 @@ def main(argv=None) -> int:
         # Mac in GitHub's place is asked with --headless too: how the installed app is checked without a window.)
         if not args.headless or releases.stand_in():
             ctl.look_for_release()
-    code = 1                                         # (an error out of the window or the API's loop: Python's own exit code)
+    uninstalling = None                              # Uninstall Timbrescope, of the installed app's own menu: only with a window
+    if installed_app() and not args.headless and not smoke:
+        from . import uninstall as UN
+        uninstalling = UN.Uninstalling(srv, lambda: _another_instance(API_FILE, srv.port, args.port), _on_main, _alert,
+                                       trash=store.trash or trash_folder())
+    code, trouble = 1, []                            # (an error out of the window or the API's loop: Python's own exit code)
     try:
-        code = _headless(srv) if args.headless else _window(srv, smoke, _smoke_timeout(args, smoke), not args.standard_title_bar, args.smoke_shard)
+        code = _headless(srv) if args.headless else _window(srv, smoke, _smoke_timeout(args, smoke), not args.standard_title_bar, args.smoke_shard, uninstalling)
     finally:
         # (the cause is said only if nothing said why before: pywebview's own Cmd-Q, when the page took the key, stops
         # the run loop without a word)
-        _shut_down(ctl, srv, "the API's loop ended" if args.headless else "the window's run loop stopped", code)
+        going = uninstalling is not None and uninstalling.keep is not None
+        trouble = _shut_down(ctl, srv, "the API's loop ended" if args.headless else "the window's run loop stopped", code, answering=going)
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
-    if srv.uninstall is not None:
-        _uninstall(srv, None if args.headless else _alert)
+    if going:
+        uninstalling.finish(trouble)
+        srv.stop()
     return code
-
-
-def _uninstall(srv: AppServer, alert) -> None:
-    """The app and what it saved for itself to the Trash (POST /uninstall), the last thing it does: the analyzer is at rest and
-    nothing of the app writes any more. What could not be moved is said in an alert, where there is a window."""
-    from . import uninstall as UN
-    from .store import trash_folder
-    done = UN.carry_out(Path.home(), srv.ctl.store.trash or trash_folder(), **srv.uninstall)
-    print("Uninstalled. Moved to the Trash: " + (", ".join(done["moved"]) or "nothing"), flush=True)
-    left = UN.left_words(done)
-    if left:
-        print("Left where it was: " + "; ".join(f"{x['what']} ({x['why']})" for x in done["left"]), flush=True)
-        if alert is not None:
-            alert(f"{APP_NAME} is uninstalled, but not everything could be moved", left)
 
 
 if __name__ == "__main__":

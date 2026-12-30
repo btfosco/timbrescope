@@ -406,7 +406,8 @@ def _load(path: Path) -> ctypes.CDLL:
 
 def _known_answer(lib: ctypes.CDLL) -> None:
     """One short check of a library just loaded against the plain-Python references: both modulator forms, dithered,
-    bit for bit with their counts; the dither generator; the resampler's rows at a few positions. BuildFailed saying
+    bit for bit with their counts; the dither generator; the resampler's rows at a few positions, in both orders of
+    interpolation. BuildFailed saying
     which differs, so a library that is not this program's (or a compiler that builds it wrong) is never used."""
     from dac.dsd import reference as R
     from dac.dsd.referees import FIFTH_ORDER_FF, SEVENTH_ORDER
@@ -431,18 +432,19 @@ def _known_answer(lib: ctypes.CDLL) -> None:
     table = np.cos(np.arange((n_frac + 4) * 2 * reach, dtype=np.float64)).reshape(n_frac + 4, 2 * reach)
     xs = np.sin(np.arange(16, dtype=np.float64) * 0.7)
     pos = np.array([-0.5, 0.0, 2.3, 7.75, 14.9, 16.5])
-    got = _resample_rows(lib, xs, pos, table, n_frac, reach, 1)
-    for o, p in enumerate(pos):                   # resample_rows' definition, linear between the table's rows
+    got = {order: _resample_rows(lib, xs, pos, table, n_frac, reach, order) for order in (1, 3)}
+    for o, p in enumerate(pos):                   # resample_rows' definition, linear or cubic between the table's rows
         i = int(np.floor(p))
         sfrac = (p - i) * n_frac
         r = int(np.floor(sfrac))
         t = sfrac - r
-        k = (1 - t) * table[r + 1] + t * table[r + 2]
+        cubic = (-t * (t - 1) * (t - 2) / 6, (t + 1) * (t - 1) * (t - 2) / 2, -(t + 1) * t * (t - 2) / 2, (t + 1) * t * (t - 1) / 6)
         idx = i - reach + 1 + np.arange(2 * reach)
         ok = (idx >= 0) & (idx < xs.size)
-        want_o = float(np.sum(xs[idx[ok]] * k[ok]))
-        if abs(got[o] - want_o) > 1e-12 * max(1.0, float(np.sum(np.abs(xs[idx[ok]] * k[ok])))):
-            raise BuildFailed("the compiled resampler does not give the definition's sums, so it is not used")
+        for order, k in ((1, (1 - t) * table[r + 1] + t * table[r + 2]), (3, sum(w * table[r + m] for m, w in enumerate(cubic)))):
+            want_o = float(np.sum(xs[idx[ok]] * k[ok]))
+            if abs(got[order][o] - want_o) > 1e-12 * max(1.0, float(np.sum(np.abs(xs[idx[ok]] * k[ok])))):
+                raise BuildFailed("the compiled resampler does not give the definition's sums, so it is not used")
     ring = Ring(8, 2, lib)
     try:
         frames = np.arange(24, dtype=np.float32).reshape(12, 2) / 64.0

@@ -2151,6 +2151,19 @@ class Store:
         # (a stored choice that this version doesn't know: the default, as the window shows it)
         return {k: DEFAULT_PREFS[k] if k in PREF_CHOICES and v not in PREF_CHOICES[k] else v for k, v in p.items()}
 
+    def asks_for_release(self) -> bool:
+        """Whether the preference lets GitHub be asked for a newer release (app/releases.py): on where nothing was ever saved,
+        and off where what was saved can't be read, or says anything but on."""
+        if self.config_dir is None:
+            return self._mem["prefs"].get("checkForRelease") is True
+        try:
+            saved = json.loads((self.config_dir / "prefs.json").read_text(encoding="utf-8"))
+            return isinstance(saved, dict) and saved.get("checkForRelease", DEFAULT_PREFS["checkForRelease"]) is True
+        except FileNotFoundError:
+            return DEFAULT_PREFS["checkForRelease"]
+        except (OSError, ValueError, RecursionError):
+            return False
+
     def set_prefs(self, patch: dict) -> dict:
         p = self.prefs()
         for k, v in patch.items():

@@ -40,15 +40,11 @@ HELP: List[Item] = [("Guide", "guide", "/", False), None, ("A First Measurement"
                     ("Typing Values", "topic-typing", "", False), ("Arranging the Window", "topic-arrange", "", False),
                     ("Safety with Valve Gear", "topic-hb_safety", "", False)]
 MENUS = [("Measure", MEASURE), ("Go", GO), ("Arrange", VIEW), ("Help", HELP)]
-# the installed app's own command, in the menu named after the app: not in a checkout, which has nothing to uninstall
+# the installed app's own command, in the menu named after the app: not in a checkout, which has nothing to uninstall. It is
+# the app's, not the page's: the menu calls app.uninstall itself, and always can
 APP: List[Item] = [("Uninstall Timbrescope", "uninstall", "", False)]
 APP_MENU = "__app__"                                 # what pywebview calls that menu: it puts the items under About
 MERGE_INTO_VIEW = "Arrange"                          # this menu's items go into the View menu that is already there
-
-
-def menus() -> list:
-    """MENUS, and in the installed app its own command."""
-    return MENUS + ([(APP_MENU, APP)] if installed_app() else [])
 
 
 FOLLOW_EVERY_S = 0.7                                 # how often the page is asked what its commands could do
@@ -56,8 +52,8 @@ _items: dict = {}                                    # command -> its NSMenuItem
 
 
 def commands() -> dict:
-    """{title: command} for every item."""
-    return {it[0]: it[1] for _, items in menus() for it in items if it}
+    """{title: command} for every item that the page carries out."""
+    return {it[0]: it[1] for _, items in MENUS for it in items if it}
 
 
 def plan(state: Optional[dict]) -> dict:
@@ -124,8 +120,9 @@ def keys() -> dict:
     return {it[0]: (it[2], it[3], bool(it[4]) if len(it) > 4 else False) for _, items in MENUS for it in items if it and it[2]}
 
 
-def build(window) -> list:
-    """The menus for webview.start(menu=...)."""
+def build(window, uninstall=None) -> list:
+    """The menus for webview.start(menu=...). `uninstall`: what the installed app's own command does, called on a thread of its
+    own (pywebview's); without it, or in a checkout, there is no such command."""
     from webview.menu import Menu, MenuAction, MenuSeparator
 
     def send(command: str):
@@ -138,7 +135,8 @@ def build(window) -> list:
             threading.Thread(target=go, name="qa403-menu", daemon=True).start()
         run.__name__ = "menu_" + "".join(ch if ch.isalnum() else "_" for ch in command)
         return run
-    return [Menu(title, [MenuSeparator() if it is None else MenuAction(it[0], send(it[1])) for it in items]) for title, items in menus()]
+    own = [Menu(APP_MENU, [MenuAction(it[0], uninstall) for it in APP])] if uninstall is not None and installed_app() else []
+    return [Menu(title, [MenuSeparator() if it is None else MenuAction(it[0], send(it[1])) for it in items]) for title, items in MENUS] + own
 
 
 def polish() -> List[str]:
@@ -157,8 +155,10 @@ def polish() -> List[str]:
         it = main.itemAtIndex_(i)
         tops[str(it.submenu().title() if it.submenu() is not None and it.submenu().title() else it.title())] = it
     n = 0
-    for title, _ in menus():
-        top = main.itemAtIndex_(0) if title == APP_MENU else tops.get(title)      # (the app's own is the first)
+    # (the app's own menu is left as it is: macOS itself says when its Hide Others, Show All and Quit can be chosen, which it
+    # stops doing for a menu told here what is greyed out)
+    for title, _ in MENUS:
+        top = tops.get(title)
         sub = top.submenu() if top is not None else None
         if sub is None:
             continue

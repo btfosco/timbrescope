@@ -121,7 +121,10 @@ the packages, the libusb library and the compiled helper library, and puts it in
 | A process that the program starts (`sys.executable -m NAME`: the guard of an audio device's settings, the parts of the self-test) | Python | The app's own program, which runs the modules listed in `MODULES` in `app/installed.py`. A new module that is started this way must be added there; `tests/test_installer.py` checks it. |
 | libusb | Homebrew's | In the app, beside the `usb1` package, which looks there first |
 | Matplotlib's list of the Mac's fonts | `~/.matplotlib`, shared with other programs | `~/.timbrescope/matplotlib` (`MPLCONFIGDIR`, set by `app/installed.py`), so that all that the app writes is its own |
-| Uninstall Timbrescope | Not there | In the app's own menu (`APP` in `app/menus.py`) |
+| NumPy's linear algebra | The wheel that pip chooses: on macOS 14 and later the one that uses Apple's Accelerate | The wheel for macOS 11 and later, because the app runs on macOS 13.3. It uses OpenBLAS, on one thread (`OPENBLAS_NUM_THREADS`, set by `app/installed.py`): with a thread for each core it used ten times the processor time and was much slower on a busy Mac. |
+| Uninstall Timbrescope | Not there | In the app's own menu (`APP` in `app/menus.py`), and not with `--headless` |
+| An older macOS than the app is built for | Not looked at | `app/installed.py` says so in an alert before anything else is loaded |
+| Without the compiled helper library | The slow reference code runs, and each run's record says so | The same, and the app says it at every start, in its log and in a line in the window (the state's `app.slow`) |
 | The build in `GET /api/v1` | The commit | None: the version alone |
 
 A module that is imported by a name made at run time is found too, because the build script names every module of the
@@ -139,21 +142,35 @@ identifier. The launcher only starts Python, and the window then belongs to Pyth
 `org.python.python`. Each of the two therefore remembers its window for itself. The settings, which are in `~/.timbrescope`,
 are the same for both.
 
-**Uninstalling** (`app/uninstall.py`). `POST /api/v1/uninstall` checks that nothing runs, plays or is held, and quits the
-app. The files are moved last, when `main()` in `app/__main__.py` has shut everything down, because anything written
-later would make the folders again. `ITEMS` is the whole list of what is moved besides the app. Each place is looked at first:
-a link, another user's file, or a folder with a project in it stays where it is, and the person is told. If the app starts
-to write to a new place, add it to `ITEMS` and to "Remove it" in the README. Under pytest the function refuses the account's
-own home folder.
+**Uninstalling** (`app/uninstall.py`). Only a person can start it: the menu calls `Uninstalling.chosen` itself, and macOS's own
+alert asks. No HTTP route, window command or option carries it out or prepares it. The steps:
+
+1. `check` decides everything before anything is moved. It either refuses, with a cause and a remedy, or gives a plan that has the
+   device and file number of each thing to move. It refuses the whole where anything is not plainly the app's own: a link, another
+   user's file, a folder with a project in it, a folder that it can't read. The running app adds what speaks against it
+   (`Controller.uninstall_refusal`, `AppServer.nothing_at_work`): a job, a held audio device, settings still to be put back, a
+   request under way that writes something, another Timbrescope.
+2. The app shuts down as it always does, but its server goes on answering who runs here, so that another start finds it. If the
+   shutdown fails or something does not end in time, nothing is moved.
+3. `finish` checks everything again. `carry_out` moves the app first, and nothing else if that fails. The numbers are compared once
+   more just before each move. No module may be imported from here on, because the app's own files are in the Trash.
+
+The app to move is the one that this process was started from (`remember_start`, at the very beginning). `ITEMS` is the whole list of
+what is moved besides it, and `WRITTEN` the names that the app writes at the top of `~/.timbrescope`: with any other name there,
+that folder stays. If the app starts to write a new file there, add it to `WRITTEN`; if it writes to a new place, add that to `ITEMS`
+and to "Remove it" in the README. Tests hold all three. For the account's own home folder only this Mac's Trash is used, and
+under pytest the function refuses that home folder.
 
 ## The question for a newer release
 
 `app/releases.py` holds it all: the host and the repository (the only place that names them), the comparison of versions, and
 what is accepted as an answer. `Controller.look_for_release` asks once, on a thread of its own, as the app opens with its window,
-and the answer goes into the state as `newRelease`. A release's page is shown as a link only if it is a page of this
-repository's releases. `TIMBRESCOPE_UPDATE_CHECK=off` turns the question off; an address that starts with `http://127.0.0.1`
-is asked in GitHub's place, also with `--headless`. The tests and `scripts/check_installer.py` use these two, and never ask
-GitHub.
+and the answer goes into the state as `newRelease`. No redirect is followed, a draft or a pre-release is not offered, and the
+whole question has 5 seconds, the look-up of the host's name included. The link to the release's page is made from its
+tag, never taken from the answer. It is an ordinary link with `target="_blank"`, which pywebview opens in the default browser. A
+preference that can't be read counts as off. `TIMBRESCOPE_UPDATE_CHECK=off` turns the question off; an address on this Mac, `http://127.0.0.1:PORT`,
+is asked in GitHub's place, also with `--headless`. The tests and `scripts/check_installer.py` use these two. Under pytest the app
+never asks GitHub, whatever the variable says.
 
 ## What is stored where
 

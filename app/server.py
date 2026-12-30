@@ -274,7 +274,8 @@ class Handler(BaseHTTPRequestHandler):
                 if mt and m == method:
                     self._check_fields(method, path, name)
                     self._held_by_sequence(method, name)
-                    return getattr(self, name)(*mt.groups())
+                    with self.app.changing(method, path):
+                        return getattr(self, name)(*mt.groups())
             if any(re.fullmatch(p, path) for _, p, _, _ in ROUTES):
                 return self._error(405, "method_not_allowed", f"{method} isn't allowed on {path}.")
             return self._error(404, "not_found", f"No API endpoint {path}. GET /api/v1 lists them.")
@@ -1338,19 +1339,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, {"quitting": False})
 
-    @route("GET", r"/api/v1/uninstall", "What the window shows before Timbrescope is uninstalled: {installed: whether this is the installed app (a checkout can't be uninstalled), refused: {code, say} while it can't be done now, else null, appStays: why the app itself can't be moved to the Trash, or null, projectsFolder: the name of the projects folder, which is not touched}.")
-    def get_uninstall(self):
-        self._json(200, self.ctl.uninstall_info())
-
-    @route("POST", r"/api/v1/uninstall", "Uninstall the installed app: {confirm: Timbrescope, keepSettings?: bool (its settings, its logs and what the window saved stay)}. The app quits, and moves itself and what it saved for itself to the Trash; projects, runs, reports and recordings are not touched. Refused (409) from a checkout (not_installed), and while a measurement or continuous mode runs, the outputs are on or an audio device is held (busy).")
-    def post_uninstall(self):
-        b = self._body()
-        plan = self.ctl.uninstall(b.get("confirm"), b.get("keepSettings", False))
-        self.app.uninstall = plan
-        self.ctl.stopping("Timbrescope is being uninstalled" + (", its settings kept" if plan["keep_settings"] else ""))
-        self._json(200, {"quitting": True, "keepSettings": plan["keep_settings"]})
-        self.app.request_quit()
-
     @route("GET", r"/api/v1/help", "The window's Guide: {topics: {key: {title, paras}}, guides, explain}.")
     def get_help(self):
         p = UI_DIR / "help.json"
@@ -1539,7 +1527,6 @@ BODY: Dict[str, tuple] = {
     "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
     "post_selftest_reads": ("hold",),
     "post_quit_answer": ("answer",),
-    "post_uninstall": ("confirm", "keepSettings"),
 }
 
 # The refusals of DAC work [design 12.6], each with its status. The controller answers them by the
@@ -1611,7 +1598,9 @@ class AppServer:
         self.on_quit: Optional[Callable[[], None]] = None
         self.dialog: Optional[Callable[[str], Optional[str]]] = None      # a folder chooser, when there is a window
         self.front: Optional[Callable[[], bool]] = None    # brings the window to the front (True once done), when there is one to show
-        self.uninstall: Optional[dict] = None        # what POST /uninstall asked for, carried out once the app has shut down (app.uninstall)
+        self.held = False                            # no request that would change something is taken any more (app.uninstall)
+        self._changing: Dict[int, str] = {}          # the requests under way that change or write something, by thread
+        self._change_lock = threading.Lock()
         self.selftest_trace: Optional[list] = None   # in a self-test: (time, beat, step, steps done) per progress post
         self.request_trace: Optional[dict] = None    # in a self-test: requests in flight and the last ones done
         self.trace_lock = threading.Lock()           # held by whoever changes request_trace or copies it
@@ -1646,6 +1635,40 @@ class AppServer:
         self.selftest = report
         if final:
             self.selftest_event.set()
+
+    def hold(self, on: bool) -> None:
+        """While the installed app is being uninstalled: every request is refused but the look at who runs here
+        (GET /api/v1), by which another Timbrescope started meanwhile knows not to start."""
+        with self._change_lock:
+            self.held = on
+
+    @contextlib.contextmanager
+    def changing(self, method: str, path: str):
+        """A request being carried out: refused while the API is held, and counted while it may change or write something (a
+        file saved, a report, an archive, the diagnostics)."""
+        me = threading.get_ident()
+        with self._change_lock:
+            if self.held and (method, path) != ("GET", "/api/v1"):
+                raise ApiError(409, "busy", "The app is quitting: it is being uninstalled.")
+            if method not in ("GET", "HEAD"):
+                self._changing[me] = path
+        try:
+            yield
+        finally:
+            with self._change_lock:
+                self._changing.pop(me, None)
+
+    def nothing_at_work(self) -> None:
+        """app.uninstall.Refused while a request that changes or writes something is still being carried out."""
+        with self._change_lock:
+            at = sorted(self._changing.values())
+        if at:
+            from . import uninstall as UN
+            what = "The diagnostics are being written" if any("diagnostics" in p for p in at) else \
+                "A report is being written" if any(p.endswith("/report") for p in at) else \
+                "A file is being written" if any(re.search(r"export|/audio|/residual|/save|testfile", p) for p in at) else \
+                "A dialog is open or a change is being made"
+            raise UN.Refused(f"{what}: wait for it before you uninstall Timbrescope.")
 
     def request_quit(self) -> None:
         """Quit soon, after the reply to the request that asked has gone out."""

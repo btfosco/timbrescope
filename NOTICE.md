@@ -62,7 +62,7 @@ which fact comes from which.
 
 ## Packages the program needs
 
-None of these is in this repository. For a checkout, `pip` and Homebrew install them (README, Install), each under its
+The licences named here are those of the packages, not of Timbrescope itself. None of these is in this repository. For a checkout, `pip` and Homebrew install them (README, Install), each under its
 own licence.
 
 | Package | Used for | Licence |
@@ -75,6 +75,8 @@ own licence.
 | PyInstaller | Building the app in the disk image | GPL-2.0-or-later, with an exception that allows programs under any licence to be built with it |
 
 ## What is inside the app in the disk image
+
+The licences named here are those of the parts that the app holds, not of Timbrescope itself.
 
 The app holds the parts below, unchanged. Their licence texts are in the app, in `Contents/Resources/licences`, one folder for
 each; that of Python also has the texts of some libraries that the app leaves out. Exact versions, with checksums:

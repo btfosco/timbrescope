@@ -13,14 +13,17 @@ from __future__ import annotations
 
 import datetime as _dt
 import importlib
+import multiprocessing
 import os
+import platform
 import subprocess
 import sys
 import traceback
 from pathlib import Path
 
-from . import APP_NAME, CONFIG_DIR
+from . import APP_NAME, CONFIG_DIR, uninstall
 
+OLDEST_MACOS = "13.3"               # what the window needs: scripts/make_installer.py builds for it
 MODULES = {"app": "app.__main__", "app.client": "app.client", "dac.sink.guard": "dac.sink.guard"}
 LOG = CONFIG_DIR / "app.log"
 ALREADY_RUNNING = 3                 # app.__main__.ALREADY_RUNNING: that start has said so in an alert of its own
@@ -89,6 +92,13 @@ def _own_font_list() -> None:
     os.environ.setdefault("MPLCONFIGDIR", str(CONFIG_DIR / "matplotlib"))
 
 
+def _one_blas_thread() -> None:
+    """The app's NumPy, the one that runs on macOS 13.3, brings OpenBLAS, which starts a thread for every core and keeps them
+    all busy waiting for the next of our many small products and fits. That took ten times the processor's time for the same
+    calculation, and the more else the Mac did, the longer it took. One thread also gives the same figures on any Mac."""
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+
 def open_app(args, run=None, log: Path = LOG, alert=_alert) -> int:
     """The app opened: the exit code. `run` stands in for app.__main__.main."""
     try:
@@ -132,9 +142,29 @@ def run_module(name: str, args) -> int:
         return _code(e)
 
 
+def too_old(version: str) -> bool:
+    """Whether this macOS is older than the app can run on. (Not told, it is not: the start then shows.)"""
+    def numbers(text):
+        return tuple(int(x) for x in (text.split(".") + ["0", "0"])[:3])
+    try:
+        return numbers(version) < numbers(OLDEST_MACOS)
+    except ValueError:
+        return False
+
+
 def main(argv=None) -> int:
+    multiprocessing.freeze_support()                   # (first: a helper process of Python's own starts this program again)
     args = list(sys.argv[1:] if argv is None else argv)
+    version = platform.mac_ver()[0]
+    if too_old(version):                               # before a library is loaded that this macOS doesn't have what it needs for
+        text = f"{APP_NAME} needs macOS {OLDEST_MACOS} or later. This Mac has macOS {version}."
+        print(text, file=sys.stderr, flush=True)
+        if args[:1] != ["-m"] and "--headless" not in args:
+            _alert(f"{APP_NAME} can’t open on this Mac", text)
+        return 1
+    uninstall.remember_start()
     _own_font_list()
+    _one_blas_thread()                                 # (before NumPy is loaded)
     if args[:1] == ["-m"]:
         return run_module(args[1] if len(args) > 1 else "", args[2:])
     return open_app(args)

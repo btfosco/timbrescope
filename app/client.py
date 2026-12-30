@@ -1009,16 +1009,6 @@ class Client:
         """Quit the app: the analyzer is left at rest, the window closes."""
         return self.request("POST", "/api/v1/quit", {})
 
-    def uninstall_info(self):
-        """What uninstalling the installed app would do, and whether it can be done now: {installed, refused, appStays,
-        projectsFolder}."""
-        return self.request("GET", "/api/v1/uninstall")
-
-    def uninstall(self, confirm: str, keep_settings: bool = False):
-        """Uninstall the installed app: it quits, and moves itself and what it saved for itself to the Trash. confirm is
-        "Timbrescope". keep_settings: its settings, its logs and what the window saved stay. No project is touched."""
-        return self.request("POST", "/api/v1/uninstall", {"confirm": confirm, "keepSettings": bool(keep_settings)})
-
     def quit_ask(self):
         """Whether quitting now would stop something, and the question the window puts first: {ask, question, asked}."""
         return self.request("GET", "/api/v1/quit/ask")

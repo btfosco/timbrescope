@@ -73,15 +73,24 @@ the window and how Timbrescope names standards.
 
 1. Download `Timbrescope-<version>-arm64.dmg` from a release that has one, on this repository's
    [Releases page](https://github.com/btfosco/timbrescope/releases).
-2. Open it and drag Timbrescope onto Applications. If an older Timbrescope is there, choose Replace. Your projects and
-   settings are saved elsewhere and stay.
-3. Open Timbrescope from Applications. It is not signed or notarized, so macOS does not open it the first time, and says
-   so. Close that message without moving the app to the Trash.
-4. In System Settings, open Privacy & Security and find the line about Timbrescope, below the other settings there. Choose
+2. If Timbrescope is running, quit it. Then open the image and drag Timbrescope onto Applications. If an older Timbrescope is
+   there, let the Finder replace it. Your projects and settings are saved elsewhere and stay.
+3. Eject the disk image. Timbrescope can't be uninstalled when it was opened from there.
+4. Open Timbrescope from Applications. It is not signed by a developer that Apple has identified, and not notarized, so macOS does
+   not open it the first time, and says so. Close that message without moving the app to the Trash.
+5. In System Settings, open Privacy & Security and find the line about Timbrescope, below the other settings there. Choose
    Open Anyway beside it, then confirm what macOS asks. It may want your password. The line is there only for a while
-   after step 3: if you don't see it, do step 3 again.
+   after step 4: if you don't see it, do step 4 again.
 
-From then on, Timbrescope opens with a double-click. A newer version needs all four steps once more.
+From then on, Timbrescope opens with a double-click. A newer version needs all these steps once more.
+
+- **Without permission to change Applications**, make a folder named Applications in your home folder and drag Timbrescope there
+  instead.
+- **On a Mac that an organization manages**, its rules may not allow an app like this one at all. Then only the
+  organization can change that.
+- **macOS asks once whether Timbrescope may use the Documents folder**, because your projects are saved there. If the answer was
+  no, Timbrescope says so when it opens, and closes. Let it use the Documents folder in System Settings, under Privacy &
+  Security, and open it again.
 
 ### From a checkout
 
@@ -106,32 +115,54 @@ tried on the bench with a real DAC.
 ## New releases
 
 When Timbrescope opens its window, it asks GitHub once, in the background, which release is the latest. If that one is
-newer than yours, a line in the window says so, with a link to its page. The app never downloads or installs anything. The
-question is one ordinary web request to `api.github.com` that carries the app's name and version. It sends nothing about
-your projects, your settings, your Mac or your analyzer. GitHub sees your network address, as every website does. To turn it
-off, open the Analyzer page and set Check at startup, under New releases, to Off. With `--headless` the app asks nothing.
+newer than yours, a line in the window says so, with a link to its page, which opens in your browser. The app never downloads or
+installs anything. Drafts and pre-releases are not offered. Without a whole answer within 5 seconds, nothing is shown.
+
+The question is one ordinary web request to `api.github.com` that carries the app's name and version. It sends nothing about
+your projects, your settings, your Mac or your analyzer. GitHub sees your network address, as every website does. The app goes
+nowhere else, even if the answer sends it on to another address.
+
+To turn it off, open the Analyzer page and set Check at startup, under New releases, to Off. The setting takes effect when the
+app is next opened. If the app can't read the setting, it asks nothing. With `--headless` it never asks GitHub.
 
 ## Remove it
 
-**The installed app**: choose Uninstall Timbrescope in the menu named Timbrescope. It moves the app and the files below to
-the Trash and quits. With Keep my settings on, the settings, the logs and what the window saved stay. Your projects are not
-touched.
+**The installed app**: choose Uninstall Timbrescope in the menu named Timbrescope. A question names everything that goes to the
+Trash, and what stays. Only a person can start it: no script and no request can.
 
-**From a checkout** there is no such command: quit Timbrescope, then move these to the Trash yourself. The same list serves
-for an installed app that no longer opens. In the Finder, Go > Go to Folder opens a folder by its path.
+With Keep my settings on, as it is at first, the app goes to the Trash with this folder:
 
-| What | Where |
-|---|---|
-| The app | `/Applications/Timbrescope.app`. For a checkout: its folder, and `~/Applications/Timbrescope.app` if you made one |
-| Settings and logs, with your presets, your own sequences and the analyzer's characterisation | `~/.timbrescope` |
-| The compiled library of a checkout | `~/Library/Caches/Timbrescope` |
-| What macOS saved for the installed app's window (some may not exist) | In `~/Library`: `Caches/com.btfosco.timbrescope`, `WebKit/com.btfosco.timbrescope`, `HTTPStorages/com.btfosco.timbrescope`, `HTTPStorages/com.btfosco.timbrescope.binarycookies`, `Saved Application State/com.btfosco.timbrescope.savedState`, `Preferences/com.btfosco.timbrescope.plist` |
+- `~/Library/Caches/com.btfosco.timbrescope`: temporary files of the window
 
-- Your projects are in `~/Documents/Timbrescope`, unless you chose another folder. Leave them there if you want to keep them.
-- An installed app and a checkout on the same Mac use the same settings folder, `~/.timbrescope`. To remove only one of
-  them, turn on Keep my settings, or leave that folder where it is.
-- The window of a checkout saves its data under Python's own name (`org.python.python`), together with that of any other
-  Python program, so leave that where it is.
+With it off, these go too. Some may not exist:
+
+- `~/.timbrescope`: settings and logs, with your presets, your own sequences and the analyzer's characterisation
+- `~/Library/WebKit/com.btfosco.timbrescope`: what the window remembers, such as the layout and the appearance
+- `~/Library/HTTPStorages/com.btfosco.timbrescope`: the same, saved by macOS for the window
+- `~/Library/HTTPStorages/com.btfosco.timbrescope.binarycookies`: the window's cookies
+- `~/Library/Saved Application State/com.btfosco.timbrescope.savedState`: where the window was
+- `~/Library/Preferences/com.btfosco.timbrescope.plist`: settings that macOS keeps for the app
+
+What to know about it:
+
+- **Your projects are never touched.** They are in `~/Documents/Timbrescope`, unless you chose another folder.
+- **It is refused, and nothing is moved**, while something runs, plays or is being written, while an audio device is held or
+  its settings are still to be put back, while another Timbrescope runs on this Mac, and where the app can't be moved. It is
+  refused too where a project lies in one of these folders, or where one of them is a link to another place. The message says why and what to do.
+- **A file in `~/.timbrescope` that Timbrescope did not put there** keeps that folder where it is. The message at the end says so.
+- **A Timbrescope that runs from a checkout on the same Mac uses the same settings**, those in `~/.timbrescope`. To remove only
+  the app, leave Keep my settings on.
+- **macOS may write a few small files again** while the app closes: the file in `Preferences`, and nearly empty folders in
+  `Caches`, `WebKit`, `HTTPStorages` and `Saved Application State`. They hold none of your work, and you can move them to the
+  Trash yourself.
+
+**From a checkout** there is no such command. Quit Timbrescope, then move these to the Trash yourself: the checkout's folder,
+`~/Applications/Timbrescope.app` if you made one, `~/.timbrescope` (unless an installed app is to go on using it) and the compiled
+library in `~/Library/Caches/Timbrescope`, which the installed app neither uses nor removes. In the Finder, Go > Go to Folder opens a
+folder by its path. The window of a checkout saves its data under Python's own name (`org.python.python`), together with that of
+any other Python program, so leave that where it is.
+
+**An installed app that no longer opens**: move it and the folders listed above to the Trash yourself.
 
 ## Start it
 
