@@ -1629,7 +1629,10 @@ and feedback are queued in issue #6.
 The order of everything that is open, with an estimated date for each release, is in [plan.md](plan.md).
 
 - [ ] An installer (asked 29 December): a disk image with Timbrescope as an app of its own, with Python and
-      everything else it needs inside, for Apple silicon; not signed or notarized for now
+      everything else it needs inside, for Apple silicon; not signed or notarized for now. With it (asked the same
+      day): a notice at opening when a newer release is on GitHub, with a link to it and a setting to turn the check
+      off, the app downloading and installing nothing; and an Uninstall command that moves the app and what it
+      saved for itself to the Trash and leaves projects and runs alone
 - [ ] Feature ideas, placed ahead of the audit fixes (decided 29 December), in this order: analysing a WAV file
       made elsewhere; long synchronous averaging, with damaged blocks left out; support for a notch filter ahead
       of the analyzer, and the analyzer released when the app is idle (after a bench check); ideal-filter overlays
