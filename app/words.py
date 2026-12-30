@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 MINUS = "−"
 _HYPHEN_FIGURE = re.compile(r"(?<![\w.])-(?=\d)")
@@ -231,12 +231,35 @@ LOOP_AUTOMATIC = ("The inversion was taken from the phase at the largest gain. A
                   "set Loop inversion.")
 LOOP_SPARSE = ("There are fewer than 6 points an octave where the loop gain crosses 0 dB: the phase between them is taken the shortest "
                "way.")
+LOOP_BETWEEN = ("Between the tones the loop gain is taken to run smoothly: a resonance narrower than the spacing of the tones is not "
+                "seen.")
 LOOP_POSITIVE = "The feedback is positive where the loop gain is largest: the loop oscillates, or Loop inversion is set the wrong way."
 
 
-def loop_assumed(automatic: bool = False, sparse: bool = False, positive: bool = False) -> List[str]:
-    """What the margins of a loop read this way rest on, a sentence each."""
-    return [LOOP_TURNS] + [t for t, on in ((LOOP_AUTOMATIC, automatic), (LOOP_SPARSE, sparse), (LOOP_POSITIVE, positive)) if on]
+def _hz_said(f: float) -> str:
+    return f"{sig(f / 1000)} kHz" if f >= 1000 else f"{sig(f)} Hz"
+
+
+def loop_left_out(hz: Sequence[float], tones: bool = True, most: int = 6) -> str:
+    """The frequencies inside a loop's sweep that have no figure, and what that means."""
+    said = [_hz_said(float(f)) for f in hz[:most]] + ([f"{len(hz) - most} more"] if len(hz) > most else [])
+    return (f"The {'tone' if tones else 'point'}{'s' if len(hz) > 1 else ''} at " + " and ".join(x for x in (", ".join(said[:-1]), said[-1]) if x)
+            + f" {'were' if len(hz) > 1 else 'was'} left out: what the loop does there is not seen.")
+
+
+def loop_delay_hides(ms: float) -> str:
+    """Why a loop's margins can't be read where a delay turns its phase round before its largest gain."""
+    return (f"The phase falls with frequency as a delay of {sig(ms, 2)} ms would make it: whole turns are hidden, and the margins cannot "
+            "be read from this sweep.")
+
+
+def loop_assumed(automatic: bool = False, sparse: bool = False, positive: bool = False, margins: bool = True, stepped: bool = False,
+                 left: Sequence[float] = (), delay_ms: Optional[float] = None) -> List[str]:
+    """What the margins of a loop read this way rest on, a sentence each. `margins` False: none are given, so only what
+    holds of the curve itself. `left`: the frequencies inside the sweep that have no figure."""
+    about = [t for t, on in ((LOOP_TURNS, True), (LOOP_AUTOMATIC, automatic), (LOOP_SPARSE, sparse)) if on and margins]
+    return (about + ([LOOP_BETWEEN] if stepped else []) + ([loop_left_out(left, stepped)] if len(left) else [])
+            + ([LOOP_POSITIVE] if positive else []) + ([loop_delay_hides(delay_ms)] if delay_ms else []))
 
 
 def loop_untold(x: dict) -> bool:
@@ -275,6 +298,8 @@ def loop_withheld(x: dict, side: Optional[dict] = None, what: str = "") -> str:
         return loop_near(side["unresolved"])
     if (side or {}).get("pmUnresolved") and what == "pm":
         return loop_near(side["pmUnresolved"], "too few points")
+    if (side or {}).get("delayTurnsMs"):
+        return f"whole turns hidden by a {sig(side['delayTurnsMs'], 2)} ms delay"
     if (side or {}).get("positiveFeedback"):
         return "positive feedback at its peak: check Loop inversion"
     if (side or {}).get("turnUnclear"):

@@ -584,6 +584,47 @@ def test_a_stepped_run_that_left_out_the_tone_at_the_crossover_gives_no_margin(g
     assert lo < out["f"] < hi
     row = next(r for r in readings_rows("fr", res) if r[0] == "  phase margin")
     assert "the phase isn't resolved near" in row[2]
+    # the one tone it has no figure for is named among what the margins assume, there and in the readings
+    named = [t for t in res["loop"]["R"]["assumed"] if "left out" in t]
+    assert len(named) == 1 and W.sig(out["f"] / 1000 if out["f"] >= 1000 else out["f"]) in named[0]
+    assert named[0] in next(r for r in readings_rows("fr", res) if r[0] == "  assumed")[2]
+
+
+def _stepped(fn, **fr):
+    return _broken(fn, **dict({"method": "Stepped", "ppo": "12", "level": -60.0, "loopInversion": "excluded"}, **fr))
+
+
+def test_a_stepped_sweep_says_that_a_resonance_between_its_tones_is_not_seen():
+    """T = 1000 / (jf (1 + jx)) (1 - x^2 + 0.01 jx) / (1 - x^2 + 0.0001 jx), x = f / 10000, 10 kHz midway between two tones at
+    12 an octave: true -33 degrees and -13.9 dB, where the tones show 84 degrees. No stepped sweep sees it: it is said."""
+    x = np.concatenate([np.geomspace(0.01, 0.98, 4000), 1 + np.linspace(-0.02, 0.02, 400001)])
+    fn = lambda f: (1000 / (1j * f * (1 + 1j * f / 1e4)) * (1 - (f / 1e4) ** 2 + 0.01j * f / 1e4)      # noqa: E731
+                    / (1 - (f / 1e4) ** 2 + 0.0001j * f / 1e4))
+    t = fn(1e4 * x)
+    ph = np.degrees(np.unwrap(np.angle(t)))
+    at = np.flatnonzero((np.abs(t[1:]) >= 1) != (np.abs(t[:-1]) >= 1))
+    assert min(180 + ph[at]) == pytest.approx(-32.9, abs=0.5) and 180 + ph[at[0]] == pytest.approx(84.3, abs=0.1)
+    past = np.flatnonzero((ph[1:] < -180) != (ph[:-1] < -180))
+    assert max(20 * np.log10(np.abs(t[past]))) == pytest.approx(13.9, abs=0.2)
+    f = 1e4 * 2.0 ** ((np.arange(-72, 12) + 0.5) / 12)
+    lm = E.loop_margins(f, 20 * np.log10(np.abs(fn(f))), np.degrees(np.angle(fn(f))), "excluded", stepped=True)
+    assert lm["hf"]["pm"] == pytest.approx(84.3, abs=0.2) and W.LOOP_BETWEEN in lm["assumed"]
+    assert W.LOOP_BETWEEN == ("Between the tones the loop gain is taken to run smoothly: a resonance narrower than the spacing of the "
+                              "tones is not seen.")
+
+
+def test_every_stepped_run_says_so_in_its_result_and_no_other_run_does(tmp_path):
+    fn = LOOPS["single pole"]
+    for inversion in ("excluded", "auto"):
+        res, s = _stepped(fn, start=100.0, stop=20000.0, ppo="6", loopInversion=inversion)
+        said = res["loop"]["R"]["assumed"]
+        assert said.count(W.LOOP_BETWEEN) == 1
+        assert any(W.LOOP_BETWEEN in v for k, v in _figures(res, s)["pmHigh"]["detail"] if k.startswith("Assumed"))
+        assert W.LOOP_BETWEEN in next(r for r in readings_rows("fr", res) if r[0] == "  assumed")[2]
+        write_csv(tmp_path / "fr.csv", "fr", {"id": "r0001", "created": "2026-12-29T12:00:00", "results": res, "settings": s})
+        assert W.LOOP_BETWEEN in (tmp_path / "fr.csv").read_text(encoding="utf-8")
+    for method in ("Chirp", "Noise"):
+        assert W.LOOP_BETWEEN not in _broken(fn, method=method)[0]["loop"]["R"]["assumed"]
 
 
 # -- as shown, graded, written and drawn -----------------------------------------------------------------------------------
@@ -622,10 +663,13 @@ def test_a_negative_gain_margin_says_which_way_the_gain_must_move():
 def test_the_words_of_a_loop_s_cards_are_short_enough_for_a_card():
     f = LT.sweep(10, 20000, 24)
     back = 180 - np.degrees(np.arctan(f / 100))            # (positive feedback at its largest gain)
+    turned, at = LT.Loop(2.225 / 1000.0, [1000.0, 1000.0], dc=1, delay=780e-6), 1000 * 1.7 ** (np.arange(-50, 51) / 50)
+    hidden = E.loop_margins(at, turned.db(at), turned.phase(at), "excluded")
+    assert W.loop_withheld(hidden, hidden["hf"]).startswith("whole turns hidden by a 0.")
     for lm in (E.loop_margins(f, 20 * np.log10(8 * np.abs(pole(f, 100))), back, "excluded"),
                E.loop_margins(f[f < 400], 20 * np.log10(8 * np.abs(pole(f, 100)))[f < 400], back[f < 400], "excluded"),
                margins(READERS["all-pass at 10 Hz"][0], 1, 10, 2000), margins(LOOPS["conditionally stable"], -1),
-               margins(lambda f: 10000 * pole(f, 15) ** 3), margins(LOOPS["resonance"], -1, hi=9000.0)):
+               margins(lambda f: 10000 * pole(f, 15) ** 3), margins(LOOPS["resonance"], -1, hi=9000.0), hidden):
         res, s = _planted(L=lm)
         for fid in ("pmHigh", "gmHigh"):
             f = _figures(res, s)[fid]

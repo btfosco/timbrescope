@@ -14,7 +14,7 @@ def read(loop, f, sign=1, inversion="set", **kw):
     return E.loop_margins(f, g, ph, ("included" if sign < 0 else "excluded") if inversion == "set" else inversion, **kw)
 
 
-@pytest.mark.parametrize("kind,n", [("plain", 110), ("rhp below", 30), ("rhp inside", 30), ("rhp above", 30)])
+@pytest.mark.parametrize("kind,n", [("plain", 110), ("rhp below", 30), ("rhp inside", 30), ("rhp above", 30), ("delay", 40)])
 def test_no_figure_contradicts_the_truth_about_a_loop(kind, n):
     wrong, sides, dashes, checked, unsaid = [], 0, 0, 0, []
     for i in range(n):
@@ -25,10 +25,10 @@ def test_no_figure_contradicts_the_truth_about_a_loop(kind, n):
         bad, dash, k = LT.hold(tr, lm)
         wrong += [(b, loop, lo, hi) for b in bad]
         checked += k
-        if tr["whole"]:
+        if tr["whole"] and not tr["shown"]:
             sides += sum(1 for s in ("hf", "lf") if tr[s]["crossings"])
             dashes += dash
-        elif W.LOOP_TURNS not in lm["assumed"]:
+        elif not tr["whole"] and W.LOOP_TURNS not in lm["assumed"]:
             unsaid.append(loop)
     assert not wrong and not unsaid, (wrong[:3], unsaid[:3])
     assert checked > (n / 2 if kind == "plain" else n / 4)      # (it did look)
@@ -176,7 +176,72 @@ def test_a_touch_of_0_db_nearer_to_oscillating_than_the_crossover_sets_the_margi
     top = 19222.0
     loop.gain *= 10 ** ((0.05 - float(np.max(loop.db(np.geomspace(15000, 25000, 4000))))) / 20)
     tr, lm = LT.truth(loop, f), read(loop, f)
-    assert tr["hf"]["pm"] < 20 and lm["hf"]["pm"] == pytest.approx(tr["hf"]["pm"], abs=0.5) and lm["hf"]["crossHz"] == pytest.approx(top, rel=0.02)
+    # (as it passes 0 dB: 14.7 degrees; the points up to 0.1 dB under it, further round, count too)
+    assert tr["hf"]["pm"] == pytest.approx(14.7, abs=0.1) and 5 < tr["hf"]["least"] < 12
+    assert lm["hf"]["pm"] == pytest.approx(tr["hf"]["least"], abs=1.5) and lm["hf"]["crossHz"] == pytest.approx(top, rel=0.02)
+
+
+def straight(tones, per_octave=5):
+    """The margins above the band of tones (dB, degrees) from 100 Hz up, few enough an octave to be joined straight."""
+    db, deg = zip(*tones)
+    return E.loop_margins(100 * 2.0 ** (np.arange(len(db)) / per_octave), db, deg, "excluded")["hf"]
+
+
+@pytest.mark.parametrize("after", [[], [(-3, -178)]], ids=["the sweep ends in it", "the gain leaves it"])
+@pytest.mark.parametrize("per_octave", [12, 5])
+def test_a_visit_to_0_db_never_hides_a_smaller_margin(per_octave, after):
+    tones = [(1, -90), (-1, -90), (0.05, -160), (-0.05, -178)] + after
+    if len(tones) > 4 and per_octave > 5:
+        per_octave = 5.5                                   # (five tones 1/12 octave apart are joined by a curve)
+    # 0 dB at -90 degrees, 20/21 of the way from -90 to -160, and halfway from -160 to -178: 90, 23.3 and 11 degrees; the
+    # tone at -178 is 0.05 dB from 0 dB, and 2 degrees from half a turn
+    s = straight(tones, per_octave)
+    assert s["pm"] == pytest.approx(2, abs=0.01) and s["crossHz"] == pytest.approx(100 * 2 ** (3 / per_octave), rel=1e-4)
+    assert s["gm"] is None
+
+
+def test_a_sweep_that_ends_in_the_middle_of_a_visit_from_above_says_the_most_it_can_be():
+    # over 0 dB again at its end, 7 degrees from half a turn; the crossovers before it have 90 and 23.3
+    s = straight([(1, -90), (-1, -90), (0.05, -160), (0.05, -173)])
+    assert s["pm"] is None and s["pmAtMost"] == pytest.approx(7, abs=0.01)
+
+
+def test_a_dip_to_0_db_that_does_not_cross_it_counts_for_the_smallest_margin():
+    s = straight([(10, -90), (0.05, -175), (3, -120), (-3, -120), (-20, -120)])
+    assert s["pm"] == pytest.approx(5, abs=0.01) and s["crossHz"] == pytest.approx(100 * 2 ** 0.2, rel=1e-4) and s["crossings"] == 1
+
+
+def test_a_clean_crossover_has_its_margin_at_0_db_itself_not_at_a_tone_beside_it():
+    # 20/21 of the way from -120 to -135, though the tone at -0.05 dB is nearer to half a turn
+    s = straight([(1, -120), (-0.05, -135), (-3, -120), (-20, -120)])
+    assert s["pm"] == pytest.approx(180 - (120 + 15 / 1.05), abs=0.01)
+
+
+# -- a delay that turns the phase round inside the sweep --------------------------------------------------------------------
+def test_a_turn_that_the_sweep_s_own_phase_slope_shows_is_never_read_past():
+    """T = 2.225 jx exp(-j 2 pi f 0.00078) / (1 + jx)^2, x = f / 1000, over 1.5 octaves: |T| = 1 where 2.225 x = 1 + x^2."""
+    x = np.array([2.225 - (2.225 ** 2 - 4) ** 0.5, 2.225 + (2.225 ** 2 - 4) ** 0.5]) / 2
+    low, high = 180 - np.abs(90 - 2 * np.degrees(np.arctan(x)) - 360 * 780e-6 * 1000 * x)
+    assert low == pytest.approx(30.49, abs=0.05) and high == pytest.approx(-295.27, abs=0.05)
+    loop = LT.Loop(2.225 / 1000.0, [1000.0, 1000.0], dc=1, delay=780e-6)
+    f = 1000 * 1.7 ** (np.arange(-100, 101) / 100)
+    tr = LT.truth(loop, f)
+    assert not tr["stable"] and tr["whole"] and tr["shown"] and tr["anchorDeg"] == pytest.approx(-280.8, abs=0.1)
+    assert tr["lf"]["pm"] == pytest.approx(low, abs=0.01) and tr["hf"]["pm"] == pytest.approx(high, abs=0.01)
+    assert tr["hf"]["fall"] == pytest.approx(0.43, abs=0.01)
+    # the reading that was given: held to the truth, it is a contradiction
+    was = {"hf": {"pm": 64.73, "crossHz": 1600.0}, "lf": {"pm": -30.49, "gm": -0.43}}
+    assert LT.hold(tr, was)[0]
+    for sign in (1, -1):
+        lm = read(loop, f, sign)
+        assert LT.hold(tr, lm)[0] == []
+        for k in ("hf", "lf"):
+            assert lm[k]["pm"] is None and lm[k]["gm"] is None and lm[k]["delayTurnsMs"] == pytest.approx(0.78, rel=0.15)
+            assert W.loop_withheld(lm, lm[k], "pm").startswith("whole turns hidden by a 0.")
+    # swept from where the phase still says which turn it is in, it is read
+    wide = read(loop, np.geomspace(30, 4000, 700))
+    assert wide["hf"]["pm"] == pytest.approx(high, abs=0.5) and wide["lf"]["pm"] == pytest.approx(low, abs=0.5)
+    assert wide["hf"]["gm"] == pytest.approx(-0.43, abs=0.05)
 
 
 def test_a_margin_the_tones_are_too_few_for_is_withheld_and_read_with_more():
@@ -215,3 +280,32 @@ def test_nothing_past_a_gap_on_the_far_side_of_the_peak_reaches_a_margin():
     assert lm["hf"]["pm"] == pytest.approx(80, abs=0.5)
     whole = E.loop_margins(f, g, ph, "excluded")
     assert whole["lf"].get("gmBeyond") is True and whole["hf"]["pm"] == pytest.approx(80, abs=0.5)
+
+
+# -- a tone left out where the gain is low ----------------------------------------------------------------------------------
+@pytest.mark.parametrize("under,kept", [(10.0, False), (18.0, False), (24.0, True)])
+def test_a_tone_left_out_under_0_db_costs_the_margins_unless_the_gain_is_far_down(under, kept):
+    # a single pole, 40 dB at 0 Hz: 100 poles' widths up it passes 0 dB with 90.6 degrees of room
+    loop, f = LT.Loop(100.0, [20.0]), LT.sweep(50, 60000, 12)
+    i = int(np.argmin(np.abs(loop.db(f) + under)))
+    on = np.arange(len(f)) != i
+    lm = E.loop_margins(f[on], loop.db(f)[on], loop.phase(f)[on], "excluded", missing=[f[i]])
+    s = lm["hf"]
+    if kept:
+        assert s["pm"] == pytest.approx(180 - np.degrees(np.arctan(9999 ** 0.5)), abs=0.05) and "unresolved" not in s
+    else:
+        assert s["pm"] is None and s["gm"] is None and s["unresolved"][0] < f[i] < s["unresolved"][1]
+    assert any("left out" in t for t in lm["assumed"])
+    # a point there that only isn't clear of the noise has its gain: as before
+    assert E.loop_margins(f, loop.db(f), loop.phase(f), "excluded", trusted=on)["hf"]["pm"] is not None
+
+
+# -- the oracle's own strictness --------------------------------------------------------------------------------------------
+def test_the_oracle_lets_go_only_the_side_that_is_about_to_oscillate_and_holds_large_gain_margins():
+    tr = {"whole": True, "shown": False, "turned": False, "over": True, "stable": True}
+    side = {"seen": True, "oscillates": False, "crossings": 1, "pm": 60.0, "least": 60.0, "gm": 60.0, "fall": None}
+    edge = dict(side, pm=0.2, least=0.2, gm=0.1)
+    ok = {"pm": 60.0, "gm": 60.5}
+    assert LT.hold(dict(tr, hf=side, lf=edge), {"hf": ok, "lf": {"pm": -0.2, "gm": -0.1}})[0] == []
+    for wrong in ({"pm": 70.0, "gm": 60.0}, {"pm": 60.0, "gm": 62.0}, {"pm": 60.0, "gm": -60.0}, {"pm": -60.0, "gm": 60.0}):
+        assert LT.hold(dict(tr, hf=side, lf=edge), {"hf": wrong, "lf": {"pm": 0.2, "gm": 0.1}})[0], wrong
