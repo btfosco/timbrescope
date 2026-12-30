@@ -583,6 +583,57 @@ def test_chosen_it_quits_and_no_request_changes_anything_any_more(way, served):
     assert way.said == [] and not (way.home / APP).exists() and (way.home / ".timbrescope" / "events.log").exists()
 
 
+def settings_in(home: Path) -> Path:
+    folder = home / ".timbrescope"
+    folder.mkdir(exist_ok=True)
+    (folder / "prefs.json").write_text("{}")
+    return folder
+
+
+def test_what_the_question_said_would_stay_stays(way):
+    """A folder listed as staying, for a file in it that isn't the app's: it stays, though the file goes before the answer."""
+    folder = settings_in(way.home)
+    (folder / "my notes.txt").write_text("mine")
+    way.answer, real = False, way.ask
+
+    def meanwhile(words):
+        answer = real(words)
+        (folder / "my notes.txt").unlink()
+        return answer
+    way.ask = meanwhile
+    way.chosen()
+    assert way.told == [] and f"{folder}: it holds files" in way.asked[0][1].split("These stay:")[1]
+    way.finish()
+    assert not (way.home / APP).exists() and (folder / "prefs.json").exists()
+    (title, text), = way.said
+    assert title == "Timbrescope is uninstalled, but not everything was moved"
+    assert f"{folder}: the question listed it among what stays" in text and "with the Finder" not in text
+
+
+def test_what_was_not_there_or_not_the_same_when_the_person_answered_stays(way):
+    folder, cache = settings_in(way.home), way.home / PINNED[0]
+    way.answer = False
+    way.chosen()
+    assert way.told == [] and way.keep is False
+    folder.rename(way.home / "elsewhere")                            # during the shutdown: another folder in its place, and a new one
+    folder.mkdir()
+    (folder / "events.log").write_text("another's")
+    cache.mkdir(parents=True)
+    way.finish()
+    assert not (way.home / APP).exists() and (folder / "events.log").exists() and cache.is_dir()
+    text = way.said[0][1]
+    assert f"{folder}: it was replaced by another after you had answered" in text and f"{cache}: it was made after you had answered" in text
+    assert "with the Finder" not in text
+
+
+def test_nothing_goes_that_the_question_did_not_name(way):
+    folder = settings_in(way.home)
+    way.ask = lambda words: False                                    # an answer to a question that was never put into words
+    way.chosen()
+    way.finish()
+    assert way.said[0][0] == "Timbrescope was not uninstalled" and (way.home / APP).exists() and folder.exists()
+
+
 def test_what_starts_while_the_question_is_up_stops_it(way):
     way.answer = True
     real = way.ask
@@ -683,7 +734,7 @@ said = []
 M._alert = lambda title, text: said.append([title, text])
 def window(srv, smoke, timeout, merged, shard, uninstalling):
     srv.ctl.new_project('Mine', {'dut': 'none'})
-    uninstalling.ask = lambda words: mode == 'keep'
+    uninstalling.ask = lambda words: bool(words(mode == 'keep')) and mode == 'keep'
     uninstalling.tell = lambda *a: said.append(['TOLD', *a])
     uninstalling.chosen()
     return 0

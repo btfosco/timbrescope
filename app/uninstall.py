@@ -6,9 +6,9 @@ Only the person can start it: the command is in the app's own menu (app/menus.py
 the question is a macOS alert. No request to the API reaches any of it.
 
 It is all or nothing, and decided before anything moves (check): whatever speaks against it is said, with what to do about
-it. The app shuts down first; then everything is looked at once more, the app is moved, and only when that has worked the
-rest (carry_out). The API goes on answering until the end, so that another Timbrescope started meanwhile finds this one
-running and doesn't start."""
+it. The app shuts down first; then everything is looked at once more, what the person didn't agree to is taken out (agreed),
+the app is moved, and only when that has worked the rest (carry_out). The API goes on answering until the end, so that another
+Timbrescope started meanwhile finds this one running and doesn't start."""
 from __future__ import annotations
 
 import os
@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Iterable, List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from . import APP_NAME
 
@@ -308,6 +308,27 @@ def check(home, keep: bool, projects: Iterable = (), trash=None, app: Optional[S
                       + (f" ({e.filename})" if getattr(e, "filename", None) else "") + ".", AGAIN) from None
 
 
+def agreed(plan: Plan, answered: Plan, listed: Iterable[Path]) -> Plan:
+    """`plan`, looked at after the shutdown, cut down to what the person agreed to: a target stays where it is unless the question
+    `listed` it as going and it was there, the same one, in the plan `answered` that was looked at after the answer. Refused
+    where the app itself is not among them."""
+    listed, was = set(listed), {t.path: t.id for t in answered.targets}
+    held = dict(answered.aside)
+    targets, aside = [], list(plan.aside)
+    for t in plan.targets:
+        why = "the question listed it among what stays" if t.path not in listed else \
+            held[t.path] + " when you answered" if t.path in held else \
+            "it was made after you had answered" if t.path not in was else \
+            "it was replaced by another after you had answered" if was[t.path] != t.id else ""
+        if not why:
+            targets.append(t)
+        elif not targets:                              # (the app: the first of all)
+            raise Refused(f"{t.path} is not what you agreed to move to the Trash: {why}.", AGAIN)
+        else:
+            aside.append((t.path, why))
+    return plan._replace(targets=targets, aside=aside)
+
+
 # -- the move ------------------------------------------------------------------------------------------------------------
 
 class Done(NamedTuple):
@@ -363,21 +384,36 @@ CHECKOUT_NOTE = (f"A {APP_NAME} that you run from a source checkout on this Mac 
                  "presets, your own sequences and the analyzer’s characterisation.")
 
 
-def asked_words(home, app: Optional[Path], keep: bool, projects_folder) -> str:
-    """The alert's text: what goes to the Trash and what stays, each with its full path, as the switch stands."""
-    goes, stays = [str(app)], []
+class Listed(NamedTuple):
+    """What the question names: what goes to the Trash, and what stays, in words."""
+    goes: List[Path]
+    stays: List[str]
+
+
+def listed(home, app: Optional[Path], keep: bool) -> Listed:
+    goes, stays = [app], []
     for place, _, kind in ITEMS:
-        (stays if keep and kind in KEPT_WITH_SETTINGS else goes).append(str(Path(home) / place))
+        at = Path(home) / place
+        if keep and kind in KEPT_WITH_SETTINGS:
+            stays.append(str(at))
+        else:
+            goes.append(at)
     settings = Path(home) / SETTINGS
     try:
         others = [] if keep else foreign(settings)
     except OSError:                                    # (there is none, or check says why it can't be read)
         others = []
     if others:
-        goes.remove(str(settings))
+        goes.remove(settings)
         stays.append(f"{settings}: {foreign_words(others)}")
+    return Listed(goes, stays)
+
+
+def asked_words(home, app: Optional[Path], keep: bool, projects_folder, named: Optional[Listed] = None) -> str:
+    """The alert's text: what goes to the Trash and what stays, each with its full path, as the switch stands."""
+    goes, stays = named or listed(home, app, keep)
     return "\n\n".join(p for p in (
-        f"{APP_NAME} quits, and moves these to the Trash, as far as they exist:\n" + "\n".join(goes),
+        f"{APP_NAME} quits, and moves these to the Trash, as far as they exist:\n" + "\n".join(map(str, goes)),
         "These stay:\n" + "\n".join([f"{projects_folder} (your projects folder)", *stays]),
         "No project is touched, wherever it is, nor its runs, reports and recordings.",
         "" if keep else CHECKOUT_NOTE) if p)
@@ -480,9 +516,11 @@ class Uninstalling:
     def __init__(self, srv, another: Callable[[], Optional[dict]], on_main: Callable, last: Callable[[str, str], None],
                  home=None, trash=None, ask: Callable = ask, tell: Callable = tell):
         self.srv, self.ctl, self.another, self.on_main, self.last = srv, srv.ctl, another, on_main, last
-        self.home, self.trash = Path(home) if home is not None else Path.home(), trash
+        self.home, self.trash = Path(os.path.realpath(home if home is not None else Path.home())), trash
         self.ask, self.tell = ask, tell
         self.keep: Optional[bool] = None               # the person's answer: None until they chose Uninstall
+        self.goes: Dict[bool, List[Path]] = {}         # what the question last listed as going, with the switch on and off
+        self.answered: Optional[Plan] = None           # what was there to move when they had answered
         self.projects: List[Path] = []
         self._up = threading.Lock()                    # one alert at a time
 
@@ -524,14 +562,20 @@ class Uninstalling:
         self.srv.nothing_at_work()
         self._look(True)
         app, folder = _started.bundle, self.ctl.store.root
-        keep = self.on_main(lambda: self.ask(lambda on: asked_words(self.home, app, on, folder)))
+        self.goes = {}
+
+        def words(on: bool) -> str:
+            named = listed(self.home, app, on)
+            self.goes[on] = named.goes
+            return asked_words(self.home, app, on, folder, named)
+        keep = self.on_main(lambda: self.ask(words))
         if keep is None:
             return
         # from here no request that would change something is taken; then everything is asked once more
         self.srv.hold(True)
         try:
             self.srv.nothing_at_work()
-            self._look(keep)
+            self.answered = self._look(keep)
             self.ctl.uninstall_begin()
         except BaseException:
             self.srv.hold(False)
@@ -541,7 +585,8 @@ class Uninstalling:
         self.srv.request_quit()
 
     def finish(self, trouble: Iterable[str] = ()) -> None:
-        """The move, once the app has shut down (`trouble`: what of that failed or did not end in time). Nothing can be loaded
+        """The move, once the app has shut down (`trouble`: what of that failed or did not end in time). Everything is looked at once
+        more, and never more is moved than the person was shown and than was there when they had answered. Nothing can be loaded
         from the app once it is moved: everything the rest needs is there before."""
         done, said = Done([], []), None
         try:
@@ -555,7 +600,8 @@ class Uninstalling:
                 raise Refused(f"{APP_NAME} did not shut down as it should: {'; '.join(trouble)}.", AGAIN)
             self.ctl.uninstall_records()
             self._nobody_else(ended=True)
-            done = carry_out(check(self.home, self.keep, self.projects, self.trash))
+            plan = check(self.home, self.keep, self.projects, self.trash)
+            done = carry_out(agreed(plan, self.answered, self.goes.get(self.keep, ())))
             said = done_words(done)
         except Refused as e:
             said = f"{APP_NAME} was not uninstalled", e.words() + "\n\nNothing was moved."
