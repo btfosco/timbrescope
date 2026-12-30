@@ -7,6 +7,125 @@ This is a record: the maintainer adds an entry at each release. An older entry d
 something in it can have changed since. To find when something changed, search for its name in the window or in the
 code. To read about one release, search for `## Version`.
 
+## Version 0.76.0, 30 December 2026: corrected loop gain margins, and level checks before the relock and path tones
+
+Some phase and gain margins of a feedback loop were wrong. They are now corrected. Where a margin can't be found, the
+app gives the reason. There is one new setting, Loop inversion. Measuring the relock and measuring the path are
+refused if their tone could be too high for what is connected. No existing default or limit has changed, and no
+measurement plays anything different.
+
+**Loop gain: is the inversion in the measurement?**
+
+- An injection measurement includes the loop's inversion. A broken loop usually doesn't. The app must know which,
+  because every margin depends on it. Before, it could decide wrongly: a phase margin of 27° was shown as 153°, and
+  one of −69°, for a loop that oscillates, as 111°.
+- An injection wired as the Guide says is now known to include the inversion.
+- For a broken loop, the app compares the phase with the phase expected from the slope of the gain, over the whole
+  band.
+- If it can't tell, it gives no margins and says "inversion unknown: set Loop inversion". The new setting, under Loop
+  gain, is Automatic, In the measurement or Not in the measurement. It is shown while Loop gain is On. The Guide's
+  topic Loop gain says how to choose from the circuit.
+- The card's Detail, the readings and the pictures say how it was decided: from the hookup, from the setting, or
+  automatic.
+
+**Loop gain: negative margins and conditionally stable loops**
+
+- The app now applies the Nyquist criterion over the whole sweep. A loop that would oscillate has a negative phase
+  margin, and its gain margin shows how far the gain must fall.
+- For a conditionally stable loop, which oscillates if its gain falls, the app now shows how far the gain can fall:
+  the maximum gain drop.
+- The phase margin is the smallest of all crossovers in the sweep, with its frequency and the number of crossovers.
+- If the sweep ends above 0 dB after a crossover, only an upper limit is given, such as "≤ 86°". If that upper limit
+  is already below your limit, the result fails. Otherwise it is not judged.
+- The largest loop gain is now looked for in the whole sweep. Before, it was looked for between 100 Hz and 10 kHz
+  only, so a loop that oscillates could be shown as stable. For example, a loop gain of 64 (36 dB) with three poles at
+  20 Hz has a phase margin of −47°, and its gain must fall by 18 dB.
+
+**Loop gain: assumptions and limits**
+
+- The card's Detail, the readings, the CSV and the API say what a sweep can't show: extra turns of 360° below its
+  start, an inversion that Automatic can get wrong for a loop with a right-half-plane zero, and the phase between two
+  points if there are fewer than 6 per octave.
+- If the feedback is positive at the largest loop gain, the margins are negative or not given, and the app says "check
+  Loop inversion".
+- If a delay alone shifts the phase by more than 180° at the largest loop gain, and the sweep doesn't start low enough
+  to show how many turns of 360° came before, the margins are not given: "360° turns unknown with a 0.78 ms delay:
+  start the sweep lower".
+- A stepped sweep says that a resonance narrower than the spacing of its tones doesn't show, and names the tones that
+  have no reading.
+
+**Loop gain: read before the smoothing**
+
+- The margins and the closest approach are read on 1/96 octave bands and between the points, before the graph's
+  smoothing. For example, a loop with a resonance at 9 kHz was shown with a margin of 85°. The true margin, at the
+  resonance, is 23°.
+- If a tone clipped, if a point isn't clear of the noise, or if the phase changes by more than 90° from one point to
+  the next, a margin that depends on it is not given, and the app shows the reason. The same applies to a tone that
+  was left out, and to a resonance too sharp for the spacing of the tones.
+- A limit is held against an upper limit such as "≤ 86°" as it is, not rounded, and the CSV gives the number.
+
+**On the graph**
+
+- The line over the graph and the markers now say what the cards say. A margin that isn't known has no marker, and the
+  line gives the reason.
+- A negative margin is shown as negative, with "the loop would oscillate: its gain must fall by 18.1 dB".
+- If a loop also oscillates when its gain falls, the marker Max drop shows where. If the drop can't be read, the line
+  and the cards say so.
+- The card of a marker calls a margin or a distance comfortable only if no margin of the loop is negative and none is
+  missing for a reason that the app names.
+- The smallest of several crossovers is named as such. "Beyond the sweep" now means only that the loop gain was still
+  above 0 dB at the sweep's end. If it never crossed 0 dB, the line says "no crossover (gain under 0 dB)".
+- While the inversion is unknown, the graph says that the phase is drawn as measured.
+
+**Peaking** is the change in the loop's own noise and distortion where the loop comes closest to −1. It is not the
+peak of the amplifier's response, and its hover line no longer says so.
+
+**How far readings move.** A loop with one crossover on each side, and with its inversion found correctly, keeps its
+figures. In simulated loops that were not, phase margins moved from 153° to 27°, 115° to 65°, 175° to 5° and 111° to
+−69°. Saved runs keep their figures and words until they are recalculated.
+
+**Measuring the relock.** `POST /api/v1/analyzer/relock` plays 1 kHz at −10 dBV. Before, the app played this tone
+whatever was connected. A 30 dB amplifier could have put about 12 W into its load (10 V RMS across 8 Ω).
+
+- The app now refuses if the Project page says that a device or the impedance jig is connected, or if the level is
+  more than the divider before the inputs is rated for or than the inputs take. It checks this again just before the
+  tone and before every reading.
+- If you change a setting while it plays, and the tone is then too high, the outputs turn off before the setting is in
+  force.
+- The app also refuses if the sample rate is 384 kHz, if the serial number can't be read, or if a different analyzer
+  answers after the rate changes.
+- The characterisation's timing is unchanged.
+
+**Measuring the path.** Measuring the attenuator or the divider plays 1 kHz at −20 dBV (0.1 V). The app now refuses if
+the divider before an input in use is rated for less than 0.1 V, or if a gain entered there would put more than 40 V
+peak on the inputs. On the impedance jig that is IN L, whatever Generator channels says. Enter the figure on the
+Signal path page instead.
+
+**Known limits**
+
+- An all-pass, or a zero in the right half plane, whose phase shift lies entirely below the start of the sweep looks
+  exactly like an inversion. Automatic can then be wrong for a broken loop, so set Loop inversion yourself.
+- A stepped sweep at 12 tones an octave can be too coarse for a narrow resonance. The margin is then not given.
+- A crossover outside the sweep isn't seen, and the phase at the largest gain is assumed to be within 180° of the
+  loop's true phase.
+- If the two inputs of an injection are swapped, the loop gain is shown upside down, and the margins from above the
+  band are listed as below the band.
+- The margins were checked against exact calculations for 7000 random loops. In the 2769 whose crossovers and passes
+  of ±180° lie inside the sweep, no loop was classed wrongly as stable or unstable. For the others, the assumptions
+  and limits are given, or the margin is not.
+
+**For scripts.** The new setting is `fr.loopInversion` (`auto`, `included`, `excluded`). A loop's result has new
+fields, among them `inversionFrom`, `assumed`, `conditional`, `gmFall`, `pmAtMost`, `unresolved`, `positiveFeedback`
+and `delayTurnsMs`. A margin that can't be found is `null`, also where it had a figure before. Measuring the relock or
+the path can be refused with a new code. They are in docs/api.md.
+
+**Checked.** Built and tested on the simulated analyzer only: no analyzer was used and no sound was played. The work
+was examined before release, and the corrections that led to are part of this entry. The new text in the window, the
+help and the documents was proofread together with this entry, and the corrections were made. The whole check then ran
+on the release's content on two computers: 14,010 tests passed, 8 were skipped as expected, and all 14 parts of the
+window's self-test passed. Three more tests, which compare what a sequence saves with a record made on 0.51.0, did not
+allow for the new Loop inversion setting: they were corrected and passed when run again.
+
 ## Version 0.75.0, 29 December 2026: a clearer start page and dialogs, a plainer Guide, and DAC corrections
 
 **The start page**

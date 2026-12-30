@@ -4,7 +4,7 @@ Where the work stands: what is released, what is open, in the agreed order. One 
 issue #5 (the plan and a comment for every release) and issue #6 (the questions and their answers). This file is
 updated with every release: an item is ticked in the commit that releases it.
 
-Last updated: 29 December 2026, at version 0.75.0.
+Last updated: 30 December 2026, at version 0.76.0.
 
 This is the maintainer's working list and a record: the maintainer edits it at each release. Contributors do not tick
 items. To see what is open, search for `[ ]`; read the rest only for the history of an item. To propose work, open a
@@ -431,6 +431,14 @@ and feedback are queued in issue #6.
           longer than the whole check on eight: it is advice only until its rule is narrower
     - [ ] three "a run named at length" layout states take their figures from what ran before them in the
           module's one browser
+  - Left from 0.76.0 (loop gain margins; level checks before the relock and path tones); for later:
+    - [ ] where a conditionally stable loop's maximum gain drop is not resolved, the frequency named can be that
+          of the phase's first pass of ±180° and not of its return
+    - [ ] a margin between −0.005 and 0 is saved as −0.0, so its sign cannot be shown
+    - [ ] the Detail of the phase and gain margin cards gives "Comfortable: 45° or more" and "6 dB or more" for
+          every loop, also beside a negative margin
+    - [ ] a phase margin's marker card breaks its frequency over two lines
+    - [ ] an injection with its two inputs swapped is shown upside down and is not recognised
   - Left from 0.75.0 (the start page, the dialogs and the Guide; DAC results near the analyzer's own noise);
     for later:
     - [ ] continuous mode: when a calculation fails with no tone playing, the message at the top still says that
@@ -1644,8 +1652,8 @@ The order of everything that is open, with an estimated date for each release, i
 - [ ] The audit-fix campaign, on hold since batch 23 and placed after the feature ideas. Its lists were read
       against 0.74.0 on 29 December, and what was already cured or overtaken was removed (49 jobs, 24 candidates
       and all but 8 of the collected questions). Left: 12 jobs fixed in part (3 high, 7 medium, 2 low); 99 jobs
-      never started (2 medium, 97 low), 39 of which need a new plan; 79 findings of the third pass (1 high,
-      23 medium, 55 low; the high one and two of the medium ones go with the loop gain release); 54 candidates
+      never started (2 medium, 97 low), 39 of which need a new plan; 76 findings of the third pass (21 medium,
+      55 low; its high one and two of its medium ones were cured in 0.76.0); 54 candidates
       from other analyzers' manuals and from the standards; then a fresh audit that includes `dac/`. Each finding
       is run again on today's code before it is fixed or closed. It resumes on the owner's word
 - [ ] The DAC design specification brought up to date (its errata folded in, and every design change since)

@@ -390,6 +390,9 @@ def _run_whole(tmp_path, rid):
             # (and Impulse & step response's settings, a page that 0.51.0 did not have: left out at their defaults alone)
             if own.get("impulse") == ST.defaults()["impulse"]:
                 own.pop("impulse")
+            # (and Loop inversion, a Frequency response setting that 0.51.0 did not have: left out at its default alone)
+            if isinstance(own.get("fr"), dict):
+                own["fr"] = {k: v for k, v in own["fr"].items() if (k, v) != ("loopInversion", "auto")}
             runs.append({"meas": rec["meas"], "summary": r.get("summary"), "results": _digest(res),
                          "verdict": _clean(rec.get("verdict")), "settings": _digest(own)})
     kept = [[{"name": s["name"], "meas": s["meas"], "state": s["state"], "pass": s["pass"], "why": s.get("why"), "summary": s.get("summary")}
