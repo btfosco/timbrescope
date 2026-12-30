@@ -361,7 +361,8 @@ def rpaths_of(said: str) -> list:
 
 def unresolved(p: Path, app: Path, said: str, main_rpaths=()) -> list:
     """The references of a program file to libraries of the app that lead to no file in it. `@rpath` is looked up in the
-    file's own search paths and in the main program's, as macOS does it."""
+    file's own search paths and then in the main program's, as macOS does it: the first that leads to a file counts, and that
+    file must be the app's."""
     program, real = app / "Contents" / "MacOS", app.resolve()
 
     def place(ref: str, loader: Path) -> Path:
@@ -376,12 +377,32 @@ def unresolved(p: Path, app: Path, said: str, main_rpaths=()) -> list:
     for ref in re.findall(LOADS, said):
         if ref.startswith("@rpath/"):
             folders = [place(x, p.parent) for x in rpaths_of(said)] + [place(x, program) for x in main_rpaths]
-            ok = any(there(folder / ref[len("@rpath/"):]) for folder in folders)
+            found = [at for at in (folder / ref[len("@rpath/"):] for folder in folders) if at.is_file()]
+            ok = bool(found) and there(found[0])
         else:
             ok = not ref.startswith(INSIDE) or there(place(ref, p.parent))
         if not ok:
             bad.append(ref)
     return bad
+
+
+ALGEBRA = (("_core", "_multiarray_umath", True), ("linalg", "_umath_linalg", True), ("linalg", "lapack_lite", False))
+
+
+def wrong_algebra(app: Path, said=load_commands) -> list:
+    """What is wrong with NumPy's modules for linear algebra in the finished app: each must load Apple's Accelerate and no other
+    library of that kind (check_numpy asks only what NumPy says of itself). The last of ALGEBRA may be missing."""
+    out = []
+    for folder, name, needed in ALGEBRA:
+        files = sorted((app / "Contents" / "Frameworks" / "numpy" / folder).glob(f"{name}.*so"))
+        if needed and not files:
+            out.append(f"numpy/{folder}/{name} is not in the app")
+        for p in files:
+            refs = re.findall(LOADS, said(p))
+            other = [x for x in refs if re.search(r"blas|lapack|mkl|flame", Path(x).name, re.I)]
+            if other or not any(x.startswith("/System/Library/Frameworks/Accelerate.framework/") for x in refs):
+                out.append(f"{p.relative_to(app)}: calculates with {', '.join(other) or 'a library of its own'}, not with Apple's Accelerate alone")
+    return out
 
 
 def bad_links(app: Path) -> list:
@@ -392,9 +413,9 @@ def bad_links(app: Path) -> list:
 
 def check_app(app: Path) -> list:
     """What is wrong with the app's program files, a line each: one not for arm64 alone, one without a valid ad-hoc
-    signature, one that loads a library from outside the app and macOS, or one that is not there; and a link that leads
-    out of the app. CannotBuild where a tool could not look."""
-    wrong = [f"{p.relative_to(app)}: a link that leads to nothing in the app" for p in bad_links(app)]
+    signature, one that loads a library from outside the app and macOS, or one that is not there; a link that leads
+    out of the app; and a NumPy that calculates with another library than Accelerate. CannotBuild where a tool could not look."""
+    wrong = [f"{p.relative_to(app)}: a link that leads to nothing in the app" for p in bad_links(app)] + wrong_algebra(app)
     main_rpaths = rpaths_of(load_commands(app / "Contents" / "MacOS" / "Timbrescope"))
     for p in program_files(app):
         name = p.relative_to(app)

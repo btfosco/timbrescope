@@ -438,11 +438,37 @@ def test_a_reference_into_the_app_leads_to_a_file_in_it(tmp_path):
     assert MI.unresolved(lib, app, loads("@rpath/libssl.3.dylib"), ["@executable_path/../Frameworks"]) == []
     bad = ("@loader_path/none.dylib", "@rpath/none.dylib", "@executable_path/none.dylib", "@loader_path/../../../../out.dylib")
     assert MI.unresolved(lib, app, loads(*bad, rpaths=("@loader_path/..",))) == list(bad)
+    # of several search paths the first that leads to a file counts, as macOS takes it: the file's own before the main program's
+    (tmp_path / "libssl.3.dylib").write_text("x")
+    out, within = "@loader_path/../../../..", "@loader_path/.."
+    ssl = "@rpath/libssl.3.dylib"
+    assert MI.unresolved(lib, app, loads(ssl, rpaths=(out, within))) == [ssl] and MI.unresolved(lib, app, loads(ssl, rpaths=(within, out))) == []
+    assert MI.unresolved(lib, app, loads(ssl, rpaths=(out,)), ["@executable_path/../Frameworks"]) == [ssl]
+    assert MI.unresolved(lib, app, loads(ssl, rpaths=("@loader_path/none", within))) == []
     (lib.parent / "link").symlink_to("beside.dylib")
     assert MI.bad_links(app) == []
     (lib.parent / "nothing").symlink_to("gone.dylib")
     (lib.parent / "outside").symlink_to(tmp_path / "out.dylib")
     assert [p.name for p in MI.bad_links(app)] == ["nothing", "outside"]
+
+
+def test_every_module_of_numpy_s_linear_algebra_uses_accelerate(tmp_path):
+    app, numpy = tmp_path, tmp_path / "Contents" / "Frameworks" / "numpy"
+    core, linalg, lite = (numpy / x for x in ("_core/_multiarray_umath.cpython-313-darwin.so", "linalg/_umath_linalg.cpython-313-darwin.so", "linalg/lapack_lite.cpython-313-darwin.so"))
+    for p in (core, linalg):
+        p.parent.mkdir(parents=True)
+        p.write_text("x")
+    apple = "/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate"
+    said = {core: loads(apple, "/usr/lib/libc++.1.dylib"), linalg: loads(apple), lite: loads(apple)}
+    assert MI.wrong_algebra(app, said.get) == []
+    lite.write_text("x")                                             # (NumPy no longer needs it, so it may be missing)
+    assert MI.wrong_algebra(app, said.get) == []
+    said[linalg], said[lite] = loads("@rpath/libscipy_openblas64_.dylib"), loads("/usr/lib/libSystem.B.dylib")
+    assert [x.split(": ")[0] for x in MI.wrong_algebra(app, said.get)] == [str(linalg.relative_to(app)), str(lite.relative_to(app))]
+    said[linalg] = loads(apple, "@rpath/liblapack.3.dylib")
+    assert "liblapack.3.dylib" in MI.wrong_algebra(app, said.get)[0]
+    core.unlink()
+    assert MI.wrong_algebra(app, said.get)[0] == "numpy/_core/_multiarray_umath is not in the app"
 
 
 def test_a_tool_that_fails_is_never_a_good_answer(monkeypatch, tmp_path):
