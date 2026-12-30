@@ -46,6 +46,7 @@ from pathlib import Path
 from dac.native import installed_app
 
 from . import APP_NAME, APP_VERSION, LEGACY_CONFIG_DIR, adopt_legacy_config
+from . import releases
 from . import settings as ST
 from .controller import ApiError, Controller
 from .server import API_FILE, DEFAULT_PORT, AppServer
@@ -1026,7 +1027,6 @@ def main(argv=None) -> int:
             ctl.error = f"The analyzer couldn't be opened: {type(e).__name__}: {e}"
             print("Not connected:", ctl.error, flush=True)
     if not smoke:
-        from . import releases
         # A newer release: GitHub is asked as the window opens, never by a self-test or with --headless. (An address on this
         # Mac in GitHub's place is asked with --headless too: how the installed app is checked without a window.)
         if not args.headless or releases.stand_in():
