@@ -860,7 +860,7 @@
   QA.releaseLine = () => {
     const st = QA.S.server || {}, n = st.newRelease;
     if (!n || QA.S.ui.releaseClosed === n.version || (st.prefs || {}).checkForRelease === false) return '';
-    return `<div class="banner release" role="status"><span class="grow">${esc(QA.releaseWords())}. You have ${esc(n.have)}. <a class="linkish" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Open the release’s page</a></span><button type="button" data-act="release-close" title="Close this message until the next start">Close</button>${QA.infoBtn('new_releases', 'About new releases')}</div>`;
+    return `<div class="banner release" role="status"><span class="grow">${esc(QA.releaseWords())}. You have ${esc(n.have)}. <a class="linkish" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Open the release page</a></span><button type="button" data-act="release-close" title="Hide this message until Timbrescope is opened again">Close</button>${QA.infoBtn('new_releases', 'About new releases')}</div>`;
   };
   function banners() {
     const st = QA.S.server, page = QA.page(), out = [];

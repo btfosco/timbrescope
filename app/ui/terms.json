@@ -5142,7 +5142,7 @@
   {
    "name": "New releases",
    "kind": "panel",
-   "hint": "Whether a newer version of Timbrescope is out.",
+   "hint": "Shows whether a newer version of Timbrescope is available.",
    "basis": "a new name, for the notice of a newer release",
    "was": [],
    "status": "not yet decided",
@@ -5154,7 +5154,7 @@
    "keys": [
     "prefs.checkForRelease"
    ],
-   "hint": "Asks GitHub once at startup. Downloads nothing.",
+   "hint": "Asks GitHub at startup for the latest release. Nothing is downloaded.",
    "basis": "a new name, for the notice of a newer release",
    "was": [],
    "status": "not yet decided",
@@ -27266,7 +27266,7 @@
   "sRuns": "Copies the runs and the reports too.",
   "pName": "The name of the saved preset.",
   "openLast": "What the window shows at startup.",
-  "newRelease": "Asks GitHub once at startup. Downloads nothing.",
+  "newRelease": "Asks GitHub at startup for the latest release. Nothing is downloaded.",
   "follow": "Whether the window follows runs that a script starts.",
   "theme": "Light, dark, or the same as the Mac.",
   "dates": "How dates are written.",

@@ -382,7 +382,7 @@ def test_the_line_in_the_window(tmp_path, ctl):
               out.above = e.getBoundingClientRect().bottom <= document.querySelector('.welcome').getBoundingClientRect().top;
               e.querySelector('[data-act="release-close"]').click(); await until(() => !line().length); out.closed = true;
               await QA.patch('/api/v1/prefs', { followRuns: false }); await until(() => QA.S.server.prefs.followRuns === false); QA.renderNow(); out.stays = line().length; return out;"""}])[0]
-            assert got["text"] == f"Version 0.999.0 is available. You have {APP_VERSION}. Open the release’s page"
+            assert got["text"] == f"Version 0.999.0 is available. You have {APP_VERSION}. Open the release page"
             assert (got["href"], got["target"]) == (PAGE, "_blank") and "noopener" in got["rel"]
             assert got["dialogs"] == 0 and got["above"] and got["closed"] and got["stays"] == 0
             # the setting, with no project open too: off takes the line away
@@ -390,7 +390,7 @@ def test_the_line_in_the_window(tmp_path, ctl):
             got = b.run(srv.url + "/", 1440, 900, "!!(window.QA && QA.S && QA.S.server && QA.S.help && document.querySelector('[data-act=\"pref-release\"]'))", [{"eval": LOOK % """
               await until(() => line().length === 1); const p = document.querySelector('[data-act="pref-release"]').closest('.panel'), out = { card: p.textContent };
               p.querySelector('[data-act="pref-release"][data-v="false"]').click(); await until(() => QA.S.server.prefs.checkForRelease === false && !line().length); return out;"""}])[0]
-            assert "Asks GitHub once at startup. Downloads nothing." in got["card"] and "Version 0.999.0 is available." in got["card"]
+            assert "Asks GitHub at startup for the latest release. Nothing is downloaded." in got["card"] and "Version 0.999.0 is available." in got["card"]
         assert ctl.store.prefs()["checkForRelease"] is False
     finally:
         srv.stop()
