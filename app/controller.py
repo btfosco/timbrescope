@@ -66,7 +66,7 @@ from . import reads as RD
 from . import recipes as RC
 from . import settings as ST
 from . import words as W
-from .store import NESTED_WORDS, NotDeletable, OutsideProject, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, _replace_with, project_folder_name, read_taken
+from .store import NESTED_WORDS, NotDeletable, OutsideProject, PrefsLeft, ProjectExists, ProjectInUse, Session, SessionUnreadable, Store, _replace_with, project_folder_name, read_taken
 
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
@@ -19034,6 +19034,8 @@ class Controller:
                 p = self.store.set_prefs(patch or {})
             except ValueError as e:
                 raise ApiError(400, "bad_request", str(e))
+            except PrefsLeft as e:
+                raise ApiError(500, "not_saved", str(e)) from None
             self._bump()
             return p
 

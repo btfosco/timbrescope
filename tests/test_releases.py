@@ -19,7 +19,7 @@ from app import APP_VERSION
 from app import releases as RL
 from app import store as SR
 from app import uninstall as UN
-from app.controller import Controller
+from app.controller import ApiError, Controller
 from app.store import Store
 from browser import Browser, need_browser
 
@@ -270,6 +270,42 @@ def test_preferences_damaged_while_the_app_runs(ctl):
     ctl.set_prefs({"followRuns": False})                             # another choice made: the damaged file is kept, the question stays off
     assert p.with_name("prefs.unreadable.json").read_bytes() == b"\xff"
     assert json.loads(p.read_text()) == {**SR.DEFAULT_PREFS, "followRuns": False, "checkForRelease": False}
+
+
+def test_a_damaged_file_that_can_t_be_kept_aside_is_never_written_over(github, tmp_path, monkeypatch):
+    config = tmp_path / "config"
+    config.mkdir()
+    p = config / "prefs.json"
+    p.write_bytes(b"\xff")
+    p.chmod(0)                                                      # (no copy of it can be made, but the folder can be written in)
+    c = Controller(Store(tmp_path / "projects", config_dir=config), demo=True)
+    try:
+        assert c.store.prefs() == {**SR.DEFAULT_PREFS, "checkForRelease": False}             # (it opens, with the defaults)
+        with pytest.raises(ApiError) as e:
+            c.set_prefs({"followRuns": False})
+        assert e.value.status == 500 and e.value.code == "not_saved" and "Permission denied" in e.value.message and str(p) in e.value.message
+        p.chmod(0o600)
+        assert p.read_bytes() == b"\xff" and not list(config.glob("prefs.unreadable*"))
+        # kept aside, but the new file can't be written, and the copy can't be taken away again: still nothing is written over
+        real = SR._replace_with
+
+        def full(path, write, *a):
+            if path.name == "prefs.json":
+                raise OSError(28, "No space left on device")
+            real(path, write, *a)
+
+        def held(self, missing_ok=False):
+            raise PermissionError(1, "Operation not permitted")
+        with monkeypatch.context() as m:
+            m.setattr(SR, "_replace_with", full)
+            m.setattr(Path, "unlink", held)
+            with pytest.raises(ApiError, match="No space left on device"):
+                c.set_prefs({"followRuns": False})
+            Store(tmp_path / "projects", config_dir=config)          # (nor does it keep the app from opening)
+        assert p.read_bytes() == b"\xff"
+        assert c.set_prefs({"followRuns": False})["followRuns"] is False                     # (it can be kept aside now)
+    finally:
+        c.shutdown()
 
 
 def test_the_link_opens_in_the_mac_s_browser(monkeypatch):

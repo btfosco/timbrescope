@@ -651,6 +651,10 @@ def _archive_serials(files: Sequence["_Taken"], known: Sequence[str]) -> List[st
     return sorted(set(out), key=len, reverse=True)
 
 
+class PrefsLeft(Exception):
+    """Preferences that can't be used could not be kept aside either: nothing is written over them."""
+
+
 class _Taken(NamedTuple):
     """One file of a project as an archive takes it while the project is held still (Store.take_project, take_runs):
     every file read whole then, but a kept capture (rNNNN.npz), which is written once under a new number and is only
@@ -1408,7 +1412,7 @@ class Store:
         self._seen_at: Optional[tuple] = None           # who_is_at's last look: (what the files were, what it read)
         self._mem_rev = 0                               # in memory: counts the changes to the user's recipes
         self.recipe_sync = self.sync_recipes()
-        self.prefs_mended = self._mend_prefs()          # what was done about preferences that can't be read, for the log
+        self.prefs_mended = self._mend_prefs()[0]       # what was done about preferences that can't be read, for the log
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -2192,27 +2196,30 @@ class Store:
             return {"checkForRelease": False}, f"it is damaged: {e}"
         return (saved, "") if isinstance(saved, dict) else ({"checkForRelease": False}, "it holds no preferences")
 
-    def _mend_prefs(self) -> str:
+    def _mend_prefs(self) -> Tuple[str, str]:
         """Preferences that can't be used are kept aside under a name of their own, never over another file, and the defaults take
-        their place, with the question for a newer release off. What was done, for the log ("": nothing to do)."""
+        their place, with the question for a newer release off. What was done, for the log ("": nothing to do), and why the file
+        was left as it is ("": it wasn't)."""
         why = self._saved_prefs()[1]
         if not why:
-            return ""
+            return "", ""
         at, k = self.config_dir / "prefs.json", 2
         to = at.with_name("prefs.unreadable.json")
         while os.path.lexists(to):
             to, k = at.with_name(f"prefs.unreadable-{k}.json"), k + 1
         said = f"The preferences ({at.name}) can't be read: {why}. "
+        left = said + "The file is left as it is, the defaults are used, and no newer release is looked for."
         try:
             _replace_with(to, lambda f: f.write(at.read_bytes()))
-        except OSError:
-            return said + "The file is left as it is, the defaults are used, and no newer release is looked for."
+        except OSError as e:
+            return left, e.strerror or str(e)
         try:
             self._write("prefs", {**DEFAULT_PREFS, "checkForRelease": False})
-        except OSError:
-            to.unlink(missing_ok=True)
-            return said + "The file is left as it is, the defaults are used, and no newer release is looked for."
-        return said + f"The file is kept as {to.name}, the defaults are used, and no newer release is looked for until that is turned on again."
+        except OSError as e:
+            with contextlib.suppress(OSError):         # (the copy: one too many does no harm)
+                to.unlink()
+            return left, e.strerror or str(e)
+        return said + f"The file is kept as {to.name}, the defaults are used, and no newer release is looked for until that is turned on again.", ""
 
     def prefs(self) -> dict:
         p = {**DEFAULT_PREFS, **self._saved_prefs()[0]}
@@ -2225,7 +2232,10 @@ class Store:
         return self.prefs()["checkForRelease"] is True
 
     def set_prefs(self, patch: dict) -> dict:
-        self._mend_prefs()                                 # (damaged while the app ran: kept aside before it is written over)
+        left = self._mend_prefs()[1]                       # (damaged while the app ran: kept aside before it is written over)
+        if left:
+            raise PrefsLeft(f"The preferences were not changed: {self.config_dir / 'prefs.json'} can't be used, and it could not be "
+                            f"kept aside ({left}). Move that file to another place, then make the change again.")
         p = self.prefs()
         for k, v in patch.items():
             if k not in DEFAULT_PREFS or not isinstance(v, type(DEFAULT_PREFS[k])):
