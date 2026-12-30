@@ -437,8 +437,14 @@ and feedback are queued in issue #6.
     - [ ] a margin between −0.005 and 0 is saved as −0.0, so its sign cannot be shown
     - [ ] the Detail of the phase and gain margin cards gives "Comfortable: 45° or more" and "6 dB or more" for
           every loop, also beside a negative margin
-    - [ ] a phase margin's marker card breaks its frequency over two lines
+    - [ ] the marker cards of a phase margin and of a gain margin break the frequency from its unit over two lines
     - [ ] an injection with its two inputs swapped is shown upside down and is not recognised
+    - [ ] a conditionally stable loop has no result card for its maximum gain drop: above the graph it is named
+          only in the line of what was not measured, beside a phase margin that reads comfortable
+    - [ ] an input that carries a plain wire and no loop (its gain stays at 0 dB) is given a phase margin of 180°,
+          at a frequency set by noise
+    - [ ] an open marker card can cover its own marker and the marker next to it
+    - [ ] a sweep narrower than a decade can leave the frequency axis with a single label
   - Left from 0.75.0 (the start page, the dialogs and the Guide; DAC results near the analyzer's own noise);
     for later:
     - [ ] continuous mode: when a calculation fails with no tone playing, the message at the top still says that
