@@ -402,7 +402,7 @@ The figures come from one analyzer; [docs/bench-log.md](docs/bench-log.md) has t
 | DSD played by Timbrescope, native DSD, search-based DSD modulators, a notch fixture | Left out; for DSD, use manual file playback with a player that passes DoP untouched |
 | Acoustics | Excluded: Timbrescope measures electronics |
 | The QA451 load | Not supported |
-| An installer | A disk image for Apple silicon, not signed or notarized: macOS asks before the first start ([Install](#install)). It is built for macOS 13.3 and later. Its app has been started and has measured on the simulated analyzer, without its window, on the Mac that built it (macOS 27). It has not been tried on another Mac, on an older macOS, or with a QA403 |
+| An installer | A disk image for Apple silicon, not signed or notarized: macOS asks before the first start ([Install](#install)). It is built for macOS 13.3 and later. Its app has been started on the Mac that built it (macOS 27), in demo mode only: without its window, where it also measured, and with it. With the window open, it was checked through its API: it found a newer release at a stand-in for GitHub, got a real answer from GitHub over HTTPS, and had no way to be uninstalled through the API. Nobody has yet looked at its window or chosen Uninstall Timbrescope from its menu. It has not been tried on a Mac that never had Timbrescope, on an older macOS, or with a QA403 |
 
 What comes next, and roughly when, is in [docs/plan.md](docs/plan.md): the coming releases in order, with an estimated
 date for each.
