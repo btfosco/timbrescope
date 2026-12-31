@@ -16,7 +16,7 @@ when it goes out, so a number here can change.
 |---|---|---|---|
 | 0.78.0 | DSD: every reading made with a test signal over the Scarlet Book's peak modulation limit says so. The timing check of a DSD recording is no longer misled by the stream's noise above the audio band. | 1 January | Nothing |
 | 0.79.0 | DSD512 and DSD1024: the program's own DSD test signals and test files (DSF, DSDIFF) at 22.5792 and 24.576 MHz and at 45.1584 and 49.152 MHz, with modulator profiles for both rates. Played through the Mac's own audio output, DSD still travels as DoP: DSD512 where the device offers 1411.2 or 1536 kHz. DSD1024 would need a carrier that devices do not offer, so until the next row it is for test files only. | 9 January | Nothing |
-| 0.80.0 | Native DSD sent by the app: the app sends its DSD test signals to the DAC by itself, without DoP, to a network endpoint (a streamer) and over USB. Today the app plays through the Mac's audio output or writes test files for a player, and has no route of its own to a streamer. A design comes first: which network protocols an endpoint accepts and which of them can be built from public documents, and whether macOS lets an app send native DSD over USB at all, since its own audio system has no DSD format. | 23 January | A look at the design; a bench trial with the streamer and the DAC |
+| 0.80.0 | Native DSD sent by the app: the app sends its DSD test signals to the DAC by itself, without DoP. First to a network endpoint: the app becomes a sender for ZeeFlow v1, a public protocol that carries native DSD up to DSD1024 to a streamer, which hands it to the DAC. Today the app plays through the Mac's audio output or writes test files for a player, and has no route of its own to a streamer. Over USB straight from the Mac it depends on macOS, whose own audio system has no DSD format: whether an app can do it at all is looked into first. | 23 January | The words of the hookup confirmation for the new route; a bench trial with a streamer and the DAC |
 | 0.81.0 | The DAC check and the hookup confirmation keyed on the device that is named. Later runs show the path words of the last check. | 26 January | Nothing |
 | 0.82.0 | Reports, CSV files and archives without the analyzer's serial number unless it is asked for. Safer writing of exports. Corrections to the help. | 28 January | Nothing |
 | 0.83.0 | The DAC review, first part: the 24 measurement points and the 16 robustness points that are still open (145 points were listed on 25 November; 62 are open, the others are closed). [backlog.md](backlog.md), item 8, lists each one. | 1 February | A decision on two points of the rate check, where the cure makes the check pass more easily |
@@ -65,9 +65,9 @@ blocks' overlap as a setting of its own, and FFT sizes beyond 1,048,576 points.
 - **DSD512 and DSD1024** need eight new modulator profiles, and their stored tables take long runs: a DSD1024
   stream holds sixteen times the bits of a DSD64 one. The code has not been read for it yet, so the date is a
   guess.
-- **Native DSD sent by the app** has no design yet. Whether an app on macOS can send native DSD over USB is not
-  known, and which network protocol a streamer accepts decides how much there is to build. Its two weeks are a
-  guess until the design is written. While the design is looked at, the release after it may go out first.
+- **Native DSD sent by the app** has no design yet. The network route has a public protocol to build on. Whether
+  an app on macOS can send native DSD over USB is not known. Its two weeks are a guess until the design is
+  written. While the design is looked at, the release after it may go out first.
 - **The DSD pattern check** was reworked once and not released, because it read two tones closer than one bin as
   one tone and could then give the wrong verdict. How to tell them apart is not solved, so its four days are a
   guess.

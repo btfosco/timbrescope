@@ -1598,9 +1598,10 @@ and feedback are queued in issue #6.
         for both rates. Played through the Mac's own audio output, DSD still travels as DoP: DSD512 where the device
         offers 1411.2 or 1536 kHz; DSD1024 would need a carrier that devices do not offer
   - [ ] native DSD sent by the app (asked 31 December 2026; placed after DSD512 and DSD1024): the app sends its DSD
-        test signals to the DAC by itself, without DoP, to a network endpoint (a streamer) and over USB. A design
-        first: which network protocols an endpoint accepts and which can be built from public documents, and whether
-        macOS lets an app send native DSD over USB, since its own audio system has no DSD format
+        test signals to the DAC by itself, without DoP. First to a network endpoint, as a sender for ZeeFlow v1, a
+        public protocol that carries native DSD up to DSD1024 to a streamer; the endpoint is a host and port that the
+        person enters. Over USB straight from the Mac: whether macOS lets an app do it is looked into first, since
+        its own audio system has no DSD format. A new route that plays to a DAC gets a hookup confirmation of its own
   - [ ] the DAC check and the hookup confirmation keyed on the device that is named; later runs show the path
         words of the last check
   - [ ] reports, CSV files and archives without the analyzer's serial number unless it is asked for; safer
@@ -1802,8 +1803,10 @@ and feedback are queued in issue #6.
 - [ ] DSD512 and DSD1024 (asked 31 December 2026): two questions, each with the answer taken. Which routes until the
       app sends native DSD itself: test files at both rates, and DoP for DSD512 where the device offers the rate.
       Which modulators: the two kinds there are, quiet and high-level, at each new rate
-- [ ] native DSD sent by the app (31 December 2026): which network endpoint comes first. Taken: the protocol that
-      the owner's streamer accepts and that can be built from public documents, named with the design
+- [x] Native DSD sent by the app: which network endpoint comes first. Settled 31 December 2026: a sender for
+      ZeeFlow v1, the public protocol that the owner's streamer accepts
+- [ ] native DSD sent by the app (31 December 2026): the words of the hookup confirmation for the new route. They
+      are the owner's; a proposal comes with the design
 - [ ] the DSD pattern check (31 December 2026): its rework comes after the review points of item 8, as a release of
       its own (taken); or next, which moves everything after it by about a week
 
