@@ -126,6 +126,55 @@ def test_a_borrowed_clock_fit_is_said_of_the_stream_it_was_made_from(clean):
     assert _by_key(_run("lowlevel.x18_clock", only, ("dsd:t60",)), "")["clockPpm"] == ["dsd:t60"]
 
 
+def _at(part, at, how=None):
+    """The part with its time in the run, and how its clock was fitted."""
+    meta = {k: v for k, v in part.capture.meta.items() if k != "atS"}
+    meta.update({} if at is None else {"atS": float(at)}, **({"analysis": how} if how else {}))
+    return dataclasses.replace(part, capture=dataclasses.replace(part.capture, meta=meta))
+
+
+def _clock_notes(parts):
+    res = _run("lowlevel.x18_clock", parts, ())
+    return {r.key: " ".join(r.notes) for r in res.readings}, {r.key: r.value for r in res.readings}
+
+
+def test_the_drift_over_the_run_names_the_parts_its_slope_was_read_from(clean):
+    lent = {"fit": "session", "fitFrom": "dsd:t0"}
+    parts = {"dsd:t20": _at(clean["dsd:t20"], None), "dsd:t0": _at(clean["dsd:t0"], 0.0), "dsd:t60": _at(clean["dsd:t60"], 9.0, lent),
+             "pcm:t0": _at(clean["pcm:t0"], 4.0)}
+    said, value = _clock_notes(parts)
+    # the first part gives the offset, the drift within the record and the scatter; it has no time, so it is not in the slope
+    head = said["clockPpm"]
+    assert head.endswith("from part dsd:t20.") and said["clockDrift"] == said["clockSigma"] == head
+    drift = said["clockDriftOverTime"]
+    assert value["clockDriftOverTime"] is not None
+    assert drift.startswith("Relative to the analyzer's clock, of unknown accuracy")
+    assert drift.endswith("; the slope over time of the clock offsets of part dsd:t0, part pcm:t0 and part dsd:t60; "
+                          "part dsd:t60 was timed by the clock fit made from part dsd:t0."), drift
+    # a first part without a time is not in it
+    parts["dsd:t0"] = _at(clean["dsd:t0"], None)
+    drift = _clock_notes(parts)[0]["clockDriftOverTime"]
+    assert "offsets of part pcm:t0 and part dsd:t60; part dsd:t60 was timed by" in drift, drift
+    # each timed by its own lines: nothing is said of another part's fit
+    parts = {n: _at(clean[n], i) for i, n in enumerate(("dsd:t0", "dsd:t20"))}
+    drift = _clock_notes(parts)[0]["clockDriftOverTime"]
+    assert drift.endswith("offsets of part dsd:t0 and part dsd:t20.") and "timed by" not in drift
+
+
+def test_the_scatter_of_a_borrowed_fit_names_the_part_the_fit_was_made_from(clean):
+    parts = {"dsd:t60": _at(clean["dsd:t60"], None, {"fit": "session", "fitFrom": "dsd:t0"}), "dsd:t0": clean["dsd:t0"]}
+    said, _ = _clock_notes(parts)
+    assert said["clockSigma"] == said["clockPpm"] and said["clockSigma"].endswith("timed by the clock fit made from part dsd:t0.")
+
+
+def test_readings_of_the_gain_are_named_by_their_number_and_many_as_a_span():
+    from dac.meas import lowlevel as LL
+    assert LL._parts_said(["stab:0"]) == "reading 1"
+    assert LL._parts_said(["stab:0", "stab:1"]) == "reading 1 and reading 2"
+    assert LL._parts_said([f"stab:{k}" for k in range(60)]) == "readings 1 to 60"
+    assert LL._parts_said(["stab:0", "stab:1", "stab:2", "stab:4", "t20"]) == "readings 1 to 3, reading 5 and part t20"
+
+
 def test_the_analysis_says_which_part_a_borrowed_fit_was_made_from(native, tmp_path, monkeypatch):
     from app import dacanalyse as DA
     monkeypatch.setattr(RUN, "DSD_WAIT_S", 1.0)

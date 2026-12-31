@@ -7,6 +7,7 @@ the comparisons leave out themselves, and it alone: 0.61.0 the figure sharedNois
 (tests/char_golden.py's ADDED), 0.62.0 the setting dac.conversion, at its default "None" (tests/test_sequence_page.py's
 _run_whole). A flagged block's words and figures and a rate check that sees no image, which 0.62.0 changed too, are in none
 of these runs."""
+import dataclasses
 import math
 import re
 
@@ -21,6 +22,7 @@ def put_back(monkeypatch):
     from dac.meas import aes17 as A
     from dac.meas import aes17more as MM
     from dac.meas import checks as K
+    from dac.meas import lowlevel as LL
 
     # a loopback figure between two distances read off the line between them, now the larger of the two
     # (tests/test_dacfix_ae_analyzers_own.py)
@@ -160,3 +162,15 @@ def put_back(monkeypatch):
 
     # the ladder's shortfall on the graph of its THD+N, now a graph of its own (tests/test_dacfix_ae_graph_quantities.py)
     monkeypatch.setattr(A, "SHORTFALL_GRAPH", ("levels", "dB"))
+
+    # the clock's drift over the run with the note of the first part's fit and the scatter about that fit with none, now the
+    # drift with a note of its own and the scatter with the fit's (tests/test_fix_dsd-peak_everywhere.py)
+    x18_clock = LL.x18_clock
+
+    def clock(inp):
+        res = x18_clock(inp)
+        head = next((r.notes for r in res.readings if r.key == "clockPpm"), ())
+        res.readings = [dataclasses.replace(r, notes=() if r.key == "clockSigma" else head) if r.key in ("clockSigma", "clockDriftOverTime") and r.notes
+                        else r for r in res.readings]
+        return res
+    monkeypatch.setattr(LL, "x18_clock", clock)

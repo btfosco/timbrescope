@@ -63,6 +63,7 @@ Pages of [Dunn AN-5] and [AP 2700] are the printed page numbers.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -1709,6 +1710,52 @@ def _fit_made_from(inp: MeasInput, part: Part) -> Part:
     return inp.parts.get(how.get("fitFrom"), part) if how.get("fit") == "session" else part
 
 
+def _lent_from(part: Part) -> Optional[str]:
+    """The part whose clock fit timed `part` (analysis "fitFrom"); None for a part timed by a fit of its own."""
+    how = (part.capture.meta or {}).get("analysis") or {}
+    return (how.get("fitFrom") or None) if how.get("fit") == "session" else None
+
+
+def _part_said(name: str) -> str:
+    """A part in a note: "part t20", its code after the word so that the window can put its name there; a reading of the
+    gain over time by its number, "reading 5" (stab:4), as all of them play one signal and have one name."""
+    m = re.fullmatch(r"stab:(\d+)", name)
+    return f"reading {int(m.group(1)) + 1}" if m else f"part {name}"
+
+
+def _parts_said(names: Sequence[str]) -> str:
+    """Parts in a note, "part t0, part t20 and part t60"; three or more readings of the gain in a row as a span,
+    "readings 1 to 60"."""
+    out: List[str] = []
+    k = 0
+    while k < len(names):
+        j = k
+        while (j + 1 < len(names) and names[j].startswith("stab:")
+               and _part_said(names[j + 1]) == f"reading {int(_part_said(names[j]).split()[1]) + 1}"):
+            j += 1
+        if j - k >= 2:
+            out.append(f"readings {_part_said(names[k]).split()[1]} to {_part_said(names[j]).split()[1]}")
+            k = j + 1
+        else:
+            out.append(_part_said(names[k]))
+            k += 1
+    return ", ".join(out[:-1]) + " and " + out[-1] if len(out) > 1 else out[0]
+
+
+def _drift_note(timed: Sequence[Tuple[str, Part]]) -> str:
+    """The note of the drift over the run, a slope through the clock offsets of the parts given, in time order: their
+    names, and which were timed by the fit of another part."""
+    from dac.clock.fit import OFFSET_LABEL
+    lent: Dict[str, List[str]] = {}
+    for k, p in timed:
+        if _lent_from(p):
+            lent.setdefault(_lent_from(p), []).append(k)
+    said = "".join(f"; {_parts_said(ks)} {'was' if len(ks) == 1 else 'were'} timed by the clock fit made from {_part_said(of)}"
+                   for of, ks in lent.items())
+    return (f"Relative to the analyzer's clock, of unknown accuracy ({OFFSET_LABEL}); the slope over time of the clock "
+            f"offsets of {_parts_said([k for k, _ in timed])}{said}.")
+
+
 CLOCK_PREFER = ("t20", "t0", "t1", "t6", "t60", "ladder:-20")
 
 
@@ -1729,15 +1776,14 @@ def x18_clock(inp: MeasInput) -> Result:
     order = sorted(fits, key=lambda kp: (CLOCK_PREFER.index(kp[0]) if kp[0] in CLOCK_PREFER else len(CLOCK_PREFER)))
     head_name, head = order[0]
     f = head.grid.fit
-    how = (head.capture.meta or {}).get("analysis") or {}
-    lent = f", timed by the clock fit made from part {how['fitFrom']}" if how.get("fit") == "session" and how.get("fitFrom") else ""
+    lent = f", timed by the clock fit made from part {_lent_from(head)}" if _lent_from(head) else ""
     note = f"Relative to the analyzer's clock, of unknown accuracy ({OFFSET_LABEL}); from part {head_name}{lent}."
     res.readings.append(Reading(key="clockPpm", label=label, value=float(f.ppm), unit="ppm", notes=(note,)))
     res.readings.append(Reading(key="clockDrift", label="Clock drift within the record", value=float(f.drift_ppm_per_s),
                                 unit="ppm/s", notes=(note,)))
     sig = f.sigma_s
     res.readings.append(_value("clockSigma", "Timing scatter about the fit", None if not math.isfinite(sig)
-                               else sig * 1e9, UNIT_NS, "", reason="fewer than two blocks in the record"))
+                               else sig * 1e9, UNIT_NS, "", reason="fewer than two blocks in the record", notes=(note,)))
     _peak_marked(res.readings, -3, [_fit_made_from(inp, head)])    # [SA-CD Part 2 D.3.1]: a DSD stream over its limit
     # the drift over the run from the parts their fit describes: not one timed by a tone over the continuity share of
     # its rate (the rate check's, its image beside it; at 176.4 kHz its fit read 1246 ppm and the drift -9.2 ppm/s)
@@ -1752,7 +1798,8 @@ def x18_clock(inp: MeasInput) -> Result:
         pp = np.array([ft.ppm for _, _, ft in timed])
         slope = float(np.polyfit(ts, pp, 1)[0]) if np.ptp(ts) > 0 else None
         res.readings.append(_value("clockDriftOverTime", "Clock drift over the run", slope, "ppm/s", "",
-                                   reason="the parts were read at one time", notes=(note,)))
+                                   reason="the parts were read at one time",
+                                   notes=(_drift_note([(k, inp.parts[k]) for k, _, _ in timed]),)))
         _peak_marked(res.readings, -1, [_fit_made_from(inp, inp.parts[k]) for k, _, _ in timed])
         res.series.append(_A17.linked(Series(key="clock", label="Clock offset", view="clock",
                                              x=[float(v) for v in ts], y=[float(v) for v in pp], x_unit="s",
