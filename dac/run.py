@@ -822,6 +822,9 @@ def _broke(part: _M.Part) -> bool:
 
 # ---------------------------------------------------------------------------------------------------------- runner
 
+MAKING_WORDS = "Making the test signal"     # told while a DSD part's stream is rendered, or read back where it was before
+
+
 class Runner:
     """Plays parts through an open stream and captures them with the analyzer (see the module's docstring).
 
@@ -904,6 +907,7 @@ class Runner:
             key = (spec.key(), secs)
             if key not in self._sent:
                 from dac.dsd import render as _R
+                self._say(0, 1, MAKING_WORDS)     # (up to minutes at DSD1024)
                 self._sent[key] = _R.render(spec, seconds=secs, cache_dir=self.dsd_cache_dir)
                 keys = list(self._sent)          # an earlier part's stream is made again if it is asked for again
                 for i in streams_past(list(self._sent.values())):

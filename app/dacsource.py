@@ -2347,6 +2347,8 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
     rate = float(_request(d, str(d.get("device") or "")).device_rate)
     block = 2048.0 / float(ctx.qa.sample_rate) * rate      # one record block of the analyzer's, in stream frames
     try:
+        if words == _RUN.MAKING_WORDS and at[0] < len(ps):
+            words = f"{words}: {part_words(ps[at[0]].name)}"
         # inside the try: whatever the read-back raises, a stream opened here is stopped and closed [design 4.1]
         device = getattr(stream, "device", None)
         meta["device"] = device.to_json() if device is not None else None
@@ -2673,17 +2675,27 @@ def _let_go(out: List[Any]) -> None:
 
 
 def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
-                 relay: Optional[float] = None) -> Tuple[Any, List[Tuple[Any, Any]]]:
+                 relay: Optional[float] = None, making: Optional[Callable[[Plan], None]] = None) -> Tuple[Any, List[Tuple[Any, Any]]]:
     """Each plan written as a numbered file with its header (dac.sink.files: a FileSink stream's play); the files hold
     play_seconds of signal (with the wait for the input to settle, files_settle_s), so the readings of one play lie
     within them; a closing pilot where the part is timed by pilots, or where this computer plays the files and the part
-    is too weak to time itself (files_weak_pilots, dac.sink.files.weak_tone).
+    is too weak to time itself (files_weak_pilots, dac.sink.files.weak_tone). `making` is told of each before it is made.
     (the sink, [(entry, sent)])."""
     from dac.sink.base import OpenRequest, signal_feed
     from dac.sink.files import DEVICE_ID, BitsFeed, FileSink, check_room, folder_lock, weak_tone
     fmt = files_fmt(d)
     settle = files_settle_s(d)
     weak = files_weak_pilots(d)
+def _making(ctx: Any, ps: Sequence[Plan]) -> Callable[[Plan], None]:
+    """Told of each DSD part of a set before its stream is rendered (up to minutes at DSD1024), the run's progress line
+    says which signal is being made: nothing plays yet."""
+    def told(plan: Plan) -> None:
+        if plan.spec.fmt == "dsd":
+            ctx.check()
+            ctx.progress(0, len(ps), f"{_RUN.MAKING_WORDS} {list(ps).index(plan) + 1} of {len(ps)}: {part_words(plan.name)}")
+    return told
+
+
     capture = int(d.get("capture") or _T.CAPTURE_RATE_DEFAULT)
     out = []
     with folder_lock(folder):                  # no other writer of this folder between its check and the last file
@@ -2706,6 +2718,8 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
                                                            and weak_tone(sent, plan.seconds, capture)),
                                     settle_s=0.0 if plan.spec.fmt == "dsd" else settle,
                                     relay_s=relay_s(None) if relay is None else relay)
+                if making is not None:
+                    making(plan)
                 out.append((entry, sent))
                 _let_go(out)
         except BaseException:
@@ -2723,7 +2737,7 @@ def _dsd_made(seconds: float, ranges: str) -> Dict[str, Any]:
 
 
 def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan], cache_dir, relay: Optional[float] = None,
-                  made: Optional[Dict[str, Dict[str, Any]]] = None
+                  made: Optional[Dict[str, Dict[str, Any]]] = None, making: Optional[Callable[[Plan], None]] = None
                   ) -> Optional[Tuple[Path, Any, List[Tuple[Any, Any]]]]:
     """A set written for a player (POST /dac/testfiles) that holds every part of `ps` as the run plays it: the first of
     `folders` whose manifest is this program's set, its files as written (dac.sink.files.earlier_set), with an entry of
@@ -2731,7 +2745,7 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
     settle (files_settle_s; a set written for another is written again), at least play_seconds of it for the part's
     reading, and a closing pilot where the part is timed by pilots or its plan asks for one [design 4.3, 8.5]. (folder,
     the manifest, [(entry, sent)]), or None: the run then writes its own set. `made`, when given, is told what each DSD
-    part's stream was rendered for (_dsd_made). The method is the program's own."""
+    part's stream was rendered for (_dsd_made); `making` is told of each before it is rendered. The method is the program's own."""
     from dac.errors import Refused as _Refused
     from dac.sink.files import dsd_stream, earlier_set, folder_lock, play_seconds, weak_tone
     fmt = files_fmt(d)
@@ -2769,6 +2783,8 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             wait = 0.0 if dsd or _plays_once(sent) else settle
             if abs(float(getattr(e, "settle_s", 0.0) or 0.0) - wait) > 1e-9:
                 break
+            if dsd and making is not None:
+                making(plan)
             if sent is None:
                 break                    # (not the same signal: the run writes its own set)
             need = play_seconds(plan.seconds, sent, plan.ranges, wait, relay_s(None) if relay is None else relay)
@@ -2823,7 +2839,7 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
         # for and listened for (its numbers, its files); else the run's own set
         made: Dict[str, Dict[str, Any]] = {}
         found = _exported_set(getattr(ctx, "dac_export_dirs", None) or (), d, ps, getattr(ctx, "dac_cache_dir", None),
-                              relay_s(ctx.qa), made)
+                              relay_s(ctx.qa), made, _making(ctx, ps))
         if found is None:
             made = {p.name: _dsd_made(p.seconds, p.ranges) for p in ps if p.spec.fmt == "dsd"}
         older: Dict[str, Dict[str, Any]] = {}
@@ -2840,7 +2856,8 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                     written = [w for w in written if w is not None]
                 sink = FileSink(folder, fmt=files_fmt(d), _earlier=kept)
             else:
-                sink, written = _write_files(folder, d, ps, getattr(ctx, "dac_cache_dir", None), relay_s(ctx.qa))
+                sink, written = _write_files(folder, d, ps, getattr(ctx, "dac_cache_dir", None), relay_s(ctx.qa),
+                                             _making(ctx, ps))
                 if player is None:
                     # (0.52.0) a set written for the player with other settings: its tracks carry this set's numbers
                     older = _older_files(getattr(ctx, "dac_export_dirs", None) or (), ps, written)
