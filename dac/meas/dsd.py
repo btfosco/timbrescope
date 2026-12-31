@@ -694,7 +694,8 @@ def s1_reference(inp: MeasInput) -> Result:
         v, how = _sacd_v(inp, ch)
         notes = [how, "volts RMS of a sine at 0 dB SA-CD (a peak of half full modulation, SB D.2)",
                  "read after 9.2's 50 kHz low-pass, in arithmetic"]
-        part = next((inp.part(n) for n in _SACD_PARTS if inp.has(n)), None)
+        read_on = _sacd_part(inp, ch)
+        part = read_on if isinstance(read_on, _M.Part) else None      # (an earlier run's output: nothing of this run's tones)
         if part is not None and isinstance(part.sent, _M.DsdStream):
             own = _own_figs(part.sent, ch)
             lvl = _fin(own.get("toneDbSacd"))
@@ -710,7 +711,6 @@ def s1_reference(inp: MeasInput) -> Result:
         res.readings.append(Reading("sacdV", lab_v, v, "V", channel=ch, notes=tuple(notes)))
         res.readings.append(Reading("sacdDbv", "Output at 0 dB SA-CD (1 kHz), in dBV", _db20(v), "dBV", channel=ch,
                                     notes=(how,)))
-        read_on = _sacd_part(inp, ch)
         # (an earlier run's stream has no capture whose input range that level could be put on: held against it as saved)
         fs_v, fs_how, fs_measured, *_ = _pcm_fs_v(inp, ch, read_on if isinstance(read_on, _M.Part) else None)
         if fs_v is None or not fs_v > 0:

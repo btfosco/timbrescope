@@ -365,6 +365,35 @@ def test_a_saved_output_stands_in_for_a_tone_that_cannot_be_read(clean, scale):
     assert v["dsdOffsetDb"] == pytest.approx(D._db20(v["sacdV"] / (2.0 if given else 10.0 ** (6.0 / 20.0))), abs=1e-6)
 
 
+def _stream_notes(res, ch="L"):
+    """What S1's output says of the stream it was read on, by its notes."""
+    ns = res.reading("sacdV", ch).notes
+    return [n for n in ns if n.startswith(("the stream's own tone", "profile "))]
+
+
+def test_the_outputs_notes_describe_the_stream_it_was_read_on(clean):
+    parts = {"dsd:t0": clean["dsd:t0"], "dsd:t20": clean["dsd:t20"]}
+    zero, own = _stream_notes(_run("dsd.s1_reference", parts, ())), _stream_notes(_run("dsd.s1_reference", {"dsd:t20": clean["dsd:t20"]}, ()))
+    assert len(zero) == len(own) == 2 and zero != own and "asked 0 dB SA-CD" in zero[0] and "asked −20 dB SA-CD" in own[0], (zero, own)
+    # the first tone is there and cannot be read: the output is read on the next, and so are its notes
+    parts["dsd:t0"] = dataclasses.replace(clean["dsd:t0"], grid=None)
+    res = _run("dsd.s1_reference", parts, ())
+    for ch in "LR":
+        assert "scaled from dsd:t20" in res.reading("sacdV", ch).notes[0]
+    assert _stream_notes(res) == own
+
+
+def test_an_output_of_an_earlier_run_is_not_given_the_level_or_profile_of_this_runs_unread_tone(clean):
+    ref = {n: clean[n] for n in ("dsd:t0", "pcm:t0")}
+    dead = {"dsd:t0": dataclasses.replace(clean["dsd:t0"], grid=None)}
+    for over in ((), ("dsd:t0",)):
+        saved = json.loads(json.dumps(_run("dsd.s1_reference", ref, over).record))
+        res = _run("dsd.s1_reference", dead, (), record=saved)
+        got = res.reading("sacdV", "L")
+        assert got.value == pytest.approx(saved["sacdVByChannel"]["L"]) and "from an earlier reading" in got.notes[0]
+        assert _stream_notes(res) == [] and len(got.notes) == 3, got.notes
+
+
 def test_the_run_keeps_what_the_output_was_read_with_and_drops_it_with_the_output():
     from app import dacanalyse as DA
     from dac.model import Result, dash
