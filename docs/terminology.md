@@ -204,6 +204,7 @@ engineer reads correctly.
 | Above the audio band | Out-of-band noise | close to the industry's wording: IEC 61606-3 "Out-of-band noise ratio method" (I6, Fig. 25) |
 | Tone 1 kHz | Fundamental | plain engineering wording |
 | Delay, outputs to inputs | Round-trip delay | plain engineering wording |
+| DoP lock: the decoded tone's THD+N | DSD lock: the decoded tone's THD+N | plain engineering wording: one name on both routes; a limit saved under the earlier name still finds its reading |
 
 ### Checks
 

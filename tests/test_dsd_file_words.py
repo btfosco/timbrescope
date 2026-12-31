@@ -15,7 +15,9 @@ from app import dacsource as DS
 from app import dacviews as DV
 from app import dsdfiles as DF
 from app import engine as E
+from app import limits as LM
 from app import present as PR
+from app import readings as RD
 from app import reanalyse as RA
 from app import recipes as RC
 from app import report as RP
@@ -110,6 +112,14 @@ def test_a_run_over_dop_and_one_of_pcm_keep_every_word(ctl):
     assert DF.run_format("DSD64 (2.8224 MHz) over DoP", None) == "DSD64 (2.8224 MHz) over DoP"
 
 
+def present_run(route):
+    """A saved DSD check of an earlier version, as read from a project, its codes sent by `route`."""
+    res = json.loads(gzip.open(PRESENT / "check_dc_dsd.json.gz", "rt", encoding="utf-8").read())["results"]
+    assert "DSD arrives whole (DoP)" in res["summary"]
+    res["dac"]["route"] = res["dac"]["record"]["route"] = route
+    return DF.today(res)
+
+
 OLD_NAMES = re.compile(r"DoP decoding|DSD arrives whole|\bDop |\bdop: |DoP( failed)?: (?=[A-Z])|DoP check")
 
 
@@ -129,11 +139,7 @@ def test_the_check_of_the_decoded_tone_has_one_name_on_both_routes():
 def test_what_is_shown_of_a_saved_run_names_the_check_one_way(route):
     """A DSD check of an earlier version, as saved ("DSD arrives whole (DoP)", "DoP: L: locked, …"): its page, its report
     and its CSV name the check "DSD decoding", on either route."""
-    rec = json.loads(gzip.open(PRESENT / "check_dc_dsd.json.gz", "rt", encoding="utf-8").read())
-    res = rec["results"]
-    assert "DSD arrives whole (DoP)" in res["summary"]
-    res["dac"]["route"] = res["dac"]["record"]["route"] = route
-    DF.today(res)
+    res = present_run(route)
     page = PR.present("dac", {"results": res, "verdict": None, "runId": None})
     said = {"page": page, "report": DV.report_section(res), "csv": DV.csv_rows(res), "checks": RP._check_lines(res) + RP._check_lines(res, False),
             "flags": [SH.check_names(c["text"]) for c in res["checks"]]}
@@ -197,11 +203,35 @@ def test_no_word_of_the_checks_names_dop_in_a_file_run():
 
 def test_a_readings_own_name_stays_in_the_result_and_is_reworded_where_shown():
     res = saved_run({}, "DSD64 (2.8224 MHz) over DoP", "Test files")[1]
-    label = "DoP lock: the decoded tone's THD+N"               # (a limit finds the reading by this name)
+    label = "DoP lock: the decoded tone's THD+N"               # (as every version stored it)
     res["dac"]["results"] = [{"readings": [{"key": "dopLock", "label": label, "reason": "DoP: L: none"}]}]
     kept = DF.today(res)["dac"]["results"][0]["readings"][0]
     assert kept["label"] == label and kept["reason"] == "DSD decoding: L: none"
     assert DF.said(kept)["label"] == "DSD lock: the decoded tone's THD+N"
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_the_lock_reading_has_one_name_and_a_limit_saved_under_the_earlier_one_still_grades_it(route):
+    """"DSD lock" on the page, in the report, the CSV, the limits' list and a limit's verdict, on either route; what the
+    run stored stays."""
+    was, now = "DoP lock: the decoded tone's THD+N", "DSD lock: the decoded tone's THD+N"
+    res = present_run(route)
+    stored = [r["label"] for p in res["dac"]["results"] for r in p.get("readings") or [] if r["key"] == "dopLock"]
+    assert stored == [was, was]
+    page = PR.present("dac", {"results": res, "verdict": None, "runId": None})
+    rows = [r[0] for r in RD.readings_rows("dac", res)]
+    for where, words in {"page": page, "report": DV.report_section(res), "csv": DV.csv_rows(res), "limits": rows}.items():
+        words = [t for t in _strings(words) if not TM.is_typed(t)]
+        assert not [t[:200] for t in words if "DoP lock" in t] and any(t.startswith(now) for t in words), where
+    rule = {"meas": "dac", "channel": "LR", "min": None, "margin": 0.0}
+    for name in (was, now):
+        for most, good in ((-90.0, True), (-100.0, False)):
+            got, = LM.grade_rules("dac", res, [dict(rule, reading=name, max=most)])
+            assert (got["reading"], got["ok"], got["passes"]) == (now, good, {"L": good, "R": good}), name
+    placed = dict(rule, reading=was, max=-90.0, nth=0)
+    assert rows[LM.rule_row("dac", RD.readings_rows("dac", res), placed)] == now
+    saved = {"ok": False, "more": [dict(rule, reading=was, max=-100.0, ok=False)]}
+    assert LM.verdict_now("dac", saved, res)["more"][0]["reading"] == now and saved["more"][0]["reading"] == was
 
 
 @pytest.mark.parametrize("route", ROUTES)

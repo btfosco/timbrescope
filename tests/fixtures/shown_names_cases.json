@@ -426,5 +426,20 @@
 "No dropouts, firmware 1.2"
 ],
 "No dropouts, firmware 1.2"
+],
+[
+"label",
+"DoP lock: the decoded tone's THD+N",
+[],
+"DSD lock: the decoded tone's THD+N"
+],
+[
+"reading",
+"dac|DoP lock: the decoded tone's THD+N",
+[
+"DSD lock: the decoded tone's THD+N",
+"Moments out of lock (bursts of hiss)"
+],
+"DSD lock: the decoded tone's THD+N"
 ]
 ]

@@ -18,7 +18,7 @@ PLAYER_SENDS = "The player's choice"         # the record's "DSD transport" of s
 _WORD = r"(not shown|failed|cannot tell|confirmed|not checked|inconclusive)"
 _HEAD = r"(?:(?:DoP|DSD decoding)(?: failed)?: )?"
 # The check of the decoded tone has one name on both routes, "DSD decoding" (dac.names.FAMILIES). Its record goes by "dop",
-# and the sentences it stores begin with "DoP: ": where they are shown, both say the name.
+# and the sentences it stores begin with "DoP: ": where they are shown, both say the name. So does its reading, "DSD lock".
 _NAMED = tuple((re.compile(a), b) for a, b in (
     (r"\bDop " + _WORD + ": " + _HEAD, r"DSD decoding \1: "),
     (r"^dop: " + _WORD + r"\. " + _HEAD, r"DSD decoding: \1. ")))
@@ -26,7 +26,8 @@ _NAME = tuple((re.compile(a), b) for a, b in (
     (r"\bDoP failed: ", "DSD decoding failed: "),
     (r"(?:^|(?<=: )|(?<=\. ))DoP: (?=[A-Z])", "DSD decoding: "),
     (r"\bDoP decoding\b", "DSD decoding"),
-    (r"\bDSD arrives whole \(DoP\)", "DSD decoding")))
+    (r"\bDSD arrives whole \(DoP\)", "DSD decoding"),
+    (r"\bDoP lock: ", "DSD lock: ")))                 # (its reading: the list of names has it, but not before " (left)")
 # (what else a run of test files says otherwise)
 _SAID = tuple((re.compile(a), b) for a, b in (
     (r"The DAC decodes the DoP stream: ", "The DAC decodes the DSD stream: "),
@@ -38,7 +39,6 @@ _SAID = tuple((re.compile(a), b) for a, b in (
     (r"\bone DoP frame, 16 DSD samples", "16 DSD samples"),
     (r"\bone DoP frame \(16 DSD samples\)", "16 DSD samples"),
     (r"\bone DoP frame\b(?: of 16 DSD samples)?", "16 DSD samples"),
-    (r"\bDoP lock: ", "DSD lock: "),
     (r"\bthe start of a DoP stream\b", "the start of a DSD stream"),
     (r"\bA DSD tone over DoP\b", "A DSD tone"),
 ))

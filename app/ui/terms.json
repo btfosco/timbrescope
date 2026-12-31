@@ -330,6 +330,11 @@
    "reason": "the check's earlier name in the Guide's history line (dac.names.FORMERLY), so its search finds it by either"
   },
   {
+   "file": "dac/meas/dsd.py",
+   "text": "DoP lock: the decoded tone's THD+N",
+   "reason": "the label the reading is stored under, as in every version, so that a limit finds it; shown by today's name (app.terms.shown_label)"
+  },
+  {
    "file": "dac/names.py",
    "text": "Harmonics by two kinds of average",
    "reason": "a check's name in 0.23.0, kept to give its notice the id 0.23.0 gave it (dac.names.NAMES_0_23)"
@@ -22389,6 +22394,20 @@
     "the presentation of tvl, result outAt1",
     "the presentation of tvl, result outAt10",
     "the presentation of tvl, result outAt3"
+   ]
+  },
+  {
+   "name": "DSD lock: the decoded tone's THD+N",
+   "kind": "result",
+   "hint": "THD+N of the decoded DSD tone: high where the DAC lost lock.",
+   "basis": "plain engineering wording",
+   "was": [
+    "DoP lock: the decoded tone's THD+N"
+   ],
+   "status": "decided",
+   "built": true,
+   "codes": [
+    "dac.dopLock"
    ]
   },
   {
