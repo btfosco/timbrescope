@@ -345,8 +345,11 @@
     [/\bWord-length reduction \(none found\)/g, 'Word-length reduction (No rounding detected)'],
     [/(?<![\w\u00c0-\u024f-])The two peaks(?![\w\u00c0-\u024f-])/g, 'Peak asymmetry'],
     [/(?<![\w\u00c0-\u024f-])Burst squashed by(?![\w\u00c0-\u024f-])/g, 'Burst compression'],
+    // (0.79.0: the check of the decoded DSD tone and its reading, one name each on both routes)
+    [/\bDoP decoding\b/g, 'DSD decoding'],
+    [/\bDoP lock(?=: the decoded tone)/g, 'DSD lock'],
   ];
-  const STORED_HINT = ['ept', 'from live', 'ive mode shows', 'none found', 'two peaks', 'squashed'];
+  const STORED_HINT = ['ept', 'from live', 'ive mode shows', 'none found', 'two peaks', 'squashed', 'DoP '];
   P.savedWords = (t) => (typeof t === 'string' && STORED_HINT.some((h) => t.indexOf(h) >= 0) ? STORED_SAVED.reduce((a, [rx, put]) => a.replace(rx, put), t) : t);
   // The project's log as earlier versions wrote it (app/shown.py STORED_LOG, the same forms in the same order): each
   // sentence the program wrote for what was stored, held whole from the entry's start; any other entry as stored

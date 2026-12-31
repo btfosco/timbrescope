@@ -137,6 +137,9 @@ STORED = [("trend", "Stopped early, 3:52 into 1:00:00: the readings so far are k
           ("thd", "Level & distortion: r0003 recalculated and kept as r0005", "Level & distortion: r0003 recalculated and saved as r0005"),
           ("thd", "The 0 dBV range overloaded with the inputs shorted at 48 kHz: its noise was not kept. Check the shorting caps.",
            "The 0 dBV range overloaded with the inputs shorted at 48 kHz: its noise was not saved. Check the shorting caps."),
+          # (0.79.0: the check of the decoded DSD tone and its reading)
+          ("dac", "In this run, not checked: DoP decoding.", "In this run, not checked: DSD decoding."),
+          ("dac", "DoP lock: the decoded tone's THD+N is over its limit.", "DSD lock: the decoded tone's THD+N is over its limit."),
           # (another sense, stored as it was: shown as it was)
           ("thd", "Kept running: Keep running was chosen in the window", "Kept running: Keep running was chosen in the window"),
           ("dac", "the readings that hold it are kept and flagged.", "the readings that hold it are kept and flagged.")]

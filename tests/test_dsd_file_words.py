@@ -151,6 +151,22 @@ def test_what_is_shown_of_a_saved_run_names_the_check_one_way(route):
     assert res["dac"]["results"][0]["checks"][0]["name"] == "dop"
 
 
+def test_a_run_saved_under_the_earlier_names_is_no_figure_that_moved_when_it_is_recalculated():
+    """0.78.0 stored "DoP decoding" in a DSD run's summary and "DoP lock: ..." in a limit's verdict: read as today's
+    names on both sides of the comparison, so the names alone never say that a recalculated run differs."""
+    now = present_run("Audio device")
+    now["summary"] = "In this run, confirmed: Stream continuity; not checked: DSD decoding."
+    now["dac"]["pathsWords"] = now["summary"]
+    was = copy.deepcopy(now)
+    was["summary"] = was["dac"]["pathsWords"] = now["summary"].replace("DSD decoding", "DoP decoding")
+    name = "%s lock: the decoded tone's THD+N"
+    graded = [{"ok": False, "more": [{"reading": name % w, "max": -100.0, "ok": False}]} for w in ("DSD", "DoP")]
+    a, b = ({"results": RA.as_read(r), "verdict": RA.saved_deep(v)} for r, v in zip((now, was), graded))
+    assert RA.same_figures(a, b) == []
+    b["results"]["summary"] += " Edited."
+    assert RA.same_figures(a, b) == ["results.summary"]
+
+
 def test_no_list_of_settings_names_the_dsd_transport_of_a_run_from_test_files():
     """The setting keeps its value; the report's settings, a sequence's changes and the API's words leave it out where
     the player of the files makes the choice, and name it as before for an audio device."""
@@ -207,7 +223,7 @@ def test_a_readings_own_name_stays_in_the_result_and_is_reworded_where_shown():
     res["dac"]["results"] = [{"readings": [{"key": "dopLock", "label": label, "reason": "DoP: L: none"}]}]
     kept = DF.today(res)["dac"]["results"][0]["readings"][0]
     assert kept["label"] == label and kept["reason"] == "DSD decoding: L: none"
-    assert DF.said(kept)["label"] == "DSD lock: the decoded tone's THD+N"
+    assert TM.shown_label(kept["label"]) == SH.saved_words(kept["label"]) == "DSD lock: the decoded tone's THD+N"
 
 
 @pytest.mark.parametrize("route", ROUTES)

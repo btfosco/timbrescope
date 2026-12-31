@@ -164,9 +164,12 @@ STORED_SAVED: List[tuple] = [
     (r'\bWord-length reduction \(none found\)', 'Word-length reduction (No rounding detected)'),
     (r'(?<![\w\u00c0-\u024f-])The two peaks(?![\w\u00c0-\u024f-])', 'Peak asymmetry'),
     (r'(?<![\w\u00c0-\u024f-])Burst squashed by(?![\w\u00c0-\u024f-])', 'Burst compression'),
+    # (0.79.0: the check of the decoded DSD tone and its reading, one name each on both routes)
+    (r'\bDoP decoding\b', 'DSD decoding'),
+    (r'\bDoP lock(?=: the decoded tone)', 'DSD lock'),
 ]
 # (a text holds none of the words the rules above look for: shown as it is, without a pass)
-_STORED_HINT = ("ept", "from live", "ive mode shows", "none found", "two peaks", "squashed")
+_STORED_HINT = ("ept", "from live", "ive mode shows", "none found", "two peaks", "squashed", "DoP ")
 _STORED_SAVED_RX = [(js(rx), put) for rx, put in STORED_SAVED]
 
 
