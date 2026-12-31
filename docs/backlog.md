@@ -1834,9 +1834,13 @@ and feedback are queued in issue #6.
   - [ ] question 1: connecting a different analyzer withdraws the hookup confirmation
   - [ ] question 8: changing DUT volume control withdraws the hookup confirmation
   - [ ] question 11: with IN R as the reference of a frequency response, the hookup describes that wiring, and so do
-        the drawing and the pin list. The exact words are proposed on issue #6 and wait for the owner's yes
+        the drawing and the pin list. The exact words are on issue #6, approved by the owner on
+        31 December 2026
   - [ ] question 14: the impedance jig's terminators are stated as in its hookup sentence in every place (the input
         panel says "terminators on IN−", or "no terminators" with balanced inputs)
+- [ ] "while a run plays" becomes "while a run is in progress" in the two places that say it, to build with 0.81.0: the
+      hookup sentence of files that the program plays itself, and the note on the computer's default output (the
+      owner found the phrase awkward, 31 December 2026)
 - [ ] a general rule from the owner (31 December 2026): the same thing is said in the same way everywhere in the app.
       It holds for every build from now on. One pass over what is there already comes with the names pass: wiring first
       (hookup sentences, drawing, panels, help), then settings, readings and units
@@ -1864,8 +1868,8 @@ and feedback are queued in issue #6.
 - [x] native DSD sent by the app: whether a route may play where the program cannot read the volume. Answered
       31 December 2026: yes, once the person confirms that the streamer's volume is fixed and does not attenuate. The
       first tone on that route is quiet
-- [ ] native DSD sent by the app: the words of its hookup confirmation. Proposed on issue #6 on 31 December 2026; the
-      owner approves or changes them
+- [x] native DSD sent by the app: the words of its hookup confirmation. Approved by the owner on 31 December 2026, one
+      sentence in the owner's own words (issue #6)
 - [ ] the DSD pattern check (31 December 2026): its rework comes after the review points of item 8, as a release of
       its own (taken); or next, which moves everything after it by about a week
 
