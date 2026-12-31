@@ -22,6 +22,10 @@ from dac.sink.simulated import SimulatedSink
 _RATES_384 = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000)
 _RATES_192 = (44100, 48000, 88200, 96000, 176400, 192000)
 _RATES_DOP = _RATES_384
+# The second DSD-capable DAC takes DoP to DSD512: DSD256 needs carriers of 705.6 and 768 kHz, DSD512 of 1411.2 and
+# 1536 kHz. (The device layer's own list of standard rates stops at 768 kHz and stays so: a simulated device states its
+# rates itself, and nothing more is offered on a real one.)
+_RATES_DOP_1536 = _RATES_384 + (705600, 768000, 1411200, 1536000)
 # Full scale in volts: 2 V RMS on two of them, 3 V RMS on the DSD-capable one, so that a figure that took the full scale
 # for granted instead of reading it would show
 _FS_V_DSD = 3.0
@@ -42,6 +46,21 @@ def _dsd() -> SimulatedDac:
     return SimulatedDac(name="DSD-capable DAC", full_scale_v=_FS_V_DSD, ppm=3.8, drift_ppm_per_s=0.001, wander_ppm=0.001,
                         wander_hz=0.05, seed=13, filter="minimum", noise_v=2.5e-6,
                         dsd={"accepts": True, "level_db": -6.0})
+
+
+def _dsd512() -> SimulatedDac:
+    return SimulatedDac(name="DSD512-capable DAC", full_scale_v=2.5, ppm=-21.6, drift_ppm_per_s=-0.001,
+                        wander_ppm=0.001, wander_hz=0.05, seed=14, filter="minimum", noise_v=2.0e-6,
+                        dsd={"accepts": True, "level_db": -6.0})
+
+
+# The second DSD-capable DAC, not yet in DEMO_DACS: it joins them when the program's DSD rates reach DSD512
+# (dac.thresholds.DSD_RATES).
+DSD512_DAC: Tuple[Device, Callable[[], SimulatedDac]] = (
+    Device(id="sim-dsd512", name="DSD512-capable DAC", transport="usb", channels=2, rates=_RATES_DOP_1536,
+           formats=("int24", "int32"), volume=False, mute=False, dop=True,
+           about="Simulated: accepts DSD by DoP to DSD512 (DSD at −6 dB), a minimum-phase filter, 2.5 V RMS at "
+                 "full scale, PCM to 1.536 MHz."), _dsd512)
 
 
 DEMO_DACS: Tuple[Tuple[Device, Callable[[], SimulatedDac]], ...] = (

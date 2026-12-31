@@ -74,6 +74,7 @@ HELD_WORDS = "Sole use of the device is held by another program: other sounds co
 HELD_HERE_WORDS = "The device is already held by this program for another stream: release it first."
 SPEAKERS_WORDS = ("This computer reports {device} as its own loudspeakers, which are not a DAC to measure: the "
                   "program plays tones at full scale. Choose the output the DAC is on.")
+NO_DSD_WORDS = "This program plays PCM on {device}, not DSD."
 NOT_OFFERED_WORDS = "The device does not offer {rate}: it offers {rates}."
 NO_INTEGER_WORDS = ("The device offers no integer physical format at {rate} (it offers {formats}): the system would "
                     "convert the codes.")
@@ -526,6 +527,8 @@ class DeviceSink(Sink):
             out.append(("format", STREAMS_WORDS.format(device=dev.name, n=streams)))
         if int(req.channels) > int(dev.channels):
             out.append(("not_offered", f"The device has {dev.channels} channels, not the {req.channels} asked for."))
+        if req.carrier == "dop" and not dev.dop:
+            out.append(("not_offered", NO_DSD_WORDS.format(device=dev.name)))
         if int(req.device_rate) not in dev.rates:
             out.append(("not_offered", NOT_OFFERED_WORDS.format(rate=_rate_words(req.device_rate),
                                                                 rates=_rates_words(dev.rates))))
