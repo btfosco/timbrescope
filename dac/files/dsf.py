@@ -46,7 +46,8 @@ _TYPE_CHANNELS = {1: 1, 2: 2, 3: 3, 4: 4, 5: 4, 6: 5, 7: 6}
 
 def write_dsf(path, bits: np.ndarray, rate: int) -> int:
     """Write 1-bit DSD [n, channels] (one or two channels, any n) at `rate` hertz as a DSF file; returns its size. The
-    bits may be a list of arrays that follow one another (a header and its signal). Written PIECE_BLOCKS at a time."""
+    bits may be a list of such arrays that follow one another (a header and its signal). Written PIECE_BLOCKS at a
+    time."""
     n, ch, pieces = bit_pieces(bits, PIECE_BLOCKS * BLOCK * 8)
     rate = check_rate(rate, "the DSD")
     per_channel = -(-n // 8)                                   # bytes holding n bits

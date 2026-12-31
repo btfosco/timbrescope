@@ -52,14 +52,17 @@ def as_bits(bits, max_channels: int = 8) -> np.ndarray:
 
 
 def bit_pieces(bits, step: int, max_channels: int = 2):
-    """(samples, channels, pieces) of DSD bits given as one array or as a list of arrays that follow one another:
-    `pieces` gives them as as_bits does, `step` samples at a time (the last what is left), so a writer never holds the
-    whole again beside them."""
+    """(samples, channels, pieces) of DSD bits given as one array, or as stretches that follow one another: a list of
+    arrays each [samples, channels]. A list of anything else is one array's rows or samples, as numpy reads it. `pieces`
+    gives them as as_bits does, `step` samples at a time (the last what is left), so a writer never holds the whole again
+    beside them."""
     if int(step) < 1:
         raise ValueError(f"the stretches are 1 sample or more, not {step!r}")
-    parts = [as_bits(b, max_channels) for b in (bits if isinstance(bits, (list, tuple)) else [bits])]
-    ch = parts[0].shape[1] if parts else 0
-    if not parts or any(p.shape[1] != ch for p in parts):
+    stretches = (isinstance(bits, (list, tuple)) and len(bits) > 0
+                 and all(isinstance(b, np.ndarray) and b.ndim == 2 for b in bits))
+    parts = [as_bits(b, max_channels) for b in (bits if stretches else [bits])]
+    ch = parts[0].shape[1]
+    if any(p.shape[1] != ch for p in parts):
         raise ValueError("the stretches of a DSD stream have the same channels")
     n = sum(p.shape[0] for p in parts)
 

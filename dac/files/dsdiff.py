@@ -46,8 +46,8 @@ def _counted(text: bytes) -> bytes:
 
 def write_dsdiff(path, bits: np.ndarray, rate: int) -> int:
     """Write 1-bit DSD [n, channels] (one or two channels, n a multiple of 8: whole channel bytes,
-    [DSDIFF 1.5 §3.3]) as a DSDIFF file; returns its size. The bits may be a list of arrays that follow one another (a
-    header and its signal). Written PIECE_SAMPLES at a time."""
+    [DSDIFF 1.5 §3.3]) as a DSDIFF file; returns its size. The bits may be a list of such arrays that follow one another
+    (a header and its signal). Written PIECE_SAMPLES at a time."""
     n, ch, pieces = bit_pieces(bits, PIECE_SAMPLES)
     rate = check_rate(rate, "the DSD")
     if n % 8:

@@ -432,3 +432,20 @@ def test_files_package_imports_nothing_it_must_not():
     for name in ("__init__.py", "wav.py", "dsf.py", "dsdiff.py", "dop.py"):
         src = (here / name).read_text(encoding="utf-8")
         assert not re.search(r"^\s*(from|import)\s+(app|dac\.model|dac\.errors|sounddevice|scipy)\b", src, re.M), name
+
+
+def test_rows_of_samples_are_one_array_and_stretches_are_arrays_of_rows(tmp_path):
+    """Eight stereo rows given as a list are eight stereo samples, as they are in an array; stretches that follow one
+    another are arrays of rows themselves."""
+    rows = _random_bits(8, 5)
+    for write, read in ((dsf.write_dsf, dsf.read_dsf), (dsdiff.write_dsdiff, dsdiff.read_dsdiff)):
+        p = tmp_path / "x"
+        for given in (rows.tolist(), tuple(map(tuple, rows.tolist())), list(rows), [rows], [rows[:3], rows[3:]],
+                      (rows[:0], rows)):
+            write(p, given, 2822400)
+            assert np.array_equal(read(p)[0], rows), given
+        write(p, rows[:, 0].tolist(), 2822400)                         # (samples of one channel)
+        assert np.array_equal(read(p)[0], rows[:, :1])
+        for given in ([rows[:, 0], rows[:, 1]], [rows, rows[:, 0]], [rows, rows.tolist()], []):
+            with pytest.raises(ValueError):
+                write(p, given, 2822400)
