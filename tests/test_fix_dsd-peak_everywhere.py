@@ -110,7 +110,6 @@ def test_a_borrowed_clock_fit_is_said_of_the_stream_it_was_made_from(clean):
     def timed_by(part, how):
         return dataclasses.replace(part, capture=dataclasses.replace(part.capture, meta=dict(part.capture.meta, analysis=how)))
     parts = {"dsd:t0": clean["dsd:t0"], "dsd:t60": timed_by(clean["dsd:t60"], {"fit": "session", "fitFrom": "dsd:t0"})}
-    only = {"dsd:t60": parts["dsd:t60"]}
     times = {n: dataclasses.replace(p, capture=dataclasses.replace(p.capture, meta=dict(p.capture.meta, atS=float(i))))
              for i, (n, p) in enumerate(parts.items())}
     for over, want in (("dsd:t0", ["dsd:t0"]), ("dsd:t60", [])):
@@ -122,8 +121,9 @@ def test_a_borrowed_clock_fit_is_said_of_the_stream_it_was_made_from(clean):
         res = _run("lowlevel.x18_clock", {name: parts[name], **parts}, ())
         notes = [r.notes[0] for r in res.readings if r.key in ("clockPpm", "clockDrift")]
         assert len(notes) == 2 and all(n.endswith(said) for n in notes), (name, notes)
-    # its own fit, or one whose part is not in the run's: its own stream
-    assert _by_key(_run("lowlevel.x18_clock", only, ("dsd:t60",)), "")["clockPpm"] == ["dsd:t60"]
+    # a fit of its own: its own stream
+    own = {"dsd:t60": timed_by(clean["dsd:t60"], {"fit": "own"})}
+    assert _by_key(_run("lowlevel.x18_clock", own, ("dsd:t60",)), "")["clockPpm"] == ["dsd:t60"]
 
 
 def _at(part, at, how=None):
@@ -193,6 +193,48 @@ def test_the_analysis_says_which_part_a_borrowed_fit_was_made_from(native, tmp_p
     assert how["dsd:t60"]["fit"] == "session", how["dsd:t60"]
     src = how["dsd:t60"]["fitFrom"]
     assert src != "dsd:t60" and how[src]["fit"] == "own" and "fitFrom" not in how[src]
+
+
+@pytest.mark.parametrize("fault", [None, "slip", "glitch"])
+def test_the_part_a_fit_was_borrowed_from_is_always_among_the_parts_the_clock_is_read_from(native, tmp_path, monkeypatch, fault):
+    """A record that slipped or holds a glitch lends no fit, and only such a record is left out of what a procedure is
+    given: so the part named as the fit's source is there, with its own stream."""
+    from app import dacanalyse as DA
+    from dac import meas as MEAS
+    monkeypatch.setattr(RUN, "DSD_WAIT_S", 1.0)
+    own_fit, blocks, run, given, lenders = RUN._own_fit, DA._block_check, MEAS.run, [], []
+
+    def refused(capture, span, rate, lines, info, *a):
+        if capture.spec.fmt == "dsd" and capture.spec.level == -60.0:
+            info["why"].append("Its own lines could not time the DAC's clock")
+            return None
+        fit = own_fit(capture, span, rate, lines, info, *a)
+        info["unresolvedHz"] = []       # (as with a tone off the USB frame rates: only then is a fit carried on)
+        return fit
+
+    def flagged(part, single):
+        rep = blocks(part, single)
+        if part.name.startswith("dsd:") and part.capture.spec.level != -60.0 and (part.capture.meta.get("analysis") or {}).get("fit") == "own":
+            lenders.append(part.name)
+            if fault and lenders[0] == part.name:                    # (the first that could lend its fit broke)
+                part.blocks = dict(part.blocks or {}, word="failed", flagged=[{"kind": fault, "block": 1, "stepS": 1e-5 if fault == "slip" else None,
+                                                                              "words": "planted"}])
+        return rep
+
+    def seen(name, inp):
+        if name == "lowlevel.x18_clock":
+            given.append(inp.parts)
+        return run(name, inp)
+    monkeypatch.setattr(RUN, "_own_fit", refused)
+    monkeypatch.setattr(DA, "_block_check", flagged)
+    monkeypatch.setattr(MEAS, "run", seen)
+    _APP._demo(tmp_path, "dac", _APP._settings(acquisitionS=0.25))
+    first = lenders[0]
+    assert len(given) == (2 if fault else 1) and first in given[0] and (fault is None or first not in given[1]), (first, [list(g) for g in given])
+    for parts in given:
+        lent = {n: p.capture.meta["analysis"].get("fitFrom") for n, p in parts.items() if (p.capture.meta.get("analysis") or {}).get("fit") == "session"}
+        assert "dsd:t60" in lent and all(src in parts for src in lent.values()), (lent, list(parts))
+        assert fault is None or first not in lent.values(), lent
 
 
 def test_a_part_kept_for_two_runs_names_the_fit_each_borrowed(native, tmp_path, monkeypatch):
