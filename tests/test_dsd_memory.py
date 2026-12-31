@@ -207,6 +207,45 @@ def test_the_latest_streams_are_held_as_far_as_the_analysis_keeps_them():
     assert not DA._SENT
 
 
+def test_every_part_of_a_long_run_is_held_while_its_bits_fit(monkeypatch):
+    """A run has up to twenty parts: what is held goes by the bytes alone, and the last one always is."""
+    from app import dacanalyse as DA
+    DA.clear_cache()
+    st = [_stream(_bits(800, seed=k)) for k in range(20)]             # 200 bytes each, packed
+    for s in st:
+        DA.keep_sent(s)
+    assert list(DA._SENT) == [s.digest for s in st]
+    monkeypatch.setattr(DA, "SENT_KEEP_BYTES", 1000)
+    DA.keep_sent(st[3])
+    assert list(DA._SENT) == [s.digest for s in st[16:] + st[3:4]]
+    monkeypatch.setattr(DA, "SENT_KEEP_BYTES", 10)
+    DA.keep_sent(st[0])
+    assert list(DA._SENT) == [st[0].digest]
+    DA.clear_cache()
+
+
+def test_the_streams_held_are_only_touched_under_the_lock(monkeypatch):
+    """One run is played (its streams kept) while another is analysed (its streams looked for): each look and change is
+    under the lock the other stores have."""
+    from app import dacanalyse as DA
+    seen = []
+
+    def locked(name):
+        def f(self, *a, **k):
+            seen.append((name, DA._CACHE_LOCK.locked()))
+            return getattr(DA.collections.OrderedDict, name)(self, *a, **k)
+        return f
+    names = ("__setitem__", "get", "move_to_end", "popitem", "values", "clear")
+    monkeypatch.setattr(DA, "_SENT", type("Watched", (DA.collections.OrderedDict,), {n: locked(n) for n in names})())
+    monkeypatch.setattr(DA, "SENT_KEEP_BYTES", 300)
+    st = [_stream(_bits(800, seed=k)) for k in range(3)]
+    for s in st:
+        DA.keep_sent(s)
+    assert DA._sent(st[2].spec, {"digest": st[2].digest}, 192000).digest == st[2].digest
+    DA.clear_cache()
+    assert {n for n, _ in seen} == set(names) and all(under for _, under in seen), seen
+
+
 class _Bits(np.ndarray):
     pass                                                                # (an array a weak reference can follow)
 

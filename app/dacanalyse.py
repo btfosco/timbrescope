@@ -341,9 +341,9 @@ _CACHE: "collections.OrderedDict[Tuple, Tuple[_M.Part, Any]]" = collections.Orde
 _CACHE_LOCK = threading.Lock()
 # DSD streams as sent, by digest, as acquisition played them (keep_sent): a run analysed in the process that played it
 # takes its streams from here rather than rendering each again (the digest covers the description and every bit, so
-# the stream found is the one sent). At most SENT_KEEP of them, and SENT_KEEP_BYTES of bits in all.
+# the stream found is the one sent). As many of the latest as SENT_KEEP_BYTES of bits hold (a run has up to twenty parts), and
+# always the last one. Under _CACHE_LOCK too, like the folder below: one run is played while another is analysed.
 _SENT: "collections.OrderedDict[str, _M.DsdStream]" = collections.OrderedDict()
-SENT_KEEP = 8
 SENT_KEEP_BYTES = 256 << 20
 # the folder the runs of this process keep their rendered DSD streams in (look_in; dac.dsd.render's cache_dir): a stream
 # no longer in _SENT is looked for there before it is rendered again, which takes minutes for ten seconds of DSD1024
@@ -354,13 +354,14 @@ def clear_cache() -> None:
     """Forget the analysed parts and the DSD streams kept (tests that need a fresh analysis call it)."""
     with _CACHE_LOCK:
         _CACHE.clear()
-    _SENT.clear()
-    _STREAMS_IN.clear()
+        _SENT.clear()
+        _STREAMS_IN.clear()
 
 
 def look_in(folder: Any) -> None:
     """The folder where the runs of this process cache their DSD streams (app.dacsource gives it)."""
-    _STREAMS_IN[:] = [Path(folder)]
+    with _CACHE_LOCK:
+        _STREAMS_IN[:] = [Path(folder)]
 
 
 def keep_sent(sent: Any) -> None:
@@ -368,11 +369,12 @@ def keep_sent(sent: Any) -> None:
     from dac.run import BitsLetGo, pack_bits
     if not isinstance(sent, _M.DsdStream) or not sent.digest or isinstance(sent.bits, BitsLetGo):
         return
-    _SENT[sent.digest] = pack_bits(sent)
-    _SENT.move_to_end(sent.digest)
-    while len(_SENT) > SENT_KEEP or (len(_SENT) > 1 and sum(int(x.bits.nbytes) for x in _SENT.values())
-                                     > SENT_KEEP_BYTES):
-        _SENT.popitem(last=False)
+    packed = pack_bits(sent)
+    with _CACHE_LOCK:
+        _SENT[sent.digest] = packed
+        _SENT.move_to_end(sent.digest)
+        while len(_SENT) > 1 and sum(int(x.bits.nbytes) for x in _SENT.values()) > SENT_KEEP_BYTES:
+            _SENT.popitem(last=False)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -507,10 +509,11 @@ def _sent(spec: _M.SignalSpec, entry: Dict[str, Any], fs: int, route: str = "") 
     if spec.fmt == "dsd":
         from dac import run as _RUN
         from dac.dsd import render as _R
-        kept = _SENT.get(str(entry.get("digest") or ""))
+        with _CACHE_LOCK:
+            kept, folders = _SENT.get(str(entry.get("digest") or "")), list(_STREAMS_IN)
         if kept is not None and kept.spec == spec:
             return kept
-        cache = next((p for p in _STREAMS_IN if p.is_dir()), None)
+        cache = next((p for p in folders if p.is_dir()), None)
         secs = _num(entry.get("dsdSeconds"))
         if secs is not None:
             return _R.render(spec, seconds=secs, cache_dir=cache)
