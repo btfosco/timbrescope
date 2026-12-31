@@ -107,6 +107,18 @@ def _s2(monkeypatch, plant, over_at):
     return D.s2_highest(MeasInput(parts=parts, settings={}))
 
 
+def test_the_same_signals_give_the_same_entry_in_whatever_order_they_came():
+    """Two readings that rest on the same streams over the limit name them in one order (by name, a number by its
+    value), so a record lists their departure once and not twice with the names turned round."""
+    def over(name, n):
+        return D._EarlierStream(name, {"limitsOk": {"peakModulation": False}, "peakModulation": n / 28,
+                                       "peakModulationWhole": n / 28})
+    a, b, c = over("dsd:lvl:3", 22), over("dsd:lvl:3.1", 24), over("dsd:lvl:10", 26)
+    assert D._over_peak(a, b) == D._over_peak(b, a)
+    assert "the test signals dsd:lvl:3 and dsd:lvl:3.1 reach" in D._over_peak(b, a)
+    assert "the test signals dsd:lvl:3, dsd:lvl:3.1 and dsd:lvl:10 reach" in D._over_peak(c, b, a)
+
+
 def test_s2_the_readings_at_a_level_over_the_limit_carry_the_departure(monkeypatch):
     plant = {-20.0: (-90.0, 0.0), 0.0: (-90.0, 0.0), D.TOP_DB_SACD: (-90.0, 0.0)}
     res = _s2(monkeypatch, plant, D.TOP_DB_SACD)

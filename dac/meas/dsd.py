@@ -245,7 +245,9 @@ def _over_peak(*parts: Any) -> Optional[str]:
             over[p.name] = max(float(figs.get(k) or 0.0) for k in ("peakModulation", "peakModulationWhole"))
     if not over:
         return None
-    names = list(over)
+    # (in one order whatever order the parts came in, so that two readings of the same signals give the same entry:
+    #  by name, a number in it by its value)
+    names = sorted(over, key=lambda n: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n)])
     many = len(names) > 1
 
     def of(v: float, what: str = "") -> str:
