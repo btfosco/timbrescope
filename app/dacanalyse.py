@@ -762,7 +762,8 @@ def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], check
         why = _MEAS.grid_why(part)
         notes.append(f"{name}: not brought onto the DAC's grid" + (f": {why}." if why else "."))
     elif info.get("fit") == "session":
-        notes.append(f"{name}: timed by the session's clock fit from {'part ' + info['fitFrom'] if info.get('fitFrom') else 'another part'} (8.5).")
+        lender = "part " + info["fitFrom"] if info.get("fitFrom") else "another part"
+        notes.append(f"{name}: no clock fit of its own, so it was timed with the clock fit from {lender} (8.5).")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
