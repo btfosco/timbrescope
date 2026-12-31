@@ -43,6 +43,13 @@ MEAN_LOG_GRID = 1 << 16
 # lets through only the rounding of the printed coefficients (the referees read 1e-15 and 0).
 DC_ZERO_TOL = 1e-9
 
+# Above DSD256 a loop's zeros and poles all lie within about 0.01 of z = 1, and the eigenvalues of its matrices as they
+# stand lose them (the seventh-order loop's poles come out 0.3 % of p - 1 off at DSD512 and 9 % at DSD1024, measured
+# against 60-digit arithmetic). A chain loop whose poles stand less than this from z = 1 in sum is solved in the
+# shifted, scaled variable instead (_shifted_eigenvalues), good to 1e-11 there. The sum is 0.126 and 0.099 for the
+# DSD256 loops and 0.069 or less from DSD512 on, so every loop up to DSD256 is read as it always was, digit for digit.
+CROWDED = 0.08
+
 FULL_MOD_STEP = 2.0     # full modulation is +-1 [design 5.5 "Terms"]: the step between the quantiser's outputs is 2
 
 
@@ -81,6 +88,17 @@ def chain_state_space(loop: ChainLoop) -> Tuple[np.ndarray, np.ndarray, np.ndarr
     return A, bx, by, C
 
 
+def _shifted_eigenvalues(m: np.ndarray, r: float) -> np.ndarray:
+    """The eigenvalues of a chain loop's matrix that all lie near 1, by way of (m - I) / r with state k scaled by r^-k
+    (standard linear algebra: neither changes them). Each state is the sum of the one before it over about 1 / r
+    samples, so this puts every state, and the wanted numbers, on one scale. For the analysis only: the loop runs on
+    its states as they are."""
+    n = m.shape[0]
+    k = np.arange(n)
+    scaled = (m - np.eye(n)) * float(r) ** (k[None, :] - k[:, None] - 1.0)
+    return 1.0 + float(r) * np.linalg.eigvals(scaled)
+
+
 def ntf_zpk(loop) -> Tuple[np.ndarray, np.ndarray, float]:
     """The noise transfer function's zeros, poles and leading coefficient.
 
@@ -100,8 +118,13 @@ def ntf_zpk(loop) -> Tuple[np.ndarray, np.ndarray, float]:
         return zeros.astype(complex), poles.astype(complex), k
     if isinstance(loop, ChainLoop):
         A, bx, by, C = chain_state_space(loop)
+        closed = A + np.outer(by, C)
+        spread = float(loop.order - np.trace(closed))         # the sum of (1 - p) over the poles
+        if 0.0 < spread < CROWDED:
+            r = spread / loop.order
+            return (_shifted_eigenvalues(A, r).astype(complex), _shifted_eigenvalues(closed, r).astype(complex), 1.0)
         zeros = np.linalg.eigvals(A)
-        poles = np.linalg.eigvals(A + np.outer(by, C))
+        poles = np.linalg.eigvals(closed)
         return zeros.astype(complex), poles.astype(complex), 1.0
     raise ValueError(f"unknown loop type {type(loop).__name__}")
 
