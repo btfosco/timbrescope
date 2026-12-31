@@ -173,7 +173,8 @@ def _digest(x) -> str:
 
 def fingerprint(run):
     """What main's records and figures are compared by: each file's bytes (its fileDigest), each record's samples, each
-    part's stored meta (less the play's wall-clock timings), and the analysis's results and path checks."""
+    part's stored meta (less the play's wall-clock timings, and less what a DSD part says of its rendering, dsdMade, which
+    came later: the DSD test reads it), and the analysis's results and path checks."""
     man = json.loads((run.folder / "manifest.json").read_text(encoding="utf-8"))
     files = [[f["path"], f["fileDigest"], f["frames"], f["signalFrames"], f.get("closingPilotAt")] for f in man["files"]]
     arrays = {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest()[:16] for k, v in run.raw.arrays.items()}
@@ -183,6 +184,7 @@ def fingerprint(run):
         for k in ("meta", "upMeta", "againMeta"):
             if isinstance(r.get(k), dict):
                 r[k].pop("play", None)
+                r[k].pop("dsdMade", None)
         rows[r["name"]] = _digest(r)
     out = {"files": files, "arrays": arrays, "rows": rows}
     if run.res is not None:
@@ -531,7 +533,9 @@ def _dsd(root, wait):
 
 @pytest.mark.parametrize("wait", (0.0, WAIT))
 def test_dsd_files_are_written_and_read_as_they_were(tmp_path, wait):
-    assert fingerprint(_dsd(tmp_path, wait)) == MAIN_DSD
+    run = _dsd(tmp_path, wait)
+    assert fingerprint(run) == MAIN_DSD
+    assert run.rows["dsd:pol"]["meta"]["dsdMade"] == {"seconds": 0.3, "ranges": "one"}
 
 
 # ------------------------------------------------------------------------------------------------ the rule to the sample
