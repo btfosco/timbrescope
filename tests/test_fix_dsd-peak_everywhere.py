@@ -10,9 +10,12 @@ import importlib
 import json
 import re
 
+import numpy as np
 import pytest
 
+from dac import model as M
 from dac import run as RUN
+from dac.clock import fit as F
 from dac import thresholds as T
 from dac.meas import dsd as D
 from dac.model import MeasInput
@@ -114,6 +117,11 @@ def test_a_borrowed_clock_fit_is_said_of_the_stream_it_was_made_from(clean):
         assert _by_key(_run("lowlevel.x18_clock", times, (over,)), "")["clockDriftOverTime"] == want
         head = _by_key(_run("lowlevel.x18_clock", dict(reversed(list(parts.items()))), (over,)), "")
         assert head["clockPpm"] == head["clockDrift"] == want
+    # and the note names both: the part whose clock it is, and the one its fit was made from
+    for name, said in (("dsd:t60", "from part dsd:t60, timed by the clock fit made from part dsd:t0."), ("dsd:t0", "from part dsd:t0.")):
+        res = _run("lowlevel.x18_clock", {name: parts[name], **parts}, ())
+        notes = [r.notes[0] for r in res.readings if r.key in ("clockPpm", "clockDrift")]
+        assert len(notes) == 2 and all(n.endswith(said) for n in notes), (name, notes)
     # its own fit, or one whose part is not in the run's: its own stream
     assert _by_key(_run("lowlevel.x18_clock", only, ("dsd:t60",)), "")["clockPpm"] == ["dsd:t60"]
 
@@ -136,6 +144,35 @@ def test_the_analysis_says_which_part_a_borrowed_fit_was_made_from(native, tmp_p
     assert how["dsd:t60"]["fit"] == "session", how["dsd:t60"]
     src = how["dsd:t60"]["fitFrom"]
     assert src != "dsd:t60" and how[src]["fit"] == "own" and "fitFrom" not in how[src]
+
+
+def test_a_part_kept_for_two_runs_names_the_fit_each_borrowed(native, tmp_path, monkeypatch):
+    """The analysed parts are kept and shared. Two donors whose fits are equal must not end up in one part."""
+    from app import dacanalyse as DA
+    seen = []
+
+    class Got(Exception):
+        pass
+    monkeypatch.setattr(DA, "_CACHE", type(DA._CACHE)())
+    monkeypatch.setattr(DA, "_block_check", lambda part, single: (None, "not asked"))
+    monkeypatch.setattr(DA, "_sent", lambda *a, **k: type("Sent", (), {"digest": "d"})())
+    monkeypatch.setattr(DA, "_rebuild_notes", lambda part, entry, notes, checks, ok: notes.append(part.capture.meta["analysis"]["fitFrom"]))
+
+    def analyse_part(name, sent, cap, fit=None, **kw):
+        cap.meta["analysis"] = {"fit": "session"}
+        return M.Part(name=name, spec=cap.spec, sent=sent, capture=cap)
+    monkeypatch.setattr(RUN, "analyse_part", analyse_part)
+    sp = M.spec("sine", 2822400, bits=1, fmt="dsd", level=-60.0, freq=1000.0)
+    raw = type("Raw", (), {"arrays": {"a:L": np.zeros(8), "a:R": np.zeros(8)}, "fs": 192000})()
+    entry = {"name": "a", "spec": sp.to_json(), "range": 0, "digest": "d", "meta": {}}
+    fit = F.unity(192000, 2822400)
+    for donor in ("one", "two", "one"):
+        notes = []
+        part, _ = DA._analysed(raw, entry, fit, False, None, "", notes, [], "", fallback_of=donor)
+        seen.append((part, notes))
+        assert notes == [donor]
+    assert [p.capture.meta["analysis"]["fitFrom"] for p, _ in seen] == ["one", "two", "one"]
+    assert seen[0][0] is seen[2][0] and seen[0][0] is not seen[1][0]
 
 
 # ---- the DSD measurements ------------------------------------------------------------------------------------------------

@@ -1729,7 +1729,9 @@ def x18_clock(inp: MeasInput) -> Result:
     order = sorted(fits, key=lambda kp: (CLOCK_PREFER.index(kp[0]) if kp[0] in CLOCK_PREFER else len(CLOCK_PREFER)))
     head_name, head = order[0]
     f = head.grid.fit
-    note = f"Relative to the analyzer's clock, of unknown accuracy ({OFFSET_LABEL}); from part {head_name}."
+    how = (head.capture.meta or {}).get("analysis") or {}
+    lent = f", timed by the clock fit made from part {how['fitFrom']}" if how.get("fit") == "session" and how.get("fitFrom") else ""
+    note = f"Relative to the analyzer's clock, of unknown accuracy ({OFFSET_LABEL}); from part {head_name}{lent}."
     res.readings.append(Reading(key="clockPpm", label=label, value=float(f.ppm), unit="ppm", notes=(note,)))
     res.readings.append(Reading(key="clockDrift", label="Clock drift within the record", value=float(f.drift_ppm_per_s),
                                 unit="ppm/s", notes=(note,)))

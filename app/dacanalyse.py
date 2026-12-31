@@ -658,9 +658,10 @@ def _fit_full_scale(meta: Any) -> Any:
 
 
 def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], single_clock: bool,
-              char_obj: Any, char_key: str, notes: List[str], checks: List[Dict[str, str]], route: str = "") \
-        -> Optional[Tuple[_M.Part, Any]]:
-    """One part of the Raw analysed (cached): (Part with blocks, its BlockReport or None)."""
+              char_obj: Any, char_key: str, notes: List[str], checks: List[Dict[str, str]], route: str = "",
+              fallback_of: str = "") -> Optional[Tuple[_M.Part, Any]]:
+    """One part of the Raw analysed (cached): (Part with blocks, its BlockReport or None). `fallback`: the session's clock
+    fit, made from the part `fallback_of`; a part timed by it says so (analysis "fitFrom")."""
     from dac import run as _RUN
     name = str(entry.get("name"))
     try:
@@ -676,6 +677,7 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
     key = (name, spec.key(), first_key, _json_key([entry.get("meta"), entry.get("upMeta"), entry.get("againMeta"),
                                                      rng, entry.get("overloaded"), entry.get("digest")]),
            bool(single_clock), char_key, _json_key(fallback.to_json() if fallback is not None else None),
+           fallback_of if fallback is not None else "",
            route if spec.fmt == "dsd" else "")
     with _CACHE_LOCK:
         hit = _CACHE.get(key)
@@ -718,6 +720,9 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
                        "text": f"The capture of part {name} could not be analysed, so the part is "
                                                f"left out: {getattr(e, 'words', None) or e}"})
         return None
+    how = part.capture.meta.get("analysis") or {}
+    if how.get("fit") == "session":
+        how["fitFrom"] = fallback_of                        # (what is read on it rests on that part's stream)
     rep, why = _block_check(part, single_clock)
     if rep is None:
         part.capture.meta.setdefault("analysis", {})["blocksWhy"] = why
@@ -757,7 +762,7 @@ def _rebuild_notes(part: _M.Part, entry: Dict[str, Any], notes: List[str], check
         why = _MEAS.grid_why(part)
         notes.append(f"{name}: not brought onto the DAC's grid" + (f": {why}." if why else "."))
     elif info.get("fit") == "session":
-        notes.append(f"{name}: timed by the session's clock fit from another part (8.5).")
+        notes.append(f"{name}: timed by the session's clock fit from {'part ' + info['fitFrom'] if info.get('fitFrom') else 'another part'} (8.5).")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -2510,7 +2515,7 @@ def analyse(raw: Any, s: dict) -> dict:
     session: Optional[_M.ClockFit] = None
     session_of = ""                                         # the part that fit was made from
     for entry in meta.get("parts") or []:
-        got = _analysed(raw, entry, session, single_clock, char_obj, char_key, notes, pre_checks, route)
+        got = _analysed(raw, entry, session, single_clock, char_obj, char_key, notes, pre_checks, route, session_of)
         if got is None:
             continue
         part, rep = got
@@ -2521,8 +2526,6 @@ def analyse(raw: Any, s: dict) -> dict:
         # of a line that timed it [design 8.3]: the line found there could be the other clock's alone (dac.run's rule)
         # (nor one that may have lost frames as it was captured: a break there is the capture's)
         how = part.capture.meta.get("analysis") or {}
-        if how.get("fit") == "session":
-            how["fitFrom"] = session_of                     # (what is read on it rests on that part's stream)
         if how.get("fit") == "own" and not part.capture.meta.get("losses") and not how.get("unresolvedHz") and part.grid is not None \
                 and not _first_unsound(part):
             session, session_of = part.grid.fit, part.name
