@@ -38,7 +38,7 @@ def test_the_bound_is_said_to_be_on_what_was_read_and_not_on_the_dac(noisy, monk
     for r in under:
         words = r.standing.text
         assert r.standing.word == "not judged" and r.interval is None
-        assert '"<"' in words and "what was read" in words, words                       # what the sign is on
+        assert '"<"' in words and "the level read is under the noise" in words, words                       # what the sign is on
         assert "not a bound on the DAC's own" in words, words                           # and what it is not
         assert "no bound" not in words, words                                           # beside a "<", never "no bound"
 

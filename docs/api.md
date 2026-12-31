@@ -4091,25 +4091,25 @@ stream line could not be read is `not judged`. If it is also under the noise, it
 level read and is not a bound on the DAC's own harmonic, because the stream's line may cancel it.
 
 **A DSD stream over the peak modulation limit.** The Scarlet Book (SA-CD Part 2, D.3.1) limits the modulation of a DSD
-stream to 20/28 over any 28 consecutive bits, which corresponds to a sine's peak at +3.10 dB SA-CD. Near that level, the
-program's plain 1-bit modulators can pass the limit, because their shaped noise adds to the tone. Such a stream is still
-played, unchanged. Each reading that was made with it, or that is relative to an output level read with it, has an entry
-in `departures` that starts with `the Scarlet Book's limit on peak modulation:`. The entry names the signals and gives the
-largest value found in them, such as 24/28. `record.departures` lists it under `other`. The figures are in
-`record.dsd.<signal>.streamFigures`: `peakModulation` (the signal), `peakModulationWhole` (the whole stream, with the
-fades before and after the signal), both as a share of full modulation, and `limitsOk.peakModulation`, false for a stream
-over the limit. Each DSD procedure's own `record.streams.<signal>` has the profile, seed, digest and figures of every DSD
-signal of this run that one of its readings rests on. The table across DSD rates also has readings that the project's
+stream to 20/28 over any 28 consecutive bits, which corresponds to a sine's peak at +3.10 dB SA-CD. Near that level,
+the program's plain 1-bit modulators can pass the limit, because their shaped noise adds to the tone. Such a stream is
+still played, unchanged. Each reading that was made with it, or that is relative to an output level read with it, has
+an entry in `departures` that starts with `the Scarlet Book's limit on peak modulation:`. The entry names the signals
+and gives the largest value found in them, such as 24/28. `record.departures` lists it under `other`. The figures are
+in `record.dsd.<signal>.streamFigures`: `peakModulation` (the signal), `peakModulationWhole` (the whole stream, with
+the fades before and after the signal), both as a share of full modulation, and `limitsOk.peakModulation`, false for a
+stream over the limit. Each DSD procedure's own `record.streams.<signal>` has the profile, seed, digest and figures of
+every DSD signal of this run that its readings use. The table across DSD rates also has readings that the project's
 earlier runs made at other rates (`rates:<rate>:<figure>`, the rate marked `earlier` in that procedure's
-`record.dsdRatesTable`). Their entries stand as those runs wrote them: a signal that one of them names is that run's, at
-that rate, and not the signal of the same name in this run, and `streams` does not have it. The path checks
-(`path.dop`, `path.continuity`) and the clock readings have the entry too, but no `streams`. The run's record has
-`sacdVTestSignal` (by channel: `signal`, `peakModulation`, `peakModulationWhole`) only where the output at 0 dB SA-CD was read
-with a stream over the limit: a reading relative to that output of an earlier run then names the signal as `dsd:t0 of an
-earlier run`, and `streams` does not have that one. A stream within the limit adds nothing to a reading, and a dash has no
-such entry. On a level sweep's page in `present`, the figures `lowestThdn` and `topThdn` have `testSignal` where a reading
-they show has the entry: the words that the card shows and the figure's row in All results and in the report adds to its
-reasons.
+`record.dsdRatesTable`). Their entries are shown as the earlier runs saved them. A signal named in such an entry
+belongs to the earlier run, at that run's rate, and not to this run, even if this run has a signal with the same name.
+`streams` does not include it. The path checks (`path.dop`, `path.continuity`) and the clock readings have the entry
+too, but no `streams`. The run's record has `sacdVTestSignal` (by channel: `signal`, `peakModulation`,
+`peakModulationWhole`) only if the output at 0 dB SA-CD was read with a stream over the limit. If a later run uses
+that output, its readings name the signal as `dsd:t0 from an earlier run`, and `streams` does not include it. A stream
+within the limit adds no entry. A reading shown as a dash has no entry either. On a level sweep's page in `present`,
+the figures `lowestThdn` and `topThdn` have `testSignal` if a reading in them has the entry. `testSignal` is the text
+that the card shows and that the figure's row in All results and in the report adds to its reasons.
 
 ### The signal as sent
 

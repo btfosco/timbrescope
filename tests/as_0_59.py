@@ -23,6 +23,7 @@ def put_back(monkeypatch):
     from dac.meas import aes17more as MM
     from dac.meas import checks as K
     from dac.meas import lowlevel as LL
+    from dac.clock.fit import OFFSET_LABEL
 
     # a loopback figure between two distances read off the line between them, now the larger of the two
     # (tests/test_dacfix_ae_analyzers_own.py)
@@ -163,14 +164,19 @@ def put_back(monkeypatch):
     # the ladder's shortfall on the graph of its THD+N, now a graph of its own (tests/test_dacfix_ae_graph_quantities.py)
     monkeypatch.setattr(A, "SHORTFALL_GRAPH", ("levels", "dB"))
 
-    # the clock's drift over the run with the note of the first part's fit and the scatter about that fit with none, now the
-    # drift with a note of its own and the scatter with the fit's (tests/test_fix_dsd-peak_everywhere.py)
+    # the clock offset, its drift within the record and its drift over the run with one note, in other words, and the scatter
+    # about the fit with none; now the drift over the run has a note of its own and the scatter the offset's
+    # (tests/test_fix_dsd-peak_everywhere.py)
     x18_clock = LL.x18_clock
 
     def clock(inp):
         res = x18_clock(inp)
-        head = next((r.notes for r in res.readings if r.key == "clockPpm"), ())
-        res.readings = [dataclasses.replace(r, notes=() if r.key == "clockSigma" else head) if r.key in ("clockSigma", "clockDriftOverTime") and r.notes
-                        else r for r in res.readings]
+        now = " ".join(next((r.notes for r in res.readings if r.key == "clockPpm"), ()))
+        m = re.fullmatch(r"Relative to the analyzer's clock, whose accuracy is unknown\. Read from part (.+?)"
+                         r"(?:, which was timed with the clock fit from part .+)?\.", now)
+        head = (f"Relative to the analyzer's clock, of unknown accuracy ({OFFSET_LABEL}); from part {m.group(1)}.",) if m else ()
+        res.readings = [dataclasses.replace(r, notes=() if r.key == "clockSigma" else head)
+                        if r.key in ("clockPpm", "clockDrift", "clockSigma", "clockDriftOverTime") and r.notes else r
+                        for r in res.readings]
         return res
     monkeypatch.setattr(LL, "x18_clock", clock)

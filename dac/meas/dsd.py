@@ -253,14 +253,19 @@ def _over_peak(*parts: Any) -> Optional[str]:
         return f"{int(round(v * w))}/{w}{what} ({_W.db(_FG.sacd_db(v), 'dB SA-CD', signed=True)})"
     said = ", ".join(names[:-1]) + " and " + names[-1] if many else names[0]
     return _W.minus(f"{PEAK_WHAT}the test signal{'s' if many else ''} {said} reach{'' if many else 'es'} up to "
-                    f"{of(max(over.values()), ' of full modulation')} over {_FG.MOD_WINDOW} bits in a row, and the limit is "
-                    f"{of(_T.DSD_MOD_LIMIT)}. {'They were' if many else 'It was'} played unchanged")
+                    f"{of(max(over.values()), ' of full modulation')} over {_FG.MOD_WINDOW} consecutive bits. The limit is "
+                    f"{of(_T.DSD_MOD_LIMIT)}. The signal{'s were' if many else ' was'} played unchanged")
 
 
 def peak_share(departure: str) -> Optional[str]:
     """The largest window that _over_peak's departure names, as it names it ("22/28"); None for any other departure."""
     m = re.match(re.escape(PEAK_WHAT) + r".*? up to (\d+/\d+) of full modulation", str(departure))
     return m.group(1) if m else None
+
+
+def peak_limit() -> str:
+    """The limit itself as the same share ("20/28")."""
+    return f"{int(round(_T.DSD_MOD_LIMIT * _FG.MOD_WINDOW))}/{_FG.MOD_WINDOW}"
 
 
 def _peak_marked(readings: List[Reading], start: int, parts: Iterable[Any], stop: Optional[int] = None) -> None:
@@ -600,7 +605,7 @@ def _sacd_part(inp: MeasInput, ch: str) -> Any:
     got = over.get(ch) if isinstance(by, dict) and _fin(by.get(ch)) is not None else next(iter(over.values()))
     if not isinstance(got, dict):
         return None
-    return _EarlierStream(f"{got.get('signal') or 'at 0 dB SA-CD'} of an earlier run",
+    return _EarlierStream(f"{got.get('signal') or 'at 0 dB SA-CD'} from an earlier run",
                           {**got, "limitsOk": {"peakModulation": False}})
 
 
@@ -887,10 +892,10 @@ def _harmonics(inp: MeasInput, part: _M.Part, ch: str, suffix: str = "") -> List
                              "the DAC's is given (5.5, 11.2).")
             if p <= floor:
                 # the "<" is on the level read, never on the DAC's own: said so, as docs/api.md does
-                st = _M.Standing("not judged", None, None, "The \"<\" says that what was read is under the noise. It is "
-                                 "not a bound on the DAC's own harmonic: the test signal's own line here could not be "
-                                 "read, and it adds to the DAC's as a vector and may cancel it, so this figure is not "
-                                 "judged (5.5, 11.2).")
+                st = _M.Standing("not judged", None, None, "The \"<\" means that the level read is under the noise. It "
+                                 "is not a bound on the DAC's own harmonic. The test signal's own line at this frequency "
+                                 "could not be read, and it may cancel some or all of the DAC's harmonic. This figure is "
+                                 "therefore not judged (5.5, 11.2).")
                 r = Reading(key=key, label=label, value=_db20(math.sqrt(floor / (0.5 * lf.amp_v ** 2))), unit="dBc",
                             channel=ch, bound="<", standing=st, notes=notes + (
                                 f"not {_W.db(LINE_SEEN_OVER_NOISE_DB)} over the noise in its bin: what was read is "

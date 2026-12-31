@@ -53,7 +53,7 @@ def _run(proc, parts, over, **kw):
         if proc.startswith("dsd."):
             for d in _said(r.departures):
                 for n in _names(d):
-                    assert n in res.record["streams"] or n.endswith("of an earlier run"), (r.key, n, res.record.get("streams"))
+                    assert n in res.record["streams"] or n.endswith("from an earlier run"), (r.key, n, res.record.get("streams"))
     return res
 
 
@@ -117,7 +117,7 @@ def test_a_borrowed_clock_fit_is_said_of_the_stream_it_was_made_from(clean):
         head = _by_key(_run("lowlevel.x18_clock", dict(reversed(list(parts.items()))), (over,)), "")
         assert head["clockPpm"] == head["clockDrift"] == want
     # and the note names both: the part whose clock it is, and the one its fit was made from
-    for name, said in (("dsd:t60", "from part dsd:t60, timed by the clock fit made from part dsd:t0."), ("dsd:t0", "from part dsd:t0.")):
+    for name, said in (("dsd:t60", "Read from part dsd:t60, which was timed with the clock fit from part dsd:t0."), ("dsd:t0", "Read from part dsd:t0.")):
         res = _run("lowlevel.x18_clock", {name: parts[name], **parts}, ())
         notes = [r.notes[0] for r in res.readings if r.key in ("clockPpm", "clockDrift")]
         assert len(notes) == 2 and all(n.endswith(said) for n in notes), (name, notes)
@@ -145,26 +145,26 @@ def test_the_drift_over_the_run_names_the_parts_its_slope_was_read_from(clean):
     said, value = _clock_notes(parts)
     # the first part gives the offset, the drift within the record and the scatter; it has no time, so it is not in the slope
     head = said["clockPpm"]
-    assert head.endswith("from part dsd:t20.") and said["clockDrift"] == said["clockSigma"] == head
+    assert head.endswith("Read from part dsd:t20.") and said["clockDrift"] == said["clockSigma"] == head
     drift = said["clockDriftOverTime"]
     assert value["clockDriftOverTime"] is not None
-    assert drift.startswith("Relative to the analyzer's clock, of unknown accuracy")
-    assert drift.endswith("; the slope over time of the clock offsets of part dsd:t0, part pcm:t0 and part dsd:t60; "
-                          "part dsd:t60 was timed by the clock fit made from part dsd:t0."), drift
+    assert drift.startswith("Relative to the analyzer's clock, whose accuracy is unknown. ")
+    assert drift.endswith(" This is the slope of the clock offset over time, from part dsd:t0, part pcm:t0 and part dsd:t60. "
+                          "The clock fit from part dsd:t0 was also used to time part dsd:t60."), drift
     # a first part without a time is not in it
     parts["dsd:t0"] = _at(clean["dsd:t0"], None)
     drift = _clock_notes(parts)[0]["clockDriftOverTime"]
-    assert "offsets of part pcm:t0 and part dsd:t60; part dsd:t60 was timed by" in drift, drift
+    assert "over time, from part pcm:t0 and part dsd:t60. The clock fit from part dsd:t0 was also used to time" in drift, drift
     # each timed by its own lines: nothing is said of another part's fit
     parts = {n: _at(clean[n], i) for i, n in enumerate(("dsd:t0", "dsd:t20"))}
     drift = _clock_notes(parts)[0]["clockDriftOverTime"]
-    assert drift.endswith("offsets of part dsd:t0 and part dsd:t20.") and "timed by" not in drift
+    assert drift.endswith("over time, from part dsd:t0 and part dsd:t20.") and "clock fit" not in drift
 
 
 def test_the_scatter_of_a_borrowed_fit_names_the_part_the_fit_was_made_from(clean):
     parts = {"dsd:t60": _at(clean["dsd:t60"], None, {"fit": "session", "fitFrom": "dsd:t0"}), "dsd:t0": clean["dsd:t0"]}
     said, _ = _clock_notes(parts)
-    assert said["clockSigma"] == said["clockPpm"] and said["clockSigma"].endswith("timed by the clock fit made from part dsd:t0.")
+    assert said["clockSigma"] == said["clockPpm"] and said["clockSigma"].endswith("which was timed with the clock fit from part dsd:t0.")
 
 
 def test_readings_of_the_gain_are_named_by_their_number_and_many_as_a_span():
@@ -337,7 +337,7 @@ def test_an_output_saved_with_a_stream_over_the_limit_says_so_in_a_later_run(cle
     kept = json.loads(json.dumps(_run("dsd.s1_reference", ref, ("dsd:t0",)).record))
     assert kept[D.SACD_SIGNAL_RECORD]["L"]["signal"] == "dsd:t0"
     got = _by_key(_run("dsd.s5_ultrasonic", later, (), record=kept))
-    assert got["ultra40to100k"] == ["dsd:t0 of an earlier run"] and got["ultra40to100kSent"] == []
+    assert got["ultra40to100k"] == ["dsd:t0 from an earlier run"] and got["ultra40to100kSent"] == []
     # a level of an earlier run read once more is saved with what it said
     res = D._sacd_part(_MEAS._inp(later, record=kept), "R")
     assert D._peak_saved(res) == kept[D.SACD_SIGNAL_RECORD]["R"]
@@ -359,7 +359,7 @@ def test_a_saved_output_stands_in_for_a_tone_that_cannot_be_read(clean, scale):
     given = {"l2_v": 2.0, "l1_dbfs": 0.0} if "l2VByChannel" in scale else {}
     res = _run("dsd.s1_reference", dead, (), record={**kept, **scale}, **given)
     got = _by_key(res)
-    assert got["sacdV"] == got["dsdOffsetDb"] == ["dsd:t0 of an earlier run"], [(r.key, r.reason) for r in res.readings]
+    assert got["sacdV"] == got["dsdOffsetDb"] == ["dsd:t0 from an earlier run"], [(r.key, r.reason) for r in res.readings]
     v = {r.key: r.value for r in res.readings if r.channel == "L"}
     assert v["sacdV"] == pytest.approx(kept["sacdVByChannel"]["L"])
     assert v["dsdOffsetDb"] == pytest.approx(D._db20(v["sacdV"] / (2.0 if given else 10.0 ** (6.0 / 20.0))), abs=1e-6)
@@ -410,7 +410,7 @@ def test_the_document_says_what_the_records_hold():
     text = " ".join((Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8").split())
     at = text.index("**A DSD stream over the peak modulation limit.**")
     said = text[at:at + 2600]
-    assert D.SACD_SIGNAL_RECORD in said and "of an earlier run" in said and "path.continuity" in said, said
+    assert D.SACD_SIGNAL_RECORD in said and "from an earlier run" in said and "path.continuity" in said, said
 
 
 def test_a_signal_of_an_earlier_rate_is_not_this_runs_of_the_same_name(clean):
@@ -430,4 +430,4 @@ def test_a_signal_of_an_earlier_rate_is_not_this_runs_of_the_same_name(clean):
     text = " ".join((Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8").split())
     said = text[text.index("**A DSD stream over the peak modulation limit.**"):][:2600]
     assert "so of every signal such an entry can name" not in said
-    assert "is that run's, at that rate, and not the signal of the same name in this run, and `streams` does not have it" in said, said
+    assert "belongs to the earlier run, at that run's rate, and not to this run, even if this run has a signal with the same name. `streams` does not include it" in said, said

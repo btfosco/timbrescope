@@ -1745,15 +1745,13 @@ def _parts_said(names: Sequence[str]) -> str:
 def _drift_note(timed: Sequence[Tuple[str, Part]]) -> str:
     """The note of the drift over the run, a slope through the clock offsets of the parts given, in time order: their
     names, and which were timed by the fit of another part."""
-    from dac.clock.fit import OFFSET_LABEL
     lent: Dict[str, List[str]] = {}
     for k, p in timed:
         if _lent_from(p):
             lent.setdefault(_lent_from(p), []).append(k)
-    said = "".join(f"; {_parts_said(ks)} {'was' if len(ks) == 1 else 'were'} timed by the clock fit made from {_part_said(of)}"
-                   for of, ks in lent.items())
-    return (f"Relative to the analyzer's clock, of unknown accuracy ({OFFSET_LABEL}); the slope over time of the clock "
-            f"offsets of {_parts_said([k for k, _ in timed])}{said}.")
+    said = "".join(f" The clock fit from {_part_said(of)} was also used to time {_parts_said(ks)}." for of, ks in lent.items())
+    return ("Relative to the analyzer's clock, whose accuracy is unknown. This is the slope of the clock offset over time, "
+            f"from {_parts_said([k for k, _ in timed])}.{said}")
 
 
 CLOCK_PREFER = ("t20", "t0", "t1", "t6", "t60", "ladder:-20")
@@ -1776,8 +1774,8 @@ def x18_clock(inp: MeasInput) -> Result:
     order = sorted(fits, key=lambda kp: (CLOCK_PREFER.index(kp[0]) if kp[0] in CLOCK_PREFER else len(CLOCK_PREFER)))
     head_name, head = order[0]
     f = head.grid.fit
-    lent = f", timed by the clock fit made from part {_lent_from(head)}" if _lent_from(head) else ""
-    note = f"Relative to the analyzer's clock, of unknown accuracy ({OFFSET_LABEL}); from part {head_name}{lent}."
+    lent = f", which was timed with the clock fit from part {_lent_from(head)}" if _lent_from(head) else ""
+    note = f"Relative to the analyzer's clock, whose accuracy is unknown. Read from part {head_name}{lent}."
     res.readings.append(Reading(key="clockPpm", label=label, value=float(f.ppm), unit="ppm", notes=(note,)))
     res.readings.append(Reading(key="clockDrift", label="Clock drift within the record", value=float(f.drift_ppm_per_s),
                                 unit="ppm/s", notes=(note,)))

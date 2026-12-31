@@ -24,7 +24,12 @@ from dac import model as M
 from dac.meas import dsd as D
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "present" / "sweep_dc_tvl.json.gz"
-SAID = "test signal over the Scarlet Book's peak modulation limit"
+OVER = "peak modulation, over the Scarlet Book limit of 20/28"
+
+
+def _said(share):
+    """The words for a share ("24/28", or each channel's own)."""
+    return f"test signal at {share} {OVER}"
 
 
 def _departure(n, name="dsd:lvl:3"):
@@ -86,7 +91,7 @@ def test_a_row_over_the_limit_says_so_after_what_its_note_says(plain):
     for i, (a, b) in enumerate(zip(before["rows"], after["rows"])):
         assert a[:-1] == b[:-1]                              # no figure moves
         n = {float(top): 24, float(second): 22}.get(after["axis"][i])
-        assert b[-1] == ("; ".join(x for x in (a[-1], f"{SAID} ({n}/28)") if x) if n else a[-1]), i
+        assert b[-1] == ("; ".join(x for x in (a[-1], _said(f"{n}/28")) if x) if n else a[-1]), i
 
 
 def test_it_stands_after_a_note_the_row_has_already():
@@ -101,7 +106,7 @@ def test_it_stands_after_a_note_the_row_has_already():
         t = SW._dac_table("tvl", {"thdnLevel": readings}, None, False, None)
     finally:
         SW._DSD.reset(token)
-    assert t["rows"][0][-1] == f"THD+N: limited by the test signal; {SAID} (22/28)"
+    assert t["rows"][0][-1] == f"THD+N: limited by the test signal; {_said('22/28')}"
     assert t["rows"][1][-1] == "THD+N: limited by the test signal"
 
 
@@ -114,31 +119,31 @@ def test_the_card_of_a_level_over_the_limit_says_the_same_words(plain):
     before, after = _cards(plain), _cards(_with(plain, {top: 24}))
     assert "topThdn" in after and "short" not in before["topThdn"]
     f = after["topThdn"]
-    assert f["short"] == f"{SAID} (24/28)" and f["per"] == before["topThdn"]["per"]       # no figure moves
-    assert PR.card_said(f, None, {})["reason"] == f"{SAID} (24/28)"
+    assert f["short"] == _said("24/28") and f["per"] == before["topThdn"]["per"]       # no figure moves
+    assert PR.card_said(f, None, {})["reason"] == _said("24/28")
     # a card read at another level says nothing, and one read at this level (the lowest THD+N may be) the same
     assert all(("short" in x) == (float(top) in (x.get("rows") or [])) for k, x in after.items() if k != "levels"), [
         (k, x.get("rows"), x.get("short")) for k, x in after.items()]
     assert "short" not in _cards(_with(plain, {second: 22}))["topThdn"]
     # the lowest THD+N, where the level it was read at is the one over the limit
     every = _cards(_with(plain, {k: 22 for k in _levels(plain)}))
-    assert every["lowestThdn"]["short"] == f"{SAID} (22/28)"
+    assert every["lowestThdn"]["short"] == _said("22/28")
 
 
 def test_a_card_with_one_channel_over_the_limit_names_it():
     both = {c: {"departures": [_departure(22)]} for c in "LR"}
-    assert SW.peak_said(both) == f"{SAID} (22/28)"
-    assert SW.peak_said(dict(both, L={"departures": []})) == f"R: {SAID} (22/28)"
+    assert SW.peak_said(both) == _said("22/28")
+    assert SW.peak_said(dict(both, L={"departures": []})) == "R: " + _said("22/28")
     assert SW.peak_said({"L": {}, "R": {"departures": ["another"]}}) == ""
     louder = [d.replace("22/28", "24/28") for d in both["L"]["departures"]]
     assert louder != both["L"]["departures"]
-    assert SW.peak_said(dict(both, L={"departures": louder})) == f"{SAID} (L 24/28, R 22/28)"
+    assert SW.peak_said(dict(both, L={"departures": louder})) == _said("L 24/28, R 22/28")
 
 
 def test_the_words_have_no_clause_number_code_or_file_name(plain):
     top = _levels(plain)[0]
     said = _present(_with(plain, {top: 22}))["steps"]["rows"][0][-1]
-    assert f"{SAID} (22/28)" in said
+    assert _said("22/28") in said
     assert not re.search(r"\bD\.\d|\d+\.\d+|\bSB\b|dsd:|\.wav|\.py", said)
 
 
@@ -175,7 +180,7 @@ def test_the_reports_figures_say_it_on_the_figures_own_row(plain, case):
     assert figs["lowestThdn"]["card"] and figs["topThdn"]["card"] == (case in CASES[:2])
     page = RG.page("tvl", r, pres)
     rows = _table_rows(page["everyAll"])
-    said = f"{SAID} (24/28)"
+    said = _said("24/28")
     for f in (figs["lowestThdn"], figs["topThdn"]):
         assert (" ".join(rows[f["name"]]).count(said) == 1) == (f["id"] in over), (case, f["id"], rows[f["name"]])
     # in the report itself the cards' figures are not said again: their own rows carry it, and a figure with no card its row
@@ -238,10 +243,10 @@ def test_the_windows_figures_say_the_same_words_on_the_same_row(plain, tmp_path,
     for f in pres["figures"]:
         if f["id"] in ("lowestThdn", "topThdn"):
             row = rows[" ".join(f["name"].replace("\u00a0", " ").split())]
-            assert row.count(f"{SAID} (24/28)") == (1 if f["id"] in over else 0), (case, f["id"], row)
+            assert row.count(_said("24/28")) == (1 if f["id"] in over else 0), (case, f["id"], row)
 
 
 def test_a_sweep_within_the_limit_has_no_such_words_in_its_figures(plain):
     pres = _present(plain)
-    assert SAID not in json.dumps(pres, ensure_ascii=False)
-    assert SAID not in json.dumps(RG.page("tvl", plain, pres)["everyAll"], ensure_ascii=False)
+    assert OVER not in json.dumps(pres, ensure_ascii=False)
+    assert OVER not in json.dumps(RG.page("tvl", plain, pres)["everyAll"], ensure_ascii=False)
