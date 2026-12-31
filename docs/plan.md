@@ -18,7 +18,7 @@ when it goes out, so a number here can change.
 | 0.78.0 | DSD: a stream over its peak limit says so on the result. The DSD cross-check reworked, with the stored profiles made again. | 8 January | Nothing |
 | 0.79.0 | The DAC check and the hookup confirmation keyed on the device that is named. Later runs show the path words of the last check. | 10 January | Nothing |
 | 0.80.0 | Reports, CSV files and archives without the analyzer's serial number unless it is asked for. Safer writing of exports. Corrections to the help. | 12 January | Nothing |
-| 0.81.0 | What is still open of the 145 points of the DAC review. | 16 January | Answers to the points that are the owner's |
+| 0.81.0 | The 62 points of the DAC review that are still open (145 were listed on 25 November; the others are closed), and eleven small items tabled with them. [backlog.md](backlog.md), item 8, lists each one. | 16 January | A decision on two points of the rate check, where the cure makes the check pass more easily. A new name for the rate check |
 | 0.82.0 | Feature: analyse a WAV file made elsewhere. | 19 January | Nothing |
 | 0.83.0 | Feature: long synchronous averaging, with damaged blocks left out. | 22 January | Nothing |
 | 0.84.0 | Feature: support for a notch filter ahead of the analyzer (a tuning aid, and the notch's measured response divided out). The analyzer released when the app is idle. | 26 January | A bench check before the analyzer is released when idle |
@@ -55,8 +55,8 @@ blocks' overlap as a setting of its own, and FFT sizes beyond 1,048,576 points.
 ## Where the estimates are weakest
 
 - **The live oscilloscope and the dockable panels** have no design yet. Each has three releases and several weeks.
-- **The carried small items and the DAC review points** have not been read against today's code. A good share may
-  already be cured, which would shorten those rows.
+- **The carried small items** have not been read against today's code. A good share may already be cured, which
+  would shorten those rows. The DAC review points were read on 30 December 2026: 62 of the 145 are still open.
 - **The audit findings** were written against November's code. Each is run again on today's code before it is
   fixed or closed, and the scripts that drive the fixes must first be moved to the present way of running tests.
 - **The installer**: a disk image is built for macOS 13.3 and later, and its app starts and measures in demo mode

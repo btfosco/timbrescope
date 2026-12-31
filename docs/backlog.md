@@ -1581,17 +1581,155 @@ and feedback are queued in issue #6.
         words of the last check
   - [ ] reports, CSV files and archives without the analyzer's serial number unless it is asked for; safer
         writing of exports; corrections to the help
-- [ ] **8. The review points left unfixed** (145; full text in issue #5, "Document 3 of 4"), the six marked
-      "worth doing first" first
+- [ ] **8. The review points left unfixed** (145 on 25 November; the full text of each is in issue #5, "Document 3 of
+      4"). Each was read against version 0.76.0 on 30 December 2026: 82 are closed (44 when the list was made, 38
+      cured since by other work), one is cured with the DSD release, and 62 are open and listed here. None is known to
+      make a headline figure wrong in an ordinary run: most need something unusual, are a race between two writes, or
+      are wording. "Narrower" means that part of the point has been cured since. Of the six groups marked "worth doing
+      first", two are done (the leakage gate on offset runs, and what the continuity check claims); the other four
+      come first: the rate check's unexplained lines, the "<" beside an unknown part of the analyzer's, the 20 Hz line
+      on a short record, and the four privacy points
+  - [ ] the owner's to decide, because the cure makes the rate check pass more easily: `Z8.2` and `Z48` (both below;
+        `Z48` is also among the lines left from 0.68.0)
+  - [ ] with the DSD release: `G104.2`, a "<" on a DSD harmonic where the stream's own line is unknown. The reading
+        then says that it applies to the level read and bounds nothing of the DAC's
+  - [ ] measurement (24):
+    - [ ] `A12.2` measured graphs: a few traces that are not readings (the measured DSD filter curve among them) are
+          still matched by value. Narrower: series made of readings are named by key
+    - [ ] `B7.2` stream continuity: an ambiguous gap at a record's end is taken as proof of a slip. It errs to the
+          safe side: the record is withheld
+    - [ ] `C3.2` the hum warning (analogue pages) uses the nominal notch, not the cut that was made
+    - [ ] `C4.2` the search for the largest tone (analogue pages) maximises a sliding sum and recentres once, so it
+          can miss the strongest source of leakage
+    - [ ] `D14` the design document's cross-check table forbids a signal-to-noise ratio above the differencing
+          ceiling. Only the document is wrong: no figure is affected
+    - [ ] `G5.2` a SINAD bound beside harmonics of the analyzer that were not characterised. Narrower: unknown orders
+          up to 20 give no bound now; orders above 20 in the band are taken as negligible, with a note
+    - [ ] `G9.2` summaries find a reading by its printed value
+    - [ ] `A5.2` image attenuation: a short reach with no departure said. Narrower, and trivial: the cell shows a dash
+          and claims nothing
+    - [ ] `B13` the probe and the record predict different scatter beside interference. It decides only how long to
+          wait
+    - [ ] `D5.2` DSD check 6: a space round zero that holds only a few values can still read "fills the space round
+          zero". Narrower. Not settled by reading: it needs a run on a made-up slice with a sparse centre
+    - [ ] `J2.2` hum breakdown (analogue pages): a line on the notch's edge counts wholly or not at all
+    - [ ] `C2b.2` the chain check reads a dominant 20 Hz line about 6 dB low. Narrower: only on a short record, and
+          there the verdict now says "cannot tell"
+    - [ ] `B4.2` test-file route: unknown gaps enter the drift bound. Narrower: the closing pilot is placed by
+          timestamps where the analyzer gives them; without them the start is still estimated, and fits saved earlier
+          are not made again
+    - [ ] `J106` hum guidance: the hard cut looks at the nearest order only. Narrower: the frequency suggested is
+          checked against all six orders
+    - [ ] `J104b` the printed width of the tone's lobe includes a guard bin. Wording only
+    - [ ] `D105` DSD check 7 does its growth arithmetic on a trace that is not finite. No effect on the verdict
+    - [ ] `A109` dynamic range: a tone up to 1 Hz from 997 Hz is taken as the 997 Hz tone, which is wider than the
+          ±0.05 % of AES17 5.1.4. Narrower: a tone with no level stated now departs
+    - [ ] `A110b` two checks take a part named `zero` in a plan made by hand as the idle reference, all-zero codes or
+          not. Narrower: the built-in plans tell the two apart
+    - [ ] `A107` stability: a wait can still overrun one minute. Only the timing: the analysis states a gap over a
+          minute as a departure
+    - [ ] `A19.2` the band edge is accepted as an analysis setting although it moves the stimulus. The reading at the
+          new edge departs and asks for a new run
+    - [ ] `G101.2` a "<" shows on a harmonic of a PCM DAC where the analyzer's own part is unknown. Milder than first
+          said: the standing is "not judged" and the text says why
+    - [ ] `G106.2` a colon exempts a heading from the label check
+    - [ ] `Z8.2` rate check: a USB line at 26 kHz fails a clean path whose image is filtered away. Since 0.68.0 the
+          text says that it may be a USB line. The owner's to decide (above)
+    - [ ] `Z48` rate check: lines of unequal level at multiples of 8 kHz turn "confirmed" into "cannot tell". The
+          owner's to decide (above)
+  - [ ] robustness: races, error paths, file handling (16):
+    - [ ] `H9` WAV export: a file put at the name between the check and the move. A race of milliseconds; the file
+          moved aside is then deleted
+    - [ ] `I12.2` an old native library replaced between the last look and the delete. A race of microseconds in the
+          program's own cache
+    - [ ] `I8.2` a project opened without the hold keeps the index it read first, so two runs can get one number
+    - [ ] `I109` an archive is not one state of the project where another writer works under another lock. Narrower:
+          each file is checked for change and taken again; a report being written can still be half in
+    - [ ] `H107` clean-up can remove a file that is not this call's. A race of microseconds
+    - [ ] `F3.2` a lent stream that has lost sole use is not refused. Only a stand-in passes: the program's own
+          streams are refused
+    - [ ] `I107` saving a re-analysis uses the run number before all files are ready. Narrower: the recording is
+          copied first; a failed write of the record still leaves a gap in the numbers
+    - [ ] `H105b.2` a folder put at the name while an export is staged is moved before its type is checked. Harmless:
+          it is put back at once and the export is refused
+    - [ ] `I101.2` a second fault while logging can leave a job never marked done. Only Repeat, and only if writing
+          the log fails as well
+    - [ ] `I108.2` quitting misses a surviving reader on a second call. Needs shutdown called twice in one process
+    - [ ] `N7.2` a failed rollback skips putting the earlier files back. Needs two file errors in a row
+    - [ ] `H8.2` test-file set: ownership races at clean-up and at the manifest. A race of microseconds
+    - [ ] `H10.2` the recordings of a digital Readings over time cannot be exported: every such export is refused
+    - [ ] `I108b.2` a project stays held when a report outlasts the wait at quitting. Only where the process goes on
+          after shutdown (tests, scripts)
+    - [ ] `H12` a restore record can name the plain `file` backend. Narrower: the file must lie inside the program's
+          own DAC folder
+    - [ ] `Z25.2` an export reads files under the lock of the safety controls. Narrower: only a project that changes
+          during three tries in a row
+  - [ ] privacy: residues in logs and bundles (4):
+    - [ ] `N4.2` the report's log page: a path is not shortened where a folder's name holds ": " or ", " or ends in a
+          space
+    - [ ] `N103.2` diagnostics bundle: the path of a folder that the program does not know, with a space in its name,
+          is cut only up to the space. Narrower: other projects' lines are left out
+    - [ ] `N103d.2` one broken line in an older log puts that whole log into a shared archive as it is, with the home
+          folder and the sign-in name
+    - [ ] `N103e.2` a person's own words in a log entry can be rewritten. Narrower: only where they repeat the
+          program's own "Continued by" or "confirmed by Continue" wording
+  - [ ] interface, wording, help (13):
+    - [ ] `K15` the description of `GET /dac` leaves out `format`. Text only
+    - [ ] `L6.2` the naming audit does not see "AES17-Compliant". A gap in a test
+    - [ ] `M6` the F4/F5 specification attributes a variance limit to the recommended overlap. Only the document
+    - [ ] `K104` lines shown before a run describe what the measurement does not use. Narrower: the analogue preview
+          is gone; the J-test line names the word length asked for where the stream carries fewer bits, and some DSD
+          lines name choices that the measurement does not read
+    - [ ] `K105` an impossible PCM band edge is accepted on the route that writes test files. Needs the source set to
+          the analyzer and the files written through the API
+    - [ ] `K105b` sweep stop: refused where the plan accepts it. Only at the exact limit
+    - [ ] `K18` the list of what an exported setup leaves out is not complete. Text only
+    - [ ] `K103` a sequence step that changes the input wiring: the message names the wrong page. Met less often now,
+          because a sequence's hookup sheet walks all steps first
+    - [ ] `E105c` the generated reference leaves out `too_long`. Text only
+    - [ ] `G109b.2` the card of an earlier run can show notices about the device connected now. Narrower: what is set
+          now stands in a column of its own
+    - [ ] `K109` `normalise: null` is accepted. Harmless: taken as left out
+    - [ ] `K108` the change badge does not follow the shown run's route in every case. At worst one analysis too many
+    - [ ] `Z53` `?normalise=` with nothing after it is not refused. Harmless: taken as left out
+  - [ ] tests, and files from other programs (5):
+    - [ ] `L8` the test of the run order also passes without the cure
+    - [ ] `L103b` two fixtures leave their modules loaded when they skip. Only on a computer with no C compiler
+    - [ ] `L108` the grown-noise check does not ask for every frequency by name: it asks for 21 rows with the right
+          first and last
+    - [ ] `E105` the WAV reader used by the tests does not check the padding of nested INFO chunks. Used on the
+          program's own files only
+    - [ ] `E4` a DSF header whose total is shorter than the file is accepted. Longer and contradictory totals are
+          refused
+  - [ ] tabled on the same days (issue #5, the comments of 25 to 27 November) and found on 30 December 2026 to be in
+        no list (11):
+    - [ ] characterisation steps for the 18 + 20 kHz intermodulation, the gain non-linearity and the signal-modulation
+          noise, so that these three readings can be judged against the analyzer's own (until then they stay "not
+          judged")
+    - [ ] switching Signal source back to the analyzer is refused where a sweep's stop was set high for a DAC (found
+          by reading: confirm with a test first)
+    - [ ] `GET /state` can give an older run's highest DSD level where the latest sweep withheld it
+    - [ ] the API's message and a job's error say "The DAC has not been checked" where the last DAC check failed (the
+          window's own sentence is right)
+    - [ ] the DAC page's rows for the maximum level say "not checked as set up now" where there was never a check
+    - [ ] a damaged table of unit labels is set aside without a word by an archive and by the diagnostics bundle
+    - [ ] "not heard" does not say what was heard instead (nothing over the noise, or a tone at another frequency)
+    - [ ] a DSD test file gets no lead-in, so a DAC that mutes as a stream starts can lose its pilot
+    - [ ] Test sequences: a step that has not started cannot be unticked or ticked while the sequence runs (asked 27
+          November; 0.52.0 was built without it)
+    - [ ] Test sequences: a step that needs the DAC check is unticked with it even where a DAC check passed earlier
+          for this DAC and format still counts (asked 27 November)
+    - [ ] the rate check's name, "DAC runs at the rate sent", says more than the check confirms: a new name is the
+          owner's to choose
 - [x] **9. Balanced characterisation**, when balanced inputs are to be judged (placed by the owner on
       16 December: see "Next", after the free number of multitone tones). Built in 0.51.0
 
 ## 2. Open questions (issue #6)
 
 - [x] Q12, in part (4 December): the presentation steps (4.6 to 4.10) come first, before anything else.
-- [ ] The order among those steps, and where items 5 and 6 (recipes; the analyzer's own place) go after them.
-      Taken until answered: the written order, 9 then 10 (steps 6 to 8 are released); items 5 and 6 after
-      step 10.
+- [x] The order among those steps, and where items 5 and 6 (recipes; the analyzer's own place) go after them.
+      Settled by the work: the steps were built in the written order, and items 5 and 6 after them (0.52.0
+      and 0.54.0).
 - [x] The range comparison reads "inconclusive" on a clean run (nothing found, bounded below the noise).
       Answered 11 December: a quiet outcome, listed, with no notice and no caveat (under item 4).
 - [x] Answered 11 December, as built: a level above nought carries its "+", on a graph's axis too; two channels
