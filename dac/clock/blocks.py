@@ -602,8 +602,8 @@ def _level_round(lv: np.ndarray) -> np.ndarray:
 
 
 # Why band_limited is, for the person: said beside the smallest slip a run could show (dac.pathcheck)
-BAND_LIMIT_WORDS = ("In DSD recordings, what lies over {edge} is taken off before the tone's timing is read block by block: "
-                    "the stream's own noise is strongest there and would move the timing of each block")
+BAND_LIMIT_WORDS = ("In DSD recordings, everything above {edge} is filtered out before the tone is timed block by block. The DSD "
+                    "stream's own noise is strongest there and would shift the timing of each block")
 
 
 def _band_limited(x: np.ndarray, fs: int) -> Tuple[np.ndarray, int]:
@@ -962,13 +962,14 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
             if end.word == "failed" or (rep.word == "confirmed" and end.word != "confirmed"):
                 rest = len(x_all) - covered
                 if trim and rest >= 1:                  # (whole cycles of the tone do not reach the filter's last sample)
-                    end.text += (f" These blocks end {_t((trim + rest) / float(fs))} before the record's end: the low-pass needs "
-                                 f"the last {_t(trim / float(fs))} of it, and the blocks, which move by whole cycles of the tone "
-                                 f"only, leave {_t(rest / float(fs))} before that. Read from the start, they left "
-                                 f"{_t(left_over / float(fs))} there.")
+                    end.text += (f" These blocks end {_t((trim + rest) / float(fs))} before the end of the record. The "
+                                 f"low-pass filter uses the last {_t(trim / float(fs))}, and the blocks move by whole cycles of "
+                                 f"the tone, which leaves another {_t(rest / float(fs))} unread. Read from the start of the "
+                                 f"record, the blocks left {_t(left_over / float(fs))} unread before the filter's part.")
                 elif trim:
-                    end.text += (f" These blocks end {_t(trim / float(fs))} before the record's end, the last the "
-                                 f"low-pass gives: read from the start, they left {_t(left_over / float(fs))} more unread.")
+                    end.text += (f" These blocks end {_t(trim / float(fs))} before the end of the record, because the "
+                                 f"low-pass filter uses that part. Read from the start of the record, the blocks left a "
+                                 f"further {_t(left_over / float(fs))} unread.")
                 else:
                     end.text += (f" These blocks end where the record ends: read from its start, they left its last "
                                  f"{_t(left_over / float(fs))} unread.")
@@ -979,12 +980,12 @@ def block_check(x: np.ndarray, fs: int, freq_hz: float, fit: _M.ClockFit, *, blo
     rep.band_limited = trim > 0
     rep.unread_s = (unread[0] / float(fs), unread[1] / float(fs))
     if rep.word == "confirmed" and trim:                  # (what the filter cut is no part of a cycle: said on its own)
-        rep.text += (f" The first and last {_t(trim / float(fs))} of the record were not read: the low-pass needs that "
-                     f"much of the record at each end.")
+        rep.text += (f" The first and last {_t(trim / float(fs))} of the record were not timed, because the "
+                     f"low-pass filter uses them.")
     if rep.word == "confirmed" and k0 is not None and max(unread) - trim >= 1:
         rep.text += (f" The blocks start where the signal's cycle is flattest and move by whole cycles only, so "
                      f"{'the first' if trim else 'its first'} {_t((unread[0] - trim) / float(fs))} and last "
-                     f"{_t((unread[1] - trim) / float(fs))}{' of the rest' if trim else ''}, each under one cycle of the "
+                     f"{_t((unread[1] - trim) / float(fs))}{' of the remaining record' if trim else ''}, each under one cycle of the "
                      f"tone, were not read.")
     return rep
 

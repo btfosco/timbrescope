@@ -135,7 +135,7 @@ def test_the_ends_the_filter_takes_are_said():
     assert rep.unread_s == pytest.approx((half / FS, half / FS))
     assert rep.to_json()["bandLimitHz"] == FL.LOWPASS_EDGE_HZ
     assert rep.t_s[0] == pytest.approx(half / FS + rep.block_s / 2, abs=2.0 / FS)      # counted from the record's own start
-    assert f"The first and last {BK._t(half / FS)} of the record were not read: the low-pass needs that much" in rep.text
+    assert f"The first and last {BK._t(half / FS)} of the record were not timed, because the low-pass filter uses them." in rep.text
     assert "under one cycle" not in rep.text
 
 
@@ -155,8 +155,8 @@ def test_what_the_low_pass_cuts_is_not_called_a_part_of_a_cycle():
     assert rep.word == "confirmed", rep.text
     first, last = (u - half / FS for u in rep.unread_s)
     assert 0.0 <= first < 0.01 and 0.0 <= last < 0.01 and max(first, last) > 0
-    assert f"the first {BK._t(first)} and last {BK._t(last)} of the rest, each under one cycle of the tone" in rep.text
-    assert f"The first and last {BK._t(half / FS)} of the record were not read" in rep.text
+    assert f"the first {BK._t(first)} and last {BK._t(last)} of the remaining record, each under one cycle of the tone" in rep.text
+    assert f"The first and last {BK._t(half / FS)} of the record were not timed" in rep.text
 
 
 def test_blocks_that_stop_where_the_low_pass_does_do_not_claim_the_records_end():
@@ -169,7 +169,7 @@ def test_blocks_that_stop_where_the_low_pass_does_do_not_claim_the_records_end()
     _, half = BK._band_limited(np.zeros(4001), FS)
     assert rep.word == "failed", rep.text
     assert "end where the record ends" not in rep.text
-    assert f"These blocks end {BK._t(half / FS)} before the record's end" in rep.text
+    assert f"These blocks end {BK._t(half / FS)} before the end of the record, because the low-pass filter uses that part." in rep.text
 
 
 def test_aligned_blocks_say_what_the_low_pass_took_and_what_their_cycles_left():
@@ -183,9 +183,9 @@ def test_aligned_blocks_say_what_the_low_pass_took_and_what_their_cycles_left():
     cut = BK._band_limited(np.zeros(4001), FS)[1] / FS
     rest = rep.unread_s[1] - cut
     assert rep.word == "failed" and 1.0 / FS < rest < 0.01, (rep.text, rest)
-    assert f"These blocks end {BK._t(cut + rest)} before the record's end" in rep.text, rep.text
-    assert f"the low-pass needs the last {BK._t(cut)}" in rep.text and f"leave {BK._t(rest)} before that" in rep.text, rep.text
-    assert "the last the low-pass gives" not in rep.text, rep.text
+    assert f"These blocks end {BK._t(cut + rest)} before the end of the record." in rep.text, rep.text
+    assert f"The low-pass filter uses the last {BK._t(cut)}" in rep.text and f"leaves another {BK._t(rest)} unread" in rep.text, rep.text
+    assert "because the low-pass filter uses that part" not in rep.text, rep.text
 
 
 # ---- a PCM record: words and figures as before the band limit ------------------------------------------------------------
@@ -296,7 +296,7 @@ def test_the_demos_dsd_dac_passes_its_check_and_its_level_sweep_starts(tmp_path,
         cont = next(c for r in d["results"] if r["procedure"] == "path.continuity" for c in r["checks"])
         assert cont["word"] == "confirmed", cont["detail"]
         slip = next(x for r in d["results"] if r["procedure"] == "path.continuity" for x in r["readings"])
-        assert any("20 kHz is taken off" in n for n in slip["notes"]), slip["notes"]
+        assert any("everything above 20 kHz is filtered out" in n for n in slip["notes"]), slip["notes"]
         job = ctl.run("tvl")                                     # (refused while the device's check had failed)
         ctl.cancel_job(job["id"])
     finally:
