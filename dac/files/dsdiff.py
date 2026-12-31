@@ -28,7 +28,7 @@ from typing import Tuple
 
 import numpy as np
 
-from dac.files.dop import bit_pieces, check_rate
+from dac.files.dop import FileBits, bit_pieces, check_rate
 
 VERSION = 0x01050000
 PIECE_SAMPLES = 1 << 22             # samples of each channel packed at a time, whole bytes (the program's own)
@@ -94,6 +94,12 @@ def _dst_refusal() -> ValueError:
 def read_dsdiff(path) -> Tuple[np.ndarray, int]:
     """(bits uint8 [n, channels], DSD rate in hertz) from an uncompressed DSDIFF file. A stereo file whose channels
     chunk names left and right comes back left in column 0 whatever its stored order; otherwise the file's order."""
+    bits, rate = open_dsdiff(path)
+    return np.ascontiguousarray(bits.read()), rate
+
+
+def open_dsdiff(path) -> Tuple[FileBits, int]:
+    """read_dsdiff's, with the bits left as the file holds them (FileBits)."""
     with open(os.fspath(path), "rb") as fh:
         data = fh.read()
     if len(data) < 16 or data[:4] != b"FRM8":
@@ -146,8 +152,7 @@ def read_dsdiff(path) -> Tuple[np.ndarray, int]:
     if (z - a) % ch:
         raise ValueError(f"the DSDIFF file's sound data ({z - a} bytes) isn't whole frames of {ch} channels")
     by = np.frombuffer(data, dtype=np.uint8, count=z - a, offset=a).reshape(-1, ch)
-    bits = np.unpackbits(by[:, None, :], axis=1, bitorder="big").reshape(-1, ch)
-    return np.ascontiguousarray(bits[:, _column_order(ids)]), rate
+    return FileBits(by, 8 * by.shape[0], "big", _column_order(ids)), rate
 
 
 def _column_order(ids) -> list:

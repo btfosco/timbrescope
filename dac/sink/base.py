@@ -176,6 +176,15 @@ def check_dop_rate(dsd_rate: int) -> None:
             most=_text.num(DOP_CARRIER_MAX_HZ / 1e6, "MHz", n=5)))
 
 
+def dop_carrier_rate(dsd_rate: int) -> int:
+    """The PCM rate at which DoP carries a DSD rate here: what everything that makes or takes DoP words goes by.
+    ValueError for a rate that is none of the program's DSD rates; OpenRefused for one too high for DoP."""
+    if int(dsd_rate) not in _T.DSD_RATES:
+        raise ValueError(f"DoP carries a DSD rate ({', '.join(str(r) for r in _T.DSD_RATES)} Hz), not {dsd_rate!r} Hz")
+    check_dop_rate(dsd_rate)
+    return importlib.import_module("dac.files.dop").carrier_rate(int(dsd_rate))
+
+
 @dataclass(frozen=True)
 class OpenRequest:
     """What a stream is opened for [design 4.1]. `rate` is always the signal's own, and `carrier` says its kind (`kind`):

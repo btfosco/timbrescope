@@ -67,7 +67,10 @@ The further behaviours of [design 13.1], each off unless set, each reported in t
   carrier rate, with 0 dB SA-CD (a sine of peak half the full modulation [SA-CD Part 2 D.2]) reaching PCM full scale
   less level_db's offset (0 dB by the Scarlet Book's recommendation [SA-CD Part 2 E.1], about -6 dB on many DACs
   [design 9.2]). Not locked (no DoP support, or a lost marker until 32 good ones have passed [DoP 1.1 §4]) the words
-  play as PCM: the hiss of [design 4.4]. A DoP stream's lines are its DSD lines, so the whole of it goes through the
+  play as PCM: the hiss of [design 4.4]. A stream played with carrier "dsd-file" is DSD's own bits, as a player that
+  sends no DoP hands them over: decoded in the same way, sixteen bits to a frame, with nothing to lock to; a DAC that
+  takes no DSD stays silent on it. The demo's file player plays a file so where it is too fast for DoP (app.dacplayer).
+  A DoP stream's lines are its DSD lines, so the whole of it goes through the
   interpolator; truth gives the lines as decoded, and "dop_lock" the frames of the latest DoP play where the receiver
   locked and lost lock, as far as the renders have reached (frames fetched only for the filter's look-ahead are not
   reported until a render reaches them).
@@ -97,6 +100,7 @@ from dac import text as _text
 from dac import thresholds as _T
 from dac.files import dop as _dop
 from dac.sim import interp
+from dac.sink.base import dop_carrier_rate
 
 FILTERS = ("sharp", "slow", "minimum", "none")
 _LONG = "a converting player's long filter"      # not a DAC's own: only with SimulatedDac's player
@@ -119,6 +123,8 @@ NOISE_BLOCK = 1 << 16          # analyzer samples per block of noise drawn from 
 NL_PAD = 32                    # analyzer samples each side kept for band-limiting the nonlinearity's products
 NL_BETA = 10.0                 # the Kaiser window of that band-limiting filter
 KEEP_SEGMENTS = 8              # plays remembered, so a render may reach back over a switch
+KEEP_BITS_SEGMENTS = 2         # ... of a DSD file's own bits: the one playing and the one before (each may be 0.2 GB)
+DSD_BITS = "dsd-file"          # the carrier of a DSD stream's own bits (dac.sink.base.CARRIERS)
 HEADROOM_MODES = ("clip", "wrap")   # what the saturating interpolator does beyond its headroom [design X12]
 IDLE_BLOCK = 2048              # frames per step of the idle tone's frequency (43 ms at 48 kHz)
 IDLE_DC_SPAN_S = 0.5           # the DC offset's low-pass: a Kaiser-windowed sinc this long, centred on each block,
@@ -411,7 +417,9 @@ class SimulatedDac:
         """Play frames(start, n) (int codes [n, 2] in units of `bits`) from analyzer time start_s, at `rate` on the
         DAC's clock. `lines` (freq_hz, amp_fs, phase_rad, channel) are the signal's ideal lines: cosines of peak
         amp_fs (fraction of full scale) and phase at frame 0. `length` frames, or until stop(). A play replaces the
-        one before. Any carrier plays its frames as PCM here."""
+        one before. Any carrier plays its frames as PCM here, but for a DSD stream's own bits (carrier DSD_BITS):
+        there `rate` is the DSD rate, `bits` 1, and frames(start, n) gives n samples of 0 and 1, `length` of them. DoP
+        words at a carrier rate DoP is not sent at are refused (dac.sink.base.dop_carrier_rate)."""
         rate = int(rate)
         bits = int(bits)
         if rate <= 0:
@@ -423,15 +431,24 @@ class SimulatedDac:
         if length is not None and int(length) < 0:
             raise ValueError("length cannot be negative")
         carrier = str(carrier)
-        dop_lines = None
+        dop_lines = dsd_lines = None
         if carrier == "dop":
             if bits < DOP_WORD_BITS:
                 raise ValueError("DoP words are 24 bits; a stream of fewer bits can't carry them")
+            dop_carrier_rate(_dop.dsd_rate_of_carrier(rate))
             # a DoP stream's lines are its DSD lines (amplitudes of full modulation), not the PCM the words make
             dop_lines, lines = list(lines), ()
             self._dop_log = {"lost": set(), "locked": set(), "reach": -1}     # frames of this play
             if self.dsd is not None and self.dsd["accepts"]:
                 frames = _DopDecoder(self, frames, rate, bits)
+        elif carrier == DSD_BITS:
+            if bits != 1 or rate % _dop.BITS_PER_WORD:
+                raise ValueError(f"a DSD stream's own bits are 1 bit at a DSD rate, not {bits} bits at {rate} Hz")
+            dsd_lines, lines = list(lines), ()
+            rate, bits, samples = rate // _dop.BITS_PER_WORD, DOP_WORD_BITS, length
+            length = None if samples is None else -(-int(samples) // _dop.BITS_PER_WORD)
+            frames = (_BitsDecoder(self, frames, rate, samples) if self.dsd is not None and self.dsd["accepts"] else
+                      lambda start, n: np.zeros((n, 2)))
         norm = []
         for ln in lines:
             f, a, ph, ch = ln
@@ -445,11 +462,17 @@ class SimulatedDac:
                        carrier=str(carrier))
         self._segments.append(seg)
         del self._segments[:-KEEP_SEGMENTS]
+        old = [s for s in self._segments if s.carrier == DSD_BITS][:-KEEP_BITS_SEGMENTS]
+        self._segments = [s for s in self._segments if not any(s is o for o in old)]
         self._cache = None
         if dop_lines is not None:
             self.behaviours["dop"] = self._dop_truth(dop_lines, rate)
         else:
             self.behaviours.pop("dop", None)
+        if dsd_lines is not None:
+            self.behaviours["dsd_bits"] = self._dsd_truth(dsd_lines, rate, "This DAC takes no DSD: it stays silent")
+        else:
+            self.behaviours.pop("dsd_bits", None)
 
     def _stop_all(self, at_s: float) -> None:
         for seg in self._segments:
@@ -550,6 +573,9 @@ class SimulatedDac:
             if log is not None and len(shown):   # a DoP decoder: the receiver's log is reported as far as this
                 log["reach"] = max(log["reach"], min(int(math.floor(shown.max())), int(min(end, 1 << 62)) - 1))
             if b <= a:
+                continue
+            if seg.carrier == DSD_BITS:          # decoded a block at a time: a second of DSD1024 is 1.6 GB as numbers
+                out += interp.interpolate_blocks(lambda i, j, s=seg: self._fetch(s, i, j - i), a, b, 2, q, plan)
                 continue
             codes = self._fetch(seg, a, b - a)
             if not seg.lines:
@@ -756,8 +782,15 @@ class SimulatedDac:
         return state["phi"][b] + 2 * math.pi * hz * frac / seg.rate, np.abs(hz), dc
 
     def _dop_truth(self, lines, rate: int) -> Dict[str, Any]:
+        return {"carrier_rate": int(rate), **self._dsd_truth(lines, rate, (
+            "The DoP words play as PCM: a hiss near −50 dBFS, the test tone about 54 dB under full "
+            "scale and a marker tone at half the carrier rate"))}
+
+    def _dsd_truth(self, lines, rate: int, otherwise: str) -> Dict[str, Any]:
+        """What a DSD stream of `lines` plays as, `rate` frames of sixteen bits a second; `otherwise` in words where the
+        DAC takes no DSD."""
         decoded = self.dsd is not None and self.dsd["accepts"]
-        out: Dict[str, Any] = {"carrier_rate": int(rate), "dsd_rate": _dop.dsd_rate_of_carrier(rate), "decoded": decoded,
+        out: Dict[str, Any] = {"dsd_rate": _dop.dsd_rate_of_carrier(rate), "decoded": decoded,
                                "lines": [tuple(ln) for ln in lines]}
         if decoded:
             g = _dsd_gain(self.dsd)
@@ -765,8 +798,7 @@ class SimulatedDac:
                 (float(f), float(a) * g * float(_dsd_response(self.dsd, f, rate)), float(ph), str(ch))
                 for f, a, ph, ch in lines]
         else:
-            out["words"] = ("The DoP words play as PCM: a hiss near −50 dBFS, the test tone about 54 dB under full "
-                            "scale and a marker tone at half the carrier rate")
+            out["words"] = otherwise
         return out
 
 
@@ -886,6 +918,15 @@ def _dsd_response(dsd: Dict[str, Any], f_hz, carrier_rate: int) -> np.ndarray:
     return butter * cut
 
 
+def _decode_dsd(dsd: Dict[str, Any], x: np.ndarray, rate: int) -> np.ndarray:
+    """DSD as numbers (1 and -1, 0 where there is none) [16 m, 2] through the DSD path's low-pass and level, at the
+    carrier rate `rate` [m, 2], in fractions of full scale."""
+    spec = np.fft.rfft(x, axis=0)
+    f = np.arange(spec.shape[0]) * float(_dop.dsd_rate_of_carrier(rate)) / len(x)
+    spec *= (_dsd_response(dsd, f, rate) * _dsd_gain(dsd))[:, None]
+    return np.fft.irfft(spec, len(x), axis=0)[::_dop.BITS_PER_WORD]
+
+
 class _DopDecoder:
     """A DoP stream as a DAC that accepts DoP plays it: frames(a, n) gives, per carrier frame, the decoded DSD while
     the receiver is locked and the word itself as PCM while it is not, in units of the stream's word (floats)."""
@@ -919,12 +960,27 @@ class _DopDecoder:
             bits, _ = _dop.unpack(words)
             x = 2.0 * bits.astype(float) - 1.0                  # a 1 bit is a rising output [SA-CD Part 2 E.4]
             x[~np.repeat(marked, _dop.BITS_PER_WORD)] = 0.0     # no DSD where no DoP: the decoder hears nothing
-            spec = np.fft.rfft(x, axis=0)
-            f = np.arange(spec.shape[0]) * float(_dop.dsd_rate_of_carrier(self.rate)) / len(x)
-            spec *= (_dsd_response(dsd, f, self.rate) * _dsd_gain(dsd))[:, None]
-            y = np.fft.irfft(spec, len(x), axis=0)[::_dop.BITS_PER_WORD]
-            out = np.where(lock[:, None], y, pcm)
+            out = np.where(lock[:, None], _decode_dsd(dsd, x, self.rate), pcm)
         return out[pad:pad + n] * float(1 << (self.bits - 1))
+
+
+class _BitsDecoder:
+    """A DSD stream's own bits as a DAC that accepts DSD plays them: frames(a, n) gives the decoded DSD at `rate`, a
+    sixteenth of the DSD rate, as _DopDecoder does while its receiver is locked. `bits_of(start, n)` gives the bits
+    [n, channels], `samples` how many there are (None: no end); before and after them there is no DSD."""
+
+    def __init__(self, dac: SimulatedDac, bits_of: Callable[[int, int], np.ndarray], rate: int, samples: Optional[int]):
+        self.dac, self.bits_of, self.rate, self.samples = dac, bits_of, int(rate), samples
+
+    def __call__(self, a: int, n: int) -> np.ndarray:
+        pad, k = max(DOP_PAD_WORDS, _T.DOP_LOCK_MARKERS + 1), _dop.BITS_PER_WORD
+        s0, s1 = (a - pad) * k, (a + n + pad) * k
+        lo, hi = max(s0, 0), s1 if self.samples is None else min(s1, int(self.samples))
+        x = np.zeros((s1 - s0, 2))
+        if hi > lo:
+            got = np.asarray(self.bits_of(lo, hi - lo))
+            x[lo - s0:hi - s0, :got.shape[1]] = 2.0 * got.astype(float) - 1.0
+        return _decode_dsd(self.dac.dsd, x, self.rate)[pad:pad + n] * float(1 << (DOP_WORD_BITS - 1))
 
 
 @functools.lru_cache(maxsize=8)
@@ -1059,7 +1115,7 @@ def _mute(dac: SimulatedDac, v: np.ndarray, span: _Span) -> np.ndarray:
     active, idle = dac._active(span)
     silent = idle.copy()                         # before any play the DAC has had nothing but silence
     for seg, mask, q in active:
-        if seg.carrier == "dop":                 # DoP words are never all zero
+        if seg.carrier in ("dop", DSD_BITS):     # DoP words are never all zero, nor is a DSD stream
             continue
         f = np.floor(np.maximum(q, 0.0)).astype(np.int64)
         lo, hi = max(int(f.min()) - k, 0), int(f.max()) + 1

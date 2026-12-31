@@ -24,6 +24,7 @@ its codes are still delivered as the fault makes them [design T13].
 Nothing here opens, lists or plays to the computer's audio devices."""
 from __future__ import annotations
 
+import copy
 import fcntl
 import json
 import math
@@ -35,13 +36,14 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tupl
 
 import numpy as np
 
+from dac import model as _M
 from dac import text as _text
 from dac.errors import OpenRefused
 from dac.sim.dac import SimulatedDac, lines_of
 from dac.sim.faults import Fault, FaultyFeed
 from dac.sink import restore
 from dac.sink.base import (Device, Feed, OpenRequest, Readback, Sink, Stream, StreamStatus, conditions,
-                           for_a_device, format_is_integer, format_width, refuse_unless, unity_of)
+                           dop_carrier_rate, for_a_device, format_is_integer, format_width, refuse_unless, unity_of)
 
 STATE_FILE = restore.STATE_FILES["sim"]           # "sim-devices.json": the one file a "sim" record may name
 APPLIER_KIND = "sim"
@@ -464,6 +466,8 @@ class SimulatedStream(Stream):
         carrier = str(getattr(feed, "carrier", "pcm"))
         if carrier != self.req.carrier:
             raise ValueError(f"a {carrier} feed on a stream opened for {self.req.carrier}")
+        if carrier == "dop":
+            _check_dop_feed(feed, self.req)
         bits = int(feed.bits)
         if bits > self.req.width_needed:
             raise ValueError(f"a {bits}-bit feed on a stream opened for {self.req.width_needed} bits")
@@ -471,9 +475,14 @@ class SimulatedStream(Stream):
         if channels not in (1, 2):
             raise ValueError("the simulated DAC plays one or two channels")
         length = None if (loop or feed.length is None) else int(feed.length)
-        get = _frames_of(feed, channels, None if feed.length is None or not loop else int(feed.length))
         sig = getattr(feed, "signal", None)
         lines = lines_of(sig) if sig is not None else []
+        if carrier == "dop" and isinstance(sig, _M.DsdStream):
+            # the DAC remembers its last plays (dac.sim.dac.KEEP_SEGMENTS): the words, not the stream they were made
+            # from, whose bits take four times as much
+            feed = copy.copy(feed)
+            feed.signal = None
+        get = _frames_of(feed, channels, None if feed.length is None or not loop else int(feed.length))
         rate = int(self.req.device_rate)
         if self.sink.faults:
             ff = FaultyFeed(get, [f for f, _ in self.sink.faults], bits=bits, rate=rate, channels=2, length=length)
@@ -562,6 +571,15 @@ class SimulatedStream(Stream):
                 del self.sink._streams[self.device.id]
             if self.sink.on_close is not None:
                 self.sink.on_close(self.device, self.dac)
+
+
+def _check_dop_feed(feed: Feed, req: OpenRequest) -> None:
+    """ValueError for DoP words made for another carrier rate than the stream runs at, by the rate the feed names or by
+    its DSD stream's: they would play at the wrong speed."""
+    named, sig = getattr(feed, "carrier_rate", None), getattr(feed, "signal", None)
+    for hz in (named, dop_carrier_rate(int(sig.rate)) if isinstance(sig, _M.DsdStream) else None):
+        if hz is not None and int(hz) != req.device_rate:
+            raise ValueError(f"DoP words for a carrier of {int(hz)} Hz on a stream opened at {req.device_rate} Hz")
 
 
 def _frames_of(feed: Feed, channels: int, wrap: Optional[int]) -> Callable[[int, int], np.ndarray]:

@@ -1955,7 +1955,8 @@ def demo_player(folder: Path, sim_dac: Any, *, qa: Any = None, now: Optional[Cal
         t = clock()
         if stop_first:
             sim_dac.stop(t)
-        # a DSD file plays as DoP words, the silence pattern after them (app.dacplayer.file_frames)
+        # a DSD file plays as DoP words, or as its own bits where it is too fast for DoP, the silence pattern after it
+        # (app.dacplayer.play_through)
         play_through(sim_dac, here / e.path, t + (DEMO_PLAY_DELAY_S if delay_s is None else float(delay_s)),
                      container=e.container)
     return play

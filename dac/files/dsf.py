@@ -30,7 +30,7 @@ from typing import Tuple
 
 import numpy as np
 
-from dac.files.dop import bit_pieces, check_rate
+from dac.files.dop import FileBits, bit_pieces, check_rate
 
 BLOCK = 4096
 PIECE_BLOCKS = 128                 # blocks of each channel packed at a time (the program's own)
@@ -70,6 +70,12 @@ def write_dsf(path, bits: np.ndarray, rate: int) -> int:
 
 def read_dsf(path) -> Tuple[np.ndarray, int]:
     """(bits uint8 [n, channels], DSD rate in hertz) from a DSF file of 1 or 8 bits per sample."""
+    bits, rate = open_dsf(path)
+    return np.ascontiguousarray(bits.read()), rate
+
+
+def open_dsf(path) -> Tuple[FileBits, int]:
+    """read_dsf's, with the bits left as the file holds them (FileBits)."""
     with open(os.fspath(path), "rb") as fh:
         data = fh.read()
     if len(data) < DSD_CHUNK or data[:4] != b"DSD ":
@@ -125,7 +131,4 @@ def read_dsf(path) -> Tuple[np.ndarray, int]:
     if -(-count // (8 * block)) != blocks:
         # Only the last block is part filled [DSF 1.01 Annotation 3].
         raise ValueError(f"the DSF file says {count} samples per channel but holds {blocks} blocks per channel")
-    planes = body.reshape(blocks, ch, block).transpose(1, 0, 2).reshape(ch, blocks * block)
-    order = "little" if bps == 1 else "big"
-    bits = np.unpackbits(planes, axis=1, count=int(count), bitorder=order)
-    return np.ascontiguousarray(bits.T), int(rate)
+    return FileBits(body.reshape(blocks, ch, block), int(count), "little" if bps == 1 else "big"), int(rate)

@@ -168,10 +168,18 @@ def interpolate(values: np.ndarray, first: int, positions: np.ndarray, plan: Pla
     one = v.ndim == 1
     if one:
         v = v[:, None]
+    out = interpolate_blocks(lambda a, b: v[a - first:b - first], first, first + len(v), v.shape[1], positions, plan)
+    return out[:, 0] if one else out
+
+
+def interpolate_blocks(get: Callable[[int, int], np.ndarray], first: int, last: int, channels: int,
+                       positions: np.ndarray, plan: Plan) -> np.ndarray:
+    """interpolate() of frames first to last, which get(a, b) gives as numbers [b - a, channels] for a block at a time
+    (BLOCK_MAX frames at most): a long span is never held whole."""
     p = np.asarray(positions, dtype=float)
-    out = np.zeros((len(p), v.shape[1]))
-    if len(p) == 0 or len(v) == 0:
-        return out[:, 0] if one else out
+    out = np.zeros((len(p), channels))
+    if len(p) == 0 or last <= first:
+        return out
     order = np.argsort(p, kind="stable")
     ps = p[order]
     L, margin = plan.L, plan.pre + plan.post + 2 * plan.edge + 4
@@ -187,10 +195,10 @@ def interpolate(values: np.ndarray, first: int, positions: np.ndarray, plan: Pla
         n = max(BLOCK_MIN, _pow2(g_hi - g_lo + margin))
         fb = g_lo - plan.edge - plan.post - 1              # the block's first frame
         # the block's frames from the values (zero outside them)
-        blk = np.zeros((n, v.shape[1]))
-        a, b = max(fb, first), min(fb + n, first + len(v))
+        blk = np.zeros((n, channels))
+        a, b = max(fb, first), min(fb + n, last)
         if b > a:
-            blk[a - fb:b - fb] = v[a - first:b - first]
+            blk[a - fb:b - fb] = get(a, b)
         # stage 1: the spectrum repeated L times, times the filter's own response, back at L times the rate
         spec = np.fft.rfft(blk, axis=0)
         h = plan.spectrum(n)
@@ -199,7 +207,7 @@ def interpolate(values: np.ndarray, first: int, positions: np.ndarray, plan: Pla
         mirror = k > n // 2                                # those are the conjugates of bins n - k (a real block)
         up = spec[np.where(mirror, n - k, k)]
         up[mirror] = np.conj(up[mirror])
-        full = np.zeros((n * L // 2 + 1, v.shape[1]), dtype=complex)
+        full = np.zeros((n * L // 2 + 1, channels), dtype=complex)
         full[:kb] = up * h[:kb, None]
         y = np.fft.irfft(full, n * L, axis=0) * L          # y[i] at frame fb + i / L
         # stage 2: the short windowed sinc at each position
@@ -213,4 +221,4 @@ def interpolate(values: np.ndarray, first: int, positions: np.ndarray, plan: Pla
             res[s + c0:s + c0 + len(ic)] = np.einsum("pt,ptc->pc", w, y[rows])
         s = e
     out[order] = res
-    return out[:, 0] if one else out
+    return out

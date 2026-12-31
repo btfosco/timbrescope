@@ -117,40 +117,78 @@ def _refuse_dsd(path: Path) -> None:
         raise OpenRefused("not_offered", COMPUTER_NO_DSD_WORDS, file=Path(path).name)
 
 
+# The silence pattern played after a DSD file, in words of sixteen bits: the DAC's decoder looks past the end of what plays.
+DSD_TAIL_WORDS = 4096
+
+
+def _container_of(path: Path, container: Optional[str]) -> str:
+    return container or {".wav": "wav", ".dsf": "dsf", ".dff": "dsdiff"}.get(Path(path).suffix.lower(), "wav")
+
+
+def _dsd_file(path: Path, kind: str) -> Tuple[Any, int]:
+    """(the bits as the file holds them, dac.files.dop.FileBits, the DSD rate) of a DSF or DSDIFF file."""
+    if kind == "dsf":
+        from dac.files.dsf import open_dsf
+        return open_dsf(path)
+    from dac.files.dsdiff import open_dsdiff
+    return open_dsdiff(path)
+
+
 def file_frames(path: Path, container: Optional[str] = None) -> Tuple[np.ndarray, str, int, int]:
     """(frames [n, channels] as int codes, carrier "pcm" or "dop", the rate they play at, their word length) of a test
     file as a player sends it: a WAV's codes; a DSF or DSDIFF file's bits as DoP words, the silence pattern after
-    them [DoP 1.1 §2; DSF 1.01 Annotation 2; DSDIFF 1.5 §3.3]. The container is the file's suffix unless given."""
+    them [DoP 1.1 §2; DSF 1.01 Annotation 2; DSDIFF 1.5 §3.3]. The container is the file's suffix unless given. A DSD
+    file too fast for DoP is refused (dac.sink.base.dop_carrier_rate)."""
     from dac import thresholds as _T
     path = Path(path)
-    kind = container or {".wav": "wav", ".dsf": "dsf", ".dff": "dsdiff"}.get(path.suffix.lower(), "wav")
+    kind = _container_of(path, container)
     if kind == "wav":
         from dac.files.wav import read_wav
         codes, rate, bits = read_wav(path)
         return np.asarray(codes, dtype=np.int64), "pcm", int(rate), int(bits)
     from dac.files import dop as _DOP
-    if kind == "dsf":
-        from dac.files.dsf import read_dsf
-        bits_arr, rate = read_dsf(path)
-    else:
-        from dac.files.dsdiff import read_dsdiff
-        bits_arr, rate = read_dsdiff(path)
+    from dac.sink.base import dop_carrier_rate
+    held, rate = _dsd_file(path, kind)
+    carrier = dop_carrier_rate(int(rate))
     # a last word the file fills in part keeps its bits, the rest the silence pattern on its own byte grid
-    bits_arr = np.asarray(bits_arr)
-    n = len(bits_arr)
-    m16 = -(-n // 16) * 16
-    words = _DOP.pack(np.vstack([bits_arr, _DOP.silence_bits(m16, bits_arr.shape[1])[n:]]))
-    # the DAC's DoP decoder looks past the end of what plays: the silence pattern follows the file
-    tail = _DOP.pack(_DOP.silence_bits(16 * 4096, words.shape[1]), _DOP.next_start(0, len(words)))
-    frames = np.vstack([words, tail])
-    return np.asarray(frames, dtype=np.int64), "dop", int(_DOP.carrier_rate(int(rate))), int(_T.DOP_WORD_BITS)
+    whole = held.shape[0] // 16 * 16
+    words = _DOP.pack(held.read(0, whole))
+    end = _bits_then_silence(held)(whole, (0 if whole == held.shape[0] else 16) + 16 * DSD_TAIL_WORDS)
+    frames = np.vstack([words, _DOP.pack(end, _DOP.next_start(0, len(words)))])
+    return np.asarray(frames, dtype=np.int64), "dop", carrier, int(_T.DOP_WORD_BITS)
+
+
+def _bits_then_silence(held: Any) -> Callable[[int, int], np.ndarray]:
+    """bits(start, n) of a DSD file [n, channels], the silence pattern going on from its end on its own byte grid."""
+    from dac.files import dop as _DOP
+    n, ch = held.shape
+
+    def bits(a: int, k: int) -> np.ndarray:
+        j = max(0, min(k, n - a))
+        if j == k:
+            return held.read(a, k)
+        at = (a + j) % 8
+        rest = _DOP.silence_bits(at + k - j, ch)[at:]
+        return np.vstack([held.read(a, j), rest]) if j else rest
+    return bits
 
 
 def play_through(sim_dac: Any, path: Path, start_s: float, container: Optional[str] = None) -> None:
     """Play test file `path` through the simulated DAC sim_dac from analyzer time start_s, as a player pressing play
-    would (a play replaces the one before)."""
+    would (a play replaces the one before). A DSD file too fast for DoP is handed over as its own bits, a stretch at a
+    time (play_bits): the same output, but for the words a DoP receiver plays before it locks."""
+    from dac.files import dop as _DOP
+    from dac.sink.base import DOP_CARRIER_MAX_HZ
+    kind = _container_of(path, container)
+    if kind != "wav":
+        held, dsd_rate = _dsd_file(Path(path), kind)
+        if _DOP.carrier_rate(int(dsd_rate)) > DOP_CARRIER_MAX_HZ:
+            return play_bits(sim_dac, held, int(dsd_rate), start_s)
+        del held
     frames, carrier, rate, bits = file_frames(path, container)
     m = len(frames)
+    if frames.dtype == np.int64 and int(bits) <= 32:
+        frames = frames.astype(np.int32)        # half the memory for as long as the DAC remembers the play
 
     def get(a: int, k: int) -> np.ndarray:
         out = np.zeros((k, frames.shape[1]), dtype=np.int64)
@@ -159,6 +197,14 @@ def play_through(sim_dac: Any, path: Path, start_s: float, container: Optional[s
             out[:j] = frames[a:a + j]
         return out
     sim_dac.play(rate=rate, bits=bits, frames=get, lines=[], start_s=float(start_s), length=m, carrier=carrier)
+
+
+def play_bits(sim_dac: Any, held: Any, dsd_rate: int, start_s: float) -> None:
+    """Play a DSD file's own bits (dac.files.dop.FileBits) through the simulated DAC, the silence pattern after them for
+    as long as file_frames plays it."""
+    words = -(-held.shape[0] // 16) + DSD_TAIL_WORDS
+    sim_dac.play(rate=int(dsd_rate), bits=1, frames=_bits_then_silence(held), lines=[], start_s=float(start_s),
+                 length=16 * words, carrier="dsd-file")
 
 
 class _Player:

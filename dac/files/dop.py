@@ -20,7 +20,7 @@ be the same, with four ones and four zeros; 0x69 is the program's choice among s
 bit first as DSDIFF ([DSDIFF 1.5 §3.3]) and DoP ([DoP 1.1 §2]) store it: in time 0, 1, 1, 0, 1, 0, 0, 1, then again.
 DSF stores the oldest bit lowest ([DSF 1.01 Annotation 4]), so the same time sequence appears there as bytes of 0x96.
 """
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -77,6 +77,33 @@ def bit_pieces(bits, step: int, max_channels: int = 2):
             yield held[0] if len(held) == 1 else np.concatenate(held)
 
     return n, ch, pieces()
+
+
+class FileBits:
+    """A DSD file's bits as the file holds them, eight to a byte: a minute of stereo DSD1024 takes 0.7 GB so, and 6 GB
+    with a byte for each bit. `packed` is [bytes, channels], or [blocks, channels, bytes of a block] where the channels
+    take turns by blocks; `order` is numpy's name for the oldest bit's place in a byte; `columns`, where the file has
+    the channels in another order, says which of its columns is which."""
+
+    def __init__(self, packed: np.ndarray, samples: int, order: str, columns: Optional[Sequence[int]] = None):
+        self._packed, self._order, self._columns = packed, order, None if columns is None else list(columns)
+        self.shape = (int(samples), int(packed.shape[1]))
+
+    def read(self, start: int = 0, n: Optional[int] = None) -> np.ndarray:
+        """Samples start..start+n (to the end if n is None) as uint8 [n, channels] of 0 and 1."""
+        start = int(start)
+        n = self.shape[0] - start if n is None else int(n)
+        if start < 0 or n < 0 or start + n > self.shape[0]:
+            raise ValueError(f"samples {start} to {start + n} are not all among the file's {self.shape[0]}")
+        a, b = start // 8, -(-(start + n) // 8)
+        if self._packed.ndim == 3:
+            k = self._packed.shape[2]
+            by = self._packed[a // k:-(-b // k)].transpose(0, 2, 1).reshape(-1, self.shape[1])[a % k:a % k + b - a]
+        else:
+            by = self._packed[a:b]
+        if self._columns is not None:
+            by = by[:, self._columns]
+        return np.unpackbits(by, axis=0, bitorder=self._order)[start - 8 * a:start - 8 * a + n]
 
 
 def check_rate(rate, what: str = "the sample") -> int:

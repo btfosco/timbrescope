@@ -663,12 +663,14 @@ def _array_feed_class():
 def dop_feed(stream: _M.DsdStream):
     """A Feed of the stream's DoP words (24-bit codes [DoP 1.1 §2], markers unbroken from the first sample of the lead
     to the last of the tail [design 4.4]), played once; it carries .carrier "dop", .signal the stream, .bits 24 and
-    .carrier_rate."""
+    .carrier_rate. A stream too fast for DoP is refused (dac.sink.base.dop_carrier_rate)."""
     if not isinstance(stream, _M.DsdStream):
         raise ValueError(f"a DoP feed is made from a DsdStream, not {type(stream).__name__}")
+    from dac.sink.base import dop_carrier_rate
+    carrier_rate = dop_carrier_rate(int(stream.rate))
     words = _DOP.pack(stream.bits, 0)
     feed = _array_feed_class()(words, _T.DOP_WORD_BITS, loop=False)
     feed.carrier = "dop"
     feed.signal = stream
-    feed.carrier_rate = _DOP.carrier_rate(stream.rate)
+    feed.carrier_rate = carrier_rate
     return feed
