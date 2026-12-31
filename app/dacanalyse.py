@@ -53,6 +53,7 @@ import math
 import platform
 import re
 import threading
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -344,6 +345,9 @@ _CACHE_LOCK = threading.Lock()
 _SENT: "collections.OrderedDict[str, _M.DsdStream]" = collections.OrderedDict()
 SENT_KEEP = 8
 SENT_KEEP_BYTES = 256 << 20
+# the folder the runs of this process keep their rendered DSD streams in (look_in; dac.dsd.render's cache_dir): a stream
+# no longer in _SENT is looked for there before it is rendered again, which takes minutes for ten seconds of DSD1024
+_STREAMS_IN: List[Path] = []
 
 
 def clear_cache() -> None:
@@ -351,6 +355,12 @@ def clear_cache() -> None:
     with _CACHE_LOCK:
         _CACHE.clear()
     _SENT.clear()
+    _STREAMS_IN.clear()
+
+
+def look_in(folder: Any) -> None:
+    """The folder where the runs of this process cache their DSD streams (app.dacsource gives it)."""
+    _STREAMS_IN[:] = [Path(folder)]
 
 
 def keep_sent(sent: Any) -> None:
@@ -492,25 +502,28 @@ def _sent(spec: _M.SignalSpec, entry: Dict[str, Any], fs: int, route: str = "") 
     as the route rendered it (the program's own bookkeeping): for the seconds the part names ("dsdSeconds") when it
     does; on the test-file route as dac.sink.files.dsd_stream renders a file (play_seconds at the longest capture, again
     longer when a whole-period reading needs it); on a device as dac.run.Runner.part does (three captures on two ranges
-    plus the wait, at this capture rate)."""
+    plus the wait, at this capture rate). Both for the reading its record says it was made for (meta "dsdMade"), or in a
+    record without that for its plan's; looked for first in the folder the runs cache their streams in (look_in)."""
     if spec.fmt == "dsd":
         from dac import run as _RUN
         from dac.dsd import render as _R
         kept = _SENT.get(str(entry.get("digest") or ""))
         if kept is not None and kept.spec == spec:
             return kept
+        cache = next((p for p in _STREAMS_IN if p.is_dir()), None)
         secs = _num(entry.get("dsdSeconds"))
         if secs is not None:
-            return _R.render(spec, seconds=secs)
-        plan = (entry.get("meta") or {}).get("plan") or {}
+            return _R.render(spec, seconds=secs, cache_dir=cache)
+        meta = entry.get("meta") or {}
+        plan = meta.get("dsdMade") or meta.get("plan") or {}
         seconds = float(plan.get("seconds") or _T.ACQUISITION_S_DEFAULT)
         ranges = str(plan.get("ranges") or "two")
         if route.strip().lower().startswith("test files"):
             from dac.sink import files as _FILES
-            return _FILES.dsd_stream(spec, seconds, ranges)
+            return _FILES.dsd_stream(spec, seconds, ranges, cache_dir=cache)
         per = _RUN.record_frames(seconds, _RUN._DsdLength(spec), int(fs)) / float(fs)
         secs = (3 if ranges == "two" else 1) * (per + _RUN.DSD_SPARE_S) + _RUN.DSD_WAIT_S
-        return _R.render(spec, seconds=secs)
+        return _R.render(spec, seconds=secs, cache_dir=cache)
     from dac import signals as _SG
     return _SG.make(spec)
 
@@ -696,6 +709,13 @@ def _analysed(raw: Any, entry: Dict[str, Any], fallback: Optional[_M.ClockFit], 
         return None
     digest = str(entry.get("digest") or "")
     digest_ok = bool(digest) and digest == getattr(sent, "digest", None)
+    if not digest_ok and (entry.get("meta") or {}).get("dsdMade"):
+        # a DSD reading stands beside its stream's own figures throughout (dac.meas.dsd, the DoP check), so nothing of the
+        # part is read against another stream; a record made before this was kept is read as it was, with the check below
+        checks.append({"level": "bad", "id": "part.unreadable", "reason": "digest-differs", "part": name, "text": (
+            f"The signal of part {name} made again from its description does not match the digest recorded when it "
+            f"was played, so the part is left out: {digest or 'none recorded'} against {getattr(sent, 'digest', '')}.")})
+        return None
     cap = _capture(raw, name, "", spec, digest or getattr(sent, "digest", ""), entry.get("meta") or {}, rng,
                    bool(entry.get("overloaded")))
     if cap is None:

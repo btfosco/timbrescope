@@ -2287,6 +2287,7 @@ def acquire(ctx: Any, meas: str) -> E.Raw:
     # limit for the run (qa403.analyzer's limit_silent); one past it ends the run
     was = getattr(ctx.qa, "limit_silent", False)
     ctx.qa.limit_silent = True
+    _streams_are_in(getattr(ctx, "dac_cache_dir", None))
     try:
         if route == "Test files":
             parts = _acquire_files(ctx, meas, d, ps, meta, characterisation, mains)
@@ -2424,6 +2425,7 @@ def _acquire_direct(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tup
                 raise E.MeasureError(f"{plan.name}: {e}") from None
             _live_or_refuse(stream)                  # [design 4.2] step 9: read back at the end of every reading
             if isinstance(part.sent, _M.DsdStream):
+                part.capture.meta["dsdMade"] = _dsd_made(plan.seconds, plan.ranges)
                 _keep_sent(part.sent)
                 part.sent = _RUN.let_bits_go(part.sent)      # (the run is analysed from the kept ones, or made again)
             if plan.name.startswith("stab:"):
@@ -2489,6 +2491,13 @@ def _keep_sent(sent: Any) -> None:
     if isinstance(sent, _M.DsdStream):
         from . import dacanalyse as _DA
         _DA.keep_sent(sent)
+
+
+def _streams_are_in(folder: Any) -> None:
+    """Tells the run's analysis in this process where the run's DSD streams are cached (app.dacanalyse.look_in)."""
+    if folder is not None:
+        from . import dacanalyse as _DA
+        _DA.look_in(folder)
 
 
 class _PcmOnDop:
@@ -2655,9 +2664,11 @@ def _sent_of(plan: Plan, cache_dir) -> Any:
 
 def _let_go(out: List[Any]) -> None:
     """A set's DSD streams in hand, [(entry, sent)] or None for a part it lacks: the latest as far as the analysis keeps
-    them (dac.run.STREAMS_KEEP_BYTES), the ones before without their bits, which are in their files."""
+    them (dac.run.STREAMS_KEEP_BYTES), the ones before without their bits, which are in their files. The analysis' own
+    store, which holds eight times as many, has each before its bits go."""
     sents = [None if x is None else x[1] for x in out]
     for i in _RUN.streams_past(sents):
+        _keep_sent(sents[i])
         out[i] = (out[i][0], _RUN.let_bits_go(sents[i]))
 
 
@@ -2704,14 +2715,23 @@ def _write_files(folder: Path, d: Dict[str, Any], ps: Sequence[Plan], cache_dir,
     return sink, out
 
 
-def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
-                  cache_dir, relay: Optional[float] = None) -> Optional[Tuple[Path, Any, List[Tuple[Any, Any]]]]:
+def _dsd_made(seconds: float, ranges: str) -> Dict[str, Any]:
+    """What a DSD part's record says of the stream that played (its capture's meta, "dsdMade"): the reading it was
+    rendered for, which is a longer one than the part's own where the files are a set written earlier. A stream's bits
+    depend on its length, so app.dacanalyse renders it again by this."""
+    return {"seconds": float(seconds), "ranges": str(ranges)}
+
+
+def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan], cache_dir, relay: Optional[float] = None,
+                  made: Optional[Dict[str, Dict[str, Any]]] = None
+                  ) -> Optional[Tuple[Path, Any, List[Tuple[Any, Any]]]]:
     """A set written for a player (POST /dac/testfiles) that holds every part of `ps` as the run plays it: the first of
     `folders` whose manifest is this program's set, its files as written (dac.sink.files.earlier_set), with an entry of
     each part's name in this route's container, the same signal (its digest), written for the same wait for the input to
     settle (files_settle_s; a set written for another is written again), at least play_seconds of it for the part's
     reading, and a closing pilot where the part is timed by pilots or its plan asks for one [design 4.3, 8.5]. (folder,
-    the manifest, [(entry, sent)]), or None: the run then writes its own set. The method is the program's own."""
+    the manifest, [(entry, sent)]), or None: the run then writes its own set. `made`, when given, is told what each DSD
+    part's stream was rendered for (_dsd_made). The method is the program's own."""
     from dac.errors import Refused as _Refused
     from dac.sink.files import dsd_stream, earlier_set, folder_lock, play_seconds, weak_tone
     fmt = files_fmt(d)
@@ -2738,9 +2758,11 @@ def _exported_set(folders: Sequence[Any], d: Dict[str, Any], ps: Sequence[Plan],
             if e is None or e.container != (fmt if dsd else "wav"):
                 break
             if dsd:                      # rendered for the reading the file was written for (any ranges it took)
-                sent = next((st for st in (dsd_stream(plan.spec, e.seconds, r, cache_dir=cache_dir)
-                                           for r in dict.fromkeys((plan.ranges, "two")))
-                             if (st.digest or _M.digest(st.spec, st.bits)) == e.digest), None)
+                sent, ranges = next(((st, r) for st, r in ((dsd_stream(plan.spec, e.seconds, r, cache_dir=cache_dir), r)
+                                                           for r in dict.fromkeys((plan.ranges, "two")))
+                                     if (st.digest or _M.digest(st.spec, st.bits)) == e.digest), (None, ""))
+                if made is not None and sent is not None:
+                    made[plan.name] = _dsd_made(e.seconds, ranges)
             else:
                 sent = _sent_of(plan, cache_dir)
                 sent = sent if (sent.digest or _M.digest(sent.spec, sent.codes)) == e.digest else None
@@ -2799,8 +2821,11 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
     try:
         # [design 4.3]: the set written for a player, where it holds every part as this run plays it, is the one asked
         # for and listened for (its numbers, its files); else the run's own set
+        made: Dict[str, Dict[str, Any]] = {}
         found = _exported_set(getattr(ctx, "dac_export_dirs", None) or (), d, ps, getattr(ctx, "dac_cache_dir", None),
-                              relay_s(ctx.qa))
+                              relay_s(ctx.qa), made)
+        if found is None:
+            made = {p.name: _dsd_made(p.seconds, p.ranges) for p in ps if p.spec.fmt == "dsd"}
         older: Dict[str, Dict[str, Any]] = {}
         try:
             if found is not None:
@@ -2973,6 +2998,8 @@ def _acquire_files(ctx, meas, d, ps, meta, characterisation, mains) -> List[Tupl
                 stab0 = now if stab0 is None else stab0
                 part.capture.meta["atS"] = now - stab0
                 part.capture.meta["atSWords"] = time_words
+                if plan.name in made:
+                    part.capture.meta["dsdMade"] = made[plan.name]
                 _keep_sent(sent)
                 meta["header"]["reads"][plan.name] = hr.to_json()
                 out.append((plan, part))
