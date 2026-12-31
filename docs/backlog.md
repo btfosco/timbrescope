@@ -1741,6 +1741,26 @@ and feedback are queued in issue #6.
 - [x] The analysis-side continuity change (branch `cont`, not merged). Answered 11 December: kept until 1.0.0
       is near, then decided (it is the other cure if the wait before a record falls short at the bench).
 - [x] Q1 to Q11, Q13, Q14: answered (see the issue).
+- [x] 30 December 2026: every question of issue #6 was read against version 0.76.0. Of about 280 points, most are
+      answered, settled, overtaken by later versions, or were reports of a choice made. The issue's comment of that
+      day lists what is open: 28 questions for the owner. The names that nobody has decided go to the two advisers as
+      a batch of their own
+- [x] 30 December 2026: 39 small questions went to the two advisers (the rule of 18 December: what both advise is
+      done, and only their disagreements come back). On 28 both advise what is built, so those are closed as built;
+      five went back to the owner
+- [ ] adopted on the advisers' agreement (30 December 2026), to build:
+  - [ ] the DAC check "DAC runs at the rate sent" is renamed "Signal reaches the DAC at the rate sent": it confirms
+        that nothing resampled the signal, not the converter's clock
+  - [ ] Loop inversion's choices read "Included" and "Not included" (Automatic as now)
+  - [ ] an intermodulation run of early November 2026 with no record of its reference tone is recalculated as it was
+        made, with the reference marked as inferred (one saved run is checked against its original figures first)
+  - [ ] with a player that converts the files, the checks that are only reported carry the corrections of 0.68.0 (a
+        USB line said as such, the proven bounds of the word length, lock lost in a further capture); they stay
+        reported and not judged
+  - [ ] the Guide's sentence that suggests a balanced connection to an unbalanced input is taken out until the wiring
+        is confirmed for this analyzer
+  - [ ] the labels i, j, k, l and o of the list of 23 December (issue #6) are renamed as listed there; m and n are
+        checked first against what their settings do
 
 ## 3. Needs the bench
 
