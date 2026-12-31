@@ -1680,7 +1680,7 @@ def _dac_tvf(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:
 def peak_said(readings: Dict[str, Any]) -> str:
     """What a row or a card says of the readings on it ({channel: reading}) made with a DSD test signal over the Scarlet
     Book's peak modulation limit, with its share as the reading's own departure gives it; "" where none was. The channel
-    first where only one of several was."""
+    first where only one of several was; each channel's own share where they differ."""
     from dac.meas.dsd import peak_share
     got = {}
     for c, r in readings.items():
@@ -1689,8 +1689,10 @@ def peak_said(readings: Dict[str, Any]) -> str:
             got[c] = share
     if not got:
         return ""
-    one = f"{next(iter(got))}: " if len(got) < len(readings) else ""
-    return f"{one}test signal over the Scarlet Book's peak modulation limit ({next(iter(got.values()))})"
+    shares = list(dict.fromkeys(got.values()))
+    one = f"{', '.join(got)}: " if len(got) < len(readings) and len(shares) == 1 else ""
+    each = shares[0] if len(shares) == 1 else ", ".join(f"{c} {s}" for c, s in got.items())
+    return f"{one}test signal over the Scarlet Book's peak modulation limit ({each})"
 
 
 def _dac_tvl(res, by, levels, unverified, l1, tests) -> List[Dict[str, Any]]:

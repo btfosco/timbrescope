@@ -123,6 +123,9 @@ def test_a_card_with_one_channel_over_the_limit_names_it():
     assert SW.peak_said(both) == f"{SAID} (22/28)"
     assert SW.peak_said(dict(both, L={"departures": []})) == f"R: {SAID} (22/28)"
     assert SW.peak_said({"L": {}, "R": {"departures": ["another"]}}) == ""
+    louder = [d.replace("22/28", "24/28") for d in both["L"]["departures"]]
+    assert louder != both["L"]["departures"]
+    assert SW.peak_said(dict(both, L={"departures": louder})) == f"{SAID} (L 24/28, R 22/28)"
 
 
 def test_the_words_have_no_clause_number_code_or_file_name(plain):
