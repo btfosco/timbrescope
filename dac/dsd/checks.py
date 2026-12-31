@@ -137,6 +137,10 @@ CHECK3_PHASES_DEG = (0.0, 45.0, 90.0, 135.0)                # [design 5.5, check
 CHECK3_REPEAT = 32                   # [design 5.5, check 3]: records long enough to show a 32-period repeat (twice the
                                      # longest pattern of [Vanderkooy & Lipshitz III §3, p.6])
 CHECK3_PERIODS = 2 * CHECK3_REPEAT   # two copies of such a repeat in every record (the program's own)
+CHECK3_FIGURES_TO = 4                # up to this multiple (DSD256) check 3 reads with the decimator every figure uses
+CHECK3_REJECT_DB = 200.0             # above it, with one that puts what folds into the band this far down: a loop's noise
+                                     # at its zeros falls as the rate rises, until what the figures' decimator folds in
+                                     # stands over it there, in lumps that look like lines
 FRACTION_NAME_BINS = 0.25           # a line is named as a fraction of the tone's frequency within this many bins
                                      # (assumption)
 HARMONIC_RISE_DB = 3.0               # assumption: a harmonic seen this far over its level at a higher level "rises"
@@ -325,7 +329,14 @@ def _tone(p: _P.Profile, level_db: Optional[float], periods: int, phase_deg: flo
     return x
 
 
-def _decimated_record(bits: np.ndarray, p: _P.Profile, periods: int) -> Tuple[np.ndarray, float]:
+def _check3_reject_db(rate: int) -> float:
+    """How far down the reading of check 3 puts what folds into the band: the figures' own rejection up to DSD256, and
+    CHECK3_REJECT_DB above it."""
+    return CHECK3_REJECT_DB if multiple(rate) > CHECK3_FIGURES_TO else _F.REJECT_DB
+
+
+def _decimated_record(bits: np.ndarray, p: _P.Profile, periods: int,
+                      reject_db: float = _F.REJECT_DB) -> Tuple[np.ndarray, float]:
     """The last `periods` whole periods of the tone after decimating to the audio band (the record's ends dropped)."""
     rate = int(p.rate)
     fo = _F.out_rate_for(rate, BAND_HZ[1])
@@ -334,8 +345,8 @@ def _decimated_record(bits: np.ndarray, p: _P.Profile, periods: int) -> Tuple[np
     if per % m:
         raise ValueError("the tone's period is not a whole number of decimated samples")
     u = per // m
-    y = _F.decimate(bits, rate, fo)
-    e = _F.edge_samples(rate, fo)
+    y = _F.decimate(bits, rate, fo, reject_db=reject_db)
+    e = _F.edge_samples(rate, fo, reject_db=reject_db)
     need = int(periods) * u
     stop = len(y) - e
     if stop - need < e:
@@ -917,7 +928,7 @@ def check3_level_sweep(profile, quick: bool = False, *, levels: Optional[Sequenc
             x = _tone(p, L, CHECK3_PERIODS, phi)
             r = modulate(x, p.loop, _dither(p, 300 + i))
             i += 1
-            rec, fo = _decimated_record(r.bits, p, CHECK3_PERIODS)
+            rec, fo = _decimated_record(r.bits, p, CHECK3_PERIODS, _check3_reject_db(p.rate))
             ib = _in_band(rec, fo, CHECK3_PERIODS, runs * nh, runs * nf, CHECK3_REPEAT, shape=shape)
             for fl_ in ib["fractionLines"]:
                 fractions.append(dict(fl_, levelDbSacd=L, phaseDeg=phi))

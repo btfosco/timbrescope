@@ -194,10 +194,11 @@ def _amplitude(h: np.ndarray, f: np.ndarray, rate: float) -> np.ndarray:
 
 
 @functools.lru_cache(maxsize=64)
-def design(rate: int, out_rate: int, pass_hz: Optional[float] = None) -> Tuple[Stage, ...]:
+def design(rate: int, out_rate: int, pass_hz: Optional[float] = None,
+           reject_db: float = REJECT_DB) -> Tuple[Stage, ...]:
     """The decimator's stages from rate to out_rate (a power of two below it), pass band [0, pass_hz] (default
     PASS_SHARE of out_rate). Each stage is checked on a grid of 4096 points over its stop band, and lengthened until
-    it is REJECT_DB down there."""
+    it is reject_db down there (REJECT_DB for every figure; check 3 asks for more at the highest rates)."""
     rate, out_rate = int(rate), int(out_rate)
     if rate <= 0 or out_rate <= 0:
         raise ValueError("rates must be positive")
@@ -211,11 +212,13 @@ def design(rate: int, out_rate: int, pass_hz: Optional[float] = None) -> Tuple[S
         raise ValueError(f"the pass band must end between 0 and half the output rate ({out_rate / 2:.0f} Hz)")
     stages = []
     f_in = float(rate)
-    beta = _kaiser_beta(DESIGN_DB)
+    reject_db = float(reject_db)
+    est_db = reject_db + (DESIGN_DB - REJECT_DB)
+    beta = _kaiser_beta(est_db)
     while f_in > out_rate:
         stop_lo, stop_hi = f_in / 2.0 - p, f_in / 2.0
         dw = 2.0 * np.pi * (stop_lo - p) / f_in
-        n_est = (DESIGN_DB - 7.95) / (2.285 * dw) + 1.0
+        n_est = (est_db - 7.95) / (2.285 * dw) + 1.0
         half = max(3, int(math.ceil(n_est / 2.0)))
         if half % 2 == 0:
             half += 1                       # odd: the end taps are odd offsets, so not zero
@@ -224,7 +227,7 @@ def design(rate: int, out_rate: int, pass_hz: Optional[float] = None) -> Tuple[S
             h = _halfband_taps(half, beta)
             worst = float(np.max(np.abs(_amplitude(h, grid, f_in))))
             worst_db = 20.0 * math.log10(max(worst, 1e-300))
-            if worst_db <= -REJECT_DB - 1.0:
+            if worst_db <= -reject_db - 1.0:
                 break
             half += 2
         stages.append(Stage(f_in, half, beta, tuple(float(v) for v in h), worst_db))
@@ -232,11 +235,11 @@ def design(rate: int, out_rate: int, pass_hz: Optional[float] = None) -> Tuple[S
     return tuple(stages)
 
 
-def edge_samples(rate: int, out_rate: int, pass_hz: Optional[float] = None) -> int:
+def edge_samples(rate: int, out_rate: int, pass_hz: Optional[float] = None, reject_db: float = REJECT_DB) -> int:
     """How many output samples at each end of a decimated record still hold the filters' start and end (the record was
     extended with zeros there): the stages' half-lengths in output samples, rounded up, plus one."""
     tot = 0.0
-    for st in design(rate, out_rate, pass_hz):
+    for st in design(rate, out_rate, pass_hz, reject_db):
         tot += st.half * out_rate / st.rate_in
     return int(math.ceil(tot)) + 1
 
@@ -252,25 +255,27 @@ def _stage_run(x: np.ndarray, h: np.ndarray, half: int) -> np.ndarray:
     return h[half] * xe + np.correlate(a, v, "valid")
 
 
-def decimate(bits_ch: np.ndarray, rate: int, out_rate: int, *, pass_hz: Optional[float] = None) -> np.ndarray:
+def decimate(bits_ch: np.ndarray, rate: int, out_rate: int, *, pass_hz: Optional[float] = None,
+             reject_db: float = REJECT_DB) -> np.ndarray:
     """A +-1 stream to audio-band samples at out_rate (rate / out_rate a power of two): the cascade of half-band
     stages of ``design``, centred, so output sample n is the stream filtered at input sample n M. Everything that would
-    fold into [0, pass_hz] is REJECT_DB (150 dB) or more down; the pass band is flat within PASS_FLAT_DB. The record is
-    taken as zero outside its ends: the first and last ``edge_samples`` outputs carry those ends and are not to be read.
-    Output length len // M."""
+    fold into [0, pass_hz] is reject_db (150 dB unless asked) or more down; the pass band is flat within PASS_FLAT_DB.
+    The record is taken as zero outside its ends: the first and last ``edge_samples`` outputs carry those ends and are
+    not to be read. Output length len // M."""
     x = _pm1(bits_ch)
-    for st in design(int(rate), int(out_rate), pass_hz):
+    for st in design(int(rate), int(out_rate), pass_hz, reject_db):
         x = _stage_run(x, np.asarray(st.taps), st.half)
     return x
 
 
-def response_db(rate: int, out_rate: int, f, pass_hz: Optional[float] = None) -> Tuple[np.ndarray, np.ndarray]:
+def response_db(rate: int, out_rate: int, f, pass_hz: Optional[float] = None,
+                reject_db: float = REJECT_DB) -> Tuple[np.ndarray, np.ndarray]:
     """The decimator's gain (dB) for a component at input frequency f (Hz, 0 to rate / 2), and the frequency it lands
     on at the output: each stage's amplitude at the component's frequency as that stage sees it, then folded to the
     stage's output rate."""
     fi = np.abs(np.asarray(f, dtype=float))
     g = np.ones(fi.shape)
-    for st in design(int(rate), int(out_rate), pass_hz):
+    for st in design(int(rate), int(out_rate), pass_hz, reject_db):
         g = g * np.abs(_amplitude(np.asarray(st.taps), fi, st.rate_in))
         r = st.rate_in / 2.0
         fi = np.abs(fi - r * np.round(fi / r))
@@ -319,7 +324,7 @@ def _block_powers(x: np.ndarray, rate: float, block: int) -> np.ndarray:
     if block % 2 == 0:
         g[-1] *= 0.5
     for i in range(nb):
-        X = np.fft.rfft(x[i * block:(i + 1) * block])
+        X = np.fft.rfft(_pm1(x[i * block:(i + 1) * block]))
         out[i] = float(np.sum(g * (X.real ** 2 + X.imag ** 2))) / (block * block)
     return out
 
